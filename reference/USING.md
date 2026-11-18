@@ -499,7 +499,7 @@ result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 
 Transfer entropy from X to Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past};
 Y_{fut})$ for histories of `history_window` rows and a future
-`prediction_horizon` rows ahead. Its components are the columns
+made of Y's next `prediction_horizon` rows. Its components are the columns
 `i_xypast_yfuture` and `i_ypast_yfuture`. `Transfer(bidirectional=True)` also
 estimates the direction from Y to X and the directionality index
 $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) /
@@ -1157,8 +1157,8 @@ the identities between them.
 | `instantaneous_mi(x, y)` | $I(X_0; Y_0)$ | `estimate` |
 | `cross_predictive_information(x, y, k)` | $I(X_{past}(k); Y_{fut}(k))$ | `estimate` |
 | `block_mi(x, y, window_size)` | $I(X_{1:w}; Y_{1:w})$ | `estimate`, windowed by the processors |
-| `transfer_entropy(x, y, history_window)` | $I(Y_0; X_{past} \mid Y_{past})$ | `transfer` |
-| `conditional_transfer_entropy(x, y, w, history_window)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ | `transfer` |
+| `transfer_entropy(x, y, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ | `transfer` |
+| `conditional_transfer_entropy(x, y, w, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ | `transfer` |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ | `interaction` |
 | `mi_rate(x, y, h, half_width)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ | `conditional` |
 | `instantaneous_exchange(x, y, k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ | `conditional` |
@@ -1241,7 +1241,8 @@ r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 
 `rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every
 repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy`
-also take `bidirectional=True`.
+also take `bidirectional=True`, and `prediction_horizon`, one whole number for
+the call that sets how many of Y's next rows form its future.
 
 For a quantity built as a difference, `mi_std` over repeats tells you whether the
 difference is resolved at all. A value smaller than its spread has no reliable

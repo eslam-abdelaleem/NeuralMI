@@ -253,6 +253,35 @@ def test_transfer_entropy_x_to_y(gauss, exact):
          exact(past('x'), [('y', 0)], past('y')))
 
 
+def test_transfer_entropy_prediction_horizon_equals_offset_quantity(short):
+    xs, ys, _ = short
+    a = nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=2, **FAST)
+    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
+    same(val(a), val(b))
+    assert a.params['prediction_horizon'] == 2
+
+
+def test_transfer_entropy_prediction_horizon_value(gauss, exact):
+    x, y, _, _ = gauss
+    near(val(nmi.transfer_entropy(x, y, history_window=2, prediction_horizon=2, **KSG)),
+         exact(past('x'), [('y', 0), ('y', 1)], past('y')))
+
+
+def test_transfer_entropy_default_prediction_horizon_is_one(short):
+    xs, ys, _ = short
+    same(val(nmi.transfer_entropy(xs, ys, history_window=2, **FAST)),
+         val(nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=1, **FAST)))
+
+
+def test_prediction_horizon_is_one_whole_number(short):
+    xs, ys, ws = short
+    for bad in ([1, 2], 0, 1.5):
+        with pytest.raises(ValueError, match='prediction_horizon'):
+            nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=bad, **FAST)
+        with pytest.raises(ValueError, match='prediction_horizon'):
+            nmi.conditional_transfer_entropy(xs, ys, ws, history_window=2, prediction_horizon=bad, **FAST)
+
+
 def test_transfer_entropy_y_to_x(gauss, exact):
     x, y, _, _ = gauss
     near(val(nmi.transfer_entropy(y, x, history_window=2, **KSG)),

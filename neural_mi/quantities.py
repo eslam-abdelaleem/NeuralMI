@@ -676,7 +676,7 @@ def block_mi(
 
 def transfer_entropy(
     x_data, y_data, history_window: Union[int, list], stride: int = 1,
-    bidirectional: bool = False, rigorous=False,
+    prediction_horizon: int = 1, bidirectional: bool = False, rigorous=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})`.
@@ -703,6 +703,9 @@ def transfer_entropy(
         :func:`active_information_storage` for an iterable.
     stride : int, default=1
         See :func:`active_information_storage`.
+    prediction_horizon : int, default=1
+        The number of Y's next rows that form its future. It is one whole
+        number for the call, not an iterable.
     bidirectional : bool, default=False
         Also estimate :math:`\text{TE}_{Y\to X}` and the directionality index.
     rigorous, n_workers, show_progress, **run_kwargs
@@ -719,21 +722,24 @@ def transfer_entropy(
         history folded into the conditioning side.
     """
     _windows('transfer_entropy', history_window=(history_window, 1))
+    validate_window(prediction_horizon, 'prediction_horizon', 'transfer_entropy()')
 
     def build(hw):
         # mode='transfer' builds the histories and records their geometry.
         return ('transfer', x_data, y_data, None,
-                {'history_window': hw, 'stride': stride, 'bidirectional': bidirectional}, None, 1)
+                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
+                 'bidirectional': bidirectional}, None, 1)
 
     return _named('transfer_entropy', 'history_window', history_window, build,
                   run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress, construction={'stride': stride},
+                  show_progress=show_progress,
+                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
                   sweep_mode='transfer')
 
 
 def conditional_transfer_entropy(
     x_data, y_data, w_data, history_window: Union[int, list], stride: int = 1,
-    bidirectional: bool = False, rigorous=False,
+    prediction_horizon: int = 1, bidirectional: bool = False, rigorous=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})`.
@@ -751,6 +757,9 @@ def conditional_transfer_entropy(
         :func:`active_information_storage` for an iterable.
     stride : int, default=1
         See :func:`active_information_storage`.
+    prediction_horizon : int, default=1
+        The number of Y's next rows that form its future. It is one whole
+        number for the call, not an iterable.
     bidirectional : bool, default=False
         Also estimate the reverse direction, conditioned on W as well.
     rigorous, n_workers, show_progress, **run_kwargs
@@ -763,14 +772,17 @@ def conditional_transfer_entropy(
     neural_mi.results.Results
     """
     _windows('conditional_transfer_entropy', history_window=(history_window, 1))
+    validate_window(prediction_horizon, 'prediction_horizon', 'conditional_transfer_entropy()')
 
     def build(hw):
         return ('transfer', x_data, y_data, w_data,
-                {'history_window': hw, 'stride': stride, 'bidirectional': bidirectional}, None, 1)
+                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
+                 'bidirectional': bidirectional}, None, 1)
 
     return _named('conditional_transfer_entropy', 'history_window', history_window, build,
                   run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress, construction={'stride': stride},
+                  show_progress=show_progress,
+                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
                   sweep_mode='transfer')
 
 

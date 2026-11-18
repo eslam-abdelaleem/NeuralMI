@@ -322,7 +322,7 @@ For `mode='transfer'`.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `history_window` | required | Length of the X and Y histories, in rows. |
-| `prediction_horizon` | `1` | How many rows ahead Y's future is. |
+| `prediction_horizon` | `1` | The number of Y's next rows that form its future. |
 | `stride` | `1` | Rows between consecutive history windows. |
 | `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. |
 | `w_data` | `None` | A third process whose history is conditioned on, for conditional transfer entropy. |
