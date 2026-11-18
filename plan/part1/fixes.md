@@ -8,7 +8,8 @@ its name.
 Every step has the same fields. **Why** gives the fault and the evidence. **Change** lists the
 edits. **Tests** names the tests to add and the test files that must follow. **Pages** names the
 reference pages that must follow. **Numbers** appears only when the step changes a number that a
-user sees. **Done when** gives a check that passes or fails.
+user sees. **Done when** gives a check that passes or fails. **As executed** appears when the
+step went another way than its text. It says what was done.
 
 The steps are grouped in batches. One batch is the work of one sitting, and a second sitting
 reviews its commits before the next batch starts.
@@ -28,6 +29,7 @@ reviews its commits before the next batch starts.
 | `dead-a` | X-01, X-02, X-03 |
 | `dead-b` | X-04, X-05 |
 | `dead-c` | X-06, X-07, X-10 |
+| `final review` | B-20 |
 | `establish` | Q-01 to Q-05 (done, see the last section) |
 
 ## The flow test, the guard for every later step
@@ -236,7 +238,7 @@ them. Three are older than Part 1.
 4. A continuous window on the grid is read by interpolation between samples. A chunk kept only
    the samples inside its stretch, so the first value of its first row was zero.
 
-The follow-up of C-01 (`bdec9ef`) made the count right for streams of one rate. With two rates
+The follow-up of C-01 (`ff1f789`) made the count right for streams of one rate. With two rates
 and shifting windows it made fault 2 worse.
 
 **Change.** Every change is in data/plan.py.
@@ -278,6 +280,33 @@ parent.
 Streams of one rate that start together are not affected.
 
 **Done when.** The new tests pass.
+
+### B-20 A time vector given for a spike stream is reported and not read
+
+**Why.** `create_single_dataset` passed the time vector of a spike stream to `SpikeWindowDataset`
+in the position of its `window_manager` (data/handler.py). A call such as
+`Processing(x='spike', x_time=t)` therefore stopped with `AttributeError: 'numpy.ndarray' object
+has no attribute 'register_observer'`. With `bin_size` the same vector was dropped without a
+message. A spike stream needs no time vector, because its values are the spike times. The review
+of X-04 found the call.
+
+**Change.** Do not pass the vector. Warn once per run that a time vector given for a spike stream
+is not read.
+
+**Tests.** `tests/test_data_processors.py`: for both forms of the processor, through
+`create_dataset` and through `run()`, a call with the vector warns once and builds the same
+windows as a call without it.
+
+**Pages.** A new entry in `reference/MESSAGES.md`, one sentence in "Units of time" of
+`reference/USING.md`, and the row of `x_time` in `reference/PARAMETERS.md`.
+
+**Numbers.** None for a call that ran before. A call that stopped with the error now runs.
+
+**Done when.** The new tests pass.
+
+**As executed.** The estimate with the vector equals the estimate without it in `estimate`,
+`sweep` with two workers, `rigorous`, `lag`, `conditional` with a spike W, a permutation test and
+transfer entropy on binned spikes.
 
 ## The entry `run()` and the named functions
 
@@ -432,6 +461,10 @@ The `cosine_warmup` branch never reads `scheduler_params`.
 
 **Done when.** The new tests pass.
 
+**As executed.** `cosine_warmup` takes `start_factor`, `end_factor` and `total_iters` for its warm-up
+and `T_max` and `eta_min` for its cosine part. Any other key raises a `ValueError` that lists
+these five.
+
 ### B-08 Refuse a list `hidden_dim` where an encoder or a decoder cannot use it
 
 **Why.** The schema accepts a list for `hidden_dim` (defaults.py:124). The list works for `mlp`,
@@ -455,6 +488,9 @@ torch error. `deepsets` silently uses only the first width (models/embeddings.py
 
 **Done when.** The new tests pass.
 
+**As executed.** Both refusals are raised errors. `reference/MESSAGES.md` lists warnings and log
+lines only, so the two texts are not on that page.
+
 ### B-09 Build each decoder from the settings of its own side
 
 **Why.** With `use_decoder=True`, `run_training_task` builds both decoders from X's
@@ -475,6 +511,9 @@ gets an MLP decoder, and the only notice is a log line at information level
 **Numbers.** They change for a call with `use_decoder=True` whose Y settings differ from X's.
 
 **Done when.** The new test passes.
+
+**As executed.** The message that no decoder exists for an encoder is now a warning. It was a log
+line. For a custom encoder class it names the class.
 
 ### B-19 `TransformerDecoder` refuses a `hidden_dim` that its heads do not divide
 
@@ -506,6 +545,10 @@ and call it from both places. Put it in the module that both can import without 
 
 **Done when.** `grep -rn "te_sum" neural_mi/` shows nothing.
 
+**As executed.** The log line of `run_transfer_entropy` shows the index of the mean values of the
+two directions. The result contains the index of the repeats after each is floored at zero. Both
+come from the one function, and each is consistent with its own numbers.
+
 ### B-12 A ladder of transfer entropy trains one direction
 
 **Why.** With `rigorous=True` and `bidirectional=True`, `_te_rigorous_scalar` forwards
@@ -533,6 +576,10 @@ the count for `bidirectional=False`, that the corrected value equals the value f
 **Numbers.** None. The forward ladder is unchanged.
 
 **Done when.** The new tests pass.
+
+**As executed.** The argument `bidirectional` of `_te_rigorous_scalar` is removed, together with its
+entry in the keywords of the ladder. A keyword that the function did not take would have made
+every chunk fail, because the ladder catches the error of a chunk.
 
 ### C-02 `lag` and `dimensionality` choose the device as the other modes do
 
@@ -584,6 +631,10 @@ for the same short ladder.
 
 **Done when.** The new tests pass.
 
+**As executed.** With one value of gamma both ladders return NaN with the warning. The second ladder
+raises only when no chunk gave an estimate. The first version of the step raised for fewer than
+two rows, and the review found that the first ladder returns NaN there.
+
 ## Results and plots
 
 ### B-10 Give `plot_embeddings` a `show` argument and `animate` a legend
@@ -604,6 +655,9 @@ Y are reduced (171-172) and never shown.
 
 **Done when.** The new tests pass.
 
+**As executed.** `animate` reads the history of X only. Its fallback to the history of Y could not
+run, because the trainer appends both histories together. The fallback is removed.
+
 ### C-04 A result of a named quantity is titled with its name
 
 **Why.** `mi_rate`, `instantaneous_exchange`, `directed_information_rate` and `offset_quantity`
@@ -621,6 +675,9 @@ presented as a conditional MI.
 check that a `mode='conditional'` result is unchanged.
 
 **Done when.** The new tests pass.
+
+**As executed.** The title names the function only when its name differs from the label of the mode,
+so `interaction_information` is not named twice. `summary()` prints a line `quantity`.
 
 ### B-15 `plot()` draws a bar for an estimate without a training history
 
@@ -662,6 +719,9 @@ the trainer has to clear it (training/trainer.py:882-883).
 
 **Done when.** `grep -rn "apply_noise\|apply_precision\|data_master" neural_mi/` shows nothing.
 
+**As executed.** Fifteen tests went with the methods. The function `corrupt()` and its tests in
+`tests/test_precision.py` stay.
+
 ### X-02 Replace `SubsetView` by a tensor of indices
 
 **Why.** The trainer builds `SubsetView(indices=...)` (training/trainer.py:549, 576, 613, 642)
@@ -684,6 +744,10 @@ estimate changes.
 
 **Done when.** `grep -rn SubsetView neural_mi/ reference/` shows nothing.
 
+**As executed.** The trainer builds the tensor in a helper, `_sorted_indices`. Seven tests of the
+class went. Two tests of the helper check that the tensor is sorted, of type `torch.long` and on
+the CPU.
+
 ### X-03 Delete the `device` argument of the datasets
 
 **Why.** Every dataset constructor takes a `device` that it keeps only for reference. For this
@@ -693,6 +757,11 @@ imports every model class, so the data layer depends on the models.
 **Change.** Delete the argument and the two imports. Keep `data_device`.
 
 **Done when.** `grep -n "get_device" neural_mi/data/` shows nothing.
+
+**As executed.** Not done. The premise was wrong: with `data_device='auto'` a dataset stores its
+data on `device`, and three tests in `tests/test_data_processors.py` check this. The argument and
+the two imports stay. The seven docstrings that called the argument unused are corrected. The
+dependency of the data layer on the models through `utils.get_device` is left to Part 2.
 
 ## Dead code in the other layers
 
@@ -718,6 +787,13 @@ imports every model class, so the data layer depends on the models.
 
 **Done when.** `grep -rn "windows_in_task" neural_mi/analysis/sweep.py` shows nothing.
 
+**As executed.** Items 1 to 5 are done. Of item 6, the `pack` argument and the pass-through
+`__init__` are deleted. The `window_manager` argument stays, because 14 tests build a dataset on
+a given grid with it. The review of this step found that `create_single_dataset` passed a time
+vector in the position of this argument (step B-20). Two arguments that the step left without a
+caller are deleted as well: `extra_processor_params` of `merge_grid_values` and `n_workers` of
+`produce_precision`.
+
 ### X-05 Delete the functions and tables that nothing calls
 
 **Why.** Each of these has no caller in the package.
@@ -725,14 +801,23 @@ imports every model class, so the data layer depends on the models.
 **Change.** Delete each of these.
 1. `assemble.expand` (analysis/assemble.py:154).
 2. `Estimator.to_base_params` (config.py:213) and its test at `tests/test_config.py:61`.
-   `run.py:859-863` builds the same two keys by hand.
+   `run.py:859-863` builds the same two keys by hand. (Not done, see below.)
 3. `ESTIMATOR_DEFAULTS` (estimators/__init__.py:30).
-4. `utils._names` (utils.py:644), in favour of `utils._accepts_kwarg` (utils.py:468).
-5. The loop over a per-side bias at `utils.py:839-850`, where both values are always equal.
+4. `utils._names` (utils.py:644), in favour of `utils._accepts_kwarg` (utils.py:468). (Wrong and
+   not done, see below.)
+5. The loop over a per-side bias at `utils.py:839-850`, where both values are always equal. (Done
+   as a merge of the two names, see below.)
 
 The TUBA and NWJ bounds of `estimators/bounds.py` stay, by the owner's decision.
 
 **Done when.** `grep -rn "ESTIMATOR_DEFAULTS\|def expand" neural_mi/` shows nothing.
+
+**As executed.** Items 1, 3 and 5 are done. Item 2 is not done. The guard
+`tests/test_settings_are_read.py` calls every `to_*` method of a config to learn the key that each
+field becomes, so it reads the method of `Estimator`. Item 4 was wrong and is not done. `_names`
+asks whether a class names a parameter itself, `_accepts_kwarg` also accepts `**kwargs`, and both
+have callers. Item 5 became the merge of the two names `bias_x` and `bias_y`. The two were always
+equal. Both loops stay, because each gives a warning about `bias=False`.
 
 ### X-06 Delete the second way to save a network and the loader of its format
 
@@ -745,6 +830,9 @@ bundled format through `save_network`. The loader keeps a branch for the bare fo
 **Change.** Delete the argument of `train`, the branch of the loader and the test.
 
 **Done when.** `grep -n "save_best_model_path" neural_mi/training/trainer.py` shows nothing.
+
+**As executed.** The loader refuses a file that is not in the bundled format with a `ValueError`
+that names the format. One test of the old branch went, and one test of the refusal came.
 
 ### X-07 Delete the unreachable branches in the models
 
@@ -759,6 +847,10 @@ bundled format through `save_network`. The loader keeps a branch for the bare fo
    torchvision 0.19 or later.
 
 **Done when.** The tests of the models pass and the two blocks are gone.
+
+**As executed.** Item 2 could not be run in the container, where torchvision is missing. It was run
+afterwards with a copy of torchvision 0.29.2 beside the environment. `get_model` raises
+`ValueError` for an unknown name, and the eight tests of the backbone pass.
 
 ### X-10 Correct the comments that name things that are gone
 
@@ -780,6 +872,10 @@ bundled format through `save_network`. The loader keeps a branch for the bare fo
    preprocessing.
 
 **Done when.** `grep -rn "VarMLP\|_dispatch_splits\|ContinuousDataset" neural_mi/` shows nothing.
+
+**As executed.** Two texts that a user can see changed with the comments. The log line of
+`AlignedStaticStreams` names its own class, and the error of `validate_stride` advises `block_mi`
+with a `step_size` in the `x_params` of its processing.
 
 ## Five behaviours that were established
 

@@ -5,15 +5,17 @@ removes code that nothing can reach, and adds the tests that were missing. It ch
 name, moves no module and adds no feature. Part 2 (`plan/part2/`) reorganises the library, and it
 is parked until Part 1 is done and discussed.
 
-Part 1 starts from commit `52ab085` of `dev`. Line numbers in this folder refer to the source at
-that commit.
+Part 1 starts from commit `52ab085` of `dev` and is executed. Every step is a local commit on
+`dev`. The last commit that changes code is `9470eda`, and nothing is pushed. Line numbers in
+`fixes.md` refer to the source at `52ab085`. `map.md` describes the library after Part 1 and
+gives its line numbers at `9470eda`.
 
 ## The files of this folder
 
 | File | What it contains |
 |---|---|
-| `map.md` | The library as it is. The path of a call from its arguments to its result, the ten modes, the twelve named functions, and every place where two paths do one job. |
-| `fixes.md` | Every step of Part 1, in the order of execution. |
+| `map.md` | The library as it is after Part 1. The path of a call from its arguments to its result, the ten modes, the twelve named functions, every place where two paths do one job, and what Part 1 removed. |
+| `fixes.md` | Every step of Part 1, in the order of execution. A step that went another way than its text has a field **As executed**. |
 | `flow_check/` | The scripts and the results of the flow check. |
 | `established/` | The scripts that ran five behaviours which the audits had only read, and the probe of chunks behind step C-05. |
 
@@ -59,35 +61,104 @@ the fix is clear and small (steps C-01 to C-05). Removing the second copy is Par
 | B-02 | Remove `sample_rate` from the settings of a spike stream | done, `ac68804` |
 | B-16 | The binned form of a spike stream reads `n_seconds` | done, `c2934c4` |
 | B-17 | A spike setting that the chosen form does not read is reported | done, `1267150` |
-| C-01 | A window contains every sample stamped inside it | done, `60b4653` |
-| C-05 | A chunk contains the rows of its parent, and streams of two rates stay together | done, `c21869f`. Found in the review of C-01 |
-| B-03 | Validate `n_permutations` | done, `15c6b88` |
-| B-04 | Restore the cuDNN flags after a call | done, `ae4b1c7` |
-| B-05 | Copy a mutable default when it is applied | done, `2ae515b` |
-| B-06 | Let Python report an unknown argument of `run()` | done, `f85cb94` |
-| B-18 | The small-sample warning counts the rows that are built | done, `f407a5c` |
-| B-14 | `transfer_entropy()` takes `prediction_horizon` | done, `354c8e0` and `6419a12` |
-| B-13 | Say in the pages where two calls differ by design | done, `4caa3d8` and `8988c12` |
-| B-07 | Merge `scheduler_params` with the scheduler's own arguments | open |
-| B-08 | Refuse a list `hidden_dim` where an encoder or a decoder cannot use it | open |
-| B-09 | Build each decoder from the settings of its own side | open |
-| B-19 | `TransformerDecoder` refuses a `hidden_dim` that its heads do not divide | open |
-| B-11 | Compute the directionality index in one place | open |
-| B-12 | A ladder of transfer entropy trains one direction | open |
-| C-02 | `lag` and `dimensionality` choose the device as the other modes do | open |
-| C-03 | The second ladder counts gammas and warns as the first does | open |
-| B-10 | Give `plot_embeddings` a `show` argument and `animate` a legend | open |
-| C-04 | A result of a named quantity is titled with its name | open |
-| B-15 | `plot()` draws a bar for an estimate without a training history | open |
-| X-01 | Delete the corruption methods of the datasets and their copy of the data | open |
-| X-02 | Replace `SubsetView` by a tensor of indices | open |
-| X-03 | Delete the `device` argument of the datasets | open |
-| X-04 | Delete the arguments that nothing passes or reads | open |
-| X-05 | Delete the functions and tables that nothing calls | open |
-| X-06 | Delete the second way to save a network and the loader of its format | open |
-| X-07 | Delete the unreachable branches in the models | open |
-| X-10 | Correct the comments that name things that are gone | open |
-| Q-01 to Q-05 | Five behaviours that nobody had run | done. Four are faults (B-16 to B-19, and Q-03 open) |
+| C-01 | A window contains every sample stamped inside it | done, `60b4653` and `ff1f789` |
+| C-05 | A chunk contains the rows of its parent, and streams of two rates stay together | done, `b51c90c`. Found in the review of C-01 |
+| B-20 | A time vector given for a spike stream is reported and not read | done, `9470eda`. Found in the review of X-04 |
+| B-03 | Validate `n_permutations` | done, `bbd7fcd` |
+| B-04 | Restore the cuDNN flags after a call | done, `275bf9f` |
+| B-05 | Copy a mutable default when it is applied | done, `be10936` |
+| B-06 | Let Python report an unknown argument of `run()` | done, `429bb96` |
+| B-18 | The small-sample warning counts the rows that are built | done, `d542366` |
+| B-14 | `transfer_entropy()` takes `prediction_horizon` | done, `66f1d90` and `36c20c9` |
+| B-13 | Say in the pages where two calls differ by design | done, `b178f58` and `a2c03e8` |
+| B-07 | Merge `scheduler_params` with the scheduler's own arguments | done, `d981bf3` and `0cdbfea` |
+| B-08 | Refuse a list `hidden_dim` where an encoder or a decoder cannot use it | done, `591fe16` and `072cb52` |
+| B-09 | Build each decoder from the settings of its own side | done, `41ad16f`, `9fe46cf` and `847294a` |
+| B-19 | `TransformerDecoder` refuses a `hidden_dim` that its heads do not divide | done, `1626a1d` |
+| B-11 | Compute the directionality index in one place | done, `6dfc0bc` |
+| B-12 | A ladder of transfer entropy trains one direction | done, `34c913f` and `74126e7` |
+| C-02 | `lag` and `dimensionality` choose the device as the other modes do | done, `7c7b4c2` |
+| C-03 | The second ladder counts gammas and warns as the first does | done, `204a8c1` and `2d0734b` |
+| B-10 | Give `plot_embeddings` a `show` argument and `animate` a legend | done, `bec2d61` and `46fa265` |
+| C-04 | A result of a named quantity is titled with its name | done, `4f4d014` and `4080ca9` |
+| B-15 | `plot()` draws a bar for an estimate without a training history | done, `6ca29cb` and `ad2ff3c` |
+| X-01 | Delete the corruption methods of the datasets and their copy of the data | done, `2455072`, `34a7c66` and `00bf9a2` |
+| X-02 | Replace `SubsetView` by a tensor of indices | done, `01a80e7` and `26fe00d` |
+| X-03 | Delete the `device` argument of the datasets | not done. The datasets read the argument, so it stays. Its docstrings are corrected in `4cdcdb4` |
+| X-04 | Delete the arguments that nothing passes or reads | done, `d5e75f3` and `5ddd54e`. The `window_manager` argument of the datasets stays |
+| X-05 | Delete the functions and tables that nothing calls | done for three of five items, `6f8449e` and `677eb69`. `Estimator.to_base_params` and `utils._names` stay |
+| X-06 | Delete the second way to save a network and the loader of its format | done, `8d504d8` and `0940f8d` |
+| X-07 | Delete the unreachable branches in the models | done, `c821c47` |
+| X-10 | Correct the comments that name things that are gone | done, `4c7ab71` and `4c9f553` |
+| Q-01 to Q-05 | Five behaviours that nobody had run | done. Four are faults (B-16 to B-19). Q-03 is open and waits for the owner's decision |
+
+A second hash in a row is a follow-up from the review of the step.
+
+## What the execution showed
+
+**How the steps were made.** A small agent made each batch of steps, one commit per step, with
+a failing test first. A second agent reviewed the batch and repaired what it found. A final
+review then read every commit and ran the settings that the tests of the step did not run. The
+follow-up commits come from these reviews.
+
+**The checks at the end.**
+
+1. The suite without the slow tests gives 2741 passed and 12 skipped at `9470eda`. It gave 2604
+   passed and 12 skipped before Part 1. The dead-code steps removed 23 test cases with the code
+   that they tested, and the other steps added 160.
+2. A guard of 49 small public calls with fixed seeds was run before the step B-07 and after the
+   last step. Every number of every result is the same to the last digit. The steps from B-07 on
+   therefore changed no result of these calls. The calls cover every mode, the three kinds of
+   stream, shifting windows, decoders, permutation tests and two workers.
+3. The eight tests of the pretrained backbone skip in the container, where torchvision is missing.
+   One run with a copy of torchvision 0.29.2 beside the environment passed all eight.
+4. The linter's rules for unused and undefined names pass on the package.
+
+**What changes for a user.** These are the behaviours that differ from `52ab085`.
+
+- A window that is not a whole number of samples takes every sample stamped inside it on every
+  route. On the route by sample number, 0.5 s at 25 Hz was 12 samples and is now 13 (C-01).
+- A chunk of a rigorous ladder contains rows of the whole plan. Streams of two rates whose
+  whole-sample steps differ in time are put on one grid in time (C-05).
+- Spike times that are not sorted are sorted before they are binned (B-01). A spike stream takes
+  no `sample_rate` (B-02), its binned form reads `n_seconds` (B-16), and a setting or a time
+  vector that it does not read is reported (B-17, B-20).
+- `run()` validates `n_permutations` (B-03), restores the cuDNN flags (B-04), and lets Python
+  report an unknown argument (B-06). Its small-sample warning counts the windows that are built,
+  also when `drop_empty_windows` removes some (B-18).
+- The two transfer functions take `prediction_horizon` (B-14). With `rigorous=True` and
+  `bidirectional=True` they correct the direction from X to Y only and say so (B-12).
+- `scheduler_params` can override the library's own scheduler arguments (B-07).
+- A list `hidden_dim` is refused where an encoder or a decoder takes one width (B-08), and
+  `TransformerDecoder` refuses a width that its heads do not divide (B-19).
+- With `use_decoder=True`, the decoder of Y follows the settings of Y. The message that an
+  encoder without a decoder of its own gets an `MLPDecoder` is now a warning (B-09).
+- `lag` and `dimensionality` choose between the CPU and a GPU as the other modes do (C-02).
+- The directionality index is NaN whenever one direction is NaN (B-11).
+- A rigorous difference quantity warns about too few gammas as `mode='rigorous'` does (C-03).
+- `plot_embeddings` takes `show`, and `animate` draws a legend or a colour bar (B-10). A result of
+  a named function carries its name in the title and in `summary()` (C-04). `plot()` of an
+  estimate without a training history draws one bar (B-15).
+- `Trainer.train` no longer takes `save_best_model_path`, and `extract_embeddings` refuses a file
+  that is not in the format that `Training(save_best_model_path=...)` writes (X-06).
+- The datasets no longer have `apply_noise`, `apply_precision` and `reset`, and `SubsetView` is
+  gone (X-01, X-02).
+
+**Seen and left as it is.** The reviews met a few things that are no faults of Part 1.
+
+- `conditional_transfer_entropy` is titled "Transfer entropy" in a plot, because its mode is
+  `transfer`.
+- The bar of a KSG estimate is titled "Estimate", also for a named function.
+- `Results.compare` of two KSG estimates raises, because it compares training histories.
+- A decoder for a custom encoder class is an `MLPDecoder`, and the warning names the class.
+
+## Open points
+
+1. **Q-03.** A categorical stream gives no warning for an irregular clock or a gap, and the
+   warning of a continuous stream looks only at the first interval. The fix touches two stream
+   classes, the handler and the schema. It can be a step of Part 1 or wait for Part 2.
+2. **The rule of C-05 for two rates.** Streams whose whole-sample steps differ in time now go to
+   the grid in time. The owner may prefer another rule.
 
 ## What was checked before Part 1 started
 
@@ -119,3 +190,7 @@ what they showed.
   feature.
 - The set of settings "given by the caller" that also contains 16 defaults. It has no visible
   effect today.
+- Three things that Part 1 found alive: the `device` argument of the datasets with the import of
+  `utils.get_device` in the data layer (X-03), the `window_manager` argument of the temporal
+  datasets (X-04), and `Estimator.to_base_params` beside the two keys that `run.py` builds by
+  hand (X-05).
