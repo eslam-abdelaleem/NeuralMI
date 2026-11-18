@@ -305,7 +305,7 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
                                base_params=with_model_labels(params, split_id=split_id))
         runner = runner or sweep
         grid = {'embedding_dim': list(ks), 'run_id': list(range(n_restarts))}
-        for task_x, task_y, task_params, task_id in sweep._prepare_tasks(grid, windows_in_task=False):
+        for task_x, task_y, task_params, task_id in sweep._prepare_tasks(grid):
             # A restart is a repeat (its run_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             task_params = dict(task_params, split_id=split_id,

@@ -1491,7 +1491,7 @@ def _run_flat(
                                config_keys=produced['config_keys'],
                                axis_keys=produced['axis_keys'],
                                mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
-                               std_cols=produced['std_cols'], details=produced['details'],
+                               details=produced['details'],
                                row_scalars=produced['row_scalars'])
         if permutation_test:
             # run() refused a null the mode cannot give (_check_requests).

@@ -129,7 +129,7 @@ def _block_shuffle_spike_population(spikes: list, t_start: float, t_end: float,
     return shifted
 
 
-def _window_rows(x: Any, base_params: Dict[str, Any], ctx: Dict[str, Any]) -> int:
+def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
     """How many rows of X one block of a block shuffle holds: the rows that one row's span takes in.
 
     Rows in time order carry their geometry (:mod:`neural_mi.data.rows`), and a
@@ -200,7 +200,7 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
         return _circular_shift_spike_population(x_data, t_start, t_end, min_shift)
     n = x_data.shape[0] if hasattr(x_data, 'shape') else len(x_data)
     if permutation_shuffle == 'block':
-        rows = _window_rows(x_data, base_params, ctx)
+        rows = _window_rows(x_data, base_params)
         starts = np.arange(0, n, rows)
         order = np.concatenate([np.arange(s, min(s + rows, n))
                                 for s in starts[np.random.permutation(len(starts))]])
@@ -212,7 +212,7 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
 # One trial
 # ---------------------------------------------------------------------------
 
-def row_values(mode: str, produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
+def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
     """A producer's repeats summarised into one ``(mi, mi_raw)`` per ``dataframe`` row, by ``aggregate`` as
     the observed call's rows are. ``mi_raw`` is the mean of the repeats' measured values where they carry
     one, and of a single network's training-side value otherwise."""
@@ -242,7 +242,7 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     except Exception as exc:
         warnings.warn(f"Permutation trial failed: {exc}", UserWarning, stacklevel=user_stacklevel())
         return None
-    return row_values(mode, produced)
+    return row_values(produced)
 
 
 # ---------------------------------------------------------------------------

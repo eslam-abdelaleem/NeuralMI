@@ -63,12 +63,12 @@ def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
     return negative
 
 
-def _produced(rows, details, config_keys, *, mean_cols=('test_mi',), std_cols=(),
+def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
               first_cols=(), row_scalars=None) -> Dict[str, Any]:
     """A producer's rows and how to aggregate them. The axis they run along within each configuration is
     the mode's own, declared in MODES, which produce() adds."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
-                mean_cols=list(mean_cols), std_cols=list(std_cols), first_cols=list(first_cols),
+                mean_cols=list(mean_cols), first_cols=list(first_cols),
                 row_scalars=row_scalars or {})
 
 
@@ -84,7 +84,7 @@ def _repeat_params(params: Dict[str, Any], run_id: Any, has_run_id: bool) -> Dic
 # Modes whose repeat is one network
 # ---------------------------------------------------------------------------
 
-def produce_single_network(mode, x, y, base_params, grid, *, to_bits, n_workers=1):
+def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
     """estimate and sweep: one network per repeat."""
     results = ParameterSweep(x, y, base_params).run(grid, n_workers=n_workers)
     rows, details, config_keys = single_network_rows(results, grid, to_bits)
@@ -410,7 +410,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
 def produce_precision(x, y, base_params, *, to_bits, n_workers=1, precision_kwargs=None):
     """One baseline network, evaluated at every tau."""
     from neural_mi.analysis.precision import run_precision_analysis
-    out = run_precision_analysis(x, y, base_params, n_workers=n_workers, **(precision_kwargs or {}))
+    out = run_precision_analysis(x, y, base_params, **(precision_kwargs or {}))
     rows = []
     for record in out['samples']:
         value = convert_record({'mi': record['mi']}, to_bits)['mi']
@@ -432,7 +432,6 @@ def produce_precision(x, y, base_params, *, to_bits, n_workers=1, precision_kwar
     for entry in (info.get('precision_thresholds') or {}).values():
         if entry.get('threshold_value') is not None:
             entry['threshold_value'] = entry['threshold_value'] * scale
-    info.pop('raw_results', None)
     return _produced(rows, {0: info}, (), mean_cols=())
 
 
@@ -734,7 +733,7 @@ class Mode:
 
 
 def _single(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_single_network(mode, x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers)
+    return produce_single_network(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers)
 
 
 def _lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):

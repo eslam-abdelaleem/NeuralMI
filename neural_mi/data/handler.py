@@ -462,9 +462,6 @@ class StreamBundle(_PairAccessors, AlignedStreams):
     about ``x_data``/``y_data`` keeps working because those names still resolve.
     """
 
-    def __init__(self, streams, **kwargs):
-        super().__init__(streams, **kwargs)
-
 
 class PairedTemporalDataset(StreamBundle):
     """Wrapper for paired X and Y datasets with temporal alignment.

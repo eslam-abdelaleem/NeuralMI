@@ -22,7 +22,6 @@ def run_lag_analysis(
     sweep_grid: Optional[Dict[str, Any]] = None,
     n_workers: int = 1,
     equalize_n: bool = False,
-    **kwargs
 ) -> List[Dict[str, Any]]:
     """
     Estimates MI across a range of lags via nonlinear cross-correlation.
@@ -48,8 +47,6 @@ def run_lag_analysis(
         The number of parallel processes to use for the analysis.
     equalize_n : bool, optional
         If True, will equalize the number of samples in each task by truncating according to the smallest.
-    **kwargs : dict
-        Additional keyword arguments (currently unused in this mode).
 
     Returns
     -------

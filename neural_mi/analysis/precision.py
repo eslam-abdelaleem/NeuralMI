@@ -45,7 +45,6 @@ def run_precision_analysis(
     tau_grid: List[float], corrupt_target: str = 'x',
     corruption_method: str = 'rounding', n_noise_samples: int = 50,
     threshold_ratio: Union[float, List[float]] = 0.9,
-    n_workers: int = 1,
 ) -> Dict[str, Any]:
     """Estimate spike-timing precision via a "Train Once, Evaluate Many" sweep.
 
@@ -85,12 +84,6 @@ def run_precision_analysis(
         If a list is provided, thresholds are computed for all ratios and
         returned in the ``precision_thresholds`` dict; the first ratio is
         used as the primary result reported in ``details['precision_tau']``.
-    n_workers : int, default=1
-        Unused: precision analysis is inherently single-process. It trains
-        one baseline model, then evaluates it repeatedly (inference only)
-        across the tau grid. There is no independent work to parallelize.
-        Accepted so the top-level ``run(..., n_workers=...)`` argument, forwarded uniformly to every mode, doesn't raise a ``TypeError``.
-
 
     Returns
     -------
@@ -110,7 +103,6 @@ def run_precision_analysis(
           - ``'precision_thresholds'``: dict mapping each ratio to its
             ``{'precision_tau', 'threshold_value'}`` result (``precision_tau``
             is ``None`` per-ratio under the same not-found condition).
-          - ``'raw_results'``: same DataFrame as ``'dataframe'``.
     """
     logger.info("Initializing Precision Analysis...")
 

@@ -366,7 +366,7 @@ class TestRepeatsThatProducedNothing:
         produced = {'rows': [{'config_id': 0, 'run_id': r, 'mi': v, 'raw_train_mi': v - 0.1}
                              for r, v in enumerate([0.3, 0.0, 0.5])],
                     'details': {}, 'axis_keys': []}
-        mi, raw = row_values('estimate', produced)[(0,)]
+        mi, raw = row_values(produced)[(0,)]
         assert mi == pytest.approx(0.4) and raw == pytest.approx(0.3)
 
     def test_measured_repeats_count_whatever_their_sign(self):

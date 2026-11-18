@@ -259,7 +259,7 @@ class BundleShifter:
     reads is the caller's job (``pack``).
     """
 
-    def __init__(self, streams, pack=None, shift=False):
+    def __init__(self, streams, shift=False):
         """
         Parameters
         ----------
@@ -268,9 +268,6 @@ class BundleShifter:
             value takes ``raw``, ``window_size``, ``step_size``, and optionally
             ``encoder`` and ``period`` (default 1.0). ``window_size``/
             ``step_size`` are already in that stream's own raw-sample units.
-        pack : callable, optional
-            Maps the name-keyed windows to whatever the caller wants back. The
-            default returns them by name.
         shift : bool, optional
             Whether the windows will move. Each stream then keeps one step at
             its end for the shift.
@@ -295,7 +292,6 @@ class BundleShifter:
         self.n_windows = min(sh.n_windows for sh in self.shifters.values())
         for shifter in self.shifters.values():
             shifter.n_windows = self.n_windows
-        self._pack = pack
 
     def windows_at(self, shift):
         """Reslice every stream at ``shift``, given in the reference's samples."""
@@ -305,7 +301,7 @@ class BundleShifter:
             own_shift = shift if name == self.reference else int(round(shift * reference_period
                                                                         / self.periods[name]))
             out[name] = shifter.windows_at(max(0, min(own_shift, shifter.max_shift)))
-        return self._pack(out) if self._pack is not None else out
+        return out
 
     def random_shift(self, generator: torch.Generator = None) -> int:
         return self.shifters[self.reference].random_shift(generator)

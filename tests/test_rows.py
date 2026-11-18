@@ -198,7 +198,7 @@ class TestBlockShuffle:
             'transfer_series_off_a_grid'])
     def test_a_block_holds_the_rows_one_row_spans(self, x, params, rows):
         from neural_mi.analysis.permutation import _window_rows
-        assert _window_rows(x, params, {}) == rows
+        assert _window_rows(x, params) == rows
 
 
 class TestOffsetQuantity:
@@ -287,7 +287,7 @@ class TestShiftingRowsAStrideThins:
     def test_a_block_of_rows_built_at_every_step_holds_one_span(self):
         from neural_mi.analysis.permutation import _window_rows
         params = {'row_step': 3.0, 'row_span': 5.0, '_row_phases': 3}
-        assert _window_rows(torch.zeros(40, 1, 5), params, {}) == 5
+        assert _window_rows(torch.zeros(40, 1, 5), params) == 5
 
 
 class TestRowIdentity:

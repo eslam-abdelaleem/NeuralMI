@@ -176,8 +176,7 @@ def _hashable(value: Any) -> Any:
 
 
 def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'mi',
-              mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
-              std_cols: Iterable[str] = ()) -> pd.DataFrame:
+              mean_cols: Iterable[str] = (), first_cols: Iterable[str] = ()) -> pd.DataFrame:
     """One row per group: ``mi_mean``, ``mi_std``, ``n_runs``, ``n_zero``, ``n_failed`` and column means.
 
     A repeat that carries its measured value in ``mi_raw`` (a difference of
@@ -191,7 +190,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     ``n_zero`` counts the others, and a group whose repeats all produced
     nothing reports 0. ``mi_std`` is the sample standard deviation across the
     repeats used and is NaN below two, never 0. ``mean_cols`` are averaged into
-    ``<col>_mean`` and ``std_cols`` spread into ``<col>_std`` the same way;
+    ``<col>_mean`` the same way;
     ``first_cols`` are constant within a group and copied. ``n_runs`` counts
     every repeat, and ``n_failed`` those that could not produce a number (NaN),
     such as a repeat of a difference in which a term failed
@@ -201,7 +200,6 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     stand-in and restored afterwards.
     """
     mean_cols = [c for c in mean_cols if c in runs.columns]
-    std_cols = [c for c in std_cols if c in runs.columns]
     first_cols = [c for c in first_cols if c in runs.columns and c not in group_cols]
     if runs.empty:
         cols = (list(group_cols) + ['mi_mean', 'mi_std', 'n_runs', 'n_zero', 'n_failed']
@@ -249,9 +247,6 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
             col_values = pd.to_numeric(group[f'{col}_raw' if raw else col], errors='coerce')
             col_mean = float(col_values.mean()) if col_values.notna().any() else math.nan
             row[f'{col}_mean'] = max(col_mean, 0.0) if raw and not math.isnan(col_mean) else col_mean
-        for col in std_cols:
-            col_values = pd.to_numeric(group[col], errors='coerce')
-            row[f'{col}_std'] = float(col_values.std(ddof=1)) if col_values.notna().sum() >= 2 else math.nan
         for col in first_cols:
             row[col] = group[col].iloc[0]
         rows.append(row)
@@ -291,7 +286,6 @@ def _warn_zero_repeats(zero_groups: List[Tuple[int, int]]) -> None:
 def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
                   config_keys: Sequence[str] = (), axis_keys: Sequence[str] = (),
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
-                  std_cols: Iterable[str] = (),
                   details: Optional[Dict[int, Dict[str, Any]]] = None,
                   row_scalars: Optional[Dict[int, Dict[str, Any]]] = None):
     """Assemble repeat rows into a :class:`Results`.
@@ -341,8 +335,7 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
     params['axis_keys'] = list(axis_keys)
 
     group_cols = [c for c in ordered if c in runs.columns]
-    dataframe = aggregate(runs, group_cols, mean_cols=mean_cols, first_cols=first_cols,
-                          std_cols=std_cols)
+    dataframe = aggregate(runs, group_cols, mean_cols=mean_cols, first_cols=first_cols)
     for cid, scalars in (row_scalars or {}).items():
         mask = dataframe['config_id'] == cid
         for col, value in scalars.items():

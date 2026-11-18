@@ -12,10 +12,10 @@ from neural_mi.analysis.assemble import build_results
 
 
 def make_results(mode, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
-                 mean_cols=(), first_cols=(), std_cols=(), row_scalars=None, **params):
+                 mean_cols=(), first_cols=(), row_scalars=None, **params):
     return build_results(mode, {'output_units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
-                         first_cols=first_cols, std_cols=std_cols, details=details or {},
+                         first_cols=first_cols, details=details or {},
                          row_scalars=row_scalars)
 
 
