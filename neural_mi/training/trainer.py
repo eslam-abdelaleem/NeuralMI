@@ -463,7 +463,7 @@ class Trainer:
             ``ReduceLROnPlateau`` is stepped with the current test MI as the metric
             (maximisation mode); all other schedulers are stepped unconditionally.
             Build the scheduler via ``task.py`` using the ``scheduler`` /
-            ``scheduler_params`` keys in ``base_params``. Defaults to ``None``.
+            ``scheduler_params`` settings of the call. Defaults to ``None``.
         track_embeddings : bool, float, int, or str, optional
             Controls whether embeddings are extracted and stored at every epoch for
             post-hoc animation.  Mirrors the ``eval_train`` style:

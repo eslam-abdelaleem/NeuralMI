@@ -100,10 +100,10 @@ def _run_pair_task_for_pool(args: tuple) -> Dict[str, Any]:
 def _dispatch_pairs(pair_tasks: List[tuple], n_workers: int, show_progress: bool) -> List[Dict[str, Any]]:
     """Execute per-pair MI sweeps, parallelising *across pairs* when ``n_workers > 1``.
 
-    Mirrors ``analysis/dimensionality.py``'s ``_dispatch_splits``: a single
-    pair forwards ``n_workers`` into its own inner sweep; multiple pairs with
-    ``n_workers > 1`` are dispatched to a ``Pool(n_workers)`` with the inner
-    sweep forced to ``n_workers=1`` to avoid nested pools.
+    A single pair forwards ``n_workers`` into its own inner sweep. Multiple
+    pairs with ``n_workers > 1`` are dispatched to a pool opened by
+    ``parallel.worker_pool``, with the inner sweep forced to ``n_workers=1`` to
+    avoid nested pools.
     """
     n_pairs = len(pair_tasks)
 

@@ -6,7 +6,7 @@ Each decoder is the approximate inverse of the corresponding encoder in
 ``z`` (shape ``(batch, embedding_dim)``) and reconstructs the original input
 (shape ``(batch, n_channels, window_size)``).
 
-Decoders are used when ``use_decoder=True`` in ``base_params``.  The
+Decoders are used when ``use_decoder=True`` in the settings of the call.  The
 reconstruction loss (MSE between input and reconstruction) is added to the
 training objective, encouraging the encoder to retain information about the
 input while maximising mutual information with the other variable (Deep
@@ -529,7 +529,7 @@ def build_decoder(
     window_size : int
         Sequence length of the reconstructed output. For ``'cnn2d'``, used
         only as a fallback (assumed square) when ``height``/``width`` are not
-        given in ``**kwargs``.
+        given.
     n_layers : int
         Number of decoder layers.
     output_activation : str

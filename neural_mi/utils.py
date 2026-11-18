@@ -69,8 +69,8 @@ def _configure_multiprocessing() -> None:
     """Lazily configure multiprocessing for parallel pool creation.
 
     Called once, lazily, just before any Pool is created. Guarded by
-    _mp_configured so it is idempotent even if workflow.py and sweep.py both
-    call it in the same process.
+    _mp_configured so it is idempotent even if several pools are opened
+    in the same process (``parallel.worker_pool`` calls it before each one).
     """
     global _mp_configured
     if _mp_configured:
@@ -135,7 +135,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
     ``step_size`` reads any value below 1 as a fraction of ``window_size``, and
     these quantities have no single window length for a fraction to refer to
     (``cross_predictive_information`` has its own ``k``,
-    ``mi_rate`` has ``h`` and ``W``). Whole samples only, therefore, with no
+    ``mi_rate`` has ``h`` and ``half_width``). Whole samples only, therefore, with no
     fractional reading.
     """
     if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
@@ -143,7 +143,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
             f"stride must be a whole number of samples, got {stride!r}. Unlike a "
             f"processor's step_size, stride has no fractional reading: {quantity} "
             f"has no single window length for a fraction to be taken of. For a "
-            f"fractional step over a raw series, use block_mi's step_size."
+            f"fractional step over a raw series, use block_mi, with a step_size in the window parameters of its processing."
         )
     if stride < 1:
         raise ValueError(f"stride must be >= 1, got {stride}.")
@@ -976,9 +976,8 @@ def build_optimizer_and_scheduler(
 ) -> Tuple[torch.optim.Optimizer, Optional[Any]]:
     """Build the optimizer and optional LR scheduler from base_params.
 
-    Shared by task.py (per-sweep training, which may include reconstruction
-    decoders and a per-head LR multiplier) and precision.py (a single
-    train-once-evaluate-many baseline model, no decoders). This function
+    Used by task.py for each training run, which may include reconstruction
+    decoders and a per-head LR multiplier. This function
     expects ``params`` to be fully populated (e.g. via
     ``ParameterValidator.apply_defaults``): it accesses ``learning_rate`` and
     ``n_epochs`` strictly and will raise a ``KeyError`` if either is missing,

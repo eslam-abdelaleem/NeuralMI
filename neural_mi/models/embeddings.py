@@ -1308,11 +1308,10 @@ class VariationalWrapper(nn.Module):
     contribution of exactly ``0.0``, giving a deterministic, stable embedding
     for downstream tasks.
 
-    This class replaces the former ``VarMLP`` and generalises variational
-    embeddings to *all* encoder architectures (MLP, CNN1D, GRU, LSTM, TCN,
-    Transformer, and any custom encoder).  Enable it by setting
-    ``use_variational=True`` in ``base_params``; ``build_critic`` wraps the
-    selected encoder automatically.
+    It gives variational embeddings to *all* encoder architectures (MLP, CNN1D,
+    GRU, LSTM, TCN, Transformer, and any custom encoder).  Enable it with
+    ``Model(use_variational=True)``; ``build_critic`` wraps the selected encoder
+    automatically.
 
     Parameters
     ----------

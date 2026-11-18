@@ -47,7 +47,7 @@ moved in time.
 | `conditional.py`, `interaction.py`, `transfer.py` | the component trainings of the difference quantities |
 | `offsets.py` | the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `utils.build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of `processing=`) and `grid_rows` |
 
-**`neural_mi/data/`** contains the preprocessing. In `plan.py`, `RowPlan` is the
+**`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the
 one plan of every stream that a quantity uses. Both the rows of every task and
 the streams of every term come from this plan (see [The row plan](#the-row-plan)
 below). `handler.py` has `create_dataset` for any number of streams on one grid,
@@ -188,8 +188,8 @@ A null trial reruns the mode's producer, with X moved in time, through the same
 `produce()` call as the observed value. The null is therefore built from exactly
 the rows that the observed value was built from. Moving the source leaves Y and
 W in place, so Y's history in transfer entropy and the link between Y and W in
-the conditional quantities are kept. The trials go through `dispatch_tasks` like
-every other task.
+the conditional quantities are kept. The trials run in a pool opened by `parallel.worker_pool`, like
+every other loop of independent work.
 
 ### Parallelism and seeds
 

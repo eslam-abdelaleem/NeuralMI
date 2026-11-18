@@ -510,9 +510,6 @@ class PairedTemporalDataset(StreamBundle):
             validate_windows=validate_windows, step_size=step_size,
         )
 
-    # The two streams by their historic names. Read-only: nothing outside
-    # __init__ ever rebound them, only mutated the dataset objects they hold.
-
 class AlignedStaticStreams(_NamedStreams, Dataset):
     """Any number of already-windowed streams, truncated to a common length.
 
@@ -526,7 +523,7 @@ class AlignedStaticStreams(_NamedStreams, Dataset):
         self._adopt_streams(streams, 'AlignedStaticStreams')
         if len(self._streams) > 1:
             self._align_datasets()
-        logger.info("Created PairedDataset")
+        logger.info("Created AlignedStaticStreams")
 
     def _align_datasets(self):
         """Refuse streams whose rows do not line up one for one (data.plan.rows_line_up), as every call
