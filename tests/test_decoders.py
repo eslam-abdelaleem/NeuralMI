@@ -6,9 +6,9 @@ embedding_model='cnn' and CNN2DDecoder for embedding_model='cnn2d' (matching
 the real embedding_model names, not 'cnn1d'), and that use_decoder=True works
 end-to-end for both without a shape mismatch in the reconstruction loss.
 """
+import warnings
 
 import numpy as np
-import warnings
 import pytest
 import torch
 
