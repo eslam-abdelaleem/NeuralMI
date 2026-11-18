@@ -846,10 +846,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             "and cannot also be Y's encoder. Set shared_encoder=False."
         )
 
-    bias_x = bias_y = values['bias']
+    bias = values['bias']
 
-    for Model_, unused in ((Model_x, None), (Model_y, None)):
-        if not (bias_x and bias_y) and not getattr(Model_, 'zero_preserving', True):
+    for Model_ in (Model_x, Model_y):
+        if not bias and not getattr(Model_, 'zero_preserving', True):
             warnings.warn(
                 f"bias=False was requested and {Model_.__name__} carries an "
                 f"input-independent additive term (a positional encoding or biases "
@@ -864,7 +864,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # explicit bias request that such a class cannot receive is reported rather
     # than forced on it.
     for Model_, kwargs in ((Model_x, model_kwargs), (Model_y, model_kwargs_y)):
-        if 'bias' not in kwargs and not (bias_x and bias_y):
+        if 'bias' not in kwargs and not bias:
             # Only reachable when bias was actually turned off AND the class cannot
             # receive it. Gating this on any other capability would report a bias
             # problem the class does not have.
@@ -909,18 +909,18 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # one encoder, so the two sides never share statistics.
     _dim_x = embedding_params['input_dim_x']
     modes_x, mode_y = _scaling_modes(embedding_params, len(_dim_x) if isinstance(_dim_x, tuple) else 1)
-    scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias_x,
+    scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias,
                              reads_padding=model_kwargs.get('no_spike_value'))
-    scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias_y,
+    scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias,
                              reads_padding=model_kwargs_y.get('no_spike_value'))
 
     # Optionally wrap with VariationalWrapper, works for every encoder type. A
     # shared encoder shares its variational heads as well.
     if use_variational:
-        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias_x)
+        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias)
         net_y = (net_x if shared_encoder and scaled_y is scaled_x
                  else VariationalWrapper.sharing(net_x, scaled_y) if shared_encoder
-                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias_y))
+                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias))
     else:
         net_x, net_y = scaled_x, scaled_y
 

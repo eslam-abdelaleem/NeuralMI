@@ -151,12 +151,6 @@ def split_preparation(sweep_grid: Optional[Dict[str, Sequence]]
     return prepared, grid
 
 
-def expand(sweep_grid: Optional[Dict[str, Sequence]]) -> List[Tuple[int, Dict[str, Any], Any]]:
-    """Every ``(config_id, config, run_id)`` a grid asks for, configuration-major."""
-    configs, run_ids = split_grid(sweep_grid)
-    return [(cid, cfg, rid) for cid, cfg in enumerate(configs) for rid in run_ids]
-
-
 def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     """The per-network measurements out of one training task's result dict."""
     return {k: task_result[k] for k in NETWORK_KEYS if k in task_result}
