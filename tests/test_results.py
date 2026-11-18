@@ -398,7 +398,7 @@ class TestNamedQuantityTitle:
     def test_summary_names_the_quantity(self, capsys):
         rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
         out = capsys.readouterr().out
-        assert "quantity = 'mi_rate'" in out
+        assert "quantity    : mi_rate" in out
         assert "mode = 'conditional'" in out
 
     def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
@@ -408,6 +408,13 @@ class TestNamedQuantityTitle:
         plt.close('all')
         r.summary()
         assert 'quantity' not in capsys.readouterr().out
+
+    def test_the_quantity_of_the_mode_itself_is_not_repeated_in_the_title(self):
+        components = {'mi_xw_y': 1.25, 'mi_x_y': 0.6, 'mi_w_y': 0.43}
+        r = rf.difference('interaction', components, 0.22, quantity='interaction_information')
+        ax = r.plot(show=False)
+        assert ax.get_title() == 'Interaction information components'
+        plt.close('all')
 
     def test_the_bar_labels_stay_as_they_are(self):
         r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')

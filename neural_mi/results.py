@@ -221,8 +221,11 @@ def _draw_components(result: 'Results', ax, view):
     r = view.row.iloc[0]
     labels = [label for _, label in spec.components] + [spec.symbol]
     values = [r[f'{col}_mean'] for col, _ in spec.components] + [r['mi_mean']]
+    # A named function that runs this mode for another quantity (mi_rate through 'conditional') is
+    # named in the title. The quantity that the mode itself estimates is in the title already.
     quantity = result.params.get('quantity')
-    title = f'{quantity} ({spec.title})' if quantity else spec.title
+    own = quantity is None or quantity.replace('_', ' ').lower() == (spec.label or '').lower()
+    title = spec.title if own else f'{quantity} ({spec.title})'
     _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
     return ax, False
 
@@ -697,7 +700,7 @@ class Results:
         print(sep)
         quantity = self.params.get('quantity')
         if quantity:
-            print(f"  quantity = '{quantity}'")
+            print(f"  {'quantity':<12}: {quantity}")
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:
