@@ -354,7 +354,8 @@ class RowPlan:
             for name, s in self.streams.items():
                 period = stream_period(s.params, s.time)
                 a = int(round((start - origin) / period))
-                b = a + seconds_to_samples(end - start, period)
+                window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
+                b = a + (hi - lo - 1) * step + window + (step - 1 if self.shift else 0)
                 time = None if s.time is None else np.asarray(s.time)[a:b]
                 streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
             return RowPlan(streams, shift=self.shift)

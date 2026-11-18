@@ -239,3 +239,14 @@ class TestAWindowContainsEverySampleStampedInsideIt:
                                           plan.rows()['windows']['x'][lo:hi].numpy())
             if shift:
                 assert chunk.rows()['shifter'].n_windows >= hi - lo
+
+    @pytest.mark.parametrize('window, step', [(0.3, 0.1), (0.5, 0.25), (0.62, 0.3)])
+    def test_a_chunk_keeps_its_rows_when_the_step_is_not_whole_samples(self, window, step):
+        x = np.random.default_rng(0).standard_normal((500, 2)).astype('float32')
+        params = {'window_size': window, 'step_size': step, 'sample_rate': 25}
+        plan = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
+                                   y=resolve_stream(x, None, 'continuous', params)), shift=True)
+        for lo, hi in [(0, 5), (3, 9), (len(plan) - 6, len(plan))]:
+            chunk = plan.cut(np.arange(lo, hi))
+            assert len(chunk) == hi - lo
+            assert chunk.rows()['shifter'].n_windows >= hi - lo
