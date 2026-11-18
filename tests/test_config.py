@@ -57,6 +57,11 @@ def test_split_renames():
     assert d == {"split_mode": "random", "split_gap_fraction": 0.0}
 
 
+def test_estimator_renames():
+    d = cfg.Estimator(name="smile", params={"clip": 5.0}).to_base_params()
+    assert d == {"estimator_name": "smile", "estimator_params": {"clip": 5.0}}
+
+
 def test_output_units_and_labels_split():
     o = cfg.Output(units="nats", channel_names_x=["a", "b"])
     bp = o.to_base_params()
@@ -79,7 +84,7 @@ def test_conditional_splits_w_from_analysis():
 # Consistency: every emitted base_params key must be a real schema key
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("cls", [cfg.Model, cfg.Training, cfg.Split, cfg.Output])
+@pytest.mark.parametrize("cls", [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output])
 def test_shared_config_keys_are_valid_schema_keys(cls):
     emitted = set(_fill_all(cls).to_base_params())
     unknown = emitted - set(BASE_PARAMS_SCHEMA)

@@ -210,6 +210,10 @@ class Estimator:
     name: Optional[str] = None                     # 'infonce'|'smile'|'ksg'
     params: Optional[Dict[str, Any]] = None
 
+    def to_base_params(self) -> Dict[str, Any]:
+        return _non_none(self, rename={"name": "estimator_name",
+                                       "params": "estimator_params"})
+
 
 @dataclass
 class Output:
