@@ -282,6 +282,16 @@ def test_prediction_horizon_is_one_whole_number(short):
             nmi.conditional_transfer_entropy(xs, ys, ws, history_window=2, prediction_horizon=bad, **FAST)
 
 
+def test_prediction_horizon_is_passed_by_keyword():
+    """The argument was added after the others, so a positional call keeps its meaning."""
+    import inspect
+    for function, leading in ((nmi.transfer_entropy, ['x_data', 'y_data', 'history_window']),
+                              (nmi.conditional_transfer_entropy, ['x_data', 'y_data', 'w_data', 'history_window'])):
+        parameters = inspect.signature(function).parameters
+        assert list(parameters)[:len(leading) + 2] == leading + ['stride', 'bidirectional']
+        assert parameters['prediction_horizon'].kind is inspect.Parameter.KEYWORD_ONLY
+
+
 def test_transfer_entropy_y_to_x(gauss, exact):
     x, y, _, _ = gauss
     near(val(nmi.transfer_entropy(y, x, history_window=2, **KSG)),

@@ -682,8 +682,8 @@ def block_mi(
 
 def transfer_entropy(
     x_data, y_data, history_window: Union[int, list], stride: int = 1,
-    prediction_horizon: int = 1, bidirectional: bool = False, rigorous=False,
-    n_workers: int = 1, show_progress: bool = True, **run_kwargs
+    bidirectional: bool = False, rigorous=False,
+    n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})`.
 
@@ -711,7 +711,7 @@ def transfer_entropy(
         See :func:`active_information_storage`.
     prediction_horizon : int, default=1
         The number of Y's next rows that form its future. It is one whole
-        number for the call, not an iterable.
+        number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
         Also estimate :math:`\text{TE}_{Y\to X}` and the directionality index.
     rigorous, n_workers, show_progress, **run_kwargs
@@ -745,8 +745,8 @@ def transfer_entropy(
 
 def conditional_transfer_entropy(
     x_data, y_data, w_data, history_window: Union[int, list], stride: int = 1,
-    prediction_horizon: int = 1, bidirectional: bool = False, rigorous=False,
-    n_workers: int = 1, show_progress: bool = True, **run_kwargs
+    bidirectional: bool = False, rigorous=False,
+    n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})`.
 
@@ -765,7 +765,7 @@ def conditional_transfer_entropy(
         See :func:`active_information_storage`.
     prediction_horizon : int, default=1
         The number of Y's next rows that form its future. It is one whole
-        number for the call, not an iterable.
+        number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
         Also estimate the reverse direction, conditioned on W as well.
     rigorous, n_workers, show_progress, **run_kwargs
