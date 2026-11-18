@@ -860,15 +860,20 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         indistinguishable from spike times alone. A timestamped continuous
         partner supplies that mask via its own coverage rule, which this flag
         leaves untouched.
+    n_seconds : float, optional
+        Explicit recording duration in seconds, used as the end of the temporal
+        extent instead of the last observed spike, as in ``SpikeWindowDataset``.
     """
 
     def __init__(self, spike_times, bin_size: float,
                  window_manager=None, device=None, normalize: bool = False,
-                 data_device='cpu', drop_empty_windows: bool = True):
+                 data_device='cpu', drop_empty_windows: bool = True,
+                 n_seconds=None):
         super().__init__(window_manager, device, data_device)
         self.drop_empty_windows = drop_empty_windows
         self.data_orig = [np.sort(np.array(st)) for st in spike_times]
         self.bin_size = bin_size
+        self._n_seconds = n_seconds
         self.normalize = normalize
         if window_manager is not None:
             self.set_window_manager(window_manager)
@@ -885,7 +890,8 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         valid = [st for st in self.data_orig if len(st) > 0]
         if not valid:
             return 0, 0
-        return min(st[0] for st in valid), max(st[-1] for st in valid)
+        t_end = float(self._n_seconds) if self._n_seconds is not None else max(st[-1] for st in valid)
+        return min(st[0] for st in valid), t_end
 
     def move_data_to_windows(self):
         if self.window_manager is None:

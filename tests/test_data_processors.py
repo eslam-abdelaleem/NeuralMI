@@ -1149,3 +1149,35 @@ def test_spike_stream_sample_rate_is_an_unknown_setting(spike_data):
                 model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                 training=nmi.Training(n_epochs=1, patience=1),
                 n_workers=1, show_progress=False)
+
+
+def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
+    rng = np.random.default_rng(seed)
+    return [np.sort(rng.uniform(0, duration * 0.8, 200)) for _ in range(n_neurons)]
+
+
+def test_binned_spikes_read_n_seconds_like_the_padded_form():
+    """With drop_empty_windows=False and n_seconds past the last spike, both forms build the same windows,
+    and the windows after the last spike hold zero counts."""
+    x, y = _spikes_ending_early(0), _spikes_ending_early(1)
+    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
+    built = {}
+    for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
+        p = {**base, **extra, 'n_seconds': 20.0}
+        built[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
+                                     processor_type_y='spike', processor_params_y=p)
+    assert built['padded'].x_data.shape[0] == 20
+    assert built['binned'].x_data.shape[0] == 20
+    assert float(built['binned'].x_data[-2:].sum()) == 0.0
+
+
+def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
+    """Without n_seconds the extent is still the last spike, as in the padded form."""
+    x, y = _spikes_ending_early(0), _spikes_ending_early(1)
+    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
+    n = {}
+    for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
+        p = {**base, **extra}
+        n[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
+                                 processor_type_y='spike', processor_params_y=p).x_data.shape[0]
+    assert n['binned'] == n['padded'] < 20

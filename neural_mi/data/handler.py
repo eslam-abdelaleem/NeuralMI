@@ -626,7 +626,8 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
         if s['bin_size'] is not None:
             return BinnedSpikeDataset(data, bin_size=s['bin_size'], device=device,
                                       normalize=s['normalize_bins'], data_device=data_device,
-                                      drop_empty_windows=s['drop_empty_windows'])
+                                      drop_empty_windows=s['drop_empty_windows'],
+                                      n_seconds=s['n_seconds'])
         return SpikeWindowDataset(data, time, device=device,
                                   no_spike_value=s['no_spike_value'],
                                   exclude_bursty_neurons=s['exclude_bursty_neurons'],
