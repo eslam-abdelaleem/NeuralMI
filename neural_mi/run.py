@@ -1046,6 +1046,8 @@ def _run_flat(
     sweep_grid = _normalise_grid(sweep_grid)
     if isinstance(min_permutations, bool) or not isinstance(min_permutations, int) or min_permutations < 1:
         raise ValueError(f"min_permutations must be a positive integer, got {min_permutations!r}.")
+    if isinstance(n_permutations, bool) or not isinstance(n_permutations, int) or n_permutations < 1:
+        raise ValueError(f"n_permutations must be a positive integer, got {n_permutations!r}.")
     _call_args = dict(locals())
     # Y and W read with X's processor and settings when they have none of their
     # own (defaults.stream_processing), resolved here once for every path below:

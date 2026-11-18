@@ -158,6 +158,13 @@ class TestNPermutationsDefault:
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
                     min_permutations=value, show_progress=False)
 
+    @pytest.mark.parametrize('value', [0, -1, 2.5])
+    def test_n_permutations_must_be_a_positive_integer(self, value):
+        x, y = _pair()
+        with pytest.raises(ValueError, match='n_permutations must be a positive integer'):
+            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
+                    n_permutations=value, show_progress=False)
+
     def test_permutation_rigorous_raises(self):
         x, y = _pair()
         with pytest.raises(ValueError, match="not supported for mode='rigorous'"):
