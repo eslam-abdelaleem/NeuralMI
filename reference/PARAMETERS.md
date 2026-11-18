@@ -103,7 +103,6 @@ neuron.
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
 | `exclude_bursty_neurons` | `False` | Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
 | `burst_threshold_multiplier` | `5.0` | The threshold for `exclude_bursty_neurons`. |
-| `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
 
 **`'categorical'`** reads integer labels of shape `(n_timepoints, n_channels)`.
 Other values are mapped to consecutive integers with a warning.

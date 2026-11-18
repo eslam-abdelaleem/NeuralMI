@@ -1138,3 +1138,14 @@ def test_binned_spikes_unsorted_equal_sorted_through_run():
                     n_workers=1, seed=0, show_progress=False)
         estimates.append(r.mi_estimate)
     assert estimates[0] == estimates[1]
+
+
+def test_spike_stream_sample_rate_is_an_unknown_setting(spike_data):
+    """A spike stream has no sample_rate, so it is reported as every other unknown processor setting."""
+    import neural_mi as nmi
+    with pytest.raises(ValueError, match="Unknown parameters.*sample_rate"):
+        nmi.run(spike_data, spike_data, mode='estimate',
+                processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'sample_rate': 1000.0}),
+                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                training=nmi.Training(n_epochs=1, patience=1),
+                n_workers=1, show_progress=False)

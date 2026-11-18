@@ -79,6 +79,8 @@ def run_lag_analysis(
                     f"Lag range [{min(lag_range)}, {max(lag_range)}]s = "
                     f"[{int(round(min(lag_range)*sample_rate))}, "
                     f"{int(round(max(lag_range)*sample_rate))}] samples.")
+    elif proc_type_x == 'spike' and proc_type_y == 'spike':
+        logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
 

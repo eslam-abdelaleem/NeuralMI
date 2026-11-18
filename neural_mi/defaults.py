@@ -303,7 +303,7 @@ PROCESSOR_DEFAULTS = {
                    'sample_rate': None, 'period_tolerance': 0.05, 'padded_share': 0.1, 'gap_multiple': 3.0,
                    'bridged_share': 0.3},
     'spike': {'window_size': None, 'step_size': None, 'max_spikes_per_window': None, 'n_seconds': None,
-              'sample_rate': None, 'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
+              'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
               'exclude_bursty_neurons': False, 'burst_threshold_multiplier': 5.0,
               'drop_empty_windows': True},
     'categorical': {'window_size': None, 'step_size': None, 'sample_rate': None,
