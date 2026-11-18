@@ -15,7 +15,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Model, Training
 from neural_mi.models.decoders import (
-    build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder,
+    build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder, TransformerDecoder,
 )
 from neural_mi.defaults import default_of
 
@@ -239,3 +239,15 @@ class TestDecoderOfEachSide:
                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
                                 use_decoder=True),
                     training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+
+
+class TestTransformerDecoderHeads:
+    """The decoder refuses a width that its heads do not divide, as the transformer encoder does."""
+
+    def test_a_width_that_the_heads_do_not_divide_raises(self):
+        with pytest.raises(ValueError, match=r"hidden_dim \(30\) must be divisible by nhead \(4\)\."):
+            TransformerDecoder(embedding_dim=8, hidden_dim=30, n_channels=2, window_size=5, nhead=4)
+
+    def test_a_width_that_the_heads_divide_is_kept(self):
+        d = TransformerDecoder(embedding_dim=8, hidden_dim=32, n_channels=2, window_size=5, nhead=4)
+        assert d.memory_proj.out_features == 32

@@ -404,11 +404,8 @@ class TransformerDecoder(BaseDecoder):
         self.window_size = window_size
         self._act = _get_output_activation(output_activation)
 
-        # Ensure hidden_dim is divisible by nhead
         if hidden_dim % nhead != 0:
-            hidden_dim = (hidden_dim // nhead) * nhead
-            if hidden_dim == 0:
-                hidden_dim = nhead
+            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by nhead ({nhead}).")
 
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
         # Learned position queries (one per time step)
