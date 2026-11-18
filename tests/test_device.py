@@ -85,3 +85,55 @@ def test_a_call_that_names_no_device_records_the_one_it_used():
     result = nmi.run(x, x + rng.standard_normal(x.shape), mode='estimate', training=nmi.Training(n_epochs=3),
                      seed=0, show_progress=False, verbose=False)
     assert result.runs['device'].tolist() == ['cpu']      # too short a call to time a GPU
+
+
+def _device_spy(monkeypatch):
+    """Pretend a GPU exists, record every choice of a device, and record the device each task trains on."""
+    import neural_mi.analysis.sweep as sweep
+    calls, seen = [], []
+    monkeypatch.setattr(dev, 'accelerator', lambda: 'cuda')
+    monkeypatch.setattr(dev, 'choose_device', lambda tasks, n_workers: calls.append(len(tasks)) or 'cpu')
+    original = sweep.run_training_task
+
+    def spy(task):
+        seen.append(task[2].get('device'))
+        return original(task)
+    monkeypatch.setattr(sweep, 'run_training_task', spy)
+    return calls, seen
+
+
+def _pair():
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 4)).astype(np.float32)
+    return x, x + rng.standard_normal(x.shape).astype(np.float32)
+
+
+@pytest.mark.parametrize('mode, kwargs', [
+    ('estimate', {}),
+    ('lag', {'lag': nmi.Lag(lag_range=range(-1, 2))}),
+    ('dimensionality', {}),
+])
+def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
+    calls, seen = _device_spy(monkeypatch)
+    x, y = _pair()
+    nmi.run(x, y, mode=mode, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False,
+            verbose=False, **kwargs)
+    assert calls, f"mode={mode} never consulted choose_device"
+    assert seen and set(seen) == {'cpu'}
+
+
+def _memory_warnings(**run_kwargs):
+    import warnings
+    x, y = _pair()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x[:300], y[:300], training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
+                show_progress=False, verbose=False, **run_kwargs)
+    return [w for w in caught if 'sequential tasks' in str(w.message)]
+
+
+def test_a_lag_call_gives_the_memory_warning_a_sweep_gives():
+    sweep = _memory_warnings(mode='sweep', sweep_grid={'run_id': list(range(22))})
+    lag = _memory_warnings(mode='lag', lag=nmi.Lag(lag_range=range(-11, 11)))
+    assert len(sweep) == 1
+    assert len(lag) == 1

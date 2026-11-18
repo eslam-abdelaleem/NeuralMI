@@ -24,6 +24,7 @@ import torch
 
 from .sweep import ParameterSweep
 from neural_mi.defaults import setting
+from neural_mi.device import with_device
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.embeddings_io import with_model_labels
 from neural_mi.logger import logger, user_stacklevel
@@ -310,7 +311,7 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
             task_params = dict(task_params, split_id=split_id,
                                _role=f"split{split_id}dim{task_params['embedding_dim']}")
             tasks.append((task_x, task_y, task_params, task_id))
-    return runner._run_parallel(tasks, n_workers) if tasks else []
+    return runner._run_parallel(with_device(tasks, n_workers or 1), n_workers) if tasks else []
 
 
 def _best(fits: List[Dict[str, Any]], split_id: int) -> Dict[int, float]:

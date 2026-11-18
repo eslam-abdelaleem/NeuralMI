@@ -8,6 +8,7 @@ a range of specified time lags using the nonlinear cross-correlation method.
 from typing import List, Dict, Any, Optional
 
 from neural_mi.analysis.sweep import ParameterSweep, _product_dict, merge_grid_values
+from neural_mi.device import with_device
 from neural_mi.logger import logger
 from neural_mi.embeddings_io import with_model_labels
 from neural_mi.utils import _shift_data
@@ -116,6 +117,6 @@ def run_lag_analysis(
             run_id = other_params.get('run_id', f"lag{lag}_combo{i}")
             all_tasks.append((x_shifted, y_shifted, task_params, run_id))
 
-    sweep_runner = ParameterSweep(x_data=None, y_data=None, base_params=base_params)
+    sweep_runner = ParameterSweep(x_data=x_data, y_data=y_data, base_params=base_params)
     # Every lag's task windows its data and reports the windows it trained on.
-    return sweep_runner._run_parallel(all_tasks, n_workers=n_workers)
+    return sweep_runner._run_parallel(with_device(all_tasks, n_workers or 1), n_workers=n_workers)
