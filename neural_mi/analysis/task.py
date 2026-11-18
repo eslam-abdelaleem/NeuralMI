@@ -354,7 +354,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
             _model, _custom, _hidden, _layers = _side[side]
             return build_decoder(
                 # A custom encoder has no decoder of its own, and a name that no decoder is built for says so.
-                embedding_model=_custom.__name__ if _custom is not None else _model,
+                embedding_model=f'custom class {_custom.__name__}' if _custom is not None else _model,
                 embedding_dim=embedding_dim,
                 hidden_dim=_hidden,
                 n_channels=n_channels,

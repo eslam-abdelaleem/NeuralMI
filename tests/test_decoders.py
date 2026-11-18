@@ -234,9 +234,23 @@ class TestDecoderOfEachSide:
 
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
-        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='MyEncoder'"):
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class MyEncoder'"):
             nmi.run(x, x + 0.1, mode='estimate',
                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
+                                use_decoder=True),
+                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+
+    def test_a_custom_encoder_named_like_a_built_in_still_gets_the_mlp_warning(self):
+        from neural_mi.models.embeddings import MLP
+
+        class GRU(MLP):
+            pass
+
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((80, 1, 10)).astype('float32')
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class GRU'"):
+            nmi.run(x, x + 0.1, mode='estimate',
+                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
                                 use_decoder=True),
                     training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
 
