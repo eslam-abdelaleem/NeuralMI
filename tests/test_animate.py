@@ -139,30 +139,32 @@ class TestResolveScatterColor:
     def test_none_has_no_colormap(self):
         # Without values there is nothing to map, and a colormap passed anyway
         # makes matplotlib warn that it is ignored.
-        c, cmap, vmin, vmax = _resolve_scatter_color(None)
+        c, cmap, vmin, vmax, is_cat = _resolve_scatter_color(None)
         assert c is None
         assert cmap is None
         assert vmin is None
 
     def test_continuous_float_array(self):
         arr = np.array([0.1, 0.5, 0.9], dtype=float)
-        c, cmap, vmin, vmax = _resolve_scatter_color(arr)
+        c, cmap, vmin, vmax, is_cat = _resolve_scatter_color(arr)
         assert cmap == 'viridis'
         np.testing.assert_array_almost_equal(c, arr)
         assert vmin is None
+        assert not is_cat
 
     def test_categorical_int_array(self):
         arr = np.array([0, 1, 2, 0, 1], dtype=int)
-        c, cmap, vmin, vmax = _resolve_scatter_color(arr)
+        c, cmap, vmin, vmax, is_cat = _resolve_scatter_color(arr)
         # vmin/vmax should be set for categorical
         assert vmin is not None
         assert vmax is not None
         # c should be float (mapped indices)
         assert c.dtype == float
+        assert is_cat
 
     def test_categorical_string_array(self):
         arr = np.array(['a', 'b', 'a', 'c'])
-        c, cmap, vmin, vmax = _resolve_scatter_color(arr)
+        c, cmap, vmin, vmax, is_cat = _resolve_scatter_color(arr)
         assert vmin is not None
         assert len(c) == 4
 
@@ -244,6 +246,41 @@ class TestAnimateEmbeddings:
             reduction='pca',
         )
         assert isinstance(anim, manim.FuncAnimation)
+        plt.close('all')
+
+    @patch('matplotlib.pyplot.show')
+    def test_category_labels_get_a_legend_and_no_colorbar(self, mock_show):
+        pytest.importorskip('sklearn')
+        result = _make_result(n_tracked=20, embedding_dim=8)
+        labels = np.array(['a', 'b'] * 10)
+        anim = animate_training(result, panels=['embeddings'], embedding_labels=labels,
+                                show=False, reduction='pca')
+        axes = anim._fig.axes
+        assert len(axes) == 1
+        assert axes[0].get_legend() is not None
+        assert [t.get_text() for t in axes[0].get_legend().get_texts()] == ['a', 'b']
+        plt.close('all')
+
+    @patch('matplotlib.pyplot.show')
+    def test_continuous_labels_get_a_colorbar_and_no_legend(self, mock_show):
+        pytest.importorskip('sklearn')
+        result = _make_result(n_tracked=20, embedding_dim=8)
+        labels = np.linspace(0.0, 1.0, 20)
+        anim = animate_training(result, panels=['embeddings'], embedding_labels=labels,
+                                show=False, reduction='pca')
+        axes = anim._fig.axes
+        assert len(axes) == 2
+        assert axes[0].get_legend() is None
+        plt.close('all')
+
+    @patch('matplotlib.pyplot.show')
+    def test_embeddings_of_y_are_not_reduced(self, mock_show):
+        pytest.importorskip('sklearn')
+        result = _make_result(n_tracked=20, embedding_dim=8)
+        with patch('neural_mi.visualize.animate._fit_reducer',
+                   wraps=_fit_reducer) as fit:
+            animate_training(result, panels=['embeddings'], show=False, reduction='pca')
+        assert fit.call_count == 1
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')

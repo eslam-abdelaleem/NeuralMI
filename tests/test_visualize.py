@@ -876,3 +876,26 @@ class TestResultsPlotSweepKindDispatch:
         with pytest.raises(ValueError, match="exactly one swept key"):
             Results.compare([a, b], show=False)
         plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# plot_embeddings takes show as the other plot functions do
+# ---------------------------------------------------------------------------
+
+class TestPlotEmbeddingsShow:
+    def test_show_false_does_not_reach_matplotlib_and_does_not_show(self):
+        from neural_mi.visualize.plot import plot_embeddings
+        z = np.random.default_rng(0).normal(size=(30, 2))
+        with patch('matplotlib.pyplot.show') as mock_show:
+            ax = plot_embeddings(z, show=False)
+        assert isinstance(ax, plt.Axes)
+        mock_show.assert_not_called()
+        plt.close('all')
+
+    def test_show_true_calls_show_once(self):
+        from neural_mi.visualize.plot import plot_embeddings
+        z = np.random.default_rng(0).normal(size=(30, 2))
+        with patch('matplotlib.pyplot.show') as mock_show:
+            plot_embeddings(z)
+        mock_show.assert_called_once()
+        plt.close('all')
