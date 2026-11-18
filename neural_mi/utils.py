@@ -143,7 +143,8 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
             f"stride must be a whole number of samples, got {stride!r}. Unlike a "
             f"processor's step_size, stride has no fractional reading: {quantity} "
             f"has no single window length for a fraction to be taken of. For a "
-            f"fractional step over a raw series, use block_mi, with a step_size in the window parameters of its processing."
+            f"fractional step over a raw series, use block_mi with a step_size in the "
+            f"x_params of its processing."
         )
     if stride < 1:
         raise ValueError(f"stride must be >= 1, got {stride}.")

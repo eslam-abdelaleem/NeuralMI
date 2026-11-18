@@ -142,7 +142,7 @@ def test_build_critic_unknown_embedding_model_lists_options():
         build_critic('separable', {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'not_a_real_model'})
 
 
-# --- build_optimizer_and_scheduler (shared by task.py and precision.py) ---
+# --- build_optimizer_and_scheduler (called by task.py for every training) ---
 
 class TestBuildOptimizerAndScheduler:
     def _critic(self):
@@ -221,7 +221,7 @@ class TestBuildOptimizerAndScheduler:
         assert all(id(p) in optimized_ids for p in decoder.parameters())
 
     def test_no_decoders_by_default(self):
-        """precision.py's use case: omitting decoder_x/decoder_y must work
+        """A training without decoders: omitting decoder_x/decoder_y must work
         (they default to None) and not error."""
         critic = self._critic()
         optimizer, _ = build_optimizer_and_scheduler({'learning_rate': 1e-3}, critic)
