@@ -10,21 +10,26 @@ edits. **Tests** names the tests to add and the test files that must follow. **P
 reference pages that must follow. **Numbers** appears only when the step changes a number that a
 user sees. **Done when** gives a check that passes or fails.
 
-The steps are grouped in nine batches. One batch is the work of one sitting.
+The steps are grouped in batches. One batch is the work of one sitting, and a second sitting
+reviews its commits before the next batch starts.
 
 | Batch | Steps |
 |---|---|
-| 1 `flow` | V-01 |
-| 2 `data` | B-01, B-02, C-01 |
-| 3 `run` | B-03, B-04, B-05, B-06, B-14, B-13 |
-| 4 `models` | B-07, B-08, B-09 |
-| 5 `analysis` | B-11, B-12, C-02, C-03 |
-| 6 `results` | B-10, C-04, B-15 |
-| 7 `dead-a` | X-01, X-02, X-03 |
-| 8 `dead-b` | X-04, X-05, X-06, X-07, X-10 |
-| 9 `establish` | Q-01 to Q-05 |
+| `flow` | V-01 |
+| `spikes` | B-01, B-02, B-16, B-17 |
+| `window` | C-01 |
+| `run-a` | B-03, B-04, B-05, B-06, B-18 |
+| `run-b` | B-14, B-13 |
+| `models` | B-07, B-08, B-09, B-19 |
+| `analysis-a` | B-11, B-12 |
+| `analysis-b` | C-02, C-03 |
+| `results` | B-10, C-04, B-15 |
+| `dead-a` | X-01, X-02, X-03 |
+| `dead-b` | X-04, X-05 |
+| `dead-c` | X-06, X-07, X-10 |
+| `establish` | Q-01 to Q-05 (done, see the last section) |
 
-## Batch 1 `flow`: the guard for every later step
+## The flow test, the guard for every later step
 
 ### V-01 The flow check becomes a test file
 
@@ -58,7 +63,7 @@ Follow these rules.
 **Done when.** `python -m pytest tests/test_flow.py -n0 -q` passes in under two minutes and
 `tests/test_docs_drift.py` passes.
 
-## Batch 2 `data`
+## The data layer
 
 ### B-01 Sort spike times before they are binned
 
@@ -101,6 +106,59 @@ processor setting is. Remove the key from the tests that pass it (search `sample
 **Pages.** Remove the row at `reference/PARAMETERS.md:106`.
 
 **Done when.** `grep -n sample_rate neural_mi/defaults.py` shows no line in the spike entry.
+
+### B-16 The binned form of a spike stream reads `n_seconds`
+
+**Why.** `reference/PARAMETERS.md:102` describes `n_seconds` as the length of a recording that
+runs past its last spike. The form with padded spike times uses it as the end of its extent
+(`SpikeWindowDataset.get_temporal_extent`, data/temporal.py:708-725). The form with `bin_size`
+has no such argument (`BinnedSpikeDataset`, 865-888), and `create_single_dataset` does not pass
+it (data/handler.py:626-628). With `drop_empty_windows=False` and `n_seconds=20`, the padded form
+built 20 windows and the binned form built 16 (script `established/q01b.py`). Two other places
+already assume that the setting applies to both forms. They are
+`permutation._spike_population_extent` (analysis/permutation.py:61-63) and
+`run._deferred_window_count`.
+
+**Change.**
+1. `BinnedSpikeDataset` takes `n_seconds` and uses it as the end of its extent, by the rule of
+   `SpikeWindowDataset`.
+2. `create_single_dataset` passes it.
+
+**Tests.** With `drop_empty_windows=False` and `n_seconds` past the last spike, both forms build
+the same number of windows through `create_dataset`, and the windows after the last spike contain
+zero counts. Without `n_seconds` nothing changes.
+
+**Pages.** None. The page already describes the setting for both forms.
+
+**Numbers.** They change only for a call with `bin_size`, `drop_empty_windows=False` and an
+`n_seconds` past the last spike. Such a call now keeps the silent windows at the end.
+
+**Done when.** The new test passes.
+
+### B-17 A spike setting that the chosen form does not read is reported
+
+**Why.** The spike processor has two forms, and `create_single_dataset` (data/handler.py:620-637)
+passes each form only the settings that it reads. A setting of the other form is accepted and
+ignored without a message. With `bin_size`, the ignored settings are `max_spikes_per_window`,
+`no_spike_value`, `exclude_bursty_neurons` and `burst_threshold_multiplier`. Without `bin_size`,
+the ignored setting is `normalize_bins`. Script `established/q01.py` shows identical tensors and
+no message in each case.
+
+**Change.**
+1. First establish how the settings reach `create_single_dataset` through `create_dataset` and
+   through `run()`, and whether the caller's own keys can still be told from the defaults there.
+2. Warn once when the caller passed a setting that the chosen form does not read. The warning
+   names the settings and the form that reads them. If the defaults are already filled in at
+   that place, treat a value that differs from its default as passed by the caller.
+3. Name the form that reads each of the five settings in its row of `reference/PARAMETERS.md`.
+
+**Tests.** Add one parametrised test over the five settings. The warning is given through
+`create_dataset` and through `run()`. No warning is given for a call that sets none of them, or
+that sets one together with the form that reads it.
+
+**Pages.** Add the warning to `reference/MESSAGES.md`.
+
+**Done when.** The new test passes.
 
 ### C-01 A window contains every sample stamped inside it
 
@@ -157,7 +215,7 @@ to round down.
 **Done when.** The new tests pass and `grep -n "int(round(float(window)"
 neural_mi/analysis/permutation.py` shows nothing.
 
-## Batch 3 `run`
+## The entry `run()` and the named functions
 
 ### B-03 Validate `n_permutations`
 
@@ -217,6 +275,26 @@ of the paragraph in `tests/`) by one that checks a `TypeError` naming the argume
 
 **Done when.** `grep -n _removed neural_mi/run.py` shows nothing.
 
+### B-18 The small-sample warning counts the rows that are built
+
+**Why.** When the windows are built inside each task (`mode='lag'`, or a processor with
+`shift_windows`), `_run_flat` predicts their number from the extent of X in time
+(`_deferred_window_count`, run.py:1520-1551) and gives the number to `_warn_small_sample`
+(run.py:1387-1396). The prediction ignores every filter that removes windows later, such as
+`drop_empty_windows`. For three neurons that fire only in the first 60 s of a recording of 300 s,
+the prediction was 299 windows and 60 were built. The call with `shift_windows=True` gave no
+small-sample warning, and the same data with `shift_windows=False` gave "Only 60 windows reach
+the estimator" (scripts `established/q04.py` and `established/q04b.py`). The rows at offset 0
+are already built at this place, for the data check.
+
+**Change.** Give `_warn_small_sample` the smaller of the predicted count and the number of rows
+built at offset 0. Change nothing else.
+
+**Tests.** Add a test with the data of `q04b.py`, made small. The small-sample warning is given
+with `shift_windows=True` as it is with `shift_windows=False`.
+
+**Done when.** The new test passes.
+
 ### B-14 `transfer_entropy()` takes `prediction_horizon`
 
 **Why.** `mode='transfer'` reads `prediction_horizon` (`Transfer` in config.py:365,
@@ -272,7 +350,7 @@ quantities, and the second to the part on `create_dataset`.
 **Done when.** The docstrings and the page say which call treats rows as ordered in time, and
 how `create_dataset` places windows.
 
-## Batch 4 `models`
+## The models
 
 ### B-07 Merge `scheduler_params` with the scheduler's own arguments
 
@@ -334,7 +412,22 @@ gets an MLP decoder, and the only notice is a log line at information level
 
 **Done when.** The new test passes.
 
-## Batch 5 `analysis`
+### B-19 `TransformerDecoder` refuses a `hidden_dim` that its heads do not divide
+
+**Why.** `TransformerDecoder` (models/decoders.py:407-410) lowers `hidden_dim` to a multiple of
+its number of heads without a message, so `hidden_dim=30` with four heads builds a width of 28.
+The `Transformer` encoder raises a `ValueError` in the same case (models/embeddings.py:775-777).
+Through `run()` the encoder raises first, so only a caller of `build_decoder` or of the class
+reaches the rounding (script `established/q05.py`).
+
+**Change.** Replace the rounding by the `ValueError` of the encoder, with the same text.
+
+**Tests.** `TransformerDecoder` with `hidden_dim=30` and four heads raises, and `hidden_dim=32`
+builds a width of 32.
+
+**Done when.** The new test passes.
+
+## The analyses
 
 ### B-11 Compute the directionality index in one place
 
@@ -427,7 +520,7 @@ for the same short ladder.
 
 **Done when.** The new tests pass.
 
-## Batch 6 `results`
+## Results and plots
 
 ### B-10 Give `plot_embeddings` a `show` argument and `animate` a legend
 
@@ -482,9 +575,9 @@ KSG estimate returns a figure with one bar. Add the same check to `tests/test_fl
 
 **Done when.** The new tests pass.
 
-## Batch 7 `dead-a`: dead code in the data layer
+## Dead code in the data layer
 
-Each step of batches 7 and 8 first proves again that nothing in `neural_mi/` reaches the code.
+Each step of the two sections on dead code first proves again that nothing in `neural_mi/` reaches the code.
 It then removes the code together with its tests and its mentions in the pages. If a search
 finds a caller, the step stops and reports.
 
@@ -537,7 +630,7 @@ imports every model class, so the data layer depends on the models.
 
 **Done when.** `grep -n "get_device" neural_mi/data/` shows nothing.
 
-## Batch 8 `dead-b`: dead code in the other layers
+## Dead code in the other layers
 
 ### X-04 Delete the arguments that nothing passes or reads
 
@@ -624,18 +717,16 @@ bundled format through `save_network`. The loader keeps a branch for the bare fo
 
 **Done when.** `grep -rn "VarMLP\|_dispatch_splits\|ContinuousDataset" neural_mi/` shows nothing.
 
-## Batch 9 `establish`: five behaviours that nobody has run
+## Five behaviours that were established
 
-The audits read these five behaviours in the code. Nobody has run them, so each is a question
-and not yet a fault. This batch changes no file of the package. For each question it writes a
-short script that shows the behaviour and reports what the script printed. A question that
-turns out to be a fault becomes a new step of Part 1 when it has a clear fix in one place, and a
-step of Part 2 otherwise.
+The audits read five behaviours in the code that nobody had run. One sitting ran them without
+changing the package. Its scripts are in `plan/part1/established/`. A behaviour that turned out
+to be a fault became a step above when it has a clear fix in one place.
 
-| Question | What to establish |
-|---|---|
-| Q-01 | The spike processor has two forms, one with `bin_size` and one with padded spike times. Does each form ignore a setting of the other without a message (`n_seconds`, `max_spikes_per_window`, `exclude_bursty_neurons`, `no_spike_value`, `normalize_bins`)? |
-| Q-02 | The trainer evaluates more than 512 rows in chunks. Does an encoder with batch normalisation give a different value when the rows are split in chunks? |
-| Q-03 | A continuous stream refuses a clock that is irregular beyond `period_tolerance`. Does a categorical stream apply the same check? |
-| Q-04 | `_deferred_window_count` (run.py:1520-1551) predicts the number of windows before they are built. Does its count ignore `drop_empty_windows`? |
-| Q-05 | `TransformerDecoder` (models/decoders.py:407) needs a `hidden_dim` that its number of heads divides. Does it round the value without a message? |
+| Question | What was established | Outcome |
+|---|---|---|
+| Q-01 | Each form of the spike processor ignores the settings of the other form without a message. The binned form also ignores `n_seconds`. | Steps B-16 and B-17. |
+| Q-02 | An encoder with batch normalisation gives the same value in one piece and in chunks of 512 rows when it is evaluated, because the trainer evaluates in evaluation mode. The largest difference was 0.0. | No fault. |
+| Q-03 | A continuous stream warns about an irregular clock and about gaps. A categorical stream with the same clock gives no warning. The warning of the continuous stream also looks only at the first interval. | A fault. Its fix touches the two stream classes, the handler and the schema, so it waits for the owner's decision between a step of Part 1 and Part 2. |
+| Q-04 | The count of windows that is predicted before they are built ignores `drop_empty_windows`. A call that shifts its windows then misses the small-sample warning. | Step B-18. |
+| Q-05 | `TransformerDecoder` rounds `hidden_dim` down without a message. The encoder raises in the same case. | Step B-19. |

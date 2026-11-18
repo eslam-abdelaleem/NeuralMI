@@ -15,6 +15,7 @@ that commit.
 | `map.md` | The library as it is. The path of a call from its arguments to its result, the ten modes, the twelve named functions, and every place where two paths do one job. |
 | `fixes.md` | Every step of Part 1, in the order of execution. |
 | `flow_check/` | The scripts and the results of the flow check. |
+| `established/` | The scripts that ran five behaviours which the audits had only read. |
 
 ## The scope rule
 
@@ -53,19 +54,23 @@ the fix is clear and small (steps C-01 to C-04). Removing the second copy is Par
 
 | Step | Title | State |
 |---|---|---|
-| V-01 | The flow check becomes a test file | open |
+| V-01 | The flow check becomes a test file | done, `0f3c1bc` |
 | B-01 | Sort spike times before they are binned | open |
 | B-02 | Remove `sample_rate` from the settings of a spike stream | open |
+| B-16 | The binned form of a spike stream reads `n_seconds` | open |
+| B-17 | A spike setting that the chosen form does not read is reported | open |
 | C-01 | A window contains every sample stamped inside it | open |
 | B-03 | Validate `n_permutations` | open |
 | B-04 | Restore the cuDNN flags after a call | open |
 | B-05 | Copy a mutable default when it is applied | open |
 | B-06 | Let Python report an unknown argument of `run()` | open |
+| B-18 | The small-sample warning counts the rows that are built | open |
 | B-14 | `transfer_entropy()` takes `prediction_horizon` | open |
 | B-13 | Say in the pages where two calls differ by design | open |
 | B-07 | Merge `scheduler_params` with the scheduler's own arguments | open |
 | B-08 | Refuse a list `hidden_dim` where an encoder or a decoder cannot use it | open |
 | B-09 | Build each decoder from the settings of its own side | open |
+| B-19 | `TransformerDecoder` refuses a `hidden_dim` that its heads do not divide | open |
 | B-11 | Compute the directionality index in one place | open |
 | B-12 | A ladder of transfer entropy trains one direction | open |
 | C-02 | `lag` and `dimensionality` choose the device as the other modes do | open |
@@ -81,7 +86,7 @@ the fix is clear and small (steps C-01 to C-04). Removing the second copy is Par
 | X-06 | Delete the second way to save a network and the loader of its format | open |
 | X-07 | Delete the unreachable branches in the models | open |
 | X-10 | Correct the comments that name things that are gone | open |
-| Q-01 to Q-05 | Five behaviours that nobody has run | open |
+| Q-01 to Q-05 | Five behaviours that nobody had run | done. Four are faults (B-16 to B-19, and Q-03 open) |
 
 ## What was checked before Part 1 started
 
@@ -98,8 +103,9 @@ Three kinds of evidence say what is wrong and what is right in the library today
    The one failure was `plot()` on a KSG estimate (step B-15).
 
 The flow check used continuous data only. Spike and categorical data with known answers,
-`mode='precision'`, rows that shift, decoders and a GPU were not covered. The five questions of
-batch 9 are behaviours that were read in the code and never run.
+`mode='precision'`, rows that shift, decoders and a GPU were not covered. Five behaviours that
+the audits had only read in the code were run afterwards. The last section of `fixes.md` gives
+what they showed.
 
 ## What Part 1 leaves to Part 2
 
