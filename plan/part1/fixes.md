@@ -20,6 +20,7 @@ reviews its commits before the next batch starts.
 | `window` | C-01 |
 | `run-a` | B-03, B-04, B-05, B-06, B-18 |
 | `run-b` | B-14, B-13 |
+| `review` | C-05 |
 | `models` | B-07, B-08, B-09, B-19 |
 | `analysis-a` | B-11, B-12 |
 | `analysis-b` | C-02, C-03 |
@@ -214,6 +215,69 @@ to round down.
 
 **Done when.** The new tests pass and `grep -n "int(round(float(window)"
 neural_mi/analysis/permutation.py` shows nothing.
+
+### C-05 A chunk contains the rows of its parent, and streams of two rates stay together
+
+**Why.** The rigorous ladder cuts a plan of raw streams into the plans of its chunks
+(`RowPlan.cut`, data/plan.py). The review of the first batches probed 1,680 chunks of two continuous
+streams, and 1,129 of them did not contain the rows of their parent. Four faults were behind
+them. Three are older than Part 1.
+
+1. A plan cuts its rows by sample number when its streams are regular and start together. Each
+   stream then steps by a whole number of its own samples. A step of 0.25 s is 7.5 samples at
+   30 Hz and 25 samples at 100 Hz, so the first stream stepped by 8 samples (0.267 s) and the
+   second by 0.25 s. After 150 rows the two streams were 2.5 s apart, and no message said so.
+2. A chunk of streams with two rates had one row too few, or raised "Not enough samples". Each
+   stream was cut to its own need, and `BundleShifter` then cut every stream to the shortest one
+   in time.
+3. A chunk of a plan on the grid in time chose its route again. Regular streams whose clocks
+   start apart are on the grid. Their chunk started together, so it was cut by sample number, and
+   its rows were not the rows of its parent.
+4. A continuous window on the grid is read by interpolation between samples. A chunk kept only
+   the samples inside its stretch, so the first value of its first row was zero.
+
+The follow-up of C-01 (`bdec9ef`) made the count right for streams of one rate. With two rates
+and shifting windows it made fault 2 worse.
+
+**Change.** Every change is in data/plan.py.
+1. `RowPlan.route` puts a plan on the grid when its streams would move more than half a sample
+   apart over the plan. Half a sample is the tolerance that the route already applies to the
+   starts of the streams.
+2. On the route by sample number, `RowPlan.cut` counts in samples. Row i of a stream starts at
+   its sample `i * step`. Every stream gets the samples that its rows and their shifts read, and
+   no stream is left shorter in time than the longest need.
+3. A chunk keeps the route of its parent. A chunk cut by sample number carries the periods of
+   its parent (a new argument `periods` of `RowPlan`), and a plan with given `times` is on the
+   grid.
+4. A cut in time keeps one sample on each side of its stretch (`_samples_around`).
+5. The information line of C-01 names the step as well as the window.
+
+**Tests.** In `tests/test_plan.py`, `TestStreamsStepTogether` checks that row i starts at the same
+time in every stream. `TestAChunkContainsTheRowsOfItsParent` checks five chunks in each of eight
+plans, with fixed and with shifting windows. It compares the count, the route, the values at
+offset 0 and the values at the largest shift. Thirteen of the 22 cases failed before the change.
+The script `established/chunk_probe.py` repeats the comparison for 14,664 chunks of continuous,
+categorical and spike streams. No chunk has a wrong count or a wrong route, and no value differs
+from its parent's by more than rounding. One difference remains by design. A chunk numbers the
+labels of a categorical stream again, so a chunk that lacks a label has other codes than its
+parent.
+
+**Pages.** `reference/USING.md` (units of time, window shifting) and `reference/INTERNALS.md`
+(the row plan) state the rule for streams of two rates.
+
+**Numbers.** They change in three cases.
+1. Streams with two sample rates, when the step is not a whole number of samples in each stream.
+   Their rows are now placed on the grid in time. Before, the rows of the two streams were
+   misaligned.
+2. A rigorous run on streams with two rates. A chunk no longer loses a row, and the run no longer
+   stops with "Not enough samples".
+3. A rigorous run on the grid in time (a spike stream with a continuous stream, or clocks that
+   start apart). The first row of a chunk no longer contains a zero in place of an interpolated
+   value, and a chunk of regular streams keeps the rows of its parent.
+
+Streams of one rate that start together are not affected.
+
+**Done when.** The new tests pass.
 
 ## The entry `run()` and the named functions
 

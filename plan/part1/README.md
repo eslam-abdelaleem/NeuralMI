@@ -15,7 +15,7 @@ that commit.
 | `map.md` | The library as it is. The path of a call from its arguments to its result, the ten modes, the twelve named functions, and every place where two paths do one job. |
 | `fixes.md` | Every step of Part 1, in the order of execution. |
 | `flow_check/` | The scripts and the results of the flow check. |
-| `established/` | The scripts that ran five behaviours which the audits had only read. |
+| `established/` | The scripts that ran five behaviours which the audits had only read, and the probe of chunks behind step C-05. |
 
 ## The scope rule
 
@@ -31,7 +31,7 @@ steps add one argument each. B-10 adds `show` to `plot_embeddings`, and B-14 add
 underneath already promise the argument, so the missing argument is the fault.
 
 Some faults come from two copies of one piece of code. Part 1 fixes such a fault in its place when
-the fix is clear and small (steps C-01 to C-04). Removing the second copy is Part 2.
+the fix is clear and small (steps C-01 to C-05). Removing the second copy is Part 2.
 
 ## Rules for executing a step
 
@@ -55,18 +55,19 @@ the fix is clear and small (steps C-01 to C-04). Removing the second copy is Par
 | Step | Title | State |
 |---|---|---|
 | V-01 | The flow check becomes a test file | done, `0f3c1bc` |
-| B-01 | Sort spike times before they are binned | open |
-| B-02 | Remove `sample_rate` from the settings of a spike stream | open |
-| B-16 | The binned form of a spike stream reads `n_seconds` | open |
-| B-17 | A spike setting that the chosen form does not read is reported | open |
-| C-01 | A window contains every sample stamped inside it | open |
-| B-03 | Validate `n_permutations` | open |
-| B-04 | Restore the cuDNN flags after a call | open |
-| B-05 | Copy a mutable default when it is applied | open |
-| B-06 | Let Python report an unknown argument of `run()` | open |
-| B-18 | The small-sample warning counts the rows that are built | open |
-| B-14 | `transfer_entropy()` takes `prediction_horizon` | open |
-| B-13 | Say in the pages where two calls differ by design | open |
+| B-01 | Sort spike times before they are binned | done, `dedb52c` |
+| B-02 | Remove `sample_rate` from the settings of a spike stream | done, `ac68804` |
+| B-16 | The binned form of a spike stream reads `n_seconds` | done, `c2934c4` |
+| B-17 | A spike setting that the chosen form does not read is reported | done, `1267150` |
+| C-01 | A window contains every sample stamped inside it | done, `60b4653` |
+| C-05 | A chunk contains the rows of its parent, and streams of two rates stay together | done, `c21869f`. Found in the review of C-01 |
+| B-03 | Validate `n_permutations` | done, `15c6b88` |
+| B-04 | Restore the cuDNN flags after a call | done, `ae4b1c7` |
+| B-05 | Copy a mutable default when it is applied | done, `2ae515b` |
+| B-06 | Let Python report an unknown argument of `run()` | done, `f85cb94` |
+| B-18 | The small-sample warning counts the rows that are built | done, `f407a5c` |
+| B-14 | `transfer_entropy()` takes `prediction_horizon` | done, `354c8e0` and `6419a12` |
+| B-13 | Say in the pages where two calls differ by design | done, `4caa3d8` and `8988c12` |
 | B-07 | Merge `scheduler_params` with the scheduler's own arguments | open |
 | B-08 | Refuse a list `hidden_dim` where an encoder or a decoder cannot use it | open |
 | B-09 | Build each decoder from the settings of its own side | open |
