@@ -261,20 +261,6 @@ class _NamedStreams:
     def __getitem__(self, idx):
         return tuple(dataset[idx] for dataset in self._streams.values())
 
-    def apply_noise_by_name(self, amplitudes):
-        """Apply noise per stream, keyed by stream name."""
-        for name, amplitude in (amplitudes or {}).items():
-            dataset = self._streams.get(name)
-            if dataset is not None and amplitude > 0:
-                dataset.apply_noise(amplitude)
-
-    def apply_precision_by_name(self, precisions):
-        """Apply precision per stream, keyed by stream name."""
-        for name, precision in (precisions or {}).items():
-            dataset = self._streams.get(name)
-            if dataset is not None and precision > 0:
-                dataset.apply_precision(precision)
-
 
 class AlignedStreams(_NamedStreams, Dataset):
     """Any number of named streams sharing one window grid.
@@ -474,13 +460,6 @@ class _PairAccessors:
         y_data = self.y_dataset[idx] if self.y_dataset else None
         return x_data, y_data
 
-    def apply_noise(self, amplitude_x=0, amplitude_y=0):
-        """Apply noise to both datasets."""
-        self.apply_noise_by_name({'x': amplitude_x, 'y': amplitude_y})
-
-    def apply_precision(self, precision_x=0, precision_y=0):
-        self.apply_precision_by_name({'x': precision_x, 'y': precision_y})
-
 
 class StreamBundle(_PairAccessors, AlignedStreams):
     """Any number of aligned streams, answering to ``x``/``y`` for the first two.
@@ -498,7 +477,7 @@ class PairedTemporalDataset(StreamBundle):
     """Wrapper for paired X and Y datasets with temporal alignment.
 
     Two named streams over :class:`AlignedStreams`, plus the pair-shaped
-    accessors (``x_data``, ``y_window_width``, ``apply_noise(amplitude_x=...)``)
+    accessors (``x_data``, ``y_window_width``)
     that callers already use. The alignment itself lives in the base class,
     where it is written as a fold and so carries any number of streams.
     """

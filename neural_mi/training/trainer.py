@@ -879,8 +879,6 @@ class Trainer:
                 _x_shifted, _y_shifted = _window_shifter.windows_at(_shift)
                 dataset.x_dataset.data = _x_shifted
                 dataset.y_dataset.data = _y_shifted
-                dataset.x_dataset.data_master = None
-                dataset.y_dataset.data_master = None
 
             if display_progress:
                 epoch_iterator.set_description(f"Training | MI: {mi_nats * nats_to_bits:.3f}")

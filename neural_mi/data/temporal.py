@@ -6,7 +6,6 @@ from abc import ABC, abstractmethod
 from neural_mi.utils import get_device
 import warnings
 from neural_mi.logger import logger, user_stacklevel
-from neural_mi.data.corruption import corrupt
 from neural_mi.defaults import PROCESSOR_DEFAULTS
 
 _CONTINUOUS = PROCESSOR_DEFAULTS['continuous']
@@ -120,11 +119,9 @@ class TemporalWindowDataset(Dataset, ABC):
     """
     Base class for all temporal window datasets.
 
-    Keeps 3 versions of main data
+    Keeps 2 versions of main data
     1. data_orig: A numpy master matching the original (n_timepoints, n_channels), assigned in child classes
-    2. data_master: A clean copy of data moved to windows (n_windows, n_timepoints_in_window, n_channels)
-    3. data: A working copy of data moved to windows. 
-    This is less memory-efficient but makes actions like applying noise repeatedly FAR faster
+    2. data: The data moved to windows (n_windows, n_timepoints_in_window, n_channels)
     """
     
     def __init__(self, window_manager=None, device=None, data_device='cpu'):
@@ -150,7 +147,6 @@ class TemporalWindowDataset(Dataset, ABC):
             self.data_device = torch.device('cpu')
         else:
             self.data_device = torch.device(str(data_device))
-        self.data_master = None  # Allocated when moving to windows
         self.data = None         # Allocated when moving to windows
 
     # ------ Window handling
@@ -190,7 +186,6 @@ class TemporalWindowDataset(Dataset, ABC):
         """Trim data to only valid windows."""
         if self.window_manager is not None and self.data is not None:
             self.data = self.data[self.window_manager.valid_windows, :, :]
-            self.data_master = self.data_master[self.window_manager.valid_windows, :, :]
     
     # ------ Size and indexing
     @abstractmethod
@@ -214,17 +209,6 @@ class TemporalWindowDataset(Dataset, ABC):
         on a regular clock narrows it so that its windows also end within its samples
         (:class:`_SampledStream`)."""
         return self.get_temporal_extent()[1]
-    
-    # ------ Modifying data
-    @abstractmethod
-    def apply_noise(self, amplitude):
-        """Apply noise to data."""
-        pass
-
-    @abstractmethod
-    def apply_precision(self, precision_level):
-        """Round data to a specific resolution/precision level."""
-        pass
 
 
 class _SampledStream:
@@ -496,7 +480,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data[:, i, :] = interp_vals.reshape(self.window_manager.n_windows, self.max_samples_per_window)
 
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage.
@@ -569,27 +552,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def __getitem__(self, idx):
         return self.data[idx]
-    
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Add uniform jitter of width `amplitude` to every sample that holds a value.
-
-        Zero samples, including the zeros that pad a gap in the recording, are
-        left as they are, so corruption never creates a signal where none was
-        recorded (see :func:`neural_mi.data.corruption.corrupt`). Always starts
-        from the uncorrupted data, and ``amplitude=0`` restores it.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise').clone()
-
-    def apply_precision(self, precision_level):
-        """Move every sample that holds a value to the centre of its bin of width `precision_level`.
-
-        Zero samples are left as they are, as in :meth:`apply_noise`.
-        """
-        self.data = corrupt(self.data_master, precision_level, 'rounding').clone()
-
 
 
 class SpikeWindowDataset(TemporalWindowDataset):
@@ -793,7 +755,6 @@ class SpikeWindowDataset(TemporalWindowDataset):
 
         # Convert to tensor on data_device. Keep a master clone for noise/precision ops.
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Which windows contain at least one spike. Assumes window manager attached.
@@ -812,26 +773,6 @@ class SpikeWindowDataset(TemporalWindowDataset):
     
     def __getitem__(self, idx):
         return self.data[idx]
-    
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Jitter every spike time by a uniform draw of width `amplitude`.
-
-        Unused slots (``no_spike_value``) are left as they are, so no spike is
-        created (see :func:`neural_mi.data.corruption.corrupt`). Always starts
-        from the uncorrupted spike times, and ``amplitude=0`` restores them.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise', self.no_spike_value).clone()
-
-    def apply_precision(self, precision_level):
-        """Move every spike time to the centre of its bin of width `precision_level`.
-
-        Unused slots are left as they are, and no spike lands on
-        ``no_spike_value``, so the spike count is unchanged.
-        """
-        self.data = corrupt(self.data_master, precision_level, 'rounding', self.no_spike_value).clone()
 
 
 class BinnedSpikeDataset(TemporalWindowDataset):
@@ -947,7 +888,6 @@ class BinnedSpikeDataset(TemporalWindowDataset):
                 data[:, i, :] /= actual_bin_width
 
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Mark a window valid if at least one neuron fired in it.
@@ -965,23 +905,6 @@ class BinnedSpikeDataset(TemporalWindowDataset):
     
     def __getitem__(self, idx):
         return self.data[idx]
-
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Add uniform noise of width `amplitude` to every bin that holds spikes.
-
-        Empty bins are left as they are (see
-        :func:`neural_mi.data.corruption.corrupt`). This degrades the counts
-        and leaves the spike times alone; timing precision is measured on the
-        spike-time representation, without ``bin_size``.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise').clone()
-
-    def apply_precision(self, precision_level):
-        """Move every nonzero bin value to the centre of its bin of width `precision_level`."""
-        self.data = corrupt(self.data_master, precision_level, 'rounding').clone()
 
 
 class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
@@ -1099,7 +1022,6 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"Unknown encoding '{self.encoding}'. "
                 f"Expected 'majority_vote', 'probability' or 'full_trajectory'."
             )
-        self.data_master = self.data.detach().clone()
 
     def _move_majority_vote(self):
         """One-hot of the most common category per window. Shape: (n_windows, n_channels, n_categories)
@@ -1222,7 +1144,6 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
 
         self._window_counts = window_counts
         self.data = torch.tensor(data, device=self.data_device)
-        # data_master is set by move_data_to_windows() after this returns.
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""
@@ -1235,37 +1156,3 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     def __getitem__(self, idx):
         """Return one-hot encoded windowed data at index."""
         return self.data[idx]
-    
-    def reset(self):
-        """Undo any added noise by resetting to original data. Does not undo time shifts."""
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """
-        Noise corruption is not defined for categorical data.
-
-        Raises
-        ------
-        NotImplementedError
-            Always. Apply augmentation to the underlying signal before encoding.
-        """
-        raise NotImplementedError(
-            "Noise corruption is not defined for categorical data. "
-            "Apply augmentation to the underlying signal before encoding."
-        )
-
-    def apply_precision(self, precision_level):
-        """
-        Precision corruption is not defined for categorical data.
-
-        Raises
-        ------
-        NotImplementedError
-            Always. Apply augmentation to the underlying signal before encoding.
-        """
-        raise NotImplementedError(
-            "Precision corruption is not defined for categorical data. "
-            "Apply augmentation to the underlying signal before encoding."
-        )
-
-

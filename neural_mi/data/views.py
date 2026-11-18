@@ -217,11 +217,3 @@ class SubsetView:
             y = y[:, self.channels_y, :] if y.ndim == 3 else y[self.channels_y, :]
         
         return x, y
-    
-    def apply_noise(self, amplitude_x=0, amplitude_y=0):
-        """Forward noise operations to underlying dataset."""
-        self.dataset.apply_noise(amplitude_x, amplitude_y)
-
-    def apply_precision(self, precision_x=0, precision_y=0):
-        """Forward precision operations to underlying dataset."""
-        self.dataset.apply_precision(precision_x, precision_y)

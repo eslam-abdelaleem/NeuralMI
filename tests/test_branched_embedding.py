@@ -243,18 +243,6 @@ class TestPairOfDifferentLengths:
                         permutation_test=True, n_permutations=2)
         assert len(r.details[0]['null_distribution']) == 2
 
-    def test_the_corruptions_act_on_each_part(self):
-        from neural_mi.data.static import StaticDataset
-        torch.manual_seed(0)
-        pair = (torch.randn(20, 2, 6), torch.randn(20, 3, 4))
-        dataset = StaticDataset(pair)
-        dataset.apply_precision(0.5)
-        for part, original in zip(dataset.data, pair):
-            assert part.shape == original.shape
-            assert torch.allclose(part, 0.5 * (torch.floor(original / 0.5) + 0.5))
-        dataset.apply_noise(0.0)                          # every corruption starts from the uncorrupted pair
-        assert all(torch.equal(part, original) for part, original in zip(dataset.data, pair))
-
     def test_the_concat_critic_takes_the_pair(self):
         a, c, y = self._mismatched_data(N=200)
         r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),

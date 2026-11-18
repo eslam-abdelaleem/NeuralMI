@@ -4,7 +4,6 @@ import numpy as np
 from abc import ABC, abstractmethod
 from torch.utils.data import Dataset
 from neural_mi.utils import get_device
-from neural_mi.data.corruption import corrupt
 
 
 class BaseStaticDataset(Dataset, ABC):
@@ -31,11 +30,7 @@ class BaseStaticDataset(Dataset, ABC):
             self.data_device = torch.device('cpu')
         else:
             self.data_device = torch.device(str(data_device))
-        # Two versions of data are kept:
-        # 1. data        : working tensor, may have noise/precision applied
-        # 2. data_master : clean clone, used to restore data after modifications
         self.data = None        # Allocated when sub-method called
-        self.data_master = None # Allocated as needed or when sub-method called
 
     @abstractmethod
     def __getitem__(self, idx):
@@ -47,16 +42,6 @@ class BaseStaticDataset(Dataset, ABC):
     
     def _process(self):
         """Reshape input data array to 3D tensor of shape `(n_observations, n_channels, flattened_extra_dims)`"""
-        pass
-
-    @abstractmethod
-    def apply_noise(self, amplitude):
-        """Apply noise to data."""
-        pass
-
-    @abstractmethod
-    def apply_precision(self, precision_level):
-        """Round data to a specific resolution/precision level."""
         pass
 
 
@@ -138,26 +123,3 @@ class StaticDataset(BaseStaticDataset):
         if isinstance(self.data, tuple):
             return self.data[0].shape[0]
         return self.data.shape[0]
-
-    def apply_noise(self, amplitude):
-        """Add uniform noise of width `amplitude` to every nonzero entry, of each part of a pair.
-
-        See :func:`neural_mi.data.corruption.corrupt`; zero entries are left as
-        they are.
-        """
-        self._corrupt(amplitude, 'noise')
-
-    def apply_precision(self, precision_level):
-        """Move every nonzero entry to the centre of its bin of width `precision_level`, of each part of a
-        pair."""
-        self._corrupt(precision_level, 'rounding')
-
-    def _corrupt(self, level, method):
-        # Always from the uncorrupted data, kept the first time it is corrupted.
-        if self.data_master is None:
-            self.data_master = (tuple(d.detach().clone() for d in self.data) if isinstance(self.data, tuple)
-                                else self.data.detach().clone())
-        if isinstance(self.data_master, tuple):
-            self.data = tuple(corrupt(d, level, method).clone() for d in self.data_master)
-        else:
-            self.data = corrupt(self.data_master, level, method).clone()

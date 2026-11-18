@@ -329,186 +329,6 @@ def test_a_spike_plan_moves_every_stream_and_keeps_its_rows():
             assert not torch.equal(moved['x'], base['x'])
 
 
-def test_continuous_noise_application(continuous_data):
-    """Test that noise corrupts continuous data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise
-    noise_amplitude = 0.5
-    dataset.apply_noise(noise_amplitude)
-
-    # Data should be different
-    assert not torch.allclose(dataset.data, original_data)
-    
-    # But should be close (within reasonable bounds)
-    diff = torch.abs(dataset.data - original_data)
-    assert torch.all(diff < noise_amplitude * 5)  # Within ~5 sigma
-
-
-def test_continuous_noise_reset(continuous_data):
-    """Test that reset removes noise and returns to original data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise
-    dataset.apply_noise(0.5)
-
-    # Verify data changed
-    assert not torch.allclose(dataset.data, original_data)
-    # Reset
-    dataset.reset()
-    # Should match original exactly
-    assert torch.allclose(dataset.data, original_data)
-
-
-def test_spike_noise_application(spike_data):
-    """Test that noise corrupts spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply temporal jitter
-    jitter_amplitude = 0.1
-    dataset.apply_noise(jitter_amplitude)
-
-    # Data should be different (at spike locations)
-    assert not torch.allclose(dataset.data, original_data)
-    # Differences should be bounded by jitter amplitude
-    diff = torch.abs(dataset.data - original_data)
-    non_zero_mask = original_data != dataset.no_spike_value
-    assert torch.all(diff[non_zero_mask] <= jitter_amplitude / 2 * 1.01)  # Small tolerance for rounding
-
-
-def test_spike_noise_reset(spike_data):
-    """Test that reset removes noise from spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply jitter
-    dataset.apply_noise(0.1)
-
-    # Verify data changed
-    assert not torch.allclose(dataset.data, original_data)
-    # Reset
-    dataset.reset()
-    # Should match original exactly
-    assert torch.allclose(dataset.data, original_data)
-
-
-def test_paired_noise_both_datasets(continuous_data, spike_data):
-    """Test noise application to both datasets in a pair."""
-    c_data, c_time = continuous_data
-    s_data = spike_data
-    
-    x_dataset = ContinuousWindowDataset(c_data, c_time)
-    y_dataset = SpikeWindowDataset(s_data)
-    paired_dataset = PairedTemporalDataset(x_dataset, y_dataset, window_size=1.0)
-    
-    # Store original
-    original_x = paired_dataset.x_dataset.data.clone()
-    original_y = paired_dataset.y_dataset.data.clone()
-    # Apply noise to both
-    # paired_dataset.add_noise(amplitude_x=0.5, amplitude_y=0.1)
-    # FIX: Method is apply_noise, not add_noise
-    paired_dataset.apply_noise(amplitude_x=0.5, amplitude_y=0.1)
-
-    # Both should be different
-    assert not torch.allclose(paired_dataset.x_dataset.data, original_x)
-    assert not torch.allclose(paired_dataset.y_dataset.data, original_y)
-
-
-def test_paired_noise_selective(continuous_data, spike_data):
-    """Test noise application to only one dataset in a pair."""
-    c_data, c_time = continuous_data
-    s_data = spike_data
-    
-    x_dataset = ContinuousWindowDataset(c_data, c_time)
-    y_dataset = SpikeWindowDataset(s_data)
-    paired_dataset = PairedTemporalDataset(x_dataset, y_dataset, window_size=1.0)
-    
-    # Store original
-    original_x = paired_dataset.x_dataset.data.clone()
-    original_y = paired_dataset.y_dataset.data.clone()
-    # Apply noise only to X
-    # paired_dataset.add_noise(amplitude_x=0.5, amplitude_y=0)
-    # FIX: Method is apply_noise
-    paired_dataset.apply_noise(amplitude_x=0.5, amplitude_y=0)
-
-    # Only X should be different
-    assert not torch.allclose(paired_dataset.x_dataset.data, original_x)
-    assert torch.allclose(paired_dataset.y_dataset.data, original_y)
-
-
-def test_multiple_noise_applications(continuous_data):
-    """Test applying noise multiple times with resets."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise, reset, apply again
-    dataset.apply_noise(0.3)
-    noisy_data_1 = dataset.data.clone()
-    dataset.reset()
-    dataset.apply_noise(0.3)
-    noisy_data_2 = dataset.data.clone()
-
-    # After reset, original should be restored
-    dataset.reset()
-    assert torch.allclose(dataset.data, original_data)
-    # Two different noise applications should produce different results
-    assert not torch.allclose(noisy_data_1, noisy_data_2)
-
-
-def test_precision_continuous(continuous_data):
-    """Test precision/rounding on continuous data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Apply precision
-    precision = 0.1
-    held = dataset.data_master != 0
-    dataset.apply_precision(precision)
-    # Every value that held one sits at the centre of a bin of width precision.
-    values = dataset.data[held] / precision - 0.5
-    assert torch.allclose(values, torch.round(values), atol=1e-4, rtol=1e-5)
-    assert torch.all(dataset.data[~held] == 0)
-
-
-def test_precision_spike(spike_data):
-    """Test precision/rounding on spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-
-    # Apply precision
-    precision = 0.05
-    held = dataset.data_master != dataset.no_spike_value
-    dataset.apply_precision(precision)
-
-    # Every spike time sits at the centre of a bin of width precision, the
-    # unused slots are untouched, and no spike lands on the unused value.
-    values = dataset.data[held] / precision - 0.5
-    assert torch.allclose(values, torch.round(values), atol=1e-4, rtol=1e-5)
-    assert torch.all(dataset.data[~held] == dataset.no_spike_value)
-    assert torch.all(dataset.data[held] != dataset.no_spike_value)
-
-
 # --- Data Splitting Tests ---
 
 import neural_mi as nmi
@@ -693,7 +513,6 @@ class TestDatasetDevice:
         ds = ContinuousWindowDataset(data, time, window_manager=wm)
         ds.move_data_to_windows()
         assert ds.data.device.type == 'cpu'
-        assert ds.data_master.device.type == 'cpu'
 
     def test_temporal_dataset_auto(self):
         """ContinuousWindowDataset with data_device='auto' uses compute device."""
@@ -705,17 +524,6 @@ class TestDatasetDevice:
         ds = ContinuousWindowDataset(data, time, window_manager=wm, data_device='auto')
         ds.move_data_to_windows()
         assert ds.data.device.type == compute_dev.type
-
-    def test_noise_stays_on_the_data_device(self):
-        """apply_noise leaves the corrupted data on the device the data was on."""
-        data = np.random.randn(100, 2)
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(data, time, window_manager=wm)
-        ds.move_data_to_windows()
-        device = ds.data.device
-        ds.apply_noise(0.01)
-        assert ds.data.device == device
 
     def test_dataset_device_propagates_through_run(self):
         """run() with Training(dataset_device='cpu') completes without error."""
@@ -779,36 +587,6 @@ class TestPipelineInvariants:
             xi, yi = view[i]
             assert xi.shape[0] == 3
 
-    # --- SpikeWindowDataset.apply_precision: always reads data_master ---
-
-    def test_spike_apply_precision_idempotent(self, spike_data):
-        """apply_precision is idempotent: calling it twice at the same level
-        gives the same result as calling it once."""
-        wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-        ds = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds.move_data_to_windows()
-        ds.apply_precision(0.05)
-        result_first = ds.data.clone()
-        ds.apply_precision(0.05)
-        assert torch.allclose(ds.data, result_first)
-
-    def test_spike_apply_precision_independent_of_call_order(self, spike_data):
-        """Applying precision A then B equals applying B alone: data_master is
-                always the reference, never already-rounded data.
-        """
-        wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-
-        ds_ab = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds_ab.move_data_to_windows()
-        ds_ab.apply_precision(0.1)
-        ds_ab.apply_precision(0.05)
-
-        ds_b = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds_b.move_data_to_windows()
-        ds_b.apply_precision(0.05)
-
-        assert torch.allclose(ds_ab.data, ds_b.data)
-
     # --- PairedDataset._align_datasets: effective truncation ---
 
     def test_align_datasets_refuses_rows_that_do_not_line_up(self):
@@ -825,32 +603,6 @@ class TestPipelineInvariants:
         y_data = np.random.randn(100, 3).astype(np.float32)
         paired = PairedDataset(StaticDataset(x_data), StaticDataset(y_data))
         assert len(paired) == 100
-
-    # --- CategoricalWindowDataset: data_master consistency ---
-
-    def test_categorical_full_trajectory_data_master_equals_data(self):
-        """data_master matches data immediately after move_data_to_windows."""
-        data = np.random.randint(0, 3, size=(100, 2))
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = CategoricalWindowDataset(data, time, window_manager=wm,
-                                      encoding='full_trajectory')
-        ds.move_data_to_windows()
-        assert hasattr(ds, 'data_master')
-        assert torch.equal(ds.data, ds.data_master)
-
-    def test_categorical_full_trajectory_reset_restores_data(self):
-        """reset() restores data to data_master after in-place modification."""
-        data = np.random.randint(0, 3, size=(100, 2))
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = CategoricalWindowDataset(data, time, window_manager=wm,
-                                      encoding='full_trajectory')
-        ds.move_data_to_windows()
-        saved = ds.data_master.clone()
-        ds.data = torch.zeros_like(ds.data)
-        ds.reset()
-        assert torch.equal(ds.data, saved)
 
     # --- CategoricalWindowDataset: 1-D input (mirrors ContinuousWindowDataset) ---
 
