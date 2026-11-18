@@ -669,7 +669,6 @@ def run(
     _rows: Optional[RowGeometry] = None,
     _row_phases: Optional[int] = None,
     _stream_kinds: Optional[Dict[str, Optional[str]]] = None,
-    **_removed: Any,
 ) -> Results:
     """Unified entry point for all NeuralMI analyses (config-based API).
 
@@ -791,17 +790,6 @@ def run(
             f"Unknown mode: '{mode}'. Expected one of: "
             f"{', '.join(repr(m) for m in MODES)}."
         )
-    if _removed:
-        _per_mode = ', '.join(f"{name}={spec.config.__name__}(...)"
-                              for name, spec in MODES.items() if spec.config is not None)
-        raise TypeError(
-            f"run() got unexpected keyword argument(s) {sorted(_removed)}. "
-            f"Parameters are grouped into config objects: model=Model(...), "
-            f"training=Training(...), split=Split(...), processing=Processing(...), "
-            f"estimator=..., output=Output(...), and one config per mode: {_per_mode}. "
-            f"See help(neural_mi.run)."
-        )
-
     # Coerce dict/str inputs to config instances.
     model = as_config(model, Model)
     if model is not None:
