@@ -1036,17 +1036,29 @@ def build_optimizer_and_scheduler(
         if isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
         elif _sched_val == 'cosine':
-            scheduler = _lr_sched.CosineAnnealingLR(optimizer, T_max=n_epochs, **_sched_params)
+            scheduler = _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': n_epochs, **_sched_params})
         elif _sched_val == 'step':
-            scheduler = _lr_sched.StepLR(optimizer, step_size=max(1, n_epochs // 3), **_sched_params)
+            scheduler = _lr_sched.StepLR(optimizer, **{'step_size': max(1, n_epochs // 3), **_sched_params})
         elif _sched_val == 'plateau':
-            scheduler = _lr_sched.ReduceLROnPlateau(optimizer, mode='max', **_sched_params)
+            scheduler = _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **_sched_params})
         elif _sched_val == 'cosine_warmup':
+            _warmup_keys = {'start_factor', 'end_factor', 'total_iters'}
+            _cosine_keys = {'T_max', 'eta_min'}
+            _unknown = set(_sched_params) - _warmup_keys - _cosine_keys
+            if _unknown:
+                raise ValueError(
+                    f"Unknown scheduler_params {sorted(_unknown)} for scheduler 'cosine_warmup'. "
+                    f"It takes {sorted(_warmup_keys | _cosine_keys)}."
+                )
             warmup = max(1, int(n_epochs * 0.1))
-            warmup_sched = _lr_sched.LinearLR(optimizer, start_factor=0.1, end_factor=1.0, total_iters=warmup)
-            cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, T_max=max(1, n_epochs - warmup))
+            warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
+            warmup_args.update({k: v for k, v in _sched_params.items() if k in _warmup_keys})
+            cosine_args = {'T_max': max(1, n_epochs - warmup_args['total_iters'])}
+            cosine_args.update({k: v for k, v in _sched_params.items() if k in _cosine_keys})
+            warmup_sched = _lr_sched.LinearLR(optimizer, **warmup_args)
+            cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, **cosine_args)
             scheduler = _lr_sched.SequentialLR(
-                optimizer, schedulers=[warmup_sched, cosine_sched], milestones=[warmup]
+                optimizer, schedulers=[warmup_sched, cosine_sched], milestones=[warmup_args['total_iters']]
             )
         else:
             raise ValueError(
