@@ -582,6 +582,8 @@ class PairedDataset(_PairAccessors, AlignedStaticStreams):
             Dataset for Y variable
         """
         super().__init__(OrderedDict((('x', x_dataset), ('y', y_dataset))))
+
+
 # The spike processor has two forms, and each reads only some of its settings. A value that differs from
 # the default counts as given by the caller, because run() fills in the defaults before the data is built.
 _SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
@@ -800,10 +802,11 @@ def create_dataset(x_data, y_data=None,
     no window times with it at all. Every stream here lands on one grid, and a
     window survives only where all of them have data.
 
-    This function always places windows on a grid in time. ``run()`` windows
-    regular streams that start together by sample number instead. The two give
-    windows of the same width, but the step and the rule that drops a window at
-    the end can differ when the window is not a whole number of samples.
+    This function always places windows on a grid in time. ``run()`` cuts
+    regular streams that start together and step together by sample number
+    instead. The two give windows of the same width, but the step and the rule
+    that drops a window at the end can differ when the window is not a whole
+    number of samples.
 
     Parameters
     ----------

@@ -302,8 +302,11 @@ stream that the call uses (`data/plan.py`). Each stream carries its processor
 and every setting. `resolve_stream` resolves these settings once from the call's
 parameters and the schema. The grid has the window and step of `one_grid`. A
 plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular
-clock that start together are windowed by sample number
-(`shift_windowing.BundleShifter`). Any other plan puts every stream on one grid
+clock that start together and step together are windowed by sample number
+(`shift_windowing.BundleShifter`). Each stream then steps by a whole number of
+its own samples, so two streams whose steps differ in time (0.5 s is 13 samples
+at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move
+more than half a sample apart. Any other plan puts every stream on one grid
 in time, from the latest start to the earliest end, through the processors' own
 datasets, and keeps a window only where every stream is valid. A plan of rows
 that were built already (`'rows'`) packs them as given.
@@ -322,7 +325,8 @@ moves the streams either by sample number or, on the grid in time, by windowing
 every stream again at the starts of the rows plus the offset
 (`plan.GridShifter`). On the grid, a row that fails a stream's rule at that
 offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans
-of its chunks (`RowPlan.cut`). A permutation trial moves X inside the plan
+of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and
+contains the rows at its indices. A permutation trial moves X inside the plan
 without moving its grid (`RowPlan.replace`).
 
 The plan contains the rows but not what a task does with them. Each term's task

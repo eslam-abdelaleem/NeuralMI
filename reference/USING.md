@@ -828,7 +828,14 @@ its clock. A continuous or categorical stream with a `sample_rate` but no clock
 is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A
 continuous or categorical stream with neither is windowed in samples. Spike
 times are taken as seconds. `window_size` and `step_size` are in these units.
-A window that is not a whole number of samples takes every sample stamped inside it, so 0.5 s at 25 Hz takes 13 samples.
+A window that is not a whole number of samples takes every sample stamped inside
+it, so 0.5 s at 25 Hz takes 13 samples.
+Streams with different sample rates share one window and one step in time. When
+the step is a whole number of samples in every stream, each stream is cut by its
+own sample numbers. Otherwise the windows are placed on one grid in time, and
+each window is read at the rate of its stream, between samples where needed. An
+example is a step of 0.25 s, which is 7.5 samples at 30 Hz and 25 samples at
+100 Hz.
 The lags of `mode='lag'` are in seconds for spike data and for streams with a
 `sample_rate`. Every other stream counts its lags in samples even when it has a
 clock. On data that are already windowed, a lag counts windows. The library warns
@@ -1001,8 +1008,9 @@ reported values do not depend on the last shift drawn.
 | `transfer`, the named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 | `block_mi` | shifted | not shifted |
 
-On a grid in time (a spike stream, an irregular clock or clocks that start at
-different times), a moved window can fail the rule of its stream. Examples are a
+On a grid in time (a spike stream, an irregular clock, clocks that start at
+different times or sample rates whose steps differ in time), a moved window can
+fail the rule of its stream. Examples are a
 spike window that falls silent under `drop_empty_windows` and a continuous window
 that moves onto a gap. The row then keeps its unmoved windows in every stream for
 that epoch, so training never sees a row that the estimate leaves out.
@@ -1040,10 +1048,10 @@ built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
 
-`create_dataset` always places windows on a grid in time, while `run()` windows
-regular streams that start together by sample number. The windows have the same
-width, but the step and the rule that drops a window at the end can differ when
-the window is not a whole number of samples.
+`create_dataset` always places windows on a grid in time, while `run()` cuts
+regular streams that start together and step together by sample number. The
+windows have the same width, but the step and the rule that drops a window at
+the end can differ when the window is not a whole number of samples.
 
 `create_dataset(x, y, ...)` builds two streams named `x` and `y`. With three or
 more streams, it returns a bundle that gives the first two streams as `x_data`
