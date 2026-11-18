@@ -67,8 +67,8 @@ conditioning term first. The X of the joint term is the pair (rest of X,
 conditioning set). The plan packs this pair (`pack` in `data/plan.py`), or the
 quantity does so when it builds its rows by offset. `build_critic` then builds
 one branch per part of X from the call's encoder. Every stage that uses X takes
-the pair: `PairDecoder`, the augmentations, `StaticDataset`'s corruptions,
-`ConcatCritic` and the nonparametric estimator. **`neural_mi/estimators/`** has
+the pair: `PairDecoder`, the augmentations, `ConcatCritic` and the
+nonparametric estimator. **`neural_mi/estimators/`** has
 the bounds in `bounds.py`, registered by name in `ESTIMATORS`. KSG is in
 `ksg.py` and registered in `NONPARAMETRIC`, with its conditional form in
 `NONPARAMETRIC_CONDITIONAL`. **`neural_mi/training/trainer.py`** has the
