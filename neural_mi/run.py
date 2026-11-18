@@ -690,6 +690,12 @@ def run(
         Already-processed data (``processing=None``) is shape
         ``(n_samples, n_channels, window_size)`` (3-D) or ``(n_samples, n_channels)``
         (2-D, treated as a trailing window size of 1).
+
+        Rows given without a processor carry no order in time, so a rigorous ladder cuts
+        them in a random order. The named functions such as :func:`instantaneous_mi` record
+        that consecutive rows are consecutive steps, so their chunks are contiguous and the
+        leak checks of the split apply. On the same arrays and seed the two can therefore
+        differ with a random split and an evaluation subset.
     mode : {'estimate', 'sweep', 'rigorous', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
     processing : Processing or dict, optional
@@ -736,15 +742,9 @@ def run(
         recorded in ``Results.params['random_seed']``: the terms of a difference
         quantity share their split and evaluation rows through it.
     verbose : bool, optional
-        True logs informational messages for this call and False only warnings and errors
-        from the library's logger. Warnings are Python warnings and do not depend on it. None,
-        the default, keeps the level set by ``nmi.set_verbosity()``.
-
-        Rows given to ``run()`` without a processor carry no order in time, so a ladder cuts
-        them in a random order. The named functions such as :func:`instantaneous_mi` record
-        that consecutive rows are consecutive steps, so their chunks are contiguous and the
-        leak checks of the split apply. On the same arrays and seed the two can differ with a
-        random split and an evaluation subset.
+        True shows the library's informational log lines for this call. False hides them and
+        keeps the log lines at warning level and above. Python warnings do not depend on it.
+        None, the default, keeps the level set by ``nmi.set_verbosity()``.
     show_progress : bool
         Progress bars.
     device : str, optional
