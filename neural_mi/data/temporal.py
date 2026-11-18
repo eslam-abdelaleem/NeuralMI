@@ -753,7 +753,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
 
             self._cached_window_inds.append(np.where(has_data)[0])
 
-        # Convert to tensor on data_device. Keep a master clone for noise/precision ops.
+        # Convert to tensor on data_device.
         self.data = torch.tensor(data, device=self.data_device)
 
     def validate_window_coverage(self):

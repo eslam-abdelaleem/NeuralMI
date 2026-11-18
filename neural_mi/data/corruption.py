@@ -1,8 +1,8 @@
 # neural_mi/data/corruption.py
-"""Degrading data at a resolution, for ``mode='precision'`` and the datasets.
+"""Degrading data at a resolution, for ``mode='precision'``.
 
-One function serves every caller, so rounding and noise mean the same thing
-wherever they are applied.
+One function does both corruptions, so rounding and noise mean the same thing
+on every kind of data.
 """
 from typing import Optional
 
