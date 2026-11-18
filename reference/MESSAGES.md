@@ -464,7 +464,8 @@ contain no dependence at all. `permutation_test=True` on a single estimate tests
 this.
 
 **`Fit for ... is unreliable (final gamma points < ...)`**
-`is_reliable` is `False` because too few rungs remain to fit. Widen
+`is_reliable` is `False` because too few rungs remain to fit. `mode='rigorous'` and a rigorous
+difference quantity give it alike. Widen
 `gamma_range`, or lower `min_gamma_points` and accept a weaker fit.
 
 **`Fit for ... is unreliable. No linear region was found`**

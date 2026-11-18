@@ -670,3 +670,32 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
     assert not saturated(ladder)                               # below the default fraction
     messages = saturated(ladder.assign(ceiling_fraction=0.55))
     assert messages and 'gamma=[2]' in messages[0] and 'Training(ceiling_fraction=0.55)' in messages[0]
+
+
+def _short_ladder_messages(gamma_range):
+    """What the two ladders say about the same short ladder, with min_gamma_points=5."""
+    from neural_mi.analysis.rigorous import run_rigorous_scalar_analysis
+    rng = np.random.default_rng(0)
+    rows = [{'gamma': g, 'chunk': c, 'train_mi': 1.0 + 0.1 * g + 0.01 * rng.normal()}
+            for g in gamma_range for c in range(g)]
+    main_fit, main = _fit(pd.DataFrame(rows), min_gamma_points=5)
+
+    def scalar(x_s, y_s, bp):
+        return 1.0 + 0.1 * (600 // x_s.shape[0]) + 0.01 * rng.normal()
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        scalar_fit = run_rigorous_scalar_analysis(scalar, torch.randn(600, 2, 1), torch.randn(600, 2, 1),
+                                                  base_params={}, gamma_range=gamma_range, min_gamma_points=5)
+    return main_fit, main, scalar_fit, [str(w.message) for w in caught]
+
+
+@pytest.mark.parametrize('gamma_range', [[1, 2, 3], [1, 2]])
+def test_both_ladders_warn_alike_for_fewer_gammas_than_min_gamma_points(gamma_range):
+    main_fit, main, scalar_fit, scalar = _short_ladder_messages(gamma_range)
+    text = "Fit for this call is unreliable (final gamma points < 5)."
+    assert text in main
+    assert text in scalar
+    for fit in (main_fit, scalar_fit):
+        assert fit['enough_gamma_points'] is False and fit['is_reliable'] is False
+        assert fit['gammas_used'] == gamma_range
