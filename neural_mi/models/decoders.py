@@ -33,10 +33,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
+import warnings
 from typing import Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import logger
+from neural_mi.logger import user_stacklevel
 from neural_mi.models.embeddings import _resolve_activation
 
 
@@ -587,8 +588,9 @@ def build_decoder(
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
-        logger.info(
+        warnings.warn(
             f"No dedicated decoder exists for embedding_model='{embedding_model}'. "
-            f"MLPDecoder is used for the reconstruction loss."
+            f"MLPDecoder is used for the reconstruction loss.",
+            UserWarning, stacklevel=user_stacklevel()
         )
         return MLPDecoder(**common, window_size=window_size, activation=activation)

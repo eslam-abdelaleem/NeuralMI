@@ -337,14 +337,29 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
                     f"and {_key} is the list {params[_key]}. Pass an int."
                 )
 
-        def _decoder(n_channels, input_dim, activation, embedding_dim, height=None, width=None):
+        # Each decoder follows the encoder of its side. Y takes X's setting where its own is unset, as the
+        # encoders do (utils.py, build_critic).
+        _y_model = params.get('embedding_model_y')
+        _x_custom = params.get('custom_embedding_cls')
+        _y_custom = params.get('custom_embedding_cls_y') or (None if _y_model else _x_custom)
+        _side = {
+            'x': (setting(params, 'embedding_model'), _x_custom, setting(params, 'hidden_dim'),
+                  setting(params, 'n_layers')),
+            'y': (_y_model or setting(params, 'embedding_model'), _y_custom,
+                  params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
+                  params.get('n_layers_y') or setting(params, 'n_layers')),
+        }
+
+        def _decoder(side, n_channels, input_dim, activation, embedding_dim, height=None, width=None):
+            _model, _custom, _hidden, _layers = _side[side]
             return build_decoder(
-                embedding_model=setting(params, 'embedding_model'),
+                # A custom encoder has no decoder of its own, and a name that no decoder is built for says so.
+                embedding_model=_custom.__name__ if _custom is not None else _model,
                 embedding_dim=embedding_dim,
-                hidden_dim=setting(params, 'hidden_dim'),
+                hidden_dim=_hidden,
                 n_channels=n_channels,
                 window_size=max(1, input_dim // n_channels),
-                n_layers=setting(params, 'n_layers'),
+                n_layers=_layers,
                 output_activation=activation,
                 kernel_size=setting(params, 'kernel_size'),
                 nhead=setting(params, 'nhead'),
@@ -358,14 +373,14 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         # part, each by a decoder of its own shape.
         _act_x = setting(params, 'decoder_output_activation_x')
         if isinstance(params['n_channels_x'], tuple):
-            decoder_x = PairDecoder([_decoder(c, d, _act_x, _size_x)
+            decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x)
                                      for c, d in zip(params['n_channels_x'], params['input_dim_x'])])
         else:
-            decoder_x = _decoder(params['n_channels_x'], params['input_dim_x'], _act_x, _size_x,
+            decoder_x = _decoder('x', params['n_channels_x'], params['input_dim_x'], _act_x, _size_x,
                                  params.get('input_height_x'), params.get('input_width_x'))
         # Always build a dedicated decoder_y -- X and Y may differ in n_channels/
         # window_size/activation even when shared_encoder=True.
-        decoder_y = _decoder(params['n_channels_y'], params['input_dim_y'],
+        decoder_y = _decoder('y', params['n_channels_y'], params['input_dim_y'],
                              setting(params, 'decoder_output_activation_y'), _size_y,
                              params.get('input_height_y'), params.get('input_width_y'))
         logger.debug(

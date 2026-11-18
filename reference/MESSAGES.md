@@ -825,6 +825,14 @@ only the first samples.
 
 ## Other
 
+**`No dedicated decoder exists for embedding_model='...'`**
+With `use_decoder=True`, the encoder of a side has no decoder of its own. A custom
+encoder, `'pretrained_backbone'` and `'deepsets'` are such encoders, and the message
+names the class of a custom one. An MLP decoder rebuilds that side for the
+reconstruction loss, so the loss does not mirror the encoder. Each side's decoder
+follows the settings of its own side, and the Y side takes X's settings where its
+own (`embedding_model_y`, `hidden_dim_y`, `n_layers_y`) are unset.
+
 **`... was raised ... times in this ... and shown once`**
 A rigorous ladder, a parallel grid or a loop of calls can raise the same warning
 or log message many times. The first message was shown when it happened. Later
@@ -951,9 +959,6 @@ distinct values. Pass integer codes to choose the mapping yourself.
 
 **`Excluding ... bursty neuron(s)`**
 The exclusion is active and leaves the listed neurons out of the estimate.
-
-**`No dedicated decoder exists for embedding_model='...'`**
-The reconstruction uses a generic decoder for this encoder.
 
 **`Held-out MI evaluated on all ... rows in ... blocks of at most ... rows at every epoch, averaged`**
 The held-out subset (`test_subset_size`) is larger than `max_eval_samples`, the
