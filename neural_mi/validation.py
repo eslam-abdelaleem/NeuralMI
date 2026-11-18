@@ -8,6 +8,7 @@ before starting a potentially long-running analysis.
 from typing import Dict, Any, Optional
 import numpy as np
 import torch
+import copy
 import warnings
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.exceptions import DataShapeError
@@ -406,7 +407,7 @@ class ParameterValidator:
                 schema_type = schema['type']
                 type_allows_none = isinstance(schema_type, tuple) and type(None) in schema_type
                 if default_val is not None or type_allows_none:
-                    bp[key] = default_val
+                    bp[key] = copy.deepcopy(default_val)
                     if verbose:
                         logger.info(f"Parameter '{key}' not specified. Defaulting to {default_val}.")
 
