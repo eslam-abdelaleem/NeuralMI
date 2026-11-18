@@ -169,3 +169,24 @@ class TestReproducibilityUnderParallelism:
         m1 = np.asarray(nmi.run(d, n_workers=1, **kw).get('mi_matrix'))
         m2 = np.asarray(nmi.run(d, n_workers=2, **kw).get('mi_matrix'))
         np.testing.assert_allclose(np.nan_to_num(m2), np.nan_to_num(m1), rtol=self.rtol)
+
+
+class TestCudnnFlagsAreRestored:
+
+    def test_flags_have_their_earlier_values_after_a_call_and_after_an_error(self):
+        import pytest
+        import torch
+        x, y = _make_data()
+        flags = torch.backends.cudnn
+        before = (flags.deterministic, flags.benchmark)
+        try:
+            flags.deterministic, flags.benchmark = False, True
+            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, split=_SPLIT,
+                    seed=1, n_workers=1, show_progress=False)
+            assert (flags.deterministic, flags.benchmark) == (False, True)
+            with pytest.raises(Exception):
+                nmi.run(x, y[:10], mode='estimate', model=_MODEL, training=_TRAINING,
+                        split=_SPLIT, seed=1, n_workers=1, show_progress=False)
+            assert (flags.deterministic, flags.benchmark) == (False, True)
+        finally:
+            flags.deterministic, flags.benchmark = before

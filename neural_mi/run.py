@@ -1072,6 +1072,7 @@ def _run_flat(
     _reset_retention()  # dedup is per run, not per process lifetime
     _prev_level = logger.level
     _prev_handler_levels = [h.level for h in logger.handlers]
+    _prev_cudnn = (torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark)
     if verbose is not None:
         target_level = _logging.INFO if verbose else _logging.WARNING
         logger.setLevel(target_level)
@@ -1502,6 +1503,7 @@ def _run_flat(
             attach_nulls(result, trials, produced['axis_keys'])
         return result
     finally:
+        torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = _prev_cudnn
         logger.setLevel(_prev_level)
         for h, lv in zip(logger.handlers, _prev_handler_levels):
             h.setLevel(lv)
