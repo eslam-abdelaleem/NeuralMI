@@ -473,7 +473,6 @@ def plot_embeddings(
     --------
     >>> zx, zy = nmi.extract_embeddings('model.pt', x_test, y_test)
     >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, method='pca')
-    >>> plt.show()
     """
     from neural_mi.logger import logger as _logger
 

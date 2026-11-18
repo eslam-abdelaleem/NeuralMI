@@ -206,7 +206,7 @@ def test_extract_embeddings_no_max_samples_param(simple_data, tmp_path):
 def test_plot_embeddings_basic_methods(method):
     """plot_embeddings() must return Axes for 'pca' and 'none' methods."""
     z = np.random.randn(100, 4 if method == 'pca' else 2)
-    ax = plot_embeddings(z, method=method, dim=2)
+    ax = plot_embeddings(z, method=method, dim=2, show=False)
     assert ax is not None
     plt.close('all')
 
@@ -215,7 +215,7 @@ def test_plot_embeddings_with_continuous_color():
     """plot_embeddings() with continuous color should not raise."""
     z = np.random.randn(80, 4)
     color = np.random.randn(80)
-    ax = plot_embeddings(z, color=color, method='pca', dim=2)
+    ax = plot_embeddings(z, color=color, method='pca', dim=2, show=False)
     assert ax is not None
     plt.close('all')
 
@@ -224,7 +224,7 @@ def test_plot_embeddings_with_categorical_color():
     """plot_embeddings() with integer labels should produce a legend."""
     z = np.random.randn(80, 4)
     labels = np.array([0, 1, 2] * 26 + [0, 1])
-    ax = plot_embeddings(z, color=labels, method='pca', dim=2)
+    ax = plot_embeddings(z, color=labels, method='pca', dim=2, show=False)
     assert ax is not None
     assert ax.get_legend() is not None
     plt.close('all')
@@ -235,7 +235,7 @@ def test_plot_embeddings_auto_method_pca_fallback():
     """method='auto' should fall back to pca when embedding_dim > dim (and umap missing)."""
     z = np.random.randn(100, 16)
     # With embedding_dim=16 > dim=2, auto should apply reduction
-    ax = plot_embeddings(z, method='auto', dim=2)
+    ax = plot_embeddings(z, method='auto', dim=2, show=False)
     assert ax is not None
     plt.close('all')
 
@@ -257,7 +257,7 @@ def test_plot_embeddings_invalid_method_raises():
 def test_plot_embeddings_3d():
     """plot_embeddings() with dim=3 should create a 3-D axes."""
     z = np.random.randn(60, 8)
-    ax = plot_embeddings(z, method='pca', dim=3)
+    ax = plot_embeddings(z, method='pca', dim=3, show=False)
     assert ax is not None
     # 3-D axes have a set_zlabel method
     assert hasattr(ax, 'set_zlabel')
@@ -366,5 +366,5 @@ def test_plot_embeddings_without_color_raises_no_colormap_warning(dim):
     z = np.random.randn(60, 4)
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="No data for colormapping")
-        plot_embeddings(z, method='pca', dim=dim)
+        plot_embeddings(z, method='pca', dim=dim, show=False)
     plt.close('all')

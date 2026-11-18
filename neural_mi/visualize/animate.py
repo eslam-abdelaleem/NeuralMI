@@ -62,8 +62,8 @@ def animate_training(
         - ``'test_mi_history'``: always required (drives the MI panel).
         - ``'train_mi_history'``: overlaid on the MI panel when present.
         - ``'spectral_metrics_history'``: drives the spectral-metrics panel.
-        - ``'embedding_history_x'`` / ``'embedding_history_y'``: drive the
-          embedding panel (populated when ``track_embeddings != False``).
+        - ``'embedding_history_x'``: drives the embedding panel, which shows
+          the embeddings of X (populated when ``track_embeddings != False``).
 
     panels : list of str, optional
         Which panels to include. When ``None`` (default) panels are
@@ -141,7 +141,6 @@ def animate_training(
     train_history = list(details.get('train_mi_history', []))
     spectral_history = list(details.get('spectral_metrics_history', []))
     embed_history_x = list(details.get('embedding_history_x', []))
-    embed_history_y = list(details.get('embedding_history_y', []))
     best_epoch = details.get('best_epoch')
 
     n_frames = len(test_history)
@@ -172,7 +171,7 @@ def animate_training(
         if not _reduced_x:
             warnings.warn(
                 "panels includes 'embeddings' but this repeat holds no "
-                "'embedding_history_x' / 'embedding_history_y'. Pass "
+                "'embedding_history_x'. Pass "
                 "Output(track_embeddings=512) (or any positive value) to record "
                 "embeddings per epoch. Removing the 'embeddings' panel.",
                 UserWarning,
@@ -413,7 +412,7 @@ def _auto_panels(details: dict) -> List[str]:
         # Always show PR line if it exists (even alongside spectrum)
         if 'pr_singular' in first or 'pr_eig' in first:
             panels.append('spectral_metrics')
-    if details.get('embedding_history_x') or details.get('embedding_history_y'):
+    if details.get('embedding_history_x'):
         panels.append('embeddings')
     return panels
 
