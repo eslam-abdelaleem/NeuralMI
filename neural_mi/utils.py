@@ -510,10 +510,12 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
     return (1.0 / np.log(2) if to_bits else 1.0), ('bits' if to_bits else 'nats')
 
 
+# The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
+# DeepSets is one of them and refuses a list in its own constructor.
+_ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
+
 # The Model settings an encoder or a head can read beyond its sizes. Each
 # built-in encoder declares the ones it reads (BaseEmbedding.settings).
-# The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
-_ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
 MODEL_SETTINGS = ('use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'kernel_size', 'cnn_pooling',
                   'bidirectional', 'nhead', 'pytorch_predefined', 'pretrained', 'linear_path', 'activation')
 
