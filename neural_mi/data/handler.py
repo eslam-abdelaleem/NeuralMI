@@ -582,6 +582,16 @@ def _warn_unused_spike_settings(s):
                   UserWarning, stacklevel=user_stacklevel())
 
 
+def _warn_unread_spike_clock(time):
+    """Warn once per run about a time vector given for a spike stream, which neither form reads."""
+    if time is None or 'time' in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add('time')
+    warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
+                  "because its values are the spike times. Remove the time vector of this stream.",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
 def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
     """Create a dataset for a single variable.
 
@@ -590,7 +600,8 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     data : array-like
         Raw data for this variable.
     time : array-like or None
-        Time vector; required for temporal processors.
+        Time vector of a continuous or categorical stream. A spike stream reads none,
+        because its values are the spike times, and a vector given for it is reported.
     proc_type : str or None
         Processor type: ``'continuous'``, ``'spike'``, ``'categorical'``, or
         ``None`` for pre-processed static data.
@@ -628,12 +639,13 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
         # timestamped continuous variable keep masking genuinely unobserved
         # stretches while silent spike windows are retained as data.
         _warn_unused_spike_settings(s)
+        _warn_unread_spike_clock(time)
         if s['bin_size'] is not None:
             return BinnedSpikeDataset(data, bin_size=s['bin_size'], device=device,
                                       normalize=s['normalize_bins'], data_device=data_device,
                                       drop_empty_windows=s['drop_empty_windows'],
                                       n_seconds=s['n_seconds'])
-        return SpikeWindowDataset(data, time, device=device,
+        return SpikeWindowDataset(data, device=device,
                                   no_spike_value=s['no_spike_value'],
                                   exclude_bursty_neurons=s['exclude_bursty_neurons'],
                                   burst_threshold_multiplier=s['burst_threshold_multiplier'],

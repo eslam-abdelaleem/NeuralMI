@@ -61,7 +61,7 @@ taken as already windowed, with shape `(n_samples, n_channels)` or
 | `y_params` | X's | Y's processor parameters. When Y falls back to X's, only the keys Y's processor takes are kept. |
 | `w` | X's | The third stream's processor, for `mode='conditional'`, `'interaction'`, `'transfer'` and the named quantities that take one. |
 | `w_params` | X's | The third stream's processor parameters. When W falls back to X's, only the keys W's processor takes are kept. |
-| `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). |
+| `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample of a continuous or categorical stream. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). A spike stream reads none, and one given for it is reported. |
 
 Every stream of a call is windowed on one grid. On this grid a window covers the
 same interval in X, Y and W and is kept only where every stream is valid. Every

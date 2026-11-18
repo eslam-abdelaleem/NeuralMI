@@ -830,7 +830,9 @@ A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of
 its clock. A continuous or categorical stream with a `sample_rate` but no clock
 is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A
 continuous or categorical stream with neither is windowed in samples. Spike
-times are taken as seconds. `window_size` and `step_size` are in these units.
+times are taken as seconds. A spike stream therefore takes no clock, and a time
+vector given for it is reported and not read. `window_size` and `step_size` are
+in these units.
 A window that is not a whole number of samples takes every sample stamped inside
 it, so 0.5 s at 25 Hz takes 13 samples.
 Streams with different sample rates share one window and one step in time. When

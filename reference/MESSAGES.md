@@ -753,6 +753,11 @@ Without `bin_size`, `normalize_bins` is not read, because the windows hold spike
 times. The message names the settings that were given with the other form and says
 which form reads them. A value that equals its default is not reported.
 
+**`A time vector was given for a spike stream and is not read`**
+A spike stream needs no time vector, because its values are the spike times. Neither
+form of the spike processor reads one, so the estimate is the same with and without
+it. Remove `x_time`, `y_time` or `w_time` of the spike stream.
+
 **`These settings have no effect in this call and are ignored: ...`**
 Each listed setting applies only with an encoder, a critic or a switch that this
 call does not use, and the message names it. The settings apply as follows:
