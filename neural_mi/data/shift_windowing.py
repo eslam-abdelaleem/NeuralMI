@@ -39,13 +39,16 @@ def seconds_to_samples(value: float, period: float) -> int:
     (seconds if `period` came from a `sample_rate`, otherwise raw samples
     if `period=1.0`) to an integer sample count for one side of a pair.
 
-    Rounds to the nearest sample; always at least 1. Needed because
-    `torch.Tensor.unfold` requires an integer element count, but
+    A window contains every sample stamped inside it, so a duration that is
+    not a whole number of samples rounds up: 0.5 s at 25 Hz spans 12.5 samples
+    and takes 13. This is the rule of ``slots_in_window``, which this function
+    calls, so every route cuts the same window. The result is at least 1.
+    Needed because `torch.Tensor.unfold` requires an integer element count, but
     `processor_params['window_size'/'step_size']` may be given in seconds
-    (whenever `sample_rate` is set), passing that straight to `unfold`
-    crashes with a confusing `TypeError` for any non-integer value.
+    (whenever `sample_rate` is set). Do not use it to convert a lag.
     """
-    return max(1, int(round(value / period)))
+    from neural_mi.data.temporal import slots_in_window
+    return max(1, slots_in_window(value, period))
 
 
 def resolve_step_size(window_size: float, step_size: Optional[float]) -> float:

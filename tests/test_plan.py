@@ -204,3 +204,38 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
         stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
         series = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
         assert len(series['x']) == 1200
+
+
+class TestAWindowContainsEverySampleStampedInsideIt:
+    """0.5 s at 25 Hz spans 12.5 samples. Every route gives that window 13 samples."""
+
+    @staticmethod
+    def _plan(shift=False):
+        x = np.random.default_rng(0).standard_normal((500, 2)).astype('float32')
+        params = {'window_size': 0.5, 'sample_rate': 25}
+        return x, params, RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
+                                              y=resolve_stream(x, None, 'continuous', params)), shift=shift)
+
+    def test_the_unfold_route_and_create_dataset_cut_windows_of_13_samples(self):
+        from neural_mi.data.handler import create_dataset
+        x, params, plan = self._plan()
+        built = create_dataset(OrderedDict(x=dict(data=x, processor_type='continuous', processor_params=params),
+                                           y=dict(data=x, processor_type='continuous', processor_params=params)))
+        assert plan.route == 'unfold'
+        windows = plan.rows()['windows']['x']
+        assert windows.shape[-1] == 13 and built.stream('x').data.shape[-1] == 13
+        assert len(plan) == 38
+        for a, b in zip(windows[:-1], windows[1:]):
+            assert not set(a[0].tolist()) & set(b[0].tolist())
+
+    @pytest.mark.parametrize('shift', [False, True])
+    def test_a_chunk_of_k_rows_has_k_rows(self, shift):
+        _, _, plan = self._plan(shift)
+        for lo, hi in [(0, 10), (5, 20), (3, 12)]:
+            chunk = plan.cut(np.arange(lo, hi))
+            assert len(chunk) == hi - lo
+            assert chunk.rows()['windows']['x'].shape[-1] == 13
+            np.testing.assert_array_equal(chunk.rows()['windows']['x'].numpy(),
+                                          plan.rows()['windows']['x'][lo:hi].numpy())
+            if shift:
+                assert chunk.rows()['shifter'].n_windows >= hi - lo

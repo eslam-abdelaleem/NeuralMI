@@ -39,6 +39,7 @@ import numpy as np
 import torch
 
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
+from neural_mi.logger import logger
 
 REGULAR = ('continuous', 'categorical')
 
@@ -237,8 +238,12 @@ class RowPlan:
         for name, s in self.streams.items():
             period = stream_period(s.params, s.time)
             raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
-            specs[name] = stream_spec(raw, seconds_to_samples(self.window, period),
-                                      seconds_to_samples(self.step, period), encoder, period)
+            window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
+            if not (np.isclose(self.window / period, window) and np.isclose(self.step / period, step)):
+                logger.info(f"window_size={self.window:g} is {self.window / period:g} samples of stream "
+                            f"'{name}'. Each window takes {window} samples and the windows step by "
+                            f"{step} samples.")
+            specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
             raise ValueError(f"The streams hold no window of {self.window} with a step of {self.step}.")

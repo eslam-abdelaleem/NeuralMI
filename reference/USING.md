@@ -828,6 +828,7 @@ its clock. A continuous or categorical stream with a `sample_rate` but no clock
 is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A
 continuous or categorical stream with neither is windowed in samples. Spike
 times are taken as seconds. `window_size` and `step_size` are in these units.
+A window that is not a whole number of samples takes every sample stamped inside it, so 0.5 s at 25 Hz takes 13 samples.
 The lags of `mode='lag'` are in seconds for spike data and for streams with a
 `sample_rate`. Every other stream counts its lags in samples even when it has a
 clock. On data that are already windowed, a lag counts windows. The library warns

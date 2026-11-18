@@ -35,6 +35,7 @@ from tqdm.auto import tqdm
 from neural_mi.defaults import setting
 from neural_mi.analysis.assemble import _hashable, aggregate
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
+from neural_mi.data.shift_windowing import seconds_to_samples
 from neural_mi.logger import CapturedTask, logger, released, user_stacklevel
 from neural_mi.parallel import worker_pool
 from neural_mi.seeds import network_seed
@@ -159,7 +160,7 @@ def _window_rows(x: Any, base_params: Dict[str, Any], ctx: Dict[str, Any]) -> in
         period = float(np.median(np.diff(np.asarray(base_params['x_time'], dtype=float))))
     else:
         period = 1.0
-    return max(1, int(round(float(window) / period)))
+    return seconds_to_samples(float(window), period)
 
 
 def _roll_rows(x: Any, offset: int) -> Any:

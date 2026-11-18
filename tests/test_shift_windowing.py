@@ -24,6 +24,14 @@ def test_seconds_to_samples():
     assert seconds_to_samples(0.01, 1.0) == 1  # rounds up to at least 1
 
 
+@pytest.mark.parametrize('value, period, expected', [
+    (0.5, 0.04, 13), (0.25, 0.1, 3), (13.5, 1.0, 14), (0.3, 0.1, 3), (1.0, 0.1, 10),
+    (1.0, 0.03333333333333144, 30),
+])
+def test_a_window_takes_every_sample_stamped_inside_it(value, period, expected):
+    assert seconds_to_samples(value, period) == expected
+
+
 class TestResolveStepSize:
     """One step convention for both windowing paths: a fractional step is a
         fraction of the window on the shift path too.
