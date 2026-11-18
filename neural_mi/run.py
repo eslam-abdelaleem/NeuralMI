@@ -1381,7 +1381,12 @@ def _run_flat(
                 # offset 0, which the tasks move from. They are built here
                 # for the check alone and let go after it.
                 _at_zero = RowPlan(_streams, shift=_shifts).rows()['windows'] if _streams else None
-                _warn_small_sample(*_counted, base_params=base_params, mode=mode,
+                _n_counted, _unit = _counted
+                if _at_zero is not None:
+                    # Filters that remove windows later (drop_empty_windows) are not in the
+                    # prediction, so the rows built at offset 0 bound it from above.
+                    _n_counted = min(_n_counted, next(iter(_at_zero.values())).shape[0])
+                _warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
                                    rows=None if _at_zero is None else dict(_at_zero),
                                    processors={name: s.processor for name, s in _streams.items()},
                                    sweep_grid=sweep_grid)

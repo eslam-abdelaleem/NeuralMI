@@ -392,3 +392,28 @@ class TestTheTwoRoutesReadTheSameClock:
         plan = self._plan(np.sin(xt_late)[:, None], y, xt_late, yt)
         assert plan.route == 'grid'
         assert plan.rows()['origin'] == pytest.approx(5.0)
+
+
+def test_the_small_sample_warning_counts_the_windows_that_are_built():
+    """Three neurons fire in the first 60 s of a recording of 300 s. Windows that hold no spike are dropped,
+    so 60 windows are built, and the warning is given whether or not the windows shift."""
+    import neural_mi as nmi
+    from neural_mi.config import Processing, Training, Model
+
+    def spikes(seed):
+        r = np.random.default_rng(seed)
+        return [np.sort(r.uniform(0, 60.0, 300)) for _ in range(3)]
+
+    p = {'window_size': 1.0, 'step_size': 1.0, 'n_seconds': 300.0}
+    shown = {}
+    for shift in (True, False):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.run(spikes(0), spikes(1), mode='estimate',
+                    processing=Processing(x='spike', x_params=p, y='spike', y_params=p),
+                    training=Training(n_epochs=1, patience=1, shift_windows=shift, batch_size=16),
+                    model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,
+                    show_progress=False)
+        shown[shift] = [str(m.message) for m in caught if 'reach the estimator' in str(m.message)]
+    assert shown[False], 'the call without shifts gives the warning'
+    assert shown[True], 'the call with shifts gives it too'
