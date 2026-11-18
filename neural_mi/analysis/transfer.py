@@ -12,6 +12,7 @@ future arrays come from the raw series through the one builder of rows by
 offset (:func:`neural_mi.analysis.offsets.build_rows`), with the offsets of
 :func:`te_spec`, set by ``history_window`` and ``prediction_horizon``.
 """
+import math
 import torch
 from typing import Dict, Any, Optional
 
@@ -205,12 +206,11 @@ def run_transfer_entropy(
         )
 
         # Directionality index: +1 = pure X→Y, -1 = pure Y→X, 0 = symmetric
-        te_sum = abs(te) + abs(te_yx)
-        directionality_index = (te - te_yx) / te_sum if te_sum > 1e-10 else 0.0
+        index = directionality_index(te, te_yx)
 
         logger.info(
             f"TE(X→Y)={te:.4f}, TE(Y→X)={te_yx:.4f}, "
-            f"directionality_index={directionality_index:.4f}"
+            f"directionality_index={index:.4f}"
         )
         result.update({
             'te_yx': te_yx,
@@ -220,10 +220,18 @@ def run_transfer_entropy(
                 [mi_joint_yx, mi_marginal_yx], te_yx),
             'raw_yxpast_xfuture': results_joint_yx,
             'raw_xpast_xfuture': results_marginal_yx,
-            'directionality_index': directionality_index,
+            'directionality_index': index,
         })
 
     return result
+
+
+def directionality_index(te_xy: float, te_yx: float) -> float:
+    """(TE_xy - TE_yx) / (|TE_xy| + |TE_yx|), NaN when either direction is NaN, 0.0 when both are zero."""
+    total = abs(te_xy) + abs(te_yx)
+    if math.isnan(total):
+        return math.nan
+    return (te_xy - te_yx) / total if total > 1e-10 else 0.0
 
 
 def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,

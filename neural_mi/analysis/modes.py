@@ -31,7 +31,7 @@ from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pai
                               Rigorous, Transfer)
 from neural_mi.analysis.conditional import _cmi_rigorous_scalar, run_conditional_mi
 from neural_mi.analysis.interaction import _ii_rigorous_scalar, run_interaction_information
-from neural_mi.analysis.transfer import _te_rigorous_scalar, run_transfer_entropy
+from neural_mi.analysis.transfer import _te_rigorous_scalar, directionality_index, run_transfer_entropy
 from neural_mi.results import (_draw_axis_curve, _draw_components, _draw_dimensionality,
                                _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
                                _draw_training, _overlay_extrapolations, _overlay_training,
@@ -221,11 +221,7 @@ def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
             row['te_yx'] = back_values[i]
             _floor_at_zero(row, 'te_yx')
             failed_terms += back_failed[i]
-            total = abs(row['mi']) + abs(row['te_yx'])
-            if math.isnan(total):
-                row['directionality_index'] = math.nan
-            else:
-                row['directionality_index'] = (row['mi'] - row['te_yx']) / total if total > 1e-10 else 0.0
+            row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
     for col, key, _ in spec + (_TRANSFER_REVERSE if bidirectional else []):
