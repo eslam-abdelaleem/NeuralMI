@@ -251,7 +251,6 @@ class Trainer:
               split_seed: Optional[int] = None,
               patience: int = default_of('patience'), smoothing_sigma: float = default_of('smoothing_sigma'), median_window: int = default_of('median_window'),
               min_improvement: float = default_of('min_improvement'),
-              save_best_model_path: Optional[str] = default_of('save_best_model_path'),
               output_units: str = default_of('output_units'), verbose: bool = default_of('verbose'), show_progress: bool = default_of('show_progress'),
               split_mode: str = default_of('split_mode'),
               train_indices: Optional[np.ndarray] = None,
@@ -333,8 +332,6 @@ class Trainer:
             Window size for the median filter on validation MI. Defaults to 5.
         min_improvement : float, optional
             Minimum relative improvement to reset the patience counter. Defaults to 0.001.
-        save_best_model_path : str, optional
-            If provided, saves the best model's state dictionary to this path.
         output_units : {'nats', 'bits'}, optional
             The units for displaying the MI estimate.
         verbose : bool, optional
@@ -935,8 +932,6 @@ class Trainer:
                 _at_band[_ep], _ = self._train_side(_train_x, _train_y, max_eval_samples)
         best_model_state = _states[best_ep]
         self.model.load_state_dict(best_model_state)
-        if save_best_model_path:
-            torch.save(best_model_state, save_best_model_path)
 
         with torch.no_grad():
             final_test_mi = self._safe_eval_mi(

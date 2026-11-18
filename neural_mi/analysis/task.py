@@ -452,7 +452,6 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         output_units=setting(params, 'output_units'),
         verbose=setting(params, 'verbose'),
         show_progress=setting(params, 'show_progress'),
-        save_best_model_path=None,  # we handle saving ourselves below (new format)
         split_mode=setting(params, 'split_mode'),
         train_indices=params.get('train_indices'),
         test_indices=params.get('test_indices'),

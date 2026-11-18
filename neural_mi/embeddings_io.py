@@ -136,13 +136,6 @@ def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys) -> 
     return os.path.abspath(path)
 
 
-# Architecture keys that must be present to rebuild a critic
-_REQUIRED_BUILD_KEYS = (
-    'critic_type', 'embedding_model', 'hidden_dim', 'embedding_dim', 'n_layers',
-    'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
-)
-
-
 _EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 
@@ -207,7 +200,6 @@ def extract_embeddings(
     loaded = torch.load(model_path, map_location='cpu', weights_only=False)
 
     if isinstance(loaded, dict) and 'state_dict' in loaded and 'build_params' in loaded:
-        # New format
         state_dict = loaded['state_dict']
         bp = {**loaded['build_params'], **(base_params or {})}
         unsaved = {k: v for k, v in bp.items() if isinstance(v, _Unsaved)}
@@ -221,22 +213,10 @@ def extract_embeddings(
                      f"(critic_type={bp.get('critic_type')}, "
                      f"embedding_model={bp.get('embedding_model')}).")
     else:
-        # Old format, raw state dict
-        state_dict = loaded
-        if base_params is None:
-            raise ValueError(
-                f"'{model_path}' appears to be an old-format state-dict file with no "
-                f"embedded build_params.  Provide the base_params dict that was used "
-                f"during training so the architecture can be reconstructed."
-            )
-        bp = base_params
-        missing = [k for k in _REQUIRED_BUILD_KEYS if k not in bp]
-        if missing:
-            raise ValueError(
-                f"base_params is missing required keys for critic reconstruction: "
-                f"{missing}.  Please provide all architecture parameters."
-            )
-        logger.debug(f"Loaded old-format state dict from {model_path}.")
+        raise ValueError(
+            f"'{model_path}' is not a network saved by `Training(save_best_model_path=...)`. "
+            f"It has no 'state_dict' and 'build_params' entries."
+        )
 
     # --- Rebuild critic ---
     _device = get_device(device)

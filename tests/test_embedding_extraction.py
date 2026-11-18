@@ -173,13 +173,11 @@ def test_extract_embeddings_returns_arrays(simple_data, tmp_path):
     assert isinstance(zy, np.ndarray) and zy.ndim == 2
 
 
-def test_extract_embeddings_old_format_without_params_raises(tmp_path):
-    """Calling extract_embeddings on old-format file without base_params must raise."""
-    # Simulate an old-format save (raw state dict)
-    dummy_state = {'weight': torch.ones(4, 4)}
-    model_path = str(tmp_path / 'old_model.pt')
-    torch.save(dummy_state, model_path)
-    with pytest.raises(ValueError, match="base_params"):
+def test_extract_embeddings_refuses_a_bare_state_dict(tmp_path):
+    """A file that is not in the bundled format is refused with a message."""
+    model_path = str(tmp_path / 'bare.pt')
+    torch.save({'weight': torch.ones(4, 4)}, model_path)
+    with pytest.raises(ValueError, match="not a network saved"):
         nmi.extract_embeddings(model_path, np.zeros((10, 4)), np.zeros((10, 4)))
 
 
