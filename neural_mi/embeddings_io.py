@@ -12,8 +12,8 @@ under a generated name in that directory.
 
 :func:`extract_embeddings` reloads a saved critic and embeds any pair of input
 arrays with it. A saved model carries a ``build_params`` dict beside its state
-dictionary, so the architecture is rebuilt automatically. A bare state
-dictionary also loads when the caller supplies ``base_params``.
+dictionary, so the architecture is rebuilt automatically. A file that is not in
+that form is refused.
 """
 from __future__ import annotations
 
@@ -152,13 +152,10 @@ def extract_embeddings(
     shuffling, so the returned arrays are index-aligned with the input arrays.
     Inference runs in mini-batches to avoid OOM errors on large datasets.
 
-    A saved model takes one of two forms:
-
-    - **Bundled**: a dict with ``'state_dict'`` and ``'build_params'`` keys.
-      ``build_params`` holds every architecture hyperparameter, so the critic
-      is reconstructed automatically.
-    - **Bare state_dict**: the caller must provide ``base_params`` describing
-      the architecture the model was trained on.
+    A saved model is a dict with ``'state_dict'`` and ``'build_params'`` keys, as
+    ``Training(save_best_model_path=...)`` writes it. ``build_params`` holds every
+    architecture hyperparameter, so the critic is reconstructed automatically. A
+    file without these keys, such as a bare state dict, raises ``ValueError``.
 
     Parameters
     ----------
@@ -173,10 +170,9 @@ def extract_embeddings(
     y_data : np.ndarray or torch.Tensor
         Input data for variable Y.
     base_params : dict, optional
-        Required when loading a bare state_dict, and then holding the settings
-        :func:`~neural_mi.utils.build_critic` reads. With a bundled file it
-        supplies what could not be saved, such as a ``custom_embedding_cls``
-        defined inside a function.
+        Supplies what could not be saved with the network, such as a
+        ``custom_embedding_cls`` defined inside a function, and overrides the
+        saved ``build_params`` for the keys that it holds.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``).  Auto-detected if None.
 
