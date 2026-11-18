@@ -235,8 +235,7 @@ def directionality_index(te_xy: float, te_yx: float) -> float:
 
 
 def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
-                        prediction_horizon=1, bidirectional=default_of('bidirectional'), w_data=None,
-                        stride=1) -> dict:
+                        prediction_horizon=1, w_data=None, stride=1) -> dict:
     """Top-level, picklable ``scalar_fn`` for rigorous bias correction of TE.
 
     ``run_rigorous_scalar_analysis`` dispatches many of these (one per
@@ -249,6 +248,9 @@ def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
     ``w_data`` arrives here already sliced to this gamma-chunk's samples (via
     ``run_rigorous_scalar_analysis``'s ``extra_data`` mechanism), not the full
     signal, forwarded straight through to ``run_transfer_entropy``.
+
+    A rung estimates the direction from X to Y only. The ladder extrapolates
+    that direction, so the networks of the reverse direction are not trained.
     """
     raw = run_transfer_entropy(
         x_s, y_s, bp,

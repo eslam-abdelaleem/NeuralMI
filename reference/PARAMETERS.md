@@ -324,7 +324,7 @@ For `mode='transfer'`.
 | `history_window` | required | Length of the X and Y histories, in rows. |
 | `prediction_horizon` | `1` | The number of Y's next rows that form its future. |
 | `stride` | `1` | Rows between consecutive history windows. |
-| `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. |
+| `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. With `rigorous=True` the ladder corrects the direction from X to Y only, and the call warns. |
 | `w_data` | `None` | A third process whose history is conditioned on, for conditional transfer entropy. |
 | `rigorous` | `False` | Extrapolate each repeat to infinite data. |
 | `gamma_range`, `curvature_t_threshold`, `min_gamma_points`, `confidence_level`, `residual_threshold`, `leverage_threshold`, `left_out_share` | as in `Rigorous` | The fit of `rigorous=True` with the meanings and defaults of [`Rigorous`](#rigorous). |

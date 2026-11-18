@@ -714,6 +714,8 @@ def transfer_entropy(
         number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
         Also estimate :math:`\text{TE}_{Y\to X}` and the directionality index.
+        With ``rigorous=True`` the ladder corrects the direction from X to Y
+        only, and the call warns that the reverse direction is not in the result.
     rigorous, n_workers, show_progress, **run_kwargs
         See :func:`active_information_storage`. ``processing=`` puts spike
         times or streams on separate clocks onto one grid of one-step rows.
@@ -767,7 +769,8 @@ def conditional_transfer_entropy(
         The number of Y's next rows that form its future. It is one whole
         number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
-        Also estimate the reverse direction, conditioned on W as well.
+        Also estimate the reverse direction, conditioned on W as well. With
+        ``rigorous=True`` the ladder corrects the direction from X to Y only.
     rigorous, n_workers, show_progress, **run_kwargs
         See :func:`transfer_entropy`. ``processing=`` reads W with
         ``Processing(w=..., w_params=..., w_time=...)``, or with X's settings

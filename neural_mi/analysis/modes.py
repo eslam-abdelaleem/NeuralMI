@@ -621,7 +621,7 @@ def _prepare_transfer(call) -> Dict[str, Any]:
         ctx.update(_rigorous_terms(
             call, extra_data={'w_data': call.w_run} if call.w_run is not None else None,
             extra_kwargs={'history_window': history_window, 'prediction_horizon': prediction_horizon,
-                          'stride': call.stride, 'bidirectional': call.bidirectional}))
+                          'stride': call.stride}))
     return ctx
 
 
