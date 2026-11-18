@@ -228,7 +228,7 @@ class BaseCritic(nn.Module):
             x_embeds.append(x_emb)
             y_embeds.append(y_emb)
 
-            if use_variational and not isinstance(kl, float):
+            if use_variational:
                 # kl is already per-sample mean for this chunk; weight by chunk size
                 # so we recover the true sum of KL values across the chunk.
                 total_kl_acc = total_kl_acc + kl * chunk_size
@@ -271,9 +271,9 @@ class BaseCritic(nn.Module):
     def get_training_embeddings(self, x: torch.Tensor, y: torch.Tensor) -> tuple:
         """Return embeddings with gradient flow (for decoder reconstruction loss).
 
-        Unlike :meth:`get_embeddings`, this method does NOT wrap in
-        ``torch.no_grad()`` so gradients can flow back through the encoder.
-        Only called during training when ``use_decoder=True``.
+        Neither this method nor :meth:`get_embeddings` wraps ``torch.no_grad()``,
+        so the caller decides whether gradients flow back through the encoder.
+        The trainer calls this method during training when ``use_decoder=True``.
 
         Parameters
         ----------
@@ -285,11 +285,7 @@ class BaseCritic(nn.Module):
         tuple of (z_x, z_y) : torch.Tensor
             Embedding tensors, each of shape ``(batch, embedding_dim)``.
         """
-        if hasattr(self, 'embedding_net_x'):
-            net_x, net_y = self.embedding_net_x, self.embedding_net_y
-        else:
-            # ConcatCritic has no separate embedding networks
-            return _flat(x), _flat(y)
+        net_x, net_y = self.embedding_net_x, self.embedding_net_y
         max_n = getattr(self, 'max_n_batches', 512)
         use_var = getattr(self, 'use_variational', False)
         zx, zy, _ = self._compute_embeddings_chunked(x, y, net_x, net_y, max_n, use_var)
@@ -349,10 +345,6 @@ class HybridCritic(BaseCritic):
     Combines the computational efficiency of the SeparableCritic's independent 
     embeddings with the expressive interaction of the ConcatCritic.
     """
-    # Whether the critic gives an embedding of each side (an encoder per side); see
-    # embeds_each_side.
-    # Whether it builds an MLP that scores the pair (the hybrid critic's head, the
-    # concat critic's network), which reads the MLP settings.
     has_mlp_head = True
     embeds_each_side = True
 
@@ -425,10 +417,6 @@ class ConcatCritic(BaseCritic):
         compress, so it carries no information-bottleneck reading. The separable
         and hybrid critics give that reading.
     """
-    # Whether the critic gives an embedding of each side (one MLP over the flattened pair and no encoder); see
-    # embeds_each_side.
-    # Whether it builds an MLP that scores the pair (the hybrid critic's head, the
-    # concat critic's network), which reads the MLP settings.
     has_mlp_head = True
     embeds_each_side = False
 

@@ -1068,17 +1068,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
 
         # --- Load backbone from torchvision ---
         weights_arg = 'DEFAULT' if pretrained else None
-        try:
-            backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
-        except AttributeError:
-            # Older torchvision API
-            ctor = getattr(_tv_models, model_name, None)
-            if ctor is None:
-                raise ValueError(
-                    f"Unknown torchvision model: '{model_name}'. "
-                    f"Check torchvision.models for available names."
-                )
-            backbone_full = ctor(pretrained=pretrained)
+        backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
 
         # --- Strip classification head, keep feature extractor ---
         # torchvision models expose a consistent .features or children() hierarchy.
