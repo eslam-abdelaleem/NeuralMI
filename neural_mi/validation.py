@@ -148,7 +148,7 @@ class DataValidator:
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
                     logger.info(
                         f"{name}[{i}] spike times are not sorted. "
-                        "SpikeWindowDataset sorts them."
+                        "The dataset sorts them."
                     )
         elif proc_type in ['continuous', 'categorical']:
             if isinstance(data, (np.ndarray, torch.Tensor)):

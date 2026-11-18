@@ -867,7 +867,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
                  data_device='cpu', drop_empty_windows: bool = True):
         super().__init__(window_manager, device, data_device)
         self.drop_empty_windows = drop_empty_windows
-        self.data_orig = [np.array(st) for st in spike_times]
+        self.data_orig = [np.sort(np.array(st)) for st in spike_times]
         self.bin_size = bin_size
         self.normalize = normalize
         if window_manager is not None:

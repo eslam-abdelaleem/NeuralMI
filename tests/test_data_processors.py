@@ -1102,3 +1102,39 @@ class TestSlotsInWindow:
         first = {round(v) for v in ds.x_data[0, 0].tolist()}
         second = {round(v) for v in ds.x_data[1, 0].tolist()}
         assert not first & second
+
+
+# Unsorted spike times with bin_size
+def _shuffled_and_sorted(seed=0, n_neurons=3, duration=20.0, n=400):
+    rng = np.random.default_rng(seed)
+    sorted_ = [np.sort(rng.uniform(0, duration, n)) for _ in range(n_neurons)]
+    shuffled = [rng.permutation(s) for s in sorted_]
+    return shuffled, sorted_
+
+
+def test_binned_spikes_unsorted_equal_sorted_through_create_dataset():
+    """With bin_size, shuffled spike times give the tensors that sorted ones give."""
+    shuffled, sorted_ = _shuffled_and_sorted()
+    params = {'window_size': 1.0, 'step_size': 1.0, 'bin_size': 0.1}
+    built = [create_dataset(x, y, processor_type_x='spike', processor_params_x=params,
+                            processor_type_y='spike', processor_params_y=params)
+             for x, y in ((shuffled, shuffled[::-1]), (sorted_, sorted_[::-1]))]
+    assert built[0].x_data.shape[0] == 20
+    assert torch.equal(built[0].x_data, built[1].x_data)
+    assert torch.equal(built[0].y_data, built[1].y_data)
+
+
+def test_binned_spikes_unsorted_equal_sorted_through_run():
+    """The same holds for run(): the estimate of a shuffled stream is the one of a sorted stream."""
+    import neural_mi as nmi
+    shuffled, sorted_ = _shuffled_and_sorted(n=300)
+    estimates = []
+    for x in (shuffled, sorted_):
+        r = nmi.run(x, x[::-1], mode='estimate',
+                    processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
+                                              y='spike', y_params={'window_size': 1.0, 'bin_size': 0.1}),
+                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                    training=nmi.Training(n_epochs=1, patience=1),
+                    n_workers=1, seed=0, show_progress=False)
+        estimates.append(r.mi_estimate)
+    assert estimates[0] == estimates[1]
