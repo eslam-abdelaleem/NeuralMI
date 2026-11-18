@@ -597,7 +597,7 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     proc_params : dict or None
         Processor-specific parameters extracted from ``processor_params_x/y``.
     device : str, optional
-        Compute device (reference only).
+        Compute device. The data is stored on it only with ``data_device='auto'``.
     data_device : str, optional
         Device for storing dataset tensors.  Defaults to ``'cpu'``.  Pass
         ``'auto'`` to co-locate data with the compute device (useful for

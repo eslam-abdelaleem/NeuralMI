@@ -14,8 +14,7 @@ class BaseStaticDataset(Dataset, ABC):
         Parameters
         ----------
         device : str, optional
-            Compute device used by the model (CPU/CUDA/MPS).  Datasets do not
-            use this for data storage; it is kept for reference only.
+            Compute device used by the model (CPU/CUDA/MPS). The data is stored on it only with ``data_device='auto'``.
         data_device : str, optional
             Device on which ``self.data`` tensors are stored. Defaults to ``'cpu'``, keeping large dataset allocations in pageable system RAM so the OS can reclaim memory freely between tasks. Pass
             ``'auto'`` to co-locate data with the compute device (useful when
@@ -64,7 +63,7 @@ class StaticDataset(BaseStaticDataset):
             still means "array-like, convert via ``np.array``", only an
             actual ``tuple`` triggers the compound path.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         data_device : str, optional
             Device for storing ``self.data``.  Defaults to ``'cpu'``.
             Pass ``'auto'`` to use the compute device instead.

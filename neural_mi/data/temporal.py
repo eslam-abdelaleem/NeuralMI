@@ -131,8 +131,7 @@ class TemporalWindowDataset(Dataset, ABC):
         window_manager : WindowManager, optional
             External window manager for alignment.
         device : str, optional
-            Compute device used by the model.  Kept for reference; not used
-            for data tensor storage.
+            Compute device used by the model. The data is stored on it only with ``data_device='auto'``.
         data_device : str, optional
             Device on which ``self.data`` tensors are stored.  Defaults to
             ``'cpu'`` so that large windowed arrays live in pageable system RAM
@@ -278,7 +277,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         window_manager : WindowManager, optional
             External window manager for temporal alignment with another dataset.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         min_coverage_fraction : float, optional
             Minimum fraction of a window that must be covered by actual data
             for the window to be considered valid.  Defaults to 0.2.  "Covered"
@@ -576,7 +575,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
         no_spike_value : float, optional
             Placeholder value for empty spike-time slots.  Defaults to 0.0.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         exclude_bursty_neurons : bool, optional
             If True, neurons with a peak spike count exceeding
             ``burst_threshold_multiplier`` times the median are excluded.
@@ -925,7 +924,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         min_coverage_fraction : float, optional
             Minimum fraction of a window covered by actual data for it to be
             considered valid.  Defaults to 0.2.
