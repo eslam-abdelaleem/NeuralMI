@@ -1,0 +1,480 @@
+{
+ "rows": [
+  {
+   "group": "A",
+   "name": "same seed twice",
+   "status": "PASS",
+   "detail": "a=0.007385 b=0.007385 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "estimate vs sweep with one repeat",
+   "status": "PASS",
+   "detail": "estimate=0.007385 sweep=0.007385 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "n_workers 1 vs 2",
+   "status": "PASS",
+   "detail": "1 worker=0.006884 2 workers=0.006884 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "rows given vs windows of one sample",
+   "status": "PASS",
+   "detail": "given=0.007385 window=1=0.007385 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "block_mi vs run with a windowed Processing",
+   "status": "PASS",
+   "detail": "block_mi=0.000921 run=0.000921 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "lag at 0 vs estimate, windows of 4",
+   "status": "PASS",
+   "detail": "lag 0=0.000921 estimate=0.000921 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "grid over window_size vs separate calls",
+   "status": "PASS",
+   "detail": "grid w=2=0.001072 call w=2=0.001072 diff=+0.00e+00 | grid w=4=0.000921 call w=4=0.000921 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "pairwise for one pair vs estimate",
+   "status": "PASS",
+   "detail": "pair (0,1)=0.007385 estimate=0.007385 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "bits vs nats",
+   "status": "PASS",
+   "detail": "bits=0.007385 nats/ln2=0.007385 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "transfer_entropy vs offset_quantity with te_spec",
+   "status": "PASS",
+   "detail": "mode='transfer'=0.000000 offsets=0.000000 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "conditional_transfer_entropy vs offset_quantity",
+   "status": "PASS",
+   "detail": "mode='transfer'=0.000000 offsets=0.000000 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "bidirectional forward value vs one direction",
+   "status": "PASS",
+   "detail": "bidirectional=0.000000 forward only=0.000000 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "mode='conditional' vs offset_quantity at offset 0",
+   "status": "PASS",
+   "detail": "plan=0.000548 offsets=0.000548 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "interaction_information vs mode=interaction",
+   "status": "PASS",
+   "detail": "function=0.000649 mode=0.000649 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "named function with a list vs separate calls",
+   "status": "PASS",
+   "detail": "list k=1=0.007029 call k=1=0.007029 diff=+0.00e+00 | list k=2=0.002825 call k=2=0.002825 diff=+0.00e+00"
+  },
+  {
+   "group": "A",
+   "name": "save and load",
+   "status": "PASS",
+   "detail": "dataframe equal after load: True"
+  },
+  {
+   "group": "B",
+   "name": "run(x, y)",
+   "status": "PASS",
+   "detail": "estimate=0.3042 exact=0.3176 bits"
+  },
+  {
+   "group": "B",
+   "name": "instantaneous_mi",
+   "status": "PASS",
+   "detail": "estimate=0.3042 exact=0.3176 bits"
+  },
+  {
+   "group": "B",
+   "name": "active_information_storage k=2",
+   "status": "PASS",
+   "detail": "estimate=0.3515 exact=0.3937 bits"
+  },
+  {
+   "group": "B",
+   "name": "predictive_information k=2",
+   "status": "PASS",
+   "detail": "estimate=0.4060 exact=0.4679 bits"
+  },
+  {
+   "group": "B",
+   "name": "cross_predictive_information k=2",
+   "status": "PASS",
+   "detail": "estimate=0.2832 exact=0.3055 bits"
+  },
+  {
+   "group": "B",
+   "name": "block_mi window=2",
+   "status": "PASS",
+   "detail": "estimate=0.4420 exact=0.4683 bits"
+  },
+  {
+   "group": "B",
+   "name": "transfer_entropy x to y",
+   "status": "PASS",
+   "detail": "estimate=0.0000 exact=0.0134 bits"
+  },
+  {
+   "group": "B",
+   "name": "transfer_entropy y to x (arguments swapped)",
+   "status": "PASS",
+   "detail": "estimate=0.0432 exact=0.0335 bits"
+  },
+  {
+   "group": "B",
+   "name": "transfer_entropy bidirectional, reverse column",
+   "status": "PASS",
+   "detail": "estimate=0.0432 exact=0.0335 bits"
+  },
+  {
+   "group": "B",
+   "name": "conditional_transfer_entropy",
+   "status": "PASS",
+   "detail": "estimate=0.0110 exact=0.0175 bits"
+  },
+  {
+   "group": "B",
+   "name": "instantaneous_exchange k=2",
+   "status": "PASS",
+   "detail": "estimate=0.0702 exact=0.0698 bits"
+  },
+  {
+   "group": "B",
+   "name": "directed_information_rate k=2",
+   "status": "PASS",
+   "detail": "estimate=0.0668 exact=0.0832 bits"
+  },
+  {
+   "group": "B",
+   "name": "mi_rate h=2 half_width=1",
+   "status": "PASS",
+   "detail": "estimate=0.0990 exact=0.0996 bits"
+  },
+  {
+   "group": "B",
+   "name": "mode='conditional'",
+   "status": "PASS",
+   "detail": "estimate=0.3294 exact=0.3369 bits"
+  },
+  {
+   "group": "B",
+   "name": "mode='interaction'",
+   "status": "PASS",
+   "detail": "estimate=0.0145 exact=0.0193 bits"
+  },
+  {
+   "group": "B",
+   "name": "mode='lag' sign of the lag",
+   "status": "PASS",
+   "detail": "got -2:0.162 -1:0.230 +0:0.304 +1:0.238 +2:0.169 | exact if y later -2:0.192 -1:0.245 +0:0.318 +1:0.245 +2:0.192 | matches: ['y later by lag', 'x later by lag']"
+  },
+  {
+   "group": "B",
+   "name": "mode='pairwise' map",
+   "status": "PASS",
+   "detail": "(x,y) 0.304/0.318 (x,w) 0.215/0.238 (y,w) 0.035/0.019"
+  },
+  {
+   "group": "C",
+   "name": "independent signals give about zero",
+   "status": "PASS",
+   "detail": "MI=0.0015 bits"
+  },
+  {
+   "group": "C",
+   "name": "transfer entropy between independent series",
+   "status": "PASS",
+   "detail": "TE=0.0242 bits"
+  },
+  {
+   "group": "C",
+   "name": "conditioning on an independent signal changes nothing",
+   "status": "PASS",
+   "detail": "I(X;Y)=0.3042 I(X;Y|W)=0.3196 bits"
+  },
+  {
+   "group": "C",
+   "name": "interaction with an independent signal is about zero",
+   "status": "PASS",
+   "detail": "II=0.0299 bits"
+  },
+  {
+   "group": "D",
+   "name": "mode='rigorous' runs",
+   "status": "PASS",
+   "detail": "mi_mean=nan"
+  },
+  {
+   "group": "D",
+   "name": "rigorous on a difference quantity runs",
+   "status": "PASS",
+   "detail": "mi_mean=nan"
+  },
+  {
+   "group": "D",
+   "name": "mode='dimensionality' runs",
+   "status": "PASS",
+   "detail": "rows=3"
+  },
+  {
+   "group": "D",
+   "name": "permutation test runs",
+   "status": "PASS",
+   "detail": "p_value=0.25"
+  },
+  {
+   "group": "D",
+   "name": "summary and plot of every kind of result",
+   "status": "FAIL",
+   "detail": "estimate_ksg.plot ValueError: This result holds no training history to draw. Each repeat records 'test_mi_hist"
+  }
+ ],
+ "schema": {
+  "estimate -> mode=estimate quantity=None": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "sweep -> mode=sweep quantity=None": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "block_mi -> mode=estimate quantity=block_mi": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "lag -> mode=lag quantity=None": [
+   "config_id",
+   "lag",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_windows_built",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "pairwise -> mode=pairwise quantity=None": [
+   "ch_x",
+   "ch_y",
+   "config_id",
+   "eval_size",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "transfer_entropy -> mode=transfer quantity=transfer_entropy": [
+   "amplification_factor",
+   "config_id",
+   "i_xypast_yfuture_mean",
+   "i_ypast_yfuture_mean",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "offset_quantity(te_spec) -> mode=conditional quantity=offset_quantity": [
+   "amplification_factor",
+   "config_id",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "mi_w_y_mean",
+   "mi_xw_y_mean",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "conditional_te -> mode=transfer quantity=conditional_transfer_entropy": [
+   "amplification_factor",
+   "config_id",
+   "i_xypast_yfuture_mean",
+   "i_ypast_yfuture_mean",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "te_bidirectional -> mode=transfer quantity=transfer_entropy": [
+   "amplification_factor",
+   "amplification_factor_yx",
+   "config_id",
+   "directionality_index_mean",
+   "i_xpast_xfuture_mean",
+   "i_xypast_yfuture_mean",
+   "i_ypast_yfuture_mean",
+   "i_yxpast_xfuture_mean",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "te_yx_mean"
+  ],
+  "conditional -> mode=conditional quantity=None": [
+   "amplification_factor",
+   "config_id",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "mi_w_y_mean",
+   "mi_xw_y_mean",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "interaction -> mode=interaction quantity=interaction_information": [
+   "amplification_factor",
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "mi_w_y_mean",
+   "mi_x_y_mean",
+   "mi_xw_y_mean",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "ais_list -> mode=sweep quantity=active_information_storage": [
+   "config_id",
+   "k",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "ais -> mode=estimate quantity=active_information_storage": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "test_mi_mean"
+  ],
+  "estimate_ksg -> mode=estimate quantity=None": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "mi_rate -> mode=conditional quantity=mi_rate": [
+   "amplification_factor",
+   "config_id",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "mi_w_y_mean",
+   "mi_xw_y_mean",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "lag_ksg -> mode=lag quantity=None": [
+   "config_id",
+   "lag",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero"
+  ],
+  "rigorous -> mode=rigorous quantity=None": [
+   "config_id",
+   "mi_error",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "n_failed",
+   "n_reliable",
+   "n_runs",
+   "n_zero"
+  ],
+  "conditional_rigorous -> mode=conditional quantity=None": [
+   "config_id",
+   "mi_error",
+   "mi_mean",
+   "mi_raw_mean",
+   "mi_std",
+   "n_failed",
+   "n_reliable",
+   "n_runs",
+   "n_zero"
+  ],
+  "dimensionality -> mode=dimensionality quantity=None": [
+   "config_id",
+   "embedding_dim",
+   "mi_best",
+   "mi_curve",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "pr_eig_mean",
+   "pr_singular_mean",
+   "split_id",
+   "test_mi_mean"
+  ],
+  "permutation -> mode=estimate quantity=None": [
+   "config_id",
+   "mi_mean",
+   "mi_std",
+   "n_failed",
+   "n_runs",
+   "n_zero",
+   "p_value",
+   "test_mi_mean"
+  ]
+ }
+}

@@ -14,7 +14,7 @@ counts come from a search of the repository at commit `39f42d1`. Each step also 
 `tests/public_surface.txt` (S-04). The tutorials are edited here and run again once, in P-13.
 
 Steps A-02 and A-03 describe a public form that the owner rejected. They are rewritten once the
-form is settled (see "The public API at the end" in `plan/README.md`).
+form is settled (see "The public API at the end" in `plan/part2/README.md`).
 
 ### A-01 `rigorous` is an argument that every analysis takes
 
@@ -450,7 +450,7 @@ adds several.
 
 **Change.**
 1. Rewrite `INTERNALS.md` from the section "What the code looks like at the end" of
-   `plan/README.md`: the path of a call, the layers, the tree and the home of each concept.
+   `plan/part2/README.md`: the path of a call, the layers, the tree and the home of each concept.
 2. Rewrite its sections on adding a mode, an encoder, an estimator and a processor for the
    registries of phase R.
 3. Describe the snapshot, the layer test and the surface test in `TESTING.md`.

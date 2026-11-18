@@ -1,7 +1,7 @@
 # Phases L and R: the moves and the registries
 
 Phase L changes where code lives and nothing about what it does. At its end each module sits in
-the layer that `plan/README.md` gives it, `utils.py` is gone, and most imports inside functions
+the layer that `plan/part2/README.md` gives it, `utils.py` is gone, and most imports inside functions
 are gone with the cycles that they avoided. Phase R gives every kind of name that a user can pass
 one table, and validation, the builders and the pages read that table.
 

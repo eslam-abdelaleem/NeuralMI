@@ -1,0 +1,176 @@
+# Phases S, B and X: the safety net, the fixes and the deletions
+
+These three phases prepare the ground. Phase S adds the checks that let every later step show
+that it preserved behaviour. Phase B fixes the behaviours that are wrong today and that can be
+fixed without restructuring anything. Phase X deletes the code that nothing reaches, so that the
+later phases move and merge less code.
+
+## Phase S: the safety net
+
+The existing suite has about 1,490 tests in 76 files, with oracle tests that compare estimates
+with exact values. It does not show that a refactoring left every number where it was. The steps
+below add that check and three guards against the kinds of drift that this plan removes.
+
+### S-01 Record the baseline of the test suite
+
+**Why.** Later steps need a reference for what passed and how long it took.
+
+**Change.**
+1. Run `pytest -q` and `pytest -m "not slow" -q` on the starting commit.
+2. Write `plan/part2/BASELINE.md` with the commit, the versions of Python, torch and numpy, the number
+   of tests, any failure and the wall time of both runs.
+
+**Done when.** `plan/part2/BASELINE.md` exists and the suite passes, or each failure is listed in it.
+
+### S-02 Add a characterisation snapshot of every mode and named function
+
+**Why.** A step that only moves or merges code must leave every result identical. The oracle
+tests allow a tolerance, so they cannot show this.
+
+**Change.**
+1. Add `tests/characterisation/cases.py` with one small function per case. Each case calls the
+   library on synthetic data with a fixed seed, `device='cpu'` and a few epochs, and returns the
+   result. The cases cover every path that the plan touches:
+   - each of the ten modes, with `mode='transfer'` once in both directions
+   - each of the twelve named functions, one of them with a list for its own window
+   - the estimators `infonce`, `smile` and `ksg`, with `ksg` also on a conditional quantity
+   - rows given already, windows cut on a regular clock, a stream that starts late, spike times,
+     binned spikes and a categorical stream
+   - `shift_windows` on and off
+   - a `sweep_grid` over `run_id` and over `window_size`
+   - the rigorous correction on plain MI, on conditional MI and on one named function, with
+     `gamma_range=range(1, 4)`
+   - a permutation test with three trials
+   - `use_decoder=True` and `return_embeddings=True`
+   - one case run with `n_workers=2`
+2. Add `tests/characterisation/record.py`. It runs every case and writes
+   `tests/characterisation/snapshot.json`. For each case it stores the mode, the sorted column
+   names of `dataframe` and `runs`, every numeric column of both tables, the scalar entries of
+   `details`, and the shapes and sums of any returned embeddings. It also stores a fingerprint of
+   the machine: the platform and the versions of Python, torch and numpy.
+3. Add `tests/test_characterisation.py`. It runs every case and compares it with the snapshot,
+   with a relative tolerance of 1e-6. It skips with a clear message when the fingerprint differs,
+   because training amplifies the rounding differences between machines.
+4. Establish first that each case gives the same numbers in two runs in one process and in a
+   fresh process. Leave out any case that does not, and report it.
+5. Keep the whole module under about three minutes with `-n auto` by shrinking the data and the
+   epochs. Add the file to `reference/TESTING.md`.
+
+**Done when.** `python -m tests.characterisation.record` followed by
+`pytest tests/test_characterisation.py` passes twice in a row.
+
+### S-03 Add a test of the import layers
+
+**Why.** Seven groups of imports point upward or form a cycle today. They work only because
+the imports sit inside functions (37 of them in `analysis/`). Without a test the cycles return.
+
+**Change.**
+1. Add `tests/test_layers.py`. It parses every module of `neural_mi` with `ast` and collects the
+   imports of other `neural_mi` modules at module level and inside functions.
+2. The test contains the layer table of `plan/part2/README.md`, mapped onto today's module names, and
+   fails on an import that points to a higher layer.
+3. The test contains an allowlist of today's violations. Each entry names the step that removes it.
+   An entry that no longer matches an import fails the test, so the list can only shrink.
+4. The test fails on any import of a `neural_mi` module inside a function, except on a second
+   allowlist. That list contains the imports that guard an optional package (torchvision,
+   scikit-learn, umap) and, for now, the ones that avoid a cycle, each with its step.
+
+**Done when.** The test passes, and removing one entry of the allowlist makes it fail.
+
+### S-04 Add a snapshot of the public surface
+
+**Why.** Phase A changes the API on purpose. Every other phase must leave it alone.
+
+**Change.**
+1. Read `tests/test_contract.py` and `tests/test_run_config_api.py` first and extend them where
+   they already pin part of the surface.
+2. Add `tests/public_surface.txt` with the names in `neural_mi.__all__`, the signature of `run`
+   and of each named function, and the fields of each config class.
+3. Add a test that rebuilds the text and compares it with the file.
+
+**Done when.** The test passes, and renaming one argument of `run` makes it fail.
+
+### S-05 Add a test that no signature repeats a default
+
+**Why.** `reference/INTERNALS.md` says that a default has one home, but the signatures of
+`_run_flat` (run.py:952-1035), `run_rigorous_scalar_analysis` (rigorous.py:964-970),
+`run_precision_analysis` (precision.py:45-47) and `run_dimensionality_analysis`
+(dimensionality.py:428-442) repeat schema defaults as literals.
+
+**Change.**
+1. Add a test that reads every function signature in the package with `ast`. A keyword argument
+   whose name is a key of `BASE_PARAMS_SCHEMA` or of a mode's settings must default to `None` or
+   to a call of `default_of`.
+2. Start with an allowlist of today's offenders, each with the step that removes it (most are
+   removed by E-12).
+
+**Done when.** The test passes with the allowlist and fails without it.
+
+## Phase B: wrong behaviours fixed on their own
+
+Part 1 took over this phase. The steps B-01 to B-15 are in `plan/part1/fixes.md`. The steps C-01 to
+C-04 of the same file fix, each in its own place, four behaviours that this plan had left to the
+consolidation (steps E-01, E-06, E-11 and W-01). B-14 fixes the fifth (step A-05). The
+consolidation still removes the second copy of code behind each of them.
+
+## Phase X: code that nothing reaches
+
+Part 1 took over the steps X-01 to X-07 and X-10 (`plan/part1/fixes.md`). The three steps below
+remove or change a public name, so they stay in Part 2.
+
+### X-08 Delete the two plots that nothing calls
+
+**Why.** `plot_cross_correlation` and `analyze_mi_heatmap` (visualize/plot.py) are called by
+nothing in the library, the tutorials or the README. `reference/USING.md:1695-1696` lists them,
+and `reference/MESSAGES.md:867` documents one of their messages. `analyze_mi_heatmap` chooses a
+configuration by a rule that the owner no longer supports, and `Results.best` is the tool that
+ranks configurations (A-07). The cross-correlation returns in A-10, as the Gaussian estimator
+with `mode='lag'`.
+
+**Change.** Delete both functions, their exports in `visualize/__init__.py` and their tests in
+`tests/test_visualize.py`.
+
+**Pages.** Remove the two rows of `USING.md` and the entry of `MESSAGES.md`.
+
+**Done when.** `grep -rn "plot_cross_correlation\|analyze_mi_heatmap" neural_mi/ reference/`
+shows nothing.
+
+### X-09 One switch for messages, and a warning for what needs attention
+
+**Why.** The library reports through two channels, and the rule that separates them is written
+nowhere. The logger shows what the library is doing, and `set_verbosity` sets its level for the
+session (logger.py:109-136). `set_verbose` is a second function for the same switch
+(logger.py:150-160). It calls `set_verbosity` with one of two levels, no code or tutorial calls
+it, and three pages document it. `run(verbose=...)` sets the level for one call. Python warnings
+are the second channel. Some messages are on the wrong channel today. The fallback to an MLP
+decoder is a log line that the default level hides (B-09), and a ladder that cannot be fitted is
+a log line at error level followed by a silent drop (analysis/rigorous.py:577-578).
+
+**Change.**
+1. Write the rule in the docstring of the messages module, as principle 4 of `plan/part2/README.md`
+   states it. What the library is doing is a log message. Anything that may change how a result
+   should be read is a Python warning. A call that cannot proceed raises.
+2. Keep `set_verbosity(level)` for the session and `verbose=` for one call. Delete `set_verbose`
+   and its export in `neural_mi/__init__.py`.
+3. List every call of `logger.warning` and `logger.error` in the package, and turn each one into
+   a Python warning or an exception by the rule.
+4. Correct the docstring of `run`. It says that `verbose=False` shows only errors, while the
+   code sets the level to warnings (run.py:1074).
+
+**Pages.** Remove `set_verbose` from `reference/MESSAGES.md:875`, `reference/USING.md:1734` and
+`docs/source/api_reference.rst:107`, and state the rule once in `reference/USING.md`.
+
+**Done when.** `grep -rn "set_verbose\b\|logger.warning\|logger.error" neural_mi/` shows nothing.
+
+### X-11 Replace seaborn by matplotlib (optional)
+
+**Why.** seaborn is a required package, and the library uses four of its functions: `heatmap`
+(results.py:275, 295 and visualize/plot.py:168), `stripplot` (plot.py:380), `despine` (plot.py:105,
+245, 320, 416, 599) and `color_palette` (plot.py:293).
+
+**Change.** Write each of the four with matplotlib and remove seaborn from `pyproject.toml`.
+
+**Numbers.** No number changes, but every figure looks slightly different, so the README figures
+and the tutorials must be drawn again in P-13.
+
+**Done when.** `grep -rn seaborn neural_mi/ pyproject.toml` shows nothing.

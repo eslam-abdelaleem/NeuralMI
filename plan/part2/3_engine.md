@@ -1,7 +1,7 @@
 # Phase E: one path from a call to its result
 
 This phase is the centre of the plan. It starts from an engine in which each mode reaches the
-trainer in its own way. It ends with the path that `plan/README.md` describes: one row plan,
+trainer in its own way. It ends with the path that `plan/part2/README.md` describes: one row plan,
 one declaration of each quantity, one function that trains the terms, one runner, one ladder, one
 preparation loop and one call record.
 
@@ -347,7 +347,7 @@ functions prepare its settings in two ways (`_prepare_rigorous`, `_rigorous_term
 seven fields of `Mode` (`table`, `needs_grid`, `one_network`, `permutation`, `embeddings`,
 `rows_differ` and `needs_y`), over `_check_requests` in `run.py` and over refusals inside the
 wrappers. Several of those refusals exist only because a call is expensive, and principle 2 of
-`plan/README.md` says that cost is announced and never refused.
+`plan/part2/README.md` says that cost is announced and never refused.
 
 **Change.**
 1. The engine resolves the settings of the correction once, for every analysis, into
