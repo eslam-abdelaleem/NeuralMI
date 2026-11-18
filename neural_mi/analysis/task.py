@@ -330,6 +330,13 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         _size_x, _size_y = side_embedding_sizes(critic, _to_device(dataset.x_dataset[_probe, ...], _on),
                                                 _to_device(dataset.y_dataset[_probe, ...], _on))
 
+        for _key in ('hidden_dim', 'hidden_dim_y'):
+            if isinstance(params.get(_key), list):
+                raise ValueError(
+                    f"use_decoder=True needs one hidden width, because a decoder takes one width, "
+                    f"and {_key} is the list {params[_key]}. Pass an int."
+                )
+
         def _decoder(n_channels, input_dim, activation, embedding_dim, height=None, width=None):
             return build_decoder(
                 embedding_model=setting(params, 'embedding_model'),

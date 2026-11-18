@@ -868,7 +868,11 @@ class DeepSets(BaseEmbedding):
                  norm_layer: Optional[str] = None, **kwargs):
         super().__init__()
         self.no_spike_value = float(no_spike_value)
-        width = hidden_dim if isinstance(hidden_dim, int) else hidden_dim[0]
+        if isinstance(hidden_dim, (list, tuple)):
+            raise ValueError(
+                f"DeepSets takes one hidden width, and hidden_dim is the list {list(hidden_dim)}. Pass an int."
+            )
+        width = hidden_dim
         act = _resolve_activation(activation)
         phi = [nn.Linear(1, width, bias=bias), act()]
         for _ in range(max(0, n_layers - 1)):

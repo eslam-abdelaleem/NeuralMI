@@ -512,6 +512,8 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
 
 # The Model settings an encoder or a head can read beyond its sizes. Each
 # built-in encoder declares the ones it reads (BaseEmbedding.settings).
+# The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
+_ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
 MODEL_SETTINGS = ('use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'kernel_size', 'cnn_pooling',
                   'bidirectional', 'nhead', 'pytorch_predefined', 'pretrained', 'linear_path', 'activation')
 
@@ -797,6 +799,12 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 f"Unknown embedding_model: {spec['model_type']!r}. Built-in options: "
                 f"{sorted(_EMBEDDING_CLASSES)}. Pass a class via custom_embedding_cls "
                 f"for anything else."
+            )
+        if (not spec['custom_cls'] and spec['model_type'] in _ONE_WIDTH_ENCODERS
+                and isinstance(spec['hidden_dim'], list)):
+            raise ValueError(
+                f"embedding_model={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
+                f"{spec['hidden_dim']}. Pass an int. Only 'mlp', 'cnn', 'cnn2d' and 'tcn' take a list."
             )
         model_kwargs = {
             'hidden_dim': spec['hidden_dim'],
