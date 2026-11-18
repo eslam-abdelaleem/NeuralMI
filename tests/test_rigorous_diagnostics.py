@@ -699,3 +699,26 @@ def test_both_ladders_warn_alike_for_fewer_gammas_than_min_gamma_points(gamma_ra
     for fit in (main_fit, scalar_fit):
         assert fit['enough_gamma_points'] is False and fit['is_reliable'] is False
         assert fit['gammas_used'] == gamma_range
+
+
+def test_both_ladders_report_nan_alike_for_one_gamma():
+    """One value of gamma cannot be extrapolated. Both ladders warn and report NaN, and neither raises."""
+    main_fit, main, scalar_fit, scalar = _short_ladder_messages([1])
+    for fit, messages in ((main_fit, main), (scalar_fit, scalar)):
+        assert any("only gamma=1 has rungs left" in m for m in messages)
+        assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False
+        assert fit['gammas_used'] == [1]
+
+
+def test_the_scalar_ladder_raises_when_every_chunk_fails():
+    from neural_mi.analysis.rigorous import run_rigorous_scalar_analysis
+    from neural_mi.exceptions import InsufficientDataError
+
+    def failing(x_s, y_s, bp):
+        raise RuntimeError("no estimate")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        with pytest.raises(InsufficientDataError, match="no chunk estimate"):
+            run_rigorous_scalar_analysis(failing, torch.randn(600, 2, 1), torch.randn(600, 2, 1),
+                                         base_params={}, gamma_range=[1, 2], min_gamma_points=2)

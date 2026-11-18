@@ -1073,10 +1073,10 @@ def run_rigorous_scalar_analysis(
     Raises
     ------
     InsufficientDataError
-        If fewer than 2 rows are collected across all gamma values (i.e. almost
-        every ``scalar_fn`` call failed). A ladder with fewer than
-        ``min_gamma_points`` values of gamma gives a warning and an unreliable
-        fit, as ``mode='rigorous'`` does.
+        If no row is collected, because every ``scalar_fn`` call failed. A
+        ladder with one value of gamma, or with fewer than
+        ``min_gamma_points`` values, gives a warning and an unreliable fit, as
+        ``mode='rigorous'`` does.
     """
     # A plan (conditional MI, interaction information) is cut into the plans of
     # its chunks. mode='transfer' passes raw 2-D series, which its histories
@@ -1128,10 +1128,10 @@ def run_rigorous_scalar_analysis(
                     row[key] = r[key]
             rows.append(row)
 
-    if len(rows) < 2:
+    if not rows:
         raise InsufficientDataError(
-            f"The rigorous fit collected only {len(rows)} successful chunk "
-            f"estimates. It needs at least 2 to extrapolate."
+            "The rigorous fit collected no chunk estimate, because the estimate of every chunk failed. "
+            "It has nothing to extrapolate."
         )
 
     ladder = pd.DataFrame(rows, columns=['gamma', 'chunk', 'train_mi']
