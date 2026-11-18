@@ -368,13 +368,6 @@ class AlignedStreams(_NamedStreams, Dataset):
             )
         else:
             self.window_manager.n_windows = len(self.window_manager.window_times)
-        self._notify_subset_views()
-
-    def _notify_subset_views(self):
-        """Notify all registered subset views that windows have been rebuilt."""
-        if hasattr(self, '_subset_views'):
-            for view in self._subset_views:
-                view._on_dataset_updated()
 
     def set_window_size(self, window_size):
         """Change window size and rebuild windows."""

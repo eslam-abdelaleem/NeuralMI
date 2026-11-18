@@ -1009,7 +1009,3 @@ backbone can run. Both add parameters that are not part of the pretrained model.
 **`Each permutation reruns the whole call`**
 Every null trial repeats the full call with every configuration of the grid, so
 the test costs `n_permutations` times as much as the call.
-
-**`SubsetView: window count dropped from ... to ...`**
-The windows of the dataset that a `SubsetView` uses were built again (for example
-with a new window size). Fewer of them now fall in the time regions of the view.

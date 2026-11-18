@@ -557,36 +557,6 @@ class TestDatasetDevice:
 class TestPipelineInvariants:
     """Correctness invariants across the data pipeline."""
 
-    # --- SubsetView: device-agnostic indexing ---
-
-    def test_subset_view_getitem_returns_tensors(self):
-        """SubsetView.__getitem__ with an integer idx returns tensors."""
-        from neural_mi.data.views import SubsetView
-        x = np.random.randn(40, 3)
-        y = np.random.randn(40, 3)
-        ds = create_dataset(x, y, data_device='cpu')
-        view = SubsetView(ds, indices=np.arange(20))
-        x_item, y_item = view[0]
-        assert isinstance(x_item, torch.Tensor)
-        assert isinstance(y_item, torch.Tensor)
-
-    def test_subset_view_index_is_cpu_long(self):
-        """SubsetView index tensor is always a CPU LongTensor."""
-        from neural_mi.data.views import SubsetView
-        ds = create_dataset(np.random.randn(40, 3), np.random.randn(40, 3))
-        view = SubsetView(ds, indices=np.arange(20))
-        assert view.indices.device.type == 'cpu'
-        assert view.indices.dtype == torch.long
-
-    def test_subset_view_all_indices_accessible(self):
-        """Every index in the subset is reachable via __getitem__."""
-        from neural_mi.data.views import SubsetView
-        ds = create_dataset(np.random.randn(40, 3), np.random.randn(40, 3))
-        view = SubsetView(ds, indices=list(range(20)))
-        for i in range(len(view)):
-            xi, yi = view[i]
-            assert xi.shape[0] == 3
-
     # --- PairedDataset._align_datasets: effective truncation ---
 
     def test_align_datasets_refuses_rows_that_do_not_line_up(self):

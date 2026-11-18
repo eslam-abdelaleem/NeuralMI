@@ -54,7 +54,7 @@ below). `handler.py` has `create_dataset` for any number of streams on one grid,
 `create_single_dataset` for one stream, `one_grid` (the grid's one window and
 step) and the stream containers (`AlignedStreams`, `StreamBundle`,
 `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have
-the per-processor datasets. `views.py` has the `SubsetView` used for splits.
+the per-processor datasets.
 `shift_windowing.py` has the windowing by sample number that implements the
 moves of a plan, and the phase shifter for rows thinned by a stride.
 

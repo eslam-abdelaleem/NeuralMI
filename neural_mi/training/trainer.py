@@ -16,7 +16,7 @@ import copy
 import contextlib
 import time
 
-from neural_mi.data import PairedDataset, SubsetView
+from neural_mi.data import PairedDataset
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of
 from neural_mi.models.critics import _batch_size_of
@@ -111,6 +111,11 @@ def _synchronize(device: torch.device) -> None:
         torch.cuda.synchronize(device)
     elif device.type == 'mps':
         torch.mps.synchronize()
+
+
+def _sorted_indices(indices) -> torch.Tensor:
+    """The given row indices in ascending order, as a ``torch.long`` tensor on the CPU."""
+    return torch.as_tensor(np.sort(np.asarray(indices)), device='cpu', dtype=torch.long)
 
 
 def _index_batch(x, idx):
@@ -546,7 +551,7 @@ class Trainer:
         if batch_size < 2 and n_train > 1:
             raise ValueError(f"batch_size must be >= 2, got {batch_size}.")
 
-        train_view = SubsetView(dataset, indices=train_idx)
+        train_indices = _sorted_indices(train_idx)
 
         # Evaluation subsets follow the split on both sides: one contiguous
         # stretch per segment for a blocked split, random rows for a random one.
@@ -573,7 +578,7 @@ class Trainer:
             )
         actual_test_subset_size = min(test_subset_size or max_eval_samples, len(test_idx))
         test_eval_idx = self._select_eval_indices(test_idx, actual_test_subset_size, _contiguous)
-        test_eval_view = SubsetView(dataset, indices=test_eval_idx)
+        test_eval_indices = _sorted_indices(test_eval_idx)
         if actual_test_subset_size > max_eval_samples:
             _blocks, _per_block = _blocks_of(actual_test_subset_size, max_eval_samples)
             logger.info(
@@ -610,7 +615,7 @@ class Trainer:
         # Clamp to available training samples to avoid ValueError from np.random.choice
         actual_train_subset_size = min(actual_train_subset_size, len(train_idx))
         train_eval_idx = self._select_eval_indices(train_idx, actual_train_subset_size, _contiguous)
-        train_eval_view = SubsetView(dataset, indices=train_eval_idx)
+        train_eval_indices = _sorted_indices(train_eval_idx)
 
         # Determine the subset for per-epoch train MI tracking (eval_train parameter)
         _do_epoch_train_eval = bool(eval_train is not False and eval_train is not None and eval_train != 0)
@@ -639,7 +644,7 @@ class Trainer:
                 )
             if _do_epoch_train_eval:
                 epoch_train_eval_idx = self._select_eval_indices(train_idx, epoch_train_n, _contiguous)
-                epoch_train_eval_view = SubsetView(dataset, indices=epoch_train_eval_idx)
+                epoch_train_eval_indices = _sorted_indices(epoch_train_eval_idx)
         else:
             _do_epoch_train_eval = False
 
@@ -723,10 +728,10 @@ class Trainer:
         else:
             _eval_x_source = dataset.x_dataset
             _eval_y_source = dataset.y_dataset
-            _eval_test_idx = test_eval_view.indices
-            _eval_train_eval_idx = train_eval_view.indices
+            _eval_test_idx = test_eval_indices
+            _eval_train_eval_idx = train_eval_indices
             if _do_epoch_train_eval:
-                _eval_epoch_train_eval_idx = epoch_train_eval_view.indices
+                _eval_epoch_train_eval_idx = epoch_train_eval_indices
 
         history, train_history, metrics_tracked, best_mi, no_improve = [], [], [], -float('inf'), 0
         embedding_history_x: list = []
@@ -769,7 +774,7 @@ class Trainer:
             self._train_mode()
 
             # Manual batching for efficiency and temporal shifting support
-            current_train_idx = train_view.indices
+            current_train_idx = train_indices
             shuffled_train_idx = current_train_idx[torch.randperm(current_train_idx.nelement())]
             
             for batch_idx in shuffled_train_idx.split(batch_size):
