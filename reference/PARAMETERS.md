@@ -222,7 +222,7 @@ after any transform, whether or not it asks for one.
 | `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
 | `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |
 | `scheduler` | `None` | `'cosine'`, `'cosine_warmup'`, `'step'`, `'plateau'`, or a `torch.optim.lr_scheduler` class. The named schedules are sized on `n_epochs` (the cap), so a run that `patience` stops ends before they do. `'plateau'` follows the held-out curve instead. |
-| `scheduler_params` | `{}` | Extra arguments for the scheduler. |
+| `scheduler_params` | `{}` | Arguments for the scheduler. A key that the library also sets replaces the library's value: `T_max` for `'cosine'`, `step_size` for `'step'` and `mode` for `'plateau'`. `'cosine_warmup'` takes `start_factor`, `end_factor` and `total_iters` for its warm-up and `T_max` and `eta_min` for its cosine part, and refuses any other key. |
 | `lr_head_multiplier` | `None` | Learning-rate multiplier for the hybrid critic's head. |
 | `gradient_clip_val` | `None` | Clip the gradient norm to this value. |
 | `use_amp` | `'auto'` | Mixed precision: `'auto'` uses it on CUDA only. |
