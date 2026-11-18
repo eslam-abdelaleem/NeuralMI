@@ -43,12 +43,16 @@ def reset_retention_warnings() -> None:
     """Clear the retention-warning dedup cache, called once per ``run()``."""
     _RETENTION_WARNED.clear()
     _AMBIGUOUS_STEP_WARNED.clear()
+    _UNUSED_SPIKE_WARNED.clear()
 
 
 # Warned once per (window_size, step_size) pair per process, for the same
 # reason as the retention warning above: the advice does not change between
 # tasks, and a sweep would otherwise repeat it once per task.
 _AMBIGUOUS_STEP_WARNED = set()
+
+# The same holds for the spike settings that the chosen form does not read.
+_UNUSED_SPIKE_WARNED = set()
 
 
 def report_retention(per_stream_valid, kept):
@@ -578,6 +582,38 @@ class PairedDataset(_PairAccessors, AlignedStaticStreams):
             Dataset for Y variable
         """
         super().__init__(OrderedDict((('x', x_dataset), ('y', y_dataset))))
+# The spike processor has two forms, and each reads only some of its settings. A value that differs from
+# the default counts as given by the caller, because run() fills in the defaults before the data is built.
+_SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
+_SPIKE_SETTINGS_OF_TIMES_FORM = ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
+                                 'burst_threshold_multiplier')
+
+
+def _warn_unused_spike_settings(s):
+    """Warn once per run about the spike settings that the chosen form does not read."""
+    binned = s['bin_size'] is not None
+    unread = _SPIKE_SETTINGS_OF_TIMES_FORM if binned else _SPIKE_SETTINGS_OF_BINNED_FORM
+    given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
+    if not given:
+        return
+    key = (binned, tuple(given))
+    if key in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add(key)
+    names = ', '.join(given)
+    verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
+    if binned:
+        advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
+                  f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
+    else:
+        advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
+                  f"{pronoun} {verb} read only with bin_size. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
+    warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
 def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
     """Create a dataset for a single variable.
 
@@ -623,6 +659,7 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
         # own min_coverage_fraction is untouched by this, which is what lets a
         # timestamped continuous variable keep masking genuinely unobserved
         # stretches while silent spike windows are retained as data.
+        _warn_unused_spike_settings(s)
         if s['bin_size'] is not None:
             return BinnedSpikeDataset(data, bin_size=s['bin_size'], device=device,
                                       normalize=s['normalize_bins'], data_device=data_device,

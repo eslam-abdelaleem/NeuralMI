@@ -737,6 +737,14 @@ Only `conditional`, `interaction` and `transfer` use a third variable.
 **`hidden_dim is a list of length ... and sets the number of hidden layers`**
 `n_layers` is ignored.
 
+**`Spike processor settings given but not used: ...`**
+The spike processor has two forms, and each reads only some of its settings. With
+`bin_size`, `max_spikes_per_window`, `no_spike_value`, `exclude_bursty_neurons`
+and `burst_threshold_multiplier` are not read, because the windows hold counts.
+Without `bin_size`, `normalize_bins` is not read, because the windows hold spike
+times. The message names the settings that were given with the other form and says
+which form reads them. A value that equals its default is not reported.
+
 **`These settings have no effect in this call and are ignored: ...`**
 Each listed setting applies only with an encoder, a critic or a switch that this
 call does not use, and the message names it. The settings apply as follows:

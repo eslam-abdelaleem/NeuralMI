@@ -1181,3 +1181,72 @@ def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
         n[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
                                  processor_type_y='spike', processor_params_y=p).x_data.shape[0]
     assert n['binned'] == n['padded'] < 20
+
+
+# A spike setting that the chosen form does not read
+_SPIKE_FORM_SETTINGS = [
+    ('max_spikes_per_window', 5, 'bin_size', 0.1),
+    ('no_spike_value', -1.0, 'bin_size', 0.1),
+    ('exclude_bursty_neurons', True, 'bin_size', 0.1),
+    ('burst_threshold_multiplier', 2.0, 'bin_size', 0.1),
+    ('normalize_bins', True, None, None),
+]
+_SETTING_NOT_READ = "Spike processor settings given but not used"
+
+
+def _setting_warnings(caught):
+    return [w for w in caught if _SETTING_NOT_READ in str(w.message)]
+
+
+def _spike_params(extra, form_key=None, form_value=None):
+    p = {'window_size': 1.0, **extra}
+    if form_key is not None:
+        p['bin_size'] = form_value
+    return p
+
+
+def _create_with(params):
+    reset_retention_warnings()
+    rng = np.random.default_rng(0)
+    x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        create_dataset(x, x[::-1], processor_type_x='spike', processor_params_x=params,
+                       processor_type_y='spike', processor_params_y=params)
+    return _setting_warnings(caught)
+
+
+def _run_with(params):
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x, x[::-1], mode='estimate',
+                processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                training=nmi.Training(n_epochs=1, patience=1),
+                n_workers=1, seed=0, show_progress=False)
+    return _setting_warnings(caught)
+
+
+@pytest.mark.parametrize('route', [_create_with, _run_with], ids=['create_dataset', 'run'])
+@pytest.mark.parametrize('name,value,reader_key,reader_value', _SPIKE_FORM_SETTINGS,
+                         ids=[s[0] for s in _SPIKE_FORM_SETTINGS])
+def test_spike_setting_of_the_other_form_is_reported(route, name, value, reader_key, reader_value):
+    other_form = {'window_size': 1.0, name: value}
+    if name == 'normalize_bins':
+        other_form_params = other_form
+        reading_params = {**other_form, 'bin_size': 0.1}
+    else:
+        other_form_params = {**other_form, 'bin_size': 0.1}
+        reading_params = other_form
+    # Set together with the form that does not read it: reported once, naming the setting and its form.
+    got = route(other_form_params)
+    assert len(got) == 1
+    assert name in str(got[0].message)
+    assert ('read only with bin_size' if name == 'normalize_bins' else 'read only without bin_size') in str(got[0].message)
+    # Set together with the form that reads it, or not set at all: no warning.
+    assert route(reading_params) == []
+    assert route({'window_size': 1.0}) == []
+    assert route({'window_size': 1.0, 'bin_size': 0.1}) == []
