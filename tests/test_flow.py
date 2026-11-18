@@ -387,3 +387,14 @@ def test_interaction_with_an_independent_signal_is_about_zero(gauss, independent
     x, y, _, _ = gauss
     r = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=independent[2]), **KSG)
     assert abs(val(r)) < 0.05
+
+
+def test_plot_of_a_ksg_estimate_is_one_bar(short):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    r = nmi.run(short[0], short[1], **KSG)
+    ax = r.plot(show=False)
+    assert len(ax.patches) == 1
+    assert ax.patches[0].get_height() == pytest.approx(r.mi_estimate)
+    plt.close('all')

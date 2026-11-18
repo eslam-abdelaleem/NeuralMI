@@ -106,7 +106,16 @@ def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
 def _draw_training(result: 'Results', ax, view):
     """The held-out curve of each repeat, with the chosen epoch marked."""
     runs, colours, units, kwargs = view.runs, view.colours, view.units, view.kwargs
-    if runs is None or runs.empty or 'test_mi_history' not in runs.columns:
+    if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
+            or runs['test_mi_history'].isna().all()):
+        row = view.row
+        if row is not None and not row.empty and not pd.isna(row.iloc[0].get('mi_mean')):
+            r = row.iloc[0]
+            _bars(ax, ['MI estimate'], [r['mi_mean']], colours, units, kwargs.pop('title', 'Estimate'))
+            std = r.get('mi_std')
+            if std is not None and not pd.isna(std):
+                ax.errorbar(0, r['mi_mean'], yerr=std, color='black', capsize=6, linewidth=1.5)
+            return ax, False
         raise ValueError(
             "This result holds no training history to draw. Each repeat records "
             "'test_mi_history' in result.runs during training."

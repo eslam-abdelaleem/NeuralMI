@@ -152,10 +152,11 @@ class TestResults:
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')
-    def test_plot_estimate_missing_history_raises(self, mock_show):
+    def test_plot_estimate_missing_history_draws_a_bar(self, mock_show):
         r = rf.estimate(history=None)
-        with pytest.raises(ValueError, match="test_mi_history"):
-            r.plot()
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        plt.close('all')
 
     @patch('matplotlib.pyplot.show')
     def test_plot_estimate_uses_units_from_params(self, mock_show):
@@ -415,3 +416,40 @@ class TestNamedQuantityTitle:
         assert labels == [t.get_text() for t in
                           rf.difference('conditional', self.COMPONENTS, 0.82).plot(show=False).get_xticklabels()]
         plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# plot() of an estimate without a training history is a bar
+# ---------------------------------------------------------------------------
+
+class TestPlotWithoutTrainingHistory:
+    @staticmethod
+    def _ksg_estimate(n_runs=1):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(300, 1)).astype(np.float32)
+        y = x + rng.normal(size=(300, 1)).astype(np.float32)
+        import neural_mi as nmi
+        return nmi.run(x, y, estimator='ksg', seed=0, verbose=False, show_progress=False)
+
+    def test_ksg_estimate_plots_one_bar(self):
+        r = self._ksg_estimate()
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        assert ax.patches[0].get_height() == pytest.approx(r.mi_estimate)
+        plt.close('all')
+
+    def test_spread_over_repeats_is_drawn(self):
+        r = rf.estimate()
+        r.runs = r.runs.drop(columns='test_mi_history')
+        r.dataframe['mi_std'] = 0.05
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        assert len(ax.collections) >= 1 or len(ax.lines) > 1
+        plt.close('all')
+
+    def test_a_result_with_neither_history_nor_value_still_raises(self):
+        r = rf.estimate()
+        r.runs = r.runs.drop(columns='test_mi_history')
+        r.dataframe['mi_mean'] = float('nan')
+        with pytest.raises(ValueError, match='no training history'):
+            r.plot(show=False)
