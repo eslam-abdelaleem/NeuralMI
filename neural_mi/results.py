@@ -759,11 +759,13 @@ class Results:
         A result over several configurations is drawn as MI against the swept
         keys: a line for one key, a heatmap for two, bars for more (override
         with ``kind='line'|'heatmap'|'bar'``). A single configuration gets its
-        mode's own figure: the training curve for estimate, the extrapolation
-        for rigorous, the components for the difference quantities, the MI
-        against tau for precision, the matrix for pairwise and the curve over
-        embedding dimensions for dimensionality. ``config_id`` picks one configuration out of
-        several for those per-configuration figures.
+        mode's own figure: the training curve for estimate (one bar with the
+        estimate when no network was trained, as with ``estimator='ksg'``),
+        the extrapolation for rigorous, the components for the difference
+        quantities, the MI against tau for precision, the matrix for pairwise
+        and the curve over embedding dimensions for dimensionality.
+        ``config_id`` picks one configuration out of several for those
+        per-configuration figures.
 
         Parameters
         ----------

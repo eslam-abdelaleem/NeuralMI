@@ -431,7 +431,7 @@ class TestNamedQuantityTitle:
 
 class TestPlotWithoutTrainingHistory:
     @staticmethod
-    def _ksg_estimate(n_runs=1):
+    def _ksg_estimate():
         rng = np.random.default_rng(0)
         x = rng.normal(size=(300, 1)).astype(np.float32)
         y = x + rng.normal(size=(300, 1)).astype(np.float32)

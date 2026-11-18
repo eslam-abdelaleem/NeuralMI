@@ -1684,7 +1684,11 @@ custom ones.
 `result.plot()` draws the figure of the result's mode: the held-out MI against
 epoch for `estimate`, the ladder and fit for `rigorous`, the components beside the
 difference for the difference quantities, MI against $\tau$ for `precision`, the
-matrix for `pairwise` and MI against embedding size for `dimensionality`. A result
+matrix for `pairwise` and MI against embedding size for `dimensionality`. An
+estimate that trained no network (`estimator='ksg'`) has no curve, so its figure
+is one bar with the estimate. When a named function such as `mi_rate` ran the
+mode, the figure of the components is titled with the name of the function, and
+`result.summary()` prints the name on a line `quantity`. A result
 over several configurations (a sweep or a lag scan) is drawn as MI against the
 swept keys: a line for one key, a heatmap for two and bars for more.
 `kind='line'`, `'heatmap'` or `'bar'` overrides the choice. `config_id=` picks the
