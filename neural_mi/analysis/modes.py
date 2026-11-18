@@ -407,7 +407,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
                      first_cols=('mi_best', 'mi_curve'))
 
 
-def produce_precision(x, y, base_params, *, to_bits, n_workers=1, precision_kwargs=None):
+def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
     """One baseline network, evaluated at every tau."""
     from neural_mi.analysis.precision import run_precision_analysis
     out = run_precision_analysis(x, y, base_params, **(precision_kwargs or {}))
@@ -765,8 +765,7 @@ def _dimensionality(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers
 
 
 def _precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_precision(x, y, base_params, to_bits=to_bits, n_workers=n_workers,
-                             precision_kwargs=ctx.get('precision_kwargs'))
+    return produce_precision(x, y, base_params, to_bits=to_bits, precision_kwargs=ctx.get('precision_kwargs'))
 
 
 _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the quantity, and no one "

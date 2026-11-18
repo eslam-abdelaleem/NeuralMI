@@ -33,8 +33,7 @@ def _product_dict(**kwargs: Dict[str, List]) -> List[Dict[str, Any]]:
     return [dict(zip(keys, instance)) for instance in itertools.product(*vals)]
 
 
-def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any],
-                      extra_processor_params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
     """One task's parameters: `base_params` with one grid point applied.
 
     Every grid value lands at the top level. A value whose key is a processor
@@ -52,11 +51,9 @@ def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any],
                                               proc_type_x, base_params.get('processor_params_x'))
     own = {'x': base_params.get('processor_params_x'), 'y': params_y}
     all_keys = set().union(*PROCESSOR_PARAMS_SCHEMA.values())
-    extra = extra_processor_params or {}
     for side, proc_type in (('x', proc_type_x), ('y', proc_type_y)):
         accepted = set(PROCESSOR_PARAMS_SCHEMA.get(proc_type, all_keys if proc_type is None else []))
         merged = dict(own[side] or {})
-        merged.update(extra.get(f'processor_params_{side}', {}))
         merged.update({k: v for k, v in values.items() if k in accepted})
         params[f'processor_params_{side}'] = merged
     return params
@@ -153,13 +150,8 @@ class ParameterSweep:
                 ))
         return all_results
     
-    def _prepare_tasks(
-        self,
-        sweep_grid: Dict[str, List],
-    ) -> List[tuple]:
-        """Prepares the tasks for the parameter sweep.
-
-        """
+    def _prepare_tasks(self, sweep_grid: Dict[str, List]) -> List[tuple]:
+        """One task per point of the grid: the data, the point's parameters and the task's label."""
         tasks = []
         run_id_base = str(uuid.uuid4())
         sweep_grid = sweep_grid or {}
