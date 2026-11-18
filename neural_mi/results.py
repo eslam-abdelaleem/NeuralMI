@@ -212,7 +212,9 @@ def _draw_components(result: 'Results', ax, view):
     r = view.row.iloc[0]
     labels = [label for _, label in spec.components] + [spec.symbol]
     values = [r[f'{col}_mean'] for col, _ in spec.components] + [r['mi_mean']]
-    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', spec.title))
+    quantity = result.params.get('quantity')
+    title = f'{quantity} ({spec.title})' if quantity else spec.title
+    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
     return ax, False
 
 
@@ -684,6 +686,9 @@ class Results:
         print(sep)
         print(f"  NeuralMI Results  |  mode = '{self.mode}'")
         print(sep)
+        quantity = self.params.get('quantity')
+        if quantity:
+            print(f"  quantity = '{quantity}'")
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:

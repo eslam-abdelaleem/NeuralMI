@@ -379,3 +379,39 @@ class TestRepeatsThatProducedNothing:
         assert row['mi_raw_mean'] == pytest.approx(-0.475 / 3) and row['mi_mean'] == 0.0
         assert row['mi_std'] == pytest.approx(np.std([0.075, -0.25, -0.30], ddof=1)) and row['n_zero'] == 0
         assert row['te_yx_mean'] == 0.0                                  # the mean of -0.1 is floored
+
+
+# ---------------------------------------------------------------------------
+# A result of a named quantity is titled with its name
+# ---------------------------------------------------------------------------
+
+class TestNamedQuantityTitle:
+    COMPONENTS = {'mi_xw_y': 1.25, 'mi_w_y': 0.43}
+
+    def test_plot_title_names_the_quantity(self):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
+        ax = r.plot(show=False)
+        assert 'mi_rate' in ax.get_title()
+        plt.close('all')
+
+    def test_summary_names_the_quantity(self, capsys):
+        rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
+        out = capsys.readouterr().out
+        assert "quantity = 'mi_rate'" in out
+        assert "mode = 'conditional'" in out
+
+    def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82)
+        ax = r.plot(show=False)
+        assert ax.get_title() == 'Conditional MI components'
+        plt.close('all')
+        r.summary()
+        assert 'quantity' not in capsys.readouterr().out
+
+    def test_the_bar_labels_stay_as_they_are(self):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
+        ax = r.plot(show=False)
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+        assert labels == [t.get_text() for t in
+                          rf.difference('conditional', self.COMPONENTS, 0.82).plot(show=False).get_xticklabels()]
+        plt.close('all')
