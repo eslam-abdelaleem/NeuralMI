@@ -736,9 +736,15 @@ def run(
         recorded in ``Results.params['random_seed']``: the terms of a difference
         quantity share their split and evaluation rows through it.
     verbose : bool, optional
-        True logs informational messages for this call and False only errors.
-        Warnings are Python warnings and do not depend on it. None, the default, keeps the level set by
-        ``nmi.set_verbosity()``.
+        True logs informational messages for this call and False only warnings and errors
+        from the library's logger. Warnings are Python warnings and do not depend on it. None,
+        the default, keeps the level set by ``nmi.set_verbosity()``.
+
+        Rows given to ``run()`` without a processor carry no order in time, so a ladder cuts
+        them in a random order. The named functions such as :func:`instantaneous_mi` record
+        that consecutive rows are consecutive steps, so their chunks are contiguous and the
+        leak checks of the split apply. On the same arrays and seed the two can differ with a
+        random split and an evaluation subset.
     show_progress : bool
         Progress bars.
     device : str, optional

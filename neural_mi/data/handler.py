@@ -800,6 +800,11 @@ def create_dataset(x_data, y_data=None,
     no window times with it at all. Every stream here lands on one grid, and a
     window survives only where all of them have data.
 
+    This function always places windows on a grid in time. ``run()`` windows
+    regular streams that start together by sample number instead. The two give
+    windows of the same width, but the step and the rule that drops a window at
+    the end can differ when the window is not a whole number of samples.
+
     Parameters
     ----------
     x_data : array-like or mapping

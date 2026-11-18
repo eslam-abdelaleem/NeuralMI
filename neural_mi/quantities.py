@@ -543,6 +543,12 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     of :func:`instantaneous_exchange` and :func:`directed_information_rate`.
     ``mode='estimate'`` computes MI on rows built in any other way.
 
+    This function records that consecutive rows are consecutive steps, so a
+    ladder cuts contiguous chunks and the leak checks of the split apply.
+    ``run(x, y)`` treats rows given without a processor as unordered and cuts
+    them in a random order, so the two agree by default but can differ with a
+    random split and an evaluation subset.
+
     Parameters
     ----------
     x_data, y_data : array-like, shape (T, n_channels)

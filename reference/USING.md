@@ -1040,6 +1040,11 @@ built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
 
+`create_dataset` always places windows on a grid in time, while `run()` windows
+regular streams that start together by sample number. The windows have the same
+width, but the step and the rule that drops a window at the end can differ when
+the window is not a whole number of samples.
+
 `create_dataset(x, y, ...)` builds two streams named `x` and `y`. With three or
 more streams, it returns a bundle that gives the first two streams as `x_data`
 and `y_data` and every stream as `stream(name)`.
@@ -1149,6 +1154,13 @@ the arrays that their quantity needs and then call `run()`. They take every
 keyword that `run()` takes and return the same `Results`.
 [THEORY.md](THEORY.md#temporal-information-quantities) defines each quantity and
 the identities between them.
+
+The named functions record that consecutive rows are consecutive steps in time,
+so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows
+given to `run()` without a processor carry no order in time, so a ladder cuts
+them in a random order. On the same arrays and seed, `run(x, y)` and
+`instantaneous_mi(x, y)` agree by default but can differ with a random split and
+an evaluation subset.
 
 | function | quantity | runs as |
 |---|---|---|
@@ -1735,7 +1747,7 @@ as asked is logged at the info level and hidden by default.
 `nmi.set_verbosity(level)` sets the logging level for the session.
 `nmi.set_verbose(True)` shows the informational messages. A call keeps that level
 unless it passes `verbose=True` (informational messages for this call) or
-`verbose=False` (errors only). [MESSAGES.md](MESSAGES.md) explains each message
+`verbose=False` (warnings and errors only). [MESSAGES.md](MESSAGES.md) explains each message
 under its text. The library's own exceptions derive from `nmi.NeuralMIError`:
 `nmi.DataShapeError` for a shape that a processor cannot read,
 `nmi.InsufficientDataError` for too little data for the request, and
