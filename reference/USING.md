@@ -507,6 +507,9 @@ $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) /
 `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own
 `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and
 keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction).
+With `rigorous=True` the gamma ladder trains one direction only, so the corrected
+value is the one from X to Y. Call again with the two signals swapped for the other
+direction.
 Transfer entropy measures predictive information flow, so a large value in one
 direction is no evidence of a causal influence in that direction
 ([THEORY.md](THEORY.md#temporal-information-quantities)).

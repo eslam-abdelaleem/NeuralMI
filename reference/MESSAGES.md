@@ -476,6 +476,12 @@ Leaving out the rungs at $\gamma = 1$ moves the intercept by more than
 `leverage_threshold`, because the extrapolation depends heavily on the point from
 the full data. `is_reliable` is `False`.
 
+**`Transfer entropy with rigorous=True and bidirectional=True corrects the direction from X to Y only`**
+The gamma ladder of transfer entropy trains the networks of one direction. The
+corrected value and its fit describe the direction from X to Y, and the reverse
+direction is not in the result. For the other direction, call `run()` again with
+the two signals swapped.
+
 **`Rigorous analysis expected ... tasks`**
 The ladder has fewer trainings than requested. The missing rungs are not a random
 subset, so find out why before you trust the extrapolation.

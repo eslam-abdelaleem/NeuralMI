@@ -256,7 +256,7 @@ def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
         prediction_horizon=prediction_horizon,
         sweep_grid=sweep_grid,
         n_workers=1,
-        bidirectional=bidirectional,
+        bidirectional=False,
         w_data=w_data,
         stride=stride,
     )

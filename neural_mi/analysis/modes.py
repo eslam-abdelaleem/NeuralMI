@@ -611,6 +611,12 @@ def _prepare_transfer(call) -> Dict[str, Any]:
                        rows={name: s for name, s in (('x', call.x_run), ('y', call.y_run), ('w', call.w_run))
                              if s is not None},
                        processors=call.processor_of, sweep_grid=call.sweep_grid)
+    if call.rigorous and call.bidirectional:
+        warnings.warn(
+            "Transfer entropy with rigorous=True and bidirectional=True corrects the direction from "
+            "X to Y only. The other direction needs its own call with the two signals swapped.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
     if call.rigorous:
         ctx.update(_rigorous_terms(
             call, extra_data={'w_data': call.w_run} if call.w_run is not None else None,
