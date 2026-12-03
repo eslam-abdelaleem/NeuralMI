@@ -30,7 +30,7 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 3 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, E-09) | Two forms were presented. The answer of the owner is open (see "The public API at the end") |
+| 1 | The form of a call (A-02, A-03, E-09) | Three forms are on the table after a panel. The author recommends form B, and the answer of the owner is open (see "The public API at the end") |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
@@ -39,6 +39,8 @@ The owner and the author go through these points one at a time. A point that is 
 | 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | open |
 | 8 | The choices of the release (phase P) | open |
 | 9 | The order and the size of the execution | open |
+| 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
+| 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | open |
 
 ## A window contains recorded samples only
 
@@ -334,58 +336,114 @@ argument hides that the conditioning signal has a role of its own, and the argum
 treats conditional MI in one way and every other quantity in another. The engine of phase E does
 not depend on the public form. Do not start A-02 or A-03 until this section is rewritten.
 
-**The two forms on the table.** The author presented two forms to the owner on 3 Dec 2026, and the
-answer is open. In both, the function says what is measured, and no call takes `quantity=`.
+**The three forms on the table.** In all three, plain MI is `nmi.run(x, y)`, the argument `mode`
+names the analysis, and `sweep_grid`, `rigorous` and `permutation` are keywords of every call.
+No call takes `quantity=`. The forms differ in how a call asks for a quantity other than plain
+MI. The author presented forms A and B to the owner on 3 Dec 2026. The owner asked for a wider
+look, and a panel of that day added form C and ranked all three (see below).
 
-Form A is the one that the author recommends. One keyword, `given=`, passes the signal to
-condition on.
+Form A is a keyword on `run`. The keyword `given=` passes the signal to condition on.
 
 ```python
-nmi.run(x, y)                                           # I(X; Y)
 nmi.run(x, y, given=w)                                  # I(X; Y | W)
-nmi.interaction_information(x, y, w)                    # three signals with equal roles
-nmi.transfer_entropy(x, y, history_window=5, rigorous=True)
+nmi.run(x, y, given=w, mode='lag', lag=nmi.Lag(...))
+nmi.transfer_entropy(x, y, history_window=5)
 nmi.transfer_entropy(x, y, history_window=5, given=w)   # conditional transfer entropy
 ```
 
-In form B the conditional quantities have functions of their own. Its other three calls are those
-of form A.
+Form B is a function for each quantity. A function whose name starts with `conditional_` takes
+`given=`, and no other function does.
 
 ```python
 nmi.conditional_mi(x, y, given=w)
+nmi.conditional_mi(x, y, given=w, mode='lag', lag=nmi.Lag(...))
+nmi.transfer_entropy(x, y, history_window=5)
 nmi.conditional_transfer_entropy(x, y, given=w, history_window=5)
 ```
 
-In both forms every function takes the same four arguments for the rest of a call: `mode`
-(`estimate`, `lag`, `pairwise`, `dimensionality` or `precision`), `sweep_grid`, `rigorous` and
-`permutation`. The modes `conditional`, `interaction`, `transfer`, `sweep` and `rigorous` go, with
-the config classes `Conditional`, `Interaction` and `Transfer`. Form A also removes the function
-`conditional_transfer_entropy`.
+Form C is a quantity object. The first argument of `run` is two arrays for plain MI, or an object
+that says what is measured.
 
-The signatures of other libraries were read for both forms. NPEET has `mi(x, y, z=None)` and marks
-its separate `cmi` as a legacy function. ennemi has `estimate_mi(y, x, cond=...)`, and PyInform has
-`transfer_entropy(source, target, k, condition=None)`. These three follow form A. IDTxl has one
+```python
+nmi.run(nmi.I(x, y, given=w))
+nmi.run(nmi.I(x, y, given=w), mode='lag', lag=nmi.Lag(...))
+nmi.run(nmi.TE(x, y, history_window=5))
+nmi.run(nmi.TE(x, y, history_window=5, given=w))
+```
+
+| | The rule that a user learns | What it costs |
+|---|---|---|
+| A | `run` is MI, and `given=` conditions it | The quantity is said in two places, the name of the function and a keyword. `given=` exists on two functions only. It means W at the same time in `run` and the past of W in `transfer_entropy` |
+| B | The function says what is measured | One more function for each conditional quantity. `run` is the one function that is not named after its quantity |
+| C | The first argument of `run` says what is measured | Every call except plain MI gets longer. The twelve named functions become classes. Their 208 call sites change. An object with one recording, such as `nmi.TE(x, history_window=5)`, is complete only together with `mode='pairwise'` |
+
+In forms A and B, `interaction_information(x, y, w)` keeps its three positional signals, because
+their roles are equal. In all three forms the modes `conditional`, `interaction`, `transfer`,
+`sweep` and `rigorous` go, with the config classes `Conditional`, `Interaction` and `Transfer`.
+Form A also removes the function `conditional_transfer_entropy`. Form B adds the function
+`conditional_mi`, so the two forms differ by two public names.
+
+**What other libraries do.** NPEET has `mi(x, y, z=None)` and marks its separate `cmi` as a legacy
+function. ennemi has `estimate_mi(y, x, cond=...)`, and PyInform has
+`transfer_entropy(source, target, k, condition=None)`. Frites has one method
+`estimate(x, y, z=None)` for MI and conditional MI. These four follow form A. IDTxl has one
 estimator class for MI and one for conditional MI, and JIDT has one calculator class for each
-quantity. These two follow form B. Frites has one method `estimate(x, y, z=None)` for MI and
-conditional MI.
+quantity. These two follow form B. infomeasure has forms A and B at once. Its
+`mutual_information(x, y, cond=w)` takes the keyword. Its `conditional_mutual_information` only
+checks that `cond` is given and then calls the first. infomeasure 0.6.3 and Frites 0.4.6 were
+read from the source of their packages, because their pages could not be reached.
 
-infomeasure has both forms at once. Its `mutual_information(x, y, cond=w)` takes the keyword. Its
-`conditional_mutual_information` only checks that `cond` is given and then calls the first. Its
-two transfer functions work in the same way. The two forms can be combined like this: form A,
-with the two functions of form B as wrappers that require `given`. infomeasure 0.6.3 and Frites
-0.4.6 were read from the source of their packages, because their pages could not be reached.
+**The panel of 3 Dec 2026.** Three agents each designed a form without seeing any candidate, one
+as a newcomer, one as an information theorist and one as a maintainer. Three more agents then
+tried to break nine candidates and ranked them, one for misuse, one for the integrity of the
+rule and one against the statements of the owner. Each agent wrote one report from a brief and
+read no file. The brief and the reports are in the transcript of the session, and what matters
+of them is here.
 
-A third form passes the quantity to `run` as an object, as in
-`nmi.run(nmi.TransferEntropy(x, y, history_window=5))`. The author set it aside. A plain MI call
-becomes heavier, and the library would get a second family of objects beside the config classes.
+- The three designers arrived at three different forms. The newcomer wrote form A, and the
+  theorist wrote form C. The maintainer wrote form B for conditional MI, with `run` renamed to
+  `mi`. No form wins on logic alone.
+- No critic put form A among its first four of nine. The common objection is that `given=` turns
+  `run` into another quantity, and that this is a milder case of what the owner called weird
+  about `quantity=`.
+- Two critics put the candidates of form B first. The third, who judged the integrity of the
+  rule, put form C first, because a new quantity is then one new class and no function is doubled
+  for a conditional variant.
+- Every critic put the same two candidates last. One offers forms A and B together, so that a
+  conditional quantity has two spellings. The other turns each analysis into a function, as in
+  `nmi.lag(x, y, lag_range=...)`, and so reverses the decision that `mode` names the analysis.
+- All three critics ranked form B higher without `run`, as `nmi.mi(x, y)` or
+  `nmi.mutual_information(x, y)`. The rename touches 534 call sites of `nmi.run`.
 
-Both forms need the same engine. With either one, A-02 and A-03 are rewritten, and in E-09 the
-quantity goes to the entry of the engine in place of a public `quantity=`. The word `given` is
-open as well. Other libraries use `cond`, `condition` or `conditional`.
+**What the author recommends.** Form B, with `run` kept. This replaces the earlier recommendation
+of form A. Form B completes what the library does today. Eleven quantities have a function, and
+conditional MI is the one quantity that has a mode and no function. The quantity is then said in
+one place. The earlier reason for form A was a smaller number of names, and the difference is two
+names. The author would keep `run`, because the owner found `run(x, y)` fine, and because a
+function `mi` would stand beside `instantaneous_mi` and `block_mi` and raise the question of
+which one to call.
+
+**Three points that hold for every form.** The panel found them, and the owner has not seen them
+as questions yet.
+
+1. Transfer entropy is the call that is misread most easily. Its direction is given by the order
+   of two positional arguments. The roles could be named, as in
+   `transfer_entropy(source=x, target=y, history_window=5)`.
+2. A conditioning signal of transfer entropy enters through its past, with the same
+   `history_window`. In conditional MI it enters at the same time. The pages must say this
+   wherever `given=` is described.
+3. `mode='lag'` with `lag=nmi.Lag(...)` names the analysis twice, and the two can disagree. The
+   same is true of `precision`. One argument could carry both, a name for an analysis without
+   settings and an object for one with settings.
+
+With any form, A-02 and A-03 are rewritten, and in E-09 the quantity goes to the entry of the
+engine in place of a public `quantity=`. The word `given` is open as well. Other libraries use
+`cond`, `condition` or `conditional`.
 
 **The call sites that change.** The table gives each change with the number of places that use
 the old form in the code after Part 1 (commit `b712070`). A count of tests is the number of uses
-and the number of files. The last three columns are the same for both forms.
+and the number of files. The last three columns are the same for forms A and B. Form C changes
+the same call sites, and the 208 call sites of the twelve named functions as well.
 
 | Today | With form A | With form B | Tests | Tutorial cells | Lines of the pages |
 |---|---|---|---|---|---|
