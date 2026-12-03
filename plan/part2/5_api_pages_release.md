@@ -109,7 +109,7 @@ every other group of settings is a config. Its settings are validated in two pla
 
 **Tests.** `permutation_test=` appears 32 times in 6 test files. Rewrite those calls.
 
-**Pages.** About 14 lines of the reference pages, and a new table in `reference/PARAMETERS.md`.
+**Pages.** 15 lines in four reference pages, and a new table in `reference/PARAMETERS.md`.
 
 **Done when.** `inspect.signature(nmi.run)` has no parameter that starts with `permutation_`.
 
@@ -165,7 +165,8 @@ for the same number. After E-08 and E-10 a grid is a modifier of every analysis.
 2. A result with one configuration and one repeat is shown as a training curve. A result with
    more is shown as the table of a sweep.
 
-**Tests.** `mode='sweep'` appears 47 times in 20 test files.
+**Tests.** `mode='sweep'` appears 47 times in 20 test files. `tests/test_results.py:89` asserts
+the printed name of the mode and follows.
 
 **Pages.** Eight cells in three notebooks and seven lines of the reference pages. State in
 `reference/USING.md` the three kinds of key that a grid accepts: a setting of the network or of

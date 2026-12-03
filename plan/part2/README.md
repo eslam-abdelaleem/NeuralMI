@@ -355,6 +355,22 @@ Both forms need the same engine. With either one, A-02 and A-03 are rewritten, a
 quantity goes to the entry of the engine in place of a public `quantity=`. The word `given` is
 open as well. Other libraries use `cond`, `condition` or `conditional`.
 
+**The call sites that change.** The table gives each change with the number of places that use
+the old form in the code after Part 1 (commit `b712070`). A count of tests is the number of uses
+and the number of files. The last three columns are the same for both forms.
+
+| Today | With form A | With form B | Tests | Tutorial cells | Lines of the pages |
+|---|---|---|---|---|---|
+| `mode='rigorous'` | `rigorous=True` or `rigorous=Rigorous(...)` | the same | 17 in 11 files | 3 | 18 |
+| `mode='sweep'` | any analysis with a `sweep_grid` | the same | 47 in 20 files | 8 in 3 notebooks | 7 |
+| `mode='conditional'`, `Conditional(w_data=w)` | `run(x, y, given=w)` | `conditional_mi(x, y, given=w)` | 155 in 22 files | 1 | 9 |
+| `mode='interaction'`, `Interaction(w_data=w)` | `interaction_information(x, y, w)` | the same | 88 in 11 files | 0 | 4 |
+| `mode='transfer'`, `Transfer(...)` | `transfer_entropy(...)` | the same | 82 in 9 files | 0 | 5 |
+| `conditional_transfer_entropy(x, y, w, ...)` | `transfer_entropy(x, y, ..., given=w)` | `conditional_transfer_entropy(x, y, given=w, ...)` | 7 in 3 files | 1 | 4 |
+| `permutation_test=`, `n_permutations=` and three more | `permutation=True` or `permutation=Permutation(...)` | the same | 67 in 6 files | 0 | 15 |
+| `k`, `h`, `future_k`, `prediction_horizon` | `history_window`, `future_window` | the same | 97 calls, see A-05 | 4 | 17 |
+| `offset_quantity(data, spec)` | unchanged for the caller | the same | none | none | none |
+
 **The rejected form.**
 
 ```python
@@ -384,19 +400,6 @@ def transfer_entropy(x_data, y_data, history_window, future_window=1, *, stride=
                         future_window=future_window, stride=stride, bidirectional=bidirectional)
     return run(x_data, y_data, quantity=quantity, **run_arguments)
 ```
-
-The table gives each change with the number of places that call the old form today.
-
-| Today | At the end | Tests | Tutorial cells | Reference pages |
-|---|---|---|---|---|
-| `mode='rigorous'` | `rigorous=True` or `rigorous=Rigorous(...)` | 17 in 11 files | 1 | 15 lines |
-| `mode='sweep'` | any analysis with a `sweep_grid` | 44 in 19 files | 8 in 3 notebooks | 7 lines |
-| `mode='conditional'`, `Conditional(w_data=w)` | `run(x, y, w)` | 148 in 20 files | 2 | 9 lines |
-| `mode='interaction'`, `Interaction(w_data=w)` | `run(x, y, w, quantity='interaction')` | 82 in 10 files | 0 | 3 lines |
-| `mode='transfer'`, `Transfer(...)` | `transfer_entropy(...)` | 80 in 9 files | 0 | 5 lines |
-| `permutation_test=`, `n_permutations=` and three more | `permutation=True` or `permutation=Permutation(...)` | 31 in 6 files | 0 | 4 lines |
-| `k`, `h`, `future_k`, `prediction_horizon` | `history_window`, `future_window` | 83 calls in 9 files | 8 | 14 lines |
-| `offset_quantity(data, spec)` | unchanged, as a wrapper of `run(data, quantity=Quantity('offsets', ...))` | 1 | 0 | 1 line |
 
 ## Decisions
 
