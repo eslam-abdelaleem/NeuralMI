@@ -111,6 +111,9 @@ of them is decided.
 4. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
    across it, they get a common part that neither of them recorded, and the estimate rises.
 5. A categorical stream can mark a slot as missing, so its coverage setting may stay.
+6. The message that counts the dropped windows is raised once for a call, where the rows are
+   planned. Today it is raised where each dataset is built, and a set in `data/handler.py`
+   suppresses its repeats inside one process (W-07, **After Part 1**).
 
 ## What Part 1 left to this plan
 

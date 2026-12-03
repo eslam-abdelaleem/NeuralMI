@@ -199,6 +199,21 @@ Add the warning to `reference/MESSAGES.md`.
 
 ### W-07 The settings of a stream are resolved once
 
+**After Part 1.** Three messages are raised where a dataset is built, so a call raises them once
+for each stream and each task. They are the warning about low retention (`report_retention`,
+data/handler.py:58), the warning about a `step_size` that can be read in two ways
+(data/handler.py:133), and the two warnings about a spike setting or a time vector that the stream
+does not read (data/handler.py:560 and 585). Three sets in `data/handler.py` suppress their repeats
+inside one process (`_RETENTION_WARNED`, `_AMBIGUOUS_STEP_WARNED` and `_UNUSED_SPIKE_WARNED`, lines
+39-55), and `run()` empties them at the start of a call (run.py:1065). Part 1 added the third set.
+This is a second mechanism beside `collect_repeats`, and what a user sees depends on `n_workers`.
+A call with four tasks shows the spike warning once with one worker. With two workers it adds that
+the warning was raised 3 times, and with four workers 5 times
+(`plan/part2/established/warn_once_workers.py`). Add item 4 to the Change: raise the messages
+about settings where the streams are resolved, raise the retention warning where the rows are
+planned, and delete the three sets with `reset_retention_warnings`. The messages then appear once
+for a call, whatever `n_workers` is. The owner has not seen this item yet.
+
 **Why.** The rule that Y and W read with X's processor and settings is in
 `defaults.stream_processing`, but six places apply it: `run.py:1053-1058`,
 `analysis/lag.py:58-62`, `analysis/sweep.py:49-51`, `analysis/offsets.py:40-58`,
