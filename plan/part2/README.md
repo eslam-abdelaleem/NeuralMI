@@ -30,7 +30,7 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 3 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, E-09) | The owner set form C aside and asked for a test of form B without `run`. The test and the answer of the author on conditional quantities are in "The public API at the end". The owner has not confirmed yet |
+| 1 | The form of a call (A-02, A-03, E-09) | The owner decided the frame on 3 Dec 2026: each quantity is a function of its own with the arguments that it allows, `run` goes, the names stay full, and a wrong argument stops with a message that names the right function. Open inside this point: whether `mode` and the classes of the analyses stay, and the names of some arguments. The recommendation of the author and its test are in "The public API at the end" and in `call_forms.py` |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
@@ -40,8 +40,9 @@ The owner and the author go through these points one at a time. A point that is 
 | 8 | The choices of the release (phase P) | open |
 | 9 | The order and the size of the execution | open |
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
-| 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | open |
+| 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | now part of point 1. The author recommends no `mode` at all |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
+| 13 | Whether each setting inside the groups reads in plain language (`Model`, `Training`, `Processing` and the others, about 160 fields) | open. The arguments of a call are checked in "The public API at the end" |
 
 ## A window contains recorded samples only
 
@@ -332,10 +333,19 @@ neural_mi/
 
 ## The public API at the end
 
-**Under discussion.** The owner rejected the form below on 18 November 2026. A third positional
-argument hides that the conditioning signal has a role of its own, and the argument `quantity=`
-treats conditional MI in one way and every other quantity in another. The engine of phase E does
-not depend on the public form. Do not start A-02 or A-03 until this section is rewritten.
+**Where this section stands on 3 Dec 2026.** The owner has decided the frame. Each quantity is a
+function of its own with the arguments that it allows, and `run` leaves the public surface. The
+functions keep their full names. A conditional quantity is a function of its own that takes
+`given=`. An argument that a function does not take stops the call with a message that names the
+function that takes it. Two things are open: whether `mode` and the classes of the analyses stay,
+and the names of some arguments. The parts of this section follow the order of the discussion, so
+the earlier parts describe forms that are set aside. Do not start A-02 or A-03 until they are
+rewritten for the decided form. The engine of phase E does not depend on the public form.
+
+**How the discussion started.** The owner rejected the form at the end of this section on 18
+November 2026. A third positional argument hides that the conditioning signal has a role of its
+own, and the argument `quantity=` treats conditional MI in one way and every other quantity in
+another.
 
 **The three forms on the table.** In all three, plain MI is `nmi.run(x, y)`, the argument `mode`
 names the analysis, and `sweep_grid`, `rigorous` and `permutation` are keywords of every call.
@@ -487,6 +497,134 @@ The test showed two things that need a word in the pages, and one cost.
    dimension. The call is exact, and a reader may still expect a second array.
 3. `nmi.run` is written at 534 call sites. The rename is mechanical.
 
+**The answer of the owner on 3 Dec 2026.** The owner decided five things.
+
+1. Each quantity is a function of its own, with the arguments that it allows.
+2. The functions keep their full names.
+3. A conditional quantity is a function of its own and takes `given=`.
+4. An argument that is passed to the wrong function stops the call, and the message names the
+   right function.
+5. A call that trains many networks warns and runs. Item 7 of E-08 plans this message.
+
+The owner also asked for two things. The first is a check that every argument reads in plain
+language. The second is a second look at `mode`: how many analyses remain, whether an option for
+them is worth having, and whether `mode='lag'` together with `lag=nmi.Lag(...)` is still needed.
+The owner wants neither a long list of checks in every call nor a construct that is hardly used.
+The owner pushes once, when the planning is over.
+
+**`mode` and the classes of the analyses.** The owner has not answered this part yet. After the
+steps that are planned already, five analyses remain: `estimate`, `lag`, `pairwise`,
+`dimensionality` and `precision`. They are of two kinds.
+
+- `estimate`, `lag` and `pairwise` are one procedure. It estimates the quantity once, at each lag
+  of a list, or for each pair of channels of a list. `analysis/lag.py` shifts the data and runs
+  one independent estimate at each lag.
+- `dimensionality` and `precision` measure something else. The first reports a number of
+  dimensions and the second reports a scale. Both work on plain MI only, and both refuse the
+  rigorous correction and the permutation test, today and in the table of E-08.
+
+An option `mode` would have five values. Three of them are one procedure, and the other two fit
+one quantity of fourteen. The author recommends that `mode` goes, together with the four classes
+`Lag`, `Pairwise`, `Dimensionality` and `Precision`.
+
+1. `lag` is an argument of a quantity of two signals. Its default 0 is no shift. A number
+   estimates the quantity at that lag, and a list estimates it at every lag of the list. A-05 and
+   E-10 already apply this rule to a window, where a list in an argument is a key of the grid.
+2. `pairwise` is an argument of the same functions. `True` takes every pair of channels, and a
+   list of pairs takes those pairs.
+3. `dimensionality` and `precision` are functions of their own. Their settings are their
+   arguments.
+
+```python
+nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=range(-10, 11)))    # today
+nmi.mi(x, y, mode='lag', lag=nmi.Lag(lag_range=range(-10, 11)))     # the form of the test above
+nmi.mi(x, y, lag=range(-10, 11))                                    # without `mode`
+```
+
+One sentence then says where a setting goes. A setting that belongs to one function is an
+argument of that function, and a group of settings that every function shares is an object, such
+as `Model`, `Training`, `Split`, `Processing`, `Rigorous` and `Permutation`. `rigorous` and
+`permutation` keep the form of A-01 and A-04, `True` for the defaults and an object for the
+details. Every quantity takes them. Their eight and four settings would otherwise be arguments
+of every function.
+
+No argument has to be checked against a mode. The defaults of `lag` and `pairwise` have a meaning
+in every call of a function that lists them. A function that cannot take an argument does not
+list it, and Python refuses the call. One rule writes the message from the signatures, and it
+names the functions that take the argument. One rule between two arguments is left. The second
+signal may be left out only with `pairwise`. Today `run()` takes eight configs of a mode and warns
+when one of them belongs to another mode, and 33 lines of `run.py` read the mode or its record.
+
+The classes carry little. The table counts the calls that a parser reads in the tests, the
+tutorials and the pages.
+
+| Class | Fields | What the calls set |
+|---|---|---|
+| `Lag` | `lag_range`, `equalize_n` | 21 uses. Each one sets `lag_range` only |
+| `Pairwise` | `pairs` | no use. `mode='pairwise'` runs 16 times without it |
+| `Dimensionality` | 18 fields | 13 uses that set 7 of the fields |
+| `Precision` | 5 fields | 12 uses. Each one sets `tau_grid` |
+
+`plan/part2/call_forms.py` contains the signatures of the sixteen functions, the full calls that
+the owner saw, and a test of the form against the calls of today. The test reads 457 calls of
+`nmi.run` and 165 calls of the named functions. It writes 565 of them in the new form, and each
+of the 565 fits its signature. Six more are refused by a signature, and each of the six is a test
+that expects an error today: a missing `w_data`, a missing `history_window`, two unknown
+arguments, and two requests of the permutation test with the dimensionality analysis. The
+remaining 51 pass the mode, the data or the config through a variable that a parser cannot read.
+One limit applies. Of the calls that fit, 73 pass more keywords in a dict that the parser cannot
+read, and the test did not see those keywords.
+
+If the owner agrees, the plan changes in these places.
+
+1. The groups of settings go from fifteen classes to nine. `Transfer`, `Conditional` and
+   `Interaction` go by A-02, the four classes above go here, and `Permutation` comes by A-04.
+2. The public functions are fourteen quantities, `dimensionality` and `precision`.
+3. The table of E-08 becomes the signatures. Its entries that are marked "check" decide which
+   functions list `lag` and `pairwise`. The sketch lists them for `mi`, `conditional_mi`,
+   `transfer_entropy` and `conditional_transfer_entropy`. Today both work for plain MI only.
+4. A result records no mode. Its figure follows the keys of its grid: a curve for a list of lags
+   and a matrix for pairs of channels (E-11, A-07).
+5. A-01, A-02, A-03, A-04, A-06, E-08, E-09, E-10 and E-14 are rewritten for this form.
+
+Four details are open in this form.
+
+1. `Lag(equalize_n=True)` cuts every lag to the same number of samples. No test and no tutorial
+   sets it, and two reference pages describe it. The author would make it one setting of every
+   sweep that changes the number of rows, because a sweep of a window has the same need.
+2. For a directed quantity such as transfer entropy, `pairwise` needs both orders of a pair.
+   Today it estimates each pair of plain MI once and mirrors the matrix.
+3. `dimensionality` has 18 settings. Ten of them tune its automatic grid and its warnings, and
+   one test sets one of the ten. They stay arguments of the function until point 13 decides
+   their names.
+4. The two new functions carry the names of the modes of today. `precision` rounds or jitters
+   the values of a stream, and for a spike stream the values are spike times.
+
+**The names of the arguments of a call.** The owner asked that every argument reads in plain
+language. The table covers the arguments that a call takes directly. The fields of the groups of
+settings are point 13.
+
+| Today | Does it read plainly | At the end |
+|---|---|---|
+| `x_data`, `y_data` | the suffix adds nothing | `x` and `y`, written without a name |
+| `w_data` | no | `given=` in the conditional functions (decided). `interaction_information(x, y, w)` keeps three signals in a row |
+| `k`, `h`, `future_k`, `prediction_horizon` | no | `history_window` and `future_window` (decided, A-05), always written by name |
+| `window_size` of `block_mi` | yes | unchanged |
+| `bidirectional` | yes | unchanged |
+| `rigorous`, `sweep_grid` | yes | unchanged |
+| `permutation_test` and four more | five arguments for one test | `permutation` (A-04) |
+| `mode='lag'`, `Lag(lag_range=...)` | the analysis is named twice | `lag=` |
+| `Pairwise(pairs=...)` | a class for one list | `pairwise=` |
+| `n_workers`, `seed`, `device`, `verbose`, `show_progress` | yes | unchanged |
+| `half_width` of `mi_rate` | half of what | open. It is the number of steps of X on each side of the present |
+| `stride` | yes, and a processor calls the same distance `step_size` | open. The distance between two rows needs one name |
+| `Lag(equalize_n=...)` | n of what | open, see the details above |
+| `tau_grid` of `precision` | no | open. It is the list of scales at which the values are rounded |
+| `split_method`, `n_splits` of `dimensionality` | they read as the `split=` of every call. They divide the channels of X in two halves | open |
+| `lag` of `dimensionality` | a second meaning of `lag`, the shift of one way to divide X | open |
+| `Processing(w=..., w_params=..., w_time=...)` | `w` where the call says `given` | open |
+| `spec` of `offset_quantity`, with the keys `'A'`, `'B'` and `'C'` | `'C'` is the group that the other functions call `given` | open |
+
 **Three points that hold for every form.** The panel found them, and the owner has not seen them
 as questions yet.
 
@@ -499,6 +637,7 @@ as questions yet.
 3. `mode='lag'` with `lag=nmi.Lag(...)` names the analysis twice, and the two can disagree. The
    same is true of `precision`. One argument could carry both, a name for an analysis without
    settings and an object for one with settings.
+   The form without `mode` above removes this point.
 
 With any form, A-02 and A-03 are rewritten, and in E-09 the quantity goes to the entry of the
 engine in place of a public `quantity=`. The word `given` is open as well. Other libraries use
@@ -570,13 +709,22 @@ The owner has settled these points.
 - The tutorial data come from the CRCNS data set hc-11, and a subset may stay in the repository
   (P-08).
 - The plan lives in `plan/` on `dev`. Nothing is published, so no step keeps an old name alive.
+- Each quantity is a public function of its own, with the arguments that it allows. `run` leaves
+  the public surface, and plain MI is `nmi.mi(x, y)` (3 Dec 2026).
+- The functions keep their full names, with `mi` as the one short word.
+- A conditional quantity is a function of its own and takes the conditioning signal as `given=`.
+- An argument that is passed to the wrong function stops the call, and the message names the
+  right function.
+- A call that trains many networks warns and runs.
+- The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
 that change if the answer differs.
 
 1. The library has one base inside the engine, and every public function is a wrapper of it
-   (E-02, E-09). The public form of the calls is still open. The owner rejected a third
-   positional argument for the conditioning signal and the argument `quantity=` (A-02, A-03).
+   (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
+   the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
+   list above). Whether `mode` and the classes of the analyses stay is open (A-02, A-03).
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
    run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
