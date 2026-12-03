@@ -23,6 +23,23 @@ Four things in this folder are known to change.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
    recorded samples only" below). Phase W is rewritten around it.
 
+## The points to discuss before the execution
+
+The owner and the author go through these points one at a time. A point that is settled moves to
+"Decisions" below, and the steps that it changes are rewritten.
+
+| # | Point | State on 3 Dec 2026 |
+|---|---|---|
+| 1 | The form of a call (A-02, A-03, E-09) | Two forms were presented. The answer of the owner is open (see "The public API at the end") |
+| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
+| 3 | The table of what can be combined with what (E-08) | open |
+| 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
+| 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
+| 6 | The renames of `run.py` to `api.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet |
+| 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | open |
+| 8 | The choices of the release (phase P) | open |
+| 9 | The order and the size of the execution | open |
+
 ## A window contains recorded samples only
 
 **The decision.** The library does not create samples by default. It may lose samples, and it
@@ -76,6 +93,24 @@ Two candidates are a setting that moves the step to the nearest one that fits ev
 setting that asks for interpolation or resampling. The meaning of `min_coverage_fraction`,
 `bridged_share` and `padded_share` changes with rule 2, and the section on coverage of
 `tutorials/04_Preparing_Your_Data.ipynb` follows.
+
+**The draft of the author for that discussion.** The owner has not seen these points yet, and none
+of them is decided.
+
+1. One sentence can state the rule for every case. Each slot of a window takes the sample that was
+   recorded nearest to its time, at most half a sample period away, and a window with a slot that
+   has no such sample is dropped. The sentence covers two rates, a hole, the two ends of a
+   recording and a clock with jitter. A sample is used at most once in a window, given a fixed
+   rule for a slot that lies exactly between two samples.
+2. With this rule a window of a continuous stream is complete or it is dropped. The settings
+   `min_coverage_fraction`, `padded_share`, `gap_multiple` and `bridged_share` then have nothing
+   left to set for such a stream. They go.
+3. The first release has no setting that asks for interpolation. A user who wants it resamples the
+   recording before the call, with a tool that is made for that. The alternative is a setting that
+   the user switches on.
+4. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
+   across it, they get a common part that neither of them recorded, and the estimate rises.
+5. A categorical stream can mark a slot as missing, so its coverage setting may stay.
 
 ## What Part 1 left to this plan
 
@@ -277,6 +312,50 @@ neural_mi/
 argument hides that the conditioning signal has a role of its own, and the argument `quantity=`
 treats conditional MI in one way and every other quantity in another. The engine of phase E does
 not depend on the public form. Do not start A-02 or A-03 until this section is rewritten.
+
+**The two forms on the table.** The author presented two forms to the owner on 3 Dec 2026, and the
+answer is open. In both, the function says what is measured, and no call takes `quantity=`.
+
+Form A is the one that the author recommends. One keyword, `given=`, passes the signal to
+condition on.
+
+```python
+nmi.run(x, y)                                           # I(X; Y)
+nmi.run(x, y, given=w)                                  # I(X; Y | W)
+nmi.interaction_information(x, y, w)                    # three signals with equal roles
+nmi.transfer_entropy(x, y, history_window=5, rigorous=True)
+nmi.transfer_entropy(x, y, history_window=5, given=w)   # conditional transfer entropy
+```
+
+In form B the conditional quantities have functions of their own. Its other three calls are those
+of form A.
+
+```python
+nmi.conditional_mi(x, y, given=w)
+nmi.conditional_transfer_entropy(x, y, given=w, history_window=5)
+```
+
+In both forms every function takes the same four arguments for the rest of a call: `mode`
+(`estimate`, `lag`, `pairwise`, `dimensionality` or `precision`), `sweep_grid`, `rigorous` and
+`permutation`. The modes `conditional`, `interaction`, `transfer`, `sweep` and `rigorous` go, with
+the config classes `Conditional`, `Interaction` and `Transfer`. Form A also removes the function
+`conditional_transfer_entropy`.
+
+The signatures of other libraries were read for both forms. NPEET has `mi(x, y, z=None)` and marks
+its separate `cmi` as a legacy function. ennemi has `estimate_mi(y, x, cond=...)`, and PyInform has
+`transfer_entropy(source, target, k, condition=None)`. These three follow form A. IDTxl has one
+estimator class for MI and one for conditional MI, and JIDT has one calculator class for each
+quantity. These two follow form B. The pages of infomeasure and Frites could not be reached.
+
+A third form passes the quantity to `run` as an object, as in
+`nmi.run(nmi.TransferEntropy(x, y, history_window=5))`. The author set it aside. A plain MI call
+becomes heavier, and the library would get a second family of objects beside the config classes.
+
+Both forms need the same engine. With either one, A-02 and A-03 are rewritten, and in E-09 the
+quantity goes to the entry of the engine in place of a public `quantity=`. The word `given` is
+open as well. Other libraries use `cond`, `condition` or `conditional`.
+
+**The rejected form.**
 
 ```python
 nmi.run(x_data, y_data=None, w_data=None, *, quantity=None, mode='estimate',
