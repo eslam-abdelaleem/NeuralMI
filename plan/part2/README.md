@@ -1,15 +1,27 @@
-# Part 2 (parked): plan to consolidate NeuralMI before its first release
+# Part 2: plan to consolidate NeuralMI before its first release
 
-**State on 18 Nov 2026.** This plan is parked. Part 1 (`plan/part1/`) runs first and makes the
-library correct as it is. The owner and the author then discuss Part 2 again before any step of it
-is executed. Four things in this folder are already known to change.
+**State on 3 Dec 2026.** Part 1 (`plan/part1/`) is executed and pushed, and the library is correct
+as it is. This plan is the next stage. The owner and the author discuss it point by point before
+any step is executed, and the execution happens in a session of its own.
 
-1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md`. Part 1 also fixes
-   the five behaviours that this plan had left to the consolidation (B-14 and C-01 to C-04).
-2. The form of the public API in phase A was rejected and is open (see "Public API" below).
-3. Phase S (the safety net) is partly replaced by the flow test of Part 1 (`tests/test_flow.py`).
+On 3 Dec 2026 every remaining step was compared with the code as it is after Part 1 (commit
+`b712070`). Of 81 steps, 65 stand as written, and 44 of those needed new line numbers. Ten steps
+are partly done by Part 1, and six needed a correction of a detail. No step is obsolete. A step
+that changed carries a paragraph **After Part 1**. The steps A-02 and A-03 were left out of the
+comparison, because their form is open.
+
+Four things in this folder are known to change.
+
+1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md` and are closed.
+   X-03 changed no code, because the datasets read the `device` argument. Part 1 also fixed the
+   five behaviours that this plan had left to the consolidation (B-14 and C-01 to C-04). It added
+   the steps B-16 to B-21 and C-05.
+2. The form of the public API in phase A was rejected and is open (see "The public API at the
+   end" below).
+3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
+   compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
-   recorded samples only" below). Phase W builds it.
+   recorded samples only" below). Phase W is rewritten around it.
 
 ## A window contains recorded samples only
 
@@ -65,15 +77,30 @@ setting that asks for interpolation or resampling. The meaning of `min_coverage_
 `bridged_share` and `padded_share` changes with rule 2, and the section on coverage of
 `tutorials/04_Preparing_Your_Data.ipynb` follows.
 
+## What Part 1 left to this plan
+
+Part 1 handed over six things (`plan/part1/README.md`). Each one has a home here.
+
+| Left by Part 1 | Its home in this plan |
+|---|---|
+| The copies that Part 1 made agree: the engines of the modes, the two ladders and the two builders of windows | E-01 to E-07, W-02 and W-03 |
+| The public names that nothing uses: `set_verbose`, `plot_cross_correlation` and `analyze_mi_heatmap` | X-08 and X-09 |
+| The rule for messages | X-09 |
+| The set of settings "given by the caller" that also contains 16 defaults | E-12 |
+| The rule that a window contains recorded samples only, the clock checks of the sampled streams, and a message for a time vector that is given without a processor | phase W, once it is rewritten |
+| The `device` argument of the datasets, the `window_manager` argument of the temporal datasets, and `Estimator.to_base_params` | L-02 and W-04, W-03, E-12 |
+
+## About this plan
+
 This folder contains the plan to consolidate the `neural_mi` package before its first public release.
 The library was built in steps, and several steps left a second copy of code that already existed.
-A fix made in one copy is then missing from the other, and most of the wrong behaviours listed in
-`1_safety_fixes_deletions.md` arose this way. The plan removes the copies so that each concept of
-the library is defined in one place. The public API stays close to what it is.
+A fix made in one copy is then missing from the other, and most of the wrong behaviours that Part 1
+fixed arose this way. The plan removes the copies so that each concept of the library is defined
+in one place. The public API stays close to what it is.
 
-The plan was written against commit `39f42d1` of `dev`, and line numbers refer to that commit.
-The numbers drift once the first steps are merged, so find each symbol by its name. This session
-changed no file of the package. Everything it produced is in this folder.
+The plan was written against commit `39f42d1` of `dev`. Its line numbers were brought to commit
+`b712070`, the code after Part 1, on 3 Dec 2026. The numbers drift once the first steps are
+merged, so find each symbol by its name.
 
 ## How to use this plan
 
@@ -337,32 +364,32 @@ that change if the answer differs.
 - [ ] S-04 Add a snapshot of the public surface
 - [ ] S-05 Add a test that no signature repeats a default
 
-**B. Wrong behaviours fixed on their own**
-- [ ] B-01 Sort spike times before they are binned
-- [ ] B-02 Remove `sample_rate` from the settings of a spike stream
-- [ ] B-03 Validate `n_permutations`
-- [ ] B-04 Restore the cuDNN flags after a call
-- [ ] B-05 Copy a mutable default when it is applied
-- [ ] B-06 Let Python report an unknown argument of `run()`
-- [ ] B-07 Merge `scheduler_params` with the scheduler's own arguments
-- [ ] B-08 Refuse a list `hidden_dim` where an encoder or a decoder cannot use it
-- [ ] B-09 Build each decoder from the settings of its own side
-- [ ] B-10 Give `plot_embeddings` a `show` argument and `animate` a legend
-- [ ] B-11 Compute the directionality index in one place
-- [ ] B-12 Record with a test that a ladder trains the reverse direction for nothing
-- [ ] B-13 Say in the pages how `run(x, y)` differs from `instantaneous_mi(x, y)`
+**B. Wrong behaviours fixed on their own** (done in Part 1, with B-14 to B-21 and C-01 to C-05 of `plan/part1/fixes.md`)
+- [x] B-01 Sort spike times before they are binned
+- [x] B-02 Remove `sample_rate` from the settings of a spike stream
+- [x] B-03 Validate `n_permutations`
+- [x] B-04 Restore the cuDNN flags after a call
+- [x] B-05 Copy a mutable default when it is applied
+- [x] B-06 Let Python report an unknown argument of `run()`
+- [x] B-07 Merge `scheduler_params` with the scheduler's own arguments
+- [x] B-08 Refuse a list `hidden_dim` where an encoder or a decoder cannot use it
+- [x] B-09 Build each decoder from the settings of its own side
+- [x] B-10 Give `plot_embeddings` a `show` argument and `animate` a legend
+- [x] B-11 Compute the directionality index in one place
+- [x] B-12 Record with a test that a ladder trains the reverse direction for nothing
+- [x] B-13 Say in the pages how `run(x, y)` differs from `instantaneous_mi(x, y)`
 
-**X. Code that nothing reaches**
-- [ ] X-01 Delete the corruption methods of the datasets and their copy of the data
-- [ ] X-02 Replace `SubsetView` by a tensor of indices
-- [ ] X-03 Delete the `device` argument of the datasets
-- [ ] X-04 Delete the arguments that nothing passes or reads
-- [ ] X-05 Delete the functions and tables that nothing calls
-- [ ] X-06 Delete the second way to save a network and the loader of its format
-- [ ] X-07 Delete the unreachable branches in the models
+**X. Code that nothing reaches** (X-01 to X-07 and X-10 closed in Part 1)
+- [x] X-01 Delete the corruption methods of the datasets and their copy of the data
+- [x] X-02 Replace `SubsetView` by a tensor of indices
+- [x] X-03 Delete the `device` argument of the datasets (closed without a change: the datasets read it)
+- [x] X-04 Delete the arguments that nothing passes or reads (the `window_manager` argument stays until W-03)
+- [x] X-05 Delete the functions and tables that nothing calls (`Estimator.to_base_params` and `utils._names` stay)
+- [x] X-06 Delete the second way to save a network and the loader of its format
+- [x] X-07 Delete the unreachable branches in the models
 - [ ] X-08 Delete the two plots that nothing calls
 - [ ] X-09 One switch for messages, and a warning for what needs attention
-- [ ] X-10 Correct the comments that name things that are gone
+- [x] X-10 Correct the comments that name things that are gone
 - [ ] X-11 Replace seaborn by matplotlib (optional)
 
 **L. Moves and layers**

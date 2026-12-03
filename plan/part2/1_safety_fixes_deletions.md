@@ -7,7 +7,7 @@ later phases move and merge less code.
 
 ## Phase S: the safety net
 
-The existing suite has about 1,490 tests in 76 files, with oracle tests that compare estimates
+The existing suite has about 2,780 tests in 74 files, with oracle tests that compare estimates
 with exact values. It does not show that a refactoring left every number where it was. The steps
 below add that check and three guards against the kinds of drift that this plan removes.
 
@@ -23,6 +23,10 @@ below add that check and three guards against the kinds of drift that this plan 
 **Done when.** `plan/part2/BASELINE.md` exists and the suite passes, or each failure is listed in it.
 
 ### S-02 Add a characterisation snapshot of every mode and named function
+
+**After Part 1.** `tests/test_flow.py` compares the two routes of a call with each other and stores
+no numbers, so this step is still needed. Part 1 guarded its own steps with a script of 49 calls.
+The script is now `plan/part2/numbers_guard.py`. Its calls are a first list of cases.
 
 **Why.** A step that only moves or merges code must leave every result identical. The oracle
 tests allow a tolerance, so they cannot show this.
@@ -62,7 +66,7 @@ tests allow a tolerance, so they cannot show this.
 ### S-03 Add a test of the import layers
 
 **Why.** Seven groups of imports point upward or form a cycle today. They work only because
-the imports sit inside functions (37 of them in `analysis/`). Without a test the cycles return.
+the imports sit inside functions (35 of them in `analysis/`). Without a test the cycles return.
 
 **Change.**
 1. Add `tests/test_layers.py`. It parses every module of `neural_mi` with `ast` and collects the
@@ -93,9 +97,9 @@ the imports sit inside functions (37 of them in `analysis/`). Without a test the
 ### S-05 Add a test that no signature repeats a default
 
 **Why.** `reference/INTERNALS.md` says that a default has one home, but the signatures of
-`_run_flat` (run.py:952-1035), `run_rigorous_scalar_analysis` (rigorous.py:964-970),
-`run_precision_analysis` (precision.py:45-47) and `run_dimensionality_analysis`
-(dimensionality.py:428-442) repeat schema defaults as literals.
+`_run_flat` (run.py:946-1029), `run_rigorous_scalar_analysis` (rigorous.py:959-975),
+`run_precision_analysis` (precision.py:43-48) and `run_dimensionality_analysis`
+(dimensionality.py:423-447) repeat schema defaults as literals.
 
 **Change.**
 1. Add a test that reads every function signature in the package with `ast`. A keyword argument
@@ -121,8 +125,8 @@ remove or change a public name, so they stay in Part 2.
 ### X-08 Delete the two plots that nothing calls
 
 **Why.** `plot_cross_correlation` and `analyze_mi_heatmap` (visualize/plot.py) are called by
-nothing in the library, the tutorials or the README. `reference/USING.md:1695-1696` lists them,
-and `reference/MESSAGES.md:867` documents one of their messages. `analyze_mi_heatmap` chooses a
+nothing in the library, the tutorials or the README. `reference/USING.md:1726-1727` lists them,
+and `reference/MESSAGES.md:896` documents one of their messages. `analyze_mi_heatmap` chooses a
 configuration by a rule that the owner no longer supports, and `Results.best` is the tool that
 ranks configurations (A-07). The cross-correlation returns in A-10, as the Gaussian estimator
 with `mode='lag'`.
@@ -137,14 +141,21 @@ shows nothing.
 
 ### X-09 One switch for messages, and a warning for what needs attention
 
+**After Part 1.** Item 4 is done, and the docstring of `run` states the level correctly
+(run.py:744-747). Step B-09 of Part 1 turned the fallback to an MLP decoder into a warning, so that
+example no longer applies. The package has no call of `logger.warning` and one call of
+`logger.error`, for the ladder that cannot be fitted (analysis/rigorous.py:583). Item 3 is therefore
+that one call. A comment at logger.py:61 also names `set_verbose`, and the search of Done when finds
+it.
+
 **Why.** The library reports through two channels, and the rule that separates them is written
 nowhere. The logger shows what the library is doing, and `set_verbosity` sets its level for the
-session (logger.py:109-136). `set_verbose` is a second function for the same switch
+session (logger.py:108-130). `set_verbose` is a second function for the same switch
 (logger.py:150-160). It calls `set_verbosity` with one of two levels, no code or tutorial calls
 it, and three pages document it. `run(verbose=...)` sets the level for one call. Python warnings
 are the second channel. Some messages are on the wrong channel today. The fallback to an MLP
 decoder is a log line that the default level hides (B-09), and a ladder that cannot be fitted is
-a log line at error level followed by a silent drop (analysis/rigorous.py:577-578).
+a log line at error level followed by a silent drop (analysis/rigorous.py:582-583).
 
 **Change.**
 1. Write the rule in the docstring of the messages module, as principle 4 of `plan/part2/README.md`
@@ -155,9 +166,9 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:577-57
 3. List every call of `logger.warning` and `logger.error` in the package, and turn each one into
    a Python warning or an exception by the rule.
 4. Correct the docstring of `run`. It says that `verbose=False` shows only errors, while the
-   code sets the level to warnings (run.py:1074).
+   code sets the level to warnings (run.py:1071).
 
-**Pages.** Remove `set_verbose` from `reference/MESSAGES.md:875`, `reference/USING.md:1734` and
+**Pages.** Remove `set_verbose` from `reference/MESSAGES.md:904`, `reference/USING.md:1765` and
 `docs/source/api_reference.rst:107`, and state the rule once in `reference/USING.md`.
 
 **Done when.** `grep -rn "set_verbose\b\|logger.warning\|logger.error" neural_mi/` shows nothing.
@@ -165,8 +176,8 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:577-57
 ### X-11 Replace seaborn by matplotlib (optional)
 
 **Why.** seaborn is a required package, and the library uses four of its functions: `heatmap`
-(results.py:275, 295 and visualize/plot.py:168), `stripplot` (plot.py:380), `despine` (plot.py:105,
-245, 320, 416, 599) and `color_palette` (plot.py:293).
+(results.py:309 and visualize/plot.py:168), `stripplot` (plot.py:380), `despine` (plot.py:105,
+245, 320, 416, 602) and `color_palette` (plot.py:293).
 
 **Change.** Write each of the four with matplotlib and remove seaborn from `pyproject.toml`.
 

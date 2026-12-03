@@ -18,10 +18,13 @@ form is settled (see "The public API at the end" in `plan/part2/README.md`).
 
 ### A-01 `rigorous` is an argument that every analysis takes
 
+**After Part 1.** The search of Done when also matches docstrings in `neural_mi/` (run.py:393, 785
+and 1670, analysis/modes.py and analysis/rigorous.py). They follow in this step.
+
 **Why.** The correction is requested in four ways today: `mode='rigorous'` with a `Rigorous`
 config, a field `rigorous=True` on `Transfer`, `Conditional` and `Interaction` with seven fit
-fields copied into each (config.py:369-376, 434-441, 467-474), an argument `rigorous=` of every
-named function, and a table that translates between them (quantities.py:62-94). After E-08 the
+fields copied into each (config.py:370-377, 435-442, 468-475), an argument `rigorous=` of every
+named function, and a table that translates between them (quantities.py:60-94). After E-08 the
 engine has one modifier.
 
 **Change.**
@@ -33,8 +36,8 @@ engine has one modifier.
 
 **Tests.** `mode='rigorous'` appears 17 times in 11 test files. Rewrite those calls.
 
-**Pages.** One tutorial cell, 15 lines in five reference pages, and one line each in `README.md`
-and `paper.md`.
+**Pages.** Three cells of tutorial 02 (two of text and one of code), 16 lines in five reference
+pages, and one line each in `README.md` and `paper.md`.
 
 **Done when.** `grep -rn "mode='rigorous'" --include=*.py --include=*.md --include=*.ipynb .`
 shows nothing outside `plan/` and `CHANGELOG.md`.
@@ -93,8 +96,8 @@ the analysis.
 ### A-04 `permutation` is one argument
 
 **Why.** The permutation test is set by five flat arguments of `run()` (run.py:664-668), while
-every other group of settings is a config. Its settings are validated in two places (run.py:1047
-and 1182-1190), and B-03 added the missing check of `n_permutations`.
+every other group of settings is a config. Its settings are validated in two places
+(run.py:1041-1044 and 1178-1186), and B-03 added the missing check of `n_permutations`.
 
 **Change.**
 1. Add the config `Permutation` with the fields `n_permutations`, `shuffle`, `min_shift` and
@@ -104,9 +107,9 @@ and 1182-1190), and B-03 added the missing check of `n_permutations`.
    dict. Remove the five flat arguments.
 3. Validate the settings against the schema in one place.
 
-**Tests.** `permutation_test=` appears 31 times in 6 test files. Rewrite those calls.
+**Tests.** `permutation_test=` appears 32 times in 6 test files. Rewrite those calls.
 
-**Pages.** Six lines of the reference pages, and a new table in `reference/PARAMETERS.md`.
+**Pages.** About 14 lines of the reference pages, and a new table in `reference/PARAMETERS.md`.
 
 **Done when.** `inspect.signature(nmi.run)` has no parameter that starts with `permutation_`.
 
@@ -114,8 +117,9 @@ and 1182-1190), and B-03 added the missing check of `n_permutations`.
 
 **Why.** The length of the past is called `k` in five functions, `history_window` in two and
 `h` in one. The length of the future is `future_k` in one function and `prediction_horizon` in
-`te_spec`, where it is the number of future steps (analysis/transfer.py:40).
-`transfer_entropy()` cannot set it at all (quantities.py:723-726), and `predictive_information`
+`te_spec`, where it is the number of future steps (analysis/transfer.py:41).
+`transfer_entropy()` and `conditional_transfer_entropy()` take it as the keyword
+`prediction_horizon` since step B-14 of Part 1 (quantities.py:683-687), and `predictive_information`
 forces the future to the length of the past.
 
 **Change.** Rename the arguments as in the table. Every window counts whole steps.
@@ -125,7 +129,7 @@ forces the future to the length of the past.
 | `active_information_storage` | `k`, `future_k=1` | `history_window`, `future_window=1` |
 | `predictive_information` | `k` | `history_window`, `future_window=None` |
 | `cross_predictive_information` | `k` | `history_window`, `future_window=None` |
-| `transfer_entropy`, `conditional_transfer_entropy` | `history_window` | `history_window`, `future_window=1` |
+| `transfer_entropy`, `conditional_transfer_entropy` | `history_window`, `prediction_horizon=1` | `history_window`, `future_window=1` |
 | `instantaneous_exchange` | `k` | `history_window` |
 | `directed_information_rate` | `k` | `history_window` |
 | `mi_rate` | `h`, `half_width` | `history_window`, `half_width` |
@@ -135,14 +139,15 @@ forces the future to the length of the past.
 2. Rename the argument `prediction_horizon` of `te_spec` to `future_window`, and the arguments
    of the `_spec_*` functions (quantities.py:400-440).
 3. A window may be a list, and the list is a key of the grid (E-10). Several lists give every
-   combination of their values. `mi_rate` refuses two lists today (quantities.py:854-860), and
+   combination of their values. `mi_rate` refuses two lists today (quantities.py:875-881), and
    E-08 lifts that refusal. The name of the argument is the column of the result.
 
-**Tests.** The five functions that take `k` are called 63 times in 9 test files, and `mi_rate`
-20 times in 5. `prediction_horizon` appears 9 times in 2 test files and `future_k` twice.
+**Tests.** The five functions that take `k` are called 76 times in 10 test files, and `mi_rate` 21
+times in 6. `prediction_horizon` appears 23 times in 3 test files and `future_k` once.
 
-**Pages.** Eight tutorial cells and about 18 lines of the reference pages. `reference/THEORY.md`
-can keep `k` as a symbol in its formulas if it says which argument sets it.
+**Pages.** Four tutorial cells, all in `03_Which_Quantity`, and about 17 lines of the reference
+pages. `reference/THEORY.md` can keep `k` as a symbol in its formulas if it says which argument sets
+it.
 
 **Done when.** `grep -rn "future_k\|prediction_horizon" neural_mi/` shows nothing, and no named
 function has a parameter called `k` or `h`.
@@ -151,7 +156,7 @@ function has a parameter called `k` or `h`.
 
 **Why.** `estimate` refuses a `sweep_grid` and `sweep` requires one (analysis/modes.py:775-781).
 Every other mode takes a grid without changing its name, and the named functions already choose
-between the two by whether a grid is present (quantities.py:118 and 664). As a result
+between the two by whether a grid is present (quantities.py:118 and 670). As a result
 `active_information_storage(x, k=5)` reports the mode `'estimate'` and `k=[5]` reports `'sweep'`
 for the same number. After E-08 and E-10 a grid is a modifier of every analysis.
 
@@ -160,7 +165,7 @@ for the same number. After E-08 and E-10 a grid is a modifier of every analysis.
 2. A result with one configuration and one repeat is shown as a training curve. A result with
    more is shown as the table of a sweep.
 
-**Tests.** `mode='sweep'` appears 44 times in 19 test files.
+**Tests.** `mode='sweep'` appears 47 times in 20 test files.
 
 **Pages.** Eight cells in three notebooks and seven lines of the reference pages. State in
 `reference/USING.md` the three kinds of key that a grid accepts: a setting of the network or of
@@ -170,10 +175,15 @@ the training, a setting that changes the rows, and a parameter of the quantity.
 
 ### A-07 A result names its quantity, lists its keys and shows what separates its best configurations
 
-**Why.** `Results.get(key)` searches four tables (results.py:515-569), and nothing lists the
+**After Part 1.** Step C-04 of Part 1 made `summary()` print the quantity (results.py:701-703), so
+item 2 is the line in `__repr__` only. The docstring of `to_json` already names `save` and `load` as
+the pair that restores a result (results.py:973-979), so item 5 is done. `keys()`, the column for
+the gap and `best()` on any result with several configurations remain.
+
+**Why.** `Results.get(key)` searches four tables (results.py:529-583), and nothing lists the
 keys that exist. The representation of a result shows its mode and not its quantity.
 `Results.best()` already ranks the configurations of a sweep by their held-out MI and returns
-the ones that the held-out rows cannot tell apart from the best (results.py:570-603). The
+the ones that the held-out rows cannot tell apart from the best (results.py:584-617). The
 held-out value is the one that the bound guarantees, so this ranking has a basis in theory. No
 theory chooses among the configurations that the ranking cannot tell apart, and the table gives
 the user nothing to choose by.
@@ -197,8 +207,8 @@ a test over every case of the snapshot, and the table of `best()` has a column f
 ### A-08 The public names of the package
 
 **Why.** `__all__` exports `utils`, `validation` and `results` as public modules
-(neural_mi/__init__.py:45-74), and no page documents a use of them. `Results.plot` calls
-`plot_sweep_heatmap` and `plot_sweep_bar` (results.py:764), but `visualize/__init__.py` does not
+(neural_mi/__init__.py:45-75), and no page documents a use of them. `Results.plot` calls
+`plot_sweep_heatmap` and `plot_sweep_bar` (results.py:783-818), but `visualize/__init__.py` does not
 export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 
 **Change.**
@@ -211,8 +221,13 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 
 ### A-09 The generators return one form (optional)
 
-**Why.** The ten generators return three shapes of result. Two return `(x, y)` without the
-exact MI, six return `(x, y, mi)`, and `generate_shared_latent_gaussian` returns the data with
+**After Part 1.** The branch at generators/oracle.py:1002-1006 can be reached. `generate_xor_pair`
+takes `seed=0` by default, and a call with `seed=None` runs the branch. The docstring says that the
+default is `None`. Item 3 therefore decides first what `seed=None` means for this generator, and
+then removes the branch or corrects the docstring.
+
+**Why.** The nine `generate_*` functions return three shapes of result. Two return `(x, y)` without
+the exact MI, six return `(x, y, mi)`, and `generate_shared_latent_gaussian` returns the data with
 an oracle. Four default to torch tensors and four to numpy arrays. The size argument is called
 `n_samples`, `n_windows` or `T`.
 
@@ -385,9 +400,13 @@ remove it from the check. Remove the branch of the test in either case.
 
 ### P-08 Store the tutorial data as arrays, with their source
 
+**After Part 1.** Lines 43-44 of `.gitignore` name `tutorials/data/*.npy` and
+`processed_hippocampus_data_raw.pkl`. They do not name the two tracked pickle files, so item 4 adds
+or changes lines there.
+
 **When.** At any time.
 
-**Why.** Tutorial 04 loads two pickles of 7.9 MB with `pickle.load`. A pickle can run code when
+**Why.** Tutorial 04 loads two pickles of 8.1 MB with `pickle.load`. A pickle can run code when
 it is loaded. These two also refer to `numpy.core`, a path that numpy 2 deprecates. The data are
 a subset of the CRCNS data set hc-11 (https://crcns.org/data-sets/hc/hc-11), recorded by
 Grosmark and Buzsáki (2016). Nothing in the repository says so beside the citation in the
@@ -408,11 +427,13 @@ names the data set.
 
 **When.** After phase A.
 
-**Why.** `docs/source/getting_started.md` includes the whole of `USING.md`. `USING.md` is also a page
-of its own, so the site shows that text twice. The build was not run during the audit.
+**Why.** `.github/workflows/docs.yml` runs `sphinx-build` without `-W`, so a warning does not fail
+the build, and the workflow runs only on a push to `main`. The build was not run during the audit.
+`docs/source/getting_started.md` includes two marked parts of `README.md`, and `USING.md` is
+included once, so no text is shown twice.
 
-**Change.** Remove the second inclusion, and build with `sphinx-build -W` in
-`.github/workflows/docs.yml`.
+**Change.** Build with `sphinx-build -W` in `.github/workflows/docs.yml`, and correct what the build
+reports.
 
 **Done when.** The build passes with warnings as errors.
 

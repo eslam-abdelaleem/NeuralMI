@@ -35,15 +35,15 @@ marked L. The moves marked E, W or T happen in those phases, because the code is
 
 ### L-01 One module for units
 
-**Why.** The conversion between nats and bits is written in five places: `utils.py:510`,
-`analysis/assemble.py:58`, `results.py:596`, `training/trainer.py:491` and
+**Why.** The conversion between nats and bits is written in five places: `utils.py:511`,
+`analysis/assemble.py:58`, `results.py:610`, `training/trainer.py:493` and
 `generators/oracle.py:41` (again at line 508). The constants agree today. The rule for when to
 convert is coded three times and can drift.
 
 **Change.**
 1. Add `neural_mi/units.py` with the constant `NATS_TO_BITS` and one function that returns the
    scale and the name for a unit.
-2. Move `mi_report_units` (utils.py:479-538) there, and make the four other places import the
+2. Move `mi_report_units` (utils.py:478-511) there, and make the four other places import the
    constant.
 
 **Tests.** Update the tests that import `mi_report_units` from `utils`.
@@ -59,60 +59,73 @@ every model class (utils.py:19-25).
 **Change.**
 1. Move the five functions to `data/arrays.py`.
 2. Move `get_device` (utils.py:61) to a new `neural_mi/devices.py`.
-3. Update the importers: `run.py`, `quantities.py:55`, `data/plan.py:224`, `analysis/modes.py:558`,
-   `analysis/sweep.py:26`, `analysis/pairwise.py`, `analysis/rigorous.py` and `analysis/task.py`.
+3. Update the importers: `run.py`, `quantities.py:55`, `data/plan.py:251`, `analysis/modes.py:553`,
+   `analysis/sweep.py:26`, `analysis/pairwise.py:37`, `analysis/rigorous.py:32`,
+   `analysis/task.py:13`, `analysis/dimensionality.py:31`, `data/temporal.py:6`, `data/static.py:6`
+   and `embeddings_io.py:31`.
 
 **Done when.** No module of `data/` imports `neural_mi.utils`.
 
 ### L-03 The optimiser builder and the spectrum functions move to `training/`
 
-**Why.** `build_optimizer_and_scheduler` (utils.py:961-1059) and the spectrum functions
+**Why.** `build_optimizer_and_scheduler` (utils.py:972-1079) and the spectrum functions
 `_whiten`, `cross_covariance_svd`, `compute_cross_covariance_spectrum`,
-`compute_cross_covariance_rotation` and `compute_spectral_metrics` (utils.py:1060-1180) are
+`compute_cross_covariance_rotation` and `compute_spectral_metrics` (utils.py:1082-1200) are
 called only by the trainer and the task.
 
-**Change.** Move the first, with `_OPTIMIZERS` and `_SCHEDULER_NAMES` (utils.py:955-958), to
+**Change.** Move the first, with `_OPTIMIZERS` and `_SCHEDULER_NAMES` (utils.py:962-969), to
 `training/optim.py`. Move the others to `training/spectrum.py`.
 
 **Done when.** The two new modules exist and `utils.py` no longer defines these names.
 
 ### L-04 The critic factory and the network files move to `models/`
 
-**Why.** The functions that build a critic sit in `utils.py:468-960`, outside the package that
-holds the classes they build. `run.py:202` imports three private names of that block.
+**After Part 1.** The list of item 1 misses two names of the same block, `_ONE_WIDTH_ENCODERS`
+(utils.py:516, added by step B-08 of Part 1) and `_names` (utils.py:649). Move them as well, because
+L-05 deletes `utils.py`.
+
+**Why.** The functions that build a critic sit in `utils.py:469-960`, outside the package that
+holds the classes they build. `run.py:202` imports four private names of that block
+(`_EMBEDDING_CLASSES`, `MODEL_SETTINGS`, `_accepts_kwarg` and `_names`).
 
 **Change.**
 1. Move to `models/factory.py`: `_accepts_kwarg`, `check_custom_critic`, `critic_recipe_takes`,
    `_scaling_modes`, `_scaled_input`, `encoders_scale`, `_custom_critic`, `build_critic`,
-   `_library_critic`, `_EMBEDDING_CLASSES` (utils.py:30), `MODEL_SETTINGS` (utils.py:515),
+   `_library_critic`, `_EMBEDDING_CLASSES` (utils.py:30), `MODEL_SETTINGS` (utils.py:520),
    `ARCHITECTURE_KEYS` and the `CRITIC_*` constants.
 2. Move `embeddings_io.py` to `models/io.py`. Keep `nmi.extract_embeddings` exported.
 3. Remove the imports inside functions in `models/critics.py` that have no cycle to avoid.
 
-**Tests.** `build_critic` is imported in 16 test files. Update the import line in each.
+**Tests.** `build_critic` is imported from `neural_mi.utils` in 13 test files, and 4 test files
+patch `analysis.task.build_critic`. Update each.
 
 **Done when.** `utils.py` contains none of these names and `embeddings_io.py` is gone.
 
 ### L-05 Rows by offset move to `data/offsets.py`, and `utils.py` is deleted
 
+**After Part 1.** The search of Done when also matches `CHANGELOG.md`, where the old name is
+history. Leave that file out of the search. `reference/INTERNALS.md` names `neural_mi/utils.py` at
+lines 34, 377 and 379. These lines follow in this step.
+
 **Why.** The builder of rows by offset is split between `utils.build_offset_arrays`
-(utils.py:171-316) and `analysis/offsets.py`. It is a data concern that the named functions and
+(utils.py:172-317) and `analysis/offsets.py`. It is a data concern that the named functions and
 the row plan both need.
 
 **Change.**
 1. Create `data/offsets.py` from `build_offset_arrays`, `validate_stride`, `validate_window`
    (utils.py:129-170) and the whole of `analysis/offsets.py`.
-2. Move `_shift_data` (utils.py:317-467) to `analysis/lag.py`, its only caller.
-3. Move `warn_if_blocked_split_leaks` and `warn_if_random_split_leaks` (utils.py:1181-1231) to
+2. Move `_shift_data` (utils.py:318-468) to `analysis/lag.py`, its only caller.
+3. Move `warn_if_blocked_split_leaks` and `warn_if_random_split_leaks` (utils.py:1203-1253) to
    `data/rows.py`.
 4. Move `_configure_multiprocessing` (utils.py:68) to `parallel.py`, its only caller.
 5. Delete `utils.py`, and remove `utils` from the imports and from `__all__` in
    `neural_mi/__init__.py`.
 
-**Tests.** `neural_mi.utils` is named in 15 test files and `build_offset_arrays` 18 times in one.
+**Tests.** `neural_mi.utils` is named in 16 test files and `build_offset_arrays` 18 times in one.
 Update each. Keep `tests/test_utils.py` and change its imports.
 
-**Pages.** `reference/USING.md:1287` and two docstrings name `neural_mi.utils.build_offset_arrays`.
+**Pages.** `reference/USING.md:1314` and five docstrings (quantities.py:328, 991 and 1007,
+analysis/offsets.py:5 and 34) name `neural_mi.utils.build_offset_arrays`.
 Point them to `neural_mi.data.offsets.build_offset_arrays`.
 
 **Done when.** `neural_mi/utils.py` does not exist and `grep -rn "neural_mi.utils\|nmi.utils"`
@@ -129,6 +142,9 @@ over the repository shows nothing.
 
 ### L-07 The figures leave `results.py`
 
+**After Part 1.** Drop item 4. `Results.plot` and `Results.compare` (results.py:756-887) call pyplot
+themselves and name `plt.Axes` in their signatures, so the import at line 21 stays.
+
 **Why.** `results.py` contains thirteen drawing functions beside the `Results` class, and
 `analysis/modes.py:35-38` imports them by their private names.
 
@@ -136,11 +152,11 @@ over the repository shows nothing.
 1. Move `_draw_training`, `_draw_axis_curve`, `_draw_extrapolation`, `_bars`, `_draw_components`,
    `_draw_directions`, `_draw_precision`, `_draw_matrix`, `_draw_dimensionality`,
    `_one_repeat_each`, `_overlay_training`, `_overlay_extrapolations` and `_overlay_curves`
-   (results.py:106-446) to `visualize/figures.py`.
+   (results.py:106-459) to `visualize/figures.py`.
 2. Keep the summary functions (`_summary_*`, `_fit_lines`, `_unreliable_reasons`) in
    `results.py`, since they produce text.
 3. Give `_draw_extrapolation` and `_overlay_extrapolations` one helper for the code that they
-   repeat (results.py:168-173 and 412-415).
+   repeat (results.py:168-173 and 414-417).
 4. Remove the module-level import of pyplot from `results.py` (line 21).
 5. Change the import in `modes.py`. It still points upward, and E-11 removes it.
 
@@ -151,9 +167,12 @@ drawing function.
 
 ### L-08 The setting checks and the data reports leave `run.py`
 
+**After Part 1.** `tests/test_data_check_routes.py` patches `_warn_small_sample` on the `run` module
+(lines 31-37), so it follows the move with the three test files that the step names.
+
 **Why.** `run.py` contains about 400 lines of setting checks (49-466) and about 180 lines of
-reports on the data (1520-1701). `analysis/modes.py:557` imports two of the reports back from
-`run`, and `validation.py:363` and `modes.py:39` import each other.
+reports on the data (1523-1704). `analysis/modes.py:552` imports `_warn_small_sample` and
+`_encoders_scale` back from `run`, and `validation.py:364` and `modes.py:39` import each other.
 
 **Change.**
 1. Move to `validation.py`: `_stream_processors`, `_normalise_grid`, `_check_grid`,
@@ -163,7 +182,7 @@ reports on the data (1520-1701). `analysis/modes.py:557` imports two of the repo
 2. Move to `data/check.py`: `_deferred_window_count`, `_held_out_count`, `_report_rows`,
    `_warn_small_sample` and `_warn_if_shift_windows_dead`. Keep `_encoders_scale` with the
    caller and pass its value in, because it reads the model settings.
-3. Move `permutation._spike_population_extent` to `data/`, since `run.py:1529` imports it from
+3. Move `permutation._spike_population_extent` to `data/`, since `run.py:1532` imports it from
    `permutation`.
 4. Move each mode's own check (`check_lag_settings`, `check_precision_settings`,
    `check_dimensionality_settings`, `check_rigorous_settings`) from `validation.py` to the module
@@ -178,8 +197,13 @@ at module level.
 
 ### L-09 The data check leaves `preprocessing.py`
 
+**After Part 1.** `apply_preprocessing` (preprocessing.py:367) calls `stream_kind` at line 401. Once
+`stream_kind` is in `data/check.py`, that call is an import from `data/`, and the check of Done when
+fails. Keep `stream_kind` in `preprocessing.py`, or give `apply_preprocessing` the kind of each
+stream as an argument.
+
 **Why.** `preprocessing.py` contains the transforms and also the data check, with about 230
-lines of warning text. `estimators/ksg.py:66`, `models/embeddings.py:1242` and the spectrum
+lines of warning text. `estimators/ksg.py:66`, `models/embeddings.py:1236` and the spectrum
 functions reuse the transforms.
 
 **Change.**
@@ -187,7 +211,7 @@ functions reuse the transforms.
 2. Move `prepare`, the function that applies the transforms and then runs the check, to
    `data/streams.py`.
 3. Keep the transforms, `resolve`, `describe` and `constant_channels` in `preprocessing.py`. It
-   stays a public module, because `reference/USING.md:943` names `neural_mi.preprocessing.PCA`.
+   stays a public module, because `reference/USING.md:956` names `neural_mi.preprocessing.PCA`.
 
 **Tests.** Update the imports in `tests/test_preprocessing.py` and
 `tests/test_data_check_routes.py`.
@@ -195,6 +219,10 @@ functions reuse the transforms.
 **Done when.** `preprocessing.py` imports nothing from `data/`.
 
 ### L-10 `logger.py` becomes `messages.py`, and its three jobs separate
+
+**After Part 1.** X-09 deletes `set_verbose` before this step. The private `_kind` (logger.py:188)
+belongs to the grouping of repeated messages and moves to `repeats.py` with it.
+`tests/test_epoch_rule.py:16` imports it and follows.
 
 **Why.** `from .logger import logger` in `neural_mi/__init__.py:17` makes the package attribute
 `logger` hide the module of the same name, so `import neural_mi.logger as m` returns the
@@ -221,12 +249,12 @@ exist.
 ### L-11 One module for grids
 
 **Why.** The product of a grid is written four times (`sweep._product_dict` at sweep.py:29,
-`assemble._product` at assemble.py:124, rigorous.py:832-833 and rigorous.py:775-776). The hashing
-of a grid value is written twice (`assemble._hashable` at line 170 and `task._make_hashable` at
+`assemble._product` at assemble.py:124, rigorous.py:837 and rigorous.py:779-780). The hashing
+of a grid value is written twice (`assemble._hashable` at line 164 and `task._make_hashable` at
 line 69).
 
 **Change.** Create `analysis/grid.py` with one product and one hashing function, and move
-`split_grid`, `config_lookup`, `split_preparation` (assemble.py:78-153) and `merge_grid_values`
+`split_grid`, `config_lookup`, `split_preparation` (assemble.py:78-150) and `merge_grid_values`
 (sweep.py:36-62) there.
 
 **Done when.** `grep -rn "itertools.product" neural_mi/analysis/` shows only `grid.py`.
@@ -237,7 +265,8 @@ line 69).
 (device.py:75), so a low module calls a higher one.
 
 **Change.** Move the file to `analysis/device.py` and update `analysis/sweep.py:21`,
-`analysis/rigorous.py` and `analysis/precision.py`. E-01 later folds it into the runner.
+`analysis/rigorous.py:27`, `analysis/precision.py:18`, `analysis/dimensionality.py:27`,
+`analysis/lag.py:11` and `tests/test_device.py:13`. E-01 later folds it into the runner.
 
 **Done when.** `neural_mi/device.py` does not exist.
 
@@ -253,17 +282,20 @@ phases E and W remove.
 
 ## Phase R: registries
 
-A registry is one table that maps each name a user can pass to what implements it. Today the
-names of the encoders are listed in six places, so adding an encoder takes six edits. Each step
-below leaves one table and makes every other place read it.
+A registry is one table that maps each name a user can pass to what implements it. Today the names
+of the encoders are listed in about eight places, so adding an encoder takes about eight edits. Each
+step below leaves one table and makes every other place read it.
 
 ### R-01 Encoders
 
+**After Part 1.** `_ONE_WIDTH_ENCODERS` (utils.py:516), added by step B-08 of Part 1, is one more
+list of encoder names. The attribute `hidden_dim_list` of item 2 replaces it.
+
 **Why.** The encoder names are written in `utils._EMBEDDING_CLASSES` (utils.py:30),
-`validation.ALLOWED_VALUES` (validation.py:45), the chain in `decoders.build_decoder`
-(models/decoders.py:563-594), `_4D_NATIVE` (analysis/task.py:242), a list at
-`analysis/dimensionality.py:241`, the checks for a time axis (run.py:1266, analysis/sweep.py:200)
-and comments in `config.py:86` and `defaults.py:129`.
+`validation.ALLOWED_VALUES` (validation.py:46), the chain in `decoders.build_decoder`
+(models/decoders.py:560-593), `_4D_NATIVE` (analysis/task.py:242), a list at
+`analysis/dimensionality.py:241-242`, the checks for a time axis (run.py:1263,
+analysis/sweep.py:172) and comments in `config.py:87` and `defaults.py:129`.
 
 **Change.**
 1. Keep one table `ENCODERS` in `models/`, from name to class.
@@ -279,15 +311,15 @@ and comments in `config.py:86` and `defaults.py:129`.
 
 **Tests.** Add a test that every key of `DECODERS` is a key of `ENCODERS`.
 
-**Pages.** `reference/INTERNALS.md:371` tells a contributor to edit `utils` and `validation` by
+**Pages.** `reference/INTERNALS.md:375-379` tells a contributor to edit `utils` and `validation` by
 hand. Rewrite it for the table.
 
 **Done when.** `grep -rn "'lstm'" neural_mi/ --include=*.py` shows the table and the class only.
 
 ### R-02 Critics, optimisers, schedulers and activations
 
-**Why.** `validation.py:44` repeats `critics.CRITICS` (models/critics.py:505), and
-`validation.py:50-51` repeats the optimiser and scheduler maps (utils.py:955-958). The
+**Why.** `validation.py:45` repeats `critics.CRITICS` (models/critics.py:493), and
+`validation.py:51-52` repeats the optimiser and scheduler maps (utils.py:962-969). The
 activations are already derived from `ACTIVATIONS`.
 
 **Change.** Derive the three lists in `validation.py` from the tables.
@@ -298,10 +330,10 @@ activations are already derived from `ACTIVATIONS`.
 
 **Why.** The estimators are spread over three tables (`ESTIMATORS`, `NONPARAMETRIC`,
 `NONPARAMETRIC_CONDITIONAL`), an identity check in the trainer
-(`self.estimator_fn is infonce_lower_bound`, training/trainer.py:944 and 1109) and nine branches
-on `'ksg'` or on `NONPARAMETRIC` (run.py:309, 428, 827 and 1588, analysis/task.py:291,
-analysis/rigorous.py:665, analysis/sweep.py:317, device.py:54, validation.py:49). The bounds
-`tuba_lower_bound` and `nwj_lower_bound` (estimators/bounds.py:31-76) take the same matrix of
+(`self.estimator_fn is infonce_lower_bound`, training/trainer.py:942 and 1107) and nine branches
+on `'ksg'` or on `NONPARAMETRIC` (run.py:309, 428, 821 and 1591, analysis/task.py:291,
+analysis/rigorous.py:669, analysis/sweep.py:281, device.py:54, validation.py:50). The bounds
+`tuba_lower_bound` and `nwj_lower_bound` (estimators/bounds.py:30-76) take the same matrix of
 scores as InfoNCE, but no table names them, so they cannot be selected.
 
 **Change.**
@@ -332,8 +364,8 @@ there which estimators the oracle tests cover.
 ### R-04 Processors
 
 **Why.** What a processor is, is written in `PROCESSOR_DEFAULTS` and `PROCESSOR_PARAMS_SCHEMA`
-(defaults.py), the chain in `create_single_dataset` (data/handler.py:605-637), `REGULAR`
-(data/plan.py:43), and `stream_kind_of` with `SCALING_OF_KIND` (defaults.py).
+(defaults.py), the chain in `create_single_dataset` (data/handler.py:626-662), `REGULAR`
+(data/plan.py:45), and `stream_kind_of` with `SCALING_OF_KIND` (defaults.py).
 
 **Change.** Declare one record for each processor, with its dataset class, its settings with
 their defaults, whether its clock is regular, and the kind of rows that it gives. Make the five
@@ -343,7 +375,14 @@ places read the record.
 
 ### R-05 The small sets of names
 
-**Why.** `ALLOWED_VALUES` (validation.py:43-55) also repeats the split modes, the values of
+**After Part 1.** The reason is stated too broadly. `ALLOWED_VALUES` (validation.py:44-56) writes
+the split modes, the units, the norm layers and the input scaling as literals. The epoch rules
+(training/epochs.py:43), the values of `split_method` (analysis/dimensionality.py:38) and the names
+of the transforms (preprocessing.py:283-284) are already constants beside their code and are checked
+there. The step therefore covers the four literal lists, and the kinds of norm layer that
+models/embeddings.py:39 writes again.
+
+**Why.** `ALLOWED_VALUES` (validation.py:44-56) also repeats the split modes, the values of
 `split_method`, the corruption methods, the epoch rules, the names of the transforms, the
 permutation shuffles, the units, the norm layers and the pooling of the CNN.
 
@@ -353,6 +392,10 @@ permutation shuffles, the units, the norm layers and the pooling of the CNN.
 **Done when.** `ALLOWED_VALUES` is built only from imported constants.
 
 ### R-06 A test that the registries and the validator agree
+
+**After Part 1.** `tests/test_docs_drift.py` reads no list of allowed values. It compares the config
+fields, the arguments of `run`, the settings of the processors and the messages with the schemas.
+Drop the second sentence of the Change, and keep the new test.
 
 **Why.** The registries only help if nothing lists the names again.
 

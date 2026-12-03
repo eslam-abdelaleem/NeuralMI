@@ -6,6 +6,10 @@ then every mode reads its rows from the row plan and the second builder has no o
 
 ## Phase W: one window grid and the data layer
 
+**State on 3 Dec 2026.** This phase is rewritten around the rule that a window contains recorded
+samples only, once the details of the rule are settled (`README.md`). The paragraphs **After Part
+1** below give the state of each step as it is written today.
+
 A window is cut on one of two routes today. Streams on a regular clock that start together are
 windowed by sample number (the *unfold* route). Every other set of streams is put on one grid in
 time (the *grid* route). `run()` chooses the route from the data, and `create_dataset` always
@@ -14,6 +18,14 @@ that disagreement.
 
 ### W-01 One rule converts a duration to samples
 
+**After Part 1.** Step C-01 of Part 1 made `seconds_to_samples` call `slots_in_window`
+(data/shift_windowing.py:51). The first two rows of the table now return 13, 3, 14 and 3, and eight
+of the nine expressions follow the rule. The rows that `BundleShifter` keeps still round down
+(data/shift_windowing.py:285), and the `full_trajectory` message computes its width with its own
+`np.ceil` (data/temporal.py:1001). The numbers of this step changed in C-01 already. What remains is
+the one function `samples_in`, the two expressions above, and the log message of item 4 on the grid
+route. The unfold route has that message (data/plan.py:267-272).
+
 **Why.** Nine expressions turn a duration into a number of samples or bins. They follow three
 different rules. The table gives what each returns for a duration of 12.5, 2.5 and 13.5 samples,
 and for 0.3 divided by 0.1. A script produced it by calling each function, and its output is in
@@ -21,14 +33,14 @@ and for 0.3 divided by 0.1. A script produced it by calling each function, and i
 
 | Expression | Where | 12.5 | 2.5 | 13.5 | 0.3 / 0.1 |
 |---|---|---|---|---|---|
-| `seconds_to_samples` | data/shift_windowing.py:48 | 12 | 2 | 14 | 3 |
-| `permutation._window_rows` | analysis/permutation.py:162 | 12 | 2 | 14 | 3 |
-| the rows that `BundleShifter` keeps | data/shift_windowing.py:285 | 12 | 2 | 13 | 3 |
+| `seconds_to_samples` | data/shift_windowing.py:37-51 | 12 | 2 | 14 | 3 |
+| `permutation._window_rows` | analysis/permutation.py:163 | 12 | 2 | 14 | 3 |
+| the rows that `BundleShifter` keeps | data/shift_windowing.py:283 | 12 | 2 | 13 | 3 |
 | `slots_in_window` | data/temporal.py:69-86 | 13 | 3 | 14 | 3 |
-| the samples of a continuous window | data/temporal.py:396 | 13 | 3 | 14 | 3 |
-| the samples of a categorical window | data/temporal.py:1057 | 13 | 3 | 14 | 3 |
-| the bins of a binned spike window | data/temporal.py:881 | 13 | 3 | 14 | 3 |
-| the width in the `full_trajectory` message | data/temporal.py:1073 | 13 | 3 | 14 | 3 |
+| the samples of a continuous window | data/temporal.py:379 | 13 | 3 | 14 | 3 |
+| the samples of a categorical window | data/temporal.py:985 | 13 | 3 | 14 | 3 |
+| the bins of a binned spike window | data/temporal.py:826 | 13 | 3 | 14 | 3 |
+| the width in the `full_trajectory` message | data/temporal.py:1001 | 13 | 3 | 14 | 3 |
 | `RowGeometry.rows_per_span` | data/rows.py:49 | 13 | 3 | 14 | 3 |
 
 The first two round to the nearest even number, the third rounds down, and the others round up.
@@ -72,20 +84,20 @@ new tests pass.
 
 ### W-02 `create_dataset` reads the row plan
 
-**Why.** `create_dataset` (data/handler.py:736-864) builds its windows with a second builder and
-never asks `RowPlan` for the route. `reference/USING.md:1020` tells users to check widths and
+**Why.** `create_dataset` (data/handler.py:754-888) builds its windows with a second builder and
+never asks `RowPlan` for the route. `reference/USING.md:1034` tells users to check widths and
 retention with it, but it can report other windows than the ones `run()` trains on. The offset
 path also depends on it (`offsets.grid_rows`, analysis/offsets.py:102).
 
 **Change.**
-1. Establish first every attribute and method that `reference/USING.md` (lines 1018-1044),
-   tutorial 04 (12 calls) and the tests (52 calls in 12 files) read from what `create_dataset`
+1. Establish first every attribute and method that `reference/USING.md` (lines 1032-1067),
+   tutorial 04 (17 calls) and the tests (57 calls in 12 files) read from what `create_dataset`
    returns. The audit found `stream(name).data`, `stream_names`, `x_window_width`,
    `y_window_width`, `n_windows_built`, `n_windows_retained` and `window_retention`.
 2. Make `create_dataset` build a `RowPlan` and return a small object with those attributes,
    filled from `RowPlan.rows()`.
 3. Give `RowPlan` an option that keeps every window, for `grid_rows`. It replaces
-   `validate_windows=False` and skips the filter at data/plan.py:279-292.
+   `validate_windows=False` and skips the filter at data/plan.py:311-322.
 4. Move the function to `data/create.py`.
 
 **Tests.** Add a test that `create_dataset` and `run()` see the same rows for regular streams
@@ -99,15 +111,21 @@ regular streams that start together.
 
 ### W-03 Delete the second builder of windows
 
+**After Part 1.** `WindowManager.update_parameters` is also called by
+`tests/test_data_processors.py:792`, and the datasets register as observers at data/temporal.py:155.
+This step removes both with the builder. `reference/INTERNALS.md` names `create_dataset` at line 335
+today.
+
 **Why.** After W-02 nothing uses `AlignedStreams._initialize_windows` and `_build_windows`
-(data/handler.py:331-381). The two methods repeat `RowPlan._rows_grid` (data/plan.py:256-299).
+(data/handler.py:321-376). The two methods repeat `RowPlan._rows_grid` (data/plan.py:288-337).
 
 **Change.** Delete `AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`,
 `AlignedStaticStreams`, `_NamedStreams`, `_PairAccessors`, the observer part of `WindowManager`,
 `update_parameters` and `set_window_size`.
 
-**Tests.** These classes are named 13 times in two test files. Delete the tests that exercise
-only them, and keep the tests of the documented behaviour of `create_dataset`.
+**Tests.** These classes are named 9 times in one test file (`tests/test_data_processors.py`).
+Delete the tests that exercise only them, and keep the tests of the documented behaviour of
+`create_dataset`.
 
 **Pages.** `reference/INTERNALS.md:53-57` and `:331` describe the classes.
 
@@ -118,9 +136,9 @@ nothing.
 
 **Why.** The trainer sees a `PairedDataset` of two `StaticDataset` objects, and other modules
 patch attributes onto it: `_window_shifter`, `_row_identity` and the retention counts
-(data/plan.py:315-318, data/shift_windowing.py:230). The trainer writes `x_dataset.data` directly
-(training/trainer.py:880-883). `BaseStaticDataset` has one subclass and an empty
-`_process` stub (data/static.py:47).
+(data/plan.py:347-350, data/shift_windowing.py:233). The trainer writes `x_dataset.data` directly
+(training/trainer.py:882-883). `BaseStaticDataset` has one subclass and an empty
+`_process` stub (data/static.py:42).
 
 **Change.** Add `data/dataset.py` with one class `RowsDataset` whose declared fields are the X
 rows, the Y rows, the shifter, the identity and the retention, with one method that replaces the
@@ -133,13 +151,13 @@ rows for an epoch. Delete `PairedDataset`, `StaticDataset` and `BaseStaticDatase
 
 ### W-05 The windowers share their clock, their search and their encoder
 
-**Why.** `data/temporal.py` (1,265 lines) contains four windowers that repeat each other. The clock
-and period are set up for continuous streams (lines 341-368) and again for categorical streams
-(1018-1033), and `plan._clock` (data/plan.py:502) and `stream_period` are two more versions. Only
+**Why.** `data/temporal.py` (1,172 lines) contains four windowers that repeat each other. The clock
+and period are set up for continuous streams (lines 334-352) and again for categorical streams
+(951-962), and `plan._clock` (data/plan.py:550) and `stream_period` are two more versions. Only
 the continuous copy checks `period_tolerance`. The three categorical movers repeat one loop
-(1098-1218) and duplicate `make_categorical_encoder`. The two spike classes repeat the search
-and the scatter into windows (775-790 and 921-938). The resolution of `data_device` is written in
-`temporal.py:147` and `static.py:27`.
+(1025-1160) and duplicate `make_categorical_encoder`. The two spike classes repeat the search
+and the scatter into windows (719-738 and 855-869). The resolution of `data_device` is written in
+`temporal.py:143` and `static.py:26`.
 
 **Change.**
 1. Split the file into `data/processors/continuous.py`, `spikes.py`, `binned.py` and
@@ -156,6 +174,12 @@ this step.
 
 ### W-06 The spike processor declares its two forms
 
+**After Part 1.** Steps B-16 and B-17 of Part 1 did most of this step. Both forms now read
+`n_seconds`. `_warn_unused_spike_settings` (data/handler.py:560) warns about a setting that the
+chosen form does not read, and the pages have the entry and the marks (reference/MESSAGES.md:748 and
+the spike table of reference/PARAMETERS.md). The check of Done when passes today. What remains is
+item 2, the two forms declared in the processor's record of R-04, and item 3.
+
 **Why.** The name `'spike'` covers two processors. The audit read that with `bin_size` set, the
 settings `n_seconds`, `max_spikes_per_window`, `exclude_bursty_neurons` and `no_spike_value` are
 ignored, and that without it `normalize_bins` is ignored. A setting that is accepted and then
@@ -163,10 +187,10 @@ ignored is the kind of fault that this plan removes.
 
 **Change.**
 1. Establish the two lists first, by reading which settings each of the two classes takes
-   (data/handler.py:626-637).
+   (data/handler.py:643-657).
 2. Declare the two forms in the processor's record of R-04, each with its own settings. Keep
    the one name `'spike'`, with `bin_size` choosing the form.
-3. Make `_warn_ineffective_settings` warn about a setting that the chosen form does not read.
+3. Drive `_warn_unused_spike_settings` (data/handler.py:560) from that record.
 
 **Pages.** Mark in the spike table of `reference/PARAMETERS.md` which form reads each setting.
 Add the warning to `reference/MESSAGES.md`.
@@ -176,14 +200,14 @@ Add the warning to `reference/MESSAGES.md`.
 ### W-07 The settings of a stream are resolved once
 
 **Why.** The rule that Y and W read with X's processor and settings is in
-`defaults.stream_processing`, but six places apply it: `run.py:1057-1061`,
-`analysis/lag.py:60-64`, `analysis/sweep.py:50-52`, `analysis/offsets.py:40-58`,
+`defaults.stream_processing`, but six places apply it: `run.py:1053-1058`,
+`analysis/lag.py:58-62`, `analysis/sweep.py:49-51`, `analysis/offsets.py:40-58`,
 `handler._stream_specs_from_pair` and `RowPlan.of_pair`. The dataset constructors also repeat
 defaults as literals (`min_coverage_fraction=0.2`, `encoding`).
 
 **Change.**
 1. Resolve every stream once in `resolve_call` (E-12) with `resolve_stream`
-   (data/plan.py:83-90), and pass resolved `Stream` objects from there on.
+   (data/plan.py:85-92), and pass resolved `Stream` objects from there on.
 2. Remove the other calls of `stream_processing`.
 3. Make each windower take a resolved `Stream` instead of keyword arguments with defaults.
 
@@ -202,8 +226,8 @@ same property of a stream.
 
 ### W-09 The modules of `data/` in layers
 
-**Why.** `handler.py` and `plan.py` import each other (handler.py:561 and 842, plan.py:122, 257
-and 308), and `shift_windowing.py` imports `handler` and `static` inside a function (221-222).
+**Why.** `handler.py` and `plan.py` import each other (handler.py:531 and 866, plan.py:128, 289 and
+340), and `shift_windowing.py` imports `handler` and `static` inside a function (224-225).
 
 **Change.** Arrange the modules from the bottom up as `arrays`, `grid`, `processors/`,
 `shifters`, `rows`, `dataset`, `plan`, `offsets`, `check`, `streams`, `create`. Move `one_grid`,
@@ -214,6 +238,14 @@ to `shifters.py`. Move every import in `data/` to the top of its module.
 **Done when.** The allowlists of S-03 hold no entry for `data/`.
 
 ### W-10 The augmentations read their defaults from the schema
+
+**After Part 1.** Item 2 is established. `random_flip_h` flips the height axis of a 4-D batch (dim
+2) and `random_flip_v` flips the width axis (dim 3), as the docstring says (augmentations.py:15),
+and a 3-D batch skips both. A reader who knows torchvision expects a horizontal flip to mirror the
+width axis, so the two names can be read the other way round. The owner decides whether they are
+renamed. The check of Done when cannot see these defaults. S-05 reads signatures, and the defaults
+here are arguments of `dict.get` (augmentations.py:92-183). Add a test of the augmentation defaults
+instead.
 
 **Why.** `apply_augmentations` writes its defaults inline. Only `kernel_size` is read
 from the schema (augmentations.py:158). The audit also read that `random_flip_h` flips the
@@ -228,21 +260,27 @@ second axis and calls it the height.
 
 ## Phase T: the trainer and the task
 
-`Trainer.train` is one method of 996 lines with 45 keyword arguments
-(training/trainer.py:242-1237), and `run_training_task` is one function of 435 lines
-(analysis/task.py:152-586). Both have clear seams. Each step below moves one part out without
-changing what it computes, and the snapshot of S-02 guards every step. A step may claim that the
-numbers are unchanged only after it has checked that the random draws keep their order.
+`Trainer.train` is one method of 989 lines with 44 keyword arguments (training/trainer.py:247-1235),
+and `run_training_task` is one function of 456 lines (analysis/task.py:152-607). Both have clear
+seams. Each step below moves one part out without changing what it computes, and the snapshot of
+S-02 guards every step. A step may claim that the numbers are unchanged only after it has checked
+that the random draws keep their order.
 
 ### T-01 The split helpers become functions
 
+**After Part 1.** `held_out_rows`, `rows_to_fill_a_batch` and `too_few_held_out` are already
+functions of `training/trainer.py` (lines 66, 76 and 89). The three split methods are still methods
+(lines 1480, 1485 and 1534). Move all six to `training/split.py`. The importers of the three
+functions follow: run.py:1560 and 1587, analysis/rigorous.py:671, and the docstring at
+training/epochs.py:187.
+
 **Why.** `_create_random_split`, `_create_blocked_split`, `_select_eval_indices`,
 `held_out_rows`, `rows_to_fill_a_batch` and `too_few_held_out` are methods of the trainer, but
-`analysis/dimensionality.py:110-118` calls them on a stand-in object that contains only a
+`analysis/dimensionality.py:109-119` calls them on a stand-in object that contains only a
 generator. `_rng_of` (trainer.py:57) exists for that call.
 
 **Change.** Move the six to `training/split.py` as functions that take a generator. Update
-`dimensionality.py`, `analysis/rigorous.py:667` and the trainer, and delete `_rng_of`.
+`dimensionality.py`, `analysis/rigorous.py:671-676` and the trainer, and delete `_rng_of`.
 
 **Tests.** `tests/test_held_out.py` and `tests/test_trainer.py` guard this step.
 
@@ -250,7 +288,7 @@ generator. `_rng_of` (trainer.py:57) exists for that call.
 
 ### T-02 `train()` takes the settings as one object
 
-**Why.** `train()` has 45 keyword arguments with literal defaults, and `task.py:384-449`
+**Why.** `train()` has 44 keyword arguments with literal defaults, and `task.py:406-472`
 forwards each one and resolves again the defaults that the trainer already has. The docstrings
 repeat default values that can drift from the schema.
 
@@ -266,8 +304,13 @@ repeat default values that can drift from the schema.
 
 ### T-03 Evaluation in blocks is one function
 
+**After Part 1.** The loop over evaluation blocks exists already as `Trainer._eval_blocks`
+(trainer.py:1398), and both sides use it. What remains is one parser for `eval_train` and
+`track_embeddings` (trainer.py:617-686) and one place that computes the number of blocks.
+`_blocks_of` is called for it in several places today (trainer.py:580 and 955-965).
+
 **Why.** Two nearly identical blocks parse `eval_train` and `track_embeddings`
-(trainer.py:616-684), and the evaluation of a partition in blocks is written for the training
+(trainer.py:617-686), and the evaluation of a partition in blocks is written for the training
 side and for the held-out side.
 
 **Change.** Write one parser for the two settings and one function that evaluates a set of rows
@@ -279,8 +322,8 @@ in blocks of at most `max_eval_samples`.
 
 ### T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`
 
-**Why.** `train()` also keeps and drops checkpoint copies (lines 731-861), diagnoses the curve
-and gives its warnings (943-1115), and tracks and rotates embeddings (803-825 and 1171-1201).
+**Why.** `train()` also keeps and drops checkpoint copies (lines 735-864), diagnoses the curve
+and gives its warnings (943-1115), and tracks and rotates embeddings (806-833 and 1160-1196).
 
 **Change.** Move each part to its own function or small class, one commit each. Put the
 diagnosis in `training/epochs.py`, beside the rule for the reported epoch.
@@ -310,28 +353,33 @@ out of the result dict under the keys `_trainer`, `_dataset`, `_frozen_eval_x` a
 ### T-06 `run_training_task` becomes a short function
 
 **Why.** After E-05 and E-13 the function still infers the sizes of the inputs (task.py:244-289),
-runs the KSG branch (291-292), builds the critic and the decoders (294-367), trains, extracts
+runs the KSG branch (291-292), builds the critic and the decoders (293-389), trains, extracts
 embeddings and assembles the result, all inline.
 
 **Change.** Write one function for each of these parts and call them in order. Delete the
-`del dataset` and the cache check at task.py:566-571, since both do nothing after E-05.
+`del dataset` and the cache check at task.py:588-592, since both do nothing after E-05.
 
 **Done when.** `run_training_task` is under about 60 lines.
 
 ### T-07 Small repairs in the trainer and the critics
 
+**After Part 1.** Item 5 is done. Step B-19 of Part 1 made `TransformerDecoder` refuse a
+`hidden_dim` that `nhead` does not divide (models/decoders.py:407-408). Items 1 to 4 remain. For
+item 4, question Q-02 of Part 1 showed only that chunking in evaluation mode gives the same values.
+Chunking in training mode is still to establish.
+
 **Why.** These are single faults that the audit found.
 
 **Change.**
-1. Move the docstring of `Trainer.__init__` above its first statement (trainer.py:161-162), so
+1. Move the docstring of `Trainer.__init__` above its first statement (trainer.py:166-167), so
    that `help()` shows it.
-2. Move the decoders to the device once (they are moved at trainer.py:232 and again at 495).
+2. Move the decoders to the device once (they are moved at trainer.py:237-238 and again at 498-500).
 3. Keep one method for the embeddings of a critic. `get_embeddings` and
-   `get_training_embeddings` run the same lines (models/critics.py:250-296).
+   `get_training_embeddings` run the same lines (models/critics.py:250-292).
 4. Give `max_n_batches` one meaning. It is used as a number of rows per encoder chunk and, as
    `max_n_batches // batch_size`, as a number of rows of pairs. Establish first whether chunking
    during training splits the statistics of a batch-norm layer, as the audit read.
-5. Say in `TransformerDecoder` that it rounds `hidden_dim` (models/decoders.py:407), or refuse a
+5. Say in `TransformerDecoder` that it rounds `hidden_dim` (models/decoders.py:407-408), or refuse a
    value that needs rounding.
 
 **Pages.** Correct the row of `max_n_batches` in `reference/PARAMETERS.md`.
