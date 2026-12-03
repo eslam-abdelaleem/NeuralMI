@@ -116,6 +116,23 @@ follow-up commits come from these reviews.
 4. The linter's rules for unused and undefined names pass on the package.
 5. CI passed after the push, on Python 3.11 and 3.12 and at the lowest supported versions of the
    dependencies. With step B-21 the suite gives 2745 passed and 12 skipped.
+6. The five tutorial notebooks were run at `b712070`, on the CPU of one machine and one notebook at
+   a time. All 85 code cells ran. The stored outputs come from another machine, so equal digits
+   were not expected everywhere. The notebooks themselves are unchanged.
+   - The notebooks print 137 estimates with a spread over repeats. Of these, 136 differ from the
+     stored value by less than one spread, and 91 by less than a tenth of it. One differs by 1.25
+     spreads, the SMILE estimate at 10 bits in notebook 05.
+   - Seven single runs differ from their stored value by more than 5 %. The largest difference is
+     one repeat at 400 samples for 20 latent dimensions (0.46 against 0.73), in the table where
+     notebook 02 shows what too little data does. The six others differ by 7 to 13 %. They are
+     two more repeats of that table, a transfer entropy of 0.04 bits, two cases that notebook 02
+     shows as estimates that cannot be trusted, and one estimate from evaluation groups of 64
+     samples.
+   - The notebooks store 296 warnings, and the run raised 285, with no kind that the notebooks do
+     not store. The warnings about the data are equal in number. Every difference is in a warning
+     that judges the held-out curve of one training run. Four of these five warnings come from
+     `training/epochs.py`, a module that Part 1 did not change. The fifth comes from the trainer,
+     and the steps of Part 1 that touched the trainer changed no number of the guard of item 2.
 
 **What changes for a user.** These are the behaviours that differ from `52ab085`.
 
