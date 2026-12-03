@@ -1108,6 +1108,11 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         Uses a two-pointer sliding window so each time point is included in
         every window whose range [wt[w], wt[w]+window_size) it falls in.
         Supports overlapping windows (step_size < window_size).
+
+        A window has one slot per sample period, and a sample goes into the slot
+        that its timestamp falls in. A period without a sample leaves its slot
+        empty, so a sample after a gap keeps its place in time. When two
+        timestamps fall into one slot, the later sample stays.
         """
         n_channels = self.data_orig.shape[1]
         wt = self.window_manager.window_times
@@ -1130,14 +1135,24 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 L += 1
             while R < len(times_in) and times_in[R] < w_end:
                 R += 1
-            n_pts = min(R - L, self.max_samples_per_window)
-            if n_pts == 0:
+            if R <= L:
                 continue
             window_counts[w] = R - L
-            # Vectorised one-hot placement: position p → columns [p*K .. p*K+K)
-            slice_data = data_in[L:L + n_pts, :]        # (n_pts, n_channels)
-            pos_offsets = np.arange(n_pts) * self.n_categories  # (n_pts,)
-            col_indices = pos_offsets[:, None] + slice_data      # (n_pts, n_channels)
+            # The slot of each sample, from its timestamp. The small term keeps a
+            # sample stamped on a slot's edge, up to rounding, in the slot it starts.
+            slots = np.floor((times_in[L:R] - w_start) / self.period + 1e-6).astype(int)
+            # A sample stamped within rounding of the window's end belongs to the
+            # next window's first slot and is left out here.
+            inside = slots < self.max_samples_per_window
+            slots, slice_data = slots[inside], data_in[L:R][inside]  # (n_in,), (n_in, n_channels)
+            if slots.size == 0:
+                continue
+            # The timestamps are in order, so the last sample of a slot is the one
+            # before the slot changes.
+            last = np.append(slots[1:] != slots[:-1], True)
+            slots, slice_data = slots[last], slice_data[last]
+            # Vectorised one-hot placement: slot p → columns [p*K .. p*K+K)
+            col_indices = (slots * self.n_categories)[:, None] + slice_data
             for c in range(n_channels):
                 data[w, c, col_indices[:, c]] = 1.0
 

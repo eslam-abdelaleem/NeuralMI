@@ -1020,3 +1020,52 @@ def test_a_time_vector_of_a_spike_stream_is_reported_and_not_read(route, params)
     assert silent == []
     assert len(said) == 1
     assert torch.equal(with_clock, without)
+
+
+class TestTrajectoryPlacesALabelAtItsTime:
+    """``encoding='full_trajectory'`` gives every sample period of a window a slot. A label goes into the
+    slot that its timestamp falls in, so a label after a gap keeps its place in time."""
+
+    @staticmethod
+    def _labels_by_slot(row, n_slots=10, n_categories=3):
+        """The label in each slot of one window of one channel, and None for an empty slot."""
+        grid = np.asarray(row).reshape(n_slots, n_categories)
+        assert grid.sum(axis=1).max() <= 1, "a slot holds two labels"
+        return [int(slot.argmax()) if slot.sum() > 0 else None for slot in grid]
+
+    @staticmethod
+    def _recording():
+        """Six seconds at 10 Hz with the labels 0 1 2 0 1 2 ..., so a window of 1 s has ten slots."""
+        return (np.arange(60) % 3).reshape(-1, 1), np.arange(60) * 0.1
+
+    def _first_window(self, labels, times):
+        settings = {'window_size': 1.0, 'encoding': 'full_trajectory'}
+        dataset = create_dataset(labels, labels.copy(), x_time=times, y_time=times,
+                                 processor_type_x='categorical', processor_params_x=settings,
+                                 processor_type_y='categorical', processor_params_y=settings)
+        return dataset.x_data[0, 0].numpy()
+
+    def test_a_complete_clock_fills_every_slot_in_order(self):
+        labels, times = self._recording()
+        assert self._labels_by_slot(self._first_window(labels, times)) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
+
+    def test_a_label_after_a_gap_keeps_its_slot(self):
+        labels, times = self._recording()
+        recorded = np.ones(60, dtype=bool)
+        recorded[3:7] = False                                # the samples stamped 0.3 s to 0.6 s are missing
+        row = self._first_window(labels[recorded], times[recorded])
+        assert self._labels_by_slot(row) == [0, 1, 2, None, None, None, None, 1, 2, 0]
+
+    def test_two_labels_in_one_slot_leave_the_later_one(self):
+        labels, times = self._recording()
+        times = times.copy()
+        times[4] = 0.39                                      # stamped early, in the slot of the sample at 0.3 s
+        row = self._first_window(labels, times)
+        assert self._labels_by_slot(row) == [0, 1, 2, 1, None, 2, 0, 1, 2, 0]
+
+    def test_a_window_that_starts_between_two_samples(self):
+        labels, times = self._recording()
+        manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
+        dataset = CategoricalWindowDataset(labels, times, window_manager=manager, encoding='full_trajectory')
+        # The window from 0.05 s to 1.05 s takes the samples stamped 0.1 s to 1.0 s.
+        assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [1, 2, 0, 1, 2, 0, 1, 2, 0, 1]
