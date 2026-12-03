@@ -30,7 +30,7 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 3 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, E-09) | Three forms are on the table after a panel. The author recommends form B, and the answer of the owner is open (see "The public API at the end") |
+| 1 | The form of a call (A-02, A-03, E-09) | The owner set form C aside and asked for a test of form B without `run`. The test and the answer of the author on conditional quantities are in "The public API at the end". The owner has not confirmed yet |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
@@ -41,6 +41,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 9 | The order and the size of the execution | open |
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | open |
+| 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
 
 ## A window contains recorded samples only
 
@@ -415,13 +416,76 @@ of them is here.
 - All three critics ranked form B higher without `run`, as `nmi.mi(x, y)` or
   `nmi.mutual_information(x, y)`. The rename touches 534 call sites of `nmi.run`.
 
-**What the author recommends.** Form B, with `run` kept. This replaces the earlier recommendation
-of form A. Form B completes what the library does today. Eleven quantities have a function, and
-conditional MI is the one quantity that has a mode and no function. The quantity is then said in
-one place. The earlier reason for form A was a smaller number of names, and the difference is two
-names. The author would keep `run`, because the owner found `run(x, y)` fine, and because a
-function `mi` would stand beside `instantaneous_mi` and `block_mi` and raise the question of
-which one to call.
+**What the author recommends.** Form B. This replaces the earlier recommendation of form A. Form
+B completes what the library does today. Eleven quantities have a function, and conditional MI is
+the one quantity that has a mode and no function. The quantity is then said in one place. The
+earlier reason for form A was a smaller number of names, and the difference is two names. The
+author first advised to keep the name `run`. The owner then asked for a test of the form without
+it, and the next block gives that test.
+
+**The direction of the owner on 3 Dec 2026 and the test of it.** The owner found form C clunky and
+set it aside. The owner no longer sees a use for one entry called `run`, because it mixes things
+together. The form to test is this: every quantity is a named function, plain MI is `nmi.mi`,
+and every function takes `mode`, `sweep_grid`, `rigorous` and `permutation`. This is form B
+without `run`. All three critics of the panel ranked it above form B with `run`.
+
+```python
+# The function says what is measured.
+nmi.mi(x, y)                                                         # I(X; Y)
+nmi.conditional_mi(x, y, given=w)                                    # I(X; Y | W)
+nmi.interaction_information(x, y, w)                                 # three equal roles
+nmi.transfer_entropy(x, y, history_window=5)                         # from x to y
+nmi.conditional_transfer_entropy(x, y, given=w, history_window=5)
+nmi.active_information_storage(x, history_window=5)
+nmi.predictive_information(x, history_window=5)
+
+# `mode` says which analysis runs.
+nmi.mi(x, y, mode='lag', lag=nmi.Lag(lag_range=range(-10, 11)))
+nmi.mi(x, mode='pairwise')
+nmi.mi(x, y, mode='dimensionality')
+nmi.conditional_mi(x, y, given=w, mode='lag', lag=nmi.Lag(lag_range=range(-10, 11)))
+nmi.transfer_entropy(x, history_window=5, mode='pairwise')
+
+# The checks are keywords of every function.
+nmi.mi(x, y, rigorous=True, permutation=True)
+nmi.mi(x, y, sweep_grid={'window_size': [0.1, 0.5, 1.0]})
+nmi.transfer_entropy(x, y, history_window=5, bidirectional=True, rigorous=True)
+```
+
+The owner asked how a conditional quantity is written: as a function of its own, as the option
+`given=` of the plain function, or as both. The answer of the author is a function of its own
+that takes `given=` as a required keyword. The plain functions take no `given=`.
+
+1. The library has two conditional quantities, conditional MI and conditional transfer entropy.
+   For most of the other quantities, "given W" has more than one meaning, because W can enter
+   through its past, at the present or through both. An option on every function would promise
+   what the library does not define. A user who needs such a quantity states the offsets of W
+   with `offset_quantity(data, spec)`.
+2. With functions of their own, the list of the functions is the list of what the library
+   measures. `given=` appears in the functions whose name starts with `conditional_`, and in no
+   other.
+3. `given=` stays a required keyword in them. The call then reads as the formula, and the order
+   of three arrays cannot be mixed up. This is the objection of the owner to `run(x, y, w)`.
+4. Both spellings together are the redundancy that the owner wants to avoid. Every critic of the
+   panel ranked that candidate last or second to last.
+5. The names carry the link between a quantity and its conditional form, as in `mi` and
+   `conditional_mi`. The page of each plain function names its conditional form.
+
+The owner also asked whether the names should shrink. The author would keep the full names, with
+`mi` as the one short word. The full names are the terms of the literature, and a reader needs no
+glossary for them. `mi` is already part of `instantaneous_mi`, `block_mi` and `mi_rate`, and it
+is the name of the library. Short names would read as `nmi.te`, `nmi.cte`, `nmi.ais`, `nmi.pi`
+and `nmi.ii`. infomeasure exports both the full names and such short aliases, and aliases are a
+second spelling.
+
+The test showed two things that need a word in the pages, and one cost.
+
+1. Plain MI then has three functions: `mi`, `instantaneous_mi` and `block_mi`. Their docstrings
+   say that they measure the same quantity and differ in how the rows are built. The name `run`
+   hid this. It is point 12 of the list above.
+2. `nmi.mi(x, mode='dimensionality')` is the MI between two halves of X for each embedding
+   dimension. The call is exact, and a reader may still expect a second array.
+3. `nmi.run` is written at 534 call sites. The rename is mechanical.
 
 **Three points that hold for every form.** The panel found them, and the owner has not seen them
 as questions yet.
