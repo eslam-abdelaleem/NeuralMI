@@ -348,7 +348,14 @@ The signatures of other libraries were read for both forms. NPEET has `mi(x, y, 
 its separate `cmi` as a legacy function. ennemi has `estimate_mi(y, x, cond=...)`, and PyInform has
 `transfer_entropy(source, target, k, condition=None)`. These three follow form A. IDTxl has one
 estimator class for MI and one for conditional MI, and JIDT has one calculator class for each
-quantity. These two follow form B. The pages of infomeasure and Frites could not be reached.
+quantity. These two follow form B. Frites has one method `estimate(x, y, z=None)` for MI and
+conditional MI.
+
+infomeasure has both forms at once. Its `mutual_information(x, y, cond=w)` takes the keyword. Its
+`conditional_mutual_information` only checks that `cond` is given and then calls the first. Its
+two transfer functions work in the same way. The two forms can be combined like this: form A,
+with the two functions of form B as wrappers that require `given`. infomeasure 0.6.3 and Frites
+0.4.6 were read from the source of their packages, because their pages could not be reached.
 
 A third form passes the quantity to `run` as an object, as in
 `nmi.run(nmi.TransferEntropy(x, y, history_window=5))`. The author set it aside. A plain MI call
