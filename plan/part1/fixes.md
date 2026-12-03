@@ -30,6 +30,7 @@ reviews its commits before the next batch starts.
 | `dead-b` | X-04, X-05 |
 | `dead-c` | X-06, X-07, X-10 |
 | `final review` | B-20 |
+| `open points` | B-21 |
 | `establish` | Q-01 to Q-05 (done, see the last section) |
 
 ## The flow test, the guard for every later step
@@ -307,6 +308,32 @@ windows as a call without it.
 **As executed.** The estimate with the vector equals the estimate without it in `estimate`,
 `sweep` with two workers, `rigorous`, `lag`, `conditional` with a spike W, a permutation test and
 transfer entropy on binned spikes.
+
+### B-21 `full_trajectory` places a label in the slot of its timestamp
+
+**Why.** `encoding='full_trajectory'` gives a window one slot per sample period, and
+`CategoricalWindowDataset._move_full_trajectory` (data/temporal.py) filled the slots in the order
+of the samples. A window with missing samples therefore moved every label after the gap to an
+earlier time. With the samples from 0.3 s to 0.6 s missing, a window of ten slots contained
+`0 1 2 1 2 0` and four empty slots, where the recording says `0 1 2`, four empty slots, `1 2 0`.
+A jittered clock did the same on a small scale, because windows of ten slots received 9, 10 or 11
+samples. No message said so. The owner asked for a closer look at Q-03, and it found this
+(`established/q03_gap.py`).
+
+**Change.** A label goes into the slot that its timestamp falls in. When two timestamps fall into
+one slot, the later label stays. A stamp that rounds to the end of the window is left to the next
+window.
+
+**Tests.** `tests/test_data_processors.py`, `TestTrajectoryPlacesALabelAtItsTime`: a complete
+clock, a gap, two labels in one slot, and a window that starts between two samples. Two of the
+four failed before the change.
+
+**Pages.** The row of `encoding` in `reference/PARAMETERS.md`.
+
+**Numbers.** They change only for this encoding on a clock with gaps or jitter. A regular clock
+gives the same windows as before, and the 49 guarded calls are unchanged.
+
+**Done when.** The new tests pass.
 
 ## The entry `run()` and the named functions
 
@@ -887,6 +914,6 @@ to be a fault became a step above when it has a clear fix in one place.
 |---|---|---|
 | Q-01 | Each form of the spike processor ignores the settings of the other form without a message. The binned form also ignores `n_seconds`. | Steps B-16 and B-17. |
 | Q-02 | An encoder with batch normalisation gives the same value in one piece and in chunks of 512 rows when it is evaluated, because the trainer evaluates in evaluation mode. The largest difference was 0.0. | No fault. |
-| Q-03 | A continuous stream warns about an irregular clock and about gaps. A categorical stream with the same clock gives no warning. The warning of the continuous stream also looks only at the first interval. | A fault. Its fix touches the two stream classes, the handler and the schema, so it waits for the owner's decision between a step of Part 1 and Part 2. |
+| Q-03 | A continuous stream warns about an irregular clock and about gaps. A categorical stream with the same clock gives no warning. The warning of the continuous stream also looks only at the first interval. | A fault in two parts. `full_trajectory` placed a label by its order in the window (step B-21). The missing messages are left to Part 2, where the clock check is written once for both kinds of stream. |
 | Q-04 | The count of windows that is predicted before they are built ignores `drop_empty_windows`. A call that shifts its windows then misses the small-sample warning. | Step B-18. |
 | Q-05 | `TransformerDecoder` rounds `hidden_dim` down without a message. The encoder raises in the same case. | Step B-19. |

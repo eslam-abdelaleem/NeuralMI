@@ -2,12 +2,68 @@
 
 **State on 18 Nov 2026.** This plan is parked. Part 1 (`plan/part1/`) runs first and makes the
 library correct as it is. The owner and the author then discuss Part 2 again before any step of it
-is executed. Three things in this folder are already known to change.
+is executed. Four things in this folder are already known to change.
 
 1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md`. Part 1 also fixes
    the five behaviours that this plan had left to the consolidation (B-14 and C-01 to C-04).
 2. The form of the public API in phase A was rejected and is open (see "Public API" below).
 3. Phase S (the safety net) is partly replaced by the flow test of Part 1 (`tests/test_flow.py`).
+4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
+   recorded samples only" below). Phase W builds it.
+
+## A window contains recorded samples only
+
+**The decision.** The library does not create samples by default. It may lose samples, and it
+then says so. The user can ask for another treatment on purpose.
+
+**What the library does today.** On the grid in time it creates values in three places, all for
+a continuous stream.
+
+1. Between two samples. A window that starts between two samples is read by linear
+   interpolation, so each value is a weighted mean of two neighbours.
+2. Across a hole in the recording. A window is kept when 20 % of it was recorded
+   (`min_coverage_fraction`), and the rest is interpolated across the hole.
+3. Outside the recorded range, where the values are zeros.
+
+The first case acts whenever the grid does not sit on the samples. Two examples are two streams
+whose step is not a whole number of samples of each, and a spike stream with a continuous stream,
+whose grid starts at the first spike.
+
+**Why it matters.** A mean of two samples has less noise than a sample. White noise lost half of
+its variance in the windows that start half-way between two samples
+(`plan/part1/established/two_rates_route.py`, `grid_reading.py`). A signal with less noise shares
+more information with its partner, so the estimate rises. In a simulation with a known answer
+(`plan/part1/established/two_rates_reading.py`) the estimates in bits were as follows.
+
+| How the slower stream is read between two of its samples | Shared signal is slow | Shared signal is as fast as the sampling |
+|---|---|---|
+| exactly at that time (possible only in a simulation) | 0.35 | 0.27 |
+| mean of the two neighbours (the library today) | 0.44 | 0.25 |
+| the nearest recorded sample | 0.37 | 0.24 |
+
+The estimator of this table trains no network, so no number comes from overfitting. It scatters
+by about 0.02 bits here. With a slow signal the nearest sample gives the right number and the mean
+is 25 % too high. With a fast signal both are about 10 % too low, because what the stream did
+between its samples was never recorded.
+
+**What Part 2 builds.**
+
+1. A stream is read at its recorded sample nearest to the start of the window. It is then at most
+   half of its own sample period away from that start, and the offset does not grow along the
+   recording. A step that is a whole number of samples of every stream gives exact alignment, as
+   the route by sample number does today.
+2. A window that overlaps a hole, or that reaches past the recorded range, is dropped. A message
+   counts the dropped windows.
+3. When the step is not a whole number of samples of a stream, the call says so and names the
+   steps that fit every stream.
+4. The grid sits on the samples of a regularly sampled stream wherever one exists, for example in
+   a plan of a spike stream and a continuous stream.
+
+**Open for the discussion.** The options that a user can ask for on purpose are not designed yet.
+Two candidates are a setting that moves the step to the nearest one that fits every stream, and a
+setting that asks for interpolation or resampling. The meaning of `min_coverage_fraction`,
+`bridged_share` and `padded_share` changes with rule 2, and the section on coverage of
+`tutorials/04_Preparing_Your_Data.ipynb` follows.
 
 This folder contains the plan to consolidate the `neural_mi` package before its first public release.
 The library was built in steps, and several steps left a second copy of code that already existed.

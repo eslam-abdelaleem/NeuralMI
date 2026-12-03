@@ -5,10 +5,10 @@ removes code that nothing can reach, and adds the tests that were missing. It ch
 name, moves no module and adds no feature. Part 2 (`plan/part2/`) reorganises the library, and it
 is parked until Part 1 is done and discussed.
 
-Part 1 starts from commit `52ab085` of `dev` and is executed. Every step is a local commit on
-`dev`. The last commit that changes code is `9470eda`, and nothing is pushed. Line numbers in
-`fixes.md` refer to the source at `52ab085`. `map.md` describes the library after Part 1 and
-gives its line numbers at `9470eda`.
+Part 1 starts from commit `52ab085` of `dev`. It is executed and pushed, and CI passed for it on
+24 Nov 2026. One more step, B-21, followed on 3 Dec 2026 from the review of the open points.
+Line numbers in `fixes.md` refer to the source at `52ab085`. `map.md` describes the library after
+Part 1 and gives its line numbers at `9470eda`.
 
 ## The files of this folder
 
@@ -17,7 +17,7 @@ gives its line numbers at `9470eda`.
 | `map.md` | The library as it is after Part 1. The path of a call from its arguments to its result, the ten modes, the twelve named functions, every place where two paths do one job, and what Part 1 removed. |
 | `fixes.md` | Every step of Part 1, in the order of execution. A step that went another way than its text has a field **As executed**. |
 | `flow_check/` | The scripts and the results of the flow check. |
-| `established/` | The scripts that ran five behaviours which the audits had only read, and the probe of chunks behind step C-05. |
+| `established/` | The scripts that ran five behaviours which the audits had only read, the probe of chunks behind step C-05, and the scripts behind the decisions on the open points. |
 
 ## The scope rule
 
@@ -64,6 +64,7 @@ the fix is clear and small (steps C-01 to C-05). Removing the second copy is Par
 | C-01 | A window contains every sample stamped inside it | done, `60b4653` and `ff1f789` |
 | C-05 | A chunk contains the rows of its parent, and streams of two rates stay together | done, `b51c90c`. Found in the review of C-01 |
 | B-20 | A time vector given for a spike stream is reported and not read | done, `9470eda`. Found in the review of X-04 |
+| B-21 | `full_trajectory` places a label in the slot of its timestamp | done, `b712070`. Found in the review of Q-03 |
 | B-03 | Validate `n_permutations` | done, `bbd7fcd` |
 | B-04 | Restore the cuDNN flags after a call | done, `275bf9f` |
 | B-05 | Copy a mutable default when it is applied | done, `be10936` |
@@ -90,7 +91,7 @@ the fix is clear and small (steps C-01 to C-05). Removing the second copy is Par
 | X-06 | Delete the second way to save a network and the loader of its format | done, `8d504d8` and `0940f8d` |
 | X-07 | Delete the unreachable branches in the models | done, `c821c47` |
 | X-10 | Correct the comments that name things that are gone | done, `4c7ab71` and `4c9f553` |
-| Q-01 to Q-05 | Five behaviours that nobody had run | done. Four are faults (B-16 to B-19). Q-03 is open and waits for the owner's decision |
+| Q-01 to Q-05 | Five behaviours that nobody had run | done. Four of the five are faults. They gave the steps B-16 to B-19 and B-21, and the messages of Q-03 are left to Part 2 |
 
 A second hash in a row is a follow-up from the review of the step.
 
@@ -113,6 +114,8 @@ follow-up commits come from these reviews.
 3. The eight tests of the pretrained backbone skip in the container, where torchvision is missing.
    One run with a copy of torchvision 0.29.2 beside the environment passed all eight.
 4. The linter's rules for unused and undefined names pass on the package.
+5. CI passed after the push, on Python 3.11 and 3.12 and at the lowest supported versions of the
+   dependencies. With step B-21 the suite gives 2745 passed and 12 skipped.
 
 **What changes for a user.** These are the behaviours that differ from `52ab085`.
 
@@ -120,6 +123,7 @@ follow-up commits come from these reviews.
   route. On the route by sample number, 0.5 s at 25 Hz was 12 samples and is now 13 (C-01).
 - A chunk of a rigorous ladder contains rows of the whole plan. Streams of two rates whose
   whole-sample steps differ in time are put on one grid in time (C-05).
+- With `encoding='full_trajectory'`, a label after a gap keeps its place in time (B-21).
 - Spike times that are not sorted are sorted before they are binned (B-01). A spike stream takes
   no `sample_rate` (B-02), its binned form reads `n_seconds` (B-16), and a setting or a time
   vector that it does not read is reported (B-17, B-20).
@@ -152,13 +156,19 @@ follow-up commits come from these reviews.
 - `Results.compare` of two KSG estimates raises, because it compares training histories.
 - A decoder for a custom encoder class is an `MLPDecoder`, and the warning names the class.
 
-## Open points
+## The open points and their decisions
 
-1. **Q-03.** A categorical stream gives no warning for an irregular clock or a gap, and the
-   warning of a continuous stream looks only at the first interval. The fix touches two stream
-   classes, the handler and the schema. It can be a step of Part 1 or wait for Part 2.
-2. **The rule of C-05 for two rates.** Streams whose whole-sample steps differ in time now go to
-   the grid in time. The owner may prefer another rule.
+Three points were open when Part 1 was pushed. The owner decided them on 3 Dec 2026.
+
+1. **Q-03, a categorical stream and its clock.** The fault in `full_trajectory` is fixed (step
+   B-21). The missing messages wait for Part 2.
+2. **The rule of C-05 for two sample rates.** The rule keeps the rows aligned. It does so by
+   reading a continuous stream between its samples, as the mean of two neighbours. That creates
+   values that were not recorded. In a simulation with a known answer the estimate rose from 0.35
+   to 0.44 bits (`established/two_rates_reading.py`). The owner decided the rule for the whole
+   library: a window contains recorded samples only. Part 2 builds it, and
+   `plan/part2/README.md` records the decision. Until then the library reads as it did.
+3. **B-20, a time vector for a spike stream.** It stays a warning.
 
 ## What was checked before Part 1 started
 
@@ -190,6 +200,8 @@ what they showed.
   feature.
 - The set of settings "given by the caller" that also contains 16 defaults. It has no visible
   effect today.
+- The rule that a window contains recorded samples only, the clock checks of the sampled
+  streams, and a message for a time vector that is given without a processor and is not read.
 - Three things that Part 1 found alive: the `device` argument of the datasets with the import of
   `utils.get_device` in the data layer (X-03), the `window_manager` argument of the temporal
   datasets (X-04), and `Estimator.to_base_params` beside the two keys that `run.py` builds by
