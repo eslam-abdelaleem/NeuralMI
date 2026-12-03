@@ -105,9 +105,10 @@ of them is decided.
 2. With this rule a window of a continuous stream is complete or it is dropped. The settings
    `min_coverage_fraction`, `padded_share`, `gap_multiple` and `bridged_share` then have nothing
    left to set for such a stream. They go.
-3. The first release has no setting that asks for interpolation. A user who wants it resamples the
-   recording before the call, with a tool that is made for that. The alternative is a setting that
-   the user switches on.
+3. The setting for interpolation needs the word of the owner. The owner said on 3 Dec 2026 that
+   options for the user are welcome. A setting that the user switches on adds a second way to
+   read a window, and each way needs its own tests and messages. The author would leave it out
+   of the first release, where a user can resample the recording before the call.
 4. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
    across it, they get a common part that neither of them recorded, and the estimate rises.
 5. A categorical stream can mark a slot as missing, so its coverage setting may stay.
