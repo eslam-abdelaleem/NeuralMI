@@ -5,28 +5,40 @@ answer to a question of 3 Dec 2026. The question is whether the library can drop
 classes `Lag`, `Pairwise`, `Dimensionality` and `Precision`, once every quantity is a function of
 its own.
 
-The file contains four things.
+The file contains five things.
 
 1. `OWN` lists, for each public function, the arguments that belong to that function alone.
    `CHECKS` and `SHARED` are the arguments that the functions have in common.
 2. `refuse` writes the message for an argument that a function does not list. The message names
    the functions that take the argument. One rule writes every such message.
-3. `EXAMPLES` are the full calls shown to the owner. Each one must fit its signature.
-   `REFUSED` are wrong calls. Each one must stop with the message of `refuse`.
-4. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
+3. `check_form` tests how a group of settings or a step is written. A group is an object, as in
+   `model=nmi.Model(...)`. A step that is off unless asked is `True` or an object. The author
+   recommends this rule. The owner asked for one consistent rule and has not yet answered this one.
+4. `EXAMPLES` are the full calls shown to the owner. Each one must fit its signature.
+   `REFUSED` are wrong calls. Each one must stop with a message that shows the right call.
+5. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
    the tutorials and the pages, writes it in the new form, and tests that form against the
    signatures. The rules of the translation are the map for the session that rewrites the calls.
+   It also counts how each call of today writes a group or a step.
+
+The arguments have the names of today. `names.md` lists the names that the author suggests for
+them, and none of those is in this file before the owner answers.
 
 Run it from the root of the repository:
 
     python plan/part2/call_forms.py
 
-Result on 3 Dec 2026 (commit d835d03):
+Result on 3 Dec 2026 (commit bcdb1c8):
 
-    the 18 example calls fit their signatures, and the 8 wrong calls stop with a message
+    the 24 example calls fit their signatures, and the 13 wrong calls stop with a message
     calls of nmi.run read by the parser: 457. 406 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
+    of the 565 calls that fit, 38 ask for the correction for the finite sample and 27 for the
+        permutation test.
+    the calls of today write `estimator` as a string 47 times and as an object 22 times. They
+        write a dict in place of a group or a step 11 times. These 58 values change their
+        spelling under the rule of `check_form`.
 
 The six refused calls are tests that expect an error today: a missing `w_data`, a missing
 `history_window`, two unknown arguments, and two requests of the permutation test with the
@@ -98,6 +110,18 @@ SHARED = ("processing=None, preprocessing=None, model=None, training=None, split
           "estimator=None, output=None, sweep_grid=None, "
           "n_workers=1, seed=None, device=None, verbose=True, show_progress=True")
 
+# How an argument is passed. The author recommends one written form for each kind of argument.
+# The owner asked for one consistent rule on 3 Dec 2026 and has not yet answered this one
+# (README, "How a setting is passed").
+#   what is measured      a plain value: the signals, `given`, a window, `lag`, `pairwise`
+#   how it is estimated   an object of the group, as in model=nmi.Model(...). A group that is
+#                         left out has its defaults. A string or a dict is not taken in its place.
+#   a step that is off    True for its defaults, or an object of the step for other settings
+#   the run               a plain value
+GROUPS = {'processing': 'Processing', 'preprocessing': 'Preprocessing', 'model': 'Model',
+          'training': 'Training', 'split': 'Split', 'estimator': 'Estimator', 'output': 'Output'}
+STEPS = {'rigorous': 'Rigorous', 'permutation': 'Permutation'}
+
 
 def _signature(name: str) -> inspect.Signature:
     own = OWN[name]
@@ -132,6 +156,42 @@ def refuse(function: str, keyword: str) -> TypeError:
     return TypeError(message)
 
 
+class _Unread:
+    """The value of an argument of a call of today, which the parser reads but does not evaluate."""
+
+
+UNREAD = _Unread()
+
+
+def check_form(function: str, name: str, value) -> None:
+    """Refuse a group or a step that is not written in its one form, and show that form."""
+    if isinstance(value, _Unread):
+        return
+    kind = type(value).__name__
+    if name in GROUPS:
+        group = GROUPS[name]
+        if value is None or kind == group:
+            return
+        message = f"{function}() takes `{name}` as nmi.{group}(...)."
+        if isinstance(value, str):
+            message += f" Write {name}=nmi.{group}({value!r})."
+        elif isinstance(value, dict):
+            inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
+            message += f" Write {name}=nmi.{group}({inside})."
+        elif isinstance(value, bool):
+            message += " Leave it out for the defaults."
+        raise TypeError(message)
+    if name in STEPS:
+        step = STEPS[name]
+        if value is True or value is False or kind == step:
+            return
+        message = f"{function}() takes `{name}` as True, for the defaults, or as nmi.{step}(...)."
+        if isinstance(value, dict):
+            inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
+            message += f" Write {name}=nmi.{step}({inside})."
+        raise TypeError(message)
+
+
 CALLS_TESTED = [0]
 
 
@@ -144,6 +204,8 @@ def call(function: str, *args, **kwargs) -> inspect.BoundArguments:
             raise refuse(function, keyword)
     bound = signature.bind(*args, **kwargs)        # Python refuses a missing argument by itself
     bound.apply_defaults()
+    for keyword, value in kwargs.items():
+        check_form(function, keyword, value)
     # The one rule between two arguments that the new form needs: the second signal may be left
     # out only when the call asks for every pair of channels of the first.
     values = bound.arguments
@@ -160,11 +222,30 @@ class Permutation:
         pass
 
 
+# The options of each estimator today (reference/PARAMETERS.md, `Estimator`).
+ESTIMATOR_OPTIONS = {'infonce': (), 'smile': ('clip',),
+                     'ksg': ('k', 'gaussianize', 'exclude', 'max_tied_share')}
+
+
+class Estimator:
+    """Stands for the group at the end: the name first, then the options of that estimator as
+    keywords. Today the options are a dict, `Estimator(name='smile', params={'clip': 5.0})`."""
+
+    def __init__(self, name='infonce', **options):
+        if name not in ESTIMATOR_OPTIONS:
+            raise TypeError(f"There is no estimator {name!r}. The estimators: "
+                            f"{', '.join(ESTIMATOR_OPTIONS)}.")
+        allowed = ESTIMATOR_OPTIONS[name]
+        for option in options:
+            if option not in allowed:
+                has = f"Its options: {', '.join(allowed)}." if allowed else "It has no options."
+                raise TypeError(f"The estimator {name!r} has no option `{option}`. {has}")
+
+
 def _namespace() -> types.SimpleNamespace:
     """`nmi` as the examples see it: the new functions, and the groups of settings of today."""
-    space = types.SimpleNamespace(Permutation=Permutation)
-    for group in ('Model', 'Training', 'Split', 'Estimator', 'Output', 'Processing',
-                  'Preprocessing', 'Rigorous'):
+    space = types.SimpleNamespace(Permutation=Permutation, Estimator=Estimator)
+    for group in ('Model', 'Training', 'Split', 'Output', 'Processing', 'Preprocessing', 'Rigorous'):
         setattr(space, group, getattr(neural_mi, group))
     for name in OWN:
         setattr(space, name, (lambda name: lambda *a, **k: call(name, *a, **k))(name))
@@ -183,7 +264,7 @@ result = nmi.mi(
     model=nmi.Model(embedding_dim=16, hidden_dim=128),
     training=nmi.Training(n_epochs=200, batch_size=256, patience=20),
     split=nmi.Split(mode='blocked'),
-    estimator='infonce',
+    estimator=nmi.Estimator('smile', clip=5.0),
     rigorous=True,
     permutation=True,
     n_workers=4, seed=0,
@@ -254,9 +335,19 @@ nmi.mi_rate(x, y, history_window=5, half_width=2)
 nmi.mi(x, y, lag=3)
 nmi.mi(x, y, pairwise=[(0, 1), (2, 5)])
 nmi.mi(x, y, sweep_grid={'lag': range(-10, 11)})
+
+# A step is switched on with True, or written as an object when a setting differs from its default.
+nmi.mi(x, y, rigorous=True)
+nmi.mi(x, y, rigorous=nmi.Rigorous(confidence_level=0.95))
+nmi.mi(x, y, permutation=True)
+nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=200))
+# A group is always an object. A group that is left out has its defaults.
+nmi.mi(x, y, estimator=nmi.Estimator('ksg', k=4))
+nmi.mi(x, y, model=nmi.Model(embedding_dim=16))
 '''
 
 REFUSED = [
+    # an argument that the function does not take
     "nmi.mi(x, y, given=w)",
     "nmi.transfer_entropy(x, y, history_window=5, given=w)",
     "nmi.active_information_storage(x, history_window=5, lag=3)",
@@ -265,6 +356,12 @@ REFUSED = [
     "nmi.mi(x, y, mode='lag')",
     "nmi.mi(x)",
     "nmi.transfer_entropy(x, y)",
+    # a group or a step that is not written in its one form
+    "nmi.mi(x, y, estimator='smile')",
+    "nmi.mi(x, y, model={'embedding_dim': 16})",
+    "nmi.mi(x, y, training=True)",
+    "nmi.mi(x, y, rigorous={'confidence_level': 0.95})",
+    "nmi.mi(x, y, estimator=nmi.Estimator('smile', k=4))",
 ]
 
 
@@ -402,6 +499,47 @@ def _keywords(node: ast.Call, names):
     return keywords, unread
 
 
+# The keyword of today for each group and each step, and the class that an object of it has.
+WRITTEN_TODAY = {**{name: (name, group) for name, group in GROUPS.items()},
+                 'rigorous': ('rigorous', 'Rigorous'), 'permutation_test': ('permutation', None)}
+
+
+def _spelling(value, group, names) -> str:
+    """How a call of today writes the value of a group or of a step."""
+    if isinstance(value, ast.Name):
+        value = names.get(value.id, value)
+    if isinstance(value, ast.Constant):
+        if value.value is None:
+            return 'None'
+        if isinstance(value.value, bool):
+            return 'True or False'
+        if isinstance(value.value, str):
+            return 'a string'
+    if isinstance(value, ast.Dict) or (isinstance(value, ast.Call) and _called(value) == 'dict'):
+        return 'a dict'
+    if isinstance(value, ast.Call) and _called(value) == group:
+        return 'an object'
+    return 'a value that the parser cannot read'
+
+
+DETAILS_TODAY = {'rigorous': FIT_FIELDS,
+                 'permutation': ('n_permutations', 'permutation_shuffle', 'permutation_min_shift',
+                                 'min_permutations')}
+
+
+def _sets_detail(node: ast.Call, names, step: str) -> bool:
+    """Whether a call of today writes a setting of a step, in the call itself or in a dict or a
+    config that the call names and that the source assigns once."""
+    seen = [node] + [names[n.id] for n in ast.walk(node) if isinstance(n, ast.Name) and n.id in names]
+    for part in seen:
+        for inner in ast.walk(part):
+            if isinstance(inner, ast.keyword) and inner.arg in DETAILS_TODAY[step]:
+                return True
+            if isinstance(inner, ast.Constant) and inner.value in DETAILS_TODAY[step]:
+                return True
+    return False
+
+
 def _translate_run(node: ast.Call, names):
     """One call of `nmi.run` in the new form: the function, its arguments and what stayed open."""
     if any(isinstance(a, ast.Starred) for a in node.args):
@@ -492,6 +630,7 @@ def translate_today() -> None:
     unwritten = collections.Counter()
     failures = []
     by_function = collections.Counter()
+    spellings = collections.defaultdict(collections.Counter)
     for where, source in _sources():
         try:
             tree = ast.parse(source)
@@ -515,6 +654,10 @@ def translate_today() -> None:
             else:
                 continue
             counts[kind] += 1
+            for keyword, value in _keywords(node, names)[0].items():
+                if keyword in WRITTEN_TODAY:
+                    argument, group = WRITTEN_TODAY[keyword]
+                    spellings[argument][_spelling(value, group, names)] += 1
             line = f"{where}:{getattr(node, 'lineno', '?')}"
             if function is None:
                 counts[f"{kind} not written"] += 1
@@ -523,13 +666,16 @@ def translate_today() -> None:
             for note in notes:
                 open_notes[note] += 1
             try:
-                call(function, *(['<data>'] * positional), **{k: '<value>' for k in new})
+                call(function, *(['<data>'] * positional), **{k: UNREAD for k in new})
             except TypeError as error:
                 failures.append((line, function, str(error)))
                 counts[f"{kind} refused"] += 1
             else:
                 counts[f"{kind} fits"] += 1
                 by_function[function] += 1
+                for step in STEPS:
+                    counts[f"asks for {step}"] += step in new
+                    counts[f"sets a detail of {step}"] += step in new and _sets_detail(node, names, step)
     print(f"calls of nmi.run read by the parser: {counts['run']}. "
           f"{counts['run fits']} fit a signature of the new form, "
           f"{counts['run refused']} are refused by one and "
@@ -553,6 +699,23 @@ def translate_today() -> None:
     if '--list' in sys.argv:
         for line, function, message in failures:
             print(f"    {line}  {message}")
+    fits = counts['run fits'] + counts['named fits']
+    print(f"of the {fits} calls that fit, {counts['asks for rigorous']} ask for the correction for the "
+          f"finite sample and {counts['asks for permutation']} for the permutation test. "
+          f"{counts['sets a detail of rigorous']} of the first and "
+          f"{counts['sets a detail of permutation']} of the second also write a setting of the step.")
+    print("how the calls of today write a group or a step:")
+    other_form = 0
+    for argument in list(GROUPS) + list(STEPS):
+        found = spellings[argument]
+        if not found:
+            continue
+        print(f"    {argument:14s} " + ', '.join(f"{form} {n}" for form, n in found.most_common()))
+        if argument in GROUPS:
+            other_form += found['a string'] + found['a dict'] + found['True or False']
+        else:
+            other_form += found['a string'] + found['a dict']
+    print(f"    {other_form} of these values are written in a form that the rule above no longer takes.")
 
 
 if __name__ == '__main__':
