@@ -58,6 +58,15 @@ The first case acts whenever the grid does not sit on the samples. Two examples 
 whose step is not a whole number of samples of each, and a spike stream with a continuous stream,
 whose grid starts at the first spike.
 
+The first case also acts while a network trains, in every call on the grid in time that keeps
+the default `shift_windows=True`. Each epoch moves the rows by one offset drawn inside one step,
+and the moved rows start between two samples. This happens also when the grid itself sits on the
+samples. In a pair of 100 Hz streams whose starts differ, no value of the moved rows was a
+recorded value in any of 200 draws, and white noise kept 69 % of its variance on average
+(`plan/part2/established/shift_reads_between_samples.py`). The estimate is read from the unmoved
+rows, so the network trains on smoother rows than the rows that it is evaluated on. A plan that
+is cut by sample number moves by whole samples and keeps its recorded values.
+
 **Why it matters.** A mean of two samples has less noise than a sample. White noise lost half of
 its variance in the windows that start half-way between two samples
 (`plan/part1/established/two_rates_route.py`, `grid_reading.py`). A signal with less noise shares
@@ -87,6 +96,8 @@ between its samples was never recorded.
    steps that fit every stream.
 4. The grid sits on the samples of a regularly sampled stream wherever one exists, for example in
    a plan of a spike stream and a continuous stream.
+5. The shift of the rows at each epoch uses the same reading. Each stream then moves by whole
+   samples of its own, as it does today in a plan that is cut by sample number.
 
 **Open for the discussion.** The options that a user can ask for on purpose are not designed yet.
 Two candidates are a setting that moves the step to the nearest one that fits every stream, and a
@@ -109,12 +120,18 @@ of them is decided.
    options for the user are welcome. A setting that the user switches on adds a second way to
    read a window, and each way needs its own tests and messages. The author would leave it out
    of the first release, where a user can resample the recording before the call.
-4. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
+4. A setting that moves the step to one that fits is the second candidate. It needs the word of
+   the owner too. The author would leave it out. The call names the steps that fit every stream,
+   so a user sets one of them and the library changes no setting of the user.
+5. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
    across it, they get a common part that neither of them recorded, and the estimate rises.
-5. A categorical stream can mark a slot as missing, so its coverage setting may stay.
-6. The message that counts the dropped windows is raised once for a call, where the rows are
+6. A categorical stream can mark a slot as missing, so its coverage setting may stay.
+7. The message that counts the dropped windows is raised once for a call, where the rows are
    planned. Today it is raised where each dataset is built, and a set in `data/handler.py`
    suppresses its repeats inside one process (W-07, **After Part 1**).
+8. The shift of the rows at each epoch needs no decision, because the rule covers it (item 5 of
+   "What Part 2 builds"). The owner has not heard yet that a default call on the grid in time
+   trains on interpolated rows today.
 
 ## What Part 1 left to this plan
 
