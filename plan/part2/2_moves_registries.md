@@ -212,6 +212,8 @@ functions reuse the transforms.
    `data/streams.py`.
 3. Keep the transforms, `resolve`, `describe` and `constant_channels` in `preprocessing.py`. It
    stays a public module, because `reference/USING.md:956` names `neural_mi.preprocessing.PCA`.
+   N-07 renames the module to `nmi.transforms` and the class `ZScore` to `Standardize` (the
+   owner, 4 Dec 2026).
 
 **Tests.** Update the imports in `tests/test_preprocessing.py` and
 `tests/test_data_check_routes.py`.
@@ -298,7 +300,8 @@ list of encoder names. The attribute `hidden_dim_list` of item 2 replaces it.
 analysis/sweep.py:172) and comments in `config.py:87` and `defaults.py:129`.
 
 **Change.**
-1. Keep one table `ENCODERS` in `models/`, from name to class.
+1. Keep one table `ENCODERS` in `models/`, from name to class. A-11 lets the table also resolve
+   the name of a network of torchvision, and removes the entry `'pretrained_backbone'`.
 2. Give `BaseEmbedding` the class attributes that replace each special case: `image_input` (true
    for `cnn2d`, `mlp` and `pretrained_backbone`), `needs_time_axis` (true for `gru` and `lstm`)
    and `hidden_dim_list` (true for `mlp`, `cnn`, `cnn2d` and `tcn`). Establish first what the

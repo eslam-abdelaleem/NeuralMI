@@ -8,7 +8,11 @@ On 3 Dec 2026 every remaining step was compared with the code as it is after Par
 `b712070`). Of 81 steps, 65 stand as written, and 44 of those needed new line numbers. Ten steps
 are partly done by Part 1, and six needed a correction of a detail. No step is obsolete. A step
 that changed carries a paragraph **After Part 1**. The steps A-02 and A-03 were left out of the
-comparison, because their form is open.
+comparison, because their form was open.
+
+On 4 Dec 2026 the steps of phase A were rewritten for the form that the owner decided, and a
+phase N was added for the names. The plan then has 95 open steps: the 81 of the comparison, A-02
+and A-03, four new steps of phase A (A-11 to A-14) and the eight steps of phase N.
 
 Four things in this folder are known to change.
 
@@ -24,7 +28,8 @@ Four things in this folder are known to change.
    read every name. The names are decided. Six smaller changes come with them, and the owner
    answered them on the same day. The last answer decided that an encoder is chosen, loaded and
    frozen by three settings (step A-11), and that the module with the transform classes is
-   `nmi.transforms` (`names.md`). The steps of phase A are not yet rewritten for the new form.
+   `nmi.transforms` (`names.md`). The steps of phase A describe this form since 4 Dec 2026, and the new phase N contains the work on the names
+   (`5_api_pages_release.md`). `call_forms.py` tests the form with the names after the renaming.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
@@ -37,19 +42,19 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
+| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
 | 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
-| 6 | The renames of `run.py` to `api.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet |
+| 6 | The renames of `run.py` to `api.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet. With the decided form no public function is called `run`, so one new module, `engine.py`, may be enough (see E-14) |
 | 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | open |
 | 8 | The choices of the release (phase P) | open |
 | 9 | The order and the size of the execution | open |
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. One small point is left: the classes of `nmi.models` that end in `Embedding` (`names.md`, "The eighth answer of the owner") |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. One small point is left: the classes of `nmi.models` that end in `Embedding` (`names.md`, "The eighth answer of the owner"). The work on the names is phase N |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
@@ -164,7 +169,7 @@ This folder contains the plan to consolidate the `neural_mi` package before its 
 The library was built in steps, and several steps left a second copy of code that already existed.
 A fix made in one copy is then missing from the other, and most of the wrong behaviours that Part 1
 fixed arose this way. The plan removes the copies so that each concept of the library is defined
-in one place. The public API stays close to what it is.
+in one place. The public API gets the form that the owner decided on 3 and 4 Dec 2026.
 
 The plan was written against commit `39f42d1` of `dev`. Its line numbers were brought to commit
 `b712070`, the code after Part 1, on 3 Dec 2026. The numbers drift once the first steps are
@@ -172,7 +177,7 @@ merged, so find each symbol by its name.
 
 ## How to use this plan
 
-The plan has ten phases in five files. Work through them in this order.
+The plan has eleven phases in five files. Work through them in this order.
 
 | File | Phases |
 |---|---|
@@ -180,7 +185,7 @@ The plan has ten phases in five files. Work through them in this order.
 | `2_moves_registries.md` | L: moves that put each module in its layer. R: one table for each kind of name. |
 | `3_engine.md` | E: one path from a call to its result. |
 | `4_data_training.md` | W: one window grid and the data layer. T: the trainer and the task. |
-| `5_api_pages_release.md` | A: the public API. P: the pages, the packaging and the release. |
+| `5_api_pages_release.md` | A: the public API. N: the names. P: the pages, the packaging and the release. |
 
 The folder `plan/evidence/` contains what the plan was built from: six audits of the package, a second
 pass that ran code to confirm or refute 35 of their claims, the scripts of that pass, and three
@@ -352,8 +357,9 @@ passed" below). The owner accepted the rules of a name on 4 Dec 2026, and then e
 four moves between groups and an eighth shared group, `nmi.Evaluation` (`names.md`). The last
 answer of that day decided how an encoder is chosen, loaded and frozen (step A-11). The parts of
 this section follow the order of the discussion,
-so the earlier parts describe forms that are set aside. Do not start A-02 or A-03 until they are
-rewritten for the decided form. The engine of phase E does not depend on the public form.
+so the earlier parts describe forms that are set aside. The steps of phase A describe the
+decided form since 4 Dec 2026. The engine of phase E depends on the public form in one place: a
+list of lags is a key of the grid (E-10).
 
 **How the discussion started.** The owner rejected the form at the end of this section on 18
 November 2026. A third positional argument hides that the conditioning signal has a role of its
@@ -591,14 +597,16 @@ read, and the test did not see those keywords.
 The plan changes in these places.
 
 1. The groups of settings go from fifteen classes to nine. `Transfer`, `Conditional` and
-   `Interaction` go by A-02, the four classes above go here, and `Permutation` comes by A-04.
-2. The public functions are fourteen quantities, `dimensionality` and `precision`.
+   `Interaction` go by A-02, the four classes above go by A-03 and A-12, and `Permutation` comes
+   by A-04. `Evaluation` is the tenth since 4 Dec 2026 (N-01).
+2. The public functions are fourteen quantities, `dimensionality` and `coding_precision`.
 3. The table of E-08 becomes the signatures. Its entries that are marked "check" decide which
    functions list `lag` and `pairwise`. The sketch lists them for `mi`, `conditional_mi`,
    `transfer_entropy` and `conditional_transfer_entropy`. Today both work for plain MI only.
 4. A result records no mode. Its figure follows the keys of its grid: a curve for a list of lags
    and a matrix for pairs of channels (E-11, A-07).
-5. A-01, A-02, A-03, A-04, A-06, E-08, E-09, E-10 and E-14 are rewritten for this form.
+5. A-01 to A-04 are rewritten for this form, and A-12 and A-13 are new (4 Dec 2026). E-08 to
+   E-12 and E-14 carry a paragraph **After the decided form**. A-06 needed no change.
 
 Four details are open in this form.
 
@@ -800,8 +808,9 @@ Every argument is of one of four kinds, and each kind has one written form.
 | A setting of the run | `sweep_grid`, `seed`, `n_workers`, `device`, `verbose`, `show_progress` | a plain value |
 
 `evaluation` is the eighth group. It was added on 4 Dec 2026, when `nmi.Training` became two
-groups. `call_forms.py` does not contain it yet. It gains the group together with the accepted
-names.
+groups. `call_forms.py` contains the group and the accepted names since 4 Dec 2026. It reads the
+names from `names_readings.jsonl`. It also counts what becomes of every setting that the tests,
+the tutorials and the pages write.
 
 Four consequences follow.
 
@@ -1043,8 +1052,8 @@ that change if the answer differs.
    (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
    the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
-   The names are decided (`names.md`). The steps A-01 to A-04 are not yet rewritten for the
-   decided form.
+   The names are decided (`names.md`). The steps of phase A describe the decided form since
+   4 Dec 2026.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
    run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
@@ -1154,9 +1163,9 @@ that change if the answer differs.
 - [ ] T-08 The encoders share what they repeat
 
 **A. Public API**
-- [ ] A-01 `rigorous` is an argument that every analysis takes
-- [ ] A-02 `quantity` and `w_data` are arguments of `run()`, and three modes and three configs go
-- [ ] A-03 The named functions are wrappers of `run()`
+- [ ] A-01 `rigorous` is one argument of every quantity
+- [ ] A-02 Each quantity is a function of its own
+- [ ] A-03 `lag` and `pairwise` are arguments of the functions that allow them
 - [ ] A-04 `permutation` is one argument
 - [ ] A-05 `history_window` and `future_window` name every window in time
 - [ ] A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes
@@ -1165,6 +1174,19 @@ that change if the answer differs.
 - [ ] A-09 The generators return one form (optional)
 - [ ] A-10 A Gaussian estimator gives the cheap linear answer
 - [ ] A-11 An encoder is chosen, loaded and frozen by three settings
+- [ ] A-12 `dimensionality` and `coding_precision` are functions of their own
+- [ ] A-13 `run` and `mode` leave the public surface
+- [ ] A-14 Repeats are a setting of the run
+
+**N. Names**
+- [ ] N-01 `nmi.Training` becomes two groups, and four settings move
+- [ ] N-02 Every setting has one name, the name of `names.md`
+- [ ] N-03 The values of a setting follow four rules
+- [ ] N-04 The held-out shortfall has one definition
+- [ ] N-05 The options of an estimator are keywords
+- [ ] N-06 The keys of a result follow six rules
+- [ ] N-07 The functions, the classes and the modules
+- [ ] N-08 Every warning names its setting with its group
 
 **P. Pages, packaging and release**
 - [ ] P-01 Write the changelog of the first release
@@ -1179,5 +1201,5 @@ that change if the answer differs.
 - [ ] P-10 Limit the CI runs
 - [ ] P-11 Cite the software
 - [ ] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
-- [ ] P-13 Rewrite USING.md around the three choices of a call, and run the tutorials again
+- [ ] P-13 Rewrite USING.md around the functions, and run the tutorials again
 - [ ] P-14 Remove this folder

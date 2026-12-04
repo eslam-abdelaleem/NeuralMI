@@ -6,7 +6,8 @@ one declaration of each quantity, one function that trains the terms, one runner
 preparation loop and one call record.
 
 The steps are ordered so that each one removes a copy while the public API stays as it is. Phase A
-changes the API afterwards. Every step is checked with the characterisation snapshot of S-02. A
+changes the API afterwards, to the form that the owner decided on 3 and 4 Dec 2026. A step that
+this form touches carries a paragraph **After the decided form**. Every step is checked with the characterisation snapshot of S-02. A
 step says under **Numbers** where a number may change, and such a step is merged only once the
 change is understood and written in its commit message.
 
@@ -364,6 +365,17 @@ keeps the rows at its edges.
 
 ### E-08 The modifiers apply wherever they have a meaning
 
+**After the decided form.** `mode` goes, and `lag` and `pairwise` are arguments of the public
+functions (A-03). This step stays a step of the engine and keeps the public API of today. Three
+things change in it.
+- A lag shifts the rows, so E-10 treats `lag` as a key of the grid. The row `lag` of the table
+  below then says which quantities accept a lag.
+- Phase A turns the table into the signatures. A public function lists `lag`, `pairwise`,
+  `rigorous` or `permutation` only where the table says yes (A-03, A-12).
+- A lag together with pairs of channels must run, as in
+  `transfer_entropy(spikes, history_window=5, pairwise=True, lag=[0, 1, 2])`. Add this cell to
+  the ones to establish.
+
 **Why.** The rigorous correction is a mode for plain MI and a field of three configs for the
 difference quantities. `modes._difference` branches on it (modes.py:749-753), and three
 functions prepare its settings in two ways (`_prepare_rigorous`, `_rigorous_terms` and
@@ -424,8 +436,11 @@ the new table. Add the new warning to `reference/MESSAGES.md`.
 
 ### E-09 `run()` takes the quantity, and the named functions call `run()`
 
-**Status.** The engine part of this step stands. The owner rejected the public argument
-`quantity=`, so item 1 is rewritten once the public form is settled.
+**After the decided form.** The owner rejected the public argument `quantity=` and decided on
+3 Dec 2026 that each quantity is a function of its own. The engine part of this step stands.
+`run()` is the entry of the engine in this phase. It stays public until A-13. Read item 1 as an
+argument of that entry. The public functions set it, and no page documents it. A-02 adds `mi`
+and `conditional_mi` on top of this step.
 
 **Why.** A quantity at chosen times reaches the engine through a side door.
 `quantities._by_offsets` builds the rows itself and then calls `run()` on rows that are built
@@ -475,6 +490,15 @@ function of `quantities.py` is longer than about 15 lines.
 
 ### E-10 One preparation loop
 
+**After the decided form.** `lag` is an argument of four public functions at the end (A-03), and
+a list of lags is a key of the grid. Add `lag` to the keys that change the rows. For each value
+the loop shifts X against the other streams, as `analysis/lag.py` does today, and builds the
+plan. The loop of `analysis/lag.py` then uses this one mechanism, and the mode `'lag'` is a name
+for it until A-03. Establish first what `equalize_n` does to the rows of each lag, and keep the
+behaviour of its default. Where the setting goes is an open detail of point 1 of
+`plan/part2/README.md`. Add a test that `mode='lag'` and `sweep_grid={'lag': [...]}` give the
+same numbers.
+
 **Why.** A grid key that changes the rows needs one preparation per value. This loop is written
 three times. `run._preparation_grid` and `_run_preparation_grid` (run.py:468-489 and 530-567)
 handle the settings of a processor. `quantities._named_run` (quantities.py:194-226) handles a
@@ -504,6 +528,10 @@ in its own argument (quantities.py:200-204).
 **Done when.** `merge_results` is called from one place.
 
 ### E-11 A result describes itself
+
+**After the decided form.** A result records no mode at the end (A-13). `view` is where the
+choice of the figure and of the summary is stored, so this step needs no change. A-07 says what
+the choice follows once `mode` is gone.
 
 **Why.** `Results` looks up `MODES` to learn how to draw and summarise itself (results.py:160, 219,
 236, 514 and 600, through imports inside functions), and `MODES` contains the drawing
@@ -539,6 +567,10 @@ without `neural_mi.analysis` in `sys.modules`.
 nothing.
 
 ### E-12 One call record
+
+**After the decided form.** `mode` leaves the public API in A-13. The field `mode` of the record
+then contains the name of the procedure, written by the public function that was called.
+`mode_settings` contains the arguments of `dimensionality` or of `coding_precision` (A-12).
 
 **Why.** `run()` flattens the configs into three dicts (run.py:836-922). `_run_flat` takes about
 80 named arguments (946-1029) and puts about 40 of them back into `base_params` with `_inject`
@@ -615,6 +647,14 @@ itself (analysis/task.py:252-282). The schema lists some of these beside the use
 **Done when.** `grep -rn "'_role'\|'_difference_term'\|'_keep_trained'" neural_mi/` shows nothing.
 
 ### E-14 `run.py` becomes `api.py` and `engine.py`, and `modes.py` keeps the declaration only
+
+**After the decided form.** No public function is called `run` at the end (A-13), so the first
+reason below ends with phase A. The second reason stands: one file contains the public entry and
+the engine. The public functions of the end are the ones of `quantities.py`, with `mi`,
+`conditional_mi`, `dimensionality` and `coding_precision` added (A-02, A-12). One new module,
+`engine.py`, is then enough, and `api.py` is needed only if the owner wants the public functions
+under that name. The names of the modules are point 6 of `plan/part2/README.md`, and the owner
+has not confirmed them.
 
 **Why.** `from .run import run` makes the package attribute `run` hide the module `neural_mi.run`,
 and `tests/test_run_config_api.py:13` and `:197` work around it with `importlib`. `modes.py` is

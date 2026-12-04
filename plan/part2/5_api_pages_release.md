@@ -1,22 +1,45 @@
-# Phases A and P: the public API, the pages and the release
+# Phases A, N and P: the public API, the names, the pages and the release
 
 Phase A changes what a user types. It comes after phase E, because each change is then a small
-edit of `run()` instead of a change in several engines. Phase P covers the pages that the
+edit of one entry of the engine instead of a change in several engines. Phase N gives every
+setting, value, key and class the name that the owner decided. Phase P covers the pages that the
 earlier phases make stale, and everything outside the package that the first release needs.
 
 ## Phase A: the public API
 
-At the end of phase E, `run()` already takes a quantity, every analysis already accepts the
-modifiers, and the old spellings survive as names that set them. This phase removes the old
-spellings, so that each choice of a call has one argument. Each step changes one part of the
-API together with every test, tutorial cell and reference page that uses the old form. The
-counts come from a search of the repository at commit `39f42d1`. Each step also updates
-`tests/public_surface.txt` (S-04). The tutorials are edited here and run again once, in P-13.
+At the end of phase E the engine has one entry that takes a quantity, every analysis accepts the
+modifiers, and the public API is still the one of today. This phase gives the API the form that
+the owner decided on 3 and 4 Dec 2026 (`plan/part2/README.md`, "The public API at the end"). Every
+quantity is a function of its own. `run`, `mode` and the config classes of the modes go. A group
+of settings is an object, a step is `True` or an object, and every other argument is a plain
+value. `plan/part2/call_forms.py` contains the signatures at the end, the full calls that the
+owner saw, and a translation of every call of today. Run it before and after each step of this
+phase.
 
-Steps A-02 and A-03 describe a public form that the owner rejected. They are rewritten once the
-form is settled (see "The public API at the end" in `plan/part2/README.md`).
+Each step changes one part of the API together with every test, tutorial cell and reference page
+that uses the old form. The counts come from a search of the repository at commit `79cbe2a`. Each
+step also updates `tests/public_surface.txt` (S-04). The tutorials are edited here and run again
+once, in P-13.
 
-### A-01 `rigorous` is an argument that every analysis takes
+The steps run in this order: A-01, A-04, A-06, A-02, A-03, A-12, A-13, A-05, A-14, A-07, A-08,
+A-11, A-10 and A-09. The first three turn each modifier into one argument while `run()` still
+exists. The next four replace `run()` and `mode` by the sixteen functions.
+
+Two rules apply to every step of this phase.
+
+1. An argument that a step creates has the name of `plan/part2/names.md` from the start. A name
+   that exists today keeps its form until phase N renames it. The steps of this phase therefore
+   write the settings of a group with the names of today.
+2. A group or a step is written in its one form. `model={...}` and `estimator='smile'` stop the
+   call, and the message shows the form to write (`check_form` in `call_forms.py`). The calls of
+   today write a string or a dict in place of an object 58 times.
+
+Four details of the form are open, and the step that each one belongs to marks it: where
+`equalize_n` goes (A-03), ordered pairs for a directed quantity under `pairwise` (A-03), whether
+the tuning numbers of `dimensionality` are arguments or a group (A-12), and the default of the
+permutation test (A-04).
+
+### A-01 `rigorous` is one argument of every quantity
 
 **After Part 1.** The search of Done when also matches docstrings in `neural_mi/` (run.py:393, 785
 and 1670, analysis/modes.py and analysis/rigorous.py). They follow in this step.
@@ -28,10 +51,12 @@ named function, and a table that translates between them (quantities.py:60-94). 
 engine has one modifier.
 
 **Change.**
-1. `run(..., rigorous=None)` takes `True`, a `Rigorous` or a dict, with every analysis that the
-   table of E-08 allows.
-2. Remove `mode='rigorous'` from `MODES`.
-3. Remove the field `rigorous` and the seven fit fields from `Transfer`, `Conditional` and
+1. `run(..., rigorous=False)` takes `True`, for the defaults, or a `Rigorous`, with every
+   analysis that the table of E-08 allows. A dict in its place stops the call, and the message
+   shows the object to write. The calls of today pass a dict twice.
+2. Every named function takes `rigorous` in the same form and passes it on.
+3. Remove `mode='rigorous'` from `MODES`.
+4. Remove the field `rigorous` and the seven fit fields from `Transfer`, `Conditional` and
    `Interaction`.
 
 **Tests.** `mode='rigorous'` appears 17 times in 11 test files. Rewrite those calls.
@@ -42,56 +67,101 @@ pages, and one line each in `README.md` and `paper.md`.
 **Done when.** `grep -rn "mode='rigorous'" --include=*.py --include=*.md --include=*.ipynb .`
 shows nothing outside `plan/` and `CHANGELOG.md`.
 
-### A-02 `quantity` and `w_data` are arguments of `run()`, and three modes and three configs go
+### A-02 Each quantity is a function of its own
 
-**Status.** The owner rejected this form. Do not execute this step until it is rewritten.
+**Decided.** The owner decided this form on 3 Dec 2026. The owner had rejected the earlier form,
+with `quantity=` and a third positional signal, on 18 Nov 2026.
 
 **Why.** `mode='conditional'`, `mode='interaction'` and `mode='transfer'` name what is measured,
-while the other modes name what is done with the estimator. The third signal is passed inside a
-config (`Conditional(w_data=w)`), although it is data like X and Y. After A-01 that config has
-no other field.
+while the other modes name what is done with the estimator. Eleven quantities have a function
+today. Conditional MI has a mode and no function, and plain MI is `run(x, y)`, the one call that
+is not named after its quantity. The third signal is passed inside a config
+(`Conditional(w_data=w)`), although it is data like X and Y.
 
 **Change.**
-1. Change the signature to `run(x_data, y_data=None, w_data=None, *, quantity=None, ...)`.
-2. A call with `w_data` and no `quantity` measures `I(X; Y | W)`. `quantity='interaction'`
-   measures the three-term form. A `quantity` that needs a third stream raises when `w_data` is
-   missing, and a `w_data` that the quantity does not read warns (run.py:1196-1201).
-3. Remove `'conditional'`, `'interaction'` and `'transfer'` from `MODES`. The modes that remain
-   are `estimate`, `lag`, `pairwise`, `dimensionality` and `precision`.
-4. Delete the classes `Conditional`, `Interaction` and `Transfer` and the arguments
-   `conditional=`, `interaction=` and `transfer=`.
-5. Export `Quantity` from the package.
+1. Add `mi(x, y, ...)` and `conditional_mi(x, y, *, given, ...)` to the named functions. Each
+   one builds its `Quantity` and calls the entry of the engine, as the other functions do since
+   E-09. The fourteen quantity functions are the ones of `OWN` in `call_forms.py`.
+2. `given` is a required keyword of `conditional_mi` and of `conditional_transfer_entropy`, and
+   no other function takes it. `interaction_information(x, y, w)` keeps three positional
+   signals, because their roles are equal. The argument `w_data` goes.
+3. The signals are the positional arguments `x`, `y` and `w`, in place of `x_data`, `y_data` and
+   `w_data`. Every other argument is a keyword.
+4. One function checks every call before the engine sees it, as `call` does in `call_forms.py`.
+   A keyword that the function does not list stops the call, and the message names the
+   functions that take it (`refuse`). A group or a step that is not written in its one form
+   stops the call, and the message shows that form (`check_form`).
+5. `inspect.signature` of each function shows every argument, so that `help()` and an editor
+   show them. The arguments that the functions share are written once, and a test compares them
+   across the functions.
+6. Remove `'conditional'`, `'interaction'` and `'transfer'` from `MODES`, and delete the classes
+   `Conditional`, `Interaction` and `Transfer` with the arguments `conditional=`,
+   `interaction=` and `transfer=` of `run()`.
+7. Rewrite every call of `run()` that has no mode, or one of these three modes, as a call of the
+   function of its quantity. `run()` stays until A-13 for the calls with `mode='lag'`,
+   `'pairwise'`, `'dimensionality'` and `'precision'`.
+8. The page of each plain function names its conditional form.
 
-**Tests.** `Conditional(` appears 75 times in 20 test files, `Interaction(` 42 times in 10 and
-`Transfer(` 31 times in 8. The three modes appear 162 times. Rewrite those calls.
+**Tests.** `nmi.run(` appears 412 times in the tests. `Conditional(` appears 78 times in 21 test
+files, `Interaction(` 45 times in 11 and `Transfer(` 32 times in 8. The three modes appear 169
+times. `translate_today` in `call_forms.py` writes 565 calls of today in the new form and names
+the function of each one. It cannot read 51 calls, because they pass the mode, the data or the
+config through a variable. Rewrite those by hand. Add `tests/test_call_forms.py` with the
+example calls and the wrong calls of `call_forms.py`, on small data. Each example runs, and each
+wrong call stops with the message that the file prints.
 
-**Pages.** Three tutorial cells and about 17 lines of the reference pages.
+**Pages.** `nmi.run(` appears 87 times in the tutorials and 35 times in the pages. The calls
+with one of the four modes that remain follow in A-03 and A-12.
 
-**Done when.** `nmi.run(x, y, w)` returns a conditional MI, `nmi.Conditional` does not exist,
-and `MODES` has five keys.
+**Done when.** `nmi.mi(x, y)` and `nmi.conditional_mi(x, y, given=w)` return a result,
+`nmi.mi(x, y, given=w)` stops with a message that names `conditional_mi`, `nmi.Conditional` does
+not exist, and every call of `run()` outside the package has a `mode`.
 
-### A-03 The named functions are wrappers of `run()`
+### A-03 `lag` and `pairwise` are arguments of the functions that allow them
 
-**Status.** This step follows A-02 and is rewritten with it.
+**Decided.** The owner decided this form on 3 Dec 2026, in the second answer.
 
-**Why.** After E-09 each named function builds a `Quantity` and calls `run()`. This step fixes
-their public form.
+**Why.** `mode='lag'` needs a second argument, `lag=nmi.Lag(lag_range=...)`, and without it the
+call is an error. `Lag` has two fields, and each of its uses sets `lag_range` only. `Pairwise`
+has one field and no use, because `mode='pairwise'` runs without it. Both analyses are the plain
+procedure, run at each lag of a list or for each pair of channels (`plan/part2/README.md`,
+"`mode` and the classes of the analyses").
 
 **Change.**
-1. Each wrapper takes its data, its windows, `stride` and, for transfer entropy,
-   `bidirectional`. It forwards every other argument to `run()`, so `mode`, `sweep_grid`,
-   `rigorous` and `permutation` work with every named function.
-2. Keep all twelve functions. `interaction_information(x, y, w)` is
-   `run(x, y, w, quantity='interaction')`, and `offset_quantity(data, spec)` is
-   `run(data, quantity=Quantity('offsets', ...))`.
-3. State in each docstring the call of `run()` that the wrapper makes.
+1. `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` take `lag=0`.
+   A number estimates the quantity at that lag. A list estimates it at every lag of the list.
+   The list is a key of the grid (E-10), so `lag=range(-10, 11)` and
+   `sweep_grid={'lag': range(-10, 11)}` are one request.
+2. The same four functions take `pairwise=False`. `True` takes every pair of channels, and a
+   list of pairs takes those pairs.
+3. With `pairwise` the second signal may be left out. The pairs are then pairs of channels of
+   the one recording. A call without a second signal and without `pairwise` stops with a
+   message. This is the one rule between two arguments.
+4. `lag` and `pairwise` can be combined, as in
+   `transfer_entropy(spikes, history_window=5, pairwise=True, lag=[0, 1, 2])`.
+5. The table of E-08 decides which functions list the two arguments. Its entries for a quantity
+   of several terms are marked "check". A function whose entry fails the check does not list
+   the argument, and `OWN` in `call_forms.py` is corrected.
+6. Delete the classes `Lag` and `Pairwise`, the arguments `lag=nmi.Lag(...)` and
+   `pairwise=nmi.Pairwise(...)` of `run()`, and the modes `'lag'` and `'pairwise'`.
 
-**Tests.** Add a test that a named function with `mode='lag'` runs, since the wrapper forwards
-the analysis.
+**Open.** Two details wait for the owner (point 1 of `plan/part2/README.md`).
+- `Lag(equalize_n=True)` cuts every lag to the same number of samples (config.py:346). No test
+  and no tutorial sets it, and two reference pages describe it. The author suggests one setting
+  of every sweep that changes the number of rows. Until the owner decides, the step keeps the
+  setting out of the public form and keeps the behaviour of its default.
+- For a directed quantity, `pairwise` needs both orders of a pair. Today it estimates each pair
+  of plain MI once and mirrors the matrix.
 
-**Pages.** `reference/USING.md` presents the named functions as shorthands of `run()`.
+**Tests.** `mode='lag'` appears 21 times in 11 test files and `mode='pairwise'` 19 times in 7.
+`Lag(` appears 20 times in the tests. Add a test that `lag=[1, 2]` and
+`sweep_grid={'lag': [1, 2]}` give the same result, a test of `lag` together with `pairwise`, and
+a test of the message for one signal without `pairwise`.
 
-**Done when.** Every function of `quantities.py` has a body of at most about ten lines.
+**Pages.** 12 lines of the pages name `mode='lag'` and 7 name `mode='pairwise'`.
+
+**Done when.** `nmi.mi(x, y, lag=range(-3, 4))` returns one estimate for each lag,
+`nmi.mi(x, pairwise=True)` returns one for each pair of channels, and `nmi.Lag` does not exist.
 
 ### A-04 `permutation` is one argument
 
@@ -100,12 +170,18 @@ every other group of settings is a config. Its settings are validated in two pla
 (run.py:1041-1044 and 1178-1186), and B-03 added the missing check of `n_permutations`.
 
 **Change.**
-1. Add the config `Permutation` with the fields `n_permutations`, `shuffle`, `min_shift` and
-   `min_permutations`, and one schema `PERMUTATION_SETTINGS` in `defaults.py` with their types,
-   bounds and defaults.
-2. `run(..., permutation=None)` and every named function take `True`, a `Permutation` or a
-   dict. Remove the five flat arguments.
+1. Add the group `Permutation` with the fields `n_permutations`, `shuffle_method`,
+   `min_shift_fraction` and `warn_permutations_below`, and one schema `PERMUTATION_SETTINGS` in
+   `defaults.py` with their types, bounds and defaults. The group is new, so its fields have the
+   names of `names.md` from the start. Today they are the flat arguments `n_permutations`,
+   `permutation_shuffle`, `permutation_min_shift` and `min_permutations`.
+2. `run(..., permutation=False)` and every named function take `True`, for the defaults, or a
+   `Permutation`. A dict in its place stops the call. Remove the five flat arguments.
 3. Validate the settings against the schema in one place.
+
+**Open.** `n_permutations` is 10 by default, and the call warns below 100. A call that only
+switches the test on therefore warns about its own default. The default waits for the owner
+(point 1 of `plan/part2/README.md`).
 
 **Tests.** `permutation_test=` appears 32 times in 6 test files. Rewrite those calls.
 
@@ -201,6 +277,10 @@ the user nothing to choose by.
 4. Let `best()` work on any result with more than one configuration, whatever its analysis.
 5. Say in the docstring of `to_json` that it exports a result, and that `save` and `load` are
    the pair that restores one.
+6. A result records no mode (A-13). Its figure and its summary follow the quantity and the keys
+   of its grid: a curve for a list of lags, a matrix for pairs of channels, a training curve
+   for one configuration with one repeat, and the table of a sweep otherwise. `view` of E-11
+   carries the choice.
 
 **Done when.** `set(result.keys())` equals the set of keys for which `result.get` succeeds, in
 a test over every case of the snapshot, and the table of `best()` has a column for the gap.
@@ -217,6 +297,10 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 2. Export `create_dataset` and `build_offset_arrays` from `neural_mi.data`.
 3. Export the two sweep plots from `neural_mi.visualize`.
 4. List every public name in `docs/source/api_reference.rst`. `Preprocessing` is missing today.
+5. At the end of phase A the package exports sixteen functions that estimate, the ones of `OWN`
+   in `call_forms.py`, and nine groups of settings: `Processing`, `Preprocessing`, `Model`,
+   `Training`, `Split`, `Estimator`, `Output`, `Rigorous` and `Permutation`. N-01 adds the tenth,
+   `Evaluation`.
 
 **Done when.** Every name in `tests/public_surface.txt` appears in `api_reference.rst`.
 
@@ -269,9 +353,9 @@ variables the value is half the Granger causality statistic.
 2. Add a small ridge to each covariance before its determinant, as a setting of the estimator,
    so that the logarithm stays finite when channels are nearly collinear.
 3. Register it as `estimator='gaussian'`, with `trains_network=False` and `gaussian_cmi` as its
-   conditional form. It then runs wherever `ksg` runs: with every quantity, with `mode='lag'`
-   (the cross-correlation function, in bits), with `mode='pairwise'` (the correlation map, in
-   bits), with a grid and with the rigorous correction.
+   conditional form. It then runs wherever `ksg` runs: with every quantity, with a list of lags
+   (the cross-correlation function, in bits), with `pairwise` (the correlation map, in bits),
+   with a grid and with the rigorous correction.
 4. Refuse a call whose rows are not more numerous than the dimensions of a row, because the
    covariance is then singular and the ridge alone would decide the value. Warn when the rows
    are fewer than a multiple of the dimensions that is a setting, because the value is then
@@ -294,8 +378,8 @@ plain MI, for a conditional quantity and for transfer entropy. Add one snapshot 
 `reference/USING.md` that advises running it first and says what it equals for each kind of
 rows.
 
-**Done when.** `nmi.run(x, y, estimator='gaussian')` returns the exact value on Gaussian data
-within sampling error, and the same call with `mode='lag'` returns a curve.
+**Done when.** `nmi.mi(x, y, estimator=nmi.Estimator('gaussian'))` returns the exact value on
+Gaussian data within sampling error, and the same call with `lag=range(-3, 4)` returns a curve.
 
 ### A-11 An encoder is chosen, loaded and frozen by three settings
 
@@ -382,6 +466,392 @@ the network is trained. No other call changes, because both switches are off by 
 **Done when.** `grep -rn "pretrained_backbone\|pytorch_predefined" neural_mi/ tests/ reference/
 tutorials/` shows nothing, `nmi.Model(encoder='resnet18')` trains the network, and
 `freeze_encoder=True` runs with `'mlp'` and with a class of the user.
+
+### A-12 `dimensionality` and `coding_precision` are functions of their own
+
+**Decided.** The owner decided this form on 3 Dec 2026 and the names on 4 Dec 2026 (`names.md`,
+"The function `nmi.dimensionality`").
+
+**Why.** The modes `dimensionality` and `precision` measure something other than an MI value.
+The first reports a number of dimensions, and the second reports a scale. Both work on plain MI
+only, and both refuse the rigorous correction and the permutation test (E-08). As modes of
+`run()` they take their settings in a config class, `Dimensionality` with 18 fields and
+`Precision` with 5. A parser reads 13 uses of `Dimensionality` that set 7 of its fields, and 12
+uses of `Precision`.
+
+**Change.**
+1. Add the functions `dimensionality(x, y=None, ...)` and `coding_precision(x, y, ...)`. Their
+   settings are their arguments, with the names of `names.md`. `OWN` in `call_forms.py` lists
+   them, and the tables of `names.md` give the name of today beside each one.
+2. Neither function lists `rigorous` or `permutation`. The rule of A-02 writes the message for a
+   call that passes one.
+3. `dimensionality` changes in three places that the owner decided on 4 Dec 2026.
+   - Its ceiling threshold `ceiling_mi_fraction` goes. The function reads the threshold of every
+     call, `Training(ceiling_fraction=...)` today and
+     `Evaluation(warn_ceiling_fraction_above=...)` after phase N. Both are 0.85 by default.
+   - The value `'index'` of the channel split goes. A list in `first_side_channels` selects that
+     split.
+   - The value `'temporal'` of the channel split is written `'lagged'`.
+4. The final message and the summary of `dimensionality` name the next smaller size that was
+   fitted, when the grid skipped sizes below the reading (`names.md`, the section on the
+   function).
+5. The procedure of `dimensionality` and its reference fit stay as they are. The owner confirmed
+   the description of `names.md` on 4 Dec 2026.
+6. The result of `coding_precision` has the key `coding_precision` in place of `precision`.
+7. Delete the classes `Dimensionality` and `Precision`, the arguments `dimensionality=` and
+   `precision=` of `run()`, and the two modes.
+
+**Open.** Six settings of `dimensionality` tune the two choices that the function makes alone,
+its default grid and its reference fit. Whether they are arguments of the function or a group of
+their own waits for the owner (point 1 of `plan/part2/README.md`). Until then they are arguments,
+as in `call_forms.py`.
+
+**Tests.** `mode='dimensionality'` appears 29 times in 11 test files and `mode='precision'` 9
+times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times.
+
+**Pages.** 20 lines of the pages name `mode='dimensionality'` and 10 name `mode='precision'`. Two
+tutorial cells call the dimensionality mode.
+
+**Numbers.** A call that sets `ceiling_mi_fraction` to another value than 0.85 would warn at
+another threshold. No test and no tutorial sets it. No other number changes.
+
+**Done when.** `nmi.dimensionality(x, y)` and `nmi.coding_precision(x, y, corruption_levels=...)`
+return a result, `nmi.dimensionality(x, y, rigorous=True)` stops with a message, and
+`nmi.Dimensionality` does not exist.
+
+### A-13 `run` and `mode` leave the public surface
+
+**Decided.** The owner decided on 3 Dec 2026 that no public function is called `run`.
+
+**Why.** After A-02, A-03 and A-12 no call outside the package names `run()` or a mode. One entry
+called `run` mixes quantities and procedures. Its argument `mode` had to be checked against
+eight config classes.
+
+**Change.**
+1. Remove `run` from `neural_mi/__init__.py` and from `__all__`. The function that the sixteen
+   public functions call stays in the engine, under a name that the package does not export.
+2. Remove the argument `mode` from that function. The procedure follows from the function that
+   was called and from `pairwise`. The record of a call (E-12) keeps the name of the procedure
+   for the engine.
+3. Remove the code that checks a config against a mode. 33 lines of `run.py` read the mode or
+   its record today.
+4. Rewrite the eight docstrings of the package that show `nmi.run(`.
+
+**Tests.** Rewrite the tests that pass a mode as a variable. `call_forms.py` counts 23 such
+calls. Add a test that the public surface (S-04) lists the sixteen functions and no `run`.
+
+**Pages.** `reference/USING.md` presents the modes in its first sections. P-13 rewrites it
+around the functions.
+
+**Done when.** `hasattr(nmi, 'run')` is false, `nmi.mi(x, y, mode='lag')` stops with a message,
+and `grep -rn "nmi\.run(" --include=*.py --include=*.md --include=*.ipynb .` shows nothing
+outside `plan/` and `CHANGELOG.md`.
+
+### A-14 Repeats are a setting of the run
+
+**Decided.** The owner decided this on 4 Dec 2026, in the fourth answer.
+
+**Why.** A user asks for five repeats with `sweep_grid={'run_id': range(5)}`, and the pages call
+the same thing a repeat. `run_id` is no setting of the library, and the key turns one estimate
+into a sweep. A parser reads 92 keys of a sweep grid in the tests, the tutorials and the pages,
+and 46 of them are `run_id`.
+
+**Change.**
+1. Every function takes `n_repeats=1`. Each configuration is run that many times. The repeats
+   get the seeds that a grid over `run_id` gives them today.
+2. `run_id` is no key of a grid any more. A grid that contains it stops like a grid with any
+   unknown key.
+3. A-06 says how a result with several repeats is shown. This step does not change it.
+
+**Tests.** `run_id` appears 95 times in the tests. Rewrite the grids over it. Add a test that
+`n_repeats=3` gives the numbers of `sweep_grid={'run_id': range(3)}` of today.
+
+**Pages.** `run_id` appears 11 times in the tutorials and 27 times in the pages. The column
+`run_id` of a result is renamed in N-06.
+
+**Numbers.** Unchanged, by the test above.
+
+**Done when.** `nmi.mi(x, y, n_repeats=3)` returns three repeats, and no grid of the tests, the
+tutorials or the pages has the key `run_id`.
+
+## Phase N: the names
+
+The owner decided the names on 4 Dec 2026 in eight answers. `plan/part2/names.md` contains them
+with the reason for each one, `names_readings.jsonl` is the map from the name of today to the
+name after, and `names_grammar.py` tests the rules of a name. This phase gives every setting,
+value, key and class its name. It comes after phase A, because the earlier phases describe the
+code with the names of today, and because both phases touch the same lines of every call.
+
+Nothing is released, so a new name replaces the old one in one pass over the package, the tests,
+the tutorials and the pages. No old name stays, and no message translates one.
+
+The steps run in the order N-01 to N-08. N-01 changes the groups, N-02 renames, and the other
+steps change what is more than a name. `call_forms.py` measures the work. The tests, the
+tutorials and the pages build 732 group objects with 2214 settings. 1011 settings get a new
+name, 11 go and 33 move to another group. `python plan/part2/names_grammar.py` and
+`python plan/part2/call_forms.py` must pass after each step.
+
+Two changes that the owner agreed to belong to other phases. `step_size` as a distance and the
+new `step_fraction` belong to phase W. That phase is rewritten after point 2 of
+`plan/part2/README.md`. The design of the encoder is step A-11.
+
+### N-01 `nmi.Training` becomes two groups, and four settings move
+
+**Decided.** The owner decided the two groups and the moves on 4 Dec 2026, in the fifth answer.
+
+**Why.** `Training` has 44 settings of four kinds. Two blind readers looked in another group for
+13 of them. 18 settings say how the network is optimised. 23 say how the estimate is read from a
+training run and checked. Three belong to the output or to the ladder of the correction, and the
+two channel names of `Output` describe the data (`names.md`, "Where a reader looks for a
+setting").
+
+**Change.**
+1. Add the group `Evaluation` to `config.py`, with the 23 settings that `names_readings.jsonl`
+   moves to `nmi.Evaluation`. `Training` keeps 18.
+2. Every public function takes `evaluation=None` beside `training`, as an object of the group.
+   The functions then share eight groups.
+3. Move `save_best_model_path` and `track_train_mi` from `Training` to `Output`.
+4. Move `channel_names_x` and `channel_names_y` from `Output` to `Processing`.
+5. Move `min_reliable_samples` from `Training` to `Rigorous`.
+6. The engine reads a setting by its key in the schema, so no code of the engine changes. A
+   group refuses a setting that it does not have, and the message names the group that has it,
+   as `_group_class` does in `call_forms.py`.
+7. The fields keep the names of today in this step. N-02 renames them.
+
+**Tests.** `translate_settings` in `call_forms.py` counts the work. 28 objects of `Training` and
+2 of `Output` are divided between two groups. 12 settings go from `Training` to `Evaluation`, 16
+from `Training` to `Output`, 3 from `Training` to `Rigorous` and 2 from `Output` to
+`Processing`. Add a test that `Training(ceiling_fraction=0.9)` stops with a message that names
+`Evaluation`.
+
+**Pages.** `reference/PARAMETERS.md` gains a table for `Evaluation`. Its tables of `Training`,
+`Output`, `Processing` and `Rigorous` change.
+
+**Numbers.** Unchanged.
+
+**Done when.** `Training` has 18 fields and `Evaluation` has 23, and the snapshot of the public
+surface (S-04) lists them.
+
+### N-02 Every setting has one name, the name of `names.md`
+
+**Decided.** The owner accepted the rules of a name and the names on 4 Dec 2026.
+
+**Why.** Today one idea is written with many words, and a rule covers few names. A share ends in
+six different words, a switch starts with 18 different first words, and no threshold that only
+warns says so. Two blind readers read 131 of the 195 names of today right and 182 of the names
+after. A setting also has two names. The field of `Split` is `mode`, and the engine, a sweep
+grid and a column of a result call it `split_mode`. `to_base_params` gives such a second name to
+eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
+
+**Change.**
+1. Rename every setting from `today` to `final` of `names_readings.jsonl`: the field of its
+   group, its key in the schemas of `defaults.py`, the argument of a function, the key in the
+   settings of a stream, the key of a sweep grid, the column of a result that reports it, and
+   the word in every message and page. 118 settings change their name.
+2. The name of the field is the name everywhere. Remove the eleven second names. `SECOND_NAMES` in
+   `call_forms.py` lists them with their fields.
+3. Go group by group, and do not replace a word in all files at once. A name of today can be
+   the name of another setting after. `split_method` is a setting of `dimensionality` today and
+   becomes `channel_split_method`, while `mode` of `Split` becomes `split_method`. `lag` of
+   `dimensionality` becomes `temporal_lag`, and `lag` of a quantity stays.
+4. A setting that a later step adds follows the rules of `names.md`. Copy the rules of
+   `names_grammar.py` into a test of the package, because phase P removes `plan/`.
+
+**Tests.** The tests build 732 group objects together with the tutorials and the pages, and 1011
+of their settings get a new name. A sweep grid has 5 keys that get a new name and 4 that are a
+second name. Update `tests/test_call_forms.py` to the calls of `call_forms.py` as they are.
+
+**Pages.** `reference/PARAMETERS.md` lists every setting. `reference/MESSAGES.md` quotes the
+messages that name a setting.
+
+**Numbers.** Unchanged. The pass changes no default and no behaviour. The settings whose type,
+values or definition change are the steps N-03 to N-05.
+
+**Done when.** The fields of each group in the snapshot of the public surface equal the `final`
+names of that group in `names_readings.jsonl`, `python plan/part2/names_grammar.py` passes, and
+no `to_base_params` renames a field.
+
+### N-03 The values of a setting follow four rules
+
+**Decided.** The owner decided the values on 4 Dec 2026, in the sixth and the seventh answer.
+
+**Why.** A value is a name that a user types, and the values of today break four rules that
+`names.md` states ("The values of a setting"). The pages give `whitening=None` as the way to
+switch the whitening off, and `None` means "not set", so the default applies and the value
+cannot be written. One transform is `'std'` in one setting and `'zscore'` in another. Two
+switches are written as strings or as three states. Four values contain a space.
+
+**Change.**
+1. "Off" is the word `'none'`. `embedding_whitening_method='none'` switches the whitening off,
+   and `None` means that the setting is not set.
+2. `'std'` is the one word for the transform that centres a channel and divides it by its
+   standard deviation. `channel_transform='zscore'` becomes `'std'`.
+3. `input_scaling` with the values `'auto'` and `'none'` becomes the switch
+   `use_input_scaling`, `True` or `False`.
+4. `temporal_chunking` with `True`, `False` and `None` becomes `chunk_method` with `'blocked'`
+   and `'random'`. A result reports the same two words, in place of `'contiguous'` and
+   `'permuted'`.
+5. `'col_interleaved'` becomes `'column_interleaved'`.
+6. The values of `curve_diagnosis` lose their space: `'flat_top'`, `'not_resolved'`,
+   `'too_fast'` and `'still_rising'`.
+7. `set_verbosity` takes its levels in lower case (see X-09).
+
+**Tests.** Update the tests that pass or compare these values. Add a test that
+`embedding_whitening_method='none'` returns embeddings that are not whitened.
+
+**Pages.** `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** Unchanged for a call that writes the new value of the old one. A call that passed
+`whitening=None` and got the default whitening keeps getting it.
+
+**Done when.** `grep -rn "'zscore'\|'col_interleaved'\|'flat top'\|temporal_chunking" neural_mi/`
+shows nothing, and `use_input_scaling` takes `True` or `False`.
+
+### N-04 The held-out shortfall has one definition
+
+**Decided.** The owner decided this on 4 Dec 2026, in the seventh answer: two settings, one
+definition.
+
+**Why.** Two settings warn when the held-out value is far below the training value. The two are
+written in opposite directions. `Training(gap_share=0.5)` warns when the held-out value is below
+this share of the training value (`falls_short`, training/epochs.py). `held_out_gap=0.1` of the
+dimensionality analysis warns when the held-out value falls short of the training value by more
+than this share (analysis/dimensionality.py:739).
+
+**Change.**
+1. Both settings warn when the held-out value falls short of the training value by more than
+   the share. `warn_held_out_shortfall_above` of `Evaluation` has the default 0.5 and checks
+   every trained network. `warn_reference_held_out_shortfall_above` of `dimensionality` has the
+   default 0.1 and checks the reference fit.
+2. Turn the comparison of `falls_short` round. A value v of `gap_share` of today is written
+   1 - v.
+
+**Tests.** Update the tests of `falls_short`. Add a test that the two settings give the same
+verdict for the same pair of values and the same share.
+
+**Pages.** `reference/PARAMETERS.md` and `reference/MESSAGES.md`.
+
+**Numbers.** The default stays 0.5, so a call with the defaults warns as today. A call that set
+`gap_share=v` warns as today when it is written with 1 - v.
+
+**Done when.** One function compares the held-out value with the training value for both
+settings.
+
+### N-05 The options of an estimator are keywords
+
+**Decided.** The owner decided this on 4 Dec 2026, in the sixth answer.
+
+**Why.** `Estimator(name='ksg', params={'k': 4})` passes the options of the estimator in a dict,
+while every other setting of the library is a keyword. A wrong key of the dict is found late.
+
+**Change.**
+1. `Estimator` takes the name first and the options of that estimator as keywords, as in
+   `nmi.Estimator('ksg', n_neighbors=4)` and `nmi.Estimator('smile', clip=5.0)`. The setting
+   `params` goes.
+2. An option that the named estimator does not have stops the call, and the message lists the
+   options that it has. `ESTIMATOR_OPTIONS` in `call_forms.py` gives them.
+3. In a sweep grid the name of the estimator is the key `estimator`, and each option is a key
+   of its own.
+
+**Tests.** The tests, the tutorials and the pages build `Estimator` 23 times. One sweep grid has
+the key `estimator_params`.
+
+**Pages.** The table of `Estimator` in `reference/PARAMETERS.md`.
+
+**Numbers.** Unchanged.
+
+**Done when.** `nmi.Estimator('smile', n_neighbors=4)` stops with a message that lists `clip`,
+and `Estimator` has no field `params`.
+
+### N-06 The keys of a result follow six rules
+
+**Decided.** The owner decided `estimate` as the word for the value on 4 Dec 2026, in the fourth
+answer, and accepted the other keys with the names.
+
+**Why.** The result of a call has about 130 attributes, columns and keys. The value of every
+quantity is in a column `mi_mean` today, also for transfer entropy and for a difference of three
+terms. Six flags do not read as flags, a repeat is `run` in one key and `repeat` in another, and
+a count does not say what it counts (`names.md`, "The keys of a result").
+
+**Change.**
+1. Rename the 74 keys that the tables of `names.md` list. `estimate` is the value of the
+   quantity that the user asked for, and `mi` is the MI of one network.
+2. Apply the six rules of `names.md` to every key that a later step adds. A key that reports a
+   setting has the name of the setting. A flag starts with `is_` or `has_`. A number of things
+   starts with `n_`. An aggregate over the repeats ends in `_mean` or `_std`, and `_raw` comes
+   before it.
+3. `run_id` becomes `repeat_id`, and `n_runs` becomes `n_repeats`.
+4. `Results.get`, `Results.keys()` (A-07), `summary()`, the figures and `save` and `load` read
+   the new keys. Nothing is released, so `load` reads no result of the old form.
+
+**Tests.** Update the tests that read a key. `tests/results_factory.py` builds results by hand
+and follows.
+
+**Pages.** `reference/USING.md` says what `_raw` means in a key. The tutorials read `mi_mean` and
+other keys in their cells and follow.
+
+**Numbers.** Unchanged.
+
+**Done when.** The keys of the results of the characterisation snapshot (S-02) equal the names
+of the tables of `names.md`.
+
+### N-07 The functions, the classes and the modules
+
+**Decided.** The owner decided these names on 4 Dec 2026, in the fourth, the fifth and the
+eighth answer.
+
+**Why.** Both blind readers of the third reading read `CombinationWarning` as a warning about a
+questionable combination of settings, and read `offset_quantity` as a quantity at one time
+offset. `nmi.preprocessing` is a module, `nmi.Preprocessing` is a class, and `preprocessing=` is
+an argument. One transform is the class `ZScore` and the value `'std'`.
+
+**Change.**
+1. `offset_quantity` becomes `custom_quantity`.
+2. `CombinationWarning` becomes `DifferenceWarning`.
+3. The module with the transform classes becomes `nmi.transforms`. After L-09 the file
+   `preprocessing.py` contains the transforms and three helpers. Rename it to `transforms.py`.
+   The group `nmi.Preprocessing` and the argument `preprocessing=` stay.
+4. The class `ZScore` becomes `Standardize`. The six public classes of the module are then
+   `Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`.
+
+**Open.** A user who writes an encoder of their own subclasses `nmi.models.BaseEmbedding`. Under
+the rule "one idea, one word" the class is `BaseEncoder`, and `LRUEmbedding` and
+`BranchedEmbedding` follow. The owner has not answered this point (`names.md`, "The functions
+and the groups").
+
+**Tests.** `offset_quantity(` appears 8 times in the tests, `CombinationWarning` 7 times and
+`ZScore` twice.
+
+**Pages.** `CombinationWarning` appears 5 times in the tutorials and 3 times in the pages. The
+pages name the module four times.
+
+**Done when.** `nmi.transforms.Standardize` exists, and
+`grep -rn "offset_quantity\|CombinationWarning\|ZScore" neural_mi/ tests/ reference/ tutorials/`
+shows nothing.
+
+### N-08 Every warning names its setting with its group
+
+**Decided.** The author decided this after the fourth blind reading (`names.md`, "Where a reader
+looks for a setting"), and the owner raised no point on it.
+
+**Why.** 23 settings are thresholds that only warn. The fourth reading asked two readers for the
+group of 21 of them. Both readers placed 17 in `output`, and both found 2 in their group. A
+reader of a bare `warn_` name does not know its group. The warning is where a user meets the threshold, so the warning
+says where it is set.
+
+**Change.**
+1. Every warning that compares a threshold names the setting with its group and its value, as
+   in `Evaluation(warn_ceiling_fraction_above=0.85)`. The warnings of today do this with the
+   names of today.
+2. For a threshold that is an argument of a function, the message names the function, as in
+   `dimensionality(warn_restart_spread_above=0.1)`.
+
+**Tests.** Add one test that walks over the `warn_` settings of the public surface. For each
+one, a message of the package contains the name of the setting together with its group.
+
+**Pages.** `reference/MESSAGES.md` quotes each warning.
+
+**Done when.** The test passes for all 23 settings.
 
 ## Phase P: pages, packaging and release
 
@@ -559,27 +1029,31 @@ adds several.
 **Change.**
 1. Rewrite `INTERNALS.md` from the section "What the code looks like at the end" of
    `plan/part2/README.md`: the path of a call, the layers, the tree and the home of each concept.
-2. Rewrite its sections on adding a mode, an encoder, an estimator and a processor for the
+2. Rewrite its sections on adding a quantity, an encoder, an estimator and a processor for the
    registries of phase R.
 3. Describe the snapshot, the layer test and the surface test in `TESTING.md`.
 
 **Done when.** `tests/test_docs_drift.py` passes and `INTERNALS.md` names no deleted module.
 
-### P-13 Rewrite USING.md around the three choices of a call, and run the tutorials again
+### P-13 Rewrite USING.md around the functions, and run the tutorials again
 
-**When.** After phase A.
+**When.** After phases A and N.
 
 **Why.** `reference/USING.md` presents the modes and the named functions as two lists that
-overlap. After phase A a call makes three choices: the quantity, the analysis and the modifiers. The five tutorials and the
-notebook of the README figures store their outputs, and the API and some numbers have changed.
+overlap. After phase A a call makes three choices. The function says what is measured. Its own
+arguments say where and when: the windows, `lag` and `pairwise`. The two steps and the groups of
+settings say how the quantity is estimated and checked. The five tutorials and the notebook of
+the README figures store their outputs, and the API and some numbers have changed.
 
 **Change.**
-1. Organise `USING.md` as the quantity (chosen signals, then chosen times with the named
-   functions), the analysis and the modifiers.
-2. Check its table of what each mode accepts against `MODES`.
-3. Run the five tutorials and `docs/figures/readme_figures.ipynb` again. Compare every number
+1. Organise `USING.md` as the sixteen functions, then the arguments of a function, then the two
+   steps and the groups of settings.
+2. Generate its table of what each function accepts from the signatures.
+3. Say what `_raw` means in a key of a result, and show `grouped_warnings()` in a `with`
+   statement (`names.md`, "For the session that renames").
+4. Run the five tutorials and `docs/figures/readme_figures.ipynb` again. Compare every number
    that a reference page quotes with the new outputs.
-4. Update the examples of `README.md` and `paper.md`.
+5. Update the examples of `README.md` and `paper.md`.
 
 **Done when.** Every notebook runs from a clean kernel, and `tests/test_docs_drift.py` passes.
 

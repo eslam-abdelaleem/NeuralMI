@@ -1,37 +1,44 @@
 """The public calls at the end of Part 2, as signatures that Python checks.
 
-This file is plan material. It is no part of the package and it trains nothing. It tests one
-answer to a question of 3 Dec 2026. The question is whether the library can drop `mode` and the
-classes `Lag`, `Pairwise`, `Dimensionality` and `Precision`, once every quantity is a function of
-its own.
+This file is plan material. It is no part of the package and it trains nothing. It tests the form
+of a call that the owner decided on 3 and 4 Dec 2026. Every quantity is a function of its own.
+`mode` and the classes `Lag`, `Pairwise`, `Dimensionality` and `Precision` go. Every setting has
+the name of `names.md`.
 
-The file contains five things.
+The file contains six things.
 
-1. `OWN` lists, for each public function, the arguments that belong to that function alone.
+1. `RECORD` is `names_readings.jsonl`, the name of every setting today and after. The groups of
+   this file take their settings from it, so the file contains no second list of names.
+2. `OWN` lists, for each public function, the arguments that belong to that function alone.
    `CHECKS` and `SHARED` are the arguments that the functions have in common.
-2. `refuse` writes the message for an argument that a function does not list. The message names
-   the functions that take the argument. One rule writes every such message.
-3. `check_form` tests how a group of settings or a step is written. A group is an object, as in
+3. `refuse` writes the message for an argument that a function does not list. The message names
+   the functions that take the argument. One rule writes every such message. A group refuses a
+   setting that it does not have in the same way, and names the group that has it.
+4. `check_form` tests how a group of settings or a step is written. A group is an object, as in
    `model=nmi.Model(...)`. A step that is off unless asked is `True` or an object. The owner
    agreed to this rule on 3 Dec 2026.
-4. `EXAMPLES` are the full calls shown to the owner. Each one must fit its signature.
-   `REFUSED` are wrong calls. Each one must stop with a message that shows the right call.
-5. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
+5. `EXAMPLES` are the full calls shown to the owner, with the names after the renaming. Each one
+   must fit its signature and the settings of its groups. `REFUSED` are wrong calls. Each one
+   must stop with a message that shows the right call.
+6. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
    the tutorials and the pages, writes it in the new form, and tests that form against the
-   signatures. The rules of the translation are the map for the session that rewrites the calls.
-   It also counts how each call of today writes a group or a step.
+   signatures. `translate_settings` reads every group object and every sweep grid of the same
+   sources and counts what becomes of each setting. The rules of the two translations are the
+   map for the session that rewrites the calls.
 
-The arguments have the names of today, with one exception. `bidirectional` of transfer entropy
-is `both_directions`, by the owner's answer of 3 Dec 2026. `names.md` lists the other new names.
-They enter this file once the general rules of the names are settled.
+Four details of the form are open, and a comment marks each one where it applies: where
+`equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning
+numbers of `dimensionality` are arguments or a group, and the default of the permutation test.
+The settings of a stream are a dict as today, because the shape of `Processing` belongs to
+point 2 of the README.
 
 Run it from the root of the repository:
 
     python plan/part2/call_forms.py
 
-Result on 3 Dec 2026 (commit bcdb1c8):
+Result on 4 Dec 2026 (commit 79cbe2a):
 
-    the 24 example calls fit their signatures, and the 13 wrong calls stop with a message
+    the 30 example calls fit their signatures, and the 17 wrong calls stop with a message
     calls of nmi.run read by the parser: 457. 406 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
@@ -40,6 +47,12 @@ Result on 3 Dec 2026 (commit bcdb1c8):
     the calls of today write `estimator` as a string 47 times and as an object 22 times. They
         write a dict in place of a group or a step 11 times. These 58 values change their
         spelling under the rule of `check_form`.
+    the sources build 732 group objects with 2214 settings. 1192 settings keep their name, 1011
+        get a new name and 11 go. 33 move to another group, and 30 objects of today are divided
+        between two groups (28 of `Training` and 2 of `Output`).
+    the sweep grids have 92 keys that the parser reads. 46 are `run_id`, which becomes
+        `n_repeats`. 35 keep their name, 5 get a new name, 4 are a second name of `config.py`
+        and 2 are no setting.
 
 The six refused calls are tests that expect an error today: a missing `w_data`, a missing
 `history_window`, two unknown arguments, and two requests of the permutation test with the
@@ -56,11 +69,35 @@ import collections
 import glob
 import inspect
 import json
+import pathlib
 import re
 import sys
 import types
 
 import neural_mi
+
+# ----------------------------------------------------------------------------------------------
+# 0. The names
+# ----------------------------------------------------------------------------------------------
+
+# One line for each setting: its group and its name today, its name after the renaming (`final`,
+# None when the setting goes) and the group that it moves to. A new setting has no name of today.
+RECORD = [json.loads(line) for line in open(pathlib.Path(__file__).parent / 'names_readings.jsonl')
+          if line.strip()]
+
+
+def after(group: str) -> tuple:
+    """The settings of a group after the renaming and the moves."""
+    return tuple(r['final'] for r in RECORD if r['final'] and (r['moves_to'] or r['group']) == group)
+
+
+def renames(*groups: str) -> dict:
+    """For each setting that these groups have today: the group and the name after."""
+    return {r['today']: (r['moves_to'] or r['group'], r['final'])
+            for r in RECORD if r['today'] and r['group'] in groups}
+
+
+STREAMS = {kind: f"x_params of a '{kind}' stream" for kind in ('continuous', 'spike', 'categorical')}
 
 # ----------------------------------------------------------------------------------------------
 # 1. The signatures
@@ -69,6 +106,7 @@ import neural_mi
 # The arguments that belong to one function. A window, a lag and a list of pairs are written by
 # name. A window or a lag may be a list, and the call then estimates every value of the list
 # (step E-10: a list in an argument is a key of the grid).
+# Open detail of point 1: whether `pairwise` takes ordered pairs for a directed quantity.
 OWN = {
     # the quantities
     'mi':                           "x, y=None, *, lag=0, pairwise=False",
@@ -83,32 +121,38 @@ OWN = {
     'cross_predictive_information': "x, y, *, history_window, future_window=None, stride=1",
     'instantaneous_exchange':       "x, y, *, history_window, stride=1",
     'directed_information_rate':    "x, y, *, history_window, stride=1",
-    'mi_rate':                      "x, y, *, history_window, half_width, stride=1",
+    'mi_rate':                      "x, y, *, history_window, half_window_x, stride=1",
     'instantaneous_mi':             "x, y, *, stride=1",
     'block_mi':                     "x, y, *, window_size",
-    'offset_quantity':              "data, spec, *, stride=1",
+    'custom_quantity':              "data, spec, *, stride=1",
     # two measurements that are no MI value: a number of dimensions and a scale
     'dimensionality':               "x, y=None, *, embedding_dims=None, n_restarts=4, "
-                                    "saturation_ratio=0.95, reference_dim=None, "
-                                    "split_method='random', n_splits=None, lag=1, "
-                                    "channel_indices_x=None, ceiling_mi_fraction=0.85, "
-                                    "grid_reach=2.0, grid_small=10, grid_medium=20, grid_points=10, "
-                                    "reference_fill=0.75, refit_reach=4.0, confirm_steps=3, "
-                                    "restart_spread=0.1, held_out_gap=0.1",
-    'precision':                    "x, y, *, tau_grid, corrupt_target='x', "
-                                    "corruption_method='rounding', n_noise_samples=50, "
-                                    "threshold_ratio=0.9",
+                                    "plateau_fraction=0.95, reference_dim=None, "
+                                    "channel_split_method='random', n_channel_splits=None, "
+                                    "temporal_lag=1, first_side_channels=None, "
+                                    "grid_reach_factor=2.0, max_small_grid_dim=10, "
+                                    "max_medium_grid_dim=20, n_log_grid_points=10, "
+                                    "max_reference_fill_fraction=0.75, reference_refit_factor=4.0, "
+                                    "confirm_steps=3, warn_restart_spread_above=0.1, "
+                                    "warn_reference_held_out_shortfall_above=0.1",
+    'coding_precision':             "x, y, *, corruption_levels, corrupted_signal='x', "
+                                    "corruption_method='rounding', n_noise_draws=50, "
+                                    "threshold_fraction=0.9",
 }
+# Whether the tuning numbers of `dimensionality` are arguments or a group of their own is an open
+# detail of point 1. Their names are decided.
 
 # The two checks of an estimate. Every quantity takes them. `True` asks for the defaults, and an
 # object sets the details: `nmi.Rigorous(...)` or `nmi.Permutation(...)`.
+# Open detail of point 1: the default of the permutation test. `n_permutations` is 10 today, and
+# the call warns below 100.
 CHECKS = "rigorous=False, permutation=False"
 # The table of step E-08 refuses both checks for these two functions, so they do not list them.
-WITHOUT_CHECKS = ('dimensionality', 'precision')
+WITHOUT_CHECKS = ('dimensionality', 'coding_precision')
 
 # The groups of settings and the settings of the run. Every function takes them.
-SHARED = ("processing=None, preprocessing=None, model=None, training=None, split=None, "
-          "estimator=None, output=None, sweep_grid=None, "
+SHARED = ("processing=None, preprocessing=None, model=None, training=None, evaluation=None, "
+          "split=None, estimator=None, output=None, sweep_grid=None, n_repeats=1, "
           "n_workers=1, seed=None, device=None, verbose=True, show_progress=True")
 
 # How an argument is passed. Each kind of argument has one written form. The owner agreed to
@@ -119,7 +163,8 @@ SHARED = ("processing=None, preprocessing=None, model=None, training=None, split
 #   a step that is off    True for its defaults, or an object of the step for other settings
 #   the run               a plain value
 GROUPS = {'processing': 'Processing', 'preprocessing': 'Preprocessing', 'model': 'Model',
-          'training': 'Training', 'split': 'Split', 'estimator': 'Estimator', 'output': 'Output'}
+          'training': 'Training', 'evaluation': 'Evaluation', 'split': 'Split',
+          'estimator': 'Estimator', 'output': 'Output'}
 STEPS = {'rigorous': 'Rigorous', 'permutation': 'Permutation'}
 
 
@@ -131,6 +176,13 @@ def _signature(name: str) -> inspect.Signature:
 
 
 SIGNATURES = {name: _signature(name) for name in OWN}
+
+# The record and the signatures agree on every name.
+_listed = {p for sig in SIGNATURES.values() for p in sig.parameters}
+_recorded = set(after('a quantity function') + after('nmi.dimensionality') + after('nmi.precision'))
+assert _recorded <= _listed, f"in the record and in no signature: {sorted(_recorded - _listed)}"
+assert set(after('nmi.dimensionality')) <= set(SIGNATURES['dimensionality'].parameters)
+assert set(after('nmi.precision')) <= set(SIGNATURES['coding_precision'].parameters)
 
 # ----------------------------------------------------------------------------------------------
 # 2. One rule for an argument that a function does not list
@@ -215,21 +267,47 @@ def call(function: str, *args, **kwargs) -> inspect.BoundArguments:
     return bound
 
 
-class Permutation:
-    """Stands for the config of step A-04."""
+def _elsewhere(setting: str, group: str) -> str:
+    """Where a setting is, for the message about a setting that a group does not have."""
+    homes = sorted({r['moves_to'] or r['group'] for r in RECORD if r['final'] == setting} - {group})
+    homes = [h + '()' if h.startswith('nmi.') and h[4].isupper() else h for h in homes]
+    return f" It is a setting of {' and of '.join(homes)}." if homes else ''
 
-    def __init__(self, n_permutations=None, shuffle=None, min_shift=None, min_permutations=None):
-        pass
+
+def _check_stream(group: str, name: str, params) -> None:
+    """The keys of the settings of one stream, whatever its kind. The settings of a stream are a
+    dict as today. The shape of `Processing` is a matter of point 2."""
+    if not isinstance(params, dict):
+        return
+    allowed = sum((after(g) for g in STREAMS.values()), ())
+    for key in params:
+        if key not in allowed:
+            raise TypeError(f"nmi.{group}({name}=...) has no setting `{key}`.")
 
 
-# The options of each estimator today (reference/PARAMETERS.md, `Estimator`).
+def _group_class(group: str) -> type:
+    """Stands for a group at the end: it takes the settings of the record, by their names after."""
+    fields = after(f"nmi.{group}")
+
+    def __init__(self, **settings):
+        for name in settings:
+            if name not in fields:
+                raise TypeError(f"nmi.{group}() has no setting `{name}`." + _elsewhere(name, f"nmi.{group}"))
+        for side in 'xyw':
+            _check_stream(group, f"processor_params_{side}", settings.get(f"processor_params_{side}"))
+
+    return type(group, (), {'__init__': __init__, 'fields': fields})
+
+
+# The options of each estimator (reference/PARAMETERS.md, `Estimator`), by their names after.
 ESTIMATOR_OPTIONS = {'infonce': (), 'smile': ('clip',),
-                     'ksg': ('k', 'gaussianize', 'exclude', 'max_tied_share')}
+                     'ksg': ('n_neighbors', 'gaussianize', 'exclusion_window', 'warn_tied_fraction_above')}
+assert {o for options in ESTIMATOR_OPTIONS.values() for o in options} | {'name'} == set(after('nmi.Estimator'))
 
 
 class Estimator:
     """Stands for the group at the end: the name first, then the options of that estimator as
-    keywords. Today the options are a dict, `Estimator(name='smile', params={'clip': 5.0})`."""
+    keywords. Today the options are a dict, `Estimator(name='ksg', params={'k': 4})`."""
 
     def __init__(self, name='infonce', **options):
         if name not in ESTIMATOR_OPTIONS:
@@ -242,11 +320,14 @@ class Estimator:
                 raise TypeError(f"The estimator {name!r} has no option `{option}`. {has}")
 
 
+CLASSES = {group: _group_class(group) for group in list(GROUPS.values()) + list(STEPS.values())
+           if group != 'Estimator'}
+CLASSES['Estimator'] = Estimator
+
+
 def _namespace() -> types.SimpleNamespace:
-    """`nmi` as the examples see it: the new functions, and the groups of settings of today."""
-    space = types.SimpleNamespace(Permutation=Permutation, Estimator=Estimator)
-    for group in ('Model', 'Training', 'Split', 'Output', 'Processing', 'Preprocessing', 'Rigorous'):
-        setattr(space, group, getattr(neural_mi, group))
+    """`nmi` as the examples see it: the functions and the groups at the end."""
+    space = types.SimpleNamespace(**CLASSES)
     for name in OWN:
         setattr(space, name, (lambda name: lambda *a, **k: call(name, *a, **k))(name))
     return space
@@ -260,21 +341,22 @@ EXAMPLES = '''
 # 1. One number, with everything that a careful analysis sets.
 result = nmi.mi(
     spikes_ca1, spikes_ca3,
-    processing=nmi.Processing(x='spike', x_params={'window_size': 0.5}),
+    processing=nmi.Processing(processor_x='spike', processor_params_x={'window_size': 0.5}),
     model=nmi.Model(embedding_dim=16, hidden_dim=128),
-    training=nmi.Training(n_epochs=200, batch_size=256, patience=20),
-    split=nmi.Split(mode='blocked'),
+    training=nmi.Training(max_epochs=200, batch_size=256, patience=20),
+    evaluation=nmi.Evaluation(test_eval_rows=2000),
+    split=nmi.Split(split_method='blocked'),
     estimator=nmi.Estimator('smile', clip=5.0),
     rigorous=True,
     permutation=True,
-    n_workers=4, seed=0,
+    n_repeats=5, n_workers=4, seed=0,
 )
 
 # 2. The same quantity at 21 lags. A list in an argument is a sweep.
 curve = nmi.mi(
     lfp, running_speed,
     lag=range(-10, 11),
-    processing=nmi.Processing(x='continuous', x_params={'window_size': 0.2}),
+    processing=nmi.Processing(processor_x='continuous', processor_params_x={'window_size': 0.2}),
     permutation=nmi.Permutation(n_permutations=200),
     seed=0,
 )
@@ -283,7 +365,7 @@ curve = nmi.mi(
 matrix = nmi.mi(
     spikes,
     pairwise=True,
-    processing=nmi.Processing(x='spike', x_params={'window_size': 0.5}),
+    processing=nmi.Processing(processor_x='spike', processor_params_x={'window_size': 0.5}),
     n_workers=8, seed=0,
 )
 
@@ -293,7 +375,7 @@ te = nmi.conditional_transfer_entropy(
     ca3, ca1, given=entorhinal,
     history_window=[1, 2, 5, 10],
     both_directions=True,
-    rigorous=nmi.Rigorous(gamma_range=range(1, 7)),
+    rigorous=nmi.Rigorous(n_chunks=range(1, 7)),
     model=nmi.Model(embedding_dim=16, hidden_dim=128),
     n_workers=4, seed=0,
 )
@@ -316,12 +398,23 @@ network = nmi.transfer_entropy(
 )
 
 # 7. The two measurements that are no MI value.
-dims = nmi.dimensionality(population_a, population_b, n_restarts=4, saturation_ratio=0.95, seed=0)
-dims = nmi.dimensionality(population, split_method='random', n_splits=5, seed=0)
-scale = nmi.precision(
+dims = nmi.dimensionality(population_a, population_b, n_restarts=4, plateau_fraction=0.95, seed=0)
+dims = nmi.dimensionality(population, channel_split_method='random', n_channel_splits=5, seed=0)
+dims = nmi.dimensionality(population, channel_split_method='lagged', temporal_lag=5, seed=0)
+scale = nmi.coding_precision(
     spikes_a, spikes_b,
-    tau_grid=[0.001, 0.002, 0.005, 0.01, 0.02],
-    processing=nmi.Processing(x='spike', x_params={'window_size': 0.5}),
+    corruption_levels=[0.001, 0.002, 0.005, 0.01, 0.02],
+    processing=nmi.Processing(processor_x='spike', processor_params_x={'window_size': 0.5}),
+    seed=0,
+)
+
+# 8. Images on one side and spikes on the other. The network of the X side comes from torchvision
+#    with its pretrained weights and stays frozen. The MLP of the Y side is trained.
+result = nmi.mi(
+    images, spikes,
+    model=nmi.Model(encoder='resnet18', use_pretrained_weights=True, freeze_encoder=True,
+                    encoder_y='mlp'),
+    preprocessing=nmi.Preprocessing(channel_transform='std'),
     seed=0,
 )
 
@@ -331,10 +424,12 @@ nmi.conditional_mi(x, y, given=w)
 nmi.interaction_information(x, y, w)
 nmi.transfer_entropy(x, y, history_window=5)
 nmi.predictive_information(x, history_window=5)
-nmi.mi_rate(x, y, history_window=5, half_width=2)
+nmi.mi_rate(x, y, history_window=5, half_window_x=2)
 nmi.mi(x, y, lag=3)
 nmi.mi(x, y, pairwise=[(0, 1), (2, 5)])
 nmi.mi(x, y, sweep_grid={'lag': range(-10, 11)})
+nmi.mi(x, y, n_repeats=5)
+nmi.custom_quantity({'x': x, 'y': y}, spec)
 
 # A step is switched on with True, or written as an object when a setting differs from its default.
 nmi.mi(x, y, rigorous=True)
@@ -342,8 +437,10 @@ nmi.mi(x, y, rigorous=nmi.Rigorous(confidence_level=0.95))
 nmi.mi(x, y, permutation=True)
 nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=200))
 # A group is always an object. A group that is left out has its defaults.
-nmi.mi(x, y, estimator=nmi.Estimator('ksg', k=4))
+nmi.mi(x, y, estimator=nmi.Estimator('ksg', n_neighbors=4))
 nmi.mi(x, y, model=nmi.Model(embedding_dim=16))
+nmi.mi(x, y, evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.9))
+nmi.mi(x, y, output=nmi.Output(embedding_whitening_method='none', save_best_model_path='best.pt'))
 '''
 
 REFUSED = [
@@ -352,7 +449,7 @@ REFUSED = [
     "nmi.transfer_entropy(x, y, history_window=5, given=w)",
     "nmi.active_information_storage(x, history_window=5, lag=3)",
     "nmi.dimensionality(x, y, rigorous=True)",
-    "nmi.precision(x, y, tau_grid=[0.01], permutation=True)",
+    "nmi.coding_precision(x, y, corruption_levels=[0.01], permutation=True)",
     "nmi.mi(x, y, mode='lag')",
     "nmi.mi(x)",
     "nmi.transfer_entropy(x, y)",
@@ -361,7 +458,12 @@ REFUSED = [
     "nmi.mi(x, y, model={'embedding_dim': 16})",
     "nmi.mi(x, y, training=True)",
     "nmi.mi(x, y, rigorous={'confidence_level': 0.95})",
-    "nmi.mi(x, y, estimator=nmi.Estimator('smile', k=4))",
+    # a setting that the group does not have
+    "nmi.mi(x, y, estimator=nmi.Estimator('smile', n_neighbors=4))",
+    "nmi.mi(x, y, training=nmi.Training(warn_ceiling_fraction_above=0.9))",
+    "nmi.mi(x, y, training=nmi.Training(save_best_model_path='best.pt'))",
+    "nmi.mi(x, y, model=nmi.Model(backbone='resnet18'))",
+    "nmi.mi(x, y, processing=nmi.Processing(processor_x='spike', processor_params_x={'bin_width': 0.01}))",
 ]
 
 
@@ -401,8 +503,9 @@ FUNCTION_OF_MODE = {
     'estimate': 'mi', 'sweep': 'mi', 'rigorous': 'mi', 'lag': 'mi', 'pairwise': 'mi',
     'conditional': 'conditional_mi', 'interaction': 'interaction_information',
     'transfer': 'transfer_entropy',            # conditional_transfer_entropy with a `w_data`
-    'dimensionality': 'dimensionality', 'precision': 'precision',
+    'dimensionality': 'dimensionality', 'precision': 'coding_precision',
 }
+FUNCTION_AFTER = {'offset_quantity': 'custom_quantity'}
 MODE_CONFIGS = ('rigorous', 'precision', 'lag', 'transfer', 'dimensionality', 'conditional',
                 'interaction', 'pairwise')
 FIT_FIELDS = ('gamma_range', 'curvature_t_threshold', 'min_gamma_points', 'confidence_level',
@@ -412,7 +515,11 @@ PERMUTATION_TODAY = ('permutation_test', 'n_permutations', 'permutation_shuffle'
 # An argument of today and its name at the end.
 RENAMED = {'x_data': 'x', 'y_data': 'y', 'k': 'history_window', 'h': 'history_window',
            'future_k': 'future_window', 'prediction_horizon': 'future_window',
-           'lag_range': 'lag', 'pairs': 'pairwise', 'bidirectional': 'both_directions'}
+           'lag_range': 'lag', 'pairs': 'pairwise',
+           **{today: final for today, (_, final) in renames('a quantity function').items()}}
+# The fields of the two configs that become the arguments of a function. A field that goes is None.
+FIELDS_OF_MODE = {'dimensionality': {t: f for t, (_, f) in renames('nmi.dimensionality').items()},
+                  'precision': {t: f for t, (_, f) in renames('nmi.precision').items()}}
 
 
 def _sources():
@@ -585,8 +692,13 @@ def _translate_run(node: ast.Call, names):
                             function = 'conditional_transfer_entropy'
                 elif field == 'rigorous' or field in FIT_FIELDS:
                     new.add('rigorous')
-                elif field == 'equalize_n':
+                elif field == 'equalize_n':            # open detail of point 1
                     notes.append('equalize_n has no place yet')
+                elif field in FIELDS_OF_MODE.get(mode, {}):
+                    if FIELDS_OF_MODE[mode][field] is None:    # the ceiling threshold of dimensionality
+                        new.add('evaluation')
+                    else:
+                        new.add(FIELDS_OF_MODE[mode][field])
                 else:
                     new.add(RENAMED.get(field, field))
         elif name in PERMUTATION_TODAY:
@@ -610,7 +722,7 @@ def _translate_named(name: str, node: ast.Call, names):
     today = inspect.signature(getattr(neural_mi, name))
     order = [p for p in today.parameters if today.parameters[p].kind.name == 'POSITIONAL_OR_KEYWORD']
     given = order[:len(node.args)] + list(keywords)
-    function, positional, new = name, 0, set()
+    function, positional, new = FUNCTION_AFTER.get(name, name), 0, set()
     data_names = {'x_data', 'y_data', 'data', 'spec'}
     for argument in given:
         if argument in data_names or (argument == 'w_data' and name == 'interaction_information'):
@@ -718,7 +830,119 @@ def translate_today() -> None:
     print(f"    {other_form} of these values are written in a form that the rule above no longer takes.")
 
 
+# ----------------------------------------------------------------------------------------------
+# 5. Every setting that a call of today writes, by its name after
+# ----------------------------------------------------------------------------------------------
+
+GROUP_TODAY = {group: f"nmi.{group}" for group in ('Model', 'Training', 'Split', 'Output', 'Processing',
+                                                   'Preprocessing', 'Rigorous', 'Estimator')}
+STREAM_PARAMS_TODAY = ('x_params', 'y_params', 'w_params')
+# A key of a sweep grid today is the name of a field, or the second name that a `to_base_params`
+# of `neural_mi/config.py` gives to the field (config.py:204-205, 215-216, 239-240 and 271-275).
+# The eleven second names go, so each one is listed here with its field.
+SECOND_NAMES = {'split_mode': ('nmi.Split', 'mode'), 'split_gap_fraction': ('nmi.Split', 'gap_fraction'),
+                'estimator_name': ('nmi.Estimator', 'name'), 'estimator_params': ('nmi.Estimator', 'params'),
+                'output_units': ('nmi.Output', 'units'),
+                'processor_type_x': ('nmi.Processing', 'x'), 'processor_params_x': ('nmi.Processing', 'x_params'),
+                'processor_type_y': ('nmi.Processing', 'y'), 'processor_params_y': ('nmi.Processing', 'y_params'),
+                'w_processor_type': ('nmi.Processing', 'w'), 'w_processor_params': ('nmi.Processing', 'w_params')}
+for _second, (_group, _field) in SECOND_NAMES.items():
+    assert _field in renames(_group), (_second, _group, _field)
+
+
+def _count_setting(table: dict, group: str, name: str, counts, moved, unknown, label: str,
+                   can_move: bool = True) -> bool:
+    """Count one setting of today under what becomes of it. True when it leaves its group."""
+    if name not in table:
+        unknown[label if '{' in label else f"{label}({name}=...)"] += 1
+        return False
+    group_after, final = table[name]
+    if final is None:
+        counts['go'] += 1
+        return False
+    counts['get a new name' if final != name else 'keep their name'] += 1
+    if can_move and group_after != group:
+        counts['move'] += 1
+        moved[f"{group} to {group_after}"] += 1
+        return True
+    return False
+
+
+def translate_settings() -> None:
+    counts, moved, unknown = collections.Counter(), collections.Counter(), collections.Counter()
+    objects, divided = collections.Counter(), collections.Counter()
+    grid, grid_unknown = collections.Counter(), collections.Counter()
+    stream_table = renames(*STREAMS.values())
+    by_name = collections.defaultdict(set)
+    for r in RECORD:
+        if r['today']:
+            by_name[r['today']].add(r['final'])
+    for where, source in _sources():
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        names = _assigned_once(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            called = _called(node)
+            if called in GROUP_TODAY:
+                group, table = GROUP_TODAY[called], renames(GROUP_TODAY[called])
+                objects[called] += 1
+                leaves = False
+                for k in node.keywords:
+                    if k.arg is None:
+                        counts['unread'] += 1
+                        continue
+                    leaves |= _count_setting(table, group, k.arg, counts, moved, unknown, called)
+                    inner = _mapping(k.value, names) if (
+                        k.arg in STREAM_PARAMS_TODAY or (called == 'Estimator' and k.arg == 'params')) else None
+                    for key in inner or {}:
+                        inner_table = table if called == 'Estimator' else stream_table
+                        _count_setting(inner_table, group, key, counts, moved, unknown,
+                                       f"{called}({k.arg}={{{key!r}: ...}})", can_move=False)
+                divided[called] += leaves
+            for k in node.keywords:
+                if k.arg != 'sweep_grid':
+                    continue
+                for key in _mapping(k.value, names) or {}:
+                    if key == 'run_id':
+                        grid['are `run_id`, which becomes n_repeats'] += 1
+                    elif key in SECOND_NAMES:
+                        grid['are a second name of config.py, which goes'] += 1
+                    elif len(by_name.get(key, ())) == 1:
+                        final = next(iter(by_name[key]))
+                        grid['get a new name' if final != key else 'keep their name'] += 1
+                    elif key in by_name:
+                        grid['are a name that two groups use for two settings'] += 1
+                    else:
+                        grid_unknown[key] += 1
+    total = sum(objects.values())
+    written = counts['keep their name'] + counts['get a new name'] + counts['go']
+    print(f"group objects that the tests, the tutorials and the pages build: {total} "
+          f"({', '.join(f'{name} {n}' for name, n in objects.most_common())}).")
+    print(f"they write {written} settings that the record lists: {counts['keep their name']} keep their "
+          f"name, {counts['get a new name']} get a new name and {counts['go']} go. "
+          f"{counts['move']} of them move to another group:")
+    for path, n in moved.most_common():
+        print(f"    {n:4d}  {path}")
+    print(f"    an object of today is divided between two groups {sum(divided.values())} times "
+          f"({', '.join(f'{name} {n}' for name, n in divided.most_common() if n)}).")
+    print(f"    {counts['unread']} objects pass a **dict that the parser cannot read.")
+    print(f"settings that the record does not list: {sum(unknown.values())}")
+    for text, n in unknown.most_common(12):
+        print(f"    {n:4d}  {text}")
+    print(f"keys of a sweep_grid that the parser reads: {sum(grid.values()) + sum(grid_unknown.values())}")
+    for text, n in grid.most_common():
+        print(f"    {n:4d}  {text}")
+    print(f"    {sum(grid_unknown.values()):4d}  are no setting of the record: "
+          f"{', '.join(f'{key} {n}' for key, n in grid_unknown.most_common(14))}")
+
+
 if __name__ == '__main__':
     test_examples()
     print()
     translate_today()
+    print()
+    translate_settings()

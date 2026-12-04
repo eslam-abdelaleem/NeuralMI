@@ -162,7 +162,8 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:582-58
    states it. What the library is doing is a log message. Anything that may change how a result
    should be read is a Python warning. A call that cannot proceed raises.
 2. Keep `set_verbosity(level)` for the session and `verbose=` for one call. Delete `set_verbose`
-   and its export in `neural_mi/__init__.py`.
+   and its export in `neural_mi/__init__.py`. `set_verbosity` takes its levels in lower case, as
+   in `'error'`, like every other value of the library (the owner, 4 Dec 2026, N-03).
 3. List every call of `logger.warning` and `logger.error` in the package, and turn each one into
    a Python warning or an exception by the rule.
 4. Correct the docstring of `run`. It says that `verbose=False` shows only errors, while the
