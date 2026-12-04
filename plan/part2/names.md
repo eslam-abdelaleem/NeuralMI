@@ -2,16 +2,19 @@
 
 **Status on 4 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first
 audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five
-points. This file contains the answers of the author to those five points. The owner has not seen
-them. No name has changed in the package or in `call_forms.py`.
+points. The sections below contain the answers of the author to those points. On 4 Dec 2026 the
+owner read a summary of them and accepted the rules of a name (see "The fourth answer of the
+owner"). Three things are open: the name `custom_quantity`, the moves of settings between groups,
+and the names of `nmi.dimensionality`. No name has changed in the package or in `call_forms.py`.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 125 of the settings.
 Today 51 of them follow every rule that covers them. With the names of this file all 125 do. 120
 names change, 74 stay, one setting goes and one is new. Two readers who had never seen the library
-read 131 of the 195 names of today right, and 179 of the 195 names of this file. Readers of the
-same two kinds read 171 other names: the functions, the values of a setting and the keys of a
-result. They read 150 of them right.
+read 131 of the 195 names of today right, and 179 of the 195 names that the third reading
+showed. Eight names of this file were changed after that reading, and no reader has seen them.
+Readers of the same two kinds read 171 other names: the functions, the values of a setting and
+the keys of a result. They read 150 of them right.
 
 ## The five points of the owner
 
@@ -22,6 +25,25 @@ result. They read 150 of them right.
 | 3 | Should `nmi.Split` say `split_method` in place of `method`? | Yes. A setting has one name everywhere, so the name must make sense without its group. | The rules of a name |
 | 4 | Do these rules resolve the names that stayed unclear? | Partly. 16 names are still not read right by both readers. Six of them are tuning numbers of `nmi.dimensionality`. | Names that stay unclear |
 | 5 | What about the rest: the functions, the groups, the values and the keys of a result? | Audited in the last sections. Both readers misread five names, among them `precision` and `CombinationWarning`. | From "Where a reader looks for a setting" on |
+
+## The fourth answer of the owner
+
+On 4 Dec 2026 the owner answered the seven questions that closed the summary of this file.
+
+| | The question | The answer of the owner | State |
+|--|----|----|--|
+| 1 | The rules of a name, with a verb on every switch and `use_` as one of five verbs | yes | decided |
+| 2 | `split_method`, and one name for a setting everywhere | yes | decided |
+| 3 | `estimate` as the word for the value of a quantity in a result | yes | decided |
+| 4 | `coding_precision`, `DifferenceWarning` and `custom_quantity` | yes to the first two. The owner did not remember what `offset_quantity` is | `custom_quantity` is open. "The functions and the groups" describes the function |
+| 5 | Repeats as a setting of the run, `n_repeats=5` | yes | decided |
+| 6 | The moves of settings between groups, and the layout of `nmi.Training` as a point of its own | the owner asked for more detail | open. "Where a reader looks for a setting" contains the detail |
+| 7 | One last blind reading once the names are final | yes | agreed. It runs after the open names are settled |
+
+With the seventh answer the owner asked three things about `nmi.dimensionality`. What does the
+author understand of the function? Should its reference fit be done or written differently, or
+does it only need better names? Should a name such as `embedding_dims` start with `n_`? The
+section "The function `nmi.dimensionality`" answers them.
 
 ## The rules of a name
 
@@ -40,13 +62,13 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 79 of the 195 names start
+**The role is the first word.** It says what kind of setting this is. 80 of the 195 names start
 with a role. Today 38 do.
 
 | First word | The setting is | Settings | Examples |
 |--|----|--|--|
 | `n_` | a number of things that the call makes or has | 13 | `n_permutations`, `n_chunks`, `n_layers`, `n_neighbors` |
-| `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 14 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
+| `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 15 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
 | `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 24 | `warn_rows_below`, `warn_ceiling_fraction_above` |
 | `use_` | a switch that turns a part of the model or of the training on | 12 | `use_bias`, `use_decoder`, `use_mixed_precision` |
 | `drop_` | a switch that removes data | 2 | `drop_empty_windows`, `drop_bursty_neurons` |
@@ -92,7 +114,7 @@ covers and the names that follow it.
 |----|--|--|--|
 | A switch starts with a verb | 24 | 12 | 24 |
 | A number of things that the call makes or has starts with `n_` | 13 | 9 | 13 |
-| A limit that the call enforces starts with `min_` or `max_` | 14 | 7 | 14 |
+| A limit that the call enforces starts with `min_` or `max_` | 15 | 7 | 15 |
 | A threshold that only warns is `warn_..._above` or `warn_..._below` | 24 | 0 | 24 |
 | A share between 0 and 1 ends in `_fraction` | 12 | 5 | 12 |
 | "This many times something" ends in `_factor` | 5 | 0 | 5 |
@@ -141,6 +163,14 @@ with `n_`, as in `n_layers` and `n_permutations`. A size or a duration ends in t
 counted in, as in `test_eval_rows` and `too_fast_fall_epochs`. A limit or a warning threshold
 keeps its own first word and has the unit at the end, so the library writes `max_epochs` and
 `warn_rows_below` and never `max_n_epochs`.
+
+The owner asked on 4 Dec 2026 whether a name such as `embedding_dims` should start with `n_` as
+well. It should not. `n_` answers how many separate things there are, as in `n_restarts` and
+`n_layers`. A name that ends in `_dim` answers how large one thing is. `embedding_dim` is the size
+of one embedding, and `hidden_dim` is the width of one layer. PyTorch separates the two in the
+same way, in `nn.Embedding(num_embeddings, embedding_dim)`. `embedding_dims` is the plural, the
+list of the sizes that `nmi.dimensionality` fits. `n_embedding_dims` would read as the number of
+sizes in that list.
 
 **One setting, one name everywhere.** The owner asked as point 3 whether `nmi.Split` should say
 `split_method`. The suggestion is yes, for a reason that reaches further than this one name.
@@ -296,7 +326,7 @@ Kept, read right by both readers: `confidence_level`.
 | Today | Suggested | Why | Readings |
 |--|--|----|--|
 | `saturation_ratio` | `plateau_fraction` | It is a fraction of the plateau. `Training` uses the word saturation for another thing. | RP → RR → RR |
-| `split_method` | `channel_split_method` | It divides the channels. `split=nmi.Split(...)` in the same call divides the rows. A choice ends in `_method`. | RR → RR → RR |
+| `split_method` | `channel_split_method` | It says how x is divided into two views, by its channels in the default and in most uses. `split=nmi.Split(...)` in the same call divides the rows. A choice ends in `_method`. | RR → RR → RR |
 | `n_splits` | `n_channel_splits` | As `channel_split_method`. | RR → RR → RR |
 | `lag` | `temporal_lag` | It is read only with the temporal split. `lag` of `nmi.mi` is the delay between two signals and may be a list. | WW → RR → RR |
 | `channel_indices_x` | `first_side_channels` | Both readers were sure that it selects the channels of X that the call uses. It names the channels of the first of the two sides. | WW → RR → RR |
@@ -304,11 +334,17 @@ Kept, read right by both readers: `confidence_level`.
 | `grid_reach` | `grid_reach_factor` | "This many times something" ends in `_factor`. | PP → PP → PP |
 | `grid_small` | `max_small_grid_dim` | A limit starts with `max_`, and the last word says that it is an embedding size. The default grid contains every size up to this value when its reach is at most this value. | WW → PP → RR |
 | `grid_medium` | `max_medium_grid_dim` | As `max_small_grid_dim`. | WW → PP → RP |
-| `grid_points` | `n_large_grid_points` | A number of things that the call makes starts with `n_`. It is the number of sizes on the log scale of the large grid. | PP → RR → RR |
-| `reference_fill` | `refit_fill_fraction` | Both names were read wrong. See the names that stay unclear. | WW → WW → WW |
-| `refit_reach` | `refit_reach_factor` | As `grid_reach_factor`. Both names were read wrong. See the names that stay unclear. | WW → WW → WW |
+| `grid_points` | `n_log_grid_points` | A number of things that the call makes starts with `n_`. It is the number of sizes of a grid on a log scale. The default grid above `max_medium_grid_dim` uses it, and so does the extension of a grid, so the word large was too narrow. | PP → RR → RR † |
+| `reference_fill` | `max_reference_fill_fraction` | It is a limit that the call enforces. When the default grid would end above this share of the size of the reference, the reference is fitted again. Both readers took `refit_fill_fraction` for a setting of a grid that is filled again, and the word reference now says what is filled. | WW → WW → WW † |
+| `refit_reach` | `reference_refit_factor` | The reference that is fitted again has this many times the participation ratio. Both readers took `refit_reach_factor` for the reach of a grid, and the word reference now says what is fitted again. | WW → WW → WW † |
 | `restart_spread` | `warn_restart_spread_above` | It only sets when the call warns. | PP → RR → RR |
 | `held_out_gap` | `warn_reference_held_out_shortfall_above` | It only sets when the call warns. Both readers took the gap for a stretch of time between training rows and test rows. It concerns the reference fit. Its default (0.1) differs from the one of `Training` (0.5), so the two cannot share a name. | WW → RR → PW † |
+
+† No reader saw `n_log_grid_points`. The third reading showed `n_large_grid_points`.
+
+† No reader saw `max_reference_fill_fraction`. The third reading showed `refit_fill_fraction`.
+
+† No reader saw `reference_refit_factor`. The third reading showed `refit_reach_factor`.
 
 † No reader saw `warn_reference_held_out_shortfall_above`. The third reading showed `warn_reference_shortfall_above`.
 
@@ -317,6 +353,8 @@ Kept, with a note:
 - `reference_dim` (RP → RP → RP). One reader read it as the reference of a comparison. No shorter name says that it is the size of the first, large fit.
 
 Kept, read right by both readers: `embedding_dims`, `n_restarts`, `confirm_steps`.
+
+The section "The function `nmi.dimensionality`" describes the procedure that these settings tune and gives the state of each name. `nmi.dimensionality` reads the ceiling threshold of `nmi.Training`, so it has no such argument of its own.
 
 ### Arguments of `nmi.precision`
 
@@ -535,17 +573,16 @@ The owner asked as point 4 whether the rules resolve the names that stayed uncle
 part. After the third reading 16 names are not read right by both readers, against 18 after the
 second. Two are read wrong by both.
 
-- **The default grid of `nmi.dimensionality`**, six names: `reference_dim` (R, P),
-  `grid_reach_factor` (P, P), `max_medium_grid_dim` (R, P), `refit_fill_fraction` (W, W),
+- **The default grid and the reference fit of `nmi.dimensionality`**, six names: `reference_dim`
+  (R, P), `grid_reach_factor` (P, P), `max_medium_grid_dim` (R, P), `refit_fill_fraction` (W, W),
   `refit_reach_factor` (W, W) and the threshold for the reference fit (P, W). They are numbers of
-  one procedure. The call first fits a large reference network and takes its participation ratio.
-  The grid reaches `grid_reach_factor` times that ratio. It contains every size up to 10 or up to
-  20 when the reach is at most 10 or 20, and 10 sizes on a log scale above that. The reference is
-  fitted again when the reach comes close to its own size. The two names that both readers still
-  read wrong belong to this last step. Both readers took them for settings of a grid that is
-  filled again. A user who changes one of these numbers has to read the procedure first, whatever
-  the names are. One test of the library sets one of them. Whether they are arguments of the
-  function or a group of their own is an open detail of point 1.
+  one procedure, and a reader who does not know the procedure cannot read them. Both readers took
+  the two `refit_` names for settings of a grid that is filled again. The refit is a second fit
+  of the reference. On 4 Dec 2026 the owner asked for names that follow from the procedure. The
+  next section describes the procedure and suggests `max_reference_fill_fraction` and
+  `reference_refit_factor` for these two, with the word reference in each. One test of the
+  library sets one of the six numbers. Whether they are arguments of the function or a group of
+  their own is an open detail of point 1.
 - **The threshold for the reference fit** is one of the six. The third reading showed
   `warn_reference_shortfall_above`, and the readers took the word reference for a reference value
   (P, W). The second reading had shown `warn_held_out_shortfall_above`, the name of the same check
@@ -570,6 +607,163 @@ second. Two are read wrong by both.
   `split_gap_fraction` (P, P) and `peak_fraction` (P, P). The readers read the kind of the setting
   and its gist. The part that they missed is a detail of the documentation, such as what the
   fraction is a fraction of.
+
+## The function `nmi.dimensionality`
+
+On 4 Dec 2026 the owner asked what the author understands of this function, whether its procedure
+or its reference fit should change, and for names that follow from the procedure. This section is
+the answer. The author read `neural_mi/analysis/dimensionality.py` and the theory page, and ran
+one small call with the messages on. The owner has seen the answer in the chat and has not
+answered it yet.
+
+**What the function answers.** How many embedding dimensions does the estimator need to carry
+what two views share? With y, the two views are x and y. Without y, they are two parts of x.
+
+**The procedure.**
+
+1. *The critic.* Each view is embedded on its own into k dimensions, and a small network scores
+   the pair of embeddings (the hybrid critic). The MI is estimated at a series of sizes k. A
+   critic that scores the pair by a dot product needs more dimensions than the shared structure
+   has, so the function warns when the user chooses it.
+2. *The views.* Without y, x is divided into two views. By default the channels are divided at
+   random into two halves. The function draws five such divisions and never the same one twice.
+   Each division has a curve and a reading of its own. Every other method gives one division.
+3. *The rows.* All fits of a call share one division of the rows into a training set and a
+   held-out set.
+4. *The reference fit.* For each division of x, `n_restarts` networks (4) are trained at one
+   large size, 64 unless the user sets `reference_dim`.
+5. *The grid.* The participation ratio of the reference fit is a first guess of the dimension.
+   The default grid ends at twice this guess (`grid_reach`).
+6. *The fits.* The sizes are fitted from 1 upward, three at a time, with `n_restarts` networks at
+   each size. The value of a network is its training-side MI at the epoch that the library
+   selects from its held-out curve. A fit at a small size can stall below what its embedding can
+   carry, so the best network counts at each size.
+7. *The reading.* A larger embedding can represent any solution of a smaller one, so the curve is
+   the running maximum over the sizes. The plateau is the largest value of any fit, the reference
+   included. The reading of a division is the smallest size whose curve reaches
+   `saturation_ratio` (0.95) of the plateau.
+8. *The early stop.* A division stops once three sizes in a row (`confirm_steps`) reach 0.95 of
+   the largest value so far. With a list in `embedding_dims`, every size of the list is fitted
+   and nothing stops early.
+9. *The extension.* When the curve of a division reaches the fraction only at the reference, its
+   default grid is extended once, by at most 10 sizes on a log scale between the end of the grid
+   and the reference.
+10. *The result.* `dimension_at_most` is the median of the readings over the divisions of x.
+
+**Why the reading is an upper bound.** A direction that the encoder builds from the true factors
+is a function of them. It adds no information about the other view, so it cannot raise the curve.
+A fit that stalls can only move the reading up. The reading therefore bounds from above the
+number of dimensions that carry 95% of the shared information, and the result calls it
+`dimension_at_most`. A factor that carries less than 5% of the information can go uncounted.
+
+**The default grid in numbers.** These rows come from the function that builds the grid, with the
+defaults of today.
+
+| Participation ratio of the reference | The grid ends at | The default grid | The reference |
+|--|--|----|--|
+| 3 | 6 | every size from 1 to 10 | 64 |
+| 8 | 16 | every size from 1 to 20 | 64 |
+| 15 | 30 | 1, 2, 3, 5, 7, 10, 14, 21, 30 | 64 |
+| 30 | 60 | 1, 2, 4, 6, 10, 15, 24, 38, 60 | fitted again at 120 |
+
+**The reference fit has three jobs.**
+
+1. It measures the level of the plateau before the first size of the grid is fitted. The early
+   stop needs this level. Without it, three stalled fits in a row at small sizes would look like
+   a plateau.
+2. Its participation ratio chooses the grid.
+3. Two checks are made on it. The function warns when the MI of the reference is close to the
+   ceiling of the estimator, because the ceiling may then have set the plateau, and the reading
+   can be too low. It warns when the held-out value of the reference networks falls short of
+   their training value by more than 10%, because the data then contain few samples for the
+   information of each dimension, and the reading can be too high.
+
+**A reference that is too small.** The reference has to stay clearly above every size of the
+grid. When the default grid would end at 75% of the size of the reference or above
+(`reference_fill`), the reference is fitted again, once, at 4 times the participation ratio
+(`refit_reach`). The fits of the first reference are dropped. A `reference_dim` that the user
+sets is never changed.
+
+**Which numbers act when.** Six of the 18 settings tune the two choices that the function makes
+alone. `grid_reach`, `grid_small`, `grid_medium` and `grid_points` shape the default grid.
+`reference_fill` and `refit_reach` say when the reference is fitted again and at what size. A
+user who passes both `embedding_dims` and `reference_dim` makes both choices by hand, and none of
+the six then acts.
+
+**The small call.** One call on data with two shared factors confirmed the order of the steps.
+The reference was fitted at 64 and had a participation ratio of 2.1. The grid was 1 to 10. The
+sizes 1 to 9 were fitted in three groups of three, the grid stopped at 9, and the reading was 3.
+The training was cut to 40 epochs for this call, and the function warned that the next sizes did
+not confirm the reading.
+
+**Should the procedure change?** The author suggests keeping it. Each part answers a failure that
+the theory page names.
+
+| Part of the procedure | The failure that it answers |
+|----|----|
+| Several restarts at each size, and the best one counts | a fit that stalls below what its embedding can carry |
+| The running maximum over the sizes | a stalled fit at a larger size |
+| The reference fit | a plateau whose level is unknown before the grid is fitted |
+| A grid that ends at twice the participation ratio, and one extension | a participation ratio that is too low |
+| Three sizes in a row | one restart that came out high |
+| The reading from the curve and never from the spectrum | directions that the encoder builds from the true factors |
+
+A search by bisection would need fewer fits. It trusts single sizes, and a stalled fit misleads
+it. The author found no simpler procedure that keeps these protections.
+
+One limit remains. On a log grid the reading can only be one of about ten sizes. With a
+participation ratio of 15 the grid is 1, 2, 3, 5, 7, 10, 14, 21, 30, so data that need 11
+dimensions give a reading of 14. The reading is still a correct upper bound. The message at the
+start says that the grid is on a log scale. No message at the end says that the next smaller size
+that was fitted is 10. Two remedies are possible.
+
+- A sentence in the final message and in the summary names the next smaller size that was fitted.
+  It costs no fit. The author suggests this one.
+- A second pass fits the sizes between the two. It costs up to ten more sizes for each division
+  of x.
+
+**Should the reference fit be done or written differently?** The author suggests neither. The
+reference does three jobs that nothing else in the procedure does. The two numbers of the refit
+are a trigger and a target, and a refit needs both. One other way of writing them was considered.
+Both numbers become shares of the size of the reference, 0.75 before a refit and 0.5 after it.
+This gives the same sizes with the defaults and removes the condition that ties `refit_reach`,
+`reference_fill` and `grid_reach` together. The gain is small, and the author does not suggest
+it. The names are what needs to change. Each setting of the reference now has the word
+`reference` in its name.
+
+**The names.** The table lists all 18 settings of the function.
+
+| Today | Suggested | What the setting is | State |
+|--|--|----|----|
+| `embedding_dims` | stays | the sizes to fit, in place of the default grid | read right by both readers in all three readings |
+| `n_restarts` | stays | the networks at each size of each division | read right |
+| `reference_dim` | stays | the size of the reference fit. Left unset it is 64, and larger when needed | R, P. The pages say "the reference fit" everywhere, and three more settings share the word |
+| `saturation_ratio` | `plateau_fraction` | the fraction of the plateau that the curve must reach | accepted with the first audit |
+| `confirm_steps` | stays | the sizes in a row that must reach the fraction. It sets the early stop and one warning | read right |
+| `split_method` | `channel_split_method` | how x is divided into two views | accepted with the first audit, and `_method` comes from the rules. See the note below |
+| `n_splits` | `n_channel_splits` | the random divisions of the channels | accepted with the first audit |
+| `lag` | `temporal_lag` | the shift of the value `'lagged'` | accepted with the first audit |
+| `channel_indices_x` | `first_side_channels` | the channels of the first view, when the user names them | accepted with the first audit |
+| `ceiling_mi_fraction` | leaves the function | the function reads `warn_ceiling_fraction_above` of `nmi.Training`. The two defaults are equal | in the first audit, no point raised |
+| `grid_reach` | `grid_reach_factor` | the default grid ends at this many times the participation ratio | P, P. Both readers read how far the grid extends, and no name says times what |
+| `grid_small` | `max_small_grid_dim` | the default grid contains every size up to this one | R, R |
+| `grid_medium` | `max_medium_grid_dim` | a grid that must end above `max_small_grid_dim` contains every size up to this one | R, P |
+| `grid_points` | `n_log_grid_points` | the number of sizes of a grid on a log scale. The default grid above `max_medium_grid_dim` uses it, and so does the extension | new on 4 Dec 2026. Both readers read `n_large_grid_points` right |
+| `reference_fill` | `max_reference_fill_fraction` | when the default grid would end above this share of the size of the reference, the reference is fitted again | new on 4 Dec 2026. `refit_fill_fraction` was read W, W |
+| `refit_reach` | `reference_refit_factor` | the reference that is fitted again has this many times the participation ratio | new on 4 Dec 2026. `refit_reach_factor` was read W, W |
+| `restart_spread` | `warn_restart_spread_above` | the function warns when the restarts at a size below the reading differ by more than this share of the plateau | accepted with the first audit |
+| `held_out_gap` | `warn_reference_held_out_shortfall_above` | the function warns when the held-out value of the reference networks falls short of their training value by more than this share | no reader has seen it. It is the name of the same check of `nmi.Training` with the word reference |
+
+A note on `channel_split_method`. Two of its nine values divide the channels, `'random'` and
+`'spatial'`. One compares x with itself at a lag, and six cut an image. The word channel is loose
+for those seven. `view_split_method`, with `n_view_splits`, is exact for all nine and says less
+to a reader with a recording of neurons. The owner accepted the `channel` names with the first
+audit. They stay unless the last reading shows that the other form reads better.
+
+**How the last reading tests these names.** Six of the settings tune a procedure, and a name
+alone cannot carry a procedure. The three earlier readings showed the names without any text.
+The last reading shows the readers one paragraph on the procedure and asks which setting does
+what.
 
 ## Where a reader looks for a setting
 
@@ -596,14 +790,28 @@ setting (`_y`, `_w`) and the name of the estimator.
 readers chose one for a setting of the other in 3 of 62 placements. The test gives no reason to
 rename either.
 
-**Three settings move.** Both readers looked for them in another group, and that group fits what
-the setting does.
+**Four settings move.** For the first three, both readers looked in another group, and that group
+fits what the setting does. The fourth comes from the first audit. On 4 Dec 2026 the owner asked
+for more detail, so the moves are open. A move changes the group in which a user writes the
+setting. It changes no name and no behaviour.
 
-| Setting | Today in | Both readers chose | Moves to |
-|--|--|--|--|
-| `save_best_model_path` | `nmi.Training` | `output`, with high confidence | `nmi.Output` |
-| `track_train_mi` | `nmi.Training` | `output` | `nmi.Output`, beside the other `track_` settings |
-| `channel_names_x`, `channel_names_y` | `nmi.Output` | `processing` | `nmi.Processing`, where the signals are described |
+| Setting | What it does | Today in | Moves to | Why |
+|--|----|--|--|----|
+| `save_best_model_path` | The path of a file. The weights of each trained network are saved there at its best epoch. | `nmi.Training` | `nmi.Output` | It changes nothing in the training. It asks for something that the call leaves behind. Both readers chose `output`, with high confidence. |
+| `track_train_mi` (today `eval_train`) | The MI on the training rows is also measured at every epoch, and the curve is kept. The value is `True`, a fraction of the rows, a number of rows or `'full'`. | `nmi.Training` | `nmi.Output` | It adds a curve to the result and changes no estimate. `nmi.Output` already contains `track_embeddings` and `track_embedding_spectrum`. Both readers chose `output`. |
+| `channel_names_x`, `channel_names_y` | The names of the channels. Only the result and the figure of `pairwise` use them, as labels. | `nmi.Output` | `nmi.Processing` | They describe the signal. Both readers chose `processing`. |
+| `warn_chunk_rows_below` (today `min_reliable_samples`) | The correction warns when a chunk has fewer rows than this. | `nmi.Training` | `nmi.Rigorous` | Only the correction reads it. |
+
+```python
+# today
+training=nmi.Training(eval_train=True, save_best_model_path='best.pt', min_reliable_samples=200)
+output=nmi.Output(channel_names_x=['CA1-1', 'CA1-2'])
+
+# after the moves, with the new names
+rigorous=nmi.Rigorous(warn_chunk_rows_below=200)
+processing=nmi.Processing(channel_names_x=['CA1-1', 'CA1-2'])
+output=nmi.Output(track_train_mi=True, save_best_model_path='best.pt')
+```
 
 **Four names gain a word.** The readers placed them in another group because the name alone did
 not say what it acts on. Each new name was seen by no reader.
@@ -627,8 +835,8 @@ both readers, with low confidence. It is written inside the settings of its stre
 alone.
 
 **`nmi.Training` is the group where the readers were lost.** It contains 44 settings today, and 41
-once `warn_chunk_rows_below`, `track_train_mi` and `save_best_model_path` have moved. Both readers looked elsewhere for 13 of them. The group contains four kinds
-of settings.
+once `warn_chunk_rows_below`, `track_train_mi` and `save_best_model_path` have moved. Both readers
+looked elsewhere for 13 of them. The group contains four kinds of settings.
 
 | Kind | Settings | Where the readers looked |
 |--|--|--|
@@ -638,9 +846,50 @@ of settings.
 | Thresholds of warnings about the estimate: the ceiling, the saturation, the shortfall of the held-out value, the error amplification, the number of rows | 6 | `estimator`, `output`, `split` and `processing` |
 
 The suggestion is to treat the layout of this group as a point of its own in `README.md` (point
-14 there). One option is a new group for how the estimate is read and checked, with the last
-three kinds, about 23 settings. `warn_error_amplification_above` concerns a quantity that
-combines several terms and no training at all, so it needs a place in any layout.
+14 there). On 4 Dec 2026 the owner asked what that means. It means that the choice between the
+two layouts below is made later, and that no name depends on it. A setting keeps its name in
+either layout. Only the group in which a user writes it differs.
+
+- **One group, as today.** `nmi.Training` keeps its 41 settings, and the pages list them under
+  four headings.
+- **Two groups.** `nmi.Training` keeps the 18 settings of the optimisation. A new group contains
+  the 23 settings that say how the estimate is read from a training run and checked.
+  `nmi.Evaluation` is a working name for it.
+
+```python
+# one group
+training=nmi.Training(max_epochs=300, learning_rate=1e-3, patience=30,
+                      epoch_selection_method='peak', curve_smoothing_sigma=2.0,
+                      max_eval_rows=4096, warn_held_out_shortfall_above=0.5)
+
+# two groups
+training=nmi.Training(max_epochs=300, learning_rate=1e-3, patience=30),
+evaluation=nmi.Evaluation(epoch_selection_method='peak', curve_smoothing_sigma=2.0,
+                          max_eval_rows=4096, warn_held_out_shortfall_above=0.5)
+```
+
+The 18 settings of the optimisation are `max_epochs`, `learning_rate`, `batch_size`, `patience`,
+`min_improvement_fraction`, `optimizer`, `optimizer_params`, `scheduler`, `scheduler_params`,
+`max_gradient_norm`, `learning_rate_factor_head`, `use_mixed_precision`, `max_nan_epochs`, the
+three `augmentation_params`, `dataset_device` and `use_random_window_offset`.
+
+The 23 other settings are of three kinds.
+
+- The choice of the epoch and the diagnosis of the curve, 14: `epoch_selection_method`,
+  `curve_median_window`, `curve_smoothing_sigma`, `peak_fraction`, `top_within_noise`,
+  `plateau_start_within_noise`, `resolved_above_noise`, `above_zero_se`, `band_within_se`,
+  `flat_top_change_fraction`, `too_fast_fall_epochs`, `too_fast_fall_noise`,
+  `still_rising_epochs` and `still_rising_noise`.
+- The size of an evaluation, 3: `max_eval_rows`, `train_eval_rows` and `test_eval_rows`.
+- The thresholds of the warnings about the estimate, 6: `warn_ceiling_fraction_above`,
+  `saturated_above_ceiling_fraction`, `warn_saturated_epoch_fraction_above`,
+  `warn_held_out_shortfall_above`, `warn_error_amplification_above` and `warn_rows_below`.
+
+Two groups cost an eighth group that every function takes. They give a `nmi.Training` that
+contains what a user of PyTorch expects there. The card sort had no group of this kind, so it
+does not show whether a reader would look there. The last reading can add the name to the list of
+groups and repeat the sort for these 23 settings. `warn_error_amplification_above` concerns a
+quantity that combines several terms and no training at all, so it needs a place in any layout.
 
 ## The functions and the groups
 
@@ -657,7 +906,26 @@ The functions already follow one rule. It needs no change. A quantity is a noun 
 | `CombinationWarning` | W, W | It warns about a quantity that is combined from several terms. Both readers read a questionable combination of settings. The library plans a second warning, for a call that trains many networks, and that one is about a combination of settings. | `DifferenceWarning` |
 | `offset_quantity(data, spec)` | P, P | It estimates a quantity that the user defines by the time offsets of each signal. The readers read one time offset. | `custom_quantity` |
 
-No reader saw the three suggested names.
+No reader saw the three suggested names. On 4 Dec 2026 the owner agreed to `coding_precision` and
+to `DifferenceWarning`. `custom_quantity` is open, because the owner did not remember the
+function.
+
+**What `offset_quantity` is.** Transfer entropy, active information storage and the other
+quantities over time are all `I(A; B | C)`. They differ in which signal, at which time steps, is
+in A, in B and in C. `offset_quantity` takes this choice directly, as a dict with the keys `'A'`,
+`'B'` and `'C'`, and runs it in the way in which the named functions run theirs. It exists for a
+quantity that has no function of its own.
+
+```python
+spec = {'A': [('x', s) for s in range(-10, 0)],     # the past of x
+        'B': [('y', 0)],                            # y now
+        'C': [('y', s) for s in range(-10, 0)]}     # given the past of y
+result = nmi.offset_quantity({'x': x, 'y': y}, spec)
+```
+
+This spec is the transfer entropy from x to y, written by hand. The word offset in the name
+refers to the time offsets in the spec. Both readers read a quantity at one time offset.
+`custom_quantity` says that the user defines the quantity.
 
 Four more findings came from reading the list of public names.
 
@@ -732,14 +1000,12 @@ read 105 of them, with the suggested names. Both read 90 right.
 6. One idea, one word. A repeat is `run` and `repeat` today, a term is `term` and `component`, and
    a chunk is `chunk`, `rung` and `gamma`.
 
-**The word for the value is an open choice.** Today the value of every quantity is in a column
-`mi_mean`, also for transfer entropy or for a difference of three terms.
-
-- (a) `mi_` stays the word for the value of any quantity, and only the outliers change.
-- (b) `estimate` is the value of the quantity that the user asked for, and `mi` is the MI of one
-  network: `result.estimate`, `estimate_mean`, `estimate_error`, beside `train_mi` and `test_mi`.
-
-The author recommends (b). The tables below use it, and the readers read it right.
+**The word for the value.** Today the value of every quantity is in a column `mi_mean`, also for
+transfer entropy or for a difference of three terms. On 4 Dec 2026 the owner chose two words.
+`estimate` is the value of the quantity that the user asked for, and `mi` is the MI of one
+network: `result.estimate`, `estimate_mean`, `estimate_error`, beside `train_mi` and `test_mi`.
+The tables below use these words, and the readers read them right. The other choice, `mi_` for
+the value of any quantity, is set aside.
 
 **The result object.** Attributes of the object that every function returns.
 
@@ -890,25 +1156,26 @@ Kept: `embedding_dim`, `dimension_at_most`, `dimension_at_most_std`, `dimension_
 
 ## Suggestions that are more than a name
 
-The first audit listed seven suggestions that change more than a name. This audit adds eight.
+The first audit listed seven suggestions that change more than a name. This audit adds nine.
 
 | | Suggestion | State |
 |--|----|--|
 | 1 | `step_size` is always a distance in the unit of `window_size`, and a new `step_fraction` is the fraction. A stream with both is refused. | agreed by the owner on 3 Dec 2026 |
 | 2 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. | in the first audit, no point raised by the owner |
-| 3 | `warn_chunk_rows_below` (today `min_reliable_samples`) moves from `nmi.Training` to `nmi.Rigorous`. | in the first audit, no point raised |
+| 3 | `warn_chunk_rows_below` (today `min_reliable_samples`) moves from `nmi.Training` to `nmi.Rigorous`. | in the first audit, no point raised. Shown again on 4 Dec 2026 with the other moves |
 | 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | in the first audit, changed here: two names in place of one |
 | 5 | `ceiling_mi_fraction` of `nmi.dimensionality` and `ceiling_fraction` of `nmi.Training` are both 0.85 and warn near the ceiling of the estimator. `nmi.dimensionality` reads the threshold of `Training`, and one setting is left. | in the first audit, no point raised |
 | 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | changed here. The first audit let `channel_split` take the list. |
 | 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | open, a detail of point 1 |
-| 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | new |
+| 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | agreed by the owner on 4 Dec 2026 |
 | 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | new |
 | 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | new |
-| 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | new |
-| 12 | The layout of `nmi.Training` becomes a point of its own. | new |
-| 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | new |
+| 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | open. The owner asked for more detail on 4 Dec 2026 |
+| 12 | The layout of `nmi.Training` becomes a point of its own. | open. The owner asked for more detail on 4 Dec 2026 |
+| 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | agreed by the owner on 4 Dec 2026, with `split_method` |
 | 14 | `encoder='pretrained_backbone'` becomes `'backbone'`, `'std'` becomes `'zscore'`, and the values of `curve_diagnosis` lose their spaces. | new |
 | 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | new |
+| 16 | The final message and the summary of `nmi.dimensionality` name the next smaller size that was fitted, when the grid skipped sizes below the reading (see the section on the function). | new on 4 Dec 2026 |
 
 Two more observations belong to other points of `README.md`. `window_size` and the step are
 written in the settings of each stream, although every stream of a call must share them (point 2,
@@ -918,15 +1185,21 @@ in `call_forms.py`, and a group of their own is the alternative (point 1).
 ## Names that no reader has seen
 
 The author changed these names after the last reading, or derived them from a name that was read.
-One more reading of the complete list, after the owner has answered, would cover them. It costs
-about as much as the third reading.
+On 4 Dec 2026 the owner agreed to one more reading of the complete list. It runs once the open
+names are settled. It costs about as much as the third reading.
 
 - Settings: `max_fit_curvature_t`, `curve_median_window`, `curve_smoothing_sigma`,
-  `embedding_whitening_method`, `warn_reference_held_out_shortfall_above`.
+  `embedding_whitening_method`, `warn_reference_held_out_shortfall_above`, `n_log_grid_points`,
+  `max_reference_fill_fraction`, `reference_refit_factor`, and the new setting `n_repeats`.
 - Functions and classes: `coding_precision`, `custom_quantity`, `DifferenceWarning`,
   `nmi.transforms`.
 - Values: `'none'`, `'zscore'` for the whitening, `'backbone'`, `'lagged'`, `'column_interleaved'`.
 - The 16 keys marked "not read" in the tables above.
+
+The last reading does three more things. It compares `channel_split_method` with
+`view_split_method`. It shows the six tuning numbers of `nmi.dimensionality` together with one
+paragraph on the procedure. It can repeat the card sort with a group for how the estimate is
+read, if the owner wants the layout of `nmi.Training` tested.
 
 ## For the session that renames
 
@@ -941,4 +1214,5 @@ settled (point 1), because both touch the same lines.
   breaks a rule that covers it, when a name has no part that the rules know, and when two
   settings share a name by accident.
 - A setting that a later step adds follows the rules of this file as well.
-- A name is in the map only after the owner has agreed to it.
+- The field `open` of a line of `names_readings.jsonl` says what the owner has not decided yet
+  for that setting, a name or a move. The session acts on a line only when the field is empty.

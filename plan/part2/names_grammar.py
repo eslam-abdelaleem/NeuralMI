@@ -2,6 +2,7 @@
 
 Run it with `python plan/part2/names_grammar.py`. It reads `names_readings.jsonl`, the record of
 every setting with its name of today (`today`) and the name that `names.md` suggests (`final`).
+The field `open` of a setting says what the owner has not decided yet, a name or a move.
 It tests each rule on the settings that the rule covers, with the names of today and with the
 suggested names, and it prints the two counts side by side. It stops with an error when a
 suggested name breaks a rule that covers it, when a suggested name has no part that the rules
@@ -66,7 +67,7 @@ RULES = {
         ok=lambda n: n.startswith('n_')),
     'limit': dict(
         text='A limit that the call enforces starts with min_ or max_',
-        ids=[20, 23, 24, 28, 40, 41, 64, 72, 115, 129, 133, 154, 160, 162],
+        ids=[20, 23, 24, 28, 40, 41, 43, 64, 72, 115, 129, 133, 154, 160, 162],
         ok=lambda n: n.startswith(('min_', 'max_'))),
     'warn': dict(
         text='A threshold that only warns is warn_..._above or warn_..._below',
@@ -193,6 +194,12 @@ def main():
     print('\nSuggested names that no reader saw (read as -> suggested):')
     for shown, final in unread:
         print(f"   {shown} -> {final}")
+
+    still_open = [(r['today'], r['final'], r['open']) for r in rows + new if r.get('open')]
+    if still_open:
+        print('\nNot decided by the owner yet (today -> suggested, what is open):')
+        for today, final, what in still_open:
+            print(f"   {today} -> {final}: the {what}")
 
     assert not broken, f"suggested names that break a rule: {broken}"
     assert not unknown_after, f"suggested names that the rules do not know: {unknown_after}"
