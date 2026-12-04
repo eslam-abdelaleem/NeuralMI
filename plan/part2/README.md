@@ -47,10 +47,10 @@ Four things in this folder are known to change.
    owner decided on 4 Dec 2026 how a stream is read. A window contains recorded samples only, a
    window with a hole is dropped, and the user can ask for an interpolation with
    `interpolation_method` and `gap_factor`. In the eleventh answer on the same day the owner
-   decided the three kinds of interpolation that the library offers by name. Two details wait
-   for the owner: the warning when fewer than half of the windows are left and what becomes of
-   the three coverage settings of today. Phase W is rewritten after these details and after the
-   shape of `nmi.Processing`.
+   decided the three kinds of interpolation that the library offers by name. In the twelfth
+   answer the owner decided the last two details. The call warns when fewer than half of the
+   windows are left. Of the three coverage settings of today a continuous stream keeps only the
+   warning about filled windows. Phase W is rewritten after the shape of `nmi.Processing`.
 
 ## The points to discuss before the execution
 
@@ -60,7 +60,7 @@ The owner and the author go through these points one at a time. A point that is 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
 | 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
-| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The author reads that answer as a yes to the warning below half of the windows as well, but the owner has not confirmed this reading. The three coverage settings of today are open. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`) and suggests as before that the 20 % rule goes for a continuous stream and that the warning about filled windows stays. The shape of `nmi.Processing` is open as well. Phase W is rewritten after this point |
+| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`). In the twelfth answer (4 Dec 2026) the owner decided the rest. The call warns when fewer than half of the windows are left (`warn_retained_window_fraction_below=0.5`). The 20 % rule (`min_coverage_fraction`) goes for a continuous stream. The warning about filled windows stays (`warn_bridged_fraction_above`). The warning about zeros outside the recording goes (`padded_share`). The details of the rule are decided. The shape of `nmi.Processing` is open. Phase W is rewritten after it |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
 | 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
@@ -71,27 +71,28 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N. The twelfth answer changed the counts: 117 names change, four settings go and seven are new (`names.md`, "The twelfth answer of the owner") |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 **What is open at the handover, on 4 Dec 2026.** After the tenth answer the owner asked for the
 handover to the implementing session, and for a discussion of whatever was still open. The open
-points are four groups. The author takes them with the owner in this order.
+points were four groups. The author takes them with the owner in this order. The twelfth answer
+closed the first group.
 
 1. *The three details of point 2.* The author asked them after the tenth answer: when the
    message about dropped windows is a warning, the kinds of interpolation with a name, and the
-   three coverage settings of today. The owner answered in the eleventh answer on 4 Dec 2026.
-   The kinds are decided. The small-sample warning is agreed. Two things are open. The first is
-   the confirmation that the warning below half of the windows is agreed as well. The second is
-   what becomes of the three coverage settings. There the owner asked whether a window still
-   needs a recorded part when the user asks for an interpolation.
+   three coverage settings of today. The owner answered in the eleventh and in the twelfth
+   answer on 4 Dec 2026. All three are decided (see "The twelfth answer" in the next section).
 2. *How the implementation runs.* The author asked two questions on 4 Dec 2026. The first is
    whether an implementing session pushes to `dev` after every phase or once at the end of the
    implementation. In both cases a session does one phase, runs the whole test suite, reports to
    the owner and stops. The second is whether the plan is pushed before the planning ends, as a
-   safety copy. Until the owner answers, `HANDOVER.md` tells a session not to push.
-3. *Twelve small points.* The table below gives them with the suggestion of the author. The
-   owner has not seen the table. The author puts it to the owner as one list.
+   safety copy. In the twelfth answer the owner postponed both questions ("we'll talk about this
+   once we finish the the points above"). Until the owner answers, `HANDOVER.md` tells a session
+   not to push.
+3. *Thirteen small points.* The table below gives them with the suggestion of the author. The
+   author put them to the owner as one list after the twelfth answer. The owner has not answered
+   yet. Row m is new since that answer.
 4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in
    the next section), together with point 10 and point 12. The owner has not seen the draft.
    Phase W and phase A wait for this group.
@@ -110,6 +111,7 @@ points are four groups. The author takes them with the owner in this order.
 | j | `equalize_n` of the lag analysis cuts every lag to the same number of rows. It is off by default. No test and no tutorial sets it | Remove the setting from the first release. Each lag uses all the rows that it has, as today. The rigorous correction is the tool of the library for the dependence of an estimate on the number of rows. The other choice makes it one setting of every sweep that changes the number of rows, such as a list of window sizes | A-03, E-10, point 1 |
 | k | `pairwise` estimates each pair of channels once and mirrors the matrix, because plain MI is the same in both directions | For a directed quantity, such as transfer entropy, `pairwise` estimates both orders of each pair. The call then makes twice as many estimates | A-03, point 1 |
 | l | Six numbers tune what `nmi.dimensionality` chooses alone: four for its default grid (`grid_reach_factor`, `max_small_grid_dim`, `max_medium_grid_dim`, `n_log_grid_points`) and two for its reference fit (`max_reference_fill_fraction`, `reference_refit_factor`). No other function uses them | Keep them as plain arguments of the function, as `call_forms.py` writes them. The other choice is a group of their own, an object such as `nmi.Model(...)` | A-12, point 1 |
+| m | The call warns today when fewer than half of the windows are kept. The number 0.5 is written in the code (`report_retention`, data/handler.py). The twelfth answer makes it a setting, `warn_retained_window_fraction_below=0.5` | Put the setting beside `warn_rows_below` in `nmi.Evaluation`. The two thresholds belong to the two warnings about how much data an estimate uses. The other choice is `nmi.Processing`, the group that says how the streams are cut into windows | W-07, point 2 |
 
 The choices of the release (point 8, beside row d) wait until the implementation reaches the
 steps P-03, P-05 and P-14. The table of what can be combined with what (point 3) is filled by
@@ -151,16 +153,41 @@ day. Their findings changed all three: the warning takes the place of the warnin
    of the windows that were kept. In `established/small_sample_after_drop.py` a pause removes
    70 of the 259 windows of a recording. The warning counts the 189 windows that are left, so it
    follows a drop of windows without new code. The suggestion adds one sentence to its text.
-   The author reads the words "as well" of the answer as a yes to the warning below half of the
-   windows too. The owner has not confirmed this reading.
+   The author read the words "as well" of the answer as a yes to the warning below half of the
+   windows too. The twelfth answer confirmed this reading.
 3. *The coverage settings.* The owner answered with a question. Today the library keeps a window
    when at least 20 % of it was recorded and fills the rest. The line on request takes the place
    of that rule. The owner asked whether a window still needs a recorded part when the user asks
    for the line. The part "The floor on the recorded share of a window" below compares the two
-   answers. The author suggests as before that the floor goes and that the warning about filled
-   windows stays. The owner has not decided.
+   answers. The author suggested as before that the floor goes and that the warning about filled
+   windows stays.
 
-Phase W waits for the two open details and for the shape of `nmi.Processing`.
+**The twelfth answer, 4 Dec 2026.** The owner decided the details that were left.
+
+1. *The warning below half of the windows.* It is decided, with the setting
+   `warn_retained_window_fraction_below=0.5` (rule 2 of "The message about dropped windows").
+   The author places the setting beside `warn_rows_below` in `nmi.Evaluation`. The owner has not
+   been asked about the group (row m of "What is open at the handover").
+2. *The 20 % rule.* The owner chose A of "The floor on the recorded share of a window".
+   `min_coverage_fraction` goes for a continuous stream. A categorical stream keeps it. The
+   warning about filled windows stays (`warn_bridged_fraction_above`). Its text gains the number
+   of the kept windows without a recorded value. It also names a `gap_factor` shorter than a
+   window as the remedy.
+3. *The warning about zeros outside the recording.* The owner agreed that `padded_share` goes if
+   it does not apply to spikes. The owner asked whether it does, because the library pads the
+   windows of a spike stream. It does not. `padded_share` is a setting of a continuous stream
+   only (`PROCESSOR_DEFAULTS`, defaults.py). Only the class for the windows of a continuous
+   stream uses it (`ContinuousWindowDataset`, data/temporal.py). There it sets when the call
+   warns about the zeros that the library writes outside the recording. The setting therefore
+   goes. The padding of a spike stream is another thing. Every window of a spike stream has the
+   same number of slots for the spike times of a neuron. The slots without a spike contain
+   `no_spike_value` (`SpikeWindowDataset`, data/temporal.py). After the renaming the two
+   settings of this padding are `padding_value` and `max_spikes_per_window`. The rule of this
+   section does not change them.
+4. *The two questions on pushing.* The owner postponed them (item 2 of "What is open at the
+   handover").
+
+The details of the rule are decided. Phase W waits for the shape of `nmi.Processing`.
 
 **What the library does today.** On the grid in time it creates values in four places, all for
 a continuous stream.
@@ -270,9 +297,10 @@ settled the default in the tenth answer: recorded samples only, with a message t
 interpolation when the drop is big.
 
 **The rule in detail.** The tenth answer decided the items 1 to 3. The eleventh answer decided
-the kinds of item 2. Two items contain one open detail each: the message of item 5 and the
-settings of item 6. A part below gives the suggestion of the author for each. The other items
-are details of the author for phase W. The owner has not been asked about them one by one.
+the kinds of item 2. The eleventh and the twelfth answer decided when the message of item 5 is
+a warning and what becomes of the settings of item 6. A part below gives the detail of each. The
+other items are details of the author for phase W. The owner has not been asked about them one
+by one.
 
 1. *The terms.* The period of a stream is the median interval of its time stamps, or
    `1 / sample_rate` when the user gives the rate. A pause is the time between two samples that
@@ -307,18 +335,21 @@ are details of the author for phase W. The owner has not been asked about them o
    planned. With an interpolation the message counts the values that are no recorded sample.
    Today the warning about kept windows is raised when the windows of a task are built, after
    every stream of the task (`report_retention`, data/handler.py). A set suppresses its repeats
-   in each run, once for each worker process (W-07, **After Part 1**). What the message says, and
-   when it is a warning, is open (see "The message about dropped windows").
+   in each run, once for each worker process (W-07, **After Part 1**). The eleventh and the
+   twelfth answer decided when the message is a warning (see "The message about dropped
+   windows").
 6. *The three coverage settings of today.* A window of a continuous stream is complete or it is
    dropped, and no value is a zero outside the recording. Two settings of today then have nothing
    left to set: `min_coverage_fraction` of a continuous stream and `padded_share`. The third,
    `bridged_share`, keeps a job when the user asks for an interpolation. It then says how much of
    a window an interpolation may fill before the call warns. In the record of the names the last
    two are `warn_padded_fraction_above` and `warn_bridged_fraction_above`, and `gap_multiple` is
-   `gap_factor`. The owner did not understand the first question about the three. It is asked
+   `gap_factor`. The owner did not understand the first question about the three. It was asked
    again (see "The three coverage settings, asked again"). In the eleventh answer the owner
    asked whether a window still needs a recorded part when the user asks for an interpolation.
-   The part "The floor on the recorded share of a window" compares the two answers.
+   The part "The floor on the recorded share of a window" compares the two answers. The twelfth
+   answer decided the three. `min_coverage_fraction` goes for a continuous stream.
+   `padded_share` goes. `bridged_share` stays in this role.
 7. *The quantities over time.* A quantity that is defined by time offsets keeps every row of its
    grid today, because a dropped row would change what an offset means (`grid_rows`,
    analysis/offsets.py). Under the rule the grid keeps its spacing. With the default
@@ -353,14 +384,13 @@ are details of the author for phase W. The owner has not been asked about them o
     `min_coverage_fraction` (`GridShifter.windows_at`, data/plan.py). The owner has not heard yet
     that a default call on the grid in time trains on interpolated rows today.
 
-**The message about dropped windows, a suggestion of the author.** The owner asked for it in the
-tenth answer and was not sure how a big drop is judged. In the eleventh answer the owner agreed
-to rule 3 below. The author reads that answer as a yes to rule 2 as well, but the owner has not
-confirmed this reading. `established/dropped_windows_cost.py`
-measures what a drop costs. It simulates a recording, cuts it into 6000 windows that do not
-overlap, keeps a share of them that is drawn by chance, and gives the estimate in % of the
-estimate from all windows. The trained network ran on five shares of each size. Its two columns
-give the mean with the lowest and the highest value.
+**The message about dropped windows.** The owner asked for it in the tenth answer and was not
+sure how a big drop is judged. The owner agreed to rule 3 below in the eleventh answer and to
+rule 2 in the twelfth answer. The other rules are details of the author.
+`established/dropped_windows_cost.py` measures what a drop costs. It simulates a recording, cuts
+it into 6000 windows that do not overlap, keeps a share of them that is drawn by chance, and
+gives the estimate in % of the estimate from all windows. The trained network ran on five shares
+of each size. Its two columns give the mean with the lowest and the highest value.
 
 | Windows that are left | KSG, windows of 5 values | Trained network, windows of 50 values, noise variance 1 | The same, noise variance 4 |
 |---|---|---|---|
@@ -401,6 +431,8 @@ The suggestion keeps the two thresholds of today and adds the remedy to both war
    left. It takes the place of the warning of `report_retention`, so a call raises one warning
    about dropped windows. The threshold becomes a setting with the number of today,
    `warn_retained_window_fraction_below=0.5`, beside `warn_rows_below` in `nmi.Evaluation`.
+   The owner decided the warning and the setting in the twelfth answer. The group is the
+   placement of the author (row m of "What is open at the handover").
    Single missing samples cross it fast when the windows are long. With 1 % of the samples
    missing, fewer than half of the windows are complete for windows of 69 values or more.
 3. *Few rows after a drop.* The small-sample warning stays the one warning about few rows, with
@@ -547,12 +579,12 @@ becomes of the three settings follows from that.
 | `bridged_share` | With the default reading no value is filled. With an interpolation a kept window can consist of filled values alone, because `gap_factor` bounds each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods | It stays, with its name after the renaming, `warn_bridged_fraction_above`. The call warns when more than 30 % of the values of a kept window are filled, and gives the number of such windows. A value counts as filled when it lies in a pause longer than 1.5 periods |
 
 The question to the owner was whether the first two go and the third stays in this role. In the
-eleventh answer the owner asked a question about the first (see the next part). The three are
-open until the owner answers. The record of the names has 198 settings with
-`interpolation_method`. It keeps 198, because `warn_retained_window_fraction_below` is new and
-`warn_padded_fraction_above` goes. The other choice is that all three go. The message about
-dropped windows then still counts the filled values, and no warning says that a window consists
-mostly of filled values.
+eleventh answer the owner asked a question about the first (see the next part). In the twelfth
+answer the owner decided the three as the table suggests. The record of the names had 198
+settings with `interpolation_method`. It keeps 198, because
+`warn_retained_window_fraction_below` is new and `padded_share` goes. The other choice was that
+all three go. With that choice the message about dropped windows still counts the filled values,
+but no warning says that a window consists mostly of filled values.
 
 Two places in the code use the settings in a way that phase W replaces. The shift of the rows at
 each epoch tests every moved window with the 20 % test and keeps the unmoved window when the
@@ -642,6 +674,8 @@ of which less than 20 % was recorded.
 With A the warning of `warn_bridged_fraction_above` has to say what result 5 shows. The author
 suggests two additions to its text. The first is the number of the kept windows without a
 recorded value. The second is the remedy, a `gap_factor` shorter than a window.
+
+In the twelfth answer the owner chose A.
 
 **The two costs of the default.** A message names the remedy for each.
 
@@ -1650,8 +1684,16 @@ The owner has settled these points.
   (4 Dec 2026, tenth answer).
 - A hole is a pause longer than `gap_factor` sample periods, with the default 1.5. A window with
   a hole is dropped unless the user asks for an interpolation.
-- The setting `interpolation_method` asks for an interpolation. The owner invited the author to
-  suggest more kinds by name than the line of today. The list of the kinds is open.
+- The setting `interpolation_method` asks for an interpolation. The library offers the kinds
+  `'linear'`, `'previous'` and `'sinc'` by name. A user can also pass a function
+  `f(timestamps, values, target_times)` (4 Dec 2026, eleventh answer).
+- The small-sample warning names a drop of windows (eleventh answer). The call also warns when
+  fewer than half of the windows are left. The half is the setting
+  `warn_retained_window_fraction_below=0.5` (4 Dec 2026, twelfth answer).
+- `min_coverage_fraction` goes for a continuous stream and stays for a categorical stream.
+  `padded_share` goes. `bridged_share` stays as `warn_bridged_fraction_above`. It is the
+  threshold of the warning about a kept window that an interpolation filled (4 Dec 2026, twelfth
+  answer).
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps

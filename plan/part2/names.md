@@ -14,16 +14,17 @@ afterwards, the classes of `nmi.models` that end in `Embedding`. The owner agree
 that they end in `Encoder` (see "The functions and the groups"). In the tenth answer the owner
 accepted a new setting of a continuous stream, `interpolation_method`, and a new meaning of
 `gap_factor` (see "The tenth answer of the owner"). The eleventh answer decided the values of
-`interpolation_method` (see "The eleventh answer of the owner"). No name has changed in the
-package.
+`interpolation_method` (see "The eleventh answer of the owner"). The twelfth answer decided what
+becomes of the three coverage settings of a continuous stream and added one threshold (see "The
+twelfth answer of the owner"). No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
-built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
-Today 51 of them follow every rule that covers them. With the names of this file all 124 do. 118
-names change, 74 stay, three settings go and six are new. The library then has 198 settings. Two
+built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings.
+Today 51 of them follow every rule that covers them. With the names of this file all 123 do. 117
+names change, 74 stay, four settings go and seven are new. The library then has 198 settings. Two
 readers who had never seen the library read 131 of the 195 names of today right. Two other
 readers read the 195 names that the owner had accepted by then. They read 182 right, and no name
-was read wrong by both. The owner added four settings after that reading, and no reader has seen
+was read wrong by both. The owner added five settings after that reading, and no reader has seen
 them. Readers of the same two kinds read 184 other names: the functions, the values of a setting
 and the keys of a result. They read 167 of them right, and none was read wrong by both.
 
@@ -122,10 +123,10 @@ a name.
 
 | | The question | The answer of the owner | What follows for the names |
 |--|----|----|----|
-| 1 | The default reading: recorded samples only, or the line of today | recorded samples only, with a message that names the interpolation when a big drop leaves few samples | The message needs a threshold for "a big drop". The author suggests the one that the library has today, fewer than half of the windows. It is a number in the code today and would become `warn_retained_window_fraction_below` in `nmi.Evaluation`. Below `warn_rows_below` rows the small-sample warning of today would name the drop as well. The eleventh answer agreed to the second (see the next part). The first waits for the owner |
+| 1 | The default reading: recorded samples only, or the line of today | recorded samples only, with a message that names the interpolation when a big drop leaves few samples | The message needs a threshold for "a big drop". The author suggests the one that the library has today, fewer than half of the windows. It is a number in the code today and would become `warn_retained_window_fraction_below` in `nmi.Evaluation`. Below `warn_rows_below` rows the small-sample warning of today would name the drop as well. The eleventh answer agreed to the second (see the next part). The twelfth answer decided the first as well |
 | 2 | A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped | yes | `gap_factor` keeps its name. It now decides which windows are kept. Today it only feeds a warning, with the default 3.0 |
 | 3 | The names `interpolation_method` and `gap_factor` | "yes, feel free to suggest other good options as well to include by default" | `interpolation_method` is a new setting of a continuous stream. Its values are `None`, a name, or a function `f(timestamps, values, target_times)`. The author suggested the names `'linear'`, `'previous'` and `'sinc'`. The eleventh answer decided them (see the next part) |
-| 4 | Whether the three coverage settings of a continuous stream go | not understood | `README.md` asks again in plain words. The author suggested then that `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above` go, and that `warn_bridged_fraction_above` stays as the threshold of the warning about values that an interpolation filled. The next part gives the state after the eleventh answer. The three are marked as open in the record |
+| 4 | Whether the three coverage settings of a continuous stream go | not understood | `README.md` asks again in plain words. The author suggested then that `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above` go, and that `warn_bridged_fraction_above` stays as the threshold of the warning about values that an interpolation filled. The next part gives the state after the eleventh answer. The twelfth answer decided the three |
 
 `interpolation_method` follows the rule for a choice of how a step is done. No blind reader has
 seen it.
@@ -137,9 +138,27 @@ On 4 Dec 2026 the owner answered the three details that the tenth answer had lef
 
 | | The question | The answer of the owner | What follows for the names |
 |--|----|----|----|
-| 1 | When the message about dropped windows is a warning | The owner agreed that the small-sample warning names the drop. The author reads the answer as a yes to the warning below half of the windows as well, but the owner has not confirmed this reading | `warn_rows_below` stays the one threshold for few rows. `warn_retained_window_fraction_below` waits for the confirmation |
+| 1 | When the message about dropped windows is a warning | The owner agreed that the small-sample warning names the drop. The author read the answer as a yes to the warning below half of the windows as well. The twelfth answer confirmed this reading | `warn_rows_below` stays the one threshold for few rows. `warn_retained_window_fraction_below` waited for the confirmation. The twelfth answer gave it |
 | 2 | Three kinds of interpolation with a name and no fourth | yes | The values of `interpolation_method` are `None`, `'linear'`, `'previous'`, `'sinc'` or a function `f(timestamps, values, target_times)` |
-| 3 | Whether the three coverage settings of a continuous stream go | The owner asked back whether a window still needs a recorded part when the user asks for an interpolation | The three stay marked as open in the record. The author compared the two answers (`README.md`, "The floor on the recorded share of a window") and suggests as before that `min_coverage_fraction` goes for a continuous stream. The suggestions for the other two are unchanged |
+| 3 | Whether the three coverage settings of a continuous stream go | The owner asked back whether a window still needs a recorded part when the user asks for an interpolation | The three stayed marked as open in the record. The author compared the two answers (`README.md`, "The floor on the recorded share of a window") and suggested as before that `min_coverage_fraction` goes for a continuous stream. The suggestions for the other two were unchanged. The twelfth answer decided the three (see the next part) |
+
+## The twelfth answer of the owner
+
+On 4 Dec 2026 the owner decided the details that the eleventh answer had left open. `README.md`
+gives the detail in the part "The twelfth answer".
+
+| | The question | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | Whether the call warns when fewer than half of the windows are left, with the threshold `warn_retained_window_fraction_below=0.5` | yes | `warn_retained_window_fraction_below` is a new setting. The author places it beside `warn_rows_below` in `nmi.Evaluation`. The owner has not been asked about the group, so the record marks the group as open |
+| 2 | What becomes of the 20 % rule of a continuous stream. A removes it and keeps the warning about filled windows. B keeps it as a default | A | `min_coverage_fraction` goes for a continuous stream and stays a setting of a categorical stream. `warn_bridged_fraction_above` stays |
+| 3 | Whether the warning about zeros outside the recording goes (`padded_share`) | "yes, does this apply to spikes as well? as for spikes we pad things. if not, then it goes away no problem" | The setting goes. It acts on a continuous stream only (`PROCESSOR_DEFAULTS`, defaults.py, and `ContinuousWindowDataset`, data/temporal.py). The padding of a spike stream is another thing and stays. `padding_value` (today `no_spike_value`) fills the empty slots of a window. `max_spikes_per_window` limits the number of the slots |
+
+The counts of this file change with the answer. 117 names change, 74 stay, four settings go and
+seven are new. The library keeps 198 settings. A rule covers 123 of the settings of today.
+`padded_share` was one of the 23 thresholds of today that only warn. With the new threshold the
+library has 23 of them after the renaming. The readings showed `warn_padded_fraction_above`.
+Their numbers in this file count that name. No reader has seen
+`warn_retained_window_fraction_below`.
 
 ## The rules of a name
 
@@ -148,7 +167,7 @@ then the side.
 
 | Role | Thing | Unit | Side | The name |
 |--|--|--|--|--|
-| `warn_` | `padded` | `_fraction_above` | | `warn_padded_fraction_above` |
+| `warn_` | `bridged` | `_fraction_above` | | `warn_bridged_fraction_above` |
 | `max_` | `eval` | `_rows` | | `max_eval_rows` |
 | `use_` | `linear_path` | | | `use_linear_path` |
 | `n_` | `layers` | | `_head` | `n_layers_head` |
@@ -211,7 +230,7 @@ covers and the names that follow it.
 | A switch starts with a verb | 24 | 12 | 24 |
 | A number of things that the call makes or has starts with `n_` | 13 | 9 | 13 |
 | A limit that the call enforces starts with `min_` or `max_` | 15 | 7 | 15 |
-| A threshold that only warns is `warn_..._above` or `warn_..._below` | 23 | 0 | 23 |
+| A threshold that only warns is `warn_..._above` or `warn_..._below` | 22 | 0 | 22 |
 | A share between 0 and 1 ends in `_fraction` | 12 | 5 | 12 |
 | "This many times something" ends in `_factor` | 5 | 0 | 5 |
 | A choice of how a step is done ends in `_method` or `_transform` | 11 | 2 | 11 |
@@ -220,10 +239,10 @@ covers and the names that follow it.
 | A dict that is passed on to a part ends in `_params` | 8 | 8 | 8 |
 | An object of the user that replaces a part starts with `custom_` | 3 | 3 | 3 |
 
-The table counts the settings of today. The six new settings follow their rules as well.
+The table counts the settings of today. The seven new settings follow their rules as well.
 `n_repeats` starts with `n_`, `step_fraction` ends in `_fraction`, and `interpolation_method`
-ends in `_method`. The three new switches of `nmi.Model` start with a verb, and two of them end in
-the side `_y`.
+ends in `_method`. `warn_retained_window_fraction_below` starts with `warn_` and ends in `_below`.
+The three new switches of `nmi.Model` start with a verb, and two of them end in the side `_y`.
 
 Today one idea is written with many words. A share ends in `_fill`, `_fraction`, `_improvement`,
 `_ratio`, `_share` or `_shift`. A factor ends in `_multiple`, `_multiplier` or `_reach`. A choice
@@ -371,8 +390,9 @@ threshold of `nmi.dimensionality`.
 
 The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the
 182 names that both readers read right, and adds three switches that no reader saw. The tenth
-answer adds `interpolation_method`. Of the 198 names after, both readers read 181 right, 13 are in
-between, and four were not read.
+answer adds `interpolation_method`. The twelfth answer removes `warn_padded_fraction_above` and
+adds `warn_retained_window_fraction_below`. Both readers had read the removed name right. Of the
+198 names after, both readers read 180 right, 13 are in between, and five were not read.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -515,35 +535,33 @@ The shape of this group is a part of point 2 of `README.md`. The names above fit
 
 ### Settings of a continuous stream
 
-8 settings. 4 change. `step_fraction` and `interpolation_method` are new.
+8 settings. 3 change and `padded_share` goes. `min_coverage_fraction` goes for a continuous
+stream and stays for a categorical one. `step_fraction` and `interpolation_method` are new.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
 | `period_tolerance` | `warn_period_deviation_above` | It only sets when the call warns. The median interval sets the period either way. | PP → RR → RR → RR |
-| `padded_share` | `warn_padded_fraction_above` | It only sets when the call warns. The readers took it for a limit that removes windows. | PP → RR → RR → RR |
+| `padded_share` | goes | A window that reaches outside the recording is dropped, so the library writes no zeros that the warning could count (the owner, twelfth answer). The readings showed the name `warn_padded_fraction_above`. | PP → RR → RR → RR |
 | `gap_multiple` | `gap_factor` | "This many times something" ends in `_factor`. It counts median periods. | RR → RR → RR → RR |
-| `bridged_share` | `warn_bridged_fraction_above` | As `warn_padded_fraction_above`. | PP → RR → RR → RR |
+| `bridged_share` | `warn_bridged_fraction_above` | It only sets when the call warns. The first readers took `bridged_share` for a limit. | PP → RR → RR → RR |
 | new | `step_fraction` | A step as a fraction of a window. Today `step_size` has this reading for a value below 1. | RR → RR → RR |
 | new | `interpolation_method` | A choice of how a step is done ends in `_method`. The step is the reading of a value between two samples or across a pause. | not read |
 
 After the tenth answer of the owner a window of a continuous stream contains recorded samples
 only. `gap_factor` then says how long a pause may be before it is a hole, with the default 1.5,
-and a window with a hole is dropped. Two settings then have nothing left to set:
-`min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above`.
-`warn_bridged_fraction_above` keeps a job when the user asks for an interpolation, as the
-threshold of the warning about a window that consists mostly of filled values. What becomes of
-the three is open (`README.md`, "The three coverage settings, asked again"). In the eleventh
-answer the owner asked whether a window still needs a recorded part when the user asks for an
-interpolation. `README.md` compares the two answers in "The floor on the recorded share of a
-window". If the owner agrees with the suggestion, the library keeps 198 settings:
-`warn_padded_fraction_above` goes, and `warn_retained_window_fraction_below` is new.
-`min_coverage_fraction` stays a setting of a categorical stream.
+and a window with a hole is dropped. The twelfth answer decided what becomes of the three
+coverage settings (see "The twelfth answer of the owner"). `min_coverage_fraction` goes for a
+continuous stream and stays a setting of a categorical stream. `padded_share` goes.
+`warn_bridged_fraction_above` stays. It is the threshold of the warning about a kept window of
+which an interpolation filled more than this fraction. The library keeps 198 settings, because
+`warn_retained_window_fraction_below` of `nmi.Evaluation` is new.
 
 Kept, with a note:
 
 - `step_size` (PP → RR → RR → RR). The name is right. A value below 1 had a second reading, and `step_fraction` now takes it.
 
-Kept, read right by both readers: `window_size`, `min_coverage_fraction`, `sample_rate`.
+Kept, read right by both readers: `window_size`, `sample_rate`. Both readers also read
+`min_coverage_fraction` right. It stays a setting of a categorical stream.
 
 ### Settings of a spike stream
 
@@ -567,6 +585,9 @@ Kept, read right by both readers: `bin_size`, `max_spikes_per_window`, `drop_emp
 |--|--|----|--|
 | `encoding` | `encoding_method` | A choice of how a step is done ends in `_method`. | RR → RR → RR → RR |
 | `max_encoding_width` | `warn_encoding_width_above` | It only sets when the call warns. | PP → RR → RR → RR |
+
+A categorical stream also keeps `min_coverage_fraction`. The record lists that setting under the
+continuous stream. A continuous stream loses it with the twelfth answer.
 
 ### `nmi.Preprocessing`
 
@@ -1553,11 +1574,12 @@ in `call_forms.py`, and a group of their own is the alternative (point 1).
 
 ## Names that no reader has seen
 
-Four settings are left. Three are the ones that the eighth answer of the owner added:
+Five settings are left. Three are the ones that the eighth answer of the owner added:
 `use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. The fourth is
-`interpolation_method` of the tenth answer. `names_grammar.py` lists them. The fourth reading showed every other setting under its name after the renaming. The two
-exceptions are `channel_split_method` and `n_channel_splits`, and the third reading had shown
-those.
+`interpolation_method` of the tenth answer. The fifth is `warn_retained_window_fraction_below` of
+the twelfth answer. `names_grammar.py` lists them. The fourth reading showed every other setting
+under its name after the renaming. The two exceptions are `channel_split_method` and
+`n_channel_splits`, and the third reading had shown those.
 
 The fourth reading showed every function, class and value that this file renamed up to then
 under its new name. The module
@@ -1570,7 +1592,9 @@ The seventh and the eighth answer of the owner came after the reading. No reader
 `Standardize`. Each is a usual word of the field. A user of PyTorch freezes a network and loads
 pretrained weights, and a ResNet is known by its name in torchvision. `interpolation_method` is
 built by the rule for a choice of how a step is done, and interpolation is the usual word for
-the operation. No further reading is planned for these names.
+the operation. `warn_retained_window_fraction_below` is built by the rule for a threshold that
+only warns. Its middle is the key `retained_window_fraction` of a result. No further reading is
+planned for these names.
 
 ## For the session that renames
 

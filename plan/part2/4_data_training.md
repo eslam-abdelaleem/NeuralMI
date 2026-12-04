@@ -6,9 +6,10 @@ then every mode reads its rows from the row plan and the second builder has no o
 
 ## Phase W: one window grid and the data layer
 
-**State on 3 Dec 2026.** This phase is rewritten around the rule that a window contains recorded
-samples only, once the details of the rule are settled (`README.md`). The paragraphs **After Part
-1** below give the state of each step as it is written today.
+**State on 4 Dec 2026.** This phase is rewritten around the rule that a window contains recorded
+samples only. The owner decided the details of the rule on 4 Dec 2026 (`README.md`). The rewrite
+waits for the shape of `nmi.Processing`. The paragraphs **After Part 1** below give the state of
+each step as it is written today.
 
 A window is cut on one of two routes today. Streams on a regular clock that start together are
 windowed by sample number (the *unfold* route). Every other set of streams is put on one grid in

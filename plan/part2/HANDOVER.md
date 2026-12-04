@@ -54,8 +54,8 @@ and what you do until it is decided.
 
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
-| Two details of the rule that a window contains recorded samples only: the confirmation of the warning below half of the windows and what becomes of the three coverage settings of today. The kinds of interpolation are decided | Phase W | Do not start phase W. It is rewritten after these details |
-| How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A |
+| How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
+| The group of the new threshold `warn_retained_window_fraction_below`: `nmi.Evaluation` or `nmi.Processing` | Phase W | The plan assumes `nmi.Evaluation` |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
 | The default of the warning about a call that trains many networks (`warn_networks_above`). The owner has not seen its name | E-08, item 7 | Do not start E-08 without the default |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
@@ -67,7 +67,7 @@ and what you do until it is decided.
 | The choices of the release | P-03, P-05 and P-14 | Ask before these steps |
 
 `README.md` gives the detail of each open point in the part that starts with the bold words
-"What is open at the handover". For each of twelve small points it says what exists today and
+"What is open at the handover". For each of thirteen small points it says what exists today and
 what the author suggests.
 
 ## Set-up

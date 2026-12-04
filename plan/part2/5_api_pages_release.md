@@ -698,8 +698,8 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
 1. Rename every setting from `today` to `final` of `names_readings.jsonl`: the field of its
    group, its key in the schemas of `defaults.py`, the argument of a function, the key in the
    settings of a stream, the key of a sweep grid, the column of a result that reports it, and
-   the word in every message and page. 118 settings change their name. A-12 has renamed 17 of
-   them, the arguments of `dimensionality` and of `coding_precision`, so 101 are left for this
+   the word in every message and page. 117 settings change their name. A-12 has renamed 17 of
+   them, the arguments of `dimensionality` and of `coding_precision`, so 100 are left for this
    step.
 2. The name of the field is the name everywhere. `SECOND_NAMES` in `call_forms.py` lists the
    eleven second names with their fields. Nine go in this step. The two of `Estimator` change in

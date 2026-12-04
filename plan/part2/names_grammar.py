@@ -10,7 +10,7 @@ suggested name breaks a rule that covers it, when a suggested name has no part t
 know, or when two settings would share a name by accident.
 
 A name has up to four parts in one order: role, thing, unit, side.
-    warn_ + padded      + _fraction + _above       warn_padded_fraction_above
+    warn_ + bridged     + _fraction + _above       warn_bridged_fraction_above
     max_  + eval        + _rows                    max_eval_rows
             reconstruction + _weight + _x          reconstruction_weight_x
 """
@@ -72,7 +72,7 @@ RULES = {
         ok=lambda n: n.startswith(('min_', 'max_'))),
     'warn': dict(
         text='A threshold that only warns is warn_..._above or warn_..._below',
-        ids=[21, 26, 27, 46, 47, 66, 67, 69, 79, 82, 83, 86, 87, 88, 89, 107, 148, 150, 151, 152, 153, 170, 185],
+        ids=[21, 26, 27, 46, 47, 66, 69, 79, 82, 83, 86, 87, 88, 89, 107, 148, 150, 151, 152, 153, 170, 185],
         ok=lambda n: n.startswith('warn_') and n.endswith(('_above', '_below'))),
     'fraction': dict(
         text='A share between 0 and 1 ends in _fraction',
@@ -206,7 +206,7 @@ def main():
     if still_open:
         print('\nNot decided by the owner yet (today -> suggested, what is open):')
         for today, final, what in still_open:
-            print(f"   {today} -> {final}: the {what}")
+            print(f"   {today or 'new'} -> {final}: the {what}")
 
     assert not broken, f"suggested names that break a rule: {broken}"
     assert not unknown_after, f"suggested names that the rules do not know: {unknown_after}"
