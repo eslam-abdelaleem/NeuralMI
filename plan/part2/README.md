@@ -40,8 +40,11 @@ Four things in this folder are known to change.
    (`5_api_pages_release.md`). `call_forms.py` tests the form with the names after the renaming.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
-4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
-   recorded samples only" below). Phase W is rewritten around it.
+4. The owner decided on 3 Dec 2026 that the library creates no samples by default (see "A
+   window contains recorded samples only" below). How a stream is read between its samples and
+   what a user can ask for are open: the owner asked for a comparison on 4 Dec 2026, the
+   comparison is done and checked by an independent reader, and the suggestion that follows from
+   it waits for an answer. Phase W is rewritten after that answer.
 
 ## The points to discuss before the execution
 
@@ -51,7 +54,7 @@ The owner and the author go through these points one at a time. A point that is 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
 | 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
-| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
+| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). In the ninth answer the owner asked for a comparison of the reading of today with the suggested one, and for interpolation as an option. The comparison is done (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). By accuracy alone neither reading is closer everywhere. The suggestion after it keeps recorded samples as the default and has two settings, `interpolation_method` and `gap_factor`. It waits for the owner. Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
 | 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
@@ -68,16 +71,31 @@ The owner and the author go through these points one at a time. A point that is 
 ## A window contains recorded samples only
 
 **The decision.** The library does not create samples by default. It may lose samples, and it
-then says so. The user can ask for another treatment on purpose.
+then says so. The user can ask for another treatment on purpose (owner, 3 Dec 2026).
 
-**What the library does today.** On the grid in time it creates values in three places, all for
+**The state on 4 Dec 2026.** In the ninth answer the owner asked for a comparison of the reading
+of today with the reading that this section suggested, because the reading of today has some
+validity. The owner also asked for interpolation as an option of the user, and was open to a
+suggestion of what a hole is. The comparison is done. An independent reader confirmed its
+formulas and found that its first version tested too few cases, to the advantage of the suggested
+reading. The missing cases are added. The result and the suggestion that follows from it are
+below. The owner has not answered the suggestion yet, so phase W waits.
+
+**What the library does today.** On the grid in time it creates values in four places, all for
 a continuous stream.
 
 1. Between two samples. A window that starts between two samples is read by linear
    interpolation, so each value is a weighted mean of two neighbours.
 2. Across a hole in the recording. A window is kept when 20 % of it was recorded
-   (`min_coverage_fraction`), and the rest is interpolated across the hole.
-3. Outside the recorded range, where the values are zeros.
+   (`min_coverage_fraction`), and the rest is interpolated across the hole. A quantity over time
+   keeps every row, so a hole of any length becomes rows on a straight line
+   (`plan/part2/established/time_quantity_reads_across_hole.py`).
+3. Outside the recorded range, where the values are zeros. In two of eight recordings without a
+   hole the last sample of a quantity over time is replaced by a zero, because rounding puts the
+   last row just after the last time stamp (the same script).
+4. On the grid of a quantity over time, for a stream that is slower than the grid. A 30 Hz
+   stream on a 100 Hz grid gets 20000 rows from 6000 samples. 2000 of the rows are a recorded
+   sample, and no message says so (`plan/part2/established/reading_rules_library.py`, part 2 b).
 
 The first case acts whenever the grid does not sit on the samples. Two examples are two streams
 whose step is not a whole number of samples of each, and a spike stream with a continuous stream,
@@ -92,100 +110,194 @@ recorded value in any of 200 draws, and white noise kept 69 % of its variance on
 rows, so the network trains on smoother rows than the rows that it is evaluated on. A plan that
 is cut by sample number moves by whole samples and keeps its recorded values.
 
-**Why it matters.** A mean of two samples has less noise than a sample. White noise lost half of
-its variance in the windows that start half-way between two samples
-(`plan/part1/established/two_rates_route.py`, `grid_reading.py`). A signal with less noise shares
-more information with its partner, so the estimate rises. In a simulation with a known answer
-(`plan/part1/established/two_rates_reading.py`) the estimates in bits were as follows.
+**The comparison of 4 Dec 2026.** Two scripts in `plan/part2/established/` compare two readings
+of a continuous stream. "The line" is the reading of today, where each value lies on the straight
+line between the two samples around its time. "The samples" is a window of recorded samples that
+follow each other, started at the sample nearest to the start of the window.
+`reading_rules_exact.py` uses a model where the information between two windows has a formula,
+so no estimator and no training enters a number. `reading_rules_library.py` checks that the line
+of that model is the reading of the library. It also measures the cases with missing samples on
+the library, with KSG and with a trained network.
 
-| How the slower stream is read between two of its samples | Shared signal is slow | Shared signal is as fast as the sampling |
+Each reading changes one thing. A value on the line is a weighted mean of two samples, so it has
+less noise than a sample. A value of the samples was recorded up to half a sample period away
+from the time that the window asks for.
+
+| Case | The line (today) | The samples |
 |---|---|---|
-| exactly at that time (possible only in a simulation) | 0.35 | 0.27 |
-| mean of the two neighbours (the library today) | 0.44 | 0.25 |
-| the nearest recorded sample | 0.37 | 0.24 |
+| **The two agree** | | |
+| The streams share one clock, and the windows start on its samples | the recorded samples | the recorded samples |
+| Two clocks, 15 values or more in a window | at most 1.6 points away from the samples, and 3.6 when both streams are off the grid | at most 1.6 points away from the line |
+| Windows of 5 values, 5 % of the samples of X missing one at a time (KSG gives 0.81 bits on the complete recording) | 0.80 bits | 0.81 bits from 78 % of the windows |
+| Storage of white noise and of an AR(1) process, 5 % of the samples missing one at a time (the truth is 0, and 0.34 bits on the complete recording) | 0.016 and 0.366 bits | -0.005 and 0.326 bits |
+| Two independent streams that lost the same samples (the truth is 0, trained network) | 0.000 to 0.002 bits | 0.000 to 0.007 bits |
+| **The samples are closer** | | |
+| Two clocks, rows of one value, a signal that moves little between two samples | 5 to 25 % too high, and 59 % when both streams are off the grid | within 1 %, and within 2 % when both streams are off the grid |
+| One clock, windows that start between its samples, rows of one value | 2 to 61 % too high | exact |
+| Regular samples whose time stamps are off by up to 0.2 periods, rows of one value | up to 11 % away | exact |
+| Storage of white noise, two clocks half a sample apart, history of 1 to 10 rows (the truth is 0) | 0.21 to 0.44 bits | 0 |
+| Storage of a signal, two clocks | 1.2 to 4 times the value of a recording on the grid | the value of a recording on the grid |
+| Storage of white noise, 10 % of the recording missing in ten holes (the truth is 0) | 0.65 bits with KSG, 0.055 with a trained network | -0.007 bits with KSG, 0.000 with a trained network |
+| Storage of an AR(1) process, the same holes (0.34 bits on the complete recording) | 0.96 bits | 0.34 bits |
+| Transfer entropy from X to Y, 5 % of the samples of both streams missing one at a time (0.34 bits on the complete recording) | 0.29 bits | 0.34 bits |
+| **The line is closer** | | |
+| Two clocks, rows of one value, a smooth signal that moves between two samples, little noise | 3 % too high | 15 % too low, and 34 % at the worst phase |
+| Two clocks, rows of one value, a rough signal that changes over two sample periods | 6 to 53 % too low | 24 to 58 % too low |
+| Windows of 50 values, 5 % of the samples of X missing one at a time (the exact value is 5.38 bits, trained network) | 5.05 bits from 6000 windows | 3.76 bits from the 455 complete windows |
+| The same with 1 % missing | 5.20 bits from 6000 windows | 4.87 bits from the 3588 complete windows |
 
-The estimator of this table trains no network, so no number comes from overfitting. It scatters
-by about 0.02 bits here. With a slow signal the nearest sample gives the right number and the mean
-is 25 % too high. With a fast signal both are about 10 % too low, because what the stream did
-between its samples was never recorded.
+Six statements summarise the table.
 
-**What Part 2 builds.**
+1. Most calls see no difference. Streams that share a clock get the same windows from both
+   readings when the windows start on samples. With 15 values or more in a window the two
+   readings differ by at most 3.6 points.
+2. For rows of one value on two clocks neither reading is closer everywhere. The line is closer
+   in 13 of the 24 combinations of the model, and the samples in 11. The line is too high when
+   the signal moves little between two samples, because it averages the noise of two samples.
+   The samples are too low when a clean signal moves between two samples, because a value is up
+   to half a period old.
+3. The samples read no combination above the value of a recording on the grid, as long as the two
+   streams see the signal at the same time. The line reads up to 41 % above it, and up to 104 %
+   when both streams are off the grid. With a delay between the streams that is shorter than a
+   sample period, both readings lie above or below that value, and the phase decides.
+4. In time order the line is wrong in kind. Two neighbouring rows share a sample, so the past
+   predicts the present, also for white noise.
+5. In a window a line across missing samples does little harm. A window with one filled value
+   keeps 93 to 100 % of its information. No test found information that the line created, also
+   where two independent streams lost the same samples. Dropping the windows costs more when the
+   windows are long. 5 % of the samples missing one at a time leave 77 % of the windows of 5
+   values, 46 % of the windows of 15 and 8 % of the windows of 50, and the estimate from the
+   windows that are left falls. A long hole on a line loses more than a single value: 21 to 36 %
+   of the information is left when 40 of 50 values are missing.
+6. In time order a long hole on a line raises storage far above the truth. Single missing samples
+   change storage little and lower the transfer entropy by up to 16 %. With the rows of a missing
+   sample dropped, every estimate is within 0.012 bits of the complete recording.
 
-1. A stream is read at its recorded sample nearest to the start of the window. It is then at most
-   half of its own sample period away from that start, and the offset does not grow along the
-   recording. A step that is a whole number of samples of every stream gives exact alignment, as
-   the route by sample number does today.
-2. A window that overlaps a hole, or that reaches past the recorded range, is dropped. A message
-   counts the dropped windows.
-3. When the step is not a whole number of samples of a stream, the call says so and names the
-   steps that fit every stream.
-4. The grid sits on the samples of a regularly sampled stream wherever one exists, for example in
-   a plan of a spike stream and a continuous stream.
-5. The shift of the rows at each epoch uses the same reading. Each stream then moves by whole
-   samples of its own, as it does today in a plan that is cut by sample number.
+The simulation of Part 1 (`plan/part1/established/two_rates_reading.py`) found 0.44 bits with
+the line against 0.35 bits with the samples, for one value of a 3 Hz stream and four samples of a
+10 Hz stream, with KSG. It is a case of statement 2 with noise.
 
-**Open for the discussion.** The options that a user can ask for on purpose are not designed yet.
-Two candidates are a setting that moves the step to the nearest one that fits every stream, and a
-setting that asks for interpolation or resampling. The meaning of `min_coverage_fraction`,
-`bridged_share` and `padded_share` changes with rule 2, and the section on coverage of
-`tutorials/04_Preparing_Your_Data.ipynb` follows.
+The comparison has three limits. The model is Gaussian with one shared signal. Every test lets
+samples go missing by chance, so no test covers a recorder that loses samples at particular
+values of the signal. The windows that are left are then no fair sample, with either treatment.
+The tests with two independent streams used the default network, and a shape that two windows
+share is information in principle.
 
-**The draft of the author for that discussion.** The owner has not seen these points yet, and none
-of them is decided. The draft was revised on 4 Dec 2026, after the names were closed.
+By accuracy alone the default is a close call. The line is wrong in kind in time order. The
+samples lose most windows when the windows are long and single samples are missing. The decision
+of 3 Dec 2026 settles the default of the suggestion: the library creates no value unless the user
+asks for it.
 
-1. *The rule in one sentence.* A window of a stream is a run of recorded samples that follow each
-   other. The run starts at the sample nearest to the start of the window, at most half a sample
-   period away. A window whose run would cross a hole or pass an end of the recording is dropped.
-   The sentence covers two rates, a hole, the two ends of a recording and a clock with jitter,
-   and each sample is used once in a window. An earlier form of this draft read each slot of a
-   window at its nearest sample. That form repeats or skips a sample in a long window when the
-   clock differs a little from the nominal rate. With a `sample_rate` of 30 and a clock at
-   29.97 Hz, the slots 500 and 501 of a window read the same sample.
-2. *What a hole is.* A hole is an interval between two samples that is longer than `gap_factor`
-   sample periods. The setting exists today as `gap_multiple`, with the default 3.0, because a
-   shorter interval is interpolated without a message. The author suggests the default 1.5,
-   because an interval of one and a half periods means that a sample is missing. A user whose
-   camera drops single frames can set 2.5. The run then continues across a dropped frame, and
-   the window contains recorded samples with a slip of one frame. The rule needs this one
-   option. The option creates no value.
-3. *The settings that go.* With this rule a window of a continuous stream is complete or it is
-   dropped. Three settings of such a stream then have nothing left to set:
-   `min_coverage_fraction`, `padded_share` and `bridged_share`. After the renaming their names
-   would be `min_coverage_fraction`, `warn_padded_fraction_above` and
-   `warn_bridged_fraction_above`. The three go. The warning about a low share of kept windows
-   stays, and a result keeps reporting that share.
-4. *The quantities over time.* A quantity that is defined by time offsets keeps every row of its
+**The suggestion of the author after the comparison.** The owner has not answered it yet.
+
+1. *The terms.* The period of a stream is the median interval of its time stamps, or
+   `1 / sample_rate` when the user gives the rate. A pause is the time between two samples that
+   follow each other. A hole is a pause longer than `gap_factor` periods. A stretch is a run of
+   samples without a hole.
+2. *Two settings of a continuous stream.* `interpolation_method` says how a value is read. `None`
+   is the default and reads recorded samples only. `'linear'` is the line of today. A function
+   `f(timestamps, values, target_times)` is a kind of the user's own, for example a spline.
+   `gap_factor` says how long a pause may be before it is a hole, in sample periods. Its default
+   is 1.5. One missing sample makes a pause of two periods. A clock whose stamps are off by up to
+   a quarter of a period makes pauses of at most 1.5 periods. The setting exists today as
+   `gap_multiple` with the default 3.0, where it only feeds a warning.
+3. *No reading crosses a hole.* With the default reading a window of n values is n samples of one
+   stretch that follow each other. The first one is the sample nearest to the start of the
+   window, and the earlier one at a tie. The window is dropped when the stretch ends before the
+   window is full. It is also dropped when its start lies in a hole or outside the recording,
+   more than half a period away from the nearest sample. With an interpolation each value is read
+   at the exact time of its slot, between two samples of one stretch. A window is dropped when
+   one of its slots lies in a hole, before the first sample or after the last one. The library
+   calls the function of a user once for each stretch.
+4. *What a larger `gap_factor` does.* `'linear'` with `gap_factor=2.5` fills a single missing
+   sample with the mean of its two neighbours. Without an interpolation `gap_factor=2.5` lets a
+   window continue across a single missing sample, so its later values are one slot early. The
+   call says so. A window with one such slip keeps 93 to 101 % of the information of a complete
+   window (`reading_rules_exact.py`, part 3 a, `slip`). A user whose clock is irregular raises
+   `gap_factor`. A user whose samples are regular and whose stamps are wrong passes `sample_rate`
+   and no time stamps.
+5. *One message for a call.* The call counts the dropped windows once, where the rows are
+   planned. The message names the share of the windows that were dropped, the longest pause and
+   the setting that fills it. With an interpolation the message counts the values that are no
+   recorded sample. Today the message about kept windows is raised where each dataset is built,
+   and a set in `data/handler.py` suppresses its repeats inside one process (W-07, **After Part
+   1**). The warning about a low share of kept windows stays, and a result keeps reporting that
+   share.
+6. *The settings that go.* A window of a continuous stream is complete or it is dropped, and no
+   value is a zero outside the recording. Three settings of today then have nothing left to set:
+   `min_coverage_fraction` of a continuous stream, `padded_share` and `bridged_share`. In the
+   record of the names the last two are `warn_padded_fraction_above` and
+   `warn_bridged_fraction_above`, and `gap_multiple` is `gap_factor`. The record then has 196
+   settings, because two go and `interpolation_method` is new. One difference to today stays.
+   Today a window is kept when 20 % of it was recorded, whatever the number of its holes, and
+   `gap_factor` bounds each pause on its own.
+7. *The quantities over time.* A quantity that is defined by time offsets keeps every row of its
    grid today, because a dropped row would change what an offset means (`grid_rows`,
-   analysis/offsets.py). A hole of 40 samples in a continuous recording therefore becomes 40
-   rows on a straight line between the samples around it, and no message says so
-   (`plan/part2/established/time_quantity_reads_across_hole.py`). Under the rule the grid keeps
-   its spacing and marks the rows of a hole as missing. A row of the quantity, with its history
-   and its future, is dropped when it touches a missing row. This is new work for phase W. The
-   same script shows a second effect of today. In two of eight recordings without a hole, the
-   last sample is replaced by a zero, because rounding puts the last row just after the last
-   time stamp. The rule removes it, because the last row takes its nearest sample.
-5. *Interpolation on purpose.* The owner said on 3 Dec 2026 that options for the user are
-   welcome. A setting that fills a hole by interpolation adds a second way to read a window, and
-   each way needs its own tests and messages. The author would leave it out of the first
-   release. A user can fill or resample a recording before the call, and the message that counts
-   the dropped windows can say so. Nothing is released, so an option that is added later breaks
-   no call, and an option that is removed later does.
-6. *A step that does not fit.* When the step is not a whole number of samples of a stream, the
-   windows of that stream start up to half a sample period away from the grid. The call runs and
-   says so once, in a line of the log, with the largest distance and with the steps that fit
-   every stream. The author would add no setting that moves the step, so the library changes no
-   setting of the user.
-7. *A hole that two streams share.* Dropping is also the safe choice here. If both streams are
-   filled across the hole, they get a common part that neither of them recorded, and the
-   estimate rises.
-8. *A categorical stream.* Its window is summarised by its labels, and a slot can be marked as
-   missing. Its `min_coverage_fraction` therefore keeps a meaning and stays.
-9. *One message for a call.* The message that counts the dropped windows is raised once for a
-   call, where the rows are planned. Today it is raised where each dataset is built, and a set
-   in `data/handler.py` suppresses its repeats inside one process (W-07, **After Part 1**).
-10. *The shift of the rows at each epoch.* It needs no decision, because the rule covers it (item
-    5 of "What Part 2 builds"). The owner has not heard yet that a default call on the grid in
-    time trains on interpolated rows today.
+   analysis/offsets.py). Under the suggestion the grid keeps its spacing. With the default
+   reading a row gets the sample of each stream that is nearest to its time. Every sample is used
+   once, and a row without a sample of its own is marked as missing. A row of the quantity, with
+   its history and its future, is dropped when it touches a missing row. A stream that is slower
+   than the grid has a sample for a part of the rows only. The call stops when no row of the
+   quantity is left. Its message names the two fixes: the step of the slower stream, or an
+   interpolation. With an interpolation the rows are read at their times inside a stretch, and
+   the message counts the rows that are no recorded sample. This is new work for phase W.
+8. *A stream half a period off the grid.* The nearest sample of a row must stay the same from row
+   to row when a stream lies half a period off the grid and its stamps have jitter. The step that
+   implements the default reading keeps the alignment of the row before. It changes the alignment
+   only when a sample lies more than three quarters of a period from its row.
+9. *A step that does not fit.* When the step is not a whole number of samples of a stream, the
+   windows of that stream start up to half a sample period away from the grid under the default
+   reading. The call runs and says so once, in a line of the log, with the largest distance and
+   with the steps that fit every stream. The author would add no setting that moves the step, so
+   the library changes no setting of the user.
+10. *The grid sits on samples.* The grid starts on a sample of a regularly sampled stream
+    wherever one exists, for example in a plan of a spike stream and a continuous stream.
+11. *A categorical stream.* Its window is built from the recorded labels that fall inside it, and
+    a slot without a label stays empty. Nothing is interpolated, so its `min_coverage_fraction`
+    keeps a meaning and stays.
+12. *The shift of the rows at each epoch.* The shift moves the start of every window by one
+    offset inside one step. Each stream then reads the moved window by its own reading. With the
+    default reading a stream takes the samples that start nearest to the moved start, so it
+    moves by whole samples of its own, as it does today in a plan that is cut by sample number.
+    With an interpolation it moves between samples, as it does today. The owner has not heard yet
+    that a default call on the grid in time trains on interpolated rows today.
+
+The default of the suggestion has two costs, and a message names the remedy for each.
+
+- Long windows with single missing samples, for example an imaging recording with lost frames.
+  Most windows are dropped until the user asks for `'linear'` with `gap_factor=2.5`. In the test
+  with 5 % missing the estimate fell from 5.05 to 3.76 bits.
+- Rows of one value of a clean signal on two clocks. In the model the estimate is 15 to 21 % too
+  low on average until the user asks for `'linear'`.
+
+The alternative keeps the reading of today as the default and adds a message that counts the
+created values. It contradicts the decision of 3 Dec 2026. The quantities over time would then
+need a default of their own, because the line is wrong in kind there.
+
+Three calls show the two settings in the form of the group that the owner accepted. The form of
+`nmi.Processing` is the next part of this section. It changes where the settings are written.
+
+```python
+# The default: recorded samples only. A window with a missing sample is dropped and counted.
+nmi.mi(lfp, speed, processing=nmi.Processing(
+    processor_x='continuous', timestamps_x=t_lfp, processor_params_x={'window_size': 0.5},
+    processor_y='continuous', timestamps_y=t_speed, processor_params_y={'window_size': 0.5}))
+
+# Interpolation on purpose: the line of today, also across a single missing frame.
+nmi.mi(lfp, speed, processing=nmi.Processing(
+    processor_x='continuous', timestamps_x=t_lfp, processor_params_x={'window_size': 0.5},
+    processor_y='continuous', timestamps_y=t_speed,
+    processor_params_y={'window_size': 0.5, 'interpolation_method': 'linear', 'gap_factor': 2.5}))
+
+# A kind of the user's own.
+def spline(timestamps, values, target_times):
+    return scipy.interpolate.CubicSpline(timestamps, values)(target_times)
+
+nmi.mi(lfp, speed, processing=nmi.Processing(
+    processor_x='continuous', timestamps_x=t_lfp, processor_params_x={'window_size': 0.5},
+    processor_y='continuous', timestamps_y=t_speed,
+    processor_params_y={'window_size': 0.5, 'interpolation_method': spline}))
+```
 
 **The shape of `nmi.Processing`, a draft of the author.** The owner has not seen it. It belongs to
 this point, because the rule above removes settings of a stream and phase W rewrites how a
