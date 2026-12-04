@@ -21,8 +21,9 @@ Four things in this folder are known to change.
    end" below). The owner accepted the rules of a name on 4 Dec 2026, and then the
    last open names, four moves between groups, a new group `nmi.Evaluation` beside
    `nmi.Training`, and the names of `nmi.dimensionality` (`names.md`). A fourth blind reading
-   read every name. The names are decided. Six smaller changes come with them. The owner
-   agreed to three of the six and asked about the other three (`names.md`). The steps of phase A are not yet rewritten for the new form.
+   read every name. The names are decided. Six smaller changes come with them, and the owner
+   answered them on the same day. Two questions are left: how a network of torchvision is
+   selected, and the name of the module with the transform classes (`names.md`). The steps of phase A are not yet rewritten for the new form.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
@@ -47,7 +48,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them. The owner agreed to three and asked about three: the two thresholds of the held-out shortfall, three of the values that change, and the module `nmi.transforms` (`names.md`, "The sixth answer of the owner") |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth and a seventh answer. Two questions are left: how a network of torchvision is selected (the owner suggested `encoder='resnet18'` with the switches `use_pretrained_weights` and `freeze_encoder`), and the name of the module with the transform classes (`names.md`, "The seventh answer of the owner") |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
@@ -732,11 +733,28 @@ contains the result, and the two `.jsonl` files beside it contain every guess.
 6. The module `nmi.preprocessing` becomes `nmi.transforms`. The owner asked why, and noted that
    the word transforms can carry another meaning.
 
-The points 2, 5 and 6 wait for a word of the owner. `names.md` contains the answers of the
-author at the end of "Suggestions that are more than a name". Two of them offer a choice. The
-backbone encoder keeps the value `'pretrained_backbone'` and loads the ImageNet weights by
-default, or it becomes `'backbone'` with random weights by default as today. The module becomes
-`nmi.transforms`, or it stays `nmi.preprocessing`.
+The author answered the points 2, 5 and 6 and offered two choices: a value for the backbone
+encoder, and a name for the module.
+
+**The seventh answer of the owner on 4 Dec 2026.**
+
+1. The held-out shortfall keeps two settings with one definition. Both warn when the held-out
+   value falls short of the training value by more than this share.
+2. `'std'` is the word in both settings. `Preprocessing(channel='zscore')` becomes
+   `channel_transform='std'`, and the whitening keeps `'std'`. The author had suggested
+   `'zscore'` for both.
+3. The owner took neither value for the backbone encoder. A network of torchvision is one more
+   architecture, so the kind of encoder is the wrong place for the word pretrained. The owner
+   suggested three choices that do not depend on each other: the network, as in
+   `encoder='resnet18'`, pretrained weights (`use_pretrained_weights`), and an encoder that
+   stays frozen while a head is trained on it, also for a custom encoder.
+4. `'temporal'` becomes `'lagged'`.
+5. On the module the owner asked whether two modules are left or one. One is left, under a new
+   name, and the group `nmi.Preprocessing` and the argument `preprocessing=` stay.
+
+The points 3 and 5 wait for a word of the owner. `names.md` contains the reply of the author to
+the idea of point 3, with four details to confirm (row 17 of "Suggestions that are more than a
+name"). The idea changes behaviour, so it becomes a step for the model once it is confirmed.
 
 **How a setting is passed.** The owner agreed to this rule on 3 Dec 2026, with `True` or an
 object for a step. `check_form` in `call_forms.py` tests the rule.
@@ -969,6 +987,13 @@ The owner has settled these points.
 - The value `'index'` of the channel split of `nmi.dimensionality` goes. A list in
   `first_side_channels` selects that split.
 - `set_verbose` goes. `set_verbosity` takes its levels in lower case.
+- The held-out shortfall keeps two settings with one definition. Both warn when the held-out
+  value falls short of the training value by more than this share (4 Dec 2026, seventh answer).
+- `'std'` is the one word for the transform that centres a channel and divides it by its
+  standard deviation, in `channel_transform` and in `embedding_whitening_method`.
+- `'temporal'` of the channel split becomes `'lagged'`. `'none'` is the word for "off",
+  `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` are
+  written with an underscore.
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
@@ -978,7 +1003,8 @@ that change if the answer differs.
    (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
    the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
-   The names are decided, and three smaller changes wait for a word of the owner
+   The names are decided. Two questions wait for a word of the owner: how a network of
+   torchvision is selected, and the name of the module with the transform classes
    (`names.md`). The steps A-01 to A-04 are rewritten once they are settled.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can

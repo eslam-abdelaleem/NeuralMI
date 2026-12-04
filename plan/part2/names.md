@@ -7,8 +7,9 @@ owner accepted the rules of a name (see "The fourth answer of the owner"). On th
 owner accepted the last open names, the moves between groups, two groups in place of
 `nmi.Training` and the names of `nmi.dimensionality` (see "The fifth answer of the owner"). A
 fourth blind reading then read every name of this file. The names are decided. Six smaller
-changes come with them. The owner agreed to three of the six on the same day and asked about the
-other three (see "The sixth answer of the owner"). No name has changed in the package or in `call_forms.py`.
+changes come with them, and the owner answered them on the same day. Two questions are left: how
+a network of torchvision is selected, and the name of the module with the transform classes (see
+"The seventh answer of the owner"). No name has changed in the package or in `call_forms.py`.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
@@ -80,6 +81,18 @@ reading.
 
 The answers of the author to the open rows are at the end of "Suggestions that are more than a
 name".
+
+## The seventh answer of the owner
+
+On 4 Dec 2026 the owner answered the rows that the sixth answer had left open.
+
+| | The question | The answer of the owner | State |
+|--|----|----|--|
+| 1 | Two thresholds of the held-out shortfall with one definition | yes | decided |
+| 2 | `'zscore'` in place of `'std'` | `'std'` for both settings, as the better known word | decided. `Preprocessing(channel='zscore')` becomes `channel_transform='std'`, and the whitening keeps `'std'` |
+| 3 | The backbone encoder: `'pretrained_backbone'` with pretrained weights by default, or `'backbone'` | Neither. The owner asked why a network of torchvision is another kind of encoder than `'cnn'`, and suggested three choices that do not depend on each other: the network, pretrained weights, and an encoder that stays frozen, also for a custom encoder | open. The reply of the author is row 17 of "Suggestions that are more than a name" |
+| 4 | `'lagged'` in place of `'temporal'` | yes | decided |
+| 5 | The module: `nmi.transforms`, or `nmi.preprocessing` as today | The owner asked whether two modules are left or one | open. One module is left, under a new name |
 
 ## The rules of a name
 
@@ -1108,10 +1121,10 @@ every critic and every value of `split_method`, `shuffle_method`, `chunk_method`
 | Today | The finding | Suggested |
 |--|----|--|
 | `whitening=None` | The pages give `None` as the value that switches the whitening off. `nmi.Output(whitening=None)` reads as "not set", and the default `'std'` applies. The value cannot be written. | `embedding_whitening_method='none'` |
-| `whitening='std'` | It runs the transform that `Preprocessing(channel='zscore')` runs. | `'zscore'` in both |
+| `whitening='std'` and `channel='zscore'` | Both run one transform, the class `ZScore`. One operation has two words. | `'std'` in both. The owner chose this word on 4 Dec 2026 |
 | `input_scaling='auto'`, `'none'` | A switch written as two strings. | `use_input_scaling=True`, `False` |
 | `temporal_chunking=True`, `False`, `None` | The result reports the same choice as `chunking_mode='contiguous'` or `'permuted'`, and `Split` writes it as `'blocked'` or `'random'`. | `chunk_method='blocked'`, `'random'` in the setting and in the result |
-| `encoder='pretrained_backbone'` (P, P) | It selects a torchvision network. The weights are random unless the switch for pretrained weights is on, and the switch is off by default. Both readers read a network with trained weights. | `encoder='backbone'`, with `backbone='resnet18'` and `use_pretrained_weights` |
+| `encoder='pretrained_backbone'` (P, P) | It selects a torchvision network. The weights are random unless the switch for pretrained weights is on, and the switch is off by default. Both readers read a network with trained weights. | open. On 4 Dec 2026 the owner suggested that the network is named in `encoder` itself, as in `encoder='resnet18'` (row 17 of the suggestions) |
 | `split_method='temporal'` of `nmi.dimensionality` (W, W) | It compares X with a copy of X at a lag. Both readers read the past against the future. | `channel_split_method='lagged'` |
 | `split_method='index'` of `nmi.dimensionality` (P, P) | The split is the list of `channel_indices_x`. The readers read a split at one index. | The value goes. A list in `first_side_channels` selects this split. |
 | `'col_interleaved'` | It abbreviates beside `'row_interleaved'`. | `'column_interleaved'` |
@@ -1139,8 +1152,10 @@ The value `'index'` and the function `set_verbose` were not shown, because they 
 levels of `set_verbosity` were not shown either.
 
 The setting names of this table are decided. The owner agreed on 4 Dec 2026 that the value
-`'index'` goes. Three of the other values wait for a word of the owner (row 14 of "Suggestions
-that are more than a name").
+`'index'` goes, and decided the other values of this table. The value of the backbone encoder is
+the exception (rows 14 and 17 of "Suggestions that are more than a name"). After the reading the
+owner chose `'std'` in place of `'zscore'`. The third reading had shown `whitening_method='std'`,
+and both readers read it right. No reader saw `channel_transform='std'`.
 
 ## The keys of a result
 
@@ -1331,14 +1346,15 @@ names. `precision` became `coding_precision`, with `coding_precision_by_threshol
 
 ## Suggestions that are more than a name
 
-The first audit listed seven suggestions that change more than a name. This audit adds nine.
+The first audit listed seven suggestions that change more than a name. This audit adds nine,
+and the seventh answer of the owner adds one.
 
 | | Suggestion | State |
 |--|----|--|
 | 1 | `step_size` is always a distance in the unit of `window_size`, and a new `step_fraction` is the fraction. A stream with both is refused. | agreed by the owner on 3 Dec 2026 |
 | 2 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 3 | `warn_chunk_rows_below` (today `min_reliable_samples`) moves from `nmi.Training` to `nmi.Rigorous`. | agreed by the owner on 4 Dec 2026, with the other moves |
-| 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | in the first audit, changed here: two names in place of one. The owner asked whether two settings are left or one (see below). It waits for a word of the owner |
+| 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | agreed by the owner on 4 Dec 2026, in the seventh answer: two settings, one definition |
 | 5 | `ceiling_mi_fraction` of `nmi.dimensionality` and `ceiling_fraction` of `nmi.Training` are both 0.85 and warn near the ceiling of the estimator. `nmi.dimensionality` reads the threshold, now in `nmi.Evaluation`, and one setting is left. | agreed by the owner on 4 Dec 2026, with the names of `nmi.dimensionality` |
 | 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | open, a detail of point 1 |
@@ -1348,47 +1364,84 @@ The first audit listed seven suggestions that change more than a name. This audi
 | 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | agreed by the owner on 4 Dec 2026 |
 | 12 | `nmi.Training` becomes two groups, `nmi.Training` and `nmi.Evaluation`. | decided by the owner on 4 Dec 2026 |
 | 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | agreed by the owner on 4 Dec 2026, with `split_method` |
-| 14 | `encoder='pretrained_backbone'` becomes `'backbone'`, `'std'` becomes `'zscore'`, `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | the owner asked about `'zscore'`, the backbone encoder and `'lagged'` (see below) and raised no point on the other values. It waits for a word of the owner |
-| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | the owner asked why, and noted that the word can carry another meaning (see below). It waits for a word of the owner |
+| 14 | `'zscore'` of `Preprocessing(channel=...)` becomes `'std'`, the word that the whitening has today. `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | decided by the owner on 4 Dec 2026, in the seventh answer. The author had suggested `'zscore'` for both settings, and the owner chose `'std'` as the better known word |
+| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | open. The owner noted that the word can carry another meaning, and asked whether two modules are left or one (see below) |
 | 16 | The final message and the summary of `nmi.dimensionality` name the next smaller size that was fitted, when the grid skipped sizes below the reading (see the section on the function). | agreed by the owner on 4 Dec 2026 |
+| 17 | A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`. `use_pretrained_weights` loads its weights. A new switch, `freeze_encoder`, keeps any encoder fixed while a head is trained on top of it. The value `'pretrained_backbone'` and the setting `backbone` go. | the idea of the owner on 4 Dec 2026, in place of a new name for the value. It waits for a word of the owner on the details (see below) |
 
-Three rows wait for a word of the owner: 4, 14 and 15. Row 7 is a detail of point 1. The other
-rows are decided, or the owner raised no point on them. No name of a setting depends on the three.
+Two rows wait for a word of the owner: 15 and 17. Row 7 is a detail of point 1. The other rows
+are decided, or the owner raised no point on them.
 
-**The open rows after the sixth answer of the owner.**
+**The rows that the seventh answer decided.**
 
-- *Row 4, two settings or one.* Two settings are left. `warn_held_out_shortfall_above` of
+- *Row 4.* Two settings are left, with one definition. `warn_held_out_shortfall_above` of
   `nmi.Evaluation` checks every trained network of every call and has the default 0.5.
   `warn_reference_held_out_shortfall_above` of `nmi.dimensionality` checks the reference fit of
-  that function and has the default 0.1. What becomes one is how the number is read. Today
-  `Training(gap_share=0.5)` warns when the held-out value is below this share of the training
-  value. `held_out_gap=0.1` warns when the held-out value falls short of the training value by
-  more than this share. After the change both are read in the second way. One shared setting
-  would loosen the check of the reference or tighten the general one.
-- *Row 14, `'zscore'` for `'std'`.* `whitening='std'` runs the class `ZScore`, the same transform
-  as `Preprocessing(channel='zscore')`. With the change one operation has one word. The readers
-  read both words right, so the change is for consistency alone.
-- *Row 14, the backbone encoder.* `embedding_model='pretrained_backbone'` selects a torchvision
-  network and freezes its weights. The weights are random unless `pretrained=True`, and the
-  default is `False`. A value with the word pretrained is therefore false for a user who sets
-  nothing else. Two forms are true. In the first, the value stays `'pretrained_backbone'` and the
-  ImageNet weights are loaded by default. The first call then downloads them, and
-  `use_pretrained_weights=False` gives the random weights. In the second, the value is
-  `'backbone'` and the default stays as it is. The author suggests the first. It is what the
-  encoder is for, and both readers of the third reading read `'pretrained_backbone'` as a network
-  with trained weights. `'pretrained'` alone does not say what is pretrained.
-- *Row 14, `'lagged'` for `'temporal'`.* The value belongs to `split_method` of
-  `nmi.dimensionality`. Without y, it compares x with the same x `lag` steps later. Both readers
-  of the third reading read `'temporal'` as the past of the recording against its future.
-- *Row 15, the module.* The groups `nmi.Processing` and `nmi.Preprocessing` keep their names, and
-  so do the arguments `processing=` and `preprocessing=`. The row concerns the module that
-  contains the six transform classes. A user writes it for a transform with a setting, as in
-  `nmi.preprocessing.ARWhitening(order=4)`, or for a transform of their own. The module and the
-  class `nmi.Preprocessing` differ by one capital letter. Transform is already the word of the
-  library for these objects, in `channel_transform`, in `time_transform` and in the base class
-  `Transform`. The owner noted that the word can carry another meaning. In torchvision it means
-  an augmentation. Keeping `nmi.preprocessing` is the alternative. It costs little, because the
-  pages name the module four times.
+  that function and has the default 0.1. Both warn when the held-out value falls short of the
+  training value by more than this share. Today `Training(gap_share=0.5)` is written the other
+  way round and warns when the held-out value is below this share of the training value. A value
+  v of today becomes 1 - v, and the default stays 0.5.
+- *Row 14, `'std'`.* `whitening='std'` and `Preprocessing(channel='zscore')` run one transform,
+  the class `ZScore`. The owner chose `'std'` as the one word for both settings. The class needs
+  the same word. The author suggests `Standardize`, and the owner has not answered this yet.
+- *Row 14, `'lagged'`.* The value belongs to `split_method` of `nmi.dimensionality`. Without y,
+  it compares x with the same x `lag` steps later. Both readers of the third reading read
+  `'temporal'` as the past of the recording against its future.
+
+**Row 17, a network of torchvision.** Today the value `'pretrained_backbone'` bundles three
+things. The network comes from torchvision. ImageNet weights can be loaded into it. It is always
+frozen, also with random weights, and a trainable MLP head maps its features to the embedding.
+The weights are random unless `pretrained=True`, and the default is `False`, so the word
+pretrained in the value is false for a user who sets nothing else. The author had offered two
+names for the value. The owner answered that the kind of encoder is the wrong place for this
+word, because a ResNet is one more architecture beside `'cnn'`. The owner suggested three choices
+that do not depend on each other.
+
+1. *The network.* `encoder` takes the name of a network of torchvision beside the names of the
+   library, as in `encoder='resnet18'`. The value `'pretrained_backbone'` goes, and so does the
+   setting for the name of the network (`pytorch_predefined` today, `backbone` in the tables
+   above).
+2. *The weights.* `use_pretrained_weights=True` loads them. For an encoder that has no pretrained
+   weights the call stops, and the message lists the encoders that have them.
+3. *What is trained.* A new switch, `freeze_encoder=True`, keeps the encoder fixed. The library
+   then trains a head on top of it. This is the MLP head that only the backbone encoder has
+   today, with the sizes `hidden_dim`, `n_layers` and `embedding_dim`. The switch works with
+   every encoder, also with `custom_encoder`.
+
+The author agrees with this split and adds four details for the owner to confirm.
+
+- Both switches are off by default, so every encoder is trained from scratch unless the user
+  asks for more. What the backbone encoder does today is then written
+  `encoder='resnet18', freeze_encoder=True`.
+- The change is more than a name. A network of torchvision can be trained, and today it cannot.
+  Its default changes from frozen to trained. A custom encoder can be frozen.
+- The two switches describe the encoder beside which they are written. A Y side with an encoder
+  of its own (`encoder_y` or `custom_encoder_y`) has switches of its own,
+  `use_pretrained_weights_y` and `freeze_encoder_y`. Both are off unless set.
+- A frozen encoder with random weights is allowed and warns. Today it is the silent default of
+  the backbone encoder.
+
+`freeze_` is a verb of its own in the rules of a name, beside `gaussianize`, `rotate_` and
+`convert_`. The records and the tables of this file change once the owner has confirmed the
+details. A step for the model is then added to `README.md`.
+
+**Row 15, the module.** One module is left, under a new name. Three things share one word today.
+
+| What it is | Today | With the change |
+|--|--|--|
+| the group of settings, a class | `nmi.Preprocessing(...)` | stays |
+| the argument of every function | `preprocessing=` | stays |
+| the module that contains the six transform classes | `nmi.preprocessing` | `nmi.transforms` |
+
+The group says which transform is applied, by a name such as `'std'` or by an object. The module
+is where the objects are. A user writes it for a transform with a setting, as in
+`nmi.transforms.ARWhitening(order=4)`, or for a transform of their own. The module and the class
+`nmi.Preprocessing` differ by one capital letter today. Transform is already the word of the
+library for these objects, in `channel_transform`, in `time_transform` and in the base class
+`Transform`. The owner noted that the word can carry another meaning. In torchvision it means an
+augmentation. Keeping `nmi.preprocessing` is the alternative. It costs little, because the pages
+name the module four times. The functions of the file that no page shows to a user, such as the
+data check, stay in a module that is not public.
 
 Two more observations belong to other points of `README.md`. `window_size` and the step are
 written in the settings of each stream, although every stream of a call must share them (point 2,
@@ -1406,6 +1459,10 @@ Every function, class and value that this file renames was shown under its new n
 name `nmi.transforms` was read as a part of `transforms.ZCA()`. Of the 74 keys of a result that
 change, the readers read 72 under the new name. The other two, `corrupted_signal` and
 `plateau_fraction`, report a setting, and the readers read the setting.
+
+The seventh answer of the owner came after the reading. No reader saw `channel_transform='std'`.
+If the owner confirms row 17 of the suggestions, no reader saw `encoder='resnet18'` and
+`freeze_encoder` either. All three are the usual words of the field.
 
 ## For the session that renames
 
