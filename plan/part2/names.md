@@ -10,8 +10,9 @@ fourth blind reading then read every name of this file. The names are decided. S
 changes come with them, and the owner answered them on the same day. The last two questions were
 how a network of torchvision is selected and what the module with the transform classes is
 called. The owner answered both (see "The eighth answer of the owner"). One small point came up
-afterwards and waits for the owner: the classes of `nmi.models` that end in `Embedding` (see
-"The functions and the groups"). No name has changed in the package.
+afterwards, the classes of `nmi.models` that end in `Embedding`. The owner agreed on 4 Dec 2026
+that they end in `Encoder` (see "The functions and the groups"). No name has changed in the
+package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
@@ -1130,8 +1131,10 @@ Five more findings came from reading the list of public names.
   Three more classes of `nmi.models` end in `Embedding`: `LRUEmbedding`, `BranchedEmbedding` and
   `PretrainedBackboneEmbedding`. The last one needs a new name in any case (step A-11), because
   its network can then be trained and its weights can be random. This point came up on 4 Dec
-  2026, after the eighth answer, while step A-11 was written. No reader read these class names,
-  and the owner has not answered the point yet.
+  2026, after the eighth answer, while step A-11 was written. The owner agreed on the same day.
+  The four classes become `BaseEncoder`, `LRUEncoder`, `BranchedEncoder` and
+  `TorchvisionEncoder`. No reader read these class names. The setting `embedding_dim` keeps its
+  name, because it is the size of what an encoder returns.
 
 All the function names from the literature were read right in both readings: `transfer_entropy`,
 `active_information_storage`, `predictive_information`, `instantaneous_mi`, `block_mi`, `mi_rate`,

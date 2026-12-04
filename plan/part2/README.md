@@ -62,7 +62,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. One small point is left: the classes of `nmi.models` that end in `Embedding` (`names.md`, "The eighth answer of the owner"). The work on the names is phase N |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
@@ -887,10 +887,12 @@ had asked about the names.
 After this answer 118 settings change their name, 74 keep it, three go and five are new. The
 library then has 197 settings. No blind reader has seen the three new switches of the encoder.
 
-One small point came up while step A-11 was written, and the owner has not answered it yet. A
-user who writes an encoder of their own subclasses `nmi.models.BaseEmbedding`. Under the rule
-"one idea, one word" the class is `BaseEncoder`, and three more classes of `nmi.models` end in
-`Embedding` (`names.md`, "The functions and the groups").
+One small point came up while step A-11 was written. A user who writes an encoder of their own
+subclasses `nmi.models.BaseEmbedding`, and three more classes of `nmi.models` end in `Embedding`.
+The owner agreed on 4 Dec 2026, in a ninth answer, that the four classes end in `Encoder`:
+`BaseEncoder`, `LRUEncoder`, `BranchedEncoder` and `TorchvisionEncoder` (N-07 and A-11). In the
+same answer the owner asked for a comparison of the two ways to read a window, and for
+interpolation as an option (see "A window contains recorded samples only").
 
 **How a setting is passed.** The owner agreed to this rule on 3 Dec 2026, with `True` or an
 object for a step. `check_form` in `call_forms.py` tests the rule.
@@ -1140,6 +1142,8 @@ The owner has settled these points.
   answer, step A-11).
 - The module with the transform classes is `nmi.transforms`, and the class `ZScore` becomes
   `Standardize`. The group `nmi.Preprocessing` and the argument `preprocessing=` stay.
+- The classes of `nmi.models` that end in `Embedding` end in `Encoder`: `BaseEncoder`,
+  `LRUEncoder`, `BranchedEncoder` and `TorchvisionEncoder` (4 Dec 2026, ninth answer).
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps

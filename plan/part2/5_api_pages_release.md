@@ -470,10 +470,9 @@ a network with trained weights.
    keys that the Y side reads (utils.py:760-761).
 7. A frozen encoder with random weights warns, and the call runs. The message says that the
    encoder is frozen with random weights and names `use_pretrained_weights`.
-8. Rename the class `PretrainedBackboneEmbedding`, because its network can now be trained and
-   its weights can be random. `TorchvisionEncoder` is the name under the rule "one idea, one
-   word". The other classes of `nmi.models` that end in `Embedding` wait for a word of the owner
-   (`names.md`, "The functions and the groups").
+8. Rename the class `PretrainedBackboneEmbedding` to `TorchvisionEncoder`, because its network
+   can now be trained and its weights can be random. The owner agreed to the name on 4 Dec 2026,
+   with `BaseEncoder`, `LRUEncoder` and `BranchedEncoder` of N-07.
 9. On the pages the head of this step is "the head of the encoder". The hybrid critic has a head
    of its own, with the settings `hidden_dim_head` and `n_layers_head`.
 
@@ -865,8 +864,8 @@ of the tables of `names.md`.
 
 ### N-07 The functions, the classes and the modules
 
-**Decided.** The owner decided these names on 4 Dec 2026, in the fourth, the fifth and the
-eighth answer.
+**Decided.** The owner decided these names on 4 Dec 2026, in the fourth, the fifth, the eighth
+and the ninth answer.
 
 **Why.** Both blind readers of the third reading read `CombinationWarning` as a warning about a
 questionable combination of settings, and read `offset_quantity` as a quantity at one time
@@ -883,20 +882,23 @@ an argument. One transform is the class `ZScore` and the value `'std'`.
    `nmi.Preprocessing` and the argument `preprocessing=` stay.
 4. The class `ZScore` becomes `Standardize`. The six public classes of the module are then
    `Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`.
-
-**Open.** A user who writes an encoder of their own subclasses `nmi.models.BaseEmbedding`. Under
-the rule "one idea, one word" the class is `BaseEncoder`, and `LRUEmbedding` and
-`BranchedEmbedding` follow. The owner has not answered this point (`names.md`, "The functions
-and the groups").
+5. Three classes of `nmi.models` that end in `Embedding` end in `Encoder`: `BaseEmbedding`
+   becomes `BaseEncoder`, `LRUEmbedding` becomes `LRUEncoder` and `BranchedEmbedding` becomes
+   `BranchedEncoder`. A user who writes an encoder of their own subclasses the first one. The
+   file `models/embeddings.py` keeps its name. A-11 renames the fourth class,
+   `PretrainedBackboneEmbedding`, to `TorchvisionEncoder`.
 
 **Tests.** `offset_quantity(` appears 8 times in the tests, `CombinationWarning` 7 times and
-`ZScore` twice.
+`ZScore` twice. `BaseEmbedding` appears 12 times in the tests, `BranchedEmbedding` 12 times and
+`LRUEmbedding` 5 times.
 
 **Pages.** `CombinationWarning` appears 5 times in the tutorials and 3 times in the pages. The
-pages name the module four times. `docs/source/api_reference.rst` follows (the test of A-08).
+pages name the module four times. `BaseEmbedding` appears 5 times in the pages and 3 times in
+the tutorials, and `BranchedEmbedding` 4 times in the pages. `docs/source/api_reference.rst`
+follows (the test of A-08).
 
-**Done when.** `nmi.transforms.Standardize` exists, and
-`grep -rn "offset_quantity\|CombinationWarning\|ZScore" neural_mi/ tests/ reference/ tutorials/`
+**Done when.** `nmi.transforms.Standardize` and `nmi.models.BaseEncoder` exist, and
+`grep -rn "offset_quantity\|CombinationWarning\|ZScore\|BaseEmbedding\|LRUEmbedding\|BranchedEmbedding" neural_mi/ tests/ reference/ tutorials/`
 shows nothing.
 
 ### N-08 Every warning names its setting with its group
