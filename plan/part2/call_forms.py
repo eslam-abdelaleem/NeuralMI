@@ -12,8 +12,8 @@ The file contains five things.
 2. `refuse` writes the message for an argument that a function does not list. The message names
    the functions that take the argument. One rule writes every such message.
 3. `check_form` tests how a group of settings or a step is written. A group is an object, as in
-   `model=nmi.Model(...)`. A step that is off unless asked is `True` or an object. The author
-   recommends this rule. The owner asked for one consistent rule and has not yet answered this one.
+   `model=nmi.Model(...)`. A step that is off unless asked is `True` or an object. The owner
+   agreed to this rule on 3 Dec 2026.
 4. `EXAMPLES` are the full calls shown to the owner. Each one must fit its signature.
    `REFUSED` are wrong calls. Each one must stop with a message that shows the right call.
 5. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
@@ -21,8 +21,9 @@ The file contains five things.
    signatures. The rules of the translation are the map for the session that rewrites the calls.
    It also counts how each call of today writes a group or a step.
 
-The arguments have the names of today. `names.md` lists the names that the author suggests for
-them, and none of those is in this file before the owner answers.
+The arguments have the names of today, with one exception. `bidirectional` of transfer entropy
+is `both_directions`, by the owner's answer of 3 Dec 2026. `names.md` lists the other new names.
+They enter this file once the general rules of the names are settled.
 
 Run it from the root of the repository:
 
@@ -74,9 +75,9 @@ OWN = {
     'conditional_mi':               "x, y=None, *, given, lag=0, pairwise=False",
     'interaction_information':      "x, y, w, *",
     'transfer_entropy':             "x, y=None, *, history_window, future_window=1, "
-                                    "bidirectional=False, stride=1, lag=0, pairwise=False",
+                                    "both_directions=False, stride=1, lag=0, pairwise=False",
     'conditional_transfer_entropy': "x, y=None, *, given, history_window, future_window=1, "
-                                    "bidirectional=False, stride=1, lag=0, pairwise=False",
+                                    "both_directions=False, stride=1, lag=0, pairwise=False",
     'active_information_storage':   "x, *, history_window, future_window=1, stride=1",
     'predictive_information':       "x, *, history_window, future_window=None, stride=1",
     'cross_predictive_information': "x, y, *, history_window, future_window=None, stride=1",
@@ -110,9 +111,8 @@ SHARED = ("processing=None, preprocessing=None, model=None, training=None, split
           "estimator=None, output=None, sweep_grid=None, "
           "n_workers=1, seed=None, device=None, verbose=True, show_progress=True")
 
-# How an argument is passed. The author recommends one written form for each kind of argument.
-# The owner asked for one consistent rule on 3 Dec 2026 and has not yet answered this one
-# (README, "How a setting is passed").
+# How an argument is passed. Each kind of argument has one written form. The owner agreed to
+# this rule on 3 Dec 2026 (README, "How a setting is passed").
 #   what is measured      a plain value: the signals, `given`, a window, `lag`, `pairwise`
 #   how it is estimated   an object of the group, as in model=nmi.Model(...). A group that is
 #                         left out has its defaults. A string or a dict is not taken in its place.
@@ -292,7 +292,7 @@ matrix = nmi.mi(
 te = nmi.conditional_transfer_entropy(
     ca3, ca1, given=entorhinal,
     history_window=[1, 2, 5, 10],
-    bidirectional=True,
+    both_directions=True,
     rigorous=nmi.Rigorous(gamma_range=range(1, 7)),
     model=nmi.Model(embedding_dim=16, hidden_dim=128),
     n_workers=4, seed=0,
@@ -412,7 +412,7 @@ PERMUTATION_TODAY = ('permutation_test', 'n_permutations', 'permutation_shuffle'
 # An argument of today and its name at the end.
 RENAMED = {'x_data': 'x', 'y_data': 'y', 'k': 'history_window', 'h': 'history_window',
            'future_k': 'future_window', 'prediction_horizon': 'future_window',
-           'lag_range': 'lag', 'pairs': 'pairwise'}
+           'lag_range': 'lag', 'pairs': 'pairwise', 'bidirectional': 'both_directions'}
 
 
 def _sources():
