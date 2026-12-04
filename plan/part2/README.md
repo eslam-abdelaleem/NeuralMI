@@ -131,32 +131,118 @@ setting that asks for interpolation or resampling. The meaning of `min_coverage_
 `tutorials/04_Preparing_Your_Data.ipynb` follows.
 
 **The draft of the author for that discussion.** The owner has not seen these points yet, and none
-of them is decided.
+of them is decided. The draft was revised on 4 Dec 2026, after the names were closed.
 
-1. One sentence can state the rule for every case. Each slot of a window takes the sample that was
-   recorded nearest to its time, at most half a sample period away, and a window with a slot that
-   has no such sample is dropped. The sentence covers two rates, a hole, the two ends of a
-   recording and a clock with jitter. A sample is used at most once in a window, given a fixed
-   rule for a slot that lies exactly between two samples.
-2. With this rule a window of a continuous stream is complete or it is dropped. The settings
-   `min_coverage_fraction`, `padded_share`, `gap_multiple` and `bridged_share` then have nothing
-   left to set for such a stream. They go.
-3. The setting for interpolation needs the word of the owner. The owner said on 3 Dec 2026 that
-   options for the user are welcome. A setting that the user switches on adds a second way to
-   read a window, and each way needs its own tests and messages. The author would leave it out
-   of the first release, where a user can resample the recording before the call.
-4. A setting that moves the step to one that fits is the second candidate. It needs the word of
-   the owner too. The author would leave it out. The call names the steps that fit every stream,
-   so a user sets one of them and the library changes no setting of the user.
-5. Dropping is also the safe choice for a hole that two streams share. If both streams are filled
-   across it, they get a common part that neither of them recorded, and the estimate rises.
-6. A categorical stream can mark a slot as missing, so its coverage setting may stay.
-7. The message that counts the dropped windows is raised once for a call, where the rows are
-   planned. Today it is raised where each dataset is built, and a set in `data/handler.py`
-   suppresses its repeats inside one process (W-07, **After Part 1**).
-8. The shift of the rows at each epoch needs no decision, because the rule covers it (item 5 of
-   "What Part 2 builds"). The owner has not heard yet that a default call on the grid in time
-   trains on interpolated rows today.
+1. *The rule in one sentence.* A window of a stream is a run of recorded samples that follow each
+   other. The run starts at the sample nearest to the start of the window, at most half a sample
+   period away. A window whose run would cross a hole or pass an end of the recording is dropped.
+   The sentence covers two rates, a hole, the two ends of a recording and a clock with jitter,
+   and each sample is used once in a window. An earlier form of this draft read each slot of a
+   window at its nearest sample. That form repeats or skips a sample in a long window when the
+   clock differs a little from the nominal rate. With a `sample_rate` of 30 and a clock at
+   29.97 Hz, the slots 500 and 501 of a window read the same sample.
+2. *What a hole is.* A hole is an interval between two samples that is longer than `gap_factor`
+   sample periods. The setting exists today as `gap_multiple`, with the default 3.0, because a
+   shorter interval is interpolated without a message. The author suggests the default 1.5,
+   because an interval of one and a half periods means that a sample is missing. A user whose
+   camera drops single frames can set 2.5. The run then continues across a dropped frame, and
+   the window contains recorded samples with a slip of one frame. The rule needs this one
+   option. The option creates no value.
+3. *The settings that go.* With this rule a window of a continuous stream is complete or it is
+   dropped. Three settings of such a stream then have nothing left to set:
+   `min_coverage_fraction`, `padded_share` and `bridged_share`. After the renaming their names
+   would be `min_coverage_fraction`, `warn_padded_fraction_above` and
+   `warn_bridged_fraction_above`. The three go. The warning about a low share of kept windows
+   stays, and a result keeps reporting that share.
+4. *The quantities over time.* A quantity that is defined by time offsets keeps every row of its
+   grid today, because a dropped row would change what an offset means (`grid_rows`,
+   analysis/offsets.py). A hole of 40 samples in a continuous recording therefore becomes 40
+   rows on a straight line between the samples around it, and no message says so
+   (`plan/part2/established/time_quantity_reads_across_hole.py`). Under the rule the grid keeps
+   its spacing and marks the rows of a hole as missing. A row of the quantity, with its history
+   and its future, is dropped when it touches a missing row. This is new work for phase W. The
+   same script shows a second effect of today. In two of eight recordings without a hole, the
+   last sample is replaced by a zero, because rounding puts the last row just after the last
+   time stamp. The rule removes it, because the last row takes its nearest sample.
+5. *Interpolation on purpose.* The owner said on 3 Dec 2026 that options for the user are
+   welcome. A setting that fills a hole by interpolation adds a second way to read a window, and
+   each way needs its own tests and messages. The author would leave it out of the first
+   release. A user can fill or resample a recording before the call, and the message that counts
+   the dropped windows can say so. Nothing is released, so an option that is added later breaks
+   no call, and an option that is removed later does.
+6. *A step that does not fit.* When the step is not a whole number of samples of a stream, the
+   windows of that stream start up to half a sample period away from the grid. The call runs and
+   says so once, in a line of the log, with the largest distance and with the steps that fit
+   every stream. The author would add no setting that moves the step, so the library changes no
+   setting of the user.
+7. *A hole that two streams share.* Dropping is also the safe choice here. If both streams are
+   filled across the hole, they get a common part that neither of them recorded, and the
+   estimate rises.
+8. *A categorical stream.* Its window is summarised by its labels, and a slot can be marked as
+   missing. Its `min_coverage_fraction` therefore keeps a meaning and stays.
+9. *One message for a call.* The message that counts the dropped windows is raised once for a
+   call, where the rows are planned. Today it is raised where each dataset is built, and a set
+   in `data/handler.py` suppresses its repeats inside one process (W-07, **After Part 1**).
+10. *The shift of the rows at each epoch.* It needs no decision, because the rule covers it (item
+    5 of "What Part 2 builds"). The owner has not heard yet that a default call on the grid in
+    time trains on interpolated rows today.
+
+**The shape of `nmi.Processing`, a draft of the author.** The owner has not seen it. It belongs to
+this point, because the rule above removes settings of a stream and phase W rewrites how a
+stream is resolved (W-07).
+
+Today a stream is described by three fields of the group: its kind (`x`), a dict of its settings
+(`x_params`) and its clock (`x_time`). After the renaming they are `processor_x`,
+`processor_params_x` and `timestamps_x`. `window_size` and `step_size` are keys of the dict,
+although every stream of a call is put on one grid with one window and one step (`one_grid`,
+data/handler.py:715-750). Four observations speak against this shape.
+
+1. The window is written once for each stream. The tests, the tutorials and the pages build 128
+   `Processing` objects, and a parser reads the stream settings of 111. In 74 of them two or
+   more streams name `window_size`, 73 times with the same value. The one object with two values
+   is the test that such a call is refused. The settings of Y or W are a copy of the settings of
+   X in 76 of 86 cases (`plan/part2/established/processing_shape.py`).
+2. A dict of settings is the form that the rule of four kinds removed everywhere else. A wrong
+   key of the dict is found late.
+3. For a quantity over time the dict has one legal form. `window_size` must be one time step,
+   the `bin_size` of a spike stream or one sample, `step_size` must stay unset, and a spike
+   stream needs `drop_empty_windows=False` (`reference/USING.md`, "Calling them"). The call
+   refuses or warns otherwise. A setting with one legal value is no choice of the user.
+4. The fields end in `_x`, `_y` and `_w`, and the functions name their signals `x`, `y`, `given`
+   and, if point 10 is accepted, `source` and `target`. `custom_quantity` takes any number of
+   named streams, and the group has fields for three. With `processing=` the function of today
+   stops unless its streams are named `x`, `y` and `w` (quantities.py, `_series`).
+
+The engine already describes a stream as one record with its data, its clock, its kind and its
+settings (`Stream`, data/plan.py:73-83). Three shapes are candidates.
+
+- *As today.* The group keeps the kind, the dict and the clock of each stream, with the names
+  that the owner accepted.
+- *In the group.* `window_size` and `step_size` are written once, and each stream is an object
+  inside the group.
+
+  ```python
+  nmi.mi(spike_times, speed,
+         processing=nmi.Processing(window_size=0.5,
+                                   x=nmi.Spikes(bin_size=0.01),
+                                   y=nmi.Continuous(timestamps=t)))
+  ```
+- *With the data.* The description travels with the signal.
+
+  ```python
+  nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
+         nmi.Continuous(speed, timestamps=t),
+         window_size=0.5)
+  ```
+  `window_size` and `step_size` are arguments of the functions that cut windows, beside
+  `history_window` and `stride` of the functions over time. The group `processing` goes, and no
+  field ends in a side. This shape is the record of the engine in public form. It works for any
+  number of streams. `block_mi(x, y, window_size)` is then `mi(x, y, window_size=...)`, and
+  point 12 gets smaller.
+
+The author would take the third shape. It changes eleven names that the owner accepted on 4 Dec
+2026: the nine fields of `Processing` for the kind, the settings and the clock, and the two
+channel names that moved into the group. The names of the three classes are open.
 
 ## What Part 1 left to this plan
 
