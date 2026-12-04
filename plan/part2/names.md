@@ -11,16 +11,17 @@ changes come with them, and the owner answered them on the same day. The last tw
 how a network of torchvision is selected and what the module with the transform classes is
 called. The owner answered both (see "The eighth answer of the owner"). One small point came up
 afterwards, the classes of `nmi.models` that end in `Embedding`. The owner agreed on 4 Dec 2026
-that they end in `Encoder` (see "The functions and the groups"). No name has changed in the
-package.
+that they end in `Encoder` (see "The functions and the groups"). In the tenth answer the owner
+accepted a new setting of a continuous stream, `interpolation_method`, and a new meaning of
+`gap_factor` (see "The tenth answer of the owner"). No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
 Today 51 of them follow every rule that covers them. With the names of this file all 124 do. 118
-names change, 74 stay, three settings go and five are new. The library then has 197 settings. Two
+names change, 74 stay, three settings go and six are new. The library then has 198 settings. Two
 readers who had never seen the library read 131 of the 195 names of today right. Two other
 readers read the 195 names that the owner had accepted by then. They read 182 right, and no name
-was read wrong by both. The owner added three settings after that reading, and no reader has seen
+was read wrong by both. The owner added four settings after that reading, and no reader has seen
 them. Readers of the same two kinds read 184 other names: the functions, the values of a setting
 and the keys of a result. They read 167 of them right, and none was read wrong by both.
 
@@ -111,6 +112,22 @@ On 4 Dec 2026 the owner answered the last three questions about the names.
 These were the last questions that the author had asked about the names. Rows 15 and 17 of
 "Suggestions that are more than a name" contain the detail.
 
+## The tenth answer of the owner
+
+On 4 Dec 2026 the owner answered the questions about how a continuous stream is read (point 2 of
+`README.md`). The ninth answer had asked for a comparison first. Three of the four answers touch
+a name.
+
+| | The question | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | The default reading: recorded samples only, or the line of today | recorded samples only, with a message that names the interpolation when a big drop leaves few samples | The message needs a threshold for "a big drop". The author suggests the one that the library has today, fewer than half of the windows. It is a number in the code today and would become `warn_retained_window_fraction_below` in `nmi.Evaluation`. Below `warn_rows_below` rows the small-sample warning of today would name the drop as well. Both wait for the owner |
+| 2 | A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped | yes | `gap_factor` keeps its name. It now decides which windows are kept. Today it only feeds a warning, with the default 3.0 |
+| 3 | The names `interpolation_method` and `gap_factor` | "yes, feel free to suggest other good options as well to include by default" | `interpolation_method` is a new setting of a continuous stream. Its values are `None`, a name, or a function `f(timestamps, values, target_times)`. The author suggests the names `'linear'`, `'previous'` and `'sinc'`, with `'pchip'` or `'cubic'` as a possible fourth. They wait for the owner |
+| 4 | Whether the three coverage settings of a continuous stream go | not understood | `README.md` asks again in plain words. The author now suggests that `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above` go, and that `warn_bridged_fraction_above` stays as the threshold of the warning about values that an interpolation filled. The three are marked as open in the record |
+
+`interpolation_method` follows the rule for a choice of how a step is done. No blind reader has
+seen it.
+
 ## The rules of a name
 
 **A name has up to four parts in one order.** The role comes first, then the thing, then the unit,
@@ -128,7 +145,7 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 83 of the 197 names start
+**The role is the first word.** It says what kind of setting this is. 83 of the 198 names start
 with a role. Today 38 of the 195 do.
 
 | First word | The setting is | Settings | Examples |
@@ -190,9 +207,10 @@ covers and the names that follow it.
 | A dict that is passed on to a part ends in `_params` | 8 | 8 | 8 |
 | An object of the user that replaces a part starts with `custom_` | 3 | 3 | 3 |
 
-The table counts the settings of today. The five new settings follow their rules as well.
-`n_repeats` starts with `n_`, and `step_fraction` ends in `_fraction`. The three new switches of
-`nmi.Model` start with a verb, and two of them end in the side `_y`.
+The table counts the settings of today. The six new settings follow their rules as well.
+`n_repeats` starts with `n_`, `step_fraction` ends in `_fraction`, and `interpolation_method`
+ends in `_method`. The three new switches of `nmi.Model` start with a verb, and two of them end in
+the side `_y`.
 
 Today one idea is written with many words. A share ends in `_fill`, `_fraction`, `_improvement`,
 `_ratio`, `_share` or `_shift`. A factor ends in `_multiple`, `_multiplier` or `_reach`. A choice
@@ -339,8 +357,9 @@ Each column counts 195 names. The second and the third list contain `step_fracti
 threshold of `nmi.dimensionality`.
 
 The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the
-182 names that both readers read right, and adds three switches that no reader saw. Of the 197
-names after, both readers read 181 right, 13 are in between, and three were not read.
+182 names that both readers read right, and adds three switches that no reader saw. The tenth
+answer adds `interpolation_method`. Of the 198 names after, both readers read 181 right, 13 are in
+between, and four were not read.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -483,7 +502,7 @@ The shape of this group is a part of point 2 of `README.md`. The names above fit
 
 ### Settings of a continuous stream
 
-8 settings. 4 change. `step_fraction` is new.
+8 settings. 4 change. `step_fraction` and `interpolation_method` are new.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -492,6 +511,18 @@ The shape of this group is a part of point 2 of `README.md`. The names above fit
 | `gap_multiple` | `gap_factor` | "This many times something" ends in `_factor`. It counts median periods. | RR → RR → RR → RR |
 | `bridged_share` | `warn_bridged_fraction_above` | As `warn_padded_fraction_above`. | PP → RR → RR → RR |
 | new | `step_fraction` | A step as a fraction of a window. Today `step_size` has this reading for a value below 1. | RR → RR → RR |
+| new | `interpolation_method` | A choice of how a step is done ends in `_method`. The step is the reading of a value between two samples or across a pause. | not read |
+
+After the tenth answer of the owner a window of a continuous stream contains recorded samples
+only. `gap_factor` then says how long a pause may be before it is a hole, with the default 1.5,
+and a window with a hole is dropped. Two settings then have nothing left to set:
+`min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above`.
+`warn_bridged_fraction_above` keeps a job when the user asks for an interpolation, as the
+threshold of the warning about a window that consists mostly of filled values. What becomes of
+the three is open (`README.md`, "The three coverage settings, asked again"). If the owner
+agrees with the suggestion, the library keeps 198 settings: `warn_padded_fraction_above` goes,
+and `warn_retained_window_fraction_below` is new. `min_coverage_fraction` stays a setting of a
+categorical stream.
 
 Kept, with a note:
 
@@ -1507,9 +1538,9 @@ in `call_forms.py`, and a group of their own is the alternative (point 1).
 
 ## Names that no reader has seen
 
-Three settings are left, the three that the eighth answer of the owner added:
-`use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. `names_grammar.py` lists
-them. The fourth reading showed every other setting under its name after the renaming. The two
+Four settings are left. Three are the ones that the eighth answer of the owner added:
+`use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. The fourth is
+`interpolation_method` of the tenth answer. `names_grammar.py` lists them. The fourth reading showed every other setting under its name after the renaming. The two
 exceptions are `channel_split_method` and `n_channel_splits`, and the third reading had shown
 those.
 
@@ -1522,8 +1553,9 @@ change, the readers read 72 under the new name. The other two, `corrupted_signal
 The seventh and the eighth answer of the owner came after the reading. No reader saw the values
 `channel_transform='std'` and `encoder='resnet18'`, the three new settings or the class
 `Standardize`. Each is a usual word of the field. A user of PyTorch freezes a network and loads
-pretrained weights, and a ResNet is known by its name in torchvision. No further reading is
-planned for these names.
+pretrained weights, and a ResNet is known by its name in torchvision. `interpolation_method` is
+built by the rule for a choice of how a step is done, and interpolation is the usual word for
+the operation. No further reading is planned for these names.
 
 ## For the session that renames
 

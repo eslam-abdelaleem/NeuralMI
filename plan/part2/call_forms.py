@@ -38,7 +38,7 @@ Run it from the root of the repository:
 
 Result on 4 Dec 2026 (commit 79cbe2a):
 
-    the 32 example calls fit their signatures, and the 17 wrong calls stop with a message
+    the 33 example calls fit their signatures, and the 17 wrong calls stop with a message
     calls of nmi.run read by the parser: 457. 406 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
@@ -418,6 +418,17 @@ result = nmi.mi(
     model=nmi.Model(encoder='resnet18', use_pretrained_weights=True, freeze_encoder=True,
                     encoder_y='mlp'),
     preprocessing=nmi.Preprocessing(channel_transform='std'),
+    seed=0,
+)
+
+# 9. Two continuous streams on two clocks. A window contains recorded samples only. The speed asks
+#    for a line across a single missing frame (point 2 of README.md, the tenth answer).
+result = nmi.mi(
+    lfp, running_speed,
+    processing=nmi.Processing(
+        processor_x='continuous', timestamps_x=t_lfp, processor_params_x={'window_size': 0.5},
+        processor_y='continuous', timestamps_y=t_speed,
+        processor_params_y={'window_size': 0.5, 'interpolation_method': 'linear', 'gap_factor': 2.5}),
     seed=0,
 )
 
