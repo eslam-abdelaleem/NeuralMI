@@ -2,7 +2,9 @@
 
 **State on 4 Dec 2026.** Part 1 (`plan/part1/`) is executed and pushed, and the library is correct
 as it is. This plan is the next stage. The owner and the author discuss it point by point before
-any step is executed, and the execution happens in a session of its own.
+any step is executed, and the execution happens in a session of its own. That session starts
+with `HANDOVER.md` of this folder. It says which phases can start, what to read and how one step
+is done.
 
 On 3 Dec 2026 every remaining step was compared with the code as it is after Part 1 (commit
 `b712070`). Of 81 steps, 65 stand as written, and 44 of those needed new line numbers. Ten steps
@@ -70,6 +72,43 @@ The owner and the author go through these points one at a time. A point that is 
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
 | 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
+
+**What is open at the handover, on 4 Dec 2026.** After the tenth answer the owner asked for the
+handover to the implementing session, and for a discussion of whatever was still open. The open
+points are four groups. The author takes them with the owner in this order.
+
+1. *The three details of point 2.* The author asked them after the tenth answer: when the
+   message about dropped windows is a warning, the kinds of interpolation with a name, and the
+   three coverage settings of today. The owner has not answered yet.
+2. *How the implementation runs.* The author asked two questions on 4 Dec 2026. The first is
+   whether an implementing session pushes to `dev` after every phase or once at the end of the
+   implementation. In both cases a session does one phase, runs the whole test suite, reports to
+   the owner and stops. The second is whether the plan is pushed before the planning ends, as a
+   safety copy. Until the owner answers, `HANDOVER.md` tells a session not to push.
+3. *Twelve small points.* The table below gives them with the suggestion of the author. The
+   owner has not seen the table. The author puts it to the owner as one list.
+4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in
+   the next section), together with point 10 and point 12. The owner has not seen the draft.
+   Phase W and phase A wait for this group.
+
+| | What exists today | What the author suggests | Where |
+|---|---|---|---|
+| a | Every estimate trains a network or searches for nearest neighbours. A user has no cheap answer to compare an estimate with | A new estimator, selected as `estimator=nmi.Estimator('gaussian')`. It computes the information between Gaussian variables that have the covariance of the rows, in milliseconds. It runs with every quantity, also with a conditional one and with transfer entropy | A-10, point 5 |
+| b | `Results.best` ranks the configurations of a sweep by their MI on held-out rows | Keep the ranking. Add a column with the gap between the training value and the held-out value | A-07, point 4 |
+| c | The modules `run.py` and `logger.py` have the names of the package attributes `run` and `logger` | Rename them `engine.py` and `messages.py`. The public functions stay in `quantities.py`. A user sees none of these file names | L-10, E-14, point 6 |
+| d | `tests/test_docs_drift.py` compares every name in `ROADMAP.md` with the code, so it fails at every rename of this plan | Keep the file and take it out of the test. The other choice turns its open items into GitHub issues and deletes the file | P-07, point 8 |
+| e | seaborn is a required package. The library uses four of its functions | Leave seaborn in for the first release, so X-11 is not executed. The other choice writes the four functions with matplotlib. Every figure then looks slightly different | X-11, point 7 |
+| f | Two of the nine `generate_*` functions return `(x, y)`, six return `(x, y, mi)`, and `generate_shared_latent_gaussian` returns the data with an object that computes exact values. Four return torch tensors by default and four numpy arrays. The size is called `n_samples`, `n_windows` or `T` | Execute A-09. Every generator of a pair returns `(x, y, mi)` with the exact value in bits, as numpy arrays. `generate_shared_latent_gaussian` keeps its form. Every tutorial needs an edit | A-09, point 7 |
+| g | `random_flip_h` flips the height axis of an image, top to bottom. `random_flip_v` flips the width axis, left to right. torchvision calls the first a vertical flip and the second a horizontal flip, so a reader of the two letters expects the opposite | Rename them `random_flip_vertical` (top to bottom) and `random_flip_horizontal` (left to right). Nothing is released, so no old name stays | W-10, point 7 |
+| h | The permutation test runs 10 permutations by default and warns below 100, so a call that only switches the test on warns about its own default. Each permutation runs the whole call again. The smallest p-value of 10 permutations is 1/11, about 0.09 | Make the default 100. The test then costs 100 times the call. The log says so. The other choice keeps 10 and the warning | A-04, point 1 |
+| i | The owner asked on 3 Dec 2026 for a warning when a call trains very many networks. The log gives the cost of a permutation test only | The log says for every call how many networks it trains. A new setting `warn_networks_above=500` turns the message into a warning. The rigorous correction trains 55 networks for one estimate. A conditional quantity needs two estimates and therefore 110 networks. Such a call stays quiet. The correction at each of 21 lags trains 1155 networks and warns | E-08 |
+| j | `equalize_n` of the lag analysis cuts every lag to the same number of rows. It is off by default. No test and no tutorial sets it | Remove the setting from the first release. Each lag uses all the rows that it has, as today. The rigorous correction is the tool of the library for the dependence of an estimate on the number of rows. The other choice makes it one setting of every sweep that changes the number of rows, such as a list of window sizes | A-03, E-10, point 1 |
+| k | `pairwise` estimates each pair of channels once and mirrors the matrix, because plain MI is the same in both directions | For a directed quantity, such as transfer entropy, `pairwise` estimates both orders of each pair. The call then makes twice as many estimates | A-03, point 1 |
+| l | Six numbers tune what `nmi.dimensionality` chooses alone: four for its default grid (`grid_reach_factor`, `max_small_grid_dim`, `max_medium_grid_dim`, `n_log_grid_points`) and two for its reference fit (`max_reference_fill_fraction`, `reference_refit_factor`). No other function uses them | Keep them as plain arguments of the function, as `call_forms.py` writes them. The other choice is a group of their own, an object such as `nmi.Model(...)` | A-12, point 1 |
+
+The choices of the release (point 8, beside row d) wait until the implementation reaches the
+steps P-03, P-05 and P-14. The table of what can be combined with what (point 3) is filled by
+the implementing session as E-08 says. The owner reads it in the report of phase E.
 
 ## A window contains recorded samples only
 

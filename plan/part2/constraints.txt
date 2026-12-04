@@ -1,0 +1,22 @@
+# The package versions of the planning sessions, on Python 3.13. Part 1 was verified with them,
+# and they produced the numbers in plan/part2/established/. Install with
+#     pip install -c plan/part2/constraints.txt -e ".[test]"
+# The snapshot of step S-02 compares numbers only on one set of versions, so a change of this
+# file is a commit of its own that regenerates the snapshot (plan/part2/HANDOVER.md, "Set-up").
+torch==2.15.0
+torchvision==0.29.2
+numpy==2.5.3
+pandas==3.0.5
+scipy==1.18.1
+scikit-learn==1.9.1
+statsmodels==0.15.0
+matplotlib==3.11.2
+seaborn==0.13.2
+tqdm==4.70.1
+umap-learn==0.6.0
+numba==0.68.1
+llvmlite==0.50.0
+pynndescent==0.8.0
+pytest==9.2.0
+pytest-xdist==3.8.0
+pytest-cov==7.1.0

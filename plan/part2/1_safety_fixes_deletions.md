@@ -16,9 +16,15 @@ below add that check and three guards against the kinds of drift that this plan 
 **Why.** Later steps need a reference for what passed and how long it took.
 
 **Change.**
-1. Run `pytest -q` and `pytest -m "not slow" -q` on the starting commit.
-2. Write `plan/part2/BASELINE.md` with the commit, the versions of Python, torch and numpy, the number
-   of tests, any failure and the wall time of both runs.
+1. Install the package with `plan/part2/constraints.txt` (`plan/part2/HANDOVER.md`, "Set-up"). The
+   file pins the versions of the planning sessions, so that the snapshot of S-02 compares numbers
+   on one set of versions in every session.
+2. Run `pytest -q` and `pytest -m "not slow" -q` on the starting commit.
+3. Write `plan/part2/BASELINE.md` with the commit, the versions of Python, torch and numpy, the
+   number of tests, any failure and the wall time of both runs. List the skipped tests with the
+   reason of each skip. `plan/part2/HANDOVER.md` gives the numbers of the planning under "What
+   the planning measured". With the pinned versions, 2753 tests of the fast part passed and 4
+   were skipped.
 
 **Done when.** `plan/part2/BASELINE.md` exists and the suite passes, or each failure is listed in it.
 

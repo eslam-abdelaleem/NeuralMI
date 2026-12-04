@@ -166,8 +166,11 @@ procedure, run at each lag of a list or for each pair of channels (`plan/part2/R
 
 **Open.** Two details wait for the owner (point 1 of `plan/part2/README.md`).
 - `Lag(equalize_n=True)` cuts every lag to the same number of samples (config.py:346). No test
-  and no tutorial sets it, and two reference pages describe it. The author suggests one setting
-  of every sweep that changes the number of rows. Until the owner decides, the step keeps the
+  and no tutorial sets it, and two reference pages describe it. The author first suggested one
+  setting of every sweep that changes the number of rows. Since 4 Dec 2026 the author suggests
+  to remove the setting from the first release, because nothing uses it and the rigorous
+  correction is the tool of the library for the dependence of an estimate on the number of
+  rows (`README.md`, row j of the small points). Until the owner decides, the step keeps the
   setting out of the public form and keeps the behaviour of its default.
 - For a directed quantity, `pairwise` needs both orders of a pair. Today it estimates each pair
   of plain MI once and mirrors the matrix.
@@ -985,7 +988,7 @@ The source distribution was never built, and the repository has no `MANIFEST.in`
 
 **Change.**
 1. Add `MANIFEST.in`. Include the changelog, the citation file, the licence and the README, and
-   leave out `plan/`, the tutorial data and the built documentation.
+   leave out `plan/`, `CLAUDE.md`, the tutorial data and the built documentation.
 2. Add a CI job that runs `python -m build` and `twine check dist/*`, lists the archive, installs
    the wheel in a clean environment and imports it.
 
@@ -1136,6 +1139,10 @@ the README figures store their outputs, and the API and some numbers have change
 
 **Why.** The plan describes work that is finished by then.
 
-**Change.** Delete `plan/` from the branch that is released.
+**Change.**
+1. Delete `plan/` from the branch that is released.
+2. `CLAUDE.md` in the root of the repository names files of the plan. Ask the owner whether the
+   file stays on the released branch. If it stays, remove every sentence that names `plan/`.
 
-**Done when.** `git ls-files plan` shows nothing on that branch.
+**Done when.** `git ls-files plan` shows nothing on that branch, and `grep -n "plan/" CLAUDE.md`
+shows nothing or the file is gone.
