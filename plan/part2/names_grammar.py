@@ -1,7 +1,8 @@
 """The rules of the names of the settings, as a test over all of them.
 
 Run it with `python plan/part2/names_grammar.py`. It reads `names_readings.jsonl`, the record of
-every setting with its name of today (`today`) and the name that `names.md` suggests (`final`).
+every setting with its name of today (`today`) and its name after the renaming (`final`). A
+setting that goes has no `final`, and a setting that is new has no `id` and no `today`.
 The field `open` of a setting says what the owner has not decided yet, a name or a move.
 It tests each rule on the settings that the rule covers, with the names of today and with the
 suggested names, and it prints the two counts side by side. It stops with an error when a
@@ -71,8 +72,7 @@ RULES = {
         ok=lambda n: n.startswith(('min_', 'max_'))),
     'warn': dict(
         text='A threshold that only warns is warn_..._above or warn_..._below',
-        ids=[21, 26, 27, 38, 46, 47, 66, 67, 69, 79, 82, 83, 86, 87, 88, 89, 107, 148, 150, 151, 152, 153, 170,
-             185],
+        ids=[21, 26, 27, 46, 47, 66, 67, 69, 79, 82, 83, 86, 87, 88, 89, 107, 148, 150, 151, 152, 153, 170, 185],
         ok=lambda n: n.startswith('warn_') and n.endswith(('_above', '_below'))),
     'fraction': dict(
         text='A share between 0 and 1 ends in _fraction',
@@ -103,9 +103,8 @@ RULES = {
         ids=[116, 117, 118],
         ok=lambda n: n.startswith('custom_')),
 }
-# Two settings may share a name when they are one thing. `window_size` is written once per stream,
-# and the ceiling threshold of `nmi.dimensionality` is the one of `nmi.Training` (names.md).
-SHARED_ON_PURPOSE = {'window_size', 'warn_ceiling_fraction_above'}
+# Two settings may share a name when they are one thing. `window_size` is written once per stream.
+SHARED_ON_PURPOSE = {'window_size'}
 
 
 def strip_side(name):
@@ -143,7 +142,7 @@ def main():
     after = {i: r['final'] for i, r in by_id.items() if r['final'] is not None}
     print(f"{len(rows)} settings today. {sum(r['final'] not in (None, r['today']) for r in rows)} change their "
           f"name, {sum(r['final'] == r['today'] for r in rows)} keep it, {sum(r['final'] is None for r in rows)} "
-          f"goes, and {len(new)} is new.\n")
+          f"go, and {len(new)} are new. {len(after) + len(new)} settings after.\n")
 
     print(f"{'rule':<66}{'covers':>7}{'today':>7}{'after':>7}")
     broken = []
@@ -151,6 +150,7 @@ def main():
         today = [i for i in rule['ids'] if rule['ok'](by_id[i]['today'])]
         final = [i for i in rule['ids'] if rule['ok'](after[i])]
         broken += [(key, after[i]) for i in rule['ids'] if i not in final]
+        broken += [(key, r['final']) for r in new if key in r['rules'] and not rule['ok'](r['final'])]
         print(f"{rule['text']:<66}{len(rule['ids']):>7}{len(today):>7}{len(final):>7}")
     covered = sorted({i for rule in RULES.values() for i in rule['ids']})
 
@@ -189,11 +189,17 @@ def main():
     longest = max(list(after.values()) + [r['final'] for r in new], key=len)
     print(f"The longest name after: {longest} ({len(longest)} characters).")
 
-    unread = [(r['shown_in_reading_3'], r['final']) for r in rows + new
-              if r['final'] and r['final'] != r['shown_in_reading_3']]
-    print('\nSuggested names that no reader saw (read as -> suggested):')
-    for shown, final in unread:
-        print(f"   {shown} -> {final}")
+    all_after = list(after.values()) + [r['final'] for r in new]
+    roles = [parse(n)[0] for n in all_after]
+    print(f"Of the {len(all_after)} names after, {sum(r is not None for r in roles)} start with a role, "
+          f"{sum(parse(n)[1] is not None for n in all_after)} end in a unit, "
+          f"{sum(parse(n)[2] is not None for n in all_after)} end in a side, and "
+          f"{sum(parse(n)[0] is None and parse(n)[1] is None for n in all_after)} are a plain thing.")
+    print('   by role: ' + ', '.join(f"{role} {sum(r == role for r in roles)}" for role in list(ROLES) + ['verb']))
+
+    unread = [r['final'] for r in rows + new
+              if r['final'] and r['final'] not in (r['shown_in_reading_3'], r.get('shown_in_reading_4'))]
+    print(f"\nNames after the renaming that no blind reader saw: {', '.join(unread) if unread else 'none'}.")
 
     still_open = [(r['today'], r['final'], r['open']) for r in rows + new if r.get('open')]
     if still_open:

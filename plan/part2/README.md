@@ -18,10 +18,11 @@ Four things in this folder are known to change.
    the steps B-16 to B-21 and C-05.
 2. The form of the public API in phase A was rejected. The owner decided the new form on 3 Dec
    2026 in three answers, with the rule for how a setting is passed (see "The public API at the
-   end" below). The owner accepted the rules of a name on 4 Dec 2026 (`names.md`). Three things
-   about the names are open: the name `custom_quantity`, the moves of settings between groups,
-   and the names of `nmi.dimensionality`. The steps of phase A are not yet rewritten for the new
-   form.
+   end" below). The owner accepted the rules of a name on 4 Dec 2026, and then the
+   last open names, four moves between groups, a new group `nmi.Evaluation` beside
+   `nmi.Training`, and the names of `nmi.dimensionality` (`names.md`). A fourth blind reading
+   read every name. The names are decided. Seven smaller suggestions of `names.md` wait for a
+   word of the owner. The steps of phase A are not yet rewritten for the new form.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
@@ -34,7 +35,7 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, the tuning numbers of `dimensionality` (`names.md` describes the procedure that they tune), and the default of the permutation test |
+| 1 | The form of a call (A-02, A-03, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
@@ -46,8 +47,8 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 120 new names, three blind readings (131 names of today read right by both readers, 179 after), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`, and agreed to one last blind reading. Open: the name `custom_quantity`, the moves of settings between groups, and the names of `nmi.dimensionality`. The author has answered all three in `names.md`, and the owner has not answered them yet |
-| 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | open. On 4 Dec 2026 the owner asked for more detail, and `names.md` now lists the two layouts with the settings of each ("Where a reader looks for a setting") |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Seven smaller suggestions that change more than a name wait for a word of the owner (`names.md`, "Suggestions that are more than a name") |
+| 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
 
@@ -345,9 +346,9 @@ functions keep their full names. A conditional quantity is a function of its own
 function that takes it. `mode` goes, together with the classes `Lag`, `Pairwise`, `Dimensionality`
 and `Precision`. `lag` and `pairwise` are arguments, and `dimensionality` and `precision` are
 functions. The owner has also agreed to the rule for how a setting is passed ("How a setting is
-passed" below). The owner accepted the rules of a name on 4 Dec 2026. Three things about the names
-are open: the name `custom_quantity`, the moves of settings between groups, and the names of
-`nmi.dimensionality` (`names.md`). The parts of this section follow the order of the discussion,
+passed" below). The owner accepted the rules of a name on 4 Dec 2026, and then every name,
+four moves between groups and an eighth shared group, `nmi.Evaluation` (`names.md`). The parts of
+this section follow the order of the discussion,
 so the earlier parts describe forms that are set aside. Do not start A-02 or A-03 until they are
 rewritten for the decided form. The engine of phase E does not depend on the public form.
 
@@ -479,7 +480,7 @@ that takes `given=` as a required keyword. The plain functions take no `given=`.
    For most of the other quantities, "given W" has more than one meaning, because W can enter
    through its past, at the present or through both. An option on every function would promise
    what the library does not define. A user who needs such a quantity states the offsets of W
-   with `offset_quantity(data, spec)`.
+   with `custom_quantity(data, spec)`, the `offset_quantity` of today.
 2. With functions of their own, the list of the functions is the list of what the library
    measures. `given=` appears in the functions whose name starts with `conditional_`, and in no
    other.
@@ -651,8 +652,10 @@ work on the names.
 The answers of the author to these five points are in `names.md`, written on 4 Dec 2026. In
 short: a name has up to four parts in one order (role, thing, unit, side), every switch starts
 with a verb and `use_` is one of five, a setting has one name everywhere and `nmi.Split` therefore
-says `split_method`, 16 names are still not read right by both readers, and the audit of the
-functions, the values and the keys of a result found five names that both readers misread.
+says `split_method`, 16 names were still not read right by both readers after the third reading, and the
+audit of the functions, the values and the keys of a result found five names that both readers
+misread. After the fourth reading 13 settings are not read right by both readers, and no name is
+read wrong by both.
 
 **The fourth answer of the owner on 4 Dec 2026.** The owner read a summary of `names.md` and
 answered its seven questions.
@@ -661,7 +664,8 @@ answered its seven questions.
 2. `nmi.Split` says `split_method`, and a setting has one name everywhere.
 3. In a result, `estimate` is the word for the value of the quantity.
 4. `precision` becomes `coding_precision` and `CombinationWarning` becomes `DifferenceWarning`.
-   The owner did not remember what `offset_quantity` is, so `custom_quantity` is open.
+   The owner did not remember what `offset_quantity` is, so `custom_quantity` stayed open until
+   the fifth answer.
 5. Repeats become a setting of the run, `n_repeats=5`.
 6. The owner asked for more detail on the moves of settings between groups and on the layout of
    `nmi.Training`.
@@ -672,12 +676,52 @@ answered its seven questions.
 
 `names.md` contains the answers of the author to the points 4, 6 and 7, in the sections "The
 functions and the groups", "Where a reader looks for a setting" and "The function
-`nmi.dimensionality`". The owner has seen them in the chat and has not answered them yet. In
+`nmi.dimensionality`". The fifth answer below decides them. In
 short: `offset_quantity` runs a quantity that the user writes as `I(A; B | C)` over time offsets.
-Four settings would move to the group that fits what they do. The procedure of
+Four settings move to the group that fits what they do. The procedure of
 `nmi.dimensionality` and its reference fit stay as they are, and three of its settings get names
 with the word that says what they tune. `n_` counts separate things, and a name that ends in
 `_dim` gives the size of one thing.
+
+**The fifth answer of the owner on 4 Dec 2026.** The owner answered the six questions that were
+left.
+
+1. `offset_quantity` becomes `custom_quantity`.
+2. Four settings move. `save_best_model_path` and `track_train_mi` go from `nmi.Training` to
+   `nmi.Output`. `channel_names_x` and `channel_names_y` go from `nmi.Output` to
+   `nmi.Processing`. `warn_chunk_rows_below` goes from `nmi.Training` to `nmi.Rigorous`.
+3. `nmi.Training` becomes two groups. `nmi.Training` keeps the 18 settings of the optimisation.
+   A new group, `nmi.Evaluation`, contains the 23 settings that say how the estimate is read from
+   a training run and checked. Every function takes eight groups from now on.
+4. The understanding of `nmi.dimensionality` and of its reference fit in `names.md` is correct.
+   The procedure stays.
+5. The names of `nmi.dimensionality` are accepted. Its ceiling threshold leaves the function,
+   and the function reads `warn_ceiling_fraction_above` of `nmi.Evaluation`.
+6. The final message and the summary of `nmi.dimensionality` name the next smaller size that was
+   fitted.
+
+**The last blind reading.** It ran after the fifth answer, with four new readers. `names.md`
+contains the result, and the two `.jsonl` files beside it contain every guess.
+
+- Settings. Both readers read 182 of the 195 names right, and none was read wrong by both. Nine
+  names had been seen by no reader. Seven of them were read right and two partly right.
+- Functions, values and keys of a result. Both readers read 167 of 184 names right, and none was
+  read wrong by both. In the third reading five of these names had been read wrong by both.
+- `nmi.Evaluation` works as a group name. Both readers placed in `evaluation` all 18 settings of
+  the group that are no warning threshold. Both expected the choice of the epoch and the rows of
+  an evaluation there.
+- The readers do not find a bare `warn_` threshold in its group. Both placed 17 of 21 in
+  `output`. A warning names its setting with its group, so the thresholds stay beside the step
+  that they watch, and the session that renames keeps the group in every warning.
+- `channel_split_method` and `n_channel_splits` stay. The form with `view_` was read equally
+  well and would add a word to the library.
+- With one paragraph on the procedure, both readers matched the six tuning numbers of
+  `nmi.dimensionality` to their names.
+
+Seven rows of "Suggestions that are more than a name" in `names.md` wait for a word of the owner.
+They are six questions: the options of an estimator as keywords, one definition of the held-out
+shortfall, the value `'index'` of the channel split, `set_verbose`, the values that change, and
+the module `nmi.transforms`.
 
 **How a setting is passed.** The owner agreed to this rule on 3 Dec 2026, with `True` or an
 object for a step. `check_form` in `call_forms.py` tests the rule.
@@ -687,9 +731,13 @@ Every argument is of one of four kinds, and each kind has one written form.
 | Kind | Arguments | Written as |
 |---|---|---|
 | An argument of one function or of a few | the signals, `given`, `history_window`, `future_window`, `stride`, `lag`, `pairwise`, `both_directions`, and the settings of `dimensionality` and `precision` | a plain value |
-| A group of settings that every function shares | `processing`, `preprocessing`, `model`, `training`, `split`, `estimator`, `output` | an object, as in `model=nmi.Model(...)`. A group that is left out has its defaults |
+| A group of settings that every function shares | `processing`, `preprocessing`, `model`, `training`, `evaluation`, `split`, `estimator`, `output` | an object, as in `model=nmi.Model(...)`. A group that is left out has its defaults |
 | A step that every quantity can add | `rigorous`, `permutation` | `True` for its defaults, or an object for other settings |
 | A setting of the run | `sweep_grid`, `seed`, `n_workers`, `device`, `verbose`, `show_progress` | a plain value |
+
+`evaluation` is the eighth group. It was added on 4 Dec 2026, when `nmi.Training` became two
+groups. `call_forms.py` does not contain it yet. It gains the group together with the accepted
+names.
 
 Four consequences follow.
 
@@ -769,7 +817,7 @@ table.
 | `split_method`, `n_splits` of `dimensionality` | they read as the `split=` of every call. They divide X in two views, by its channels in most cases | `channel_split_method` and `n_channel_splits` (accepted by the owner with the first audit). The last reading compares them with `view_split_method` (`names.md`) |
 | `lag` of `dimensionality` | a second meaning of `lag`, the shift of one way to divide X | `temporal_lag` (accepted by the owner with the first audit) |
 | `Processing(w=..., w_params=..., w_time=...)` | `w` where the call says `given` | open. `names.md` suggests `processor_w`, `processor_params_w` and `timestamps_w` for the shape of today, and the shape is a part of point 2 |
-| `spec` of `offset_quantity`, with the keys `'A'`, `'B'` and `'C'` | `'C'` is the group that the other functions call `given` | open. Both blind readers read the name of the function as one time offset, and `names.md` suggests `custom_quantity`. On 4 Dec 2026 the owner asked what the function is, and `names.md` describes it |
+| `spec` of `offset_quantity`, with the keys `'A'`, `'B'` and `'C'` | `'C'` is the group that the other functions call `given` | The function becomes `custom_quantity` (decided on 4 Dec 2026). Both readers of the third reading read `offset_quantity` as one time offset, and both readers of the fourth read the new name right. The keys of the spec are open |
 
 **Three points that hold for every form.** The panel found them, and the owner has not seen them
 as questions yet.
@@ -804,7 +852,7 @@ the same call sites, and the 208 call sites of the twelve named functions as wel
 | `conditional_transfer_entropy(x, y, w, ...)` | `transfer_entropy(x, y, ..., given=w)` | `conditional_transfer_entropy(x, y, given=w, ...)` | 7 in 3 files | 1 | 4 |
 | `permutation_test=`, `n_permutations=` and three more | `permutation=True` or `permutation=Permutation(...)` | the same | 67 in 6 files | 0 | 15 |
 | `k`, `h`, `future_k`, `prediction_horizon` | `history_window`, `future_window` | the same | 97 calls, see A-05 | 4 | 17 |
-| `offset_quantity(data, spec)` | unchanged for the caller | the same | none | none | none |
+| `offset_quantity(data, spec)` | unchanged for the caller | `custom_quantity(data, spec)` | none | none | none |
 
 **The rejected form.**
 
@@ -886,7 +934,20 @@ The owner has settled these points.
 - `precision` becomes `coding_precision`, as the function and as the key of its result, and
   `CombinationWarning` becomes `DifferenceWarning`.
 - Repeats are a setting of the run, `n_repeats=5`, in place of a grid over `run_id`.
-- One last blind reading of all names runs once the open names are settled.
+- `offset_quantity` becomes `custom_quantity` (4 Dec 2026, fifth answer).
+- Four settings move to the group that fits what they do. `save_best_model_path` and
+  `track_train_mi` go to `nmi.Output`, the channel names go to `nmi.Processing`, and
+  `warn_chunk_rows_below` goes to `nmi.Rigorous`.
+- `nmi.Training` becomes two groups. `nmi.Training` keeps the 18 settings of the optimisation,
+  and `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a
+  training run and checked. Every function takes eight groups.
+- The procedure of `nmi.dimensionality` and its reference fit stay as they are. Its 17 names are
+  the ones of `names.md`. Its ceiling threshold goes, and the function reads
+  `warn_ceiling_fraction_above` of `nmi.Evaluation`. Its final message and its summary name the
+  next smaller size that was fitted.
+- The last blind reading of all names is done, and no name is read wrong by both readers. Every
+  warning names its `warn_` setting with its group, because a reader of the bare name does not
+  know the group.
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
@@ -896,8 +957,8 @@ that change if the answer differs.
    (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
    the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
-   The rules of a name are decided, and three things about the names are open (`names.md`). The
-   steps A-01 to A-04 are rewritten once they are settled.
+   The names are decided, and seven smaller suggestions wait for a word of the owner
+   (`names.md`). The steps A-01 to A-04 are rewritten once they are settled.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
    run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
