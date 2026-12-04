@@ -191,6 +191,11 @@ class MLP(_BaseMLP):
     # embeddings rather than encoding an input, so it reads every setting but the linear path.
     head_settings = {key: value for key, value in settings.items() if key != 'linear_path'}
 
+    @classmethod
+    def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
+        """An MLP without a hidden layer is one linear layer. Of its settings it reads ``bias`` only."""
+        return setting in cls.settings and (setting == 'bias' or n_layers is None or n_layers > 0)
+
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int,
                  n_layers: int, activation: str = default_of('activation'),
                  use_spectral_norm: bool = default_of('use_spectral_norm'),

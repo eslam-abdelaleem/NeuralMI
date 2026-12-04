@@ -150,7 +150,7 @@ class TestASettingNoNetworkReadsWarns:
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
+            nmi.run(x, y, model=nmi.Model(**{'hidden_dim': 8, 'embedding_dim': 4, **model}),
                     training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
         return [str(w.message) for w in caught if 'no effect' in str(w.message)]
 
@@ -176,6 +176,87 @@ class TestASettingNoNetworkReadsWarns:
     def test_the_concat_critic_builds_no_encoder(self):
         messages = self._messages(critic_type='concat', embedding_model='cnn', kernel_size=5)
         assert messages and 'kernel_size' in messages[0] and 'embedding_model' in messages[0]
+
+
+class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
+    """``n_layers=0`` builds an MLP of one linear layer. It has a bias and none of the parts that the other
+    MLP settings name, so a call that sets one of them for such a network says that the setting has no
+    effect."""
+
+    # Two values of each MLP setting. A network reads a setting when the two values build different networks.
+    VALUES = {'use_spectral_norm': (False, True), 'dropout': (0.0, 0.5), 'norm_layer': (None, 'layer'),
+              'bias': (False, True), 'activation': ('relu', 'tanh'), 'linear_path': (False, True)}
+    messages = staticmethod(TestASettingNoNetworkReadsWarns._messages)
+
+    @staticmethod
+    def _built(net):
+        return repr(net), len(_spectral(net))
+
+    @pytest.mark.parametrize('depth', [0, 1, 2])
+    def test_the_rule_agrees_with_the_network_that_is_built(self, depth):
+        from neural_mi.models.embeddings import MLP
+        assert set(self.VALUES) == set(MLP.settings)
+        for name, (first, second) in self.VALUES.items():
+            differs = (self._built(MLP(6, 8, 4, depth, **{name: first}))
+                       != self._built(MLP(6, 8, 4, depth, **{name: second})))
+            assert MLP.reads(name, depth) == differs, (name, depth)
+
+    def test_a_list_of_widths_sets_the_depth(self):
+        from neural_mi.models.embeddings import MLP
+        assert _modules(MLP(6, [8, 8], 4, 0, dropout=0.5), nn.Dropout)
+
+    def test_each_setting_that_the_linear_encoder_does_not_read_is_named(self):
+        messages = self.messages(n_layers=0, dropout=0.2, norm_layer='layer', use_spectral_norm=False,
+                                 activation='tanh', linear_path=False)
+        assert len(messages) == 1
+        for name in ('dropout', 'norm_layer', 'use_spectral_norm', 'activation', 'linear_path'):
+            assert f"{name} (applies to" in messages[0]
+        assert 'an MLP without a hidden layer (n_layers=0) is one linear layer and reads only bias' in messages[0]
+
+    @pytest.mark.parametrize('model', [dict(n_layers=0), dict(n_layers=0, bias=False),
+                                       dict(n_layers=1, dropout=0.2),
+                                       dict(n_layers=0, hidden_dim=[8, 8], dropout=0.2),
+                                       dict(n_layers=0, n_layers_y=1, dropout=0.2)],
+                             ids=['alone', 'bias', 'one hidden layer', 'a list of widths', 'Y has a hidden layer'])
+    def test_a_call_whose_settings_are_read_is_quiet(self, model):
+        assert self.messages(**model) == []
+
+    def test_the_hybrid_head_reads_the_settings_of_a_head(self):
+        messages = self.messages(critic_type='hybrid', n_layers=0, dropout=0.2, linear_path=False)
+        assert len(messages) == 1
+        assert 'linear_path (applies to' in messages[0] and 'dropout (applies to' not in messages[0]
+
+    def test_the_concat_network_is_built_at_the_depth_of_the_call(self):
+        built = build_critic('concat', _params(n_layers=0, dropout=0.3, norm_layer='layer'))
+        layers = [type(m) for m in built.embedding_net.modules()
+                  if not list(m.children()) and not isinstance(m, nn.Sequential)]
+        assert layers == [nn.Linear]
+        # The helper sets embedding_dim, which the concat critic does not read, so every call here warns.
+        messages = self.messages(critic_type='concat', n_layers=0, dropout=0.2)
+        assert 'dropout (applies to' in messages[0] and 'n_layers=0' in messages[0]
+        assert 'dropout' not in self.messages(critic_type='concat', n_layers=1, dropout=0.2)[0]
+
+    def test_the_head_of_a_difference_term_reads_the_settings_of_a_head(self):
+        from neural_mi.run import _unread_settings
+        params = _params(n_layers=0, _difference_term=True, dropout=0.3)
+        assert _modules(build_critic('separable', params).embedding_net_x.head, nn.Dropout)
+        assert _unread_settings('conditional', nmi.Model(n_layers=0, dropout=0.3), None) == []
+        named = [names for names, _ in _unread_settings('conditional', nmi.Model(n_layers=0, linear_path=False),
+                                                         None)]
+        assert named == [['linear_path']]
+
+    def test_a_grid_over_a_setting_that_the_linear_encoder_does_not_read_is_refused(self):
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((200, 2)).astype(np.float32)
+        y = (x + rng.standard_normal(x.shape)).astype(np.float32)
+        quick = dict(training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
+        with pytest.raises(ValueError, match="sweep_grid varies 'dropout', which nothing in this call reads"):
+            nmi.run(x, y, mode='sweep', model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.run(x, y, mode='sweep', model=nmi.Model(hidden_dim=8, embedding_dim=4),
+                             sweep_grid={'dropout': [0.1, 0.3], 'n_layers': [0, 1]}, **quick)
+        assert len(result.dataframe) == 4
 
 
 class TestTheNoteOnALargeFirstLayer:

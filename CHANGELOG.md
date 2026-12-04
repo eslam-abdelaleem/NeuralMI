@@ -1145,6 +1145,20 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a linear MLP reports the settings that it does not read
+
+`Model(n_layers=0)` builds an MLP of one linear layer. That layer has a bias. It
+has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and
+`activation` to act on. It adds no linear path, because it is linear already. A
+call accepted the five settings for a linear encoder and said nothing. The
+settings warning now lists each of them when no other network of the call reads
+it. Its text says that an MLP without a hidden layer reads only `bias`. A
+`sweep_grid` over such a setting is refused, as a grid over any setting that
+nothing reads is. The network of the concat critic follows the same rule,
+because it is built with `n_layers`. The head of the hybrid critic and the head
+of a difference term always have a hidden layer, so they read the settings as
+before. The networks are built as before, so no number changes.
+
 ### Fixed: settings that were accepted and then ignored
 
 `mode='precision'` trained its baseline network through a copy of the training

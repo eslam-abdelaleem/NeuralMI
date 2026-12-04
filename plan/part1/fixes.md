@@ -31,6 +31,7 @@ reviews its commits before the next batch starts.
 | `dead-c` | X-06, X-07, X-10 |
 | `final review` | B-20 |
 | `open points` | B-21 |
+| `linear encoder` | B-22 |
 | `establish` | Q-01 to Q-05 (done, see the last section) |
 
 ## The flow test, the guard for every later step
@@ -556,6 +557,40 @@ reaches the rounding (script `established/q05.py`).
 builds a width of 32.
 
 **Done when.** The new test passes.
+
+### B-22 An MLP without a hidden layer reports the settings that it does not read
+
+**Why.** `n_layers=0` builds an MLP of one linear layer (models/embeddings.py, `MLP`). The layer
+has a bias. It has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and
+`activation` to act on. It adds no linear path, because it is linear already. `MLP.reads`
+answered at every depth that the encoder reads all six of its settings. The settings warning of
+`run()` therefore did not list the five. A `sweep_grid` over one of them trained the same
+network at every point. `ROADMAP.md` listed the fault. The owner asked for the fix on
+4 Dec 2026.
+
+**Change.**
+1. `MLP.reads` answers at the depth 0 that the encoder reads `bias` only.
+2. `_unread_model_settings` (run.py) asks each network at the depth that the call builds it
+   with. The depth of a side is the length of a list `hidden_dim`. Without a list it is
+   `n_layers`. Y uses its own `hidden_dim_y` and `n_layers_y` where they are set. The network of
+   the concat critic is built with the depth of the call. The head of the hybrid critic and the
+   head of a difference term always have a hidden layer.
+3. The text of the warning says that an MLP without a hidden layer is one linear layer and reads
+   only `bias`. It names the setting that gives the depth 0.
+
+**Tests.** `tests/test_network_settings.py`, `TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias`,
+with 14 tests. Three of them build an MLP with two values of each of its six settings, at the
+depths 0, 1 and 2. They compare the answer of `MLP.reads` with whether the two networks differ.
+The others cover a list of widths, the text of the warning, five calls that stay quiet, the
+hybrid critic, the concat critic, a difference term and the refusal of a grid. Six of the 14
+failed before the change.
+
+**Pages.** The entry of the warning in `reference/MESSAGES.md` and the row of `n_layers` in
+`reference/PARAMETERS.md`.
+
+**Numbers.** None changes, because the networks are built as before.
+
+**Done when.** The new tests pass.
 
 ## The analyses
 

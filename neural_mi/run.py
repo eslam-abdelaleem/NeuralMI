@@ -197,16 +197,21 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     (``BaseEmbedding.settings``), a custom one reads those its ``__init__``
     names, and the MLPs built around the encoders (the hybrid critic's head,
     the concat critic's network, the head of a difference term's branched
-    encoder) read the MLP settings.
+    encoder) read the MLP settings. What a network reads can depend on its
+    number of layers (``BaseEmbedding.reads``), so each network is asked at
+    the depth that the call builds it with.
     """
     from .utils import _EMBEDDING_CLASSES, MODEL_SETTINGS, _accepts_kwarg, _names
     from .models.critics import CRITICS, embeds_each_side
     from .models.embeddings import MLP
     critic = model.critic_type or _default_critic(mode)
-    # The MLPs around the encoders: the hybrid critic's head, the concat
-    # critic's network, and the head of a difference term's branched encoder
-    # (neural_mi/models/embeddings.py, BranchedEmbedding).
-    heads = getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None
+    n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
+
+    def depth(hidden_dim, n_layers):
+        # A list hidden_dim gives one layer per width. Otherwise n_layers gives the number.
+        if isinstance(hidden_dim, list) and hidden_dim:
+            return len(hidden_dim)
+        return n_layers if n_layers is not None else n_default
 
     def encoder(custom, name):
         return custom if custom is not None else _EMBEDDING_CLASSES.get((name or 'mlp').lower())
@@ -216,30 +221,52 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
         y_cls = encoder(model.custom_embedding_cls_y, model.embedding_model_y)
     else:
         y_cls = x_cls
-    sides = [] if not embeds_each_side(critic) else [
-        (x_cls, model.n_layers), (y_cls, model.n_layers_y if model.n_layers_y is not None else model.n_layers)]
-    n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
+    # Y takes X's width and depth where its own are unset, as utils.build_critic builds it.
+    x_depth = depth(model.hidden_dim, model.n_layers)
+    y_depth = depth(model.hidden_dim_y if model.hidden_dim_y is not None else model.hidden_dim,
+                    model.n_layers_y if model.n_layers_y is not None else model.n_layers)
+    sides = [(x_cls, x_depth), (y_cls, y_depth)] if embeds_each_side(critic) else []
+    # The MLPs around the encoders. The concat critic's network is built at the depth of the call. The
+    # hybrid critic's head and the head of a difference term's branched encoder
+    # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
+    if not embeds_each_side(critic):
+        head_depth = x_depth
+    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None:
+        head_depth = 1
+    else:
+        head_depth = None
 
     def reads(cls, name, n_layers):
         if cls is None:          # an unknown embedding_model, which the build refuses
             return True
         if cls in _EMBEDDING_CLASSES.values():
-            return cls.reads(name, n_layers if n_layers is not None else n_default)
+            return cls.reads(name, n_layers)
         return _names(cls, name) or (name == 'bias' and _accepts_kwarg(cls, 'bias'))
+
+    def head_reads(name):
+        return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
+
+    # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
+    linear = ['n_layers=0'] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
+    if sides and y_cls is MLP and y_depth == 0:
+        linear.append('n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
+    linear = ' and '.join(dict.fromkeys(linear))
 
     ignored = []
     for name in MODEL_SETTINGS:
         if name not in chosen:
             continue
-        if any(reads(cls, name, n) for cls, n in sides) or (heads and name in MLP.head_settings):
+        if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
         where = [f"'{key}'" for key, cls in _EMBEDDING_CLASSES.items() if name in cls.settings]
         text = f"embedding_model {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
             text += (" and to the MLP heads of critic_type='hybrid' or 'concat' and of a difference "
                      "quantity")
-        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and 'dropout' in cls.settings
-                                     for cls, _ in sides):
+        if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
+            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only bias"
+        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and cls is not MLP
+                                     and 'dropout' in cls.settings for cls, _ in sides):
             text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
         ignored.append(([name], f"{name} (applies to {text.strip()})"))
     if not embeds_each_side(critic):

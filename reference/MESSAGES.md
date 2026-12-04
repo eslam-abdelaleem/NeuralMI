@@ -773,6 +773,12 @@ call does not use, and the message names it. The settings apply as follows:
 - `norm_layer` applies to every built-in encoder and to the same MLPs.
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or
   LSTM of more than one layer.
+- An MLP without a hidden layer (`n_layers=0`) is one linear layer. Of the MLP
+  settings it reads only `bias`, so the message lists `use_spectral_norm`,
+  `dropout`, `norm_layer`, `activation` and `linear_path` when no other network of
+  the call reads them. The network of the concat critic follows the same rule,
+  because it is built with `n_layers`. The head of the hybrid critic and the head
+  of a difference term always have a hidden layer.
 - Under `critic_type='concat'` no encoder is built, so the encoder settings
   (including those for Y) and `shared_encoder` do not apply.
 - The head settings apply to `critic_type='hybrid'`, `beta` applies to
