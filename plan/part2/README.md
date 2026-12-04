@@ -24,7 +24,7 @@ cell and does not run the notebook (rule 7). `tests/test_call_forms.py` grows st
 `run.py` becomes `engine.py` alone (E-14). N-02 renames 101 settings, because A-12 gives 17
 their names. The options that A-10 and E-08 add have suggested names.
 
-Four things in this folder are known to change.
+Five things in this folder are known to change.
 
 1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md` and are closed.
    X-03 changed no code, because the datasets read the `device` argument. Part 1 also fixed the
@@ -51,6 +51,9 @@ Four things in this folder are known to change.
    answer the owner decided the last two details. The call warns when fewer than half of the
    windows are left. Of the three coverage settings of today a continuous stream keeps only the
    warning about filled windows. Phase W is rewritten after the shape of `nmi.Processing`.
+5. In the thirteenth answer on 4 Dec 2026 the owner answered thirteen small points (see "The
+   thirteenth answer" below). Eleven are decided. `pairwise` for a quantity that depends on the
+   order of its two signals is open, and so is what becomes of `ROADMAP.md`.
 
 ## The points to discuss before the execution
 
@@ -59,14 +62,14 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
+| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. The thirteenth answer (4 Dec 2026) decided three of the four details that were open. The permutation test runs 25 permutations by default. The cut to the same number of rows is an option of every sweep that changes the number of rows. The six tuning numbers of `dimensionality` are a group of their own. Open: `pairwise` for a quantity that depends on the order of its two signals (see "Two directions and `pairwise`"), and the five details that follow from the answer |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`). In the twelfth answer (4 Dec 2026) the owner decided the rest. The call warns when fewer than half of the windows are left (`warn_retained_window_fraction_below=0.5`). The 20 % rule (`min_coverage_fraction`) goes for a continuous stream. The warning about filled windows stays (`warn_bridged_fraction_above`). The warning about zeros outside the recording goes (`padded_share`). The details of the rule are decided. The shape of `nmi.Processing` is open. Phase W is rewritten after it |
 | 3 | The table of what can be combined with what (E-08) | open |
-| 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
-| 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
-| 6 | The renames of `run.py` to `engine.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet. With the decided form no public function is called `run`, so the plan no longer adds a module `api.py`. The sixteen public functions are in `quantities.py`, and the owner may want another name for that file |
-| 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | open |
-| 8 | The choices of the release (phase P) | open |
+| 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | agreed by the owner on 4 Dec 2026, in the thirteenth answer |
+| 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | agreed by the owner on 4 Dec 2026, in the thirteenth answer |
+| 6 | The renames of `run.py` to `engine.py` and of `logger.py` to `messages.py` (L-10, E-14) | agreed by the owner on 4 Dec 2026, in the thirteenth answer. With the decided form no public function is called `run`, so the plan no longer adds a module `api.py`. The sixteen public functions stay in `quantities.py` |
+| 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | decided on 4 Dec 2026, in the thirteenth answer. X-11 and A-09 are executed. `random_flip_h` becomes `random_flip_vertical`. `random_flip_v` becomes `random_flip_horizontal` |
+| 8 | The choices of the release (phase P) | open. What becomes of `ROADMAP.md` is one of them (see "What `ROADMAP.md` contains") |
 | 9 | The order and the size of the execution | open |
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
@@ -77,7 +80,7 @@ The owner and the author go through these points one at a time. A point that is 
 **What is open at the handover, on 4 Dec 2026.** After the tenth answer the owner asked for the
 handover to the implementing session, and for a discussion of whatever was still open. The open
 points were four groups. The author takes them with the owner in this order. The twelfth answer
-closed the first group.
+closed the first group. The thirteenth answer decided eleven of the thirteen points of the third.
 
 1. *The three details of point 2.* The author asked them after the tenth answer: when the
    message about dropped windows is a warning, the kinds of interpolation with a name, and the
@@ -88,11 +91,12 @@ closed the first group.
    implementation. In both cases a session does one phase, runs the whole test suite, reports to
    the owner and stops. The second is whether the plan is pushed before the planning ends, as a
    safety copy. In the twelfth answer the owner postponed both questions ("we'll talk about this
-   once we finish the the points above"). Until the owner answers, `HANDOVER.md` tells a session
-   not to push.
-3. *Thirteen small points.* The table below gives them with the suggestion of the author. The
-   author put them to the owner as one list after the twelfth answer. The owner has not answered
-   yet. Row m is new since that answer.
+   once we finish the the points above"). The thirteenth answer postponed them again ("we can
+   talk pushing after"). Until the owner answers, `HANDOVER.md` tells a session not to push.
+3. *Thirteen small points.* The table below gives them with the suggestion of the author, as
+   the owner read them after the twelfth answer. The owner answered them in the thirteenth
+   answer on 4 Dec 2026 (see the part after the table). Eleven are decided. Row k is open, and
+   so is what becomes of the file of row d.
 4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in
    the next section), together with point 10 and point 12. The owner has not seen the draft.
    Phase W and phase A wait for this group.
@@ -116,6 +120,146 @@ closed the first group.
 The choices of the release (point 8, beside row d) wait until the implementation reaches the
 steps P-03, P-05 and P-14. The table of what can be combined with what (point 3) is filled by
 the implementing session as E-08 says. The owner reads it in the report of phase E.
+
+**The thirteenth answer, 4 Dec 2026.** The owner answered the thirteen small points of the table
+above. The answer starts with "If i didn't mention it, i agree". The five rows that it does not
+name are therefore decided as the table suggests: b, c, f, g and m.
+
+| | The answer of the owner | What follows |
+|---|---|---|
+| a | "agree, the nice thing is that we can then have this with copula or linear embeddings and we retrieve multiple other estimators as well" | The Gaussian estimator is decided (A-10). The remark of the owner is an item of `ROADMAP.md`. Preprocessing, embedding and objective are separate choices there. Several estimators of other toolboxes are combinations of the three. The copula transform is a value of `nmi.Preprocessing` today. It reaches an estimator that trains nothing (`established/thirteenth_answer_facts.py`, part 2). The Gaussian estimator therefore needs no rank option of its own (A-10, item 7). A Gaussian objective for trained encoders is no step of this plan (see "What `ROADMAP.md` contains") |
+| d | "that roadmap was my initial trial at what we're doing today, see what's in there and if any of it is relevant, otherwise we can delete it." | The author read the file and compared it with this plan (see "What `ROADMAP.md` contains"). What becomes of the file is open |
+| e | "it can go away and we use its matplotlib alternatives, we do that when we execute the plan" | X-11 is executed, so seaborn is no required package at the end |
+| h | "maybe make the default 25 then it's more reasonable? it still says we're running a lot of runs, i think we had a warning somewhere that warns when we have a lot of runs, should consider those as runs as well, i think it's planned and not for now." | `n_permutations` is 25 by default (A-04). The warning about a call that trains many networks counts the runs of the permutation test (E-08, item 7). The threshold of the warning about few permutations is 100 today, so a call with the new default would still warn. Detail 1 below suggests a threshold |
+| i | "agree, that's my point above. i think it should fire above 100" | The setting `warn_networks_above` has the default 100 (E-08, item 7) |
+| j | "agree that when we do the plan it should be an option overall whenver we change the number of rows." | The owner took the other choice of the row. The cut to the same number of rows becomes an option of every sweep that changes the number of rows (E-10, A-03). Detail 2 below suggests its name |
+| k | "i don't think it should run both by default, we need to be a little bit careful here, as transfer for example calculates it already in both directions, so we need a way that says if it's symmetric or not, if not it does all, and should use whatever is there already. unless the better way is to make nothing do two directions, so not sure what's the nice way that's consistent." | open. The part "Two directions and `pairwise`" below compares three answers |
+| l | "i think grouping in a model is reasonable, with good names that follow our grammar of course" | The author reads the answer as the other choice of the row. The six numbers become a group of their own. A call writes the group as an object, as it writes `nmi.Model(...)`. The six names stay as the owner accepted them. Detail 4 below suggests the name of the group (A-12) |
+
+**Five details that follow from the answer.** They are suggestions of the author. The owner has
+not seen them.
+
+1. *The threshold of the warning about few permutations.* `warn_permutations_below=20`. With n
+   permutations the smallest p-value that the test can report is 1/(n + 1). It is below 0.05
+   from 20 permutations on. With the default of 25 it is 1/26. Today the threshold is 100.
+2. *The name of the cut to the same number of rows.* `equalize_rows=True`, as an argument of
+   every function beside `sweep_grid`. Every point of a sweep then keeps as many rows as the
+   point with the fewest rows has. The rule of today stays, so a point keeps its first rows
+   (analysis/lag.py). The switch starts with a verb of its own, as `freeze_encoder` does.
+3. *The place and the count of `warn_networks_above`.* It is an argument of every function
+   beside `n_workers`, as E-08 suggests. The count is the number of networks that the whole
+   call trains, with the runs of a permutation test. A plain estimate with `permutation=True`
+   trains 26 networks at the new default and stays quiet. The rigorous correction of one
+   estimate trains 55 networks and stays quiet. A conditional quantity with the correction
+   trains 110 networks and warns.
+4. *The group of the six numbers.* `default_grid=nmi.DefaultGrid(...)`, as in
+   `nmi.dimensionality(x, default_grid=nmi.DefaultGrid(grid_reach_factor=3.0))`. "The default
+   grid" is the term of the docstring of the function and of `names.md` for the grid that the
+   function chooses alone. Four of the six numbers shape that grid. The other two say when the
+   reference is fitted again because the grid would end too close to it. No reader has seen
+   the name.
+5. *A spike at the start of a window.* This is a finding of `ROADMAP.md`. The time of a spike
+   is stored relative to the start of its window, so a spike exactly at the start is stored as
+   0.0. An empty slot contains `no_spike_value`. Its default is also 0.0, so the spike reads as
+   an empty slot. For spike times on a clock of 1 ms and windows of 0.1 s, 25 of 4000 spikes
+   read as an empty slot. For windows of 0.01 s the number is 281 of 4000
+   (`established/thirteenth_answer_facts.py`, part 3). The author suggests a new step in phase
+   W. The default of `padding_value` (today `no_spike_value`) becomes a value that no spike
+   time of a window can have, such as -1. Every number of a call on spike times then changes.
+
+**Two directions and `pairwise`.** Row k is open. The owner does not want a call that runs both
+directions by default and asked for an answer that is consistent.
+
+*What exists today.* `pairwise` works for plain MI only. It estimates each pair of channels
+once and writes the value to both entries of the matrix, because plain MI does not depend on
+the order of the two channels (analysis/pairwise.py). `transfer_entropy(x, y)` estimates the
+transfer from x to y. With `bidirectional=True` the call also estimates the transfer from y to
+x and reports the directionality index. After the renaming the switch is `both_directions`.
+One call with the switch estimates four terms. A call without it estimates two. Two calls with
+the signals swapped return the same two values as the one call with the switch
+(`established/thirteenth_answer_facts.py`, part 1). The switch therefore saves no estimate. It
+saves the second call and adds the index.
+
+*What the plan adds.* `pairwise` becomes an argument of `transfer_entropy` and of
+`conditional_transfer_entropy` (A-03). For these two functions the transfer from channel i to
+channel j differs from the transfer from j to i, so one estimate cannot fill both entries.
+
+*The three answers.* In each answer a quantity declares once whether its value depends on the
+order of its two signals (E-02). A quantity whose value does not depend on the order is
+estimated once for each pair. Its matrix is mirrored, as today. The answers differ for a
+quantity whose value depends on the order. The numbers of estimates are for a recording of 10
+channels, with 45 pairs.
+
+| | Two signals | `pairwise=True` | Estimates |
+|---|---|---|---|
+| A. One switch | `transfer_entropy(x, y, history_window=5)` estimates x to y. `both_directions=True` adds y to x and the index | `transfer_entropy(spikes, history_window=5, pairwise=True)` estimates each pair once, from the channel with the smaller index to the other one. `both_directions=True` adds the other half of the matrix and the index of each pair | 45, or 90 with the switch |
+| B. `pairwise` fills the matrix | as in A | `pairwise=True` estimates both orders of every pair. `both_directions` is an argument for two signals only | 90 |
+| C. No switch | `both_directions` and the index go. A user who wants both directions calls the function twice with the signals swapped | `pairwise=True` estimates each pair once, as in A. The other half of the matrix needs a list of the 45 reversed pairs | 45 |
+
+In every answer a list of pairs is estimated as it is written, so `pairwise=[(3, 0)]` is the
+transfer from channel 3 to channel 0.
+
+The author suggests A. It is the one answer where no call runs a second direction unless the
+user asks for it and where the full matrix is still one word away. Its switch exists today and
+means the same thing for two signals and for pairs. Its cost is a matrix that is half empty by
+default for a quantity whose value depends on the order, so the line of the log about the call
+names the switch. B is the suggestion of row k that the owner did not want. It also has two
+defaults, one direction for two signals and both directions for pairs. C removes an option that
+the owner decided to keep on 3 Dec 2026. The full matrix of a recording then needs a list of
+pairs.
+
+One note is for the table of E-08. With a lag other than 0, plain MI between two channels also
+depends on their order. The entry (j, i) at the lag L is the entry (i, j) at the lag -L. A call
+with `pairwise` and a lag can therefore mirror the matrix only at the lag 0.
+
+**What `ROADMAP.md` contains.** In the thirteenth answer the owner called the file a first
+attempt at the work of this plan and asked what in it is still relevant. The author read its
+398 lines and compared each item with the plan. The file has four sections.
+
+| Section | What it contains | In this plan |
+|---|---|---|
+| Design work, four items | One declaration for each setting. One step that resolves the settings of a call, with a small entry point. A split of the largest modules. An engine that works on the config objects from end to end | The plan does the first three in its own way, with the registries (R-01 to R-06), the quantity that is declared once (E-02), the call record (E-12), the typed task record (E-13) and the moves of the phases L and T. The file itself says that its solutions are suggestions. It leaves the fourth item for later. The plan does not contain it |
+| Estimation, eight items | Five ideas: settings for each term of a quantity, the rate from the slope of block MI, a preprocessing that uses both signals (PLS, CCA), a direct estimate of a conditional term, and a joint term that starts from the trained conditioning term. Three records of something that was tried and not planned, each with its measurements: one training for the terms of a difference, tied values in KSG, and spectral normalisation off by default | none of the eight |
+| Estimators and quantities from other toolboxes, four items | Preprocessing, embedding and objective as separate choices, with a Gaussian objective. Pointwise and chunk-wise values. Composite quantities such as the O-information. Discrete estimators for spike words | A-10 is the closed form of the first item. The plan contains nothing else of the four |
+| Smaller items, eight | see the list below | see the list below |
+
+The eight smaller items compare with the plan as follows.
+
+1. A spike exactly at the start of a window reads as an empty slot. The plan does not contain
+   the item. It is still true (detail 5 above).
+2. `min_reliable_samples` moves only the threshold of the rigorous correction. The file
+   suggests one setting for three thresholds. The plan keeps the thresholds apart. It gives
+   this one the name `warn_chunk_rows_below` and moves it to `nmi.Rigorous`.
+3. An MLP encoder with `n_layers=0` is one linear layer. It builds no dropout, no norm layer
+   and no spectral normalisation when a call sets the three. The method `reads` of the encoder
+   still answers that it reads the three settings, so the call does not list them among the
+   settings without an effect (`established/thirteenth_answer_facts.py`, part 4). The plan does
+   not contain the item. The third principle of the plan covers it, because a setting that a
+   call accepts is read by that call.
+4. The file wants two pointers in the messages of a difference. The warning about its
+   amplification would name whitening and block MI. Its row would show the curve diagnosis of
+   each term. Today the warning names neither of the two. The row shows the diagnosis of the
+   joint term only (analysis/sweep.py). The plan does not contain the item.
+5. A section of `USING.md` or a tutorial would read the diagnostics of one run in order. The
+   plan does not contain it. P-13 rewrites `USING.md`.
+6. A CI job would run the README, `ANATOMY.md` and the tutorials. The plan runs the tutorials
+   and the notebook of the README figures once before the release (P-13) and adds no job.
+7. The releases are archived on Zenodo. This is P-11.
+8. The internal docstrings get a language pass. The plan does not contain it.
+
+The author suggests three things.
+
+1. The items 1 and 3 of the list are faults, so they become part of the plan. The spike at the
+   start of a window becomes a step of phase W. The settings that a linear encoder does not
+   read become an item of T-08.
+2. The section "Design work" is deleted, because the plan replaces it.
+3. The rest stays in the file as the list of ideas for the time after the release. P-07 takes
+   the file out of the test.
+
+The other choice deletes the file. The five ideas, the three records with their measurements
+and the comparison with other toolboxes are then lost unless they become GitHub issues first.
+A record says why a change that looks like an improvement was not made, so it saves a later
+session from trying the change again.
 
 ## A window contains recorded samples only
 
@@ -166,8 +310,8 @@ day. Their findings changed all three: the warning takes the place of the warnin
 
 1. *The warning below half of the windows.* It is decided, with the setting
    `warn_retained_window_fraction_below=0.5` (rule 2 of "The message about dropped windows").
-   The author places the setting beside `warn_rows_below` in `nmi.Evaluation`. The owner has not
-   been asked about the group (row m of "What is open at the handover").
+   The author placed the setting beside `warn_rows_below` in `nmi.Evaluation`. The owner agreed
+   to the group in the thirteenth answer (row m of "What is open at the handover").
 2. *The 20 % rule.* The owner chose A of "The floor on the recorded share of a window".
    `min_coverage_fraction` goes for a continuous stream. A categorical stream keeps it. The
    warning about filled windows stays (`warn_bridged_fraction_above`). Its text gains the number
@@ -431,8 +575,8 @@ The suggestion keeps the two thresholds of today and adds the remedy to both war
    left. It takes the place of the warning of `report_retention`, so a call raises one warning
    about dropped windows. The threshold becomes a setting with the number of today,
    `warn_retained_window_fraction_below=0.5`, beside `warn_rows_below` in `nmi.Evaluation`.
-   The owner decided the warning and the setting in the twelfth answer. The group is the
-   placement of the author (row m of "What is open at the handover").
+   The owner decided the warning and the setting in the twelfth answer, and the group in the
+   thirteenth answer (row m of "What is open at the handover").
    Single missing samples cross it fast when the windows are long. With 1 % of the samples
    missing, fewer than half of the windows are complete for windows of 69 values or more.
 3. *Few rows after a drop.* The small-sample warning stays the one warning about few rows, with
@@ -1252,6 +1396,11 @@ Four details are open in this form.
 4. The two new functions carry the names of the modes of today. `precision` rounds or jitters
    the values of a stream, and for a spike stream the values are spike times.
 
+The thirteenth answer of 4 Dec 2026 decided the details 1 and 3. The cut becomes a setting of
+every sweep that changes the number of rows. The six numbers become a group of their own. Detail
+2 is open (see "Two directions and `pairwise`"). Detail 4 was settled on 4 Dec 2026, when
+`precision` became `coding_precision`.
+
 **The second answer of the owner on 3 Dec 2026.** The owner agreed to three things.
 
 1. `mode` goes. `lag` and `pairwise` are arguments, and `dimensionality` and `precision` are
@@ -1484,21 +1633,28 @@ on the same rows and reports a directionality index, the difference of the two v
 sum of their absolute values. The index is 1 when all transfer runs from x to y and -1 when all
 runs from y to x. Two calls with the signals swapped give the two values, so the library can do
 without the option. It saves the second call, keeps the two estimates on the same rows and gives
-the index. The tests, the tutorials and the pages set it 12 times. `nmi.Model` has another
+the index. It saves no estimate, because a call with the option estimates four terms and each of
+the two calls estimates two (`established/thirteenth_answer_facts.py`, part 1). The tests, the
+tutorials and the pages set it 12 times. `nmi.Model` has another
 `bidirectional`, a GRU or an LSTM that reads a sequence both ways, so this one has the name
-`both_directions`. The owner decided to keep the option under that name.
+`both_directions`. The owner decided to keep the option under that name. What the option means
+together with `pairwise` is open (see "Two directions and `pairwise`").
 
 `dimensionality` and `precision` take the groups like every function. In
 `dimensionality(x, embedding_dims=[1, 2, 4, 8], model=nmi.Model(...))` the bare argument stands
 beside the group as `history_window` does in
 `transfer_entropy(x, y, history_window=5, model=nmi.Model(...))`. The first kind of the table
 belongs to the function, and the second kind is shared by all functions. `dimensionality` has 18
-arguments of its own today, and ten of them tune its default grid and its warnings (open detail 3
-above).
+arguments of its own today, and ten of them tune its default grid and its warnings (detail 3
+above). Since the thirteenth answer six of the ten are a group of this one function. A call
+writes it as an object, like the eight groups that every function shares.
 
 Two findings concern the defaults behind `True`. The permutation test runs 10 permutations by
 default and warns below 100, so `permutation=True` warns about its own default (`names.md`,
-suggestion 7). `Lag(equalize_n=...)` has no place yet (open detail 1 above).
+suggestion 7). `Lag(equalize_n=...)` has no place yet (detail 1 above). The thirteenth answer
+decided both. The test runs 25 permutations by default. The cut becomes a setting of every sweep
+that changes the number of rows. The threshold of the warning and the name of the setting are
+the details 1 and 2 of "Five details that follow from the answer".
 
 **The names of the arguments of a call.** The owner asked that every argument reads in plain
 language. The table covers the arguments that a call takes directly. `names.md` covers every
@@ -1519,7 +1675,7 @@ table.
 | `n_workers`, `seed`, `device`, `verbose`, `show_progress` | yes | unchanged |
 | `half_width` of `mi_rate` | half of what | `half_window_x` is suggested in `names.md`, with the signal last. It is the number of steps of X on each side of the present |
 | `stride` | yes | unchanged. A processor has a `step_size`, and one call can have both. A quantity that is defined by time offsets takes a processor whose rows are one step wide, and `stride` counts those rows |
-| `Lag(equalize_n=...)` | n of what | open, see the details above |
+| `Lag(equalize_n=...)` | n of what | A setting of every sweep that changes the number of rows (decided on 4 Dec 2026, in the thirteenth answer). The author suggests the name `equalize_rows`. The owner has not seen it |
 | `tau_grid` of `precision` | no | `corruption_levels` (accepted by the owner with the first audit) |
 | `split_method`, `n_splits` of `dimensionality` | they read as the `split=` of every call. They divide X in two views, by its channels in most cases | `channel_split_method` and `n_channel_splits` (accepted by the owner with the first audit). The last reading compares them with `view_split_method` (`names.md`) |
 | `lag` of `dimensionality` | a second meaning of `lag`, the shift of one way to divide X | `temporal_lag` (accepted by the owner with the first audit) |
@@ -1694,6 +1850,28 @@ The owner has settled these points.
   `padded_share` goes. `bridged_share` stays as `warn_bridged_fraction_above`. It is the
   threshold of the warning about a kept window that an interpolation filled (4 Dec 2026, twelfth
   answer).
+- `warn_retained_window_fraction_below` is a setting of `nmi.Evaluation` (4 Dec 2026,
+  thirteenth answer).
+- `Results.best` ranks by held-out MI and gains a column for the gap between the training value
+  and the held-out value. It applies no rule of its own to configurations that the held-out
+  rows cannot tell apart (A-07).
+- The library gains a Gaussian estimator, selected as `estimator=nmi.Estimator('gaussian')`. It
+  computes the information between Gaussian variables that have the covariance of the rows, and
+  it runs with every quantity (A-10).
+- The modules `run.py` and `logger.py` become `engine.py` and `messages.py`. The public
+  functions stay in `quantities.py` (L-10, E-14).
+- seaborn goes. Its four functions are written with matplotlib (X-11).
+- Every generator of a pair returns `(x, y, mi)` with the exact value in bits, as numpy arrays.
+  `generate_shared_latent_gaussian` keeps its form (A-09).
+- `random_flip_h` flips an image top to bottom and becomes `random_flip_vertical`.
+  `random_flip_v` flips it left to right and becomes `random_flip_horizontal` (W-10).
+- The permutation test runs 25 permutations by default (A-04).
+- A call that trains more than 100 networks warns. The threshold is the setting
+  `warn_networks_above`. The count includes the runs of a permutation test (E-08).
+- The cut of every point of a sweep to the same number of rows stays. It becomes an option of
+  every sweep that changes the number of rows (E-10, A-03).
+- The six tuning numbers of `nmi.dimensionality` are a group of their own. Their names stay
+  (A-12).
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
@@ -1705,17 +1883,16 @@ that change if the answer differs.
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
    The names are decided (`names.md`). The steps of phase A describe the decided form since
    4 Dec 2026.
-2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
-   the same rows as the trained estimators. It can be selected like any estimator, and it can
-   run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
-3. `Results.best` keeps ranking by held-out MI, and gains a column for the gap between the
-   training and the held-out value. It applies no rule of its own to configurations that the
-   held-out rows cannot tell apart (A-07).
-4. Each quantity keeps the column names that it has today (E-02).
-5. The modules `run.py` and `logger.py` are renamed `engine.py` and `messages.py`, so that the
-   package attributes `run` and `logger` no longer hide them (L-10, E-14). An earlier form of the
-   plan divided `run.py` into `api.py` and `engine.py`. With the decided form the public
-   functions are the ones of `quantities.py`, so `api.py` would contain nothing.
+2. Each quantity keeps the column names that it has today (E-02).
+3. The Gaussian estimator can run beside a trained estimator in the same call. It replaces
+   `plot_cross_correlation` (A-10, item 6). The owner agreed to the estimator itself in the
+   thirteenth answer.
+
+The thirteenth answer confirmed three points that this list contained before: the Gaussian
+estimator, the ranking of `Results.best` and the names of the modules. They are in the list of
+the decisions above. An earlier form of the plan divided `run.py` into `api.py` and `engine.py`.
+With the decided form the public functions are the ones of `quantities.py`, so `api.py` would
+contain nothing.
 
 ## Index of steps
 
@@ -1752,7 +1929,7 @@ that change if the answer differs.
 - [ ] X-08 Delete the two plots that nothing calls
 - [ ] X-09 One switch for messages, and a warning for what needs attention
 - [x] X-10 Correct the comments that name things that are gone
-- [ ] X-11 Replace seaborn by matplotlib (optional)
+- [ ] X-11 Replace seaborn by matplotlib
 
 **L. Moves and layers**
 - [ ] L-01 One module for units
@@ -1824,7 +2001,7 @@ that change if the answer differs.
 - [ ] A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes
 - [ ] A-07 A result names its quantity, lists its keys and shows what separates its best configurations
 - [ ] A-08 The public names of the package
-- [ ] A-09 The generators return one form (optional)
+- [ ] A-09 The generators return one form
 - [ ] A-10 A Gaussian estimator gives the cheap linear answer
 - [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
 - [ ] A-12 `dimensionality` and `coding_precision` are functions of their own

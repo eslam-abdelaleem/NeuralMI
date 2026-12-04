@@ -180,7 +180,10 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:582-58
 
 **Done when.** `grep -rn "set_verbose\b\|logger.warning\|logger.error" neural_mi/` shows nothing.
 
-### X-11 Replace seaborn by matplotlib (optional)
+### X-11 Replace seaborn by matplotlib
+
+**Decided.** The owner decided on 4 Dec 2026, in the thirteenth answer, that seaborn goes and
+that this step is executed with the plan. The step was optional before.
 
 **Why.** seaborn is a required package, and the library uses four of its functions: `heatmap`
 (results.py:309 and visualize/plot.py:168), `stripplot` (plot.py:380), `despine` (plot.py:105,

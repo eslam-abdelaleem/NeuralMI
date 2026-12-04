@@ -16,7 +16,10 @@ accepted a new setting of a continuous stream, `interpolation_method`, and a new
 `gap_factor` (see "The tenth answer of the owner"). The eleventh answer decided the values of
 `interpolation_method` (see "The eleventh answer of the owner"). The twelfth answer decided what
 becomes of the three coverage settings of a continuous stream and added one threshold (see "The
-twelfth answer of the owner"). No name has changed in the package.
+twelfth answer of the owner"). The thirteenth answer decided the group of that threshold, the
+default of the permutation test, a threshold for a call that trains many networks, and that the
+six tuning numbers of `nmi.dimensionality` are a group (see "The thirteenth answer of the
+owner"). No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings.
@@ -149,7 +152,7 @@ gives the detail in the part "The twelfth answer".
 
 | | The question | The answer of the owner | What follows for the names |
 |--|----|----|----|
-| 1 | Whether the call warns when fewer than half of the windows are left, with the threshold `warn_retained_window_fraction_below=0.5` | yes | `warn_retained_window_fraction_below` is a new setting. The author places it beside `warn_rows_below` in `nmi.Evaluation`. The owner has not been asked about the group, so the record marks the group as open |
+| 1 | Whether the call warns when fewer than half of the windows are left, with the threshold `warn_retained_window_fraction_below=0.5` | yes | `warn_retained_window_fraction_below` is a new setting. The author placed it beside `warn_rows_below` in `nmi.Evaluation`. The owner agreed to the group in the thirteenth answer |
 | 2 | What becomes of the 20 % rule of a continuous stream. A removes it and keeps the warning about filled windows. B keeps it as a default | A | `min_coverage_fraction` goes for a continuous stream and stays a setting of a categorical stream. `warn_bridged_fraction_above` stays |
 | 3 | Whether the warning about zeros outside the recording goes (`padded_share`) | "yes, does this apply to spikes as well? as for spikes we pad things. if not, then it goes away no problem" | The setting goes. It acts on a continuous stream only (`PROCESSOR_DEFAULTS`, defaults.py, and `ContinuousWindowDataset`, data/temporal.py). The padding of a spike stream is another thing and stays. `padding_value` (today `no_spike_value`) fills the empty slots of a window. `max_spikes_per_window` limits the number of the slots |
 
@@ -159,6 +162,29 @@ seven are new. The library keeps 198 settings. A rule covers 123 of the settings
 library has 23 of them after the renaming. The readings showed `warn_padded_fraction_above`.
 Their numbers in this file count that name. No reader has seen
 `warn_retained_window_fraction_below`.
+
+## The thirteenth answer of the owner
+
+On 4 Dec 2026 the owner answered thirteen small points. `README.md` gives the answer in the part
+"The thirteenth answer". Six of the points are about a setting.
+
+| | The point | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | The group of `warn_retained_window_fraction_below` | `nmi.Evaluation`, as suggested | The record has no open text for the setting any more |
+| 2 | The default of the permutation test, 10 today | 25 | `n_permutations` keeps its name. `warn_permutations_below` is 100 today, so a call with the new default would warn about its own default. The author suggests 20. The record marks this default as open |
+| 3 | A warning for a call that trains very many networks | `warn_networks_above`, with the default 100 | A new setting. The author makes it an argument of every function beside `n_workers`. The owner has not seen this place |
+| 4 | `equalize_n` of the lag analysis | It stays and becomes an option of every sweep that changes the number of rows | The setting needs a new name, because `n` does not say what is counted. The author suggests `equalize_rows`, a switch with a verb of its own. The owner has not seen the name |
+| 5 | The six tuning numbers of `nmi.dimensionality` | A group of their own | The six names stay. The group needs a name. The author suggests `default_grid=nmi.DefaultGrid(...)`. The owner has not seen the name |
+| 6 | The two flips of an image, `random_flip_h` and `random_flip_v` | renamed, as suggested | `random_flip_h` flips an image top to bottom and becomes `random_flip_vertical`. `random_flip_v` flips it left to right and becomes `random_flip_horizontal`. The record of the settings does not contain the two names. W-10 renames them |
+
+The counts of this file do not change with this answer. The record gains `warn_networks_above`,
+the name of the cut and the group of the six numbers in one change, when the owner has answered
+the details of the rows 3 to 5.
+
+One more detail is about a default. A spike at the start of a window is stored as 0.0. This is
+also the default of `padding_value` (today `no_spike_value`), so the spike reads as an empty
+slot. The author suggests a default that no spike time of a window can have, such as -1. The
+record marks this default as open (`README.md`, "Five details that follow from the answer").
 
 ## The rules of a name
 
@@ -1463,7 +1489,7 @@ and the seventh answer of the owner adds one.
 | 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | agreed by the owner on 4 Dec 2026, in the seventh answer: two settings, one definition |
 | 5 | `ceiling_mi_fraction` of `nmi.dimensionality` and `ceiling_fraction` of `nmi.Training` are both 0.85 and warn near the ceiling of the estimator. `nmi.dimensionality` reads the threshold, now in `nmi.Evaluation`, and one setting is left. | agreed by the owner on 4 Dec 2026, with the names of `nmi.dimensionality` |
 | 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | agreed by the owner on 4 Dec 2026, in the sixth answer |
-| 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | open, a detail of point 1 |
+| 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | The owner decided on 4 Dec 2026, in the thirteenth answer, that the default is 25. The default of `warn_permutations_below` is open. The author suggests 20 |
 | 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | agreed by the owner on 4 Dec 2026 |
 | 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | the owner raised no point on it in the sixth answer |
@@ -1622,4 +1648,5 @@ settled (point 1), because both touch the same lines.
   (N-07). The six transform classes are the public names of that module, with `ZScore` under the
   name `Standardize`. Three helpers stay in the file and are no public names.
 - The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for
-  that setting. It is empty on every line.
+  that setting. After the thirteenth answer two lines have an open text. Both are about a
+  default, the one of `warn_permutations_below` and the one of `padding_value`.

@@ -258,8 +258,9 @@ to `shifters.py`. Move every import in `data/` to the top of its module.
 **After Part 1.** Item 2 is established. `random_flip_h` flips the height axis of a 4-D batch (dim
 2) and `random_flip_v` flips the width axis (dim 3), as the docstring says (augmentations.py:15),
 and a 3-D batch skips both. A reader who knows torchvision expects a horizontal flip to mirror the
-width axis, so the two names can be read the other way round. The owner decides whether they are
-renamed. The check of Done when cannot see these defaults. S-05 reads signatures, and the defaults
+width axis, so the two names can be read the other way round. The owner decided on 4 Dec 2026,
+in the thirteenth answer, that they are renamed (item 2). The check of Done when cannot see
+these defaults. S-05 reads signatures, and the defaults
 here are arguments of `dict.get` (augmentations.py:92-183). Add a test of the augmentation defaults
 instead.
 
@@ -269,8 +270,10 @@ second axis and calls it the height.
 
 **Change.**
 1. Read every default of an augmentation from the schema.
-2. Establish first which axis `random_flip_h` flips for each input shape, then correct its name
-   or its docstring.
+2. Rename the two flips. `random_flip_h` flips an image top to bottom and becomes
+   `random_flip_vertical`. `random_flip_v` flips it left to right and becomes
+   `random_flip_horizontal`. The letter of each old name is the first letter of the other new
+   name, so check each call site by what it flips. No old name stays.
 
 **Done when.** The test of S-05 lists no augmentation default.
 

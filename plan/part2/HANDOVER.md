@@ -35,7 +35,7 @@ phases in the order of the table. Start with the first phase that is ready and h
 | Order | Phase | File | Open steps | State |
 |---|---|---|---|---|
 | 1 | S: the safety net | `1_safety_fixes_deletions.md` | 5 | ready |
-| 2 | X: code that nothing reaches | `1_safety_fixes_deletions.md` | 3, one of them optional | ready |
+| 2 | X: code that nothing reaches | `1_safety_fixes_deletions.md` | 3 | ready |
 | 3 | L: moves that put each module in its layer | `2_moves_registries.md` | 13 | ready. Step P-07 runs before it |
 | 4 | R: one table for each kind of name | `2_moves_registries.md` | 6 | ready |
 | 5 | E: one path from a call to its result | `3_engine.md` | 14 | ready |
@@ -55,20 +55,16 @@ and what you do until it is decided.
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
 | How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
-| The group of the new threshold `warn_retained_window_fraction_below`: `nmi.Evaluation` or `nmi.Processing` | Phase W | The plan assumes `nmi.Evaluation` |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
-| The default of the warning about a call that trains many networks (`warn_networks_above`). The owner has not seen its name | E-08, item 7 | Do not start E-08 without the default |
+| Which orders of a pair `pairwise` estimates for a quantity whose value depends on the order of its two signals, such as transfer entropy | E-08 (item 5), A-03 | Estimate one order of each pair, from the channel with the smaller index to the other one, and mirror no matrix of such a quantity. `README.md` compares three answers in the part "Two directions and `pairwise`" |
+| Five details that follow from the thirteenth answer. The owner has not seen them: the default of `warn_permutations_below`, the name `equalize_rows`, the place of `warn_networks_above`, the name of the group of the six tuning numbers of `dimensionality`, and the default of `padding_value` | A-04, E-10 and A-03, E-08 (item 7), A-12, phase W | E-08 makes `warn_networks_above=100` an argument of every function, as the step says. E-10 builds the cut into its loop and keeps `Lag(equalize_n=...)` as its public form. The steps of phase A and of phase W wait with their phases |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
-| The module names: `run.py` becomes `engine.py`, `logger.py` becomes `messages.py`, and `quantities.py` keeps its name | L-10, E-14 | The plan assumes these names, but the owner has not confirmed them. Use them |
-| How `Results.best` ranks, and the Gaussian estimator | A-07, A-10 | The plan assumes both as the steps describe them |
-| What becomes of `ROADMAP.md` | P-07 | Keep the file and remove it from the test |
-| The optional steps | X-11, A-09, and the two flip names of W-10 | Leave X-11 and A-09 out. W-10 waits with its phase |
-| Four details of the form of a call: where `equalize_n` goes, ordered pairs under `pairwise`, the tuning numbers of `dimensionality`, the default of the permutation test | E-10, A-03, A-12, A-04 | E-10 keeps the behaviour of the default of `equalize_n`, as the step says. The three steps of phase A wait with their phase |
+| What becomes of `ROADMAP.md`. `README.md` compares the file with the plan in the part "What `ROADMAP.md` contains" | P-07 | Remove the file from the test, as P-07 says, and leave the file as it is |
 | The choices of the release | P-03, P-05 and P-14 | Ask before these steps |
 
 `README.md` gives the detail of each open point in the part that starts with the bold words
-"What is open at the handover". For each of thirteen small points it says what exists today and
-what the author suggests.
+"What is open at the handover". Its part "The thirteenth answer" says what the owner answered to
+thirteen small points and lists the five details that follow.
 
 ## Set-up
 

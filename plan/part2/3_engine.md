@@ -400,7 +400,14 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
    the table and raises with the reason. It replaces the seven fields of `Mode` and the
    scattered checks.
 5. Fill the table by principle 2. The table below is the starting point. Establish each entry
-   marked "check" before you write it.
+   marked "check" before you write it. The value of a quantity such as transfer entropy
+   depends on the order of its two signals. The owner has not decided which orders of a pair
+   `pairwise` estimates for such a quantity (`plan/part2/README.md`, "Two directions and
+   `pairwise`"). Until then, establish the entry with one order of each pair, from the channel
+   with the smaller index to the other one, and mirror no matrix of such a quantity. With a lag
+   other than 0, plain MI between two channels depends on their order as well. The entry (j, i)
+   at the lag L is the entry (i, j) at the lag -L, so a call with `pairwise` and a lag can
+   mirror the matrix only at the lag 0.
 
    | Analysis | Several terms | Grid | Rigorous | Permutation |
    |---|---|---|---|---|
@@ -417,11 +424,13 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
    builds (quantities.py:160-169) and a stream of built rows beside a windowed one
    (data/plan.py:48-58).
 7. Extend `_announce_call` (run.py:497-528) so that it states the number of networks that the
-   call will train, for every combination. Turn the message into a warning above a number that
-   is a setting. The author suggests the name `warn_networks_above`, as an argument of every
-   function beside `n_workers`, because it is a setting of the run. The owner has not seen the
-   name or the default. Add it to `plan/part2/names_readings.jsonl` as a line without `today`,
-   and to `SHARED` in `call_forms.py`.
+   call will train, for every combination. The number includes the runs of a permutation test.
+   Turn the message into a warning above a number that is a setting. The owner decided the
+   name `warn_networks_above` and the default 100 on 4 Dec 2026, in the thirteenth answer. The
+   author makes it an argument of every function beside `n_workers`, because it is a setting
+   of the run. The owner has not seen this place. Add the setting to
+   `plan/part2/names_readings.jsonl` as a line without `today`, and to `SHARED` in
+   `call_forms.py`.
 8. Give each direction of transfer entropy its own ladder, and remove the mark of B-12.
 9. `Results._is_rigorous` (results.py:517) reads the recorded modifier. The figures of the lag
    curve and of the pairwise map draw the error of the fit when the modifier is on.
@@ -498,9 +507,13 @@ a list of lags is a key of the grid. Add `lag` to the keys that change the rows.
 the loop shifts X against the other streams, as `analysis/lag.py` does today, and builds the
 plan. The loop of `analysis/lag.py` then uses this one mechanism, and the mode `'lag'` is a name
 for it until A-03. Establish first what `equalize_n` does to the rows of each lag, and keep the
-behaviour of its default. Where the setting goes is an open detail of point 1 of
-`plan/part2/README.md`. Add a test that `mode='lag'` and `sweep_grid={'lag': [...]}` give the
-same numbers.
+behaviour of its default. The owner decided on 4 Dec 2026, in the thirteenth answer, that the
+cut becomes an option of every sweep that changes the number of rows. Build it into the loop
+of this step. With the option on, every combination of the keys that change the rows keeps as
+many rows as the combination with the fewest rows has. Each one keeps its first rows, as a lag
+does today (analysis/lag.py). The option stays `Lag(equalize_n=...)` in the public API until
+A-03 gives it its argument, so A-03 adds the test of the option with a grid over a window. Add
+a test that `mode='lag'` and `sweep_grid={'lag': [...]}` give the same numbers.
 
 **Why.** A grid key that changes the rows needs one preparation per value. This loop is written
 three times. `run._preparation_grid` and `_run_preparation_grid` (run.py:468-489 and 530-567)
@@ -657,8 +670,8 @@ the engine. The public functions of the end are the ones of `quantities.py`, wit
 `conditional_mi`, `dimensionality` and `coding_precision` added (A-02, A-12). One new module,
 `engine.py`, is then enough. An earlier form of this step also added `api.py` for the public
 `run()`, and that file would contain nothing after A-13. The names of the modules are point 6 of
-`plan/part2/README.md`, and the owner has not confirmed them. The owner may want the file of the
-public functions, `quantities.py`, under another name.
+`plan/part2/README.md`. The owner agreed to them on 4 Dec 2026, in the thirteenth answer. The
+public functions stay in `quantities.py`.
 
 **Why.** `from .run import run` makes the package attribute `run` hide the module `neural_mi.run`,
 and `tests/test_run_config_api.py:13` and `:197` work around it with `importlib`. `modes.py` is

@@ -164,21 +164,28 @@ procedure, run at each lag of a list or for each pair of channels (`plan/part2/R
 6. Delete the classes `Lag` and `Pairwise`, the arguments `lag=nmi.Lag(...)` and
    `pairwise=nmi.Pairwise(...)` of `run()`, and the modes `'lag'` and `'pairwise'`.
 
-**Open.** Two details wait for the owner (point 1 of `plan/part2/README.md`).
-- `Lag(equalize_n=True)` cuts every lag to the same number of samples (config.py:346). No test
-  and no tutorial sets it, and two reference pages describe it. The author first suggested one
-  setting of every sweep that changes the number of rows. Since 4 Dec 2026 the author suggests
-  to remove the setting from the first release, because nothing uses it and the rigorous
-  correction is the tool of the library for the dependence of an estimate on the number of
-  rows (`README.md`, row j of the small points). Until the owner decides, the step keeps the
-  setting out of the public form and keeps the behaviour of its default.
-- For a directed quantity, `pairwise` needs both orders of a pair. Today it estimates each pair
-  of plain MI once and mirrors the matrix.
+**Decided on 4 Dec 2026, in the thirteenth answer.** `Lag(equalize_n=True)` cuts every lag to
+the same number of samples (config.py:346). No test and no tutorial sets it, and two reference
+pages describe it. The owner decided that the cut stays and becomes an option of every sweep
+that changes the number of rows. E-10 builds it into the one preparation loop. This step makes
+it an argument of the functions. The author suggests the name `equalize_rows`, as an argument
+of every function beside `sweep_grid`. The owner has not seen the name. When the owner has
+agreed, add it to `plan/part2/names_readings.jsonl` as a line without `today` and to `SHARED`
+in `call_forms.py`. Add `'equalize_'` to `OWN_VERBS` in `names_grammar.py` as well.
+
+**Open.** One detail waits for the owner. The value of a quantity such as transfer entropy
+depends on the order of its two signals, so one estimate cannot fill both entries of a pair.
+Today `pairwise` estimates each pair of plain MI once and mirrors the matrix. The owner does
+not want a call that estimates both orders by default. `plan/part2/README.md` compares three
+answers in the part "Two directions and `pairwise`". Until the owner decides, the two functions
+of transfer entropy estimate one order of each pair, from the channel with the smaller index to
+the other one, and mirror no matrix (E-08, item 5).
 
 **Tests.** `mode='lag'` appears 21 times in 11 test files and `mode='pairwise'` 19 times in 7.
 `Lag(` appears 20 times in the tests. Add a test that `lag=[1, 2]` and
 `sweep_grid={'lag': [1, 2]}` give the same result, a test of `lag` together with `pairwise`, and
-a test of the message for one signal without `pairwise`.
+a test of the message for one signal without `pairwise`. Add a test that the cut to the same
+number of rows gives every point of a grid over `window_size` the same number of rows.
 
 **Pages.** 12 lines of the pages name `mode='lag'` and 7 name `mode='pairwise'`.
 
@@ -201,9 +208,16 @@ every other group of settings is a config. Its settings are validated in two pla
    `Permutation`. A dict in its place stops the call. Remove the five flat arguments.
 3. Validate the settings against the schema in one place.
 
-**Open.** `n_permutations` is 10 by default, and the call warns below 100. A call that only
-switches the test on therefore warns about its own default. The default waits for the owner
-(point 1 of `plan/part2/README.md`).
+**Decided on 4 Dec 2026, in the thirteenth answer.** `n_permutations` is 25 by default. Today
+it is 10.
+
+**Open.** The call warns below 100 permutations today, so a call with the new default would
+still warn about its own default. The author suggests `warn_permutations_below=20`. With n
+permutations the smallest p-value that the test can report is 1/(n + 1). It is below 0.05 from
+20 permutations on. The owner has not seen this default.
+
+**Numbers.** A call that asks for the test with its default runs 25 permutations in place of
+10, so its p-value changes.
 
 **Tests.** `permutation_test=` appears 32 times in 6 test files. Rewrite those calls.
 
@@ -331,7 +345,10 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 **Done when.** Every name of `neural_mi.__all__` appears in `docs/source/api_reference.rst`, and
 the new test passes.
 
-### A-09 The generators return one form (optional)
+### A-09 The generators return one form
+
+**Decided.** The owner agreed on 4 Dec 2026, in the thirteenth answer, that this step is
+executed. The step was optional before.
 
 **After Part 1.** The branch at generators/oracle.py:1002-1006 can be reached. `generate_xor_pair`
 takes `seed=0` by default, and a call with `seed=None` runs the branch. The docstring says that the
@@ -355,6 +372,12 @@ an oracle. Four default to torch tensors and four to numpy arrays. The size argu
 **Done when.** A test calls every generator and checks the form of what it returns.
 
 ### A-10 A Gaussian estimator gives the cheap linear answer
+
+**Decided.** The owner agreed to the estimator on 4 Dec 2026, in the thirteenth answer. The
+owner added that the estimator behind the copula transform or behind linear encoders gives
+more estimators of other toolboxes. Item 7 uses the first half of that remark. The second half
+is an item of `ROADMAP.md` and no step of this plan (`plan/part2/README.md`, "What
+`ROADMAP.md` contains").
 
 **Why.** Every estimate that the library makes today trains a network or searches for nearest
 neighbours. A user has no cheap answer to compare it with, and `plot_cross_correlation` (deleted
@@ -395,8 +418,14 @@ variables the value is half the Granger causality statistic.
    option. Establish first that such a grid runs with a trained and an untrained estimator. If
    it does not, add the Gaussian value as one more column that every task writes when an output
    setting asks for it.
-7. Consider an option that first maps each channel through its ranks to a normal variable, as
-   `ksg` does with `gaussianize` (estimators/ksg.py:175).
+7. Add no rank option to the estimator. The copula transform of `nmi.Preprocessing` maps each
+   channel through its ranks to a normal variable. It is `Preprocessing(channel='copula')`
+   today and `channel_transform='copula'` after phase N. The transform reaches an estimator
+   that trains nothing. `ksg` without its own rank map reads 0.118 bits on a signal with a
+   heavy tail and 0.754 bits behind the transform. The exact value is 0.750 bits
+   (`plan/part2/established/thirteenth_answer_facts.py`, part 2). Add a test of the Gaussian
+   estimator behind the transform on such a signal. Say in the pages that the two together are
+   the Gaussian-copula estimate.
 8. Name each option by the rules of `names.md`. The author suggests `ridge_fraction` for a ridge
    that is a share of the mean variance, and `warn_rows_per_dimension_below` for the multiple.
    The owner has not seen these names. Add each option as a line without `today` to
@@ -546,10 +575,17 @@ uses of `Precision`.
 7. Delete the classes `Dimensionality` and `Precision`, the arguments `dimensionality=` and
    `precision=` of `run()`, and the two modes.
 
-**Open.** Six settings of `dimensionality` tune the two choices that the function makes alone,
-its default grid and its reference fit. Whether they are arguments of the function or a group of
-their own waits for the owner (point 1 of `plan/part2/README.md`). Until then they are arguments,
-as in `call_forms.py`.
+**Decided on 4 Dec 2026, in the thirteenth answer.** Six settings of `dimensionality` tune the
+two choices that the function makes alone, its default grid and its reference fit. They become
+a group of their own. A call writes the group as an object. The six names stay as `names.md`
+gives them.
+
+**Open.** The name of the group waits for the owner. The author suggests
+`default_grid=nmi.DefaultGrid(...)`, as in
+`nmi.dimensionality(x, default_grid=nmi.DefaultGrid(grid_reach_factor=3.0))`. Until the owner
+has agreed, the six are arguments of the function, as in `call_forms.py`. When the name is
+decided, move the six from `OWN['dimensionality']` in `call_forms.py` into the group, and give
+the six lines of `plan/part2/names_readings.jsonl` the group.
 
 **Tests.** `mode='dimensionality'` appears 29 times in 11 test files and `mode='precision'` 9
 times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times.
@@ -1028,6 +1064,11 @@ roadmap is edited too.
 
 **Change.** Turn the open items of the roadmap into issues and delete the file, or keep it and
 remove it from the check. Remove the branch of the test in either case.
+
+**Open.** In the thirteenth answer (4 Dec 2026) the owner called the file a first attempt at
+the work of this plan and asked what in it is still relevant. `plan/part2/README.md` compares
+the file with the plan in the part "What `ROADMAP.md` contains". The owner has not decided what
+becomes of the file. Until then, remove the branch of the test and leave the file as it is.
 
 **Done when.** The docs test does not read `ROADMAP.md`.
 
