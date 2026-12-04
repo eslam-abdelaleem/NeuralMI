@@ -54,7 +54,7 @@ and what you do until it is decided.
 
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
-| Three details of the rule that a window contains recorded samples only: when the message about dropped windows is a warning, the kinds of interpolation with a name, and the three coverage settings of today | Phase W | Do not start phase W. It is rewritten after these details |
+| Two details of the rule that a window contains recorded samples only: the confirmation of the warning below half of the windows and what becomes of the three coverage settings of today. The kinds of interpolation are decided | Phase W | Do not start phase W. It is rewritten after these details |
 | How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
 | The default of the warning about a call that trains many networks (`warn_networks_above`). The owner has not seen its name | E-08, item 7 | Do not start E-08 without the default |

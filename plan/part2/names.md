@@ -13,7 +13,9 @@ called. The owner answered both (see "The eighth answer of the owner"). One smal
 afterwards, the classes of `nmi.models` that end in `Embedding`. The owner agreed on 4 Dec 2026
 that they end in `Encoder` (see "The functions and the groups"). In the tenth answer the owner
 accepted a new setting of a continuous stream, `interpolation_method`, and a new meaning of
-`gap_factor` (see "The tenth answer of the owner"). No name has changed in the package.
+`gap_factor` (see "The tenth answer of the owner"). The eleventh answer decided the values of
+`interpolation_method` (see "The eleventh answer of the owner"). No name has changed in the
+package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
@@ -120,13 +122,24 @@ a name.
 
 | | The question | The answer of the owner | What follows for the names |
 |--|----|----|----|
-| 1 | The default reading: recorded samples only, or the line of today | recorded samples only, with a message that names the interpolation when a big drop leaves few samples | The message needs a threshold for "a big drop". The author suggests the one that the library has today, fewer than half of the windows. It is a number in the code today and would become `warn_retained_window_fraction_below` in `nmi.Evaluation`. Below `warn_rows_below` rows the small-sample warning of today would name the drop as well. Both wait for the owner |
+| 1 | The default reading: recorded samples only, or the line of today | recorded samples only, with a message that names the interpolation when a big drop leaves few samples | The message needs a threshold for "a big drop". The author suggests the one that the library has today, fewer than half of the windows. It is a number in the code today and would become `warn_retained_window_fraction_below` in `nmi.Evaluation`. Below `warn_rows_below` rows the small-sample warning of today would name the drop as well. The eleventh answer agreed to the second (see the next part). The first waits for the owner |
 | 2 | A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped | yes | `gap_factor` keeps its name. It now decides which windows are kept. Today it only feeds a warning, with the default 3.0 |
-| 3 | The names `interpolation_method` and `gap_factor` | "yes, feel free to suggest other good options as well to include by default" | `interpolation_method` is a new setting of a continuous stream. Its values are `None`, a name, or a function `f(timestamps, values, target_times)`. The author suggests the names `'linear'`, `'previous'` and `'sinc'`, with `'pchip'` or `'cubic'` as a possible fourth. They wait for the owner |
-| 4 | Whether the three coverage settings of a continuous stream go | not understood | `README.md` asks again in plain words. The author now suggests that `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above` go, and that `warn_bridged_fraction_above` stays as the threshold of the warning about values that an interpolation filled. The three are marked as open in the record |
+| 3 | The names `interpolation_method` and `gap_factor` | "yes, feel free to suggest other good options as well to include by default" | `interpolation_method` is a new setting of a continuous stream. Its values are `None`, a name, or a function `f(timestamps, values, target_times)`. The author suggested the names `'linear'`, `'previous'` and `'sinc'`. The eleventh answer decided them (see the next part) |
+| 4 | Whether the three coverage settings of a continuous stream go | not understood | `README.md` asks again in plain words. The author suggested then that `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above` go, and that `warn_bridged_fraction_above` stays as the threshold of the warning about values that an interpolation filled. The next part gives the state after the eleventh answer. The three are marked as open in the record |
 
 `interpolation_method` follows the rule for a choice of how a step is done. No blind reader has
 seen it.
+
+## The eleventh answer of the owner
+
+On 4 Dec 2026 the owner answered the three details that the tenth answer had left open.
+`README.md` gives the detail in the part "The eleventh answer".
+
+| | The question | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | When the message about dropped windows is a warning | The owner agreed that the small-sample warning names the drop. The author reads the answer as a yes to the warning below half of the windows as well, but the owner has not confirmed this reading | `warn_rows_below` stays the one threshold for few rows. `warn_retained_window_fraction_below` waits for the confirmation |
+| 2 | Three kinds of interpolation with a name and no fourth | yes | The values of `interpolation_method` are `None`, `'linear'`, `'previous'`, `'sinc'` or a function `f(timestamps, values, target_times)` |
+| 3 | Whether the three coverage settings of a continuous stream go | The owner asked back whether a window still needs a recorded part when the user asks for an interpolation | The three stay marked as open in the record. The author compared the two answers (`README.md`, "The floor on the recorded share of a window") and suggests as before that `min_coverage_fraction` goes for a continuous stream. The suggestions for the other two are unchanged |
 
 ## The rules of a name
 
@@ -519,10 +532,12 @@ and a window with a hole is dropped. Two settings then have nothing left to set:
 `min_coverage_fraction` of a continuous stream and `warn_padded_fraction_above`.
 `warn_bridged_fraction_above` keeps a job when the user asks for an interpolation, as the
 threshold of the warning about a window that consists mostly of filled values. What becomes of
-the three is open (`README.md`, "The three coverage settings, asked again"). If the owner
-agrees with the suggestion, the library keeps 198 settings: `warn_padded_fraction_above` goes,
-and `warn_retained_window_fraction_below` is new. `min_coverage_fraction` stays a setting of a
-categorical stream.
+the three is open (`README.md`, "The three coverage settings, asked again"). In the eleventh
+answer the owner asked whether a window still needs a recorded part when the user asks for an
+interpolation. `README.md` compares the two answers in "The floor on the recorded share of a
+window". If the owner agrees with the suggestion, the library keeps 198 settings:
+`warn_padded_fraction_above` goes, and `warn_retained_window_fraction_below` is new.
+`min_coverage_fraction` stays a setting of a categorical stream.
 
 Kept, with a note:
 
