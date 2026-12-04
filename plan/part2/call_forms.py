@@ -38,7 +38,7 @@ Run it from the root of the repository:
 
 Result on 4 Dec 2026 (commit 79cbe2a):
 
-    the 30 example calls fit their signatures, and the 17 wrong calls stop with a message
+    the 32 example calls fit their signatures, and the 17 wrong calls stop with a message
     calls of nmi.run read by the parser: 457. 406 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
@@ -300,8 +300,11 @@ def _group_class(group: str) -> type:
 
 
 # The options of each estimator (reference/PARAMETERS.md, `Estimator`), by their names after.
+# `tuba` and `nwj` exist as bounds today and become selectable in R-03. `gaussian` is added by
+# A-10. That step also names its options and adds them here.
 ESTIMATOR_OPTIONS = {'infonce': (), 'smile': ('clip',),
-                     'ksg': ('n_neighbors', 'gaussianize', 'exclusion_window', 'warn_tied_fraction_above')}
+                     'ksg': ('n_neighbors', 'gaussianize', 'exclusion_window', 'warn_tied_fraction_above'),
+                     'tuba': (), 'nwj': (), 'gaussian': ()}
 assert {o for options in ESTIMATOR_OPTIONS.values() for o in options} | {'name'} == set(after('nmi.Estimator'))
 
 
@@ -438,6 +441,9 @@ nmi.mi(x, y, permutation=True)
 nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=200))
 # A group is always an object. A group that is left out has its defaults.
 nmi.mi(x, y, estimator=nmi.Estimator('ksg', n_neighbors=4))
+# The estimator that trains nothing gives the cheap linear answer on the same rows (A-10).
+nmi.mi(x, y, estimator=nmi.Estimator('gaussian'))
+nmi.mi(x, y, lag=range(-3, 4), estimator=nmi.Estimator('gaussian'))
 nmi.mi(x, y, model=nmi.Model(embedding_dim=16))
 nmi.mi(x, y, evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.9))
 nmi.mi(x, y, output=nmi.Output(embedding_whitening_method='none', save_best_model_path='best.pt'))

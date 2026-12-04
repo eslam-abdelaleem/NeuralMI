@@ -14,6 +14,14 @@ On 4 Dec 2026 the steps of phase A were rewritten for the form that the owner de
 phase N was added for the names. The plan then has 95 open steps: the 81 of the comparison, A-02
 and A-03, four new steps of phase A (A-11 to A-14) and the eight steps of phase N.
 
+On the same day one independent reader compared the rewritten steps with the decisions, with the
+record of the names and with the code. Its 14 findings were checked against the files, and the
+steps were corrected. Six corrections change what a session does. A-11 runs after phase N,
+because it is written with the names after the renaming. A step edits the source of a tutorial
+cell and does not run the notebook (rule 7). `tests/test_call_forms.py` grows step by step.
+`run.py` becomes `engine.py` alone (E-14). N-02 renames 101 settings, because A-12 gives 17
+their names. The options that A-10 and E-08 add have suggested names.
+
 Four things in this folder are known to change.
 
 1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md` and are closed.
@@ -45,9 +53,9 @@ The owner and the author go through these points one at a time. A point that is 
 | 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. Open details: where `equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning numbers of `dimensionality` are arguments of the function or a group of their own (their names are decided), and the default of the permutation test |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The rule is decided and its details are open (see the next section). Phase W is rewritten after this point |
 | 3 | The table of what can be combined with what (E-08) | open |
-| 4 | `Results.best()`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
+| 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | assumed by the plan and not confirmed yet |
 | 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | assumed by the plan and not confirmed yet |
-| 6 | The renames of `run.py` to `api.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet. With the decided form no public function is called `run`, so one new module, `engine.py`, may be enough (see E-14) |
+| 6 | The renames of `run.py` to `engine.py` and of `logger.py` to `messages.py` (L-10, E-14) | assumed by the plan and not confirmed yet. With the decided form no public function is called `run`, so the plan no longer adds a module `api.py`. The sixteen public functions are in `quantities.py`, and the owner may want another name for that file |
 | 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | open |
 | 8 | The choices of the release (phase P) | open |
 | 9 | The order and the size of the execution | open |
@@ -212,7 +220,9 @@ These rules apply to every step.
    leaves no alias under the old name, because nothing has been published.
 6. Read the code that a step names before you edit it. Where a step says "establish first", write
    what you found in the commit message.
-7. Leave the notebooks alone until P-13. They store their outputs, and P-13 runs them all once.
+7. Do not run a notebook before P-13. The notebooks store their outputs, and P-13 runs them all
+   once. A step that changes what a cell uses edits the source of that cell, so that the searches
+   of its **Done when** find nothing. The stored output of an edited cell is stale until P-13.
 
 ## The principles that every step follows
 
@@ -261,10 +271,11 @@ has a meaning.
 
 ## What the code looks like at the end
 
-The library has one base function, `run()`. Every named function, such as `transfer_entropy`,
-builds a quantity and calls it. One call follows one path.
+The library has one base function, the entry of the engine. It is the `run()` of today, and it
+is public until A-13. Every public function, such as `mi` or `transfer_entropy`, builds a
+quantity and calls it. One call follows one path.
 
-1. `run()` resolves its arguments into one call record. The record contains the quantity, the
+1. The entry resolves its arguments into one call record. The record contains the quantity, the
    analysis, the settings with the set of keys that the caller set, the settings of the
    modifiers and the grid.
 2. The engine runs one preparation for each value of a setting that changes the rows. A
@@ -308,21 +319,20 @@ Each layer imports only from the layers below it, and S-03 adds the test that en
 | 3 Estimation | `analysis/`: `task`, `runner`, `quantity`, `estimate`, `ladder`, `permutation`, `assemble`, `grid` |
 | 4 Analyses | `analysis/`: `modes`, `lag`, `pairwise`, `dimensionality`, `precision` |
 | 5 Engine | `validation`, `engine` |
-| 6 Front | `api`, `quantities`, `visualize/`, `generators/` |
+| 6 Front | `quantities`, `visualize/`, `generators/` |
 
 The package tree at the end is this one.
 
 ```
 neural_mi/
   __init__.py        the public names
-  api.py             run(), the one base function
-  quantities.py      the named functions, each a wrapper that builds a quantity and calls run()
-  engine.py          the call record, the preparation loop, the path from a plan to a result
+  quantities.py      the sixteen public functions, each a wrapper around the engine
+  engine.py          the entry, the call record, the preparation loop, the path from a plan to a result
   validation.py      the checks of settings
   config.py          the setting classes
   defaults.py        the schemas
   results.py         the Results container and its summary
-  preprocessing.py   the transforms
+  transforms.py      the transforms (`preprocessing.py` until N-07)
   messages.py  repeats.py  exceptions.py  seeds.py  units.py  devices.py  parallel.py
   analysis/
     modes.py         the declaration of every analysis, and the table of what can be combined
@@ -615,9 +625,10 @@ Four details are open in this form.
    sweep that changes the number of rows, because a sweep of a window has the same need.
 2. For a directed quantity such as transfer entropy, `pairwise` needs both orders of a pair.
    Today it estimates each pair of plain MI once and mirrors the matrix.
-3. `dimensionality` has 18 settings. Ten of them tune its automatic grid and its warnings, and
-   one test sets one of the ten. They stay arguments of the function until point 13 decides
-   their names.
+3. `dimensionality` has 18 settings today and 17 after A-12. Six of them tune the two choices
+   that the function makes alone, its default grid and its reference fit. Point 13 decided their
+   names. Whether the six are arguments of the function or a group of their own is open, and
+   until then they are arguments (A-12).
 4. The two new functions carry the names of the modes of today. `precision` rounds or jitters
    the values of a stream, and for a spike stream the values are spike times.
 
@@ -1057,12 +1068,14 @@ that change if the answer differs.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
    run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
-3. `Results.best()` keeps ranking by held-out MI, and gains a column for the gap between the
+3. `Results.best` keeps ranking by held-out MI, and gains a column for the gap between the
    training and the held-out value. It applies no rule of its own to configurations that the
    held-out rows cannot tell apart (A-07).
 4. Each quantity keeps the column names that it has today (E-02).
-5. The modules `run.py` and `logger.py` are renamed `api.py` and `messages.py`, so that the
-   package attributes `run` and `logger` no longer hide them (L-10, E-14).
+5. The modules `run.py` and `logger.py` are renamed `engine.py` and `messages.py`, so that the
+   package attributes `run` and `logger` no longer hide them (L-10, E-14). An earlier form of the
+   plan divided `run.py` into `api.py` and `engine.py`. With the decided form the public
+   functions are the ones of `quantities.py`, so `api.py` would contain nothing.
 
 ## Index of steps
 
@@ -1138,7 +1151,7 @@ that change if the answer differs.
 - [ ] E-11 A result describes itself
 - [ ] E-12 One call record
 - [ ] E-13 A typed task record
-- [ ] E-14 `run.py` becomes `api.py` and `engine.py`, and `modes.py` keeps the declaration only
+- [ ] E-14 `run.py` becomes `engine.py`, and `modes.py` keeps the declaration only
 
 **W. Window grid and data layer**
 - [ ] W-01 One rule converts a duration to samples
@@ -1173,7 +1186,7 @@ that change if the answer differs.
 - [ ] A-08 The public names of the package
 - [ ] A-09 The generators return one form (optional)
 - [ ] A-10 A Gaussian estimator gives the cheap linear answer
-- [ ] A-11 An encoder is chosen, loaded and frozen by three settings
+- [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
 - [ ] A-12 `dimensionality` and `coding_precision` are functions of their own
 - [ ] A-13 `run` and `mode` leave the public surface
 - [ ] A-14 Repeats are a setting of the run

@@ -418,7 +418,10 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
    (data/plan.py:48-58).
 7. Extend `_announce_call` (run.py:497-528) so that it states the number of networks that the
    call will train, for every combination. Turn the message into a warning above a number that
-   is a setting.
+   is a setting. The author suggests the name `warn_networks_above`, as an argument of every
+   function beside `n_workers`, because it is a setting of the run. The owner has not seen the
+   name or the default. Add it to `plan/part2/names_readings.jsonl` as a line without `today`,
+   and to `SHARED` in `call_forms.py`.
 8. Give each direction of transfer entropy its own ladder, and remove the mark of B-12.
 9. `Results._is_rigorous` (results.py:517) reads the recorded modifier. The figures of the lag
    curve and of the pairwise map draw the error of the fit when the modifier is on.
@@ -646,23 +649,25 @@ itself (analysis/task.py:252-282). The schema lists some of these beside the use
 
 **Done when.** `grep -rn "'_role'\|'_difference_term'\|'_keep_trained'" neural_mi/` shows nothing.
 
-### E-14 `run.py` becomes `api.py` and `engine.py`, and `modes.py` keeps the declaration only
+### E-14 `run.py` becomes `engine.py`, and `modes.py` keeps the declaration only
 
 **After the decided form.** No public function is called `run` at the end (A-13), so the first
 reason below ends with phase A. The second reason stands: one file contains the public entry and
 the engine. The public functions of the end are the ones of `quantities.py`, with `mi`,
 `conditional_mi`, `dimensionality` and `coding_precision` added (A-02, A-12). One new module,
-`engine.py`, is then enough, and `api.py` is needed only if the owner wants the public functions
-under that name. The names of the modules are point 6 of `plan/part2/README.md`, and the owner
-has not confirmed them.
+`engine.py`, is then enough. An earlier form of this step also added `api.py` for the public
+`run()`, and that file would contain nothing after A-13. The names of the modules are point 6 of
+`plan/part2/README.md`, and the owner has not confirmed them. The owner may want the file of the
+public functions, `quantities.py`, under another name.
 
 **Why.** `from .run import run` makes the package attribute `run` hide the module `neural_mi.run`,
 and `tests/test_run_config_api.py:13` and `:197` work around it with `importlib`. `modes.py` is
 at once a registry, a set of producers and a set of hooks.
 
 **Change.**
-1. Move the public `run()` to `neural_mi/api.py`. Move `Call`, `resolve_call`,
-   `run_preparations` and the code that turns a plan into a result to `neural_mi/engine.py`. Delete `run.py`.
+1. Move `run()`, `Call`, `resolve_call`, `run_preparations` and the code that turns a plan into
+   a result to `neural_mi/engine.py`. Delete `run.py`. The package keeps exporting `run` until
+   A-13, now from `engine.py`, and the module `neural_mi.engine` is hidden by no attribute.
 2. Keep `Mode` and `MODES` in `analysis/modes.py`. Move each producer and each hook to the module
    of its procedure (`lag.py`, `pairwise.py`, `dimensionality.py`, `precision.py`), and the
    producers of plain estimates and ladders to `analysis/estimate.py`.
@@ -672,5 +677,6 @@ at once a registry, a set of producers and a set of hooks.
 
 **Pages.** Update `docs/source/api_reference.rst`.
 
-**Done when.** `python -c "import neural_mi.api, neural_mi.engine"` works, and the allowlists of
+**Done when.** `python -c "import neural_mi.engine"` works, `neural_mi/run.py` does not exist, and
+the allowlists of
 S-03 hold only the optional packages.

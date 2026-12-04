@@ -247,8 +247,10 @@ sizes in that list.
 `split_method`. The answer is yes, for a reason that reaches further than this one name.
 Today a setting has two names. In `nmi.Split(mode='blocked')` the field is `mode`. In
 `sweep_grid={'split_mode': [...]}`, in the engine and in the columns of a result it is
-`split_mode`. `neural_mi/config.py` contains this second name for 11 fields, and the order of its
-parts differs between them (`processor_type_x` and `w_processor_type`).
+`split_mode`. `neural_mi/config.py` contains this second name for 11 fields of the groups, and
+the order of its parts differs between them (`processor_type_x` and `w_processor_type`). A
+twelfth is `bidirectional_te`, for a field of the class `Transfer`. That class goes (A-02), and
+N-02 removes the second name.
 
 The rule is that the name of the field is also the key of a sweep, the column of a result and the
 word in a message. A name must therefore make sense without its group. `method` does not, and
@@ -1541,8 +1543,9 @@ settled (point 1), because both touch the same lines.
   meets the threshold.
 - The pages show `grouped_warnings()` in a `with` statement and say what `_raw` means in a key.
 - Two changes of the eighth answer are more than a rename. The encoder is chosen, loaded and
-  frozen by three settings (step A-11). The file `neural_mi/preprocessing.py` is divided. Its six
-  transform classes become the public module `nmi.transforms`, with `ZScore` under the name
-  `Standardize`. Its other functions stay in a module that is not public.
+  frozen by three settings (step A-11). The file `neural_mi/preprocessing.py` is divided. Its
+  data check moves to `data/` (L-09), and the rest becomes the public module `nmi.transforms`
+  (N-07). The six transform classes are the public names of that module, with `ZScore` under the
+  name `Standardize`. Three helpers stay in the file and are no public names.
 - The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for
   that setting. It is empty on every line.

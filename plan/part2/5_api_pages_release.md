@@ -18,18 +18,24 @@ phase.
 
 Each step changes one part of the API together with every test, tutorial cell and reference page
 that uses the old form. The counts come from a search of the repository at commit `79cbe2a`. Each
-step also updates `tests/public_surface.txt` (S-04). The tutorials are edited here and run again
-once, in P-13.
+step also updates `tests/public_surface.txt` (S-04). A step edits the cells of a tutorial that
+use what it changes. It does not run the notebook, because P-13 runs every notebook once (rule 7
+of `plan/part2/README.md`).
 
 The steps run in this order: A-01, A-04, A-06, A-02, A-03, A-12, A-13, A-05, A-14, A-07, A-08,
-A-11, A-10 and A-09. The first three turn each modifier into one argument while `run()` still
-exists. The next four replace `run()` and `mode` by the sixteen functions.
+A-10 and A-09. The first three turn each modifier into one argument while `run()` still exists.
+The next four replace `run()` and `mode` by the sixteen functions. A-11 is written with the
+names after the renaming, so it runs after the last step of phase N.
 
 Two rules apply to every step of this phase.
 
-1. An argument that a step creates has the name of `plan/part2/names.md` from the start. A name
-   that exists today keeps its form until phase N renames it. The steps of this phase therefore
-   write the settings of a group with the names of today.
+1. An argument that a step creates has the name of `plan/part2/names.md` from the start. The
+   arguments of `dimensionality` and of `coding_precision` are created by A-12, so they have
+   their names after the renaming from that step. A name that exists today keeps its form until
+   phase N renames it. The steps of this phase therefore write the settings of a group with the
+   names of today. Three names of `OWN` in `call_forms.py` are given by phase N only.
+   `half_window_x` of `mi_rate` is `half_width` until N-02, `both_directions` is `bidirectional`
+   until N-02, and `custom_quantity` is `offset_quantity` until N-07.
 2. A group or a step is written in its one form. `model={...}` and `estimator='smile'` stop the
    call, and the message shows the form to write (`check_form` in `call_forms.py`). The calls of
    today write a string or a dict in place of an object 58 times.
@@ -81,7 +87,8 @@ is not named after its quantity. The third signal is passed inside a config
 **Change.**
 1. Add `mi(x, y, ...)` and `conditional_mi(x, y, *, given, ...)` to the named functions. Each
    one builds its `Quantity` and calls the entry of the engine, as the other functions do since
-   E-09. The fourteen quantity functions are the ones of `OWN` in `call_forms.py`.
+   E-09. The fourteen quantity functions are the ones of `OWN` in `call_forms.py`, where
+   `custom_quantity` stands for the `offset_quantity` of today (rule 1).
 2. `given` is a required keyword of `conditional_mi` and of `conditional_transfer_entropy`, and
    no other function takes it. `interaction_information(x, y, w)` keeps three positional
    signals, because their roles are equal. The argument `w_data` goes.
@@ -106,9 +113,21 @@ is not named after its quantity. The third signal is passed inside a config
 files, `Interaction(` 45 times in 11 and `Transfer(` 32 times in 8. The three modes appear 169
 times. `translate_today` in `call_forms.py` writes 565 calls of today in the new form and names
 the function of each one. It cannot read 51 calls, because they pass the mode, the data or the
-config through a variable. Rewrite those by hand. Add `tests/test_call_forms.py` with the
-example calls and the wrong calls of `call_forms.py`, on small data. Each example runs, and each
-wrong call stops with the message that the file prints.
+config through a variable. Rewrite those by hand. The translation writes every argument with its
+name at the end. In this step keep the name of today for an argument that a later step renames
+or creates (rule 1).
+
+The calls of today also write a group as a string or a dict 58 times: `estimator` as a string 47
+times, a dict for `training` 6 times, for `model` twice, for `rigorous` twice and for
+`preprocessing` once. Item 4 stops these forms, so rewrite each one as an object, as in
+`estimator=nmi.Estimator(name='smile')`. A-01 has rewritten the two of `rigorous`.
+
+Add `tests/test_call_forms.py` on small data. It contains the example calls and the wrong calls
+of `call_forms.py` that this step makes possible, with the names of today for every setting that
+a later step renames. Each example runs, and each wrong call stops with the message that
+`call_forms.py` prints. Each later step of this phase and of phase N adds the calls that it
+makes possible. After A-11 the file contains every call of `EXAMPLES` and `REFUSED` as
+`call_forms.py` writes it.
 
 **Pages.** `nmi.run(` appears 87 times in the tutorials and 35 times in the pages. The calls
 with one of the four modes that remain follow in A-03 and A-12.
@@ -255,11 +274,12 @@ the training, a setting that changes the rows, and a parameter of the quantity.
 **After Part 1.** Step C-04 of Part 1 made `summary()` print the quantity (results.py:701-703), so
 item 2 is the line in `__repr__` only. The docstring of `to_json` already names `save` and `load` as
 the pair that restores a result (results.py:973-979), so item 5 is done. `keys()`, the column for
-the gap and `best()` on any result with several configurations remain.
+the gap and `best` on any result with several configurations remain.
 
 **Why.** `Results.get(key)` searches four tables (results.py:529-583), and nothing lists the
 keys that exist. The representation of a result shows its mode and not its quantity.
-`Results.best()` already ranks the configurations of a sweep by their held-out MI and returns
+`Results.best` is a property, so it is read without brackets (results.py:583-584). It already
+ranks the configurations of a sweep by their held-out MI and returns
 the ones that the held-out rows cannot tell apart from the best (results.py:584-617). The
 held-out value is the one that the bound guarantees, so this ranking has a basis in theory. No
 theory chooses among the configurations that the ranking cannot tell apart, and the table gives
@@ -269,12 +289,12 @@ the user nothing to choose by.
 1. Add `Results.keys()`. It returns the keys that `get` can read, grouped by the table that
    contains them.
 2. Show the quantity's name and symbol from `view` (E-11) in `__repr__` and in `summary()`.
-3. Add to the table of `best()` the gap between the training value and the held-out value of
+3. Add to the table of `best` the gap between the training value and the held-out value of
    each configuration, and its number of parameters where the runs record it. Keep the order by
    held-out MI, and apply no rule to the configurations that cannot be told apart. Say in the
    docstring that the smallest gap and the smallest network are two reasonable ways to choose
    among them, and that neither has a basis in theory.
-4. Let `best()` work on any result with more than one configuration, whatever its analysis.
+4. Let `best` work on any result with more than one configuration, whatever its analysis.
 5. Say in the docstring of `to_json` that it exports a result, and that `save` and `load` are
    the pair that restores one.
 6. A result records no mode (A-13). Its figure and its summary follow the quantity and the keys
@@ -283,7 +303,7 @@ the user nothing to choose by.
    carries the choice.
 
 **Done when.** `set(result.keys())` equals the set of keys for which `result.get` succeeds, in
-a test over every case of the snapshot, and the table of `best()` has a column for the gap.
+a test over every case of the snapshot, and the table of `best` has a column for the gap.
 
 ### A-08 The public names of the package
 
@@ -297,12 +317,16 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 2. Export `create_dataset` and `build_offset_arrays` from `neural_mi.data`.
 3. Export the two sweep plots from `neural_mi.visualize`.
 4. List every public name in `docs/source/api_reference.rst`. `Preprocessing` is missing today.
+   Add to `tests/test_docs_drift.py` a comparison of `neural_mi.__all__` with the names of that
+   page. A later step that adds or renames a public name then has to follow on the page, as
+   N-01, N-07 and A-11 do.
 5. At the end of phase A the package exports sixteen functions that estimate, the ones of `OWN`
    in `call_forms.py`, and nine groups of settings: `Processing`, `Preprocessing`, `Model`,
-   `Training`, `Split`, `Estimator`, `Output`, `Rigorous` and `Permutation`. N-01 adds the tenth,
-   `Evaluation`.
+   `Training`, `Split`, `Estimator`, `Output`, `Rigorous` and `Permutation`. One of the sixteen
+   functions is still called `offset_quantity` (rule 1). N-01 adds the tenth group, `Evaluation`.
 
-**Done when.** Every name in `tests/public_surface.txt` appears in `api_reference.rst`.
+**Done when.** Every name of `neural_mi.__all__` appears in `docs/source/api_reference.rst`, and
+the new test passes.
 
 ### A-09 The generators return one form (optional)
 
@@ -350,7 +374,7 @@ variables the value is half the Granger causality statistic.
 **Change.**
 1. Add `estimators/gaussian.py` with `gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)`, computed
    from the log-determinants of the covariance of the flattened rows.
-2. Add a small ridge to each covariance before its determinant, as a setting of the estimator,
+2. Add a small ridge to each covariance before its determinant, as an option of the estimator,
    so that the logarithm stays finite when channels are nearly collinear.
 3. Register it as `estimator='gaussian'`, with `trains_network=False` and `gaussian_cmi` as its
    conditional form. It then runs wherever `ksg` runs: with every quantity, with a list of lags
@@ -358,9 +382,9 @@ variables the value is half the Granger causality statistic.
    with a grid and with the rigorous correction.
 4. Refuse a call whose rows are not more numerous than the dimensions of a row, because the
    covariance is then singular and the ridge alone would decide the value. Warn when the rows
-   are fewer than a multiple of the dimensions that is a setting, because the value is then
-   biased upward. A window of many samples reaches this limit quickly, since the dimension of a
-   row is the number of channels times the number of samples in the window.
+   are fewer than a multiple of the dimensions that is an option of the estimator, because the
+   value is then biased upward. A window of many samples reaches this limit quickly, since the
+   dimension of a row is the number of channels times the number of samples in the window.
 5. Warn when a stream is given as spike times, because the covariance of padded spike times
    has no meaning.
 6. Give a call a way to compute the Gaussian value beside a trained estimate on the same rows.
@@ -370,6 +394,12 @@ variables the value is half the Granger causality statistic.
    setting asks for it.
 7. Consider an option that first maps each channel through its ranks to a normal variable, as
    `ksg` does with `gaussianize` (estimators/ksg.py:175).
+8. Name each option by the rules of `names.md`. The author suggests `ridge_fraction` for a ridge
+   that is a share of the mean variance, and `warn_rows_per_dimension_below` for the multiple.
+   The owner has not seen these names. Add each option as a line without `today` to
+   `plan/part2/names_readings.jsonl`, run `names_grammar.py`, and add the options to the entry
+   `'gaussian'` of `ESTIMATOR_OPTIONS` in `call_forms.py`. Until N-05 an option is a key of
+   `params`, as in `Estimator(name='gaussian', params={...})`.
 
 **Tests.** Compare the estimator with the exact value of `LatentGaussian` on Gaussian data, for
 plain MI, for a conditional quantity and for transfer entropy. Add one snapshot case.
@@ -385,13 +415,16 @@ Gaussian data within sampling error, and the same call with `lag=range(-3, 4)` r
 
 **Decided.** The owner decided this form on 4 Dec 2026 (`names.md`, "The eighth answer of the
 owner" and row 17 of "Suggestions that are more than a name"). The step comes after R-01 and
-T-08. It uses the names after the renaming. Before the renaming, `encoder` is `embedding_model`,
-`use_pretrained_weights` is `pretrained` and `custom_encoder` is `custom_embedding_cls`.
+T-08. It is written with the names after the renaming, so it runs after N-08, as the last step
+before phase P. The **Why** describes the code of today with the names of today. After N-02
+`embedding_model` is `encoder`, `pretrained` is `use_pretrained_weights` and
+`custom_embedding_cls` is `custom_encoder`, each with its `_y` form. `pytorch_predefined` has no
+name after. It keeps its name until this step removes it.
 
 **Why.** The value `'pretrained_backbone'` bundles three choices (models/embeddings.py:997-1198).
 The network comes from torchvision, by the name in `pytorch_predefined` or `'resnet18'`
-(embeddings.py:1066). ImageNet weights are loaded when `pretrained=True`, and the default is
-`False` (embeddings.py:1069, defaults.py:153). The network is always frozen, also with random
+(embeddings.py:1067). ImageNet weights are loaded when `pretrained=True`, and the default is
+`False` (embeddings.py:1070, defaults.py:153). The network is always frozen, also with random
 weights (embeddings.py:1126-1127), and a trainable MLP head maps its features to the embedding
 (embeddings.py:1130). A user who writes `embedding_model='pretrained_backbone'` and nothing else
 gets a frozen network with random weights, and no message says so. No setting trains a network of
@@ -404,11 +437,16 @@ a network with trained weights.
    not contain through `torchvision.models.get_model`, and the validator accepts the same names
    (validation.py:46-47). A name that neither knows stops the call. The message lists the
    encoders of the library and says that every name of `torchvision.models.list_models()` is
-   accepted. A name of torchvision without torchvision installed stops with the message of
-   today, the one that names the extra `vision` (embeddings.py:1062-1065, pyproject.toml:53).
+   accepted. A name of torchvision without torchvision installed stops, and the message names
+   the extra `vision` (pyproject.toml:53). The message of today names the class and
+   `pip install torchvision` (embeddings.py:1061-1065), so rewrite it.
 2. Remove the value `'pretrained_backbone'` and the setting `pytorch_predefined` (config.py:87
    and 120, defaults.py:129 and 152, utils.py:38 and 521, validation.py:47, analysis/task.py:242,
-   models/decoders.py:584).
+   models/decoders.py:584). The check of a 4-D input warns for an encoder that does not keep the
+   two spatial dimensions (analysis/task.py:242 and 270-277, the attribute `image_input` since
+   R-01). Every network of torchvision counts as an encoder of images there, so
+   `encoder='resnet18'` on images raises no such warning. A `custom_encoder` is not checked, as
+   today.
 3. *The weights.* `use_pretrained_weights=True` loads the default weights of the network, as
    `weights='DEFAULT'` does today. Each encoder declares whether pretrained weights exist for it,
    as one more attribute beside the ones of R-01. For an encoder without them the call stops
@@ -441,9 +479,10 @@ a network with trained weights.
 
 **Tests.** `tests/test_pretrained_backbone.py` names the old form 13 times, `tests/test_models.py`
 14 times, `tests/test_decoders.py` 3 times and `tests/test_grid_contract.py` once. Rewrite those
-calls. The tests of today pass `pretrained=False` so that no weights are downloaded, and the new
-tests download nothing either. Add these tests, each skipped without torchvision where it needs
-it.
+calls. Rename the first file to `tests/test_torchvision_encoder.py`, with its line in
+`reference/TESTING.md`. The tests of today pass `pretrained=False` so that no weights are
+downloaded, and the new tests download nothing either. Add these tests, each skipped without
+torchvision where it needs it.
 - With `encoder='resnet18'`, a parameter of the network changes after one training step.
 - With `freeze_encoder=True`, no parameter of the encoder changes and its BatchNorm statistics
   stay, for `'resnet18'`, for `'mlp'` and for a class of the user.
@@ -452,11 +491,12 @@ it.
 - A frozen encoder with random weights warns.
 - `freeze_encoder_y=True` freezes the encoder of the Y side only.
 - No name of `torchvision.models.list_models()` equals a name of the table of encoders.
+- A call on images with `encoder='resnet18'` raises no warning about the spatial dimensions.
 
 **Pages.** `reference/USING.md` and `reference/MESSAGES.md` name the old form four times each,
-`reference/PARAMETERS.md` twice and `reference/TESTING.md` once. Tutorial
-`05_Estimator_And_Architecture` shows it in one cell. Add the six example calls of `names.md` to
-`reference/USING.md`.
+`reference/PARAMETERS.md` twice and `reference/TESTING.md` once, in the name of the test file.
+Tutorial `05_Estimator_And_Architecture` shows it in one cell. Add the six example calls of
+`names.md` to `reference/USING.md`, and the renamed class to `docs/source/api_reference.rst`.
 
 **Numbers.** A call with `'pretrained_backbone'` of today is written
 `encoder='resnet18', freeze_encoder=True`, with `use_pretrained_weights=True` where it had
@@ -481,8 +521,11 @@ uses of `Precision`.
 
 **Change.**
 1. Add the functions `dimensionality(x, y=None, ...)` and `coding_precision(x, y, ...)`. Their
-   settings are their arguments, with the names of `names.md`. `OWN` in `call_forms.py` lists
-   them, and the tables of `names.md` give the name of today beside each one.
+   settings are their arguments. The arguments are new, so they have their names after the
+   renaming from this step (rule 1), and N-02 does not rename them again. `OWN` in
+   `call_forms.py` lists them. The groups `nmi.dimensionality` and `nmi.precision` of
+   `names_readings.jsonl` give the name of today beside each one. 17 of the 23 settings change
+   their name, and `ceiling_mi_fraction` goes (item 3).
 2. Neither function lists `rigorous` or `permutation`. The rule of A-02 writes the message for a
    call that passes one.
 3. `dimensionality` changes in three places that the owner decided on 4 Dec 2026.
@@ -538,7 +581,8 @@ eight config classes.
 4. Rewrite the eight docstrings of the package that show `nmi.run(`.
 
 **Tests.** Rewrite the tests that pass a mode as a variable. `call_forms.py` counts 23 such
-calls. Add a test that the public surface (S-04) lists the sixteen functions and no `run`.
+calls. Add a test that the public surface (S-04) lists the sixteen functions and no `run`. One
+of the sixteen is `offset_quantity` until N-07.
 
 **Pages.** `reference/USING.md` presents the modes in its first sections. P-13 rewrites it
 around the functions.
@@ -563,13 +607,15 @@ and 46 of them are `run_id`.
    unknown key.
 3. A-06 says how a result with several repeats is shown. This step does not change it.
 
-**Tests.** `run_id` appears 95 times in the tests. Rewrite the grids over it. Add a test that
-`n_repeats=3` gives the numbers of `sweep_grid={'run_id': range(3)}` of today.
+**Tests.** `run_id` appears 95 times in the tests. Rewrite the grids over it. The snapshot of
+S-02 has a case with a grid over `run_id`. Rewrite that case with `n_repeats`. Its stored
+numbers must not change. The old grid cannot run beside the new argument, because item 2 stops
+it.
 
 **Pages.** `run_id` appears 11 times in the tutorials and 27 times in the pages. The column
 `run_id` of a result is renamed in N-06.
 
-**Numbers.** Unchanged, by the test above.
+**Numbers.** Unchanged, by the case of the snapshot.
 
 **Done when.** `nmi.mi(x, y, n_repeats=3)` returns three repeats, and no grid of the tests, the
 tutorials or the pages has the key `run_id`.
@@ -585,15 +631,16 @@ code with the names of today, and because both phases touch the same lines of ev
 Nothing is released, so a new name replaces the old one in one pass over the package, the tests,
 the tutorials and the pages. No old name stays, and no message translates one.
 
-The steps run in the order N-01 to N-08. N-01 changes the groups, N-02 renames, and the other
-steps change what is more than a name. `call_forms.py` measures the work. The tests, the
-tutorials and the pages build 732 group objects with 2214 settings. 1011 settings get a new
-name, 11 go and 33 move to another group. `python plan/part2/names_grammar.py` and
+The steps run in the order N-01 to N-08, and A-11 follows them. N-01 changes the groups, N-02
+renames, and the other steps change what is more than a name. `call_forms.py` measures the work.
+The tests, the tutorials and the pages build 732 group objects with 2214 settings. 1011 settings
+get a new name, 11 go and 33 move to another group. `python plan/part2/names_grammar.py` and
 `python plan/part2/call_forms.py` must pass after each step.
 
 Two changes that the owner agreed to belong to other phases. `step_size` as a distance and the
 new `step_fraction` belong to phase W. That phase is rewritten after point 2 of
-`plan/part2/README.md`. The design of the encoder is step A-11.
+`plan/part2/README.md`. The design of the encoder is step A-11. That step is written with the
+names after the renaming and runs after N-08.
 
 ### N-01 `nmi.Training` becomes two groups, and four settings move
 
@@ -610,7 +657,8 @@ setting").
    moves to `nmi.Evaluation`. `Training` keeps 18.
 2. Every public function takes `evaluation=None` beside `training`, as an object of the group.
    The functions then share eight groups.
-3. Move `save_best_model_path` and `track_train_mi` from `Training` to `Output`.
+3. Move `save_best_model_path` and `eval_train` from `Training` to `Output`. N-02 renames the
+   second to `track_train_mi`.
 4. Move `channel_names_x` and `channel_names_y` from `Output` to `Processing`.
 5. Move `min_reliable_samples` from `Training` to `Rigorous`.
 6. The engine reads a setting by its key in the schema, so no code of the engine changes. A
@@ -625,7 +673,8 @@ from `Training` to `Output`, 3 from `Training` to `Rigorous` and 2 from `Output`
 `Evaluation`.
 
 **Pages.** `reference/PARAMETERS.md` gains a table for `Evaluation`. Its tables of `Training`,
-`Output`, `Processing` and `Rigorous` change.
+`Output`, `Processing` and `Rigorous` change. `docs/source/api_reference.rst` lists `Evaluation`
+(the test of A-08).
 
 **Numbers.** Unchanged.
 
@@ -647,19 +696,33 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
 1. Rename every setting from `today` to `final` of `names_readings.jsonl`: the field of its
    group, its key in the schemas of `defaults.py`, the argument of a function, the key in the
    settings of a stream, the key of a sweep grid, the column of a result that reports it, and
-   the word in every message and page. 118 settings change their name.
-2. The name of the field is the name everywhere. Remove the eleven second names. `SECOND_NAMES` in
-   `call_forms.py` lists them with their fields.
-3. Go group by group, and do not replace a word in all files at once. A name of today can be
-   the name of another setting after. `split_method` is a setting of `dimensionality` today and
-   becomes `channel_split_method`, while `mode` of `Split` becomes `split_method`. `lag` of
-   `dimensionality` becomes `temporal_lag`, and `lag` of a quantity stays.
-4. A setting that a later step adds follows the rules of `names.md`. Copy the rules of
+   the word in every message and page. 118 settings change their name. A-12 has renamed 17 of
+   them, the arguments of `dimensionality` and of `coding_precision`, so 101 are left for this
+   step.
+2. The name of the field is the name everywhere. `SECOND_NAMES` in `call_forms.py` lists the
+   eleven second names with their fields. Nine go in this step. The two of `Estimator` change in
+   N-05. Its options become keys of their own, so `estimator_params` goes. Its field `name` is
+   the one field without a keyword, and a sweep grid and a column of a result call it
+   `estimator`, in place of `estimator_name` (`names.md`, "`nmi.Estimator`"). The engine has a
+   twelfth second name, `bidirectional_te`, for the argument `bidirectional` of the transfer
+   functions (config.py:390-392, run.py:994 and 1480), because `Model` has a field of the same
+   name. The two are `both_directions` and `use_bidirectional` after this step, and the key of
+   the engine is `both_directions`.
+3. Go group by group, and do not replace a word in all files at once. One word can be two
+   settings. `bidirectional` is an argument of the transfer functions and a field of `Model`,
+   and the two get different names. `mode` of `Split` becomes `split_method`, the name that the
+   channel split of `dimensionality` had until A-12 renamed it to `channel_split_method`.
+4. Some settings of the record are no field of a group when this step runs. The options of an
+   estimator (`clip`, `n_neighbors`, `gaussianize`, `exclusion_window` and
+   `warn_tied_fraction_above`) are keys of `Estimator(params=...)` until N-05. This step
+   renames the keys. `pytorch_predefined` has no name after and stays until A-11 removes it.
+   A-11 also adds the three new switches of the encoder.
+5. A setting that a later step adds follows the rules of `names.md`. Copy the rules of
    `names_grammar.py` into a test of the package, because phase P removes `plan/`.
 
 **Tests.** The tests build 732 group objects together with the tutorials and the pages, and 1011
 of their settings get a new name. A sweep grid has 5 keys that get a new name and 4 that are a
-second name. Update `tests/test_call_forms.py` to the calls of `call_forms.py` as they are.
+second name. `tests/test_call_forms.py` (A-02) is renamed with the other tests.
 
 **Pages.** `reference/PARAMETERS.md` lists every setting. `reference/MESSAGES.md` quotes the
 messages that name a setting.
@@ -667,9 +730,11 @@ messages that name a setting.
 **Numbers.** Unchanged. The pass changes no default and no behaviour. The settings whose type,
 values or definition change are the steps N-03 to N-05.
 
-**Done when.** The fields of each group in the snapshot of the public surface equal the `final`
-names of that group in `names_readings.jsonl`, `python plan/part2/names_grammar.py` passes, and
-no `to_base_params` renames a field.
+**Done when.** In the snapshot of the public surface, the fields of each group and the arguments
+of each function equal the `final` names of that group in `names_readings.jsonl`, apart from the
+settings of item 4. The keys of the three kinds of stream in `defaults.py` equal the `final`
+names of their groups. `python plan/part2/names_grammar.py` passes, and no `to_base_params`
+renames a field.
 
 ### N-03 The values of a setting follow four rules
 
@@ -685,7 +750,8 @@ switches are written as strings or as three states. Four values contain a space.
 1. "Off" is the word `'none'`. `embedding_whitening_method='none'` switches the whitening off,
    and `None` means that the setting is not set.
 2. `'std'` is the one word for the transform that centres a channel and divides it by its
-   standard deviation. `channel_transform='zscore'` becomes `'std'`.
+   standard deviation. `channel_transform='zscore'` becomes `'std'`, and so does the label of
+   the transform class (`ZScore.label`, preprocessing.py:113).
 3. `input_scaling` with the values `'auto'` and `'none'` becomes the switch
    `use_input_scaling`, `True` or `False`.
 4. `temporal_chunking` with `True`, `False` and `None` becomes `chunk_method` with `'blocked'`
@@ -749,9 +815,11 @@ while every other setting of the library is a keyword. A wrong key of the dict i
    `nmi.Estimator('ksg', n_neighbors=4)` and `nmi.Estimator('smile', clip=5.0)`. The setting
    `params` goes.
 2. An option that the named estimator does not have stops the call, and the message lists the
-   options that it has. `ESTIMATOR_OPTIONS` in `call_forms.py` gives them.
+   options that it has. `ESTIMATOR_OPTIONS` in `call_forms.py` gives them for the six estimators
+   at the end: `infonce`, `smile` and `ksg` of today, `tuba` and `nwj` (R-03) and `gaussian`
+   (A-10).
 3. In a sweep grid the name of the estimator is the key `estimator`, and each option is a key
-   of its own.
+   of its own. The second names `estimator_name` and `estimator_params` go (config.py:215-216).
 
 **Tests.** The tests, the tutorials and the pages build `Estimator` 23 times. One sweep grid has
 the key `estimator_params`.
@@ -809,8 +877,10 @@ an argument. One transform is the class `ZScore` and the value `'std'`.
 1. `offset_quantity` becomes `custom_quantity`.
 2. `CombinationWarning` becomes `DifferenceWarning`.
 3. The module with the transform classes becomes `nmi.transforms`. After L-09 the file
-   `preprocessing.py` contains the transforms and three helpers. Rename it to `transforms.py`.
-   The group `nmi.Preprocessing` and the argument `preprocessing=` stay.
+   `preprocessing.py` contains the transforms and three helpers, `resolve`, `describe` and
+   `constant_channels`. Rename it to `transforms.py`. Its `__all__` lists the six classes of
+   item 4 and nothing else, so the three helpers are no public names. The group
+   `nmi.Preprocessing` and the argument `preprocessing=` stay.
 4. The class `ZScore` becomes `Standardize`. The six public classes of the module are then
    `Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`.
 
@@ -823,7 +893,7 @@ and the groups").
 `ZScore` twice.
 
 **Pages.** `CombinationWarning` appears 5 times in the tutorials and 3 times in the pages. The
-pages name the module four times.
+pages name the module four times. `docs/source/api_reference.rst` follows (the test of A-08).
 
 **Done when.** `nmi.transforms.Standardize` exists, and
 `grep -rn "offset_quantity\|CombinationWarning\|ZScore" neural_mi/ tests/ reference/ tutorials/`
@@ -836,8 +906,8 @@ looks for a setting"), and the owner raised no point on it.
 
 **Why.** 23 settings are thresholds that only warn. The fourth reading asked two readers for the
 group of 21 of them. Both readers placed 17 in `output`, and both found 2 in their group. A
-reader of a bare `warn_` name does not know its group. The warning is where a user meets the threshold, so the warning
-says where it is set.
+reader of a bare `warn_` name does not know its group. The warning is where a user meets the
+threshold, so the warning says where it is set.
 
 **Change.**
 1. Every warning that compares a threshold names the setting with its group and its value, as
@@ -851,7 +921,8 @@ one, a message of the package contains the name of the setting together with its
 
 **Pages.** `reference/MESSAGES.md` quotes each warning.
 
-**Done when.** The test passes for all 23 settings.
+**Done when.** The test passes for every `warn_` setting of the public surface. The record lists
+23 of them on 4 Dec 2026, and a step that adds one, as A-10 and E-08 do, adds its message.
 
 ## Phase P: pages, packaging and release
 

@@ -27,7 +27,7 @@ marked L. The moves marked E, W or T happen in those phases, because the code is
 | `analysis/sweep.py` | `analysis/quantity.py`, `analysis/estimate.py`, `analysis/runner.py`, `analysis/grid.py` | L-11, E-01 to E-03 |
 | `analysis/conditional.py`, `interaction.py`, `transfer.py` | `analysis/quantity.py`, `analysis/estimate.py`, `quantities.py` | E-02 to E-04 |
 | `analysis/rigorous.py` | `analysis/ladder.py` | E-06, E-07 |
-| `run.py` | `api.py`, `engine.py` | E-14 |
+| `run.py` | `engine.py` | E-14 |
 | `data/handler.py`, `data/static.py` | `data/create.py`, `data/dataset.py` | W-02 to W-04 |
 | `data/temporal.py` | `data/processors/` | W-05 |
 | `data/shift_windowing.py` | `data/shifters.py`, `data/grid.py` | W-01, W-09 |
@@ -303,9 +303,10 @@ analysis/sweep.py:172) and comments in `config.py:87` and `defaults.py:129`.
 1. Keep one table `ENCODERS` in `models/`, from name to class. A-11 lets the table also resolve
    the name of a network of torchvision, and removes the entry `'pretrained_backbone'`.
 2. Give `BaseEmbedding` the class attributes that replace each special case: `image_input` (true
-   for `cnn2d`, `mlp` and `pretrained_backbone`), `needs_time_axis` (true for `gru` and `lstm`)
-   and `hidden_dim_list` (true for `mlp`, `cnn`, `cnn2d` and `tcn`). Establish first what the
-   list at `dimensionality.py:241` asks, and add an attribute for it.
+   for `cnn2d`, `mlp` and `pretrained_backbone`, and after A-11 for every network of
+   torchvision), `needs_time_axis` (true for `gru` and `lstm`) and `hidden_dim_list` (true for
+   `mlp`, `cnn`, `cnn2d` and `tcn`). Establish first what the list at `dimensionality.py:241`
+   asks, and add an attribute for it.
 3. Replace the chain in `build_decoder` by a table `DECODERS` from encoder name to decoder
    class, in `models/decoders.py`.
 4. Derive the allowed values in `validation.py` from `ENCODERS`.
