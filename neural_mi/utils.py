@@ -754,7 +754,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         'model_type': _y_model.lower() if _y_model else spec_x['model_type'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
         'hidden_dim': embedding_params.get('hidden_dim_y') or spec_x['hidden_dim'],
-        'n_layers': embedding_params.get('n_layers_y') or spec_x['n_layers'],
+        # A depth of 0 is a value of its own, the linear encoder, so only None means unset.
+        'n_layers': (spec_x['n_layers'] if embedding_params.get('n_layers_y') is None
+                     else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
     }
     _Y_KEYS = ('embedding_model_y', 'custom_embedding_cls_y', 'hidden_dim_y',
@@ -789,9 +791,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         """
         if (spec['n_layers'] == 0 and not spec['custom_cls'] and spec['model_type'] != 'mlp'
                 and not isinstance(spec['hidden_dim'], list)):
+            own = side == 'y' and embedding_params.get('n_layers_y') is not None
             raise ValueError(
-                f"n_layers=0 builds a linear encoder, which only the MLP can be. "
-                f"embedding_model={spec['model_type']!r} needs at least one layer."
+                f"{'n_layers_y' if own else 'n_layers'}=0 builds a linear encoder, which only the MLP can be. "
+                f"{'embedding_model_y' if side == 'y' and _y_model else 'embedding_model'}="
+                f"{spec['model_type']!r} needs at least one layer."
             )
         if spec['custom_cls']:
             EmbeddingModel = spec['custom_cls']

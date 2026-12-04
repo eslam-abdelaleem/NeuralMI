@@ -347,7 +347,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
                   setting(params, 'n_layers')),
             'y': (_y_model or setting(params, 'embedding_model'), _y_custom,
                   params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
-                  params.get('n_layers_y') or setting(params, 'n_layers')),
+                  setting(params, 'n_layers') if params.get('n_layers_y') is None else params['n_layers_y']),
         }
 
         def _decoder(side, n_channels, input_dim, activation, embedding_dim, height=None, width=None):

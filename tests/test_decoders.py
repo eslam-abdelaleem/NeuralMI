@@ -226,6 +226,11 @@ class TestDecoderOfEachSide:
         calls = self._spy(monkeypatch, embedding_model='gru', hidden_dim=8, n_layers=1)
         assert calls[0] == calls[1] == dict(embedding_model='gru', hidden_dim=8, n_layers=1)
 
+    def test_a_y_depth_of_zero_is_a_value(self, monkeypatch):
+        calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
+                          shared_encoder=False)
+        assert calls[0]['n_layers'] == 2 and calls[1]['n_layers'] == 0
+
     def test_a_custom_encoder_gets_the_mlp_warning(self):
         from neural_mi.models.embeddings import MLP
 

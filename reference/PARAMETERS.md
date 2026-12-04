@@ -154,7 +154,7 @@ after any transform, whether or not it asks for one.
 | `embedding_model_y` | X's | Y's encoder, when it differs from X's. |
 | `embedding_dim_y` | X's | Y's embedding size. |
 | `hidden_dim_y` | X's | Y's hidden width. |
-| `n_layers_y` | X's | Y's depth. |
+| `n_layers_y` | X's | Y's depth. 0 gives Y a linear encoder, as `n_layers=0` does for X. |
 | `critic_type` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `mode='dimensionality'` uses `'hybrid'` when unset. |
 | `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`. |
 | `n_layers_head` | `None` | Depth of the head of the hybrid critic. `None` takes `max(1, n_layers - 1)`. |

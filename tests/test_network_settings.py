@@ -259,6 +259,39 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert len(result.dataframe) == 4
 
 
+class TestADepthOfZeroForYIsAValue:
+    """``n_layers_y=0`` asks for a linear encoder on Y. Only an unset ``n_layers_y`` takes the depth of X."""
+
+    def test_the_y_encoder_is_linear(self):
+        built = build_critic('separable', _params(n_layers=2, n_layers_y=0))
+        # X has two hidden layers, its readout and its linear path.
+        assert len(_modules(built.embedding_net_x, nn.Linear)) == 4
+        assert len(_modules(built.embedding_net_y, nn.Linear)) == 1
+
+    def test_an_unset_depth_takes_the_depth_of_x(self):
+        built = build_critic('separable', _params(n_layers=1))
+        assert len(_modules(built.embedding_net_x, nn.Linear)) == 3
+        assert len(_modules(built.embedding_net_y, nn.Linear)) == 3
+
+    def test_a_negative_depth_is_refused(self):
+        x = np.zeros((50, 2), dtype=np.float32)
+        with pytest.raises(ValueError, match="'n_layers_y' must be >= 0"):
+            nmi.run(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(n_epochs=1), show_progress=False)
+
+    def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
+        with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*embedding_model_y='gru'"):
+            build_critic('separable', _params(embedding_model_y='gru', n_layers_y=0))
+        with pytest.raises(ValueError, match="n_layers=0 builds a linear encoder.*embedding_model='gru'"):
+            build_critic('separable', _params(embedding_model='gru', n_layers=0))
+
+    def test_the_settings_warning_names_the_depth_of_y(self):
+        from neural_mi.run import _unread_settings
+        # The CNN reads no dropout, and the linear encoder of Y has no hidden layer for it.
+        model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', n_layers_y=0, dropout=0.2)
+        (names, text), = _unread_settings('estimate', model, None)
+        assert names == ['dropout'] and 'an MLP without a hidden layer (n_layers_y=0)' in text
+
+
 class TestTheNoteOnALargeFirstLayer:
     """A first embedding layer larger than Model(large_first_layer=...) is noted at the info level."""
 

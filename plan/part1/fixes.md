@@ -31,7 +31,7 @@ reviews its commits before the next batch starts.
 | `dead-c` | X-06, X-07, X-10 |
 | `final review` | B-20 |
 | `open points` | B-21 |
-| `linear encoder` | B-22 |
+| `linear encoder` | B-22, B-23 |
 | `establish` | Q-01 to Q-05 (done, see the last section) |
 
 ## The flow test, the guard for every later step
@@ -591,6 +591,37 @@ failed before the change.
 **Numbers.** None changes, because the networks are built as before.
 
 **Done when.** The new tests pass.
+
+### B-23 `n_layers_y=0` builds a linear encoder for Y
+
+**Why.** Y takes the depth of X where `n_layers_y` is unset. `build_critic` read the depth of Y
+as `n_layers_y or n_layers` (utils.py), so the value 0 counted as unset. With `n_layers=2` and
+`n_layers_y=0` both encoders had two hidden layers, and no message said so. The schema gave
+`n_layers_y` no minimum, so `n_layers_y=-1` built the linear encoder that 0 asks for. The Y
+decoder read its depth in the same way (analysis/task.py). The fault was found during B-22. The
+settings check of `run()` already read `n_layers_y=0` as a depth of 0, so the check and the
+builder disagreed.
+
+**Change.**
+1. `build_critic` and the builder of the Y decoder take the depth of X only where `n_layers_y`
+   is None.
+2. The schema gives `n_layers_y` the minimum 0, as `n_layers` has.
+3. The refusal of a depth of 0 for an encoder that cannot be linear names the settings of its
+   side. These are `n_layers_y` and `embedding_model_y` where they are set.
+
+**Tests.** `tests/test_network_settings.py`, `TestADepthOfZeroForYIsAValue`, with five tests,
+and `test_a_y_depth_of_zero_is_a_value` in `tests/test_decoders.py`. Four of the six failed
+before the change.
+
+**Pages.** The row of `n_layers_y` in `reference/PARAMETERS.md`.
+
+**Numbers.** They change only for a call with `n_layers_y=0`. A call with a negative
+`n_layers_y` now raises.
+
+**Done when.** The new tests pass.
+
+**As executed.** The owner asked for B-22 and has not seen this step. It is a commit of its own,
+so that it can be taken back alone.
 
 ## The analyses
 

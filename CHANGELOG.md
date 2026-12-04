@@ -1145,6 +1145,18 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: `n_layers_y=0` builds a linear encoder for Y
+
+Y takes the depth of X where `n_layers_y` is unset. The builder read the depth
+of Y as `n_layers_y or n_layers`, so the value 0 counted as unset.
+`Model(n_layers=2, n_layers_y=0)` built two hidden layers on both sides and said
+nothing. The setting had no minimum, so `n_layers_y=-1` built the linear encoder
+that 0 asks for. `n_layers_y=0` now builds a linear encoder for Y, as
+`n_layers=0` does for X, and a negative value is refused. The Y decoder reads
+its depth in the same way. The refusal of a depth of 0 for an encoder that
+cannot be linear now names the settings of its side. Numbers change only for a
+call with `n_layers_y=0`.
+
 ### Fixed: a linear MLP reports the settings that it does not read
 
 `Model(n_layers=0)` builds an MLP of one linear layer. That layer has a bias. It

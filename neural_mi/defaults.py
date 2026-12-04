@@ -135,7 +135,7 @@ BASE_PARAMS_SCHEMA = {
     'embedding_model_y': {'type': str, 'default': None},
     'embedding_dim_y': {'type': int, 'default': None},
     'hidden_dim_y': {'type': (int, list), 'default': None},
-    'n_layers_y': {'type': int, 'default': None},
+    'n_layers_y': {'type': int, 'min': 0, 'default': None},
     'custom_embedding_cls_y': {'type': type, 'default': None},
     'max_n_batches': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
     'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
