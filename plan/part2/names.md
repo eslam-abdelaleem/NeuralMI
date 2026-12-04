@@ -6,9 +6,9 @@ points. The sections below contain the answers of the author to those points. On
 owner accepted the rules of a name (see "The fourth answer of the owner"). On the same day the
 owner accepted the last open names, the moves between groups, two groups in place of
 `nmi.Training` and the names of `nmi.dimensionality` (see "The fifth answer of the owner"). A
-fourth blind reading then read every name of this file. The names are decided. Seven smaller
-suggestions that change more than a name wait for a word of the owner (see "Suggestions that are
-more than a name"). No name has changed in the package or in `call_forms.py`.
+fourth blind reading then read every name of this file. The names are decided. Six smaller
+changes come with them. The owner agreed to three of the six on the same day and asked about the
+other three (see "The sixth answer of the owner"). No name has changed in the package or in `call_forms.py`.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
@@ -63,6 +63,23 @@ On 4 Dec 2026 the owner answered the six questions that were left.
 
 The fourth reading ran after this answer. It showed every name in the group that the answer
 gives it.
+
+## The sixth answer of the owner
+
+Six smaller changes come with the names. The owner answered them on 4 Dec 2026, after the fourth
+reading.
+
+| | The change | The answer of the owner | State |
+|--|----|----|--|
+| 1 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)` | yes | decided |
+| 2 | One definition for the two thresholds of the held-out shortfall | The owner asked whether two settings are left or one | two settings are left, with one definition. It waits for a word of the owner |
+| 3 | The value `'index'` of the channel split goes | yes | decided |
+| 4 | `set_verbose` goes, and `set_verbosity` takes lower-case levels | yes | decided |
+| 5 | Six values change | The owner asked why `'zscore'` replaces `'std'`, whether the backbone encoder should be `'pretrained'` or stay `'pretrained_backbone'`, and where `'temporal'` is written | open for these three values. The owner raised no point on `'none'`, on `'column_interleaved'` or on the values of `curve_diagnosis` |
+| 6 | The module `nmi.preprocessing` becomes `nmi.transforms` | The owner asked why, and noted that the word transforms can carry another meaning | open |
+
+The answers of the author to the open rows are at the end of "Suggestions that are more than a
+name".
 
 ## The rules of a name
 
@@ -1121,8 +1138,9 @@ method. `'blocked'` says that rows stay together.
 The value `'index'` and the function `set_verbose` were not shown, because they go. The lower-case
 levels of `set_verbosity` were not shown either.
 
-The setting names of this table are decided. The changes of a value wait for a word of the owner
-(rows 6, 10 and 14 of "Suggestions that are more than a name").
+The setting names of this table are decided. The owner agreed on 4 Dec 2026 that the value
+`'index'` goes. Three of the other values wait for a word of the owner (row 14 of "Suggestions
+that are more than a name").
 
 ## The keys of a result
 
@@ -1318,26 +1336,59 @@ The first audit listed seven suggestions that change more than a name. This audi
 | | Suggestion | State |
 |--|----|--|
 | 1 | `step_size` is always a distance in the unit of `window_size`, and a new `step_fraction` is the fraction. A stream with both is refused. | agreed by the owner on 3 Dec 2026 |
-| 2 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. | in the first audit, no point raised. It waits for a word of the owner |
+| 2 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 3 | `warn_chunk_rows_below` (today `min_reliable_samples`) moves from `nmi.Training` to `nmi.Rigorous`. | agreed by the owner on 4 Dec 2026, with the other moves |
-| 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | in the first audit, changed here: two names in place of one. It waits for a word of the owner |
+| 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | in the first audit, changed here: two names in place of one. The owner asked whether two settings are left or one (see below). It waits for a word of the owner |
 | 5 | `ceiling_mi_fraction` of `nmi.dimensionality` and `ceiling_fraction` of `nmi.Training` are both 0.85 and warn near the ceiling of the estimator. `nmi.dimensionality` reads the threshold, now in `nmi.Evaluation`, and one setting is left. | agreed by the owner on 4 Dec 2026, with the names of `nmi.dimensionality` |
-| 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | changed here. The first audit let `channel_split` take the list. It waits for a word of the owner |
+| 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | open, a detail of point 1 |
 | 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | agreed by the owner on 4 Dec 2026 |
-| 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | waits for a word of the owner |
-| 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | waits for a word of the owner |
+| 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | agreed by the owner on 4 Dec 2026, in the sixth answer |
+| 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | the owner raised no point on it in the sixth answer |
 | 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | agreed by the owner on 4 Dec 2026 |
 | 12 | `nmi.Training` becomes two groups, `nmi.Training` and `nmi.Evaluation`. | decided by the owner on 4 Dec 2026 |
 | 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | agreed by the owner on 4 Dec 2026, with `split_method` |
-| 14 | `encoder='pretrained_backbone'` becomes `'backbone'`, `'std'` becomes `'zscore'`, `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | waits for a word of the owner |
-| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | waits for a word of the owner |
+| 14 | `encoder='pretrained_backbone'` becomes `'backbone'`, `'std'` becomes `'zscore'`, `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | the owner asked about `'zscore'`, the backbone encoder and `'lagged'` (see below) and raised no point on the other values. It waits for a word of the owner |
+| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | the owner asked why, and noted that the word can carry another meaning (see below). It waits for a word of the owner |
 | 16 | The final message and the summary of `nmi.dimensionality` name the next smaller size that was fitted, when the grid skipped sizes below the reading (see the section on the function). | agreed by the owner on 4 Dec 2026 |
 
-Seven rows wait for a word of the owner: 2, 4, 6, 9, 10, 14 and 15. Rows 10 and 14 are one
-question, the values that change. Row 7 is a detail of point 1. The other eight rows are decided.
-No name of a setting depends on the seven, with one exception. If the options of an estimator
-stay a dict (row 2), `nmi.Estimator` keeps its setting `params`.
+Three rows wait for a word of the owner: 4, 14 and 15. Row 7 is a detail of point 1. The other
+rows are decided, or the owner raised no point on them. No name of a setting depends on the three.
+
+**The open rows after the sixth answer of the owner.**
+
+- *Row 4, two settings or one.* Two settings are left. `warn_held_out_shortfall_above` of
+  `nmi.Evaluation` checks every trained network of every call and has the default 0.5.
+  `warn_reference_held_out_shortfall_above` of `nmi.dimensionality` checks the reference fit of
+  that function and has the default 0.1. What becomes one is how the number is read. Today
+  `Training(gap_share=0.5)` warns when the held-out value is below this share of the training
+  value. `held_out_gap=0.1` warns when the held-out value falls short of the training value by
+  more than this share. After the change both are read in the second way. One shared setting
+  would loosen the check of the reference or tighten the general one.
+- *Row 14, `'zscore'` for `'std'`.* `whitening='std'` runs the class `ZScore`, the same transform
+  as `Preprocessing(channel='zscore')`. With the change one operation has one word. The readers
+  read both words right, so the change is for consistency alone.
+- *Row 14, the backbone encoder.* `embedding_model='pretrained_backbone'` selects a torchvision
+  network and freezes its weights. The weights are random unless `pretrained=True`, and the
+  default is `False`. A value with the word pretrained is therefore false for a user who sets
+  nothing else. Two forms are true. In the first, the value stays `'pretrained_backbone'` and the
+  ImageNet weights are loaded by default. The first call then downloads them, and
+  `use_pretrained_weights=False` gives the random weights. In the second, the value is
+  `'backbone'` and the default stays as it is. The author suggests the first. It is what the
+  encoder is for, and both readers of the third reading read `'pretrained_backbone'` as a network
+  with trained weights. `'pretrained'` alone does not say what is pretrained.
+- *Row 14, `'lagged'` for `'temporal'`.* The value belongs to `split_method` of
+  `nmi.dimensionality`. Without y, it compares x with the same x `lag` steps later. Both readers
+  of the third reading read `'temporal'` as the past of the recording against its future.
+- *Row 15, the module.* The groups `nmi.Processing` and `nmi.Preprocessing` keep their names, and
+  so do the arguments `processing=` and `preprocessing=`. The row concerns the module that
+  contains the six transform classes. A user writes it for a transform with a setting, as in
+  `nmi.preprocessing.ARWhitening(order=4)`, or for a transform of their own. The module and the
+  class `nmi.Preprocessing` differ by one capital letter. Transform is already the word of the
+  library for these objects, in `channel_transform`, in `time_transform` and in the base class
+  `Transform`. The owner noted that the word can carry another meaning. In torchvision it means
+  an augmentation. Keeping `nmi.preprocessing` is the alternative. It costs little, because the
+  pages name the module four times.
 
 Two more observations belong to other points of `README.md`. `window_size` and the step are
 written in the settings of each stream, although every stream of a call must share them (point 2,

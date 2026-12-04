@@ -21,8 +21,8 @@ Four things in this folder are known to change.
    end" below). The owner accepted the rules of a name on 4 Dec 2026, and then the
    last open names, four moves between groups, a new group `nmi.Evaluation` beside
    `nmi.Training`, and the names of `nmi.dimensionality` (`names.md`). A fourth blind reading
-   read every name. The names are decided. Seven smaller suggestions of `names.md` wait for a
-   word of the owner. The steps of phase A are not yet rewritten for the new form.
+   read every name. The names are decided. Six smaller changes come with them. The owner
+   agreed to three of the six and asked about the other three (`names.md`). The steps of phase A are not yet rewritten for the new form.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
@@ -47,7 +47,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Seven smaller suggestions that change more than a name wait for a word of the owner (`names.md`, "Suggestions that are more than a name") |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them. The owner agreed to three and asked about three: the two thresholds of the held-out shortfall, three of the values that change, and the module `nmi.transforms` (`names.md`, "The sixth answer of the owner") |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
@@ -718,10 +718,25 @@ contains the result, and the two `.jsonl` files beside it contain every guess.
 - With one paragraph on the procedure, both readers matched the six tuning numbers of
   `nmi.dimensionality` to their names.
 
-Seven rows of "Suggestions that are more than a name" in `names.md` wait for a word of the owner.
-They are six questions: the options of an estimator as keywords, one definition of the held-out
-shortfall, the value `'index'` of the channel split, `set_verbose`, the values that change, and
-the module `nmi.transforms`.
+**The sixth answer of the owner on 4 Dec 2026.** Six smaller changes come with the names.
+
+1. The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. The
+   owner agreed.
+2. One definition for the two thresholds of the held-out shortfall. The owner asked whether two
+   settings are left or one. Two are left, with one definition.
+3. The value `'index'` of the channel split goes. The owner agreed.
+4. `set_verbose` goes, and `set_verbosity` takes lower-case levels. The owner agreed.
+5. Six values change. The owner asked why `'zscore'` replaces `'std'`, whether the backbone
+   encoder should be `'pretrained'` or stay `'pretrained_backbone'`, and where `'temporal'` is
+   written. The owner raised no point on the other three values.
+6. The module `nmi.preprocessing` becomes `nmi.transforms`. The owner asked why, and noted that
+   the word transforms can carry another meaning.
+
+The points 2, 5 and 6 wait for a word of the owner. `names.md` contains the answers of the
+author at the end of "Suggestions that are more than a name". Two of them offer a choice. The
+backbone encoder keeps the value `'pretrained_backbone'` and loads the ImageNet weights by
+default, or it becomes `'backbone'` with random weights by default as today. The module becomes
+`nmi.transforms`, or it stays `nmi.preprocessing`.
 
 **How a setting is passed.** The owner agreed to this rule on 3 Dec 2026, with `True` or an
 object for a step. `check_form` in `call_forms.py` tests the rule.
@@ -948,6 +963,12 @@ The owner has settled these points.
 - The last blind reading of all names is done, and no name is read wrong by both readers. Every
   warning names its `warn_` setting with its group, because a reader of the bare name does not
   know the group.
+- The options of an estimator are keywords of `nmi.Estimator`, as in
+  `nmi.Estimator('ksg', n_neighbors=4)`. The setting `params` goes (4 Dec 2026, sixth
+  answer).
+- The value `'index'` of the channel split of `nmi.dimensionality` goes. A list in
+  `first_side_channels` selects that split.
+- `set_verbose` goes. `set_verbosity` takes its levels in lower case.
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
@@ -957,7 +978,7 @@ that change if the answer differs.
    (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
    the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
-   The names are decided, and seven smaller suggestions wait for a word of the owner
+   The names are decided, and three smaller changes wait for a word of the owner
    (`names.md`). The steps A-01 to A-04 are rewritten once they are settled.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
