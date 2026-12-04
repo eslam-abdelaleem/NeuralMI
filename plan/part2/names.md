@@ -7,18 +7,21 @@ owner accepted the rules of a name (see "The fourth answer of the owner"). On th
 owner accepted the last open names, the moves between groups, two groups in place of
 `nmi.Training` and the names of `nmi.dimensionality` (see "The fifth answer of the owner"). A
 fourth blind reading then read every name of this file. The names are decided. Six smaller
-changes come with them, and the owner answered them on the same day. Two questions are left: how
-a network of torchvision is selected, and the name of the module with the transform classes (see
-"The seventh answer of the owner"). No name has changed in the package or in `call_forms.py`.
+changes come with them, and the owner answered them on the same day. The last two questions were
+how a network of torchvision is selected and what the module with the transform classes is
+called. The owner answered both (see "The eighth answer of the owner"). One small point came up
+afterwards and waits for the owner: the classes of `nmi.models` that end in `Embedding` (see
+"The functions and the groups"). No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 124 of the settings.
-Today 51 of them follow every rule that covers them. With the names of this file all 124 do. 119
-names change, 74 stay, two settings go and two are new. Two readers who had never seen the library
-read 131 of the 195 names of today right. Two other readers read 182 of the 195 names of this
-file right, and no name was read wrong by both. Readers of the same two kinds read 184 other
-names: the functions, the values of a setting and the keys of a result. They read 167 of them
-right, and none was read wrong by both.
+Today 51 of them follow every rule that covers them. With the names of this file all 124 do. 118
+names change, 74 stay, three settings go and five are new. The library then has 197 settings. Two
+readers who had never seen the library read 131 of the 195 names of today right. Two other
+readers read the 195 names that the owner had accepted by then. They read 182 right, and no name
+was read wrong by both. The owner added three settings after that reading, and no reader has seen
+them. Readers of the same two kinds read 184 other names: the functions, the values of a setting
+and the keys of a result. They read 167 of them right, and none was read wrong by both.
 
 ## The five points of the owner
 
@@ -73,14 +76,14 @@ reading.
 | | The change | The answer of the owner | State |
 |--|----|----|--|
 | 1 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)` | yes | decided |
-| 2 | One definition for the two thresholds of the held-out shortfall | The owner asked whether two settings are left or one | two settings are left, with one definition. It waits for a word of the owner |
+| 2 | One definition for the two thresholds of the held-out shortfall | The owner asked whether two settings are left or one | decided by the seventh answer: two settings are left, with one definition |
 | 3 | The value `'index'` of the channel split goes | yes | decided |
 | 4 | `set_verbose` goes, and `set_verbosity` takes lower-case levels | yes | decided |
-| 5 | Six values change | The owner asked why `'zscore'` replaces `'std'`, whether the backbone encoder should be `'pretrained'` or stay `'pretrained_backbone'`, and where `'temporal'` is written | open for these three values. The owner raised no point on `'none'`, on `'column_interleaved'` or on the values of `curve_diagnosis` |
-| 6 | The module `nmi.preprocessing` becomes `nmi.transforms` | The owner asked why, and noted that the word transforms can carry another meaning | open |
+| 5 | Six values change | The owner asked why `'zscore'` replaces `'std'`, whether the backbone encoder should be `'pretrained'` or stay `'pretrained_backbone'`, and where `'temporal'` is written | decided by the seventh and the eighth answer. The owner raised no point on `'none'`, on `'column_interleaved'` or on the values of `curve_diagnosis` |
+| 6 | The module `nmi.preprocessing` becomes `nmi.transforms` | The owner asked why, and noted that the word transforms can carry another meaning | decided by the eighth answer: `nmi.transforms` |
 
-The answers of the author to the open rows are at the end of "Suggestions that are more than a
-name".
+The next two answers closed rows 2, 5 and 6. The replies of the author to the questions of the
+owner are at the end of "Suggestions that are more than a name".
 
 ## The seventh answer of the owner
 
@@ -90,9 +93,22 @@ On 4 Dec 2026 the owner answered the rows that the sixth answer had left open.
 |--|----|----|--|
 | 1 | Two thresholds of the held-out shortfall with one definition | yes | decided |
 | 2 | `'zscore'` in place of `'std'` | `'std'` for both settings, as the better known word | decided. `Preprocessing(channel='zscore')` becomes `channel_transform='std'`, and the whitening keeps `'std'` |
-| 3 | The backbone encoder: `'pretrained_backbone'` with pretrained weights by default, or `'backbone'` | Neither. The owner asked why a network of torchvision is another kind of encoder than `'cnn'`, and suggested three choices that do not depend on each other: the network, pretrained weights, and an encoder that stays frozen, also for a custom encoder | open. The reply of the author is row 17 of "Suggestions that are more than a name" |
+| 3 | The backbone encoder: `'pretrained_backbone'` with pretrained weights by default, or `'backbone'` | Neither. The owner asked why a network of torchvision is another kind of encoder than `'cnn'`, and suggested three choices that do not depend on each other: the network, pretrained weights, and an encoder that stays frozen, also for a custom encoder | decided by the eighth answer. The reply of the author is row 17 of "Suggestions that are more than a name" |
 | 4 | `'lagged'` in place of `'temporal'` | yes | decided |
-| 5 | The module: `nmi.transforms`, or `nmi.preprocessing` as today | The owner asked whether two modules are left or one | open. One module is left, under a new name |
+| 5 | The module: `nmi.transforms`, or `nmi.preprocessing` as today | The owner asked whether two modules are left or one | decided by the eighth answer. One module is left, under a new name |
+
+## The eighth answer of the owner
+
+On 4 Dec 2026 the owner answered the last three questions about the names.
+
+| | The question | The answer of the owner | What follows |
+|--|----|----|----|
+| 1 | The encoder as three choices that do not depend on each other: the network, pretrained weights, and an encoder that stays frozen. Both switches are off by default, and a Y side with an encoder of its own has switches of its own | yes | `encoder='resnet18'`, `use_pretrained_weights`, the new `freeze_encoder`, and a `_y` form of both switches. The value `'pretrained_backbone'` and the setting for the name of the network go. The work is step A-11 of `5_api_pages_release.md` |
+| 2 | The module with the six transform classes: `nmi.transforms`, or `nmi.preprocessing` as today | `nmi.transforms` | The group `nmi.Preprocessing` and the argument `preprocessing=` stay |
+| 3 | The class `ZScore` becomes `Standardize` | yes | One operation has one word: the value `'std'` and the class `Standardize` |
+
+These were the last questions that the author had asked about the names. Rows 15 and 17 of
+"Suggestions that are more than a name" contain the detail.
 
 ## The rules of a name
 
@@ -111,15 +127,15 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 80 of the 195 names start
-with a role. Today 38 do.
+**The role is the first word.** It says what kind of setting this is. 83 of the 197 names start
+with a role. Today 38 of the 195 do.
 
 | First word | The setting is | Settings | Examples |
 |--|----|--|--|
 | `n_` | a number of things that the call makes or has | 14 | `n_permutations`, `n_chunks`, `n_layers`, `n_neighbors` |
 | `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 15 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
 | `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 23 | `warn_rows_below`, `warn_ceiling_fraction_above` |
-| `use_` | a switch that turns a part of the model or of the training on | 12 | `use_bias`, `use_decoder`, `use_mixed_precision` |
+| `use_` | a switch that turns a part of the model or of the training on | 13 | `use_bias`, `use_decoder`, `use_mixed_precision` |
 | `drop_` | a switch that removes data | 2 | `drop_empty_windows`, `drop_bursty_neurons` |
 | `return_` | a switch that adds something to the result | 3 | `return_embeddings` |
 | `track_` | a switch that records something at every epoch | 3 | `track_train_mi`, `track_embeddings` |
@@ -127,8 +143,8 @@ with a role. Today 38 do.
 | `save_` | something that is written to disk | 1 | `save_best_model_path` |
 | `custom_` | an object of the user that replaces a part | 3 | `custom_encoder`, `custom_critic` |
 
-Three more switches keep a verb of their own: `gaussianize`, `rotate_each_epoch` and
-`convert_counts_to_rates`.
+Five more switches have a verb of their own: `gaussianize`, `rotate_each_epoch`,
+`convert_counts_to_rates`, `freeze_encoder` and `freeze_encoder_y`.
 
 **The unit is the last word before the side.** It says what kind of value this is. 126 names end
 in a unit.
@@ -146,11 +162,11 @@ in a unit.
 | `_path`, `_device`, `_indices`, `_names`, `_value` | what the word says | `train_indices`, `padding_value` |
 
 **The side is the last word.** `_x`, `_y` and `_w` name the signal, and `_head` names the head of
-the hybrid critic. 26 names end in a side. Today the side stands first in six settings of
+the hybrid critic. 28 names end in a side. Today the side stands first in six settings of
 `nmi.Processing` (`x_params`, `x_time`), in the middle of `lr_head_multiplier`, and last everywhere
 else.
 
-**A name without a role and without a unit is the thing itself.** 31 names are of this kind. They
+**A name without a role and without a unit is the thing itself.** 30 names are of this kind. They
 are a part that is chosen by its name (`encoder`, `critic`, `optimizer`, `scheduler`,
 `activation`), a term that every user of the field knows (`dropout`, `patience`, `seed`, `stride`,
 `lag`), or an argument that says what the function estimates (`given`, `pairwise`,
@@ -173,13 +189,14 @@ covers and the names that follow it.
 | A dict that is passed on to a part ends in `_params` | 8 | 8 | 8 |
 | An object of the user that replaces a part starts with `custom_` | 3 | 3 | 3 |
 
-The table counts the settings of today. The two new settings follow their rules as well.
-`n_repeats` starts with `n_`, and `step_fraction` ends in `_fraction`.
+The table counts the settings of today. The five new settings follow their rules as well.
+`n_repeats` starts with `n_`, and `step_fraction` ends in `_fraction`. The three new switches of
+`nmi.Model` start with a verb, and two of them end in the side `_y`.
 
 Today one idea is written with many words. A share ends in `_fill`, `_fraction`, `_improvement`,
 `_ratio`, `_share` or `_shift`. A factor ends in `_multiple`, `_multiplier` or `_reach`. A choice
-of a method ends in ten different words. A switch starts with 18 different first words, and with
-8 after. Four settings start with `min_` or `max_` today and only warn (`min_permutations`,
+of a method ends in ten different words. A switch starts with 18 different first words today. After, the
+27 switches start with 9. Four settings start with `min_` or `max_` today and only warn (`min_permutations`,
 `max_encoding_width`, `min_reliable_samples`, `max_tied_share`). Two start with `n_` and are no
 number of things that the call makes (`n_seconds`, `n_epochs`). 74 names of today have no role and
 no unit and are no plain thing. None is left after.
@@ -187,14 +204,16 @@ no unit and are no plain thing. None is left after.
 **Should every switch start with `use_`?** The owner asked this as point 1. The rule is a verb
 for every switch, with `use_` as one of five verbs. The owner accepted it on 4 Dec 2026.
 
-- `use_` fits a switch that turns a part on, and 12 switches take it. Seven of them have no verb
+- `use_` fits a switch that turns a part on, and 13 switches take it. Seven of them have no verb
   today: `bias`, `bidirectional`, `linear_path`, `zero_start`, `shared_encoder`, `pretrained` and
-  `input_scaling`.
+  `input_scaling`. One is new, `use_pretrained_weights_y`.
 - `use_` does not fit a switch that removes data, adds an output, records a value or prints.
   `use_drop_empty_windows` and `use_return_embeddings` read worse than the names of today. Those
   nine switches start with the verb of what they do: `drop_`, `return_`, `track_` or `show_`.
 - Three switches name a transformation with a verb of its own and keep it (`gaussianize`,
-  `rotate_each_epoch`, `convert_counts_to_rates`).
+  `rotate_each_epoch`, `convert_counts_to_rates`). The new switch `freeze_encoder` has a verb of
+  its own as well. Freeze is the word of the field for weights that are not trained, and
+  `use_frozen_encoder` says the same with more words.
 - An argument of a function that says what is estimated has no verb: `pairwise`,
   `both_directions`, `rigorous`, `permutation`. `nmi.transfer_entropy(x, y, both_directions=True)`
   reads as a sentence, and `use_both_directions=True` does not.
@@ -315,6 +334,10 @@ result, the groups that the readers chose for each setting, and the matching tas
 Each column counts 195 names. The second and the third list contain `step_fraction` and leave out
 `params` of `nmi.Estimator`. The fourth list also contains `n_repeats` and leaves out the ceiling
 threshold of `nmi.dimensionality`.
+
+The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the
+182 names that both readers read right, and adds three switches that no reader saw. Of the 197
+names after, both readers read 181 right, 13 are in between, and three were not read.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -515,7 +538,7 @@ Kept, read right by both readers: `bin_size`, `max_spikes_per_window`, `drop_emp
 
 ### `nmi.Model`
 
-39 settings. 21 change.
+39 settings. 20 change. `pytorch_predefined` goes. `use_pretrained_weights_y` is new. `freeze_encoder` is new. `freeze_encoder_y` is new.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -534,12 +557,15 @@ Kept, read right by both readers: `bin_size`, `max_spikes_per_window`, `drop_emp
 | `max_n_batches` | `max_rows_at_once` | It is a number of rows. Both readers took it for a number of batches. | WW → RR → RR → RR |
 | `custom_embedding_cls` | `custom_encoder` | As `encoder`. | RR → RR → RR → RR |
 | `custom_embedding_cls_y` | `custom_encoder_y` | As `encoder`. | RR → RR → RR → RR |
-| `pytorch_predefined` | `backbone` | It is the name of a torchvision network, such as `'resnet18'`. | WW → RR → RR → RR |
 | `pretrained` | `use_pretrained_weights` | A switch starts with a verb. The word weights says what is pretrained. | RR → RR → RR → RR |
 | `beta` | `mi_weight` | Both readers took it for the weight of the KL term, as in a β-VAE. It is the weight of the MI term, as β is in DVSIB. | WW → RR → RR → RR |
 | `decoder_lambda` | `reconstruction_weight` | A weight of a term of the loss ends in `_weight`, as in `mi_weight`. `decoder_weight` can also mean the weights of the decoder. | RR → RR → RR → RR |
 | `decoder_lambda_x` | `reconstruction_weight_x` | As `reconstruction_weight`. | RR → RR → RR → RR |
 | `decoder_lambda_y` | `reconstruction_weight_y` | As `reconstruction_weight`. | RR → RR → RR → RR |
+| `pytorch_predefined` | goes | A network of torchvision is a value of `encoder` itself, as in `encoder='resnet18'`. The owner decided this on 4 Dec 2026. The readings 2 to 4 showed the name `backbone`. | WW → RR → RR → RR |
+| new | `use_pretrained_weights_y` | The switch of the Y side, for a Y side with an encoder of its own. It is off unless set. | no reader saw it |
+| new | `freeze_encoder` | It keeps the encoder fixed while a head is trained on top of it. It works with every encoder and with `custom_encoder`. A frozen encoder with random weights warns. | no reader saw it |
+| new | `freeze_encoder_y` | The switch of the Y side, for a Y side with an encoder of its own. It is off unless set. | no reader saw it |
 
 Kept, read right by both readers: `embedding_dim`, `hidden_dim`, `n_layers`, `embedding_dim_y`, `hidden_dim_y`, `n_layers_y`, `hidden_dim_head`, `n_layers_head`, `kernel_size`, `dropout`, `norm_layer`, `activation`, `use_spectral_norm`, `custom_critic`, `use_variational`, `use_decoder`, `decoder_output_activation_x`, `decoder_output_activation_y`.
 
@@ -1085,7 +1111,7 @@ that is no warning threshold. The name stays.
   Both readers of the third reading had read the name right. The pages show it in a `with`
   statement.
 
-Four more findings came from reading the list of public names.
+Five more findings came from reading the list of public names.
 
 - `set_verbose(True)` and `set_verbosity(level)` do the same thing. One function is enough, and
   `set_verbosity` is the one that says what it sets.
@@ -1094,9 +1120,16 @@ Four more findings came from reading the list of public names.
 - `nmi.preprocessing` is a module, `nmi.Preprocessing` is a class, and `preprocessing=` is an
   argument. The module contains the transform objects (`PCA`, `ARWhitening`). `nmi.transforms` is
   a name for it that does not repeat the word. Both readers of the fourth reading read
-  `transforms.ZCA()` right.
+  `transforms.ZCA()` right. The owner chose `nmi.transforms` on 4 Dec 2026.
 - `nmi.utils` shows 40 internal helpers to the user. This belongs to the steps of `README.md` that
   decide what is public.
+- A user who writes an encoder of their own subclasses `nmi.models.BaseEmbedding`, and the class
+  goes into `custom_encoder`. Under the rule "one idea, one word" the class is `BaseEncoder`.
+  Three more classes of `nmi.models` end in `Embedding`: `LRUEmbedding`, `BranchedEmbedding` and
+  `PretrainedBackboneEmbedding`. The last one needs a new name in any case (step A-11), because
+  its network can then be trained and its weights can be random. This point came up on 4 Dec
+  2026, after the eighth answer, while step A-11 was written. No reader read these class names,
+  and the owner has not answered the point yet.
 
 All the function names from the literature were read right in both readings: `transfer_entropy`,
 `active_information_storage`, `predictive_information`, `instantaneous_mi`, `block_mi`, `mi_rate`,
@@ -1121,10 +1154,10 @@ every critic and every value of `split_method`, `shuffle_method`, `chunk_method`
 | Today | The finding | Suggested |
 |--|----|--|
 | `whitening=None` | The pages give `None` as the value that switches the whitening off. `nmi.Output(whitening=None)` reads as "not set", and the default `'std'` applies. The value cannot be written. | `embedding_whitening_method='none'` |
-| `whitening='std'` and `channel='zscore'` | Both run one transform, the class `ZScore`. One operation has two words. | `'std'` in both. The owner chose this word on 4 Dec 2026 |
+| `whitening='std'` and `channel='zscore'` | Both run one transform, the class `ZScore`. One operation has two words. | `'std'` in both, and the class becomes `Standardize`. The owner chose both on 4 Dec 2026 |
 | `input_scaling='auto'`, `'none'` | A switch written as two strings. | `use_input_scaling=True`, `False` |
 | `temporal_chunking=True`, `False`, `None` | The result reports the same choice as `chunking_mode='contiguous'` or `'permuted'`, and `Split` writes it as `'blocked'` or `'random'`. | `chunk_method='blocked'`, `'random'` in the setting and in the result |
-| `encoder='pretrained_backbone'` (P, P) | It selects a torchvision network. The weights are random unless the switch for pretrained weights is on, and the switch is off by default. Both readers read a network with trained weights. | open. On 4 Dec 2026 the owner suggested that the network is named in `encoder` itself, as in `encoder='resnet18'` (row 17 of the suggestions) |
+| `encoder='pretrained_backbone'` (P, P) | It selects a torchvision network. The weights are random unless the switch for pretrained weights is on, and the switch is off by default. Both readers read a network with trained weights. | The value goes. The network is named in `encoder` itself, as in `encoder='resnet18'`. The owner decided this on 4 Dec 2026 (row 17 of the suggestions) |
 | `split_method='temporal'` of `nmi.dimensionality` (W, W) | It compares X with a copy of X at a lag. Both readers read the past against the future. | `channel_split_method='lagged'` |
 | `split_method='index'` of `nmi.dimensionality` (P, P) | The split is the list of `channel_indices_x`. The readers read a split at one index. | The value goes. A list in `first_side_channels` selects this split. |
 | `'col_interleaved'` | It abbreviates beside `'row_interleaved'`. | `'column_interleaved'` |
@@ -1142,7 +1175,8 @@ method. `'blocked'` says that rows stay together.
 - Both read `encoder='backbone'` partly right, as the readers of the third reading had read
   `'pretrained_backbone'`. They read a network that the user supplies, and one still read
   pretrained weights. The gain of the new value is that it no longer says that the weights are
-  trained.
+  trained. The eighth answer of the owner removes this value, and no reader saw
+  `encoder='resnet18'`.
 - Both read `'lagged'` partly right. Both readers of the third reading had read `'temporal'`
   wrong. The new readers read the lag and missed that the two views are the same channels.
 - The four values of `curve_diagnosis` with an underscore were read as before, apart from
@@ -1151,10 +1185,10 @@ method. `'blocked'` says that rows stay together.
 The value `'index'` and the function `set_verbose` were not shown, because they go. The lower-case
 levels of `set_verbosity` were not shown either.
 
-The setting names of this table are decided. The owner agreed on 4 Dec 2026 that the value
-`'index'` goes, and decided the other values of this table. The value of the backbone encoder is
-the exception (rows 14 and 17 of "Suggestions that are more than a name"). After the reading the
-owner chose `'std'` in place of `'zscore'`. The third reading had shown `whitening_method='std'`,
+The setting names and the values of this table are decided. The owner agreed on 4 Dec 2026 that
+the value `'index'` goes, and decided the other values in the seventh and in the eighth answer
+(rows 14 and 17 of "Suggestions that are more than a name"). After the reading the owner chose
+`'std'` in place of `'zscore'`. The third reading had shown `whitening_method='std'`,
 and both readers read it right. No reader saw `channel_transform='std'`.
 
 ## The keys of a result
@@ -1365,12 +1399,12 @@ and the seventh answer of the owner adds one.
 | 12 | `nmi.Training` becomes two groups, `nmi.Training` and `nmi.Evaluation`. | decided by the owner on 4 Dec 2026 |
 | 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | agreed by the owner on 4 Dec 2026, with `split_method` |
 | 14 | `'zscore'` of `Preprocessing(channel=...)` becomes `'std'`, the word that the whitening has today. `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | decided by the owner on 4 Dec 2026, in the seventh answer. The author had suggested `'zscore'` for both settings, and the owner chose `'std'` as the better known word |
-| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`. | open. The owner noted that the word can carry another meaning, and asked whether two modules are left or one (see below) |
+| 15 | The module `nmi.preprocessing` becomes `nmi.transforms`, and the class `ZScore` becomes `Standardize`. | decided by the owner on 4 Dec 2026, in the eighth answer (see below) |
 | 16 | The final message and the summary of `nmi.dimensionality` name the next smaller size that was fitted, when the grid skipped sizes below the reading (see the section on the function). | agreed by the owner on 4 Dec 2026 |
-| 17 | A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`. `use_pretrained_weights` loads its weights. A new switch, `freeze_encoder`, keeps any encoder fixed while a head is trained on top of it. The value `'pretrained_backbone'` and the setting `backbone` go. | the idea of the owner on 4 Dec 2026, in place of a new name for the value. It waits for a word of the owner on the details (see below) |
+| 17 | A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`. `use_pretrained_weights` loads its weights. A new switch, `freeze_encoder`, keeps any encoder fixed while a head is trained on top of it. The value `'pretrained_backbone'` and the setting `backbone` go. | the idea of the owner on 4 Dec 2026, in place of a new name for the value. The owner confirmed the details in the eighth answer (see below) |
 
-Two rows wait for a word of the owner: 15 and 17. Row 7 is a detail of point 1. The other rows
-are decided, or the owner raised no point on them.
+No row waits for a word of the owner. Row 7 is a detail of point 1. The other rows are decided,
+or the owner raised no point on them.
 
 **The rows that the seventh answer decided.**
 
@@ -1383,7 +1417,7 @@ are decided, or the owner raised no point on them.
   v of today becomes 1 - v, and the default stays 0.5.
 - *Row 14, `'std'`.* `whitening='std'` and `Preprocessing(channel='zscore')` run one transform,
   the class `ZScore`. The owner chose `'std'` as the one word for both settings. The class needs
-  the same word. The author suggests `Standardize`, and the owner has not answered this yet.
+  the same word, and the owner agreed in the eighth answer that it becomes `Standardize`.
 - *Row 14, `'lagged'`.* The value belongs to `split_method` of `nmi.dimensionality`. Without y,
   it compares x with the same x `lag` steps later. Both readers of the third reading read
   `'temporal'` as the past of the recording against its future.
@@ -1408,7 +1442,8 @@ that do not depend on each other.
    today, with the sizes `hidden_dim`, `n_layers` and `embedding_dim`. The switch works with
    every encoder, also with `custom_encoder`.
 
-The author agrees with this split and adds four details for the owner to confirm.
+The author agreed with this split and added four details. The owner confirmed them in the
+eighth answer.
 
 - Both switches are off by default, so every encoder is trained from scratch unless the user
   asks for more. What the backbone encoder does today is then written
@@ -1421,9 +1456,24 @@ The author agrees with this split and adds four details for the owner to confirm
 - A frozen encoder with random weights is allowed and warns. Today it is the silent default of
   the backbone encoder.
 
+```python
+model=nmi.Model(encoder='resnet18')                               # trained from scratch
+model=nmi.Model(encoder='resnet18', use_pretrained_weights=True)  # ImageNet weights, trained further
+model=nmi.Model(encoder='resnet18', use_pretrained_weights=True,
+                freeze_encoder=True)                              # only the head is trained
+model=nmi.Model(encoder='mlp', use_pretrained_weights=True)       # stops: no pretrained weights for 'mlp'
+model=nmi.Model(custom_encoder=MyNet, freeze_encoder=True)        # a network of the user stays fixed
+model=nmi.Model(encoder='resnet18', use_pretrained_weights=True, freeze_encoder=True,
+                encoder_y='mlp')                                  # images on x, spikes on y
+```
+
+In the last call the two switches describe `encoder`, the network of the X side. The MLP of the Y
+side is trained from scratch.
+
 `freeze_` is a verb of its own in the rules of a name, beside `gaussianize`, `rotate_` and
-`convert_`. The records and the tables of this file change once the owner has confirmed the
-details. A step for the model is then added to `README.md`.
+`convert_`. The records and the tables of this file contain the change. `pytorch_predefined`
+goes, and `use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y` are new. The work
+is more than a rename, and step A-11 of `5_api_pages_release.md` describes it.
 
 **Row 15, the module.** One module is left, under a new name. Three things share one word today.
 
@@ -1439,9 +1489,11 @@ is where the objects are. A user writes it for a transform with a setting, as in
 `nmi.Preprocessing` differ by one capital letter today. Transform is already the word of the
 library for these objects, in `channel_transform`, in `time_transform` and in the base class
 `Transform`. The owner noted that the word can carry another meaning. In torchvision it means an
-augmentation. Keeping `nmi.preprocessing` is the alternative. It costs little, because the pages
-name the module four times. The functions of the file that no page shows to a user, such as the
-data check, stay in a module that is not public.
+augmentation. Keeping `nmi.preprocessing` was the alternative, and the owner chose `nmi.transforms` in
+the eighth answer. The pages name the module four times. The functions of the file that no page
+shows to a user, such as the data check, stay in a module that is not public. With the same
+answer the class `ZScore` becomes `Standardize`. The six classes of the module are then
+`Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`.
 
 Two more observations belong to other points of `README.md`. `window_size` and the step are
 written in the settings of each stream, although every stream of a call must share them (point 2,
@@ -1450,19 +1502,23 @@ in `call_forms.py`, and a group of their own is the alternative (point 1).
 
 ## Names that no reader has seen
 
-None is left among the settings. The fourth reading showed each one under its name after the
-renaming. The two exceptions are `channel_split_method` and `n_channel_splits`, and the third
-reading had shown those. `names_grammar.py` lists the settings that no reader saw, and the list
-is empty.
+Three settings are left, the three that the eighth answer of the owner added:
+`use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. `names_grammar.py` lists
+them. The fourth reading showed every other setting under its name after the renaming. The two
+exceptions are `channel_split_method` and `n_channel_splits`, and the third reading had shown
+those.
 
-Every function, class and value that this file renames was shown under its new name. The module
+The fourth reading showed every function, class and value that this file renamed up to then
+under its new name. The module
 name `nmi.transforms` was read as a part of `transforms.ZCA()`. Of the 74 keys of a result that
 change, the readers read 72 under the new name. The other two, `corrupted_signal` and
 `plateau_fraction`, report a setting, and the readers read the setting.
 
-The seventh answer of the owner came after the reading. No reader saw `channel_transform='std'`.
-If the owner confirms row 17 of the suggestions, no reader saw `encoder='resnet18'` and
-`freeze_encoder` either. All three are the usual words of the field.
+The seventh and the eighth answer of the owner came after the reading. No reader saw the values
+`channel_transform='std'` and `encoder='resnet18'`, the three new settings or the class
+`Standardize`. Each is a usual word of the field. A user of PyTorch freezes a network and loads
+pretrained weights, and a ResNet is known by its name in torchvision. No further reading is
+planned for these names.
 
 ## For the session that renames
 
@@ -1484,5 +1540,9 @@ settled (point 1), because both touch the same lines.
   today. A reader of a bare `warn_` name does not know its group, and the warning is where a user
   meets the threshold.
 - The pages show `grouped_warnings()` in a `with` statement and say what `_raw` means in a key.
+- Two changes of the eighth answer are more than a rename. The encoder is chosen, loaded and
+  frozen by three settings (step A-11). The file `neural_mi/preprocessing.py` is divided. Its six
+  transform classes become the public module `nmi.transforms`, with `ZScore` under the name
+  `Standardize`. Its other functions stay in a module that is not public.
 - The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for
   that setting. It is empty on every line.

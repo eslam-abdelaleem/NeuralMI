@@ -37,7 +37,7 @@ ROLES = {
     'custom_': 'an object of the user that replaces a part',
 }
 # A switch whose action has a verb of its own keeps that verb.
-OWN_VERBS = ('gaussianize', 'rotate_', 'convert_')
+OWN_VERBS = ('gaussianize', 'rotate_', 'convert_', 'freeze_')
 # The signal, or the part of the network, that the setting belongs to comes last.
 SIDES = ('_x', '_y', '_w', '_head')
 # The last word before the side says what kind of value it is.
@@ -171,7 +171,8 @@ def main():
     print('The first word of a switch today:',
           ', '.join(sorted({by_id[i]['today'].split('_')[0] for i in RULES['switch']['ids']})))
     print('The first word of a switch after:',
-          ', '.join(sorted({after[i].split('_')[0] for i in RULES['switch']['ids']})))
+          ', '.join(sorted({after[i].split('_')[0] for i in RULES['switch']['ids']}
+                           | {r['final'].split('_')[0] for r in new if 'switch' in r['rules']})))
     print('min_ or max_ today on a setting that only warns:',
           ', '.join(by_id[i]['today'] for i in RULES['warn']['ids'] if by_id[i]['today'].startswith(('min_', 'max_'))))
     print('n_ today on a setting that is no such number:',

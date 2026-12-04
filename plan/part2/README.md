@@ -22,8 +22,9 @@ Four things in this folder are known to change.
    last open names, four moves between groups, a new group `nmi.Evaluation` beside
    `nmi.Training`, and the names of `nmi.dimensionality` (`names.md`). A fourth blind reading
    read every name. The names are decided. Six smaller changes come with them, and the owner
-   answered them on the same day. Two questions are left: how a network of torchvision is
-   selected, and the name of the module with the transform classes (`names.md`). The steps of phase A are not yet rewritten for the new form.
+   answered them on the same day. The last answer decided that an encoder is chosen, loaded and
+   frozen by three settings (step A-11), and that the module with the transform classes is
+   `nmi.transforms` (`names.md`). The steps of phase A are not yet rewritten for the new form.
 3. Phase S (the safety net) is still needed. The flow test of Part 1 (`tests/test_flow.py`)
    compares the two routes of a call with each other and stores no numbers.
 4. The owner decided the reading rule of the time grid on 3 Dec 2026 (see "A window contains
@@ -48,7 +49,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | open |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
-| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 119 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth and a seventh answer. Two questions are left: how a network of torchvision is selected (the owner suggested `encoder='resnet18'` with the switches `use_pretrained_weights` and `freeze_encoder`), and the name of the module with the transform classes (`names.md`, "The seventh answer of the owner") |
+| 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. One small point is left: the classes of `nmi.models` that end in `Embedding` (`names.md`, "The eighth answer of the owner") |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
 
 ## A window contains recorded samples only
@@ -348,7 +349,8 @@ function that takes it. `mode` goes, together with the classes `Lag`, `Pairwise`
 and `Precision`. `lag` and `pairwise` are arguments, and `dimensionality` and `precision` are
 functions. The owner has also agreed to the rule for how a setting is passed ("How a setting is
 passed" below). The owner accepted the rules of a name on 4 Dec 2026, and then every name,
-four moves between groups and an eighth shared group, `nmi.Evaluation` (`names.md`). The parts of
+four moves between groups and an eighth shared group, `nmi.Evaluation` (`names.md`). The last
+answer of that day decided how an encoder is chosen, loaded and frozen (step A-11). The parts of
 this section follow the order of the discussion,
 so the earlier parts describe forms that are set aside. Do not start A-02 or A-03 until they are
 rewritten for the decided form. The engine of phase E does not depend on the public form.
@@ -752,9 +754,38 @@ encoder, and a name for the module.
 5. On the module the owner asked whether two modules are left or one. One is left, under a new
    name, and the group `nmi.Preprocessing` and the argument `preprocessing=` stay.
 
-The points 3 and 5 wait for a word of the owner. `names.md` contains the reply of the author to
-the idea of point 3, with four details to confirm (row 17 of "Suggestions that are more than a
-name"). The idea changes behaviour, so it becomes a step for the model once it is confirmed.
+`names.md` contains the reply of the author to the idea of point 3, with four details (row 17 of
+"Suggestions that are more than a name"). The next answer decided the points 3 and 5.
+
+**The eighth answer of the owner on 4 Dec 2026.** It answers the last questions that the author
+had asked about the names.
+
+1. The encoder is three choices that do not depend on each other, as the owner suggested, with
+   the four details of the author.
+   - The network. `encoder` takes the name of a network of torchvision beside the names of the
+     library, as in `encoder='resnet18'`. The value `'pretrained_backbone'` and the setting for
+     the name of the network (`pytorch_predefined` today) go.
+   - The weights. `use_pretrained_weights=True` loads them. For an encoder without pretrained
+     weights the call stops, and the message names the encoders that have them.
+   - What is trained. The new switch `freeze_encoder=True` keeps the encoder fixed, and the
+     library trains a head on top of it. It works with every encoder and with `custom_encoder`.
+   - Both switches are off by default. A Y side with an encoder of its own has the switches
+     `use_pretrained_weights_y` and `freeze_encoder_y`. A frozen encoder with random weights is
+     allowed and warns.
+   - Three behaviours change. A network of torchvision can be trained, its default becomes
+     "trained from scratch", and any encoder can be frozen. Step A-11 describes the work.
+2. The module with the six transform classes becomes `nmi.transforms`. The group
+   `nmi.Preprocessing` and the argument `preprocessing=` stay.
+3. The class `ZScore` becomes `Standardize`, so one operation has one word with the value
+   `'std'`.
+
+After this answer 118 settings change their name, 74 keep it, three go and five are new. The
+library then has 197 settings. No blind reader has seen the three new switches of the encoder.
+
+One small point came up while step A-11 was written, and the owner has not answered it yet. A
+user who writes an encoder of their own subclasses `nmi.models.BaseEmbedding`. Under the rule
+"one idea, one word" the class is `BaseEncoder`, and three more classes of `nmi.models` end in
+`Embedding` (`names.md`, "The functions and the groups").
 
 **How a setting is passed.** The owner agreed to this rule on 3 Dec 2026, with `True` or an
 object for a step. `check_form` in `call_forms.py` tests the rule.
@@ -994,6 +1025,15 @@ The owner has settled these points.
 - `'temporal'` of the channel split becomes `'lagged'`. `'none'` is the word for "off",
   `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` are
   written with an underscore.
+- The encoder is three choices that do not depend on each other. `encoder` names the network,
+  and a network of torchvision is one of its values, as in `encoder='resnet18'`.
+  `use_pretrained_weights` loads pretrained weights and stops the call for an encoder that has
+  none. `freeze_encoder` keeps any encoder fixed while a head is trained on top of it. Both
+  switches are off by default, and a Y side with an encoder of its own has a `_y` form of each.
+  The value `'pretrained_backbone'` and the setting `pytorch_predefined` go (4 Dec 2026, eighth
+  answer, step A-11).
+- The module with the transform classes is `nmi.transforms`, and the class `ZScore` becomes
+  `Standardize`. The group `nmi.Preprocessing` and the argument `preprocessing=` stay.
 - The plan is pushed once, when the planning is over.
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
@@ -1003,9 +1043,8 @@ that change if the answer differs.
    (E-02, E-09). The owner rejected a third positional argument for the conditioning signal and
    the argument `quantity=`, and decided the frame of the public form on 3 Dec 2026 (see the
    list above). `mode` and the classes of the analyses go, and how a setting is passed is decided.
-   The names are decided. Two questions wait for a word of the owner: how a network of
-   torchvision is selected, and the name of the module with the transform classes
-   (`names.md`). The steps A-01 to A-04 are rewritten once they are settled.
+   The names are decided (`names.md`). The steps A-01 to A-04 are not yet rewritten for the
+   decided form.
 2. A Gaussian estimator gives the cheap linear answer for every quantity and every analysis, on
    the same rows as the trained estimators. It can be selected like any estimator, and it can
    run beside a trained one in the same call. It replaces `plot_cross_correlation` (A-10).
@@ -1125,6 +1164,7 @@ that change if the answer differs.
 - [ ] A-08 The public names of the package
 - [ ] A-09 The generators return one form (optional)
 - [ ] A-10 A Gaussian estimator gives the cheap linear answer
+- [ ] A-11 An encoder is chosen, loaded and frozen by three settings
 
 **P. Pages, packaging and release**
 - [ ] P-01 Write the changelog of the first release

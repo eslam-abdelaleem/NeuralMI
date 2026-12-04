@@ -297,6 +297,92 @@ rows.
 **Done when.** `nmi.run(x, y, estimator='gaussian')` returns the exact value on Gaussian data
 within sampling error, and the same call with `mode='lag'` returns a curve.
 
+### A-11 An encoder is chosen, loaded and frozen by three settings
+
+**Decided.** The owner decided this form on 4 Dec 2026 (`names.md`, "The eighth answer of the
+owner" and row 17 of "Suggestions that are more than a name"). The step comes after R-01 and
+T-08. It uses the names after the renaming. Before the renaming, `encoder` is `embedding_model`,
+`use_pretrained_weights` is `pretrained` and `custom_encoder` is `custom_embedding_cls`.
+
+**Why.** The value `'pretrained_backbone'` bundles three choices (models/embeddings.py:997-1198).
+The network comes from torchvision, by the name in `pytorch_predefined` or `'resnet18'`
+(embeddings.py:1066). ImageNet weights are loaded when `pretrained=True`, and the default is
+`False` (embeddings.py:1069, defaults.py:153). The network is always frozen, also with random
+weights (embeddings.py:1126-1127), and a trainable MLP head maps its features to the embedding
+(embeddings.py:1130). A user who writes `embedding_model='pretrained_backbone'` and nothing else
+gets a frozen network with random weights, and no message says so. No setting trains a network of
+torchvision, and no setting freezes an encoder of the user. Both blind readers read the value as
+a network with trained weights.
+
+**Change.**
+1. *The network.* `encoder` takes the name of a network of torchvision beside the names of the
+   library, as in `encoder='resnet18'`. The table of encoders (R-01) resolves a name that it does
+   not contain through `torchvision.models.get_model`, and the validator accepts the same names
+   (validation.py:46-47). A name that neither knows stops the call. The message lists the
+   encoders of the library and says that every name of `torchvision.models.list_models()` is
+   accepted. A name of torchvision without torchvision installed stops with the message of
+   today, the one that names the extra `vision` (embeddings.py:1062-1065, pyproject.toml:53).
+2. Remove the value `'pretrained_backbone'` and the setting `pytorch_predefined` (config.py:87
+   and 120, defaults.py:129 and 152, utils.py:38 and 521, validation.py:47, analysis/task.py:242,
+   models/decoders.py:584).
+3. *The weights.* `use_pretrained_weights=True` loads the default weights of the network, as
+   `weights='DEFAULT'` does today. Each encoder declares whether pretrained weights exist for it,
+   as one more attribute beside the ones of R-01. For an encoder without them the call stops
+   before any training, and the message names the encoders that have them. The same is true of
+   `custom_encoder`, because a network of the user loads its own weights when it is built. Check
+   with torchvision how to ask whether a network has weights (`get_model_weights`).
+4. *What is trained.* `freeze_encoder=True` sets `requires_grad=False` on every parameter of
+   the encoder and keeps the encoder in eval mode during training, as the backbone class does
+   today (embeddings.py:1187-1198). The library trains a head on top of it. This is the MLP head
+   that the backbone class builds today, with `hidden_dim`, `n_layers` and `embedding_dim`
+   (embeddings.py:1130). Move the freezing and the head out of the backbone class into one
+   wrapper that takes any encoder. The switch then works with every encoder of the table and
+   with `custom_encoder`. The head reads the size of its input from the output of the encoder.
+5. A network of torchvision keeps its channel adapter, its global pooling, its handling of an
+   input of another size and its head (embeddings.py:1075-1185). Without `freeze_encoder` the
+   network is trained with them.
+6. Both switches are off by default. A Y side with an encoder of its own (`encoder_y` or
+   `custom_encoder_y`) has the switches `use_pretrained_weights_y` and `freeze_encoder_y`, and
+   both are off unless set. A Y side without an encoder of its own is built like the X side,
+   with the switches of the X side. Add the two fields to `Model` (config.py:84-124) and to the
+   keys that the Y side reads (utils.py:760-761).
+7. A frozen encoder with random weights warns, and the call runs. The message says that the
+   encoder is frozen with random weights and names `use_pretrained_weights`.
+8. Rename the class `PretrainedBackboneEmbedding`, because its network can now be trained and
+   its weights can be random. `TorchvisionEncoder` is the name under the rule "one idea, one
+   word". The other classes of `nmi.models` that end in `Embedding` wait for a word of the owner
+   (`names.md`, "The functions and the groups").
+9. On the pages the head of this step is "the head of the encoder". The hybrid critic has a head
+   of its own, with the settings `hidden_dim_head` and `n_layers_head`.
+
+**Tests.** `tests/test_pretrained_backbone.py` names the old form 13 times, `tests/test_models.py`
+14 times, `tests/test_decoders.py` 3 times and `tests/test_grid_contract.py` once. Rewrite those
+calls. The tests of today pass `pretrained=False` so that no weights are downloaded, and the new
+tests download nothing either. Add these tests, each skipped without torchvision where it needs
+it.
+- With `encoder='resnet18'`, a parameter of the network changes after one training step.
+- With `freeze_encoder=True`, no parameter of the encoder changes and its BatchNorm statistics
+  stay, for `'resnet18'`, for `'mlp'` and for a class of the user.
+- `use_pretrained_weights=True` passes `weights='DEFAULT'` to a patched `get_model`.
+- `use_pretrained_weights=True` with `'mlp'` stops, and the message names `'resnet18'`.
+- A frozen encoder with random weights warns.
+- `freeze_encoder_y=True` freezes the encoder of the Y side only.
+- No name of `torchvision.models.list_models()` equals a name of the table of encoders.
+
+**Pages.** `reference/USING.md` and `reference/MESSAGES.md` name the old form four times each,
+`reference/PARAMETERS.md` twice and `reference/TESTING.md` once. Tutorial
+`05_Estimator_And_Architecture` shows it in one cell. Add the six example calls of `names.md` to
+`reference/USING.md`.
+
+**Numbers.** A call with `'pretrained_backbone'` of today is written
+`encoder='resnet18', freeze_encoder=True`, with `use_pretrained_weights=True` where it had
+`pretrained=True`. It gives the numbers of today. A call with `encoder='resnet18'` alone is new:
+the network is trained. No other call changes, because both switches are off by default.
+
+**Done when.** `grep -rn "pretrained_backbone\|pytorch_predefined" neural_mi/ tests/ reference/
+tutorials/` shows nothing, `nmi.Model(encoder='resnet18')` trains the network, and
+`freeze_encoder=True` runs with `'mlp'` and with a class of the user.
+
 ## Phase P: pages, packaging and release
 
 Each step says under **When** whether it can be done at any time or must wait for the code.
