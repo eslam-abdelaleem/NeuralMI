@@ -1,8 +1,8 @@
-"""A spike at the start of a window: what the stored windows lose and five other ways to store them.
+"""A spike at the start of a window: what the stored windows lose and seven other ways to store it.
 
-Run it with `python plan/part2/established/spike_at_window_start.py`. It takes about two hours on
-four cores, because it trains 330 networks. `--exact` prints part 1 alone in a few seconds.
-`--part5`, `--part6`, `--part7` and `--part8` each print one part alone.
+Run it with `python plan/part2/established/spike_at_window_start.py`. It trains 395 networks. The
+parts 1 to 8 train 330 of them and took about two hours on four cores. `--exact` prints part 1 alone
+in a few seconds. `--part5` to `--part12` each print one part alone.
 
 What the library does today. A window of spike times has one row of slots for each neuron. A slot
 contains the time of a spike since the start of the window. A slot without a spike contains
@@ -12,7 +12,7 @@ slots without a spike by their value: the input scaling of spike times (models/e
 `ChannelScaling`), the mask of the DeepSets encoder and the corruption of `mode='precision'`
 (analysis/precision.py, `_empty_value`).
 
-The six ways that this script compares.
+The eight ways that this script compares.
 
 - `today`: a slot contains the time of its spike since the start of the window. A slot without a
   spike contains 0.0.
@@ -25,12 +25,20 @@ The six ways that this script compares.
 - `-window`: as `today`, but a slot without a spike contains minus the window size.
 - `one window earlier`: a slot contains the time of its spike since one window before the start,
   so every stored time is at least one window size. A slot without a spike contains 0.0.
+- `pad of half a tick`: a slot contains the time of its spike since the start plus half a tick. A
+  slot without a spike contains 0.0. For spike times on a clock these are the windows of a grid
+  that starts half a tick before the first spike.
+- `pad of 5% of the window`: a slot contains the time of its spike since the start plus 5% of the
+  window size. A slot without a spike contains 0.0. In a window of 10 ticks this is the pad of
+  half a tick.
 
-The script changes no file of the package. For `push`, `to the end` and `one window earlier` it
-replaces `SpikeWindowDataset.move_data_to_windows` while a call runs. It checks first that the
-replacement with the encoding of today returns the tensor of the library.
+The script changes no file of the package. For `push`, `to the end`, `one window earlier` and the
+two pads it replaces `SpikeWindowDataset.move_data_to_windows` while a call runs. It checks first
+that the replacement with the encoding of today returns the tensor of the library. Part 11 uses no
+replacement. Its pad is one spike of each side half a tick before the clock, so the grid of the
+library starts there.
 
-The two benchmarks.
+The three benchmarks.
 
 - The clock benchmark has one neuron on each side and spike times on a clock of one tick. A
   window has no spike, one spike or two spikes, with the probabilities 0.3, 0.4 and 0.3. The two
@@ -45,17 +53,38 @@ The two benchmarks.
   One spike of each side is at the start of a window. It is the spike at time 0 that the
   generator adds to fix the window grid. The generator shows what a way does to an estimate
   when the fault is almost absent.
+- The stationary clock benchmark of part 11 has one neuron on each side and spike times on a
+  clock of one tick. An event falls on a tick with the probability 0.05. X spikes at the tick of
+  an event. Y spikes 0, 1 or 2 ticks after it. The statistics of these spikes do not depend on
+  where a window starts, so a shifted window is a window of the same benchmark. Its exact
+  information is not computed. Part 11 uses the default call, with `drop_empty_windows=True`. A
+  row then contains a spike of each side, so a window of X that is stored as zeros can only be
+  one spike at the start. The stored windows of today therefore lose nothing for an encoder that
+  reads the slots in their order. Part 11 shows what a way costs where nothing is lost.
 
-Every call uses `Training(shift_windows=False)`, because a shifted window covers parts of two
-windows of a benchmark. An estimate is the mean over five seeds of the network, on one draw of the
-data, with the standard deviation over the seeds in brackets. Part 7 uses 20 seeds. It compares a
-way with the windows of today seed by seed and gives the mean of the 20 differences with its
-standard error.
+The shift of the windows. `Training(shift_windows=True)` is the default of the library. The parts 1
+to 8, 10 and 12 use `Training(shift_windows=False)`, because a shifted window covers parts of two
+windows of the clock benchmark. Part 9 counts what the default shift changes. The windows of an
+epoch of training are moved. None of their spikes is stored as 0.0. The estimate is measured on the
+windows without a shift (training/trainer.py, `_eval_x_source`). Of the 8037 spikes of X in these
+windows, 859 are stored as 0.0. The two estimates of part 9 say nothing about the fault, because the
+shifted windows are no windows of the clock benchmark. Part 11 uses the shift and a benchmark that
+allows it.
 
-The parts were run one after another on 4 and 5 Dec 2026, at the commit after B-23 (db5f299).
-The parts 5, 6 and 7 took 16, 19 and 14 minutes. Part 4 printed at its run that no spike of the
-generator is at the start of a window. Part 6 counted one among the spikes of X, so the heading
-of part 4 was corrected. The output:
+An estimate is the mean over five seeds of the network, on one draw of the data, with the standard
+deviation over the seeds in brackets. Part 7 uses 20 seeds. The parts 7 and 11 compare a way with
+the windows of today seed by seed and give the mean of the differences with its standard error. The
+column `windows` is the number of windows that a call built. Part 11 is the only part that drops
+windows. Its calls keep 2972 of the 7996 windows with the shift and 2973 of the 7997 windows without
+it, counted with `RowPlan.of_pair(...).rows()`.
+
+The parts 1 to 8 were run one after another on 4 and 5 Dec 2026, at the commit after B-23
+(db5f299). The parts 5, 6 and 7 took 16, 19 and 14 minutes. Part 4 printed at its run that no spike
+of the generator is at the start of a window. Part 6 counted one among the spikes of X, so the
+heading of part 4 was corrected. The parts 9 to 12 were run on 5 Dec 2026, while step B-24 was
+written. A call without an empty list of widths gives the same estimate with and without B-24. One
+call of spike times at one seed was compared to the last digit, with the shift and without it. The
+output:
 
 1. The clock benchmark: the exact information, and what the windows of today still contain.
   window of 10 ticks, first spike at one of 7 ticks: exact 0.477 bits. The share of first spikes at the start of a window is 0.143.
@@ -139,6 +168,34 @@ of part 4 was corrected. The output:
 8. An encoder without bias terms, `Model(bias=False)`: what a window without a spike embeds to.
   a slot without a spike contains 0.0: the largest absolute entry of the embedding is 0.0000
   a slot without a spike contains -1.0: the largest absolute entry of the embedding is 0.0801
+9. The default of the library, `Training(shift_windows=True)`, on the clock benchmark with a window of 10 ticks. Exact 0.477 bits.
+  the rows without a shift, on which the estimate is measured: 8037 spikes of X, of them stored as 0.0: 859
+  the rows of one epoch of training, moved by 4.963 ticks: 8037 spikes of X, of them stored as 0.0: 0
+  the rows of one epoch of training, moved by 7.682 ticks: 8038 spikes of X, of them stored as 0.0: 0
+  the rows of one epoch of training, moved by 0.885 ticks: 8036 spikes of X, of them stored as 0.0: 0
+  mlp, today, with the shift                     0.078 (0.029)   windows 7999
+  mlp, -1, with the shift                        0.107 (0.098)   windows 7999
+10. A pad of half a tick: the window grid starts half a tick before the first spike, so no spike is at the start of a window. MLP encoder, without the shift.
+  window of 10 ticks, exact 0.477                0.458 (0.018)   windows 8000
+  window of 100 ticks, exact 0.582               0.499 (0.009)   windows 8000
+11. A clock benchmark whose statistics do not depend on where a window starts. Window of 10 ticks, MLP encoder, the default call apart from the label of a row. A row of this benchmark contains a spike of each side, so a window of X that is stored as zeros can only be one spike at the start. The stored windows therefore lose nothing, and the rows show what a way costs.
+  spikes of X: 3992, of them at the start of a window: 378
+  Training(shift_windows=True)
+  today                                          1.998 (0.048)   windows 7996
+  -1                                             1.867 (0.078)   windows 7996
+    minus today, seed by seed: mean -0.132, standard error 0.034
+  a pad of half a tick                           1.972 (0.031)   windows 7996
+    minus today, seed by seed: mean -0.027, standard error 0.019
+  Training(shift_windows=False)
+  today                                          2.003 (0.054)   windows 7997
+  -1                                             1.942 (0.053)   windows 7997
+    minus today, seed by seed: mean -0.061, standard error 0.009
+  a pad of half a tick                           1.992 (0.058)   windows 7997
+    minus today, seed by seed: mean -0.011, standard error 0.006
+12. A pad of 5% of the window: a slot contains the time of its spike since the start plus 5% of the window size, and a slot without a spike contains 0.0. No stored time is 0. MLP encoder, without the shift, as the parts 3 and 4.
+  the clock benchmark, window of 100 ticks       0.533 (0.006)   windows 8000
+  the generator, coding='timing'                 0.985 (0.034)   windows 4000
+  the generator, coding='count'                  1.138 (0.010)   windows 4000
 """
 import contextlib
 import sys
@@ -232,6 +289,8 @@ STORED_TIME = {
     'push': lambda since_start, window: np.maximum(since_start, 1e-6 * window),
     'to the end': lambda since_start, window: window - since_start,
     'one window earlier': lambda since_start, window: since_start + window,
+    'pad of half a tick': lambda since_start, window: since_start + 0.5,
+    'pad of 5% of the window': lambda since_start, window: since_start + 0.05 * window,
 }
 _library = SpikeWindowDataset.move_data_to_windows
 
@@ -260,7 +319,7 @@ def stored(way):
 WAYS = {'today': ('today', 0.0), 'push': ('push', 0.0), 'to the end': ('to the end', 0.0), '-1': ('today', -1.0)}
 
 
-def estimates(x, y, window, way, value, model=None, seeds=SEEDS, **spike_params):
+def estimates(x, y, window, way, value, model=None, seeds=SEEDS, fixed=FIXED, **spike_params):
     """The estimate of each seed, in bits, and the number of windows that the first call built."""
     params = {'window_size': float(window), 'no_spike_value': float(value), **spike_params}
     out = []
@@ -268,7 +327,7 @@ def estimates(x, y, window, way, value, model=None, seeds=SEEDS, **spike_params)
         with stored(way), warnings.catch_warnings():
             warnings.simplefilter('ignore')
             result = nmi.run(x, y, processing=nmi.Processing(x='spike', x_params=params), model=model, seed=seed,
-                             **FIXED)
+                             **fixed)
         out.append(result.mi_estimate)
         if seed == 0:
             built = int(result.runs.iloc[0]['n_windows_built'])
@@ -280,7 +339,7 @@ def line(label, values, built):
 
 
 # ---------------------------------------------------------------------------
-# The eight parts
+# The twelve parts
 # ---------------------------------------------------------------------------
 
 def part_1():
@@ -447,8 +506,104 @@ def part_8():
               f"{float(embedding.abs().max()):.4f}")
 
 
+def part_9():
+    print("9. The default of the library, `Training(shift_windows=True)`, on the clock benchmark with a window of "
+          "10 ticks. Exact 0.477 bits.")
+    from neural_mi.data.plan import RowPlan
+    x, y = clock_spikes(10, 7)
+    spike = dict(window_size=10.0, n_seconds=float(N_WINDOWS * 10), drop_empty_windows=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        rows = RowPlan.of_pair(x, y, {'processor_type_x': 'spike', 'processor_params_x': spike,
+                                      'shift_windows': True}).rows()
+    starts, shifter = rows['times'], rows['shifter']
+
+    def count(windows, shift):
+        inside = int(((x[0] >= starts[0] + shift) & (x[0] < starts[-1] + 10.0 + shift)).sum())
+        return inside, inside - int((windows['x'] != 0).sum())
+
+    inside, at_start = count(rows['windows'], 0.0)
+    print(f"  the rows without a shift, on which the estimate is measured: {inside} spikes of X, of them stored "
+          f"as 0.0: {at_start}")
+    generator = torch.Generator().manual_seed(0)
+    for _ in range(3):
+        shift = shifter.random_shift(generator)
+        inside, at_start = count(shifter.windows_at(shift), shift)
+        print(f"  the rows of one epoch of training, moved by {shift:.3f} ticks: {inside} spikes of X, of them "
+              f"stored as 0.0: {at_start}")
+    for label in ('today', '-1'):
+        way, value = WAYS[label]
+        values, built = estimates(x, y, 10, way, value, fixed=dict(show_progress=False),
+                                  n_seconds=float(N_WINDOWS * 10), drop_empty_windows=False)
+        line(f"mlp, {label}, with the shift", values, built)
+
+
+def part_10():
+    print("10. A pad of half a tick: the window grid starts half a tick before the first spike, so no spike is at "
+          "the start of a window. MLP encoder, without the shift.")
+    for width, m, exact in ((10, 7, 0.477), (100, 97, 0.582)):
+        x, y = clock_spikes(width, m)
+        values, built = estimates(x, y, width, 'pad of half a tick', 0.0, n_seconds=float(N_WINDOWS * width),
+                                  drop_empty_windows=False)
+        line(f"window of {width} ticks, exact {exact}", values, built)
+
+
+def stationary_clock_spikes(n_ticks=N_WINDOWS * 10, seed=200):
+    """Spike times on a clock of one tick whose statistics do not depend on where a window starts. An event
+    falls on a tick with the probability 0.05. X spikes at the tick of an event. Y spikes 0, 1 or 2 ticks
+    after it."""
+    rng = np.random.default_rng(seed)
+    events = np.flatnonzero(rng.random(n_ticks) < 0.05)
+    delayed = np.unique(events + rng.integers(0, 3, size=len(events)))
+    return [events.astype(np.float64)], [delayed.astype(np.float64)]
+
+
+def part_11():
+    print("11. A clock benchmark whose statistics do not depend on where a window starts. Window of 10 ticks, MLP "
+          "encoder, the default call apart from the label of a row. A row of this benchmark contains a spike "
+          "of each side, so a window of X that is stored as zeros can only be one spike at the start. The stored "
+          "windows therefore lose nothing, and the rows show what a way costs.")
+    x, y = stationary_clock_spikes()
+    # The library refuses a negative spike time, so every spike is 10 ticks later. One spike of each side at
+    # `start` fixes where the window grid starts. A grid that starts at 10 is on the clock. A grid that starts
+    # at 9.5 contains the same spikes in the same windows, and no spike of the clock is at the start of a window.
+    starting_at = lambda side, start: [np.concatenate([[start], side[0] + 10.0])]
+    manager = dict(window_size=10.0, t_start=10.0, t_end=float(N_WINDOWS * 10 + 10))
+    stored_x = SpikeWindowDataset(starting_at(x, 10.0), window_manager=WindowManager(**manager)).data
+    print(f"  spikes of X: {len(x[0]) + 1}, of them at the start of a window: "
+          f"{int(len(x[0]) + 1 - (stored_x != 0).sum())}")
+    for shift in (True, False):
+        print(f"  Training(shift_windows={shift})")
+        today = None
+        for label, start, value in (('today', 10.0, 0.0), ('-1', 10.0, -1.0), ('a pad of half a tick', 9.5, 0.0)):
+            values, built = estimates(starting_at(x, start), starting_at(y, start), 10, 'today', value,
+                                      fixed=dict(training=nmi.Training(shift_windows=shift), show_progress=False))
+            line(label, values, built)
+            if today is None:
+                today = values
+            else:
+                gap = values - today
+                print(f"    minus today, seed by seed: mean {gap.mean():+.3f}, standard error "
+                      f"{gap.std(ddof=1) / np.sqrt(len(gap)):.3f}", flush=True)
+
+
+def part_12():
+    print("12. A pad of 5% of the window: a slot contains the time of its spike since the start plus 5% of the "
+          "window size, and a slot without a spike contains 0.0. No stored time is 0. MLP encoder, without the "
+          "shift, as the parts 3 and 4.")
+    way = 'pad of 5% of the window'
+    x, y = clock_spikes(100, 97)
+    values, built = estimates(x, y, 100, way, 0.0, n_seconds=float(N_WINDOWS * 100), drop_empty_windows=False)
+    line("the clock benchmark, window of 100 ticks", values, built)
+    for coding in ('timing', 'count'):
+        x, y, exact = generate_spike_pair(n_windows=4000, window_size=0.01, coding=coding, seed=7)
+        values, built = estimates(x, y, 0.01, way, 0.0)
+        line(f"the generator, coding='{coding}'", values, built)
+
+
 if __name__ == '__main__':
-    for flag, part in (('--part5', part_5), ('--part6', part_6), ('--part7', part_7), ('--part8', part_8)):
+    for flag, part in (('--part5', part_5), ('--part6', part_6), ('--part7', part_7), ('--part8', part_8),
+                       ('--part9', part_9), ('--part10', part_10), ('--part11', part_11), ('--part12', part_12)):
         if flag in sys.argv:
             part()
             sys.exit()
@@ -461,3 +616,7 @@ if __name__ == '__main__':
         part_6()
         part_7()
         part_8()
+        part_9()
+        part_10()
+        part_11()
+        part_12()

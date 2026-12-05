@@ -3,7 +3,7 @@
 Run it with `python plan/part2/established/fourteenth_answer_facts.py`. It takes about a minute.
 
 Part 1 is behind item 6 of step R-01. A list in `hidden_dim` sets the number of hidden layers by its
-length. The part shows what an empty list does today in each of the three settings that take a width,
+length. The part shows what an empty list does in each of the three settings that take a width,
 beside the depth 0 that B-22 and B-23 of Part 1 settled.
 
 Part 2 is behind the comparison "The settings of `nmi.dimensionality`" in `plan/part2/README.md`. It
@@ -36,6 +36,23 @@ The output of the run of 4 Dec 2026, at the commit after B-23:
     confirm_steps        1
   fields that no such call sets by name: ['saturation_ratio', 'channel_indices_x', 'ceiling_mi_fraction', 'grid_reach', 'grid_small', 'grid_medium', 'grid_points', 'reference_fill', 'refit_reach', 'restart_spread', 'held_out_gap']
   the pages write `Dimensionality(...)` 7 times, with these fields: {'confirm_steps': 3, 'grid_reach': 2, 'n_splits': 1, 'embedding_dims': 1}
+
+B-24 of Part 1 (5 Dec 2026) gave an empty list of widths the meaning of no hidden layer, so part 1
+prints other lines since then. Part 2 prints the same lines. The output of part 1 at the commit of
+B-24:
+
+1. An empty list of widths, and the depth 0 beside it.
+  mlp, hidden_dim=[]                             runs. Warnings that name the setting: none
+  cnn, hidden_dim=[]                             ValueError: hidden_dim=[] builds a linear encoder, which only the MLP can be. embedding_model='cnn' needs a
+  tcn, hidden_dim=[]                             ValueError: hidden_dim=[] builds a linear encoder, which only the MLP can be. embedding_model='tcn' needs a
+  mlp, hidden_dim=[32], hidden_dim_y=[]          runs. Warnings that name the setting: none
+  mlp, hybrid critic, hidden_dim_head=[]         ValueError: hidden_dim_head=[] asks for a head without a hidden layer. The head of critic_type='hybrid' nee
+  mlp, n_layers=2, hidden_dim=[32]               runs. Warnings that name the setting: ['hidden_dim is a list of length 1 and sets the number of hidden layers. n_layers=']
+  mlp, n_layers=0                                runs. Warnings that name the setting: none
+  cnn, n_layers=0                                ValueError: n_layers=0 builds a linear encoder, which only the MLP can be. embedding_model='cnn' needs at l
+  hidden_dim=[32], hidden_dim_y=[]: the output sizes of the linear layers are {'embedding_net_x': [32, 4, 4], 'embedding_net_y': [4]}
+  hidden_dim=[32], hidden_dim_y unset: the output sizes of the linear layers are {'embedding_net_x': [32, 4, 4], 'embedding_net_y': [32, 4, 4]}
+  hidden_dim=[32], hidden_dim_y=[8]: the output sizes of the linear layers are {'embedding_net_x': [32, 4, 4], 'embedding_net_y': [8, 4, 4]}
 """
 import ast
 import collections

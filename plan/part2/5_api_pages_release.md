@@ -596,10 +596,13 @@ thirteenth answer (4 Dec 2026) the owner agreed to group the six in an object. T
 The owner had expected an object of `dimensionality`, as `nmi.Estimator` is the object of the
 estimator. The owner asked for the organisation of the settings to be thought through again.
 `plan/part2/README.md` compares the ways to organise them in the part "The settings of
-`nmi.dimensionality`". Until the owner decides, every setting is an argument of the function, as in
-`call_forms.py`. When the organisation is decided, move the settings of the object out of
-`OWN['dimensionality']` in `call_forms.py`, give their lines of `plan/part2/names_readings.jsonl`
-the group, and rewrite item 1 of this step.
+`nmi.dimensionality`". In the fifteenth answer (5 Dec 2026) the owner said that a user is unlikely
+to set the six and that their names mean nothing to a user. The author suggests in the part "The
+search range of `nmi.dimensionality`" that the six become constants of the module and that the
+default of `embedding_dims` and of `reference_dim` is written `'auto'`. The owner has not decided.
+Until then every setting is an argument of the function, as in `call_forms.py`. When the owner
+decides, update `OWN['dimensionality']` in `call_forms.py`, the lines of the six in
+`plan/part2/names_readings.jsonl` and item 1 of this step.
 
 **Tests.** `mode='dimensionality'` appears 29 times in 11 test files and `mode='precision'` 9
 times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times.

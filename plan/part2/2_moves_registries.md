@@ -312,21 +312,17 @@ analysis/sweep.py:172) and comments in `config.py:87` and `defaults.py:129`.
 4. Derive the allowed values in `validation.py` from `ENCODERS`.
 5. Turn each `settings` dict into a frozenset, since every one maps each key to itself, and
    compute `MODEL_SETTINGS` as their union.
-6. Give an empty list of widths one meaning. A list in `hidden_dim` sets the number of hidden layers
-   by its length. A call that also sets `n_layers` is told that `n_layers` is ignored. Today
-   `Model(hidden_dim=[])` stops with `IndexError: list index out of range` for `mlp`, `cnn` and
-   `tcn`. `Model(hidden_dim_y=[])` runs without a message and builds the encoder of Y with the
-   widths of X. `Model(critic_type='hybrid', hidden_dim_head=[])` runs without a message and builds
-   the head with its default width. The code reads each of the two with `or`, so an empty list
-   counts as unset (utils.py:756 and 957, analysis/task.py:349). B-23 of Part 1 removed the same
-   reading of `n_layers_y=0` (`plan/part2/established/fourteenth_answer_facts.py`, part 1). The
-   author suggests that an empty list means no hidden layer, as `n_layers=0` does. The MLP then
-   builds the linear encoder. Every other encoder refuses the list with the message that it has for
-   `n_layers=0`. For `hidden_dim_y` and `hidden_dim_head` only `None` means unset. The owner has not
-   seen this item.
+6. Keep the meaning of an empty list of widths. A list in `hidden_dim` sets the number of hidden
+   layers by its length, so an empty list asks for no hidden layer. B-24 of Part 1 made this the
+   reading of the library (owner, 5 Dec 2026). `Model(hidden_dim=[])` builds the linear MLP that
+   `n_layers=0` builds. An info message says so. The CNN, the CNN2D and the TCN refuse an empty
+   list. `hidden_dim_y=[]` gives Y a linear encoder. `hidden_dim_head=[]` is refused, because the
+   head of the hybrid critic needs a hidden layer. B-24 added the tuple `_LIST_ENCODERS` beside
+   `_ONE_WIDTH_ENCODERS` (utils.py). Replace both by the attribute `hidden_dim_list` of item 2.
 
-**Tests.** Add a test that every key of `DECODERS` is a key of `ENCODERS`. Add a test of item 6
-for each of the three settings.
+**Tests.** Add a test that every key of `DECODERS` is a key of `ENCODERS`. The tests of item 6 exist
+(`tests/test_network_settings.py`, `TestAnEmptyListOfWidthsIsNoHiddenLayer`). They pass after the
+move.
 
 **Pages.** `reference/INTERNALS.md:375-379` tells a contributor to edit `utils` and `validation` by
 hand. Rewrite it for the table.

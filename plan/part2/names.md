@@ -1,28 +1,32 @@
 # The names of the settings
 
-**Status on 4 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first
-audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five
-points. The sections below contain the answers of the author to those points. On 4 Dec 2026 the
-owner accepted the rules of a name (see "The fourth answer of the owner"). On the same day the
-owner accepted the last open names, the moves between groups, two groups in place of
-`nmi.Training` and the names of `nmi.dimensionality` (see "The fifth answer of the owner"). A
-fourth blind reading then read every name of this file. The names are decided. Six smaller
-changes come with them, and the owner answered them on the same day. The last two questions were
-how a network of torchvision is selected and what the module with the transform classes is
-called. The owner answered both (see "The eighth answer of the owner"). One small point came up
-afterwards, the classes of `nmi.models` that end in `Embedding`. The owner agreed on 4 Dec 2026
-that they end in `Encoder` (see "The functions and the groups"). In the tenth answer the owner
-accepted a new setting of a continuous stream, `interpolation_method`, and a new meaning of
-`gap_factor` (see "The tenth answer of the owner"). The eleventh answer decided the values of
-`interpolation_method` (see "The eleventh answer of the owner"). The twelfth answer decided what
-becomes of the three coverage settings of a continuous stream and added one threshold (see "The
-twelfth answer of the owner"). The thirteenth answer decided the group of that threshold, the
-default of the permutation test, a threshold for a call that trains many networks, and that the
-six tuning numbers of `nmi.dimensionality` are a group (see "The thirteenth answer of the
-owner"). The fourteenth answer decided the threshold of the warning about few permutations, the
-name `equalize_rows` and the place of `warn_networks_above`. It rejected the name of the group
-of the six tuning numbers and left the default of `padding_value` open (see "The fourteenth
-answer of the owner"). No name has changed in the package.
+**Status on 4 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first audit
+on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points.
+The sections below contain the answers of the author to those points. On 4 Dec 2026 the owner
+accepted the rules of a name (see "The fourth answer of the owner"). On the same day the owner
+accepted the last open names, the moves between groups, two groups in place of `nmi.Training` and
+the names of `nmi.dimensionality` (see "The fifth answer of the owner"). A fourth blind reading then
+read every name of this file. The names are decided. Six smaller changes come with them, and the
+owner answered them on the same day. The last two questions were how a network of torchvision is
+selected and what the module with the transform classes is called. The owner answered both (see "The
+eighth answer of the owner"). One small point came up afterwards, the classes of `nmi.models` that
+end in `Embedding`. The owner agreed on 4 Dec 2026 that they end in `Encoder` (see "The functions
+and the groups"). In the tenth answer the owner accepted a new setting of a continuous stream,
+`interpolation_method`, and a new meaning of `gap_factor` (see "The tenth answer of the owner"). The
+eleventh answer decided the values of `interpolation_method` (see "The eleventh answer of the
+owner"). The twelfth answer decided what becomes of the three coverage settings of a continuous
+stream and added one threshold (see "The twelfth answer of the owner"). The thirteenth answer
+decided the group of that threshold, the default of the permutation test, a threshold for a call
+that trains many networks, and that the six tuning numbers of `nmi.dimensionality` are a group (see
+"The thirteenth answer of the owner"). The fourteenth answer decided the threshold of the warning
+about few permutations, the name `equalize_rows` and the place of `warn_networks_above`. It rejected
+the name of the group of the six tuning numbers and left the default of `padding_value` open (see
+"The fourteenth answer of the owner"). In the fifteenth answer (5 Dec 2026) the owner said that the
+names of the six tuning numbers mean nothing to a user. The author suggests that the six become
+constants, that the default of `padding_value` stays 0.0 and that a pad for a spike at the start of
+a window becomes a new setting of a spike stream. The owner has decided none of the three, so the
+counts of this file are unchanged (`README.md`, "The fifteenth answer"). No name has changed in the
+package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
 built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings. Today

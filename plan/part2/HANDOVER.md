@@ -56,17 +56,17 @@ and what you do until it is decided.
 |---|---|---|
 | How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
-| How the settings of `nmi.dimensionality` are organised. `README.md` compares four ways in the part "The settings of `nmi.dimensionality`" | A-12 | Phase A waits. Until the owner decides, every setting is an argument of the function, as in `call_forms.py` |
-| How a window of spike times stores a spike at its start. Today such a spike reads as a slot without a spike. `README.md` compares six ways in the part "A spike at the start of a window" | Phase W | Leave the stored windows as they are. The rewrite of phase W adds the step once the owner has chosen |
-| What an empty list of widths means, as in `Model(hidden_dim=[])`. The owner has not seen the suggestion of the author | R-01 (item 6) | Do the items 1 to 5 of R-01. Leave item 6 and ask in the report of phase R |
+| What becomes of the six tuning numbers of `nmi.dimensionality`. The owner said on 5 Dec 2026 that a user is unlikely to set them and that their names mean nothing to a user. The author suggests in the part "The search range of `nmi.dimensionality`" of `README.md` that they become constants | A-12 | Phase A waits. Until the owner decides, every setting is an argument of the function, as in `call_forms.py` |
+| The option for a spike at the start of a window. Today such a spike reads as a slot without a spike. The owner asked on 5 Dec 2026 for a warning and for an option that the warning names. `README.md` compares two options in the part "A spike at the start of a window, after the fifteenth answer" | Phase W | Leave the stored windows as they are. The rewrite of phase W adds the step once the owner has chosen |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The name of the ideas file. The author renamed `ROADMAP.md` to `IDEAS.md` | P-07 | Use `IDEAS.md` |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
 
-`README.md` gives the detail of each open point in the part that starts with the bold words
-"What is open at the handover". Its part "The thirteenth answer" says what the owner answered to
-thirteen small points. Its part "The fourteenth answer" says what the owner decided after that
-and compares the ways for the two points that are open.
+`README.md` gives the detail of each open point in the part that starts with the bold words "What is
+open at the handover". Its part "The thirteenth answer" says what the owner answered to thirteen
+small points. Its part "The fourteenth answer" says what the owner decided after that and compares
+the ways for the two points that are open. Its part "The fifteenth answer" says what the owner
+answered on 5 Dec 2026 and gives the new suggestion of the author for each of the two points.
 
 ## Set-up
 

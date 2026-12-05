@@ -13,11 +13,14 @@ each step as it is written today.
 
 **Open: a spike at the start of a window.** A window of spike times stores the time of a spike since
 the start of the window. A slot without a spike contains 0.0. A spike exactly at the start is
-therefore stored as 0.0 and reads as a slot without a spike. The owner has not chosen how a window
-stores such a spike. `README.md` compares six ways in the part "A spike at the start of a window",
-with the numbers of `established/spike_at_window_start.py`. The rewrite of this phase adds the step
-for the way that the owner chooses. Until then no step of this phase changes how a window stores a
-spike.
+therefore stored as 0.0 and reads as a slot without a spike. In the fifteenth answer (5 Dec 2026)
+the owner asked for a message and for an option that the message names. The stored windows of a
+default call stay as they are. The owner has not chosen the option. `README.md` compares two options
+in the part "A spike at the start of a window, after the fifteenth answer", with the numbers of
+`established/spike_at_window_start.py`. The first is `padding_value=-1.0`. The second is a pad that
+stores every spike a share of the window later. The author suggests the pad. The rewrite of this
+phase adds the step for the warning and for the option that the owner chooses. Until then no step of
+this phase changes how a window stores a spike.
 
 A window is cut on one of two routes today. Streams on a regular clock that start together are
 windowed by sample number (the *unfold* route). Every other set of streams is put on one grid in

@@ -59,6 +59,9 @@ Six things in this folder are known to change.
    from the thirteenth (see "The fourteenth answer" below). Two points are open after it. The
    first is how the settings of `nmi.dimensionality` are organised. The second is how a window
    stores a spike at its start.
+7. In the fifteenth answer on 5 Dec 2026 the owner decided that an empty list of widths means no
+   hidden layer. The owner also said what is not resolved in the two open points (see "The fifteenth
+   answer" below). Both stay open, each with a new suggestion of the author.
 
 ## The points to discuss before the execution
 
@@ -67,7 +70,7 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. The thirteenth answer (4 Dec 2026) decided three of the four details that were open. The permutation test runs 25 permutations by default. The cut to the same number of rows is an option of every sweep that changes the number of rows. The six tuning numbers of `dimensionality` are grouped in an object. The fourteenth answer (4 Dec 2026) decided the fourth detail, `pairwise` for a quantity that depends on the order of its two signals (answer A of "Two directions and `pairwise`"). It also decided the default of `warn_permutations_below`, the name `equalize_rows` and the place of `warn_networks_above`. The same answer rejected the name of the object for the six tuning numbers. Open: how the settings of `dimensionality` are organised (see "The settings of `nmi.dimensionality`") |
+| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. The thirteenth answer (4 Dec 2026) decided three of the four details that were open. The permutation test runs 25 permutations by default. The cut to the same number of rows is an option of every sweep that changes the number of rows. The six tuning numbers of `dimensionality` are grouped in an object. The fourteenth answer (4 Dec 2026) decided the fourth detail, `pairwise` for a quantity that depends on the order of its two signals (answer A of "Two directions and `pairwise`"). It also decided the default of `warn_permutations_below`, the name `equalize_rows` and the place of `warn_networks_above`. The same answer rejected the name of the object for the six tuning numbers. Open: how the settings of `dimensionality` are organised. In the fifteenth answer (5 Dec 2026) the owner said that a user is unlikely to set the six tuning numbers and that their names mean nothing to a user (see "The search range of `nmi.dimensionality`") |
 | 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`). In the twelfth answer (4 Dec 2026) the owner decided the rest. The call warns when fewer than half of the windows are left (`warn_retained_window_fraction_below=0.5`). The 20 % rule (`min_coverage_fraction`) goes for a continuous stream. The warning about filled windows stays (`warn_bridged_fraction_above`). The warning about zeros outside the recording goes (`padded_share`). The details of the rule are decided. The shape of `nmi.Processing` is open. Phase W is rewritten after it |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | agreed by the owner on 4 Dec 2026, in the thirteenth answer |
@@ -81,15 +84,15 @@ The owner and the author go through these points one at a time. A point that is 
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | open |
 | 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N. The twelfth answer changed the counts: 117 names change, four settings go and seven are new (`names.md`, "The twelfth answer of the owner") |
 | 14 | The layout of `nmi.Training`: 44 settings of four kinds, and two blind readers looked in another group for 13 of them. One option is a new group for how the estimate is read from the training curve and checked (found by the audit of the names) | decided on 4 Dec 2026: two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training run and checked. In the fourth reading both readers placed in `evaluation` all 18 of its settings that are no warning threshold (`names.md`, "Where a reader looks for a setting") |
-| 15 | How a window of spike times stores a spike at its start. Today such a spike reads as a slot without a spike (found in the former `ROADMAP.md`) | open. The author suggested a value of -1 for a slot without a spike. In the fourteenth answer (4 Dec 2026) the owner remembered that this value can bias an estimate and asked for other ways. "A spike at the start of a window" compares six ways on two benchmarks (`established/spike_at_window_start.py`) and ends with three ways that remain |
+| 15 | How a window of spike times stores a spike at its start. Today such a spike reads as a slot without a spike (found in the former `ROADMAP.md`) | open. The author suggested a value of -1 for a slot without a spike. In the fourteenth answer (4 Dec 2026) the owner remembered that this value can bias an estimate and asked for other ways. "A spike at the start of a window" compares six ways on two benchmarks (`established/spike_at_window_start.py`) and ends with three ways that remain. In the fifteenth answer (5 Dec 2026) the owner asked for a message and for an option that the message names. "A spike at the start of a window, after the fifteenth answer" checks the default shift of the windows and compares two options |
 
 **What is open at the handover, on 4 Dec 2026.** After the tenth answer the owner asked for the
 handover to the implementing session, and for a discussion of whatever was still open. The open
 points were four groups. The author takes them with the owner in this order. The twelfth answer
 closed the first group. The thirteenth answer decided eleven of the thirteen points of the third.
 The fourteenth answer decided the other two. Two points that followed from the thirteenth answer are
-open. They are group 5 below. The owner takes them before group 4 ("Once those are clear, we can
-talk the large topic").
+open. They are group 5 below. The fifteenth answer (5 Dec 2026) left both open. The owner takes them
+before group 4 ("Once those are clear, we can talk the large topic").
 
 1. *The three details of point 2.* The author asked them after the tenth answer: when the
    message about dropped windows is a warning, the kinds of interpolation with a name, and the
@@ -110,8 +113,11 @@ talk the large topic").
    the next section), together with point 10 and point 12. The owner has not seen the draft.
    Phase W and phase A wait for this group.
 5. *Two points that the fourteenth answer left open.* The first is how the settings of
-   `nmi.dimensionality` are organised (point 1). The second is how a window stores a spike at
-   its start (point 15). The part "The fourteenth answer" compares the ways for each.
+   `nmi.dimensionality` are organised (point 1). The second is how a window stores a spike at its
+   start (point 15). The part "The fourteenth answer" compares the ways for each. The fifteenth
+   answer says what is not resolved in each. The parts "The search range of `nmi.dimensionality`"
+   and "A spike at the start of a window, after the fifteenth answer" give the new suggestions of
+   the author.
 
 | | What exists today | What the author suggests | Where |
 |---|---|---|---|
@@ -151,7 +157,7 @@ name are therefore decided as the table suggests: b, c, f, g and m.
 **Five details that follow from the answer.** They are suggestions of the author, as the owner read
 them before the fourteenth answer. That answer decided the details 1 to 3. It rejected the name of
 detail 4. It doubted the value of detail 5 and asked for other ways. Both details are open (see "The
-fourteenth answer").
+fourteenth answer" and "The fifteenth answer").
 
 1. *The threshold of the warning about few permutations.* `warn_permutations_below=20`. With n
    permutations the smallest p-value that the test can report is 1/(n + 1). It is below 0.05
@@ -293,7 +299,7 @@ so the details 1 to 3 are decided as the author suggested them.
 | 3 | no remark | `warn_networks_above` is an argument of every function, beside `n_workers`. Its count contains the runs of a permutation test (E-08, item 7) |
 | 4 | "I don't like default grid, i though it'd would be a dimensionality object like when we have nmi.Estimator for example. i feel that now this is not thought properly, let's see what's the best organization here" | The name `nmi.DefaultGrid` is rejected. How the settings of `nmi.dimensionality` are organised is open. The part "The settings of `nmi.dimensionality`" below compares four ways (A-12) |
 | 5 | "at some point we tried the -1, but i think it can introduce biases and issues in the estimation itself. so not sure what's the best way here, other thoughts? this is a special case and can have a special solution that pushes things or something, but open to proper ones." | open. The part "A spike at the start of a window" below compares six ways to store a window on two benchmarks. Three of them remain. The author suggests one of the three |
-| 6, the settings that an MLP without a hidden layer does not read | "This should be fixed now i think, it's a correctness issue, right?" | fixed on 4 Dec 2026 as step B-22 of Part 1. The part "Two fixes of Part 1 and one fault that is left" below describes it |
+| 6, the settings that an MLP without a hidden layer does not read | "This should be fixed now i think, it's a correctness issue, right?" | fixed on 4 Dec 2026 as step B-22 of Part 1. The part "Three fixes of Part 1" below describes it |
 | k | "On pairwise, A is good" | Answer A of the part "Two directions and `pairwise`" is decided (A-03 and item 5 of E-08) |
 | d | "I think maybe have a running list of ideas in dev is not a bad idea, i won't call it roadmap though. this can have the new ideas that are not part of what we do now. what we do can be an idea that's basically refractor the full library, and it'll be checked once phase 2 is implemented. The things that were tried and rejected gets its place in changelog. changelog btw should have a history of all the changes in the library. we keep a running history at dev branch" | A list of ideas stays on `dev` under another name. The changelog contains the history of every change. The part "The ideas file and the changelog" below says what was done (P-01, P-07) |
 
@@ -303,7 +309,8 @@ Two points of the form are open after this answer. The first is how the settings
 **The settings of `nmi.dimensionality`.** Detail 4 is open. The owner rejected the name
 `nmi.DefaultGrid`. The owner had expected an object of `dimensionality`, as `nmi.Estimator` is the
 object of the estimator. The owner asked for the organisation of the settings to be thought through
-again.
+again. In the fifteenth answer (5 Dec 2026) the owner said that the four ways below miss the main
+issue. The part "The search range of `nmi.dimensionality`" replaces the suggestion of this part.
 
 *What exists today.* `mode='dimensionality'` takes its settings in one class, `Dimensionality`, with
 18 fields. The tests write `Dimensionality(...)` 12 times and set seven of the fields by name:
@@ -348,13 +355,14 @@ the name of its class in lower case. A shorter name is `auto_dims=nmi.AutoDims(.
 that the function chooses. No reader has seen either name.
 
 A fifth way takes the six numbers out of the public API and keeps them as constants of the module.
-The function then has 11 arguments and no object. The author does not suggest it, because a user
-could then change how the function chooses its sizes only by choosing every size by hand.
+The function then has 11 arguments and no object. The author did not suggest it in the fourteenth
+round, because a user could then change how the function chooses its sizes only by choosing every
+size by hand. After the fifteenth answer it is the suggestion of the author.
 
-The author suggests C. The seven settings that the tests set today stay arguments in it, as in A.
-Its object is the group that the owner preferred in the thirteenth answer. The name of the object
-starts with the name of the function. B is the answer if the owner meant one object for every
-setting of the function. It is the form that the library has today, without `mode`.
+In the fourteenth round the author suggested C. The seven settings that the tests set today stay
+arguments in it, as in A. Its object is the group that the owner preferred in the thirteenth answer.
+The name of the object starts with the name of the function. B is the answer if the owner meant one
+object for every setting of the function. It is the form that the library has today, without `mode`.
 
 **A spike at the start of a window.** Detail 5 is open. The owner remembered that a value of -1 for
 an empty slot was tried before and thinks that it can bias an estimate. The owner asked for other
@@ -363,7 +371,9 @@ six ways to store a window on two benchmarks with a known answer
 (`established/spike_at_window_start.py`). With the input scaling of today, -1 repairs the fault.
 Over 20 seeds it shows no loss where the fault is almost absent. Without the input scaling, -1
 removes the timing information, so the memory of the owner fits a call without the input scaling.
-Three ways remain at the end of this part. The owner has not chosen.
+Three ways remain at the end of this part. The owner has not chosen. In the fifteenth answer (5 Dec
+2026) the owner asked for a message and for an option that the message names. The part "A spike at
+the start of a window, after the fifteenth answer" replaces the suggestion of this part.
 
 *What exists today.* A window of spike times has one row of slots for each neuron. A slot contains
 the time of a spike since the start of its window. An empty slot is a slot without a spike. It
@@ -493,16 +503,16 @@ here. It keeps the windows of today and adds a message.
 | the time to the end | A slot contains another number, so the pages and the docstrings that describe a stored time change. The corruption of `coding_precision` rounds the stored times, so its bins are then counted from the end of the window. The padding value stays 0.0 | The MLP was repaired in three seeds of five in the window of 10 ticks. Every estimate from spike times changes |
 | today, with a message | A message counts the spikes that are stored as the padding value and names `padding_value` | The default call still loses these spikes (0.369 of 0.477 bits above). The extent of a spike stream starts at its earliest spike (data/temporal.py, `get_temporal_extent`). A call whose window grid starts there has at least one such spike, as the data of the generator has, so the message needs a threshold |
 
-*The suggestion of the author.* The author suggests -1 together with two messages. The first is a
-warning for a call that reads spike times without the input scaling, because the padding value is
-then on another scale than the times. A call of this kind shows the loss of item 7. The second
-message counts the spike times that are equal to the padding value. It can fire only for a call that
-sets another padding value. Three reasons are behind the suggestion. With the input scaling, -1 gave
-the estimates closest to the exact value where spikes are at window starts. The 20 seeds show no
-loss on the generator. The change is one default. The time to the end is the way to choose if an
-empty slot has to stay 0.0, as `Model(bias=False)` needs it. It gave higher estimates than -1 on the
-generator and lower ones on the clock benchmark. The owner decides. The rewrite of phase W adds the
-step for the way that the owner chooses.
+*The suggestion of the fourteenth round.* The author suggested -1 together with two messages. The
+first is a warning for a call that reads spike times without the input scaling, because the padding
+value is then on another scale than the times. A call of this kind shows the loss of item 7. The
+second message counts the spike times that are equal to the padding value. It can fire only for a
+call that sets another padding value. Three reasons are behind the suggestion. With the input
+scaling, -1 gave the estimates closest to the exact value where spikes are at window starts. The 20
+seeds show no loss on the generator. The change is one default. The time to the end is the way to
+choose if an empty slot has to stay 0.0, as `Model(bias=False)` needs it. It gave higher estimates
+than -1 on the generator and lower ones on the clock benchmark. The owner decides. The rewrite of
+phase W adds the step for the way that the owner chooses.
 
 **The ideas file and the changelog.** The owner decided three things about the two files. A running
 list of ideas stays on `dev`, under another name than roadmap. It contains the new ideas that are no
@@ -527,8 +537,8 @@ The author did five things on 4 and 5 Dec 2026.
    `warn_chunk_rows_below` of `nmi.Rigorous` in this plan. The archive on Zenodo is step P-11. The
    spike at the start of a window is the open point of the part above.
 4. The development record of `CHANGELOG.md` gained 15 entries for the 35 steps of Part 1 that had
-   none. The steps B-22 and B-23 wrote their entries with their commits. The record now describes
-   all 37 steps of `plan/part1/fixes.md`.
+   none. The steps B-22, B-23 and B-24 wrote their entries with their commits. The record describes
+   all 38 steps of `plan/part1/fixes.md`.
 5. `CLAUDE.md` states the two rules for every session, in its part "The changelog and the ideas
    file".
 
@@ -538,7 +548,7 @@ step to add its entry to the development record. P-07 removes the branch of the 
 looked for `ROADMAP.md`, writes the names in the ideas file as they are at the end, and checks the
 first entry of the list. P-04 leaves the ideas file out of the source distribution.
 
-**Two fixes of Part 1 and one fault that is left.** The sixth point was the settings that an MLP
+**Three fixes of Part 1.** The sixth point was the settings that an MLP
 without a hidden layer does not read. The owner asked whether it is a correctness issue that should
 be fixed now. It is a fault of the settings check. `Model(n_layers=0)` builds an MLP of one linear
 layer. A call accepted five settings that this layer does not read and said nothing. The author
@@ -548,13 +558,191 @@ each of the five settings when no other network of the call reads it. No number 
 A second fault was found beside it and fixed as step B-23 (commit `db5f299`). `Model(n_layers=2,
 n_layers_y=0)` built two hidden layers on both sides and said nothing, because the builder read the
 depth of Y as `n_layers_y or n_layers`. The call now builds a linear encoder for Y. Numbers change
-only for a call with `n_layers_y=0`. The owner has not seen B-23. It is a commit of its own, so it
-can be taken back alone.
+only for a call with `n_layers_y=0`. The author asked the owner in the fourteenth round whether B-23
+stays. The fifteenth answer does not mention it. B-23 is a commit of its own, so it can be taken
+back alone.
 
-A third fault of the same kind is left to the plan. `Model(hidden_dim=[])` stops with an
-`IndexError`. An empty list in `hidden_dim_y` or `hidden_dim_head` is read as unset
-(`established/fourteenth_answer_facts.py`, part 1). Item 6 of R-01 describes the fault with a
-suggestion of the author. The owner has not seen it.
+A third fault of the same kind is fixed as step B-24 (5 Dec 2026, commit `03bcacd`).
+`Model(hidden_dim=[])` stopped with an `IndexError`. An empty list in `hidden_dim_y` or
+`hidden_dim_head` was read as unset (`established/fourteenth_answer_facts.py`, part 1). The owner
+decided on 5 Dec 2026 that an empty list of widths means no hidden layer and that the call says so.
+`Model(hidden_dim=[])` now builds the linear MLP that `n_layers=0` builds. An info message says how
+the call read the list. The CNN, the CNN2D and the TCN refuse an empty list. `hidden_dim_y=[]` gives
+Y a linear encoder. The head of the hybrid critic needs a hidden layer, so `hidden_dim_head=[]` is
+refused. The owner did not say whether the fix belongs to Part 1 or to the plan. The author made it
+in Part 1, in a commit of its own. Item 6 of R-01 keeps the reading through the move of the
+encoders.
+
+**The fifteenth answer, 5 Dec 2026.** The owner answered three points of the fourteenth round: an
+empty list of widths, the settings of `nmi.dimensionality` and a spike at the start of a window. The
+first is decided. The other two are open. Each has a new suggestion in a part below.
+
+| | The answer of the owner | What follows |
+|---|---|---|
+| An empty list of widths | "For the empty hidden dims, agree that emty hidden list means no hidden layer with a message" | decided. `Model(hidden_dim=[])` builds no hidden layer and says so. The author fixed it on 5 Dec 2026 as step B-24 of Part 1 (see "Three fixes of Part 1" above) |
+| The settings of `nmi.dimensionality` | "I think my main ussue that's not resolved yet is that whatever names you have now like grid_reach_factor and those kind of things don't mean anything for someone who's trying to do that. most of these are our way of trying to have a decent search range and all of that, however, a user is likely won't be using that, and whatever they're using should be clear and clean, which is not now. And, pereferably, it should be a consistent way like what we do in the library overall in cases like that, we shouldn't be re-inventing or inventing new things, and at the same time, we shouldn't be having a parameter that's important and not clear what does it mean or how it work." | open. The four ways of the fourteenth round differ in where the six tuning numbers are written, so none of them answers this. The part "The search range of `nmi.dimensionality`" below suggests that the six are no settings |
+| A spike at the start of a window | "i think you went into the weeds a lot with trying to figure out deep sets and all of that, also you're reading to much to numbers that they're very close to one another. i think the main idea here is that what happens if we have this case that seems to be a case that happens a lot? one thought was to allocate things differently or always have a pad or add a pad when needed, the other thought that occured to me that we have shift during training is on by defuault, hence an empty window now won't be an empty window later if i understand correctly. hence, what we can do if this is the case is taht we have a message (approiately following rules and everything) that says if that option is off that you might have the problem of spike at the begining and suggets a solution that we agree on here and it's available as an option. am i in the right bulpark?" | open. The form is a message together with an option that the message names. The stored windows of the default call stay as they are. The part "A spike at the start of a window, after the fifteenth answer" below checks the shift and compares two options |
+
+The author's message of the fourteenth round asked two more questions. The first is whether
+`IDEAS.md` is a good name. The second is whether the fix B-23 stays. The fifteenth answer does not
+mention them, so both are open.
+
+**The search range of `nmi.dimensionality`.** This part replaces the suggestion of the part "The
+settings of `nmi.dimensionality`" above. The owner has not decided.
+
+*What the owner asked for.* The six tuning numbers are how the function finds a range of sizes to
+search. A user is unlikely to set them. A name such as `grid_reach_factor` means nothing to a user.
+What a user sets must be clear. It should work as the library works elsewhere in such a case,
+without a new invention. No setting that matters may be unclear in what it means or in how it works.
+
+*What the function does today.* `nmi.dimensionality` fits networks at a list of embedding sizes. It
+reports the smallest size at which the estimate reaches `plateau_fraction` (0.95) of its plateau. A
+user who knows the sizes gives the list in `embedding_dims`. For a user who gives none, the function
+chooses the list. It first fits networks at one large size (the reference fit, 64 unless the user
+sets `reference_dim`). The participation ratio of the reference fit is a first guess of the
+dimension. The list ends at twice this guess. A list that ends at 10 or below contains every size
+from 1 to 10. A list that ends at 20 or below contains every size from 1 to 20. A list that ends
+above 20 contains about 10 sizes on a log scale. A list whose curve reaches the fraction only at the
+reference is extended once, up to the size of the reference. The reference is fitted again at four
+times the guess when the list would end at three quarters of the size of the reference or above. The
+six tuning numbers are the constants of these sentences: 2, 10, 20, 10, three quarters and 4.
+
+*How the library takes a search range elsewhere.* Every other search range of the library is one
+plain list. The user gives it or leaves its default.
+
+| Where | The setting after the renaming | Its default |
+|---|---|---|
+| The numbers of chunks of the correction | `nmi.Rigorous(n_chunks=range(1, 11))` | `range(1, 11)` |
+| The levels of the corruption of `nmi.coding_precision` | `corruption_levels=[...]` | none. The user gives the list |
+| The lags of a quantity | `lag=[...]` | none. The user gives the list |
+| A grid over any setting | `sweep_grid={'embedding_dim': [8, 16, 32]}` | none |
+| The sizes of `nmi.dimensionality` | `embedding_dims=[...]` | the function chooses the list |
+
+No other function has a setting that shapes its default list. Where the library chooses a value
+alone, the value is written `'auto'` (rule 3 of "Four rules for a value" in `names.md`).
+
+*The suggestion.* The two plain settings that exist are the search range of `nmi.dimensionality`.
+`embedding_dims` is the list of sizes. `reference_dim` is the size of the reference fit. The default
+of both is written `'auto'`. The six tuning numbers leave the arguments of the function and become
+constants of its module (`analysis/dimensionality.py`). The reference page describes the rule of the
+paragraph above with the numbers written out. The call already reports the list that it chose, in a
+message of the info level, when the list goes beyond the sizes 1 to 10.
+
+```python
+nmi.dimensionality(x)                                             # the function chooses the sizes
+nmi.dimensionality(x, embedding_dims=range(1, 31))                # the user gives the sizes
+nmi.dimensionality(x, embedding_dims=[1, 2, 4, 8, 16, 32], reference_dim=128)
+```
+
+The function then has 11 settings. Four say how X is divided into two views (`channel_split_method`,
+`n_channel_splits`, `temporal_lag`, `first_side_channels`). Two are the search range
+(`embedding_dims`, `reference_dim`). Three say how the sizes are fitted and read (`n_restarts`,
+`plateau_fraction`, `confirm_steps`). Two are thresholds of a warning, written as every such
+threshold of the library (`warn_restart_spread_above`, `warn_reference_held_out_shortfall_above`).
+
+*What a user loses.* A user can no longer change the rule itself, for example to a list that ends at
+three times the guess. Such a user gives the list. A call that sets `embedding_dims` and
+`reference_dim` reads none of the six numbers today. No test and no notebook sets one of them
+through `Dimensionality(...)` (`established/fourteenth_answer_facts.py`, part 2). A list that the
+user gives is fitted completely. Only a list that the function chose stops early, once
+`confirm_steps` sizes in a row have reached the fraction. This is the behaviour of today.
+
+*What changes in the code.* The library made every number by which it judges a result or its data a
+setting. The section `[1.0.0]` of `CHANGELOG.md` records this under "Added", in the item that starts
+with "Every number by which the library judges a result or its data is now a setting". That item
+gave `Dimensionality(...)` the six numbers too. The six judge no result. They build a default that
+one list replaces, so the suggestion takes them out again and leaves every other number of that item
+a setting. Two tests of the class `TestEveryThresholdIsASetting` in `tests/test_dimensionality.py`
+pass other values for the six to the functions of the module. A third tests the check that refuses
+`refit_reach * reference_fill <= grid_reach`. The check has nothing to check when the three numbers
+are constants, so it goes together with its test.
+
+*The other way.* The six numbers stay settings of the user, in an object of their own. This was the
+suggestion of the fourteenth round (way C above). The fifteenth answer speaks against it, because
+the names stay unclear to a user who has not read the procedure.
+
+**A spike at the start of a window, after the fifteenth answer.** This part replaces the suggestion
+of the part "A spike at the start of a window" above. The owner has not decided.
+
+*What the owner asked for.* The owner asked three things. The first is whether the default shift of
+the windows already removes the fault. The second is a message that follows the rules of the
+library. The third is a solution that the message names and that a user can switch on. The owner
+also named a pad as one way to store the windows differently.
+
+*What the shift does.* `Training(shift_windows=True)` is the default. Each epoch of training then
+moves every window by one offset inside one step. The network is trained on the moved windows. The
+estimate is measured on the windows without a shift (`training/trainer.py`, `_eval_x_source`). Part
+9 of `established/spike_at_window_start.py` counted both on the clock benchmark with a window of 10
+ticks. The moved windows of three epochs store none of their spikes of X as 0.0. The windows without
+a shift store 859 of their 8037 spikes of X as 0.0. The shift therefore removes the fault from the
+training and leaves it in the estimate, so the message does not depend on `shift_windows`.
+
+*When a spike is at the start of a window.* The extent of a spike stream starts at its earliest
+spike (`data/temporal.py`, `get_temporal_extent`), so a call whose window grid starts there has at
+least one spike at a start. The case with many such spikes is a recording whose spike times are on a
+clock, together with a window that is a whole number of ticks. When the spike times do not depend on
+where a window starts, about one spike in N is then at a start for a window of N ticks. In the
+stationary clock benchmark of part 11, with a window of 10 ticks, 378 of the 3992 spikes of X are at
+a start.
+
+*The message.* The library counts, for each spike stream, the spikes whose stored time is equal to
+the padding value. It warns when their share is above a threshold. The message is a warning, because
+the estimate then reads these spikes as no spike. The warning gives the number of these spikes,
+their share and the stream. Its last sentence names the option that the owner chooses. The threshold
+is needed because a call of spike streams alone always has such a spike. The author suggests the
+name `warn_window_start_spike_fraction_above` and the default 0.01, as a setting of a spike stream.
+With this default the warning fires for the clock benchmark with a window of 10 ticks and stays
+silent for the window of 100 ticks. In the window of 10 ticks 10.7% of the spikes of X are at a
+start. The windows of today then contain 0.375 of the 0.477 bits. In the window of 100 ticks the
+share is 0.75%. The windows then contain 0.561 of the 0.582 bits.
+
+*The two options.* Neither option changes a default call. A user sets it. The table writes each as a
+setting of a spike stream with its name after the renaming, in today's form of `nmi.Processing`,
+because the shape of `nmi.Processing` is open.
+
+| | The call | What a slot contains | What is new in the library |
+|---|---|---|---|
+| -1 | `nmi.Processing(x='spike', x_params={'window_size': 0.01, 'padding_value': -1.0})` | The time of its spike since the start of the window. A slot without a spike contains -1.0 | Nothing. The setting exists (`no_spike_value` today) |
+| the pad | `nmi.Processing(x='spike', x_params={'window_size': 0.01, 'start_pad_fraction': 0.05})` | The time of its spike since the start plus 5% of the window size. A slot without a spike contains 0.0 | One setting of a spike stream. The name is a suggestion of the author |
+
+The pad is a share of the window, so a user does not need the tick of the clock. A pad that is small
+against the window does not help the MLP. The push of the fourteenth round stored a spike at the
+start one millionth of the window after it and left the estimate where it was. A pad of half a tick
+in the window of 100 ticks did the same (0.499 against 0.496 bits).
+
+The table gives the estimates in bits with the MLP encoder and the input scaling. Each is the mean
+over five seeds. The last row is the difference to the windows of today, seed by seed, with its
+standard error in brackets.
+
+| | today | -1 | the pad of 5% of the window |
+|---|---|---|---|
+| Clock benchmark, window of 10 ticks. Exact 0.477 | 0.369 | 0.469 | 0.458 |
+| Clock benchmark, window of 100 ticks. Exact 0.582 | 0.496 | 0.533 | 0.533 |
+| Generator, `coding='timing'`. Exact 1.152 | 1.001 | 0.981 | 0.985 |
+| Generator, `coding='count'`. Exact 1.152 | 1.138 | 1.148 | 1.138 |
+| Stationary clock benchmark, where the windows of today lose nothing. The estimate of today is 2.0 bits | | -0.061 (0.009) without the shift and -0.132 (0.034) with it | -0.011 (0.006) without the shift and -0.027 (0.019) with it |
+
+Both options repair the clock benchmark to the same level. On the generator, where one spike of each
+side is at a start, neither differs from the windows of today by more than the spread over the
+seeds. In the stationary clock benchmark -1 lowers the estimate by 3% to 7%. The pad lowers it by
+about 1%. This row is in line with what the owner remembered of -1.
+
+Two more costs of -1 are known from the fourteenth round. A call without the input scaling loses the
+timing information (0.000 bits). A window without a spike is no all-zero input for
+`Model(bias=False)`. The pad was measured with the MLP encoder and with the input scaling only. With
+the pad a stored time is no longer the time since the start of the window, so the pages and the
+docstrings that describe a stored time say so. The corruption of `coding_precision` rounds the
+stored times, so the step for the pad tests that function with the pad. The time to the end of the
+fourteenth round also stores no time as 0. It is no option here, because it repaired the MLP in
+three seeds of five.
+
+*The suggestion of the author.* The author suggests the pad as the option that the warning names. It
+repaired the fault as -1 did and cost less where nothing is lost. `padding_value=-1.0` stays
+possible, as it is today. Two variants of the pad are not suggested. In the first the pad is on by
+default. Every estimate from spike times then changes. The evidence for such a change is three
+benchmarks with one encoder. In the second the library adds the pad by itself when the count is
+above the threshold. The library would then change the stored windows of a call without being asked.
+The owner decides. The rewrite of phase W adds the step for the choice.
 
 ## A window contains recorded samples only
 
@@ -1941,15 +2129,14 @@ tutorials and the pages set it 12 times. `nmi.Model` has another
 `pairwise` the option adds the other order of each pair and the index of each pair (decided in
 the fourteenth answer, see "Two directions and `pairwise`").
 
-`dimensionality` and `precision` take the groups like every function. In
-`dimensionality(x, embedding_dims=[1, 2, 4, 8], model=nmi.Model(...))` the bare argument stands
-beside the group as `history_window` does in
-`transfer_entropy(x, y, history_window=5, model=nmi.Model(...))`. The first kind of the table
-belongs to the function, and the second kind is shared by all functions. `dimensionality` has 18
-arguments of its own today, and ten of them tune its default grid and its warnings (detail 3
-above). In the thirteenth answer the owner agreed to group six of the ten in an object. Since
-the fourteenth answer the organisation of the settings of this function is open (see "The
-settings of `nmi.dimensionality`").
+`dimensionality` and `precision` take the groups like every function. In `dimensionality(x,
+embedding_dims=[1, 2, 4, 8], model=nmi.Model(...))` the bare argument stands beside the group as
+`history_window` does in `transfer_entropy(x, y, history_window=5, model=nmi.Model(...))`. The first
+kind of the table belongs to the function, and the second kind is shared by all functions.
+`dimensionality` has 18 arguments of its own today, and ten of them tune its default grid and its
+warnings (detail 3 above). In the thirteenth answer the owner agreed to group six of the ten in an
+object. Since the fourteenth answer the organisation of the settings of this function is open (see
+"The settings of `nmi.dimensionality`" and "The search range of `nmi.dimensionality`").
 
 Two findings concern the defaults behind `True`. The permutation test runs 10 permutations by
 default and warns below 100, so `permutation=True` warns about its own default (`names.md`,
@@ -2179,9 +2366,12 @@ The owner has settled these points.
   estimates each pair once, from the channel with the smaller index to the other one.
   `both_directions=True` adds the other order of each pair and the index of each pair. A list
   of pairs is estimated as it is written (4 Dec 2026, fourteenth answer, A-03).
-- The names of the six tuning numbers of `nmi.dimensionality` stay. The owner agreed in the
-  thirteenth answer to group the six in an object and rejected the name `nmi.DefaultGrid` in
-  the fourteenth. How the settings of the function are organised is open (A-12).
+- The six tuning numbers of `nmi.dimensionality` are open. The owner agreed in the thirteenth answer
+  to group the six in an object and rejected the name `nmi.DefaultGrid` in the fourteenth. In the
+  fifteenth answer the owner said that a user is unlikely to set the six and that their names mean
+  nothing to a user. The author suggests that the six become constants (A-12).
+- An empty list of widths means no hidden layer. The call says so (5 Dec 2026, fifteenth answer,
+  step B-24 of Part 1, item 6 of R-01).
 - A running list of ideas stays on `dev`, under another name than roadmap. It contains the ideas
   that are no part of the current work. The current work is one entry of it. The entry is checked
   once this plan is implemented (4 Dec 2026, fourteenth answer, P-07).
