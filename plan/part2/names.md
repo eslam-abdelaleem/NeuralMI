@@ -1,6 +1,6 @@
 # The names of the settings
 
-**Status on 4 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first audit
+**Status on 5 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first audit
 on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points.
 The sections below contain the answers of the author to those points. On 4 Dec 2026 the owner
 accepted the rules of a name (see "The fourth answer of the owner"). On the same day the owner
@@ -22,21 +22,21 @@ that trains many networks, and that the six tuning numbers of `nmi.dimensionalit
 about few permutations, the name `equalize_rows` and the place of `warn_networks_above`. It rejected
 the name of the group of the six tuning numbers and left the default of `padding_value` open (see
 "The fourteenth answer of the owner"). In the fifteenth answer (5 Dec 2026) the owner said that the
-names of the six tuning numbers mean nothing to a user. The author suggests that the six become
-constants, that the default of `padding_value` stays 0.0 and that a pad for a spike at the start of
-a window becomes a new setting of a spike stream. The owner has decided none of the three, so the
-counts of this file are unchanged (`README.md`, "The fifteenth answer"). No name has changed in the
-package.
+names of the six tuning numbers mean nothing to a user. In the sixteenth answer (5 Dec 2026) the
+owner decided that the six become constants of the module and that the default of `padding_value`
+stays 0.0. A spike stream gains a warning threshold and a pad for a spike at the start of a window
+(see "The sixteenth answer of the owner"). The owner has not confirmed the names of these two
+settings. No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
-built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings. Today
-51 of them follow every rule that covers them. With the names of this file all 123 do. 117 names
-change, 74 stay, four settings go and nine are new. The library then has 200 settings. Two readers
+built, and `names_grammar.py` tests them on every setting. A rule covers 117 of the settings. Today
+51 of them follow every rule that covers them. With the names of this file all 117 do. 111 names
+change, 74 stay, ten settings go and eleven are new. The library then has 196 settings. Two readers
 who had never seen the library read 131 of the 195 names of today right. Two other readers read the
 195 names that the owner had accepted by then. They read 182 right, and no name was read wrong by
-both. The owner added seven settings after that reading. No reader has seen them. Readers of the
-same two kinds read 184 other names: the functions, the values of a setting and the keys of a
-result. They read 167 of them right, and none was read wrong by both.
+both. Later answers of the owner added nine settings. No reader has seen them. Readers of the same
+two kinds read 184 other names: the functions, the values of a setting and the keys of a result.
+They read 167 of them right, and none was read wrong by both.
 
 ## The five points of the owner
 
@@ -45,7 +45,7 @@ result. They read 167 of them right, and none was read wrong by both.
 | 1 | Should every switch start with `use_`? | Every switch starts with a verb. `use_` is the verb for a switch that turns a part on, and four other verbs say what else a switch does. | The rules of a name |
 | 2 | Can more rules, at the start or at the end of a name, make all names consistent? | Yes. A name has up to four parts in one order, and each part comes from a short closed list. | The rules of a name |
 | 3 | Should `nmi.Split` say `split_method` in place of `method`? | Yes. A setting has one name everywhere, so the name must make sense without its group. | The rules of a name |
-| 4 | Do these rules resolve the names that stayed unclear? | Most of them. 13 names are still not read right by both readers, and none is read wrong by both. Four of the 13 are tuning numbers of `nmi.dimensionality`. | Names that stay unclear |
+| 4 | Do these rules resolve the names that stayed unclear? | Most of them. Ten names are still not read right by both readers. None is read wrong by both. | Names that stay unclear |
 | 5 | What about the rest: the functions, the groups, the values and the keys of a result? | Audited in the last sections. Both readers of the third reading misread five names, among them `precision` and `CombinationWarning`. With the new names no name is read wrong by both readers. | From "Where a reader looks for a setting" on |
 
 ## The fourth answer of the owner
@@ -181,17 +181,18 @@ On 4 Dec 2026 the owner answered thirteen small points. `README.md` gives the an
 | 2 | The default of the permutation test, 10 today | 25 | `n_permutations` keeps its name. `warn_permutations_below` is 100 today, so a call with the new default would warn about its own default. The author suggested 20, and the owner agreed in the fourteenth answer |
 | 3 | A warning for a call that trains very many networks | `warn_networks_above`, with the default 100 | A new setting. The author makes it an argument of every function beside `n_workers`. The owner agreed in the fourteenth answer |
 | 4 | `equalize_n` of the lag analysis | It stays and becomes an option of every sweep that changes the number of rows | The setting needs a new name, because `n` does not say what is counted. The author suggested `equalize_rows`, a switch with a verb of its own. The owner agreed in the fourteenth answer |
-| 5 | The six tuning numbers of `nmi.dimensionality` | A group of their own | The six names stay. The group needs a name. The author suggested `default_grid=nmi.DefaultGrid(...)`. The owner rejected the name in the fourteenth answer |
+| 5 | The six tuning numbers of `nmi.dimensionality` | A group of their own | The six names stay. The group needs a name. The author suggested `default_grid=nmi.DefaultGrid(...)`. The owner rejected the name in the fourteenth answer. In the sixteenth answer the owner decided that the six are constants, so no group is needed |
 | 6 | The two flips of an image, `random_flip_h` and `random_flip_v` | renamed, as suggested | `random_flip_h` flips an image top to bottom and becomes `random_flip_vertical`. `random_flip_v` flips it left to right and becomes `random_flip_horizontal`. The record of the settings does not contain the two names. W-10 renames them |
 
 The counts of this file did not change with this answer. The record gained
 `warn_networks_above` and `equalize_rows` with the fourteenth answer.
 
-One more detail is about a default. A spike at the start of a window is stored as 0.0. This is
-also the default of `padding_value` (today `no_spike_value`), so the spike reads as an empty
-slot. The author suggested a default that no spike time of a window can have, such as -1. In
-the fourteenth answer the owner said that -1 was tried before and may bias the estimate. The
-default is open (see the next section).
+One more detail is about a default. A spike at the start of a window is stored as 0.0. This is also
+the default of `padding_value` (today `no_spike_value`), so the spike reads as an empty slot. The
+author suggested a default that no spike time of a window can have, such as -1. In the fourteenth
+answer the owner said that -1 was tried before and may bias the estimate. The default was open after
+that answer. In the sixteenth answer the owner decided that it stays 0.0 (see "The sixteenth answer
+of the owner").
 
 ## The fourteenth answer of the owner
 
@@ -205,13 +206,45 @@ points that it does not mention are decided as the author suggested.
 | 1 | The default of `warn_permutations_below` | not mentioned, so agreed | The default is 20. The record has no open text for the setting any more |
 | 2 | The name `equalize_rows` | not mentioned, so agreed | A new setting of every function, beside `sweep_grid`. It replaces `Lag(equalize_n=...)`. `names_grammar.py` knows the verb `equalize_` |
 | 3 | The place of `warn_networks_above` | not mentioned, so agreed | A new setting of every function, beside `n_workers` |
-| 4 | The group of the six tuning numbers of `nmi.dimensionality` | "I don't like default grid, i though it'd would be a dimensionality object like when we have nmi.Estimator for example. i feel that now this is not thought properly, let's see what's the best organization here" | The name `DefaultGrid` is rejected. How the settings of the function are organised is open. `README.md` compares four ways to organise them in the part "The settings of `nmi.dimensionality`". The six names stay. Until the owner has decided, the six are arguments of the function in the record |
-| 5 | The default of `padding_value` | "at some point we tried the -1, but i think it can introduce biases and issues in the estimation itself. so not sure what's the best way here, other thoughts?" | open. `README.md` compares six ways to store a window in the part "A spike at the start of a window", with the measurements of `established/spike_at_window_start.py` |
+| 4 | The group of the six tuning numbers of `nmi.dimensionality` | "I don't like default grid, i though it'd would be a dimensionality object like when we have nmi.Estimator for example. i feel that now this is not thought properly, let's see what's the best organization here" | The name `DefaultGrid` is rejected. How the settings of the function are organised is open. `README.md` compares four ways to organise them in the part "The settings of `nmi.dimensionality`". The six names stay. Until the owner has decided, the six are arguments of the function in the record. The owner decided in the sixteenth answer that the six are constants |
+| 5 | The default of `padding_value` | "at some point we tried the -1, but i think it can introduce biases and issues in the estimation itself. so not sure what's the best way here, other thoughts?" | open after this answer. `README.md` compares six ways to store a window in the part "A spike at the start of a window", with the measurements of `established/spike_at_window_start.py`. The owner decided in the sixteenth answer that the default stays 0.0 |
 | 6 | `pairwise` for a quantity that depends on the order of its two signals | "On pairwise, A is good" | `both_directions` keeps its name and gains a second use. With `pairwise` it adds the other half of the matrix (A-03) |
 
-The counts of this file change with the answer. 117 names change, 74 stay, four settings go and
-nine are new. The library then has 200 settings. No reader has seen `equalize_rows` and
-`warn_networks_above`.
+The counts of this file change with the answer. 117 names change, 74 stay, four settings go and nine
+are new. The library then has 200 settings. No reader has seen `equalize_rows` and
+`warn_networks_above`. The sixteenth answer changed the counts again (see the next section).
+
+## The sixteenth answer of the owner
+
+On 5 Dec 2026 the owner answered six questions. `README.md` gives the answer in the part "The
+sixteenth answer". Three of its points are about a setting. With them the owner decided the two
+points that the fourteenth answer had left open. The fifteenth answer (5 Dec 2026) came between
+these two answers. In it the owner said that the names of the six tuning numbers mean nothing to a
+user. The owner also asked for a warning about a spike at the start of a window, together with an
+option that the warning names. The owner decided no name in that answer.
+
+| | The point | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | Which option the warning about a spike at the start of a window names: the pad, `padding_value=-1.0`, or the pad as the default | "both are options to choose from, i'd go with pad as the one the warning shows. nothing defaults to one of the options" | `padding_value` keeps the default 0.0. The record has no open text for it any more. A spike stream gains two settings (W-11). `warn_window_start_spike_fraction_above` is the threshold of the warning. `start_pad_fraction` is the pad that the warning names, with the default 0.0 |
+| 2 | Whether the warning fires above 1% of the spikes of a stream | "yes" | The default of `warn_window_start_spike_fraction_above` is 0.01 |
+| 3 | Whether the six tuning numbers of `nmi.dimensionality` become constants or stay settings in an object | "agree with your suggestion as constants" | Six settings go: `grid_reach`, `grid_small`, `grid_medium`, `grid_points`, `reference_fill` and `refit_reach`. The six names that the owner had accepted for them in the fifth answer are no names of a setting any more. The function has 11 settings (A-12) |
+
+**Two names that the owner has not confirmed.** The author built
+`warn_window_start_spike_fraction_above` and `start_pad_fraction` by the rules of this file. The
+question about the threshold, the two example calls and the draft of the warning showed both names
+to the owner. The owner answered the questions and did not remark on the names, so both count as
+assumed. Each has an open text in the record. `names_grammar.py` prints the two texts.
+
+- `warn_window_start_spike_fraction_above` is a threshold that only warns, so it starts with `warn_`
+  and ends in `_above`. Its middle says what the library counts. It is the fraction of the spikes of
+  a stream that are exactly at the start of their window.
+- `start_pad_fraction` is a share between 0 and 1, so it ends in `_fraction`. A slot of a window
+  then contains the time of its spike since the start of the window plus this fraction of the window
+  size.
+
+The counts of this file change with the answer. 111 names change, 74 stay, ten settings go and
+eleven are new. The library then has 196 settings. A rule covers 117 of the settings of today. No
+reader has seen the two new names.
 
 ## The rules of a name
 
@@ -230,14 +263,14 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 85 of the 200 names start
-with a role. Today 38 of the 195 do.
+**The role is the first word.** It says what kind of setting this is. 82 of the 196 names start with
+a role. Today 38 of the 195 do.
 
 | First word | The setting is | Settings | Examples |
 |--|----|--|--|
-| `n_` | a number of things that the call makes or has | 14 | `n_permutations`, `n_chunks`, `n_layers`, `n_neighbors` |
-| `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 15 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
-| `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 24 | `warn_rows_below`, `warn_ceiling_fraction_above` |
+| `n_` | a number of things that the call makes or has | 13 | `n_permutations`, `n_chunks`, `n_layers`, `n_neighbors` |
+| `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 12 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
+| `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 25 | `warn_rows_below`, `warn_ceiling_fraction_above` |
 | `use_` | a switch that turns a part of the model or of the training on | 13 | `use_bias`, `use_decoder`, `use_mixed_precision` |
 | `drop_` | a switch that removes data | 2 | `drop_empty_windows`, `drop_bursty_neurons` |
 | `return_` | a switch that adds something to the result | 3 | `return_embeddings` |
@@ -249,8 +282,8 @@ with a role. Today 38 of the 195 do.
 Six more switches have a verb of their own: `gaussianize`, `rotate_each_epoch`,
 `convert_counts_to_rates`, `freeze_encoder`, `freeze_encoder_y` and `equalize_rows`.
 
-**The unit is the last word before the side.** It says what kind of value this is. 129 names end
-in a unit.
+**The unit is the last word before the side.** It says what kind of value this is. 125 names end in
+a unit.
 
 | Last word | The value is | Examples |
 |--|----|--|
@@ -281,26 +314,26 @@ covers and the names that follow it.
 | Rule | Settings that it covers | Follow it today | Follow it after |
 |----|--|--|--|
 | A switch starts with a verb | 24 | 12 | 24 |
-| A number of things that the call makes or has starts with `n_` | 13 | 9 | 13 |
-| A limit that the call enforces starts with `min_` or `max_` | 15 | 7 | 15 |
+| A number of things that the call makes or has starts with `n_` | 12 | 9 | 12 |
+| A limit that the call enforces starts with `min_` or `max_` | 12 | 7 | 12 |
 | A threshold that only warns is `warn_..._above` or `warn_..._below` | 22 | 0 | 22 |
-| A share between 0 and 1 ends in `_fraction` | 12 | 5 | 12 |
-| "This many times something" ends in `_factor` | 5 | 0 | 5 |
+| A share between 0 and 1 ends in `_fraction` | 11 | 5 | 11 |
+| "This many times something" ends in `_factor` | 3 | 0 | 3 |
 | A choice of how a step is done ends in `_method` or `_transform` | 11 | 2 | 11 |
 | The signal or the part that a setting belongs to comes last | 23 | 15 | 23 |
 | A request for more output starts with `return_`, `track_` or `save_` | 7 | 6 | 7 |
 | A dict that is passed on to a part ends in `_params` | 8 | 8 | 8 |
 | An object of the user that replaces a part starts with `custom_` | 3 | 3 | 3 |
 
-The table counts the settings of today. The seven new settings follow their rules as well.
-`n_repeats` starts with `n_`, `step_fraction` ends in `_fraction`, and `interpolation_method`
-ends in `_method`. `warn_retained_window_fraction_below` starts with `warn_` and ends in `_below`.
-The three new switches of `nmi.Model` start with a verb, and two of them end in the side `_y`.
+The table counts the settings of today. The eleven new settings follow their rules as well.
+`n_repeats` starts with `n_`. `step_fraction` and `start_pad_fraction` end in `_fraction`.
+`interpolation_method` ends in `_method`. The three new thresholds start with `warn_` and end in
+`_above` or `_below`. The four new switches start with a verb. Two of them end in the side `_y`.
 
-Today one idea is written with many words. A share ends in `_fill`, `_fraction`, `_improvement`,
-`_ratio`, `_share` or `_shift`. A factor ends in `_multiple`, `_multiplier` or `_reach`. A choice
-of a method ends in ten different words. A switch starts with 18 different first words today. After, the
-27 switches start with 9. Four settings start with `min_` or `max_` today and only warn (`min_permutations`,
+Today one idea is written with many words. A share ends in `_fraction`, `_improvement`, `_ratio`,
+`_share` or `_shift`. A factor ends in `_multiple` or `_multiplier`. A choice of a method ends in
+ten different words. A switch starts with 18 different first words today. After, the 28 switches
+start with 10. Four settings start with `min_` or `max_` today and only warn (`min_permutations`,
 `max_encoding_width`, `min_reliable_samples`, `max_tied_share`). Two start with `n_` and are no
 number of things that the call makes (`n_seconds`, `n_epochs`). 74 names of today have no role and
 no unit and are no plain thing. None is left after.
@@ -369,8 +402,8 @@ the pages.
 
 | The idea | The word | Words of today |
 |--|--|--|
-| a share between 0 and 1 | fraction | share, ratio, fraction, fill |
-| "this many times something" | factor | multiple, multiplier, reach, band |
+| a share between 0 and 1 | fraction | share, ratio, fraction |
+| "this many times something" | factor | multiple, multiplier, band |
 | the network that embeds a signal | encoder | embedding_model, embedding_cls, encoder |
 | one input of the estimator | row | sample, row, size, batch |
 | one time point of a recording | sample | sample |
@@ -441,12 +474,15 @@ Each column counts 195 names. The second and the third list contain `step_fracti
 `params` of `nmi.Estimator`. The fourth list also contains `n_repeats` and leaves out the ceiling
 threshold of `nmi.dimensionality`.
 
-The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the
-182 names that both readers read right, and adds three switches that no reader saw. The tenth
-answer adds `interpolation_method`. The twelfth answer removes `warn_padded_fraction_above` and
-adds `warn_retained_window_fraction_below`. Both readers had read the removed name right. The
-fourteenth answer adds `equalize_rows` and `warn_networks_above`. Of the 200 names after, both
-readers read 180 right, 13 are in between, and seven were not read.
+The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the 182
+names that both readers read right, and adds three switches that no reader saw. The tenth answer
+adds `interpolation_method`. The twelfth answer removes `warn_padded_fraction_above` and adds
+`warn_retained_window_fraction_below`. Both readers had read the removed name right. The fourteenth
+answer adds `equalize_rows` and `warn_networks_above`. The sixteenth answer removes the six tuning
+numbers of `nmi.dimensionality` and adds two settings of a spike stream. Both readers had read three
+of the six names right. The other three were in between. Of the 196 names after, both readers read
+177 right, ten are in between and nine were not read. The paragraphs below report the readings as
+they were, so they contain the six names.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -525,7 +561,7 @@ Kept, read right by both readers: `confidence_level`.
 
 ### Arguments of `nmi.dimensionality`
 
-18 settings. 13 change. `ceiling_mi_fraction` goes.
+18 settings. 7 change. 7 go: `ceiling_mi_fraction` and the six tuning numbers.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -534,12 +570,12 @@ Kept, read right by both readers: `confidence_level`.
 | `n_splits` | `n_channel_splits` | As `channel_split_method`. | RR → RR → RR → RR ‡ |
 | `lag` | `temporal_lag` | It is read only with the temporal split. `lag` of `nmi.mi` is the delay between two signals and may be a list. | WW → RR → RR → RR |
 | `channel_indices_x` | `first_side_channels` | Both readers were sure that it selects the channels of X that the call uses. It names the channels of the first of the two sides. | WW → RR → RR → RR |
-| `grid_reach` | `grid_reach_factor` | "This many times something" ends in `_factor`. | PP → PP → PP → RP |
-| `grid_small` | `max_small_grid_dim` | A limit starts with `max_`, and the last word says that it is an embedding size. The default grid contains every size up to this value when its reach is at most this value. | WW → PP → RR → RR |
-| `grid_medium` | `max_medium_grid_dim` | As `max_small_grid_dim`. | WW → PP → RP → RR |
-| `grid_points` | `n_log_grid_points` | A number of things that the call makes starts with `n_`. It is the number of sizes of a grid on a log scale. The default grid above `max_medium_grid_dim` uses it, and so does the extension of a grid, so the word large was too narrow. | PP → RR → RR → RR |
-| `reference_fill` | `max_reference_fill_fraction` | It is a limit that the call enforces. When the default grid would end above this share of the size of the reference, the reference is fitted again. Both readers took `refit_fill_fraction` for a setting of a grid that is filled again, and the word reference now says what is filled. | WW → WW → WW → PP |
-| `refit_reach` | `reference_refit_factor` | The reference that is fitted again has this many times the participation ratio. Both readers took `refit_reach_factor` for the reach of a grid, and the word reference now says what is fitted again. | WW → WW → WW → PP |
+| `grid_reach` | goes | The six tuning numbers become constants of the module (the owner, sixteenth answer). The default grid ends at this many times the participation ratio. The last two readings showed the name `grid_reach_factor`. | PP → PP → PP → RP |
+| `grid_small` | goes | As `grid_reach`. The default grid contains every size up to this value when its reach is at most this value. The last two readings showed the name `max_small_grid_dim`. | WW → PP → RR → RR |
+| `grid_medium` | goes | As `grid_small`. The last two readings showed the name `max_medium_grid_dim`. | WW → PP → RP → RR |
+| `grid_points` | goes | As `grid_reach`. It is the number of sizes of a grid on a log scale. The default grid above the value of `grid_medium` uses it, and so does the extension of a grid. The last reading showed the name `n_log_grid_points`. | PP → RR → RR → RR |
+| `reference_fill` | goes | As `grid_reach`. When the default grid would end above this share of the size of the reference, the reference is fitted again. Both readers took `refit_fill_fraction` for a setting of a grid that is filled again. The last reading showed the name `max_reference_fill_fraction`. | WW → WW → WW → PP |
+| `refit_reach` | goes | As `grid_reach`. The reference that is fitted again has this many times the participation ratio. Both readers took `refit_reach_factor` for the reach of a grid. The last reading showed the name `reference_refit_factor`. | WW → WW → WW → PP |
 | `restart_spread` | `warn_restart_spread_above` | It only sets when the call warns. | PP → RR → RR → RR |
 | `held_out_gap` | `warn_reference_held_out_shortfall_above` | It only sets when the call warns. Both readers took the gap for a stretch of time between training rows and test rows. It concerns the reference fit. Its default (0.1) differs from the one of `warn_held_out_shortfall_above` (0.5), so the two cannot share a name. | WW → RR → PW → RR |
 | `ceiling_mi_fraction` | goes | It only sets when the call warns, and `nmi.Evaluation` has the same threshold with the same default (0.85). The function reads `warn_ceiling_fraction_above` of `nmi.Evaluation`, and one setting is left. | WW → RR → RR |
@@ -552,7 +588,8 @@ Kept, with a note:
 
 - `reference_dim` (RP → RP → RP → PR). In each reading one reader read it as the reference of a comparison. No shorter name says that it is the size of the first, large fit.
 
-Kept, read right by both readers: `embedding_dims`, `n_restarts`, `confirm_steps`.
+Kept, read right by both readers: `embedding_dims`, `n_restarts`, `confirm_steps`. The default of
+`embedding_dims` and of `reference_dim` is written `'auto'` after the sixteenth answer (A-12).
 
 The section "The function `nmi.dimensionality`" describes the procedure that these settings tune.
 
@@ -619,7 +656,7 @@ Kept, read right by both readers: `window_size`, `sample_rate`. Both readers als
 
 ### Settings of a spike stream
 
-8 settings. 5 change.
+8 settings. 5 change. `warn_window_start_spike_fraction_above` and `start_pad_fraction` are new.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -628,6 +665,14 @@ Kept, read right by both readers: `window_size`, `sample_rate`. Both readers als
 | `n_seconds` | `duration` | `n_` is for a number of things that the call makes. This is the length of the recording. | RR → RR → RR → RR |
 | `exclude_bursty_neurons` | `drop_bursty_neurons` | One verb for a switch that removes data, as in `drop_empty_windows`. | RR → RR → RR → RR |
 | `burst_threshold_multiplier` | `burst_factor` | "This many times something" ends in `_factor`. | RR → RR → RR → RR |
+| new | `warn_window_start_spike_fraction_above` | A threshold that only warns starts with `warn_` and ends in `_above`. The call warns when more than this fraction of the spikes of a stream is stored with the padding value. With the default padding value these are the spikes exactly at the start of their window. | not read |
+| new | `start_pad_fraction` | A share between 0 and 1 ends in `_fraction`. A slot contains the time of its spike since the start of the window plus this fraction of the window size. | not read |
+
+After the sixteenth answer of the owner the default call stores a window of spike times as today.
+`padding_value` keeps the default 0.0, so a spike exactly at the start of a window reads as an empty
+slot. The call warns above the threshold. The warning names the pad. `padding_value=-1.0` is the
+other option that a user can choose (W-11). The owner has not confirmed the two new names (see "The
+sixteenth answer of the owner").
 
 Kept, read right by both readers: `bin_size`, `max_spikes_per_window`, `drop_empty_windows`.
 
@@ -794,19 +839,18 @@ Kept, read right by both readers: `units`, `return_embeddings`, `track_embedding
 ## Names that stay unclear
 
 The owner asked as point 4 whether the rules resolve the names that stayed unclear. They resolve
-most of them. After the fourth reading 13 names are not read right by both readers, against 16
-after the third and 18 after the second. No name is read wrong by both.
+most of them. After the fourth reading 13 names are not read right by both readers, against 16 after
+the third and 18 after the second. No name is read wrong by both. Three of the 13 were names of
+tuning numbers of `nmi.dimensionality`. The six tuning numbers are no settings since the sixteenth
+answer, so ten names are left.
 
-- **The reference fit and the default grid of `nmi.dimensionality`**, four names: `reference_dim`
-  (P, R), `grid_reach_factor` (R, P), `max_reference_fill_fraction` (P, P) and
-  `reference_refit_factor` (P, P). They are numbers of one procedure, and a reader who does not
-  know the procedure cannot read all of a name. The last two replace `refit_fill_fraction` and
-  `refit_reach_factor`. Both readers of the third reading had taken those for settings of a grid
-  that is filled again. The readers of the fourth reading read a limit on the share of the
-  reference that is in use, and a reference that is fitted again at a larger size. They missed
-  that the end of the grid is what fills the reference, and that the factor multiplies the
-  participation ratio. With one paragraph on the procedure, two readers matched all six tuning
-  numbers to their names (see the next section).
+- **`reference_dim`** (P, R). It is the size of the first, large fit of `nmi.dimensionality`. In
+  each reading one reader read it as the reference of a comparison. Three more names of this
+  function were on this list after the fourth reading: `grid_reach_factor` (R, P),
+  `max_reference_fill_fraction` (P, P) and `reference_refit_factor` (P, P). They are numbers of one
+  procedure, so a reader who does not know the procedure cannot read all of a name. In the fifteenth
+  answer the owner said that these names mean nothing to a user. The three numbers are constants
+  since the sixteenth answer (see the next section).
 - **`warn_constant_fraction_above`** (R, P). The data check warns when more than this share of
   the values of a channel equal one value. One reader read the share of the channels beside the
   share of the values. The second reading had shown `warn_tied_fraction_above`, the name of the
@@ -835,12 +879,14 @@ library, with 39 characters.
 
 ## The function `nmi.dimensionality`
 
-On 4 Dec 2026 the owner asked what the author understands of this function, whether its procedure
-or its reference fit should change, and for names that follow from the procedure. This section is
-the answer. The author read `neural_mi/analysis/dimensionality.py` and the theory page, and ran
-one small call with the messages on. On the same day the owner read the answer and said that the
-understanding below is correct. The owner accepted the names of the table and the sentence that
-the final message gains.
+On 4 Dec 2026 the owner asked what the author understands of this function, whether its procedure or
+its reference fit should change, and for names that follow from the procedure. This section is the
+answer. The author read `neural_mi/analysis/dimensionality.py` and the theory page, and ran one
+small call with the messages on. On the same day the owner read the answer and said that the
+understanding below is correct. The owner accepted the names of the table and the sentence that the
+final message gains. On 5 Dec 2026, in the sixteenth answer, the owner decided that the six numbers
+that tune the sizes that the function chooses are constants of the module. The procedure does not
+change with that decision.
 
 **What the function answers.** How many embedding dimensions does the estimator need to carry
 what two views share? With y, the two views are x and y. Without y, they are two parts of x.
@@ -911,11 +957,12 @@ grid. When the default grid would end at 75% of the size of the reference or abo
 (`refit_reach`). The fits of the first reference are dropped. A `reference_dim` that the user
 sets is never changed.
 
-**Which numbers act when.** Six of the 18 settings tune the two choices that the function makes
-alone. `grid_reach`, `grid_small`, `grid_medium` and `grid_points` shape the default grid.
-`reference_fill` and `refit_reach` say when the reference is fitted again and at what size. A
-user who passes both `embedding_dims` and `reference_dim` makes both choices by hand, and none of
-the six then acts.
+**Which numbers act when.** Six of the 18 settings of today tune the two choices that the function
+makes alone. `grid_reach`, `grid_small`, `grid_medium` and `grid_points` shape the default grid.
+`reference_fill` and `refit_reach` say when the reference is fitted again and at what size. A user
+who passes both `embedding_dims` and `reference_dim` makes both choices by hand, and none of the six
+then acts. After the sixteenth answer the six are constants of the module, so these two settings are
+the way to fit other sizes.
 
 **The small call.** One call on data with two shared factors confirmed the order of the steps.
 The reference was fitted at 64 and had a participation ratio of 2.1. The grid was 1 to 10. The
@@ -950,17 +997,19 @@ that was fitted is 10. Two remedies were considered.
   of x. It is set aside.
 
 **Should the reference fit be done or written differently?** Neither, and the owner agreed. The
-reference does three jobs that nothing else in the procedure does. The two numbers of the refit
-are a trigger and a target, and a refit needs both. One other way of writing them was considered.
-Both numbers become shares of the size of the reference, 0.75 before a refit and 0.5 after it.
-This gives the same sizes with the defaults and removes the condition that ties `refit_reach`,
-`reference_fill` and `grid_reach` together. The gain is small, and the idea is set aside. The names
-are what changes. Each setting of the reference now has the word
-`reference` in its name.
+reference does three jobs that nothing else in the procedure does. The two numbers of the refit are
+a trigger and a target, and a refit needs both. One other way of writing them was considered. Both
+numbers become shares of the size of the reference, 0.75 before a refit and 0.5 after it. This gives
+the same sizes with the defaults and removes the condition that ties `refit_reach`, `reference_fill`
+and `grid_reach` together. The gain is small, and the idea is set aside. The names are what changes.
+Each setting of the reference now has the word `reference` in its name. After the sixteenth answer
+the two numbers of the refit are constants. The condition is then no check of a call any more
+(A-12).
 
-**The names.** The table lists all 18 settings of the function. The owner accepted the names on
-4 Dec 2026. "Readings" gives the verdict of the fourth reading, and an earlier verdict where it
-differs.
+**The names.** The table lists all 18 settings that the function has today. The owner accepted the
+names on 4 Dec 2026. The six tuning numbers are constants since the sixteenth answer. Their rows
+give the value of the constant and the name that the fourth reading showed. "Readings" gives the
+verdict of the fourth reading, and an earlier verdict where it differs.
 
 | Today | After | What the setting is | Readings |
 |--|--|----|----|
@@ -974,12 +1023,12 @@ differs.
 | `lag` | `temporal_lag` | the shift of the value `'lagged'` | R, R |
 | `channel_indices_x` | `first_side_channels` | the channels of the first view, when the user names them | R, R |
 | `ceiling_mi_fraction` | leaves the function | the function reads `warn_ceiling_fraction_above` of `nmi.Evaluation`. The two defaults are equal | the fourth reading did not show it |
-| `grid_reach` | `grid_reach_factor` | the default grid ends at this many times the participation ratio | R, P. One reader read a factor that extends the grid and missed times what. The third reading: P, P |
-| `grid_small` | `max_small_grid_dim` | the default grid contains every size up to this one | R, R |
-| `grid_medium` | `max_medium_grid_dim` | a grid that must end above `max_small_grid_dim` contains every size up to this one | R, R. The third reading: R, P |
-| `grid_points` | `n_log_grid_points` | the number of sizes of a grid on a log scale. The default grid above `max_medium_grid_dim` uses it, and so does the extension | R, R |
-| `reference_fill` | `max_reference_fill_fraction` | when the default grid would end at or above this share of the size of the reference, the reference is fitted again | P, P. The third reading showed `refit_fill_fraction`: W, W |
-| `refit_reach` | `reference_refit_factor` | the reference that is fitted again has this many times the participation ratio | P, P. The third reading showed `refit_reach_factor`: W, W |
+| `grid_reach` | a constant (2.0). The reading showed `grid_reach_factor` | the default grid ends at this many times the participation ratio | R, P. One reader read a factor that extends the grid and missed times what. The third reading: P, P |
+| `grid_small` | a constant (10). The reading showed `max_small_grid_dim` | the default grid contains every size up to this one | R, R |
+| `grid_medium` | a constant (20). The reading showed `max_medium_grid_dim` | a grid that must end above the value of `grid_small` contains every size up to this one | R, R. The third reading: R, P |
+| `grid_points` | a constant (10). The reading showed `n_log_grid_points` | the number of sizes of a grid on a log scale. The default grid above the value of `grid_medium` uses it, and so does the extension | R, R |
+| `reference_fill` | a constant (0.75). The reading showed `max_reference_fill_fraction` | when the default grid would end at or above this share of the size of the reference, the reference is fitted again | P, P. The third reading showed `refit_fill_fraction`: W, W |
+| `refit_reach` | a constant (4.0). The reading showed `reference_refit_factor` | the reference that is fitted again has this many times the participation ratio | P, P. The third reading showed `refit_reach_factor`: W, W |
 | `restart_spread` | `warn_restart_spread_above` | the function warns when the restarts at a size below the reading differ by more than this share of the plateau | R, R |
 | `held_out_gap` | `warn_reference_held_out_shortfall_above` | the function warns when the held-out value of the reference networks falls short of their training value by more than this share | R, R. The third reading showed `warn_reference_shortfall_above`: P, W |
 
@@ -991,8 +1040,8 @@ fourth reading showed the `view` form. Both readers read both names right in bot
 readings give no reason to change, so the names that the owner accepted stay. The library says
 split and side for this step everywhere, and view would be one more word.
 
-**What the last reading showed.** Six of the settings tune a procedure, and a name alone cannot
-carry a procedure. The fourth reading tested the six names in two ways.
+**What the last reading showed.** Six of the settings of today tune a procedure, and a name alone
+cannot carry a procedure. The fourth reading tested the six names in two ways.
 
 - Two readers saw the bare names, as in the earlier readings. Both read `max_small_grid_dim`,
   `max_medium_grid_dim` and `n_log_grid_points` right. One read `grid_reach_factor` right. Both
@@ -1004,6 +1053,13 @@ carry a procedure. The fourth reading tested the six names in two ways.
 A user who has read what the function does can therefore tell the six numbers apart by their
 names. A user who has not read it learns from the names which numbers shape the grid and which
 belong to the reference.
+
+**What the owner decided.** In the fifteenth answer (5 Dec 2026) the owner said that the six names
+mean nothing to someone who uses the function, that the library uses the six numbers to get a decent
+search range and that a user is unlikely to set them. In the sixteenth answer the owner decided that
+the six are constants of the module. Everywhere else in the library a user gives a search range as
+one list. A user of `nmi.dimensionality` now does the same with `embedding_dims` and
+`reference_dim`. The function has 11 settings (A-12).
 
 ## Where a reader looks for a setting
 
@@ -1273,8 +1329,9 @@ every critic and every value of `split_method`, `shuffle_method`, `chunk_method`
 1. A value is in lower case with underscores, without capitals and without spaces.
 2. `None` means that the setting is not set, and the default then applies. An "off" state is the
    word `'none'`, as `norm_layer='none'` already is.
-3. `'auto'` means that the library chooses, and `'full'` means all of it. Six settings use
-   `'auto'` and four use `'full'` today, all in this sense.
+3. `'auto'` means that the library chooses, and `'full'` means all of it. Six settings use `'auto'`
+   and four use `'full'` today, all in this sense. After A-12 the default of `embedding_dims` and of
+   `reference_dim` is written `'auto'` as well.
 4. One operation has one word in every setting.
 
 | Today | The finding | Suggested |
@@ -1517,7 +1574,7 @@ and the seventh answer of the owner adds one.
 | 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | agreed by the owner on 4 Dec 2026, in the seventh answer: two settings, one definition |
 | 5 | `ceiling_mi_fraction` of `nmi.dimensionality` and `ceiling_fraction` of `nmi.Training` are both 0.85 and warn near the ceiling of the estimator. `nmi.dimensionality` reads the threshold, now in `nmi.Evaluation`, and one setting is left. | agreed by the owner on 4 Dec 2026, with the names of `nmi.dimensionality` |
 | 6 | The value `'index'` of the channel split goes, and a list in `first_side_channels` selects that split. | agreed by the owner on 4 Dec 2026, in the sixth answer |
-| 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | The owner decided on 4 Dec 2026, in the thirteenth answer, that the default is 25. The default of `warn_permutations_below` is open. The author suggests 20 |
+| 7 | `n_permutations` is 10 by default, and the call warns below 100. A call that only switches the test on therefore warns about its own default. | The owner decided on 4 Dec 2026, in the thirteenth answer, that the default is 25. The default of `warn_permutations_below` is 20 since the fourteenth answer |
 | 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | agreed by the owner on 4 Dec 2026 |
 | 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | the owner raised no point on it in the sixth answer |
@@ -1529,8 +1586,7 @@ and the seventh answer of the owner adds one.
 | 16 | The final message and the summary of `nmi.dimensionality` name the next smaller size that was fitted, when the grid skipped sizes below the reading (see the section on the function). | agreed by the owner on 4 Dec 2026 |
 | 17 | A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`. `use_pretrained_weights` loads its weights. A new switch, `freeze_encoder`, keeps any encoder fixed while a head is trained on top of it. The value `'pretrained_backbone'` and the setting `backbone` go. | the idea of the owner on 4 Dec 2026, in place of a new name for the value. The owner confirmed the details in the eighth answer (see below) |
 
-No row waits for a word of the owner. Row 7 is a detail of point 1. The other rows are decided,
-or the owner raised no point on them.
+No row waits for a word of the owner. Each row is decided, or the owner raised no point on it.
 
 **The rows that the seventh answer decided.**
 
@@ -1621,19 +1677,21 @@ shows to a user, such as the data check, stay in a module that is not public. Wi
 answer the class `ZScore` becomes `Standardize`. The six classes of the module are then
 `Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`.
 
-Two more observations belong to other points of `README.md`. `window_size` and the step are
-written in the settings of each stream, although every stream of a call must share them (point 2,
-phase W). The numbers of the default grid of `nmi.dimensionality` are arguments of that function
-in `call_forms.py`, and a group of their own is the alternative (point 1).
+Two more observations belong to other points of `README.md`. `window_size` and the step are written
+in the settings of each stream, although every stream of a call must share them (point 2, phase W).
+The numbers of the default grid of `nmi.dimensionality` were arguments of that function in
+`call_forms.py`. Since the sixteenth answer they are constants of the module (point 1).
 
 ## Names that no reader has seen
 
-Five settings are left. Three are the ones that the eighth answer of the owner added:
+Nine settings are left. Three are the ones that the eighth answer of the owner added:
 `use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. The fourth is
 `interpolation_method` of the tenth answer. The fifth is `warn_retained_window_fraction_below` of
-the twelfth answer. `names_grammar.py` lists them. The fourth reading showed every other setting
-under its name after the renaming. The two exceptions are `channel_split_method` and
-`n_channel_splits`, and the third reading had shown those.
+the twelfth answer. The fourteenth answer added `equalize_rows` and `warn_networks_above`. The
+sixteenth answer added `warn_window_start_spike_fraction_above` and `start_pad_fraction`.
+`names_grammar.py` lists the nine. The fourth reading showed every other setting under its name
+after the renaming. The two exceptions are `channel_split_method` and `n_channel_splits`, and the
+third reading had shown those.
 
 The fourth reading showed every function, class and value that this file renamed up to then
 under its new name. The module
@@ -1645,10 +1703,12 @@ The seventh and the eighth answer of the owner came after the reading. No reader
 `channel_transform='std'` and `encoder='resnet18'`, the three new settings or the class
 `Standardize`. Each is a usual word of the field. A user of PyTorch freezes a network and loads
 pretrained weights, and a ResNet is known by its name in torchvision. `interpolation_method` is
-built by the rule for a choice of how a step is done, and interpolation is the usual word for
-the operation. `warn_retained_window_fraction_below` is built by the rule for a threshold that
-only warns. Its middle is the key `retained_window_fraction` of a result. No further reading is
-planned for these names.
+built by the rule for a choice of how a step is done, and interpolation is the usual word for the
+operation. `warn_retained_window_fraction_below` is built by the rule for a threshold that only
+warns. Its middle is the key `retained_window_fraction` of a result. `equalize_rows` has a verb of
+its own. `warn_networks_above` and `warn_window_start_spike_fraction_above` are built by the rule
+for a threshold that only warns. `start_pad_fraction` is built by the rule for a share. No further
+reading is planned for these names.
 
 ## For the session that renames
 
@@ -1675,6 +1735,7 @@ settled (point 1), because both touch the same lines.
   data check moves to `data/` (L-09), and the rest becomes the public module `nmi.transforms`
   (N-07). The six transform classes are the public names of that module, with `ZScore` under the
   name `Standardize`. Three helpers stay in the file and are no public names.
-- The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for
-  that setting. After the thirteenth answer two lines have an open text. Both are about a
-  default, the one of `warn_permutations_below` and the one of `padding_value`.
+- The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for that
+  setting. After the sixteenth answer two lines have an open text. Both are about a name that the
+  owner has seen and has not confirmed: `warn_window_start_spike_fraction_above` and
+  `start_pad_fraction`.

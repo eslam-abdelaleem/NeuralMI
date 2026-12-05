@@ -64,11 +64,11 @@ RULES = {
         ok=lambda n: n.startswith(('use_', 'drop_', 'return_', 'track_', 'show_')) or n.startswith(OWN_VERBS)),
     'count': dict(
         text='A number of things that the call makes or has starts with n_',
-        ids=[13, 18, 22, 31, 35, 42, 51, 93, 97, 100, 104, 175, 182],
+        ids=[13, 18, 22, 31, 35, 51, 93, 97, 100, 104, 175, 182],
         ok=lambda n: n.startswith('n_')),
     'limit': dict(
         text='A limit that the call enforces starts with min_ or max_',
-        ids=[20, 23, 24, 28, 40, 41, 43, 64, 72, 115, 129, 133, 154, 160, 162],
+        ids=[20, 23, 24, 28, 64, 72, 115, 129, 133, 154, 160, 162],
         ok=lambda n: n.startswith(('min_', 'max_'))),
     'warn': dict(
         text='A threshold that only warns is warn_..._above or warn_..._below',
@@ -76,11 +76,11 @@ RULES = {
         ok=lambda n: n.startswith('warn_') and n.endswith(('_above', '_below'))),
     'fraction': dict(
         text='A share between 0 and 1 ends in _fraction',
-        ids=[20, 28, 32, 43, 52, 64, 133, 137, 143, 149, 174, 176],
+        ids=[20, 28, 32, 52, 64, 133, 137, 143, 149, 174, 176],
         ok=lambda n: strip_side(n).endswith('_fraction')),
     'factor': dict(
         text='"This many times something" ends in _factor',
-        ids=[39, 44, 68, 77, 159],
+        ids=[68, 77, 159],
         ok=lambda n: strip_side(n).endswith('_factor')),
     'method': dict(
         text='A choice of how a step is done ends in _method or _transform',

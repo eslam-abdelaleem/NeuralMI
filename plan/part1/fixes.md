@@ -620,8 +620,9 @@ before the change.
 
 **Done when.** The new tests pass.
 
-**As executed.** The owner asked for B-22 and has not seen this step. It is a commit of its own,
-so that it can be taken back alone.
+**As executed.** The owner asked for B-22 and had not seen this step when it was made. It is a
+commit of its own, so that it can be taken back alone. On 5 Dec 2026 the owner confirmed that the
+fix stays in Part 1 (`plan/part2/README.md`, "The sixteenth answer").
 
 ### B-24 An empty list of widths builds the linear encoder
 
@@ -670,7 +671,10 @@ belongs to Part 1 or to the plan of Part 2. The author made it here, because a c
 `IndexError` is a correctness fault with a clear fix. It is a commit of its own, so that it can be
 taken back alone. The fast part of the suite passes with the change (2778 passed, 12 skipped). One
 call on spike times gave the same estimate to the last digit with and without the change, at one
-seed, with the shift of the windows and without it.
+seed, with the shift of the windows and without it. On 5 Dec 2026 the owner confirmed that the fix
+stays in Part 1. The owner also said that the level of a message follows from the written rules. By
+these rules the message of an empty list stays at the info level (`plan/part2/README.md`, "The
+sixteenth answer").
 
 ## The analyses
 

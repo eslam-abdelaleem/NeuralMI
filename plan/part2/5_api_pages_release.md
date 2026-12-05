@@ -40,11 +40,12 @@ Two rules apply to every step of this phase.
    call, and the message shows the form to write (`check_form` in `call_forms.py`). The calls of
    today write a string or a dict in place of an object 58 times.
 
-The one detail of the form that is open is how the settings of `dimensionality` are organised
-(A-12). The fourteenth answer of the owner (4 Dec 2026) decided the three other details that
-were open here. The cut to the same number of rows is the argument `equalize_rows` (A-03).
+No detail of the form of a function is open. The fourteenth answer of the owner (4 Dec 2026)
+decided three details. The cut to the same number of rows is the argument `equalize_rows` (A-03).
 `pairwise` estimates one order of each pair when the value of the quantity depends on the order
-(A-03). The permutation test warns below 20 permutations (A-04).
+(A-03). The permutation test warns below 20 permutations (A-04). The sixteenth answer (5 Dec 2026)
+decided the fourth. The six numbers that tune the sizes that `dimensionality` chooses are
+constants of its module (A-12).
 
 ### A-01 `rigorous` is one argument of every quantity
 
@@ -110,9 +111,9 @@ is not named after its quantity. The third signal is passed inside a config
    `'pairwise'`, `'dimensionality'` and `'precision'`.
 8. The page of each plain function names its conditional form.
 
-**Tests.** `nmi.run(` appears 412 times in the tests. `Conditional(` appears 78 times in 21 test
+**Tests.** `nmi.run(` appears 417 times in the tests. `Conditional(` appears 78 times in 21 test
 files, `Interaction(` 45 times in 11 and `Transfer(` 32 times in 8. The three modes appear 169
-times. `translate_today` in `call_forms.py` writes 568 calls of today in the new form and names
+times. `translate_today` in `call_forms.py` writes 570 calls of today in the new form and names
 the function of each one. It cannot read 51 calls, because they pass the mode, the data or the
 config through a variable. Rewrite those by hand. The translation writes every argument with its
 name at the end. In this step keep the name of today for an argument that a later step renames
@@ -555,7 +556,8 @@ tutorials/` shows nothing, `nmi.Model(encoder='resnet18')` trains the network, a
 ### A-12 `dimensionality` and `coding_precision` are functions of their own
 
 **Decided.** The owner decided this form on 3 Dec 2026 and the names on 4 Dec 2026 (`names.md`,
-"The function `nmi.dimensionality`").
+"The function `nmi.dimensionality`"). On 5 Dec 2026 the owner decided that the six tuning numbers
+of `dimensionality` become constants (`README.md`, "The sixteenth answer").
 
 **Why.** The modes `dimensionality` and `precision` measure something other than an MI value.
 The first reports a number of dimensions, and the second reports a scale. Both work on plain MI
@@ -566,11 +568,11 @@ uses of `Precision`.
 
 **Change.**
 1. Add the functions `dimensionality(x, y=None, ...)` and `coding_precision(x, y, ...)`. Their
-   settings are their arguments. The arguments are new, so they have their names after the
-   renaming from this step (rule 1), and N-02 does not rename them again. `OWN` in
-   `call_forms.py` lists them. The groups `nmi.dimensionality` and `nmi.precision` of
-   `names_readings.jsonl` give the name of today beside each one. 17 of the 23 settings change
-   their name, and `ceiling_mi_fraction` goes (item 3).
+   settings are their arguments. The arguments are new, so they have their names after the renaming
+   from this step (rule 1), and N-02 does not rename them again. `OWN` in `call_forms.py` lists
+   them. The groups `nmi.dimensionality` and `nmi.precision` of `names_readings.jsonl` give the name
+   of today beside each one. 11 of the 23 settings change their name and five keep it. Seven go:
+   `ceiling_mi_fraction` (item 3) and the six tuning numbers (item 4).
 2. Neither function lists `rigorous` or `permutation`. The rule of A-02 writes the message for a
    call that passes one.
 3. `dimensionality` changes in three places that the owner decided on 4 Dec 2026.
@@ -580,38 +582,54 @@ uses of `Precision`.
    - The value `'index'` of the channel split goes. A list in `first_side_channels` selects that
      split.
    - The value `'temporal'` of the channel split is written `'lagged'`.
-4. The final message and the summary of `dimensionality` name the next smaller size that was
+4. The six tuning numbers of `dimensionality` become constants of `analysis/dimensionality.py`.
+   Without a list of sizes the function chooses the sizes that it fits. The six numbers are the
+   constants of that choice. Everywhere else in the library a user gives a search range as one list,
+   as in `nmi.Rigorous(n_chunks=range(1, 11))`. No other function has settings that shape its
+   default list.
+   - Six settings go: `grid_reach` (2.0), `grid_small` (10), `grid_medium` (20), `grid_points` (10),
+     `reference_fill` (0.75) and `refit_reach` (4.0). They are arguments of
+     `run_dimensionality_analysis` (dimensionality.py:435-440), entries of the schema
+     (analysis/modes.py:860-871) and fields of the class (config.py:413-418). The module gets six
+     constants with these values. `_default_grid`, the refit of the reference and the extension of a
+     grid read them (dimensionality.py:271-287, 578-579 and 594-609).
+   - The check that refuses `refit_reach * reference_fill <= grid_reach` goes
+     (dimensionality.py:544-549). The constants pass it, because 4.0 times 0.75 is above 2.0.
+   - `embedding_dims` and `reference_dim` are the search range that a user sets. Their default is
+     written `'auto'`, the word of the library for a value that the library chooses (`names.md`,
+     "Four rules for a value"). `None` means that the setting is not set, so it acts as `'auto'`.
+     A list or a range in `embedding_dims` and a number in `reference_dim` act as they do today.
+5. The final message and the summary of `dimensionality` name the next smaller size that was
    fitted, when the grid skipped sizes below the reading (`names.md`, the section on the
    function).
-5. The procedure of `dimensionality` and its reference fit stay as they are. The owner confirmed
-   the description of `names.md` on 4 Dec 2026.
-6. The result of `coding_precision` has the key `coding_precision` in place of `precision`.
-7. Delete the classes `Dimensionality` and `Precision`, the arguments `dimensionality=` and
+6. The procedure of `dimensionality` and its reference fit stay as they are. The owner confirmed
+   the description of `names.md` on 4 Dec 2026. Item 4 changes no step of the procedure.
+7. The result of `coding_precision` has the key `coding_precision` in place of `precision`.
+8. Delete the classes `Dimensionality` and `Precision`, the arguments `dimensionality=` and
    `precision=` of `run()`, and the two modes.
 
-**Open.** How the settings of `dimensionality` are organised waits for the owner. Six of them tune
-the two choices that the function makes alone, its default grid and its reference fit. In the
-thirteenth answer (4 Dec 2026) the owner agreed to group the six in an object. The author suggested
-`default_grid=nmi.DefaultGrid(...)` for it. In the fourteenth answer the owner rejected that name.
-The owner had expected an object of `dimensionality`, as `nmi.Estimator` is the object of the
-estimator. The owner asked for the organisation of the settings to be thought through again.
-`plan/part2/README.md` compares the ways to organise them in the part "The settings of
-`nmi.dimensionality`". In the fifteenth answer (5 Dec 2026) the owner said that a user is unlikely
-to set the six and that their names mean nothing to a user. The author suggests in the part "The
-search range of `nmi.dimensionality`" that the six become constants of the module and that the
-default of `embedding_dims` and of `reference_dim` is written `'auto'`. The owner has not decided.
-Until then every setting is an argument of the function, as in `call_forms.py`. When the owner
-decides, update `OWN['dimensionality']` in `call_forms.py`, the lines of the six in
-`plan/part2/names_readings.jsonl` and item 1 of this step.
-
 **Tests.** `mode='dimensionality'` appears 29 times in 11 test files and `mode='precision'` 9
-times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times.
+times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times. Three tests
+of `TestEveryThresholdIsASetting` (tests/test_dimensionality.py:265-286) pass other values for the
+six tuning numbers. `test_a_refit_that_could_shrink_the_reference_is_refused` goes with the check.
+`test_the_grid_settings_size_the_grid` and `test_reference_fill_and_refit_reach` test the rule of
+the default sizes, so they stay and set the constants with `monkeypatch`. `GRID` at the top of the
+file reads the defaults of four of the six from the schema (line 24) and reads the constants
+after this step.
 
 **Pages.** 20 lines of the pages name `mode='dimensionality'` and 10 name `mode='precision'`. Two
-tutorial cells call the dimensionality mode.
+tutorial cells call the dimensionality mode. `reference/PARAMETERS.md` loses the rows of the six
+tuning numbers (375-380). Its rows of `embedding_dims` and `reference_dim` name some of the six (366
+and 369). `reference/MESSAGES.md` (947-958) and `reference/THEORY.md` (1083-1099) describe how the
+function chooses its sizes with the names of the six. All three pages describe the rule with the
+numbers written out after this step. Two items of the section `[1.0.0]` of the changelog name the
+six (CHANGELOG.md:65-67 and 419-420). The step rewrites both for the constants.
 
 **Numbers.** A call that sets `ceiling_mi_fraction` to another value than 0.85 would warn at
-another threshold. No test and no tutorial sets it. No other number changes.
+another threshold. No test and no tutorial sets it. A call that sets one of the six tuning numbers
+would fit other sizes. No test, tutorial or page sets one in a call of `nmi.run`. The three tests
+above pass other values to `run_dimensionality_analysis` and to `_default_grid`. No other number
+changes.
 
 **Done when.** `nmi.dimensionality(x, y)` and `nmi.coding_precision(x, y, corruption_levels=...)`
 return a result, `nmi.dimensionality(x, y, rigorous=True)` stops with a message, and
@@ -688,7 +706,7 @@ the tutorials and the pages. No old name stays, and no message translates one.
 
 The steps run in the order N-01 to N-08, and A-11 follows them. N-01 changes the groups, N-02
 renames, and the other steps change what is more than a name. `call_forms.py` measures the work.
-The tests, the tutorials and the pages build 740 group objects with 2227 settings. 1016 settings
+The tests, the tutorials and the pages build 745 group objects with 2236 settings. 1019 settings
 get a new name, 11 go and 33 move to another group. `python plan/part2/names_grammar.py` and
 `python plan/part2/call_forms.py` must pass after each step.
 
@@ -751,7 +769,7 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
 1. Rename every setting from `today` to `final` of `names_readings.jsonl`: the field of its
    group, its key in the schemas of `defaults.py`, the argument of a function, the key in the
    settings of a stream, the key of a sweep grid, the column of a result that reports it, and
-   the word in every message and page. 117 settings change their name. A-12 has renamed 17 of
+   the word in every message and page. 111 settings change their name. A-12 has renamed 11 of
    them, the arguments of `dimensionality` and of `coding_precision`, so 100 are left for this
    step.
 2. The name of the field is the name everywhere. `SECOND_NAMES` in `call_forms.py` lists the
@@ -775,7 +793,7 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
 5. A setting that a later step adds follows the rules of `names.md`. Copy the rules of
    `names_grammar.py` into a test of the package, because phase P removes `plan/`.
 
-**Tests.** The tests build 740 group objects together with the tutorials and the pages, and 1016
+**Tests.** The tests build 745 group objects together with the tutorials and the pages, and 1019
 of their settings get a new name. A sweep grid has 5 keys that get a new name and 4 that are a
 second name. `tests/test_call_forms.py` (A-02) is renamed with the other tests.
 
@@ -1099,13 +1117,13 @@ TestPyPI shows the images.
 
 **When.** Item 1 before phase L. Items 2 and 3 when the last step of the plan is done.
 
-**Decided on 4 Dec 2026, in the fourteenth answer.** A running list of ideas stays on `dev`,
-under another name than roadmap. It contains the ideas that are no part of the current work.
-The list has one entry for the current work (the refactoring of the whole library). This entry
-is checked once this plan is implemented. A change that was tried and rejected has its place in
-the changelog (P-01). On 4 Dec 2026 the author renamed `ROADMAP.md` to `IDEAS.md` and rebuilt
-it in this way (`plan/part2/README.md`, "The ideas file and the changelog"). The name
-`IDEAS.md` is a suggestion of the author and waits for the owner.
+**Decided on 4 Dec 2026, in the fourteenth answer.** A running list of ideas stays on `dev`, under
+another name than roadmap. It contains the ideas that are no part of the current work. The list has
+one entry for the current work (the refactoring of the whole library). This entry is checked once
+this plan is implemented. A change that was tried and rejected has its place in the changelog
+(P-01). On 4 Dec 2026 the author renamed `ROADMAP.md` to `IDEAS.md` and rebuilt it in this way
+(`plan/part2/README.md`, "The ideas file and the changelog"). The owner agreed to the name
+`IDEAS.md` on 5 Dec 2026, in the sixteenth answer.
 
 **Why.** One test of `tests/test_docs_drift.py` read `ROADMAP.md` beside the reference pages
 (lines 285-287). It checks that a private name or a dotted path in backticks still exists in

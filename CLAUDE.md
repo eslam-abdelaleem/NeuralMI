@@ -75,6 +75,14 @@ The planning sessions added three habits.
 8. Never assume an approval. A point is decided when Eslam said so. Everything else stays marked
    as open or as assumed.
 
+Eslam added one rule on 5 Dec 2026.
+
+9. Where a written rule of the library or of the plan covers a case, apply the rule and say which
+   rule it is. Ask Eslam only where no rule covers the case. The session had asked Eslam to choose
+   the level of a message. Eslam answered "we had rules for that, we should follow it and not choose
+   as we wish". `plan/part2/README.md` lists the rules of the plan under "The principles that every
+   step follows" and under "Decisions".
+
 The planning sessions ran the search below as a last check of a text. It finds most of the
 constructions that the skill rules out. A hit is a place to read again. Some hits are fine.
 For a file with older text, check only the lines that you added.

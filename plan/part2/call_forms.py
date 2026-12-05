@@ -26,10 +26,13 @@ The file contains six things.
    sources and counts what becomes of each setting. The rules of the two translations are the
    map for the session that rewrites the calls.
 
-One detail of the form is open, and a comment marks it where it applies: how the settings of
-`dimensionality` are organised. The fourteenth answer of the owner (4 Dec 2026) decided the
-other three: `equalize_rows`, the pairs of a quantity that depends on the order of its two
-signals, and the threshold of the warning about few permutations.
+No detail of the form of a function is open. The fourteenth answer of the owner (4 Dec 2026)
+decided `equalize_rows`, the pairs of a quantity that depends on the order of its two signals,
+and the threshold of the warning about few permutations. The sixteenth answer (5 Dec 2026)
+decided that the six tuning numbers of `dimensionality` are constants of its module, so the
+function has eleven arguments of its own. The same answer added two settings of a spike stream,
+`warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner has not confirmed
+the two names, and example 10 uses them.
 The settings of a stream are a dict as today, because the shape of `Processing` belongs to
 point 2 of the README.
 
@@ -37,18 +40,18 @@ Run it from the root of the repository:
 
     python plan/part2/call_forms.py
 
-Result on 4 Dec 2026 (commit db5f299):
+Result on 5 Dec 2026, with the tests of step B-24 of Part 1 (commit 03bcacd):
 
-    the 33 example calls fit their signatures, and the 17 wrong calls stop with a message
-    calls of nmi.run read by the parser: 460. 409 fit a signature of the new form, 6 are refused
+    the 37 example calls fit their signatures, and the 18 wrong calls stop with a message
+    calls of nmi.run read by the parser: 462. 411 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
-    of the 568 calls that fit, 38 ask for the correction for the finite sample and 27 for the
+    of the 570 calls that fit, 38 ask for the correction for the finite sample and 27 for the
         permutation test.
     the calls of today write `estimator` as a string 47 times and as an object 22 times. They
         write a dict in place of a group or a step 11 times. These 58 values change their
         spelling under the rule of `check_form`.
-    the sources build 740 group objects with 2227 settings. 1200 settings keep their name, 1016
+    the sources build 745 group objects with 2236 settings. 1206 settings keep their name, 1019
         get a new name and 11 go. 33 move to another group, and 30 objects of today are divided
         between two groups (28 of `Training` and 2 of `Output`).
     the sweep grids have 95 keys that the parser reads. 46 are `run_id`, which becomes
@@ -130,22 +133,20 @@ OWN = {
     'block_mi':                     "x, y, *, window_size",
     'custom_quantity':              "data, spec, *, stride=1",
     # two measurements that are no MI value: a number of dimensions and a scale
-    'dimensionality':               "x, y=None, *, embedding_dims=None, n_restarts=4, "
-                                    "plateau_fraction=0.95, reference_dim=None, "
+    'dimensionality':               "x, y=None, *, embedding_dims='auto', n_restarts=4, "
+                                    "plateau_fraction=0.95, reference_dim='auto', "
                                     "channel_split_method='random', n_channel_splits=None, "
                                     "temporal_lag=1, first_side_channels=None, "
-                                    "grid_reach_factor=2.0, max_small_grid_dim=10, "
-                                    "max_medium_grid_dim=20, n_log_grid_points=10, "
-                                    "max_reference_fill_fraction=0.75, reference_refit_factor=4.0, "
                                     "confirm_steps=3, warn_restart_spread_above=0.1, "
                                     "warn_reference_held_out_shortfall_above=0.1",
     'coding_precision':             "x, y, *, corruption_levels, corrupted_signal='x', "
                                     "corruption_method='rounding', n_noise_draws=50, "
                                     "threshold_fraction=0.9",
 }
-# How the settings of `dimensionality` are organised is open (README, "The settings of
-# `nmi.dimensionality`"). Until the owner has decided, all of them are arguments of the function.
-# Their names are decided.
+# Decided on 5 Dec 2026 (sixteenth answer): the six numbers that tune the default sizes of
+# `dimensionality` are constants of the module and no arguments (step A-12). A user who wants
+# another search range gives `embedding_dims` and `reference_dim`. Their default is 'auto', the
+# word of the library for a value that the library chooses.
 
 # The two checks of an estimate. Every quantity takes them. `True` asks for the defaults, and an
 # object sets the details: `nmi.Rigorous(...)` or `nmi.Permutation(...)`.
@@ -410,6 +411,9 @@ network = nmi.transfer_entropy(
 dims = nmi.dimensionality(population_a, population_b, n_restarts=4, plateau_fraction=0.95, seed=0)
 dims = nmi.dimensionality(population, channel_split_method='random', n_channel_splits=5, seed=0)
 dims = nmi.dimensionality(population, channel_split_method='lagged', temporal_lag=5, seed=0)
+#    The function chooses the sizes unless the call gives them (the sixteenth answer, 5 Dec 2026).
+dims = nmi.dimensionality(population, embedding_dims=range(1, 31), seed=0)
+dims = nmi.dimensionality(population, embedding_dims=[1, 2, 4, 8, 16, 32], reference_dim=128, seed=0)
 scale = nmi.coding_precision(
     spikes_a, spikes_b,
     corruption_levels=[0.001, 0.002, 0.005, 0.01, 0.02],
@@ -435,6 +439,22 @@ result = nmi.mi(
         processor_x='continuous', timestamps_x=t_lfp, processor_params_x={'window_size': 0.5},
         processor_y='continuous', timestamps_y=t_speed,
         processor_params_y={'window_size': 0.5, 'interpolation_method': 'linear', 'gap_factor': 2.5}),
+    seed=0,
+)
+
+# 10. Spike times with many spikes exactly at the start of a window (the sixteenth answer,
+#     5 Dec 2026). The default call stores such a spike as 0.0 and warns. The pad stores every
+#     spike 5% of a window later. -1 in the empty slots is the other option.
+result = nmi.mi(
+    spikes_a, spikes_b,
+    processing=nmi.Processing(processor_x='spike',
+                              processor_params_x={'window_size': 0.01, 'start_pad_fraction': 0.05}),
+    seed=0,
+)
+result = nmi.mi(
+    spikes_a, spikes_b,
+    processing=nmi.Processing(processor_x='spike',
+                              processor_params_x={'window_size': 0.01, 'padding_value': -1.0}),
     seed=0,
 )
 
@@ -472,6 +492,7 @@ REFUSED = [
     "nmi.transfer_entropy(x, y, history_window=5, given=w)",
     "nmi.active_information_storage(x, history_window=5, lag=3)",
     "nmi.dimensionality(x, y, rigorous=True)",
+    "nmi.dimensionality(x, grid_reach_factor=3.0)",
     "nmi.coding_precision(x, y, corruption_levels=[0.01], permutation=True)",
     "nmi.mi(x, y, mode='lag')",
     "nmi.mi(x)",
@@ -543,6 +564,13 @@ RENAMED = {'x_data': 'x', 'y_data': 'y', 'k': 'history_window', 'h': 'history_wi
 # The fields of the two configs that become the arguments of a function. A field that goes is None.
 FIELDS_OF_MODE = {'dimensionality': {t: f for t, (_, f) in renames('nmi.dimensionality').items()},
                   'precision': {t: f for t, (_, f) in renames('nmi.precision').items()}}
+# The one field of `Dimensionality` that goes because another group has the same threshold.
+CEILING_THRESHOLD = 'ceiling_mi_fraction'
+# The other fields of `Dimensionality` that go are the six tuning numbers. They are constants of
+# the module at the end (sixteenth answer, 5 Dec 2026), so a call that sets one has no new form.
+CONSTANTS_AT_THE_END = tuple(t for t, f in FIELDS_OF_MODE['dimensionality'].items()
+                             if f is None and t != CEILING_THRESHOLD)
+assert len(CONSTANTS_AT_THE_END) == 6
 
 
 def _sources():
@@ -717,6 +745,9 @@ def _translate_run(node: ast.Call, names):
                     new.add('rigorous')
                 elif field == 'equalize_n':            # an argument of every function since 4 Dec 2026
                     new.add('equalize_rows')
+                elif field in CONSTANTS_AT_THE_END and mode == 'dimensionality':
+                    return None, None, None, [f"it sets `{field}`, which is a constant of the module "
+                                              f"in the new form"]
                 elif field in FIELDS_OF_MODE.get(mode, {}):
                     if FIELDS_OF_MODE[mode][field] is None:    # the ceiling threshold of dimensionality
                         new.add('evaluation')

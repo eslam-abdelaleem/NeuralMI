@@ -11,16 +11,12 @@ samples only. The owner decided the details of the rule on 4 Dec 2026 (`README.m
 waits for the shape of `nmi.Processing`. The paragraphs **After Part 1** below give the state of
 each step as it is written today.
 
-**Open: a spike at the start of a window.** A window of spike times stores the time of a spike since
-the start of the window. A slot without a spike contains 0.0. A spike exactly at the start is
-therefore stored as 0.0 and reads as a slot without a spike. In the fifteenth answer (5 Dec 2026)
-the owner asked for a message and for an option that the message names. The stored windows of a
-default call stay as they are. The owner has not chosen the option. `README.md` compares two options
-in the part "A spike at the start of a window, after the fifteenth answer", with the numbers of
-`established/spike_at_window_start.py`. The first is `padding_value=-1.0`. The second is a pad that
-stores every spike a share of the window later. The author suggests the pad. The rewrite of this
-phase adds the step for the warning and for the option that the owner chooses. Until then no step of
-this phase changes how a window stores a spike.
+**A spike at the start of a window.** A window of spike times stores a spike exactly at its start as
+0.0, the value of a slot without a spike, so the estimate reads the spike as no spike. The owner
+decided on 5 Dec 2026 what the library does about it (the sixteenth answer). A default call stores
+its windows as today. It warns when more than 1% of the spikes of a stream are stored so. The
+warning names a pad that a user can set. `padding_value=-1.0` stays the other option. W-11 is the
+step. The rewrite of this phase does not change it.
 
 A window is cut on one of two routes today. Streams on a regular clock that start together are
 windowed by sample number (the *unfold* route). Every other set of streams is put on one grid in
@@ -287,6 +283,92 @@ second axis and calls it the height.
    name, so check each call site by what it flips. No old name stays.
 
 **Done when.** The test of S-05 lists no augmentation default.
+
+### W-11 A spike at the start of a window gets a warning and a pad
+
+**Decided.** The owner asked for a message and for an option in the fifteenth answer and chose both
+in the sixteenth answer (5 Dec 2026, `README.md`, "The sixteenth answer"). A default call stores its
+windows as it does today. The owner has not confirmed the two names of this step,
+`warn_window_start_spike_fraction_above` and `start_pad_fraction`. The rewrite of this phase does
+not change the step. It adds two settings of a spike stream and writes them where the settings of a
+stream are written when it runs.
+
+**Why.** A window of spike times has one row of slots for each neuron. A slot contains the time of a
+spike since the start of the window. A slot without a spike contains the padding value
+(`no_spike_value` today, `padding_value` after N-02), with the default 0.0. A spike exactly at the
+start of a window is therefore stored as 0.0 and reads as a slot without a spike. Three parts of the
+library find the slots without a spike by their value: the input scaling of spike times
+(`ChannelScaling`, models/embeddings.py:1244 and 1263), the mask of the DeepSets encoder
+(models/embeddings.py:899) and the corruption of `coding_precision` (data/corruption.py:58). The
+estimate therefore reads such a spike as no spike.
+
+Many spikes are at a start when the spike times of a recording are on a clock and a window is a
+whole number of ticks. About one spike in N is then at a start for a window of N ticks.
+`established/spike_at_window_start.py` measured the loss on a benchmark with an exact value. With a
+window of 10 ticks the windows store 859 of the 8037 spikes of X as 0.0. The estimate is then 0.369
+bits where the exact value is 0.477. The default shift of the windows does not remove the fault. The
+shift moves the windows that the network is trained on, but the estimate is measured on the windows
+without a shift (training/trainer.py, `_eval_x_source`).
+
+**Change.**
+1. Count the spikes that read as no spike. For each spike stream, take the rows of the call at the
+   offset 0, the windows on which the estimate is measured. Count the stored spike times that are
+   equal to the padding value. Count all stored spike times as well.
+   `SpikeWindowDataset.move_data_to_windows` writes every stored time (data/temporal.py:692-756), so
+   it knows the slots that contain a spike. A spike that several overlapping windows contain counts
+   once for each window.
+2. Warn when the share is above `warn_window_start_spike_fraction_above`, a new setting of a spike
+   stream with the default 0.01. The message is a Python warning, because the estimate reads these
+   spikes as no spike (principle 4 of `README.md`). It gives the count, the share and the stream.
+   Its last sentence names the pad. The owner read this draft: "859 of the 8037 spikes of x (10.7%)
+   are exactly at the start of their window. A window stores such a spike as 0.0, the value of an
+   empty slot, so the estimate reads it as no spike. `start_pad_fraction=0.05` stores every spike 5%
+   of a window later, so that no spike is stored as 0.0." The final text also names the threshold
+   with its value, as every warning names the `warn_` setting that it compares (`names.md`, "For the
+   session that renames"). The threshold is needed because the window grid of a call on spike
+   streams alone starts at the earliest spike of one of its streams (data/temporal.py:669,
+   `get_temporal_extent`), so such a call always has a spike at a start.
+3. Add the pad as `start_pad_fraction`, a new setting of a spike stream with the default 0.0. A slot
+   then contains the time of its spike since the start of the window plus this fraction of the
+   window size (data/temporal.py:751). A slot without a spike contains the padding value as before.
+   With a pad above 0 and the default padding value no stored time is 0.0. `GridShifter.windows_at`
+   writes the moved windows of the training with the same function (data/plan.py:480 and 509), so
+   they have the pad too.
+4. `coding_precision` corrupts the time since the start of the window. `corrupt` rounds a stored
+   value to the centre of its bin of width tau (data/corruption.py:53). With a pad in the stored
+   value the edges of the bins would move by the pad. Subtract the pad before the corruption and add
+   it again afterwards, so that a call with the pad rounds and jitters the same times as a call
+   without it.
+5. `padding_value=-1.0` stays the other option that a user can choose. This step changes nothing in
+   it. No stored time is then equal to the padding value, so the count of item 1 is zero and the
+   call does not warn.
+
+**Tests.**
+- Spike times on a clock with a window of 10 ticks give the warning with the count, the share and
+  the name of the stream. The same call gives no such warning with `start_pad_fraction=0.05` and
+  none with a padding value of -1.0.
+- A call on the spikes of `generate_spike_pair` gives no such warning. One spike of each side is at
+  a start there.
+- The stored windows with a pad are the stored windows without it plus the pad in every slot that
+  contains a spike. Every other slot contains the padding value.
+- For both corruption methods the corrupted windows of `coding_precision` with a pad are the
+  corrupted windows without it plus the pad, for the same draw.
+
+**Pages.** The spike table of `reference/PARAMETERS.md` gets the two settings. Its row of
+`no_spike_value` (line 101) says that a spike at the start of a window is stored as this value by
+default. `reference/MESSAGES.md` gets the entry of the warning. `tests/test_docs_drift.py` checks
+its heading. The paragraphs on a spike window in `reference/USING.md` (411-417) and
+`reference/THEORY.md` (1152) say what a slot contains with a pad. `reference/TESTING.md` lists the
+new tests.
+
+**Numbers.** No number of a default call changes. A call that sets the pad stores other windows, so
+its estimate changes. `established/spike_at_window_start.py` measured a pad of 5% of the window with
+the MLP encoder and the input scaling, as the mean of five seeds. On the clock benchmark with a
+window of 10 ticks the estimate rose from 0.369 to 0.458 bits (exact 0.477). With a window of 100
+ticks it rose from 0.496 to 0.533 bits (exact 0.582). On the spikes of `generate_spike_pair` with
+`coding='timing'` it was 0.985 bits against 1.001 (exact 1.152).
+
+**Done when.** The four tests pass and the snapshot of S-02 is unchanged.
 
 ## Phase T: the trainer and the task
 

@@ -20,10 +20,10 @@ several steps left a second copy of code that already existed. Part 2 removes th
 that each concept is defined in one place. It also gives the public API the form that the owner
 decided. Nothing is released, so no step keeps an old name alive.
 
-The work is 95 open steps in ten phases. An eleventh phase, B, was executed by Part 1. The index
-at the end of `README.md` lists every step. A tick marks the 21 steps that Part 1 closed.
+The work is 96 open steps in ten phases. An eleventh phase, B, was executed by Part 1. The index at
+the end of `README.md` lists every step. A tick marks the 21 steps that Part 1 closed.
 
-## The state of the plan on 4 Dec 2026
+## The state of the plan on 5 Dec 2026
 
 **Decided.** The owner decided the form of a call, every name, the groups of settings and how a
 continuous stream is read. `README.md` lists every decision under "Decisions". The names are in
@@ -40,14 +40,14 @@ phases in the order of the table. Start with the first phase that is ready and h
 | 4 | R: one table for each kind of name | `2_moves_registries.md` | 6 | ready |
 | 5 | E: one path from a call to its result | `3_engine.md` | 14 | ready |
 | 6 | T: the trainer and the task | `4_data_training.md` | 8 | ready |
-| 7 | W: one window grid and the data layer | `4_data_training.md` | 10 | waiting for the owner |
+| 7 | W: one window grid and the data layer | `4_data_training.md` | 11 | waiting for the owner |
 | 8 | A: the public API | `5_api_pages_release.md` | 14 | waiting for the owner |
 | 9 | N: the names | `5_api_pages_release.md` | 8 | waiting, because it runs after phase A |
 | 10 | P: the pages, the packaging and the release | `5_api_pages_release.md` | 14 | each step says under **When** what it waits for |
 
-The six ready phases contain 49 of the 95 steps. Phase T is written after phase W in its file.
-It does not use the results of phase W, so it runs first while W waits. Item 1 of step P-07
-removes a branch of a test that looked for the former `ROADMAP.md`, so it runs before phase L.
+The six ready phases contain 49 of the 96 steps. Phase T is written after phase W in its file. It
+does not use the results of phase W, so it runs first while W waits. Item 1 of step P-07 removes a
+branch of a test that looked for the former `ROADMAP.md`, so it runs before phase L.
 
 **What is open.** The table lists what the owner has not decided, the steps that it touches,
 and what you do until it is decided.
@@ -56,17 +56,17 @@ and what you do until it is decided.
 |---|---|---|
 | How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
-| What becomes of the six tuning numbers of `nmi.dimensionality`. The owner said on 5 Dec 2026 that a user is unlikely to set them and that their names mean nothing to a user. The author suggests in the part "The search range of `nmi.dimensionality`" of `README.md` that they become constants | A-12 | Phase A waits. Until the owner decides, every setting is an argument of the function, as in `call_forms.py` |
-| The option for a spike at the start of a window. Today such a spike reads as a slot without a spike. The owner asked on 5 Dec 2026 for a warning and for an option that the warning names. `README.md` compares two options in the part "A spike at the start of a window, after the fifteenth answer" | Phase W | Leave the stored windows as they are. The rewrite of phase W adds the step once the owner has chosen |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
-| The name of the ideas file. The author renamed `ROADMAP.md` to `IDEAS.md` | P-07 | Use `IDEAS.md` |
+| The names of the two new settings of a spike stream, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
+| A depth beside a list of widths gives no warning for Y and for the head of the hybrid critic, as in `Model(hidden_dim_y=[8], n_layers_y=3)`. The call warns for X. The author suggested a step B-25 of Part 1 for the two warnings (`README.md`, "The sixteenth answer") | none | Leave it as it is. The owner decides whether Part 1 fixes it |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
 
 `README.md` gives the detail of each open point in the part that starts with the bold words "What is
 open at the handover". Its part "The thirteenth answer" says what the owner answered to thirteen
 small points. Its part "The fourteenth answer" says what the owner decided after that and compares
-the ways for the two points that are open. Its part "The fifteenth answer" says what the owner
-answered on 5 Dec 2026 and gives the new suggestion of the author for each of the two points.
+the ways for the two points that were open then. Its part "The fifteenth answer" says what the owner
+answered on 5 Dec 2026 and gives the new suggestion of the author for each of the two points. Its
+part "The sixteenth answer" gives the decision of the owner on both.
 
 ## Set-up
 
@@ -89,11 +89,13 @@ answered on 5 Dec 2026 and gives the new suggestion of the author for each of th
    python -m pytest -m "not slow" -q
    ```
 
-   The first command prints `1.0.0`, a torch version that starts with `2.15.0`, and `2.5.3`.
-   The second ends with "Every suggested name follows the rules that cover it." The third
-   starts with "the 33 example calls fit their signatures". The fourth takes about six minutes
-   on four cores. The planning ran it in an empty environment that was installed as in step 2.
-   That run ended with "2753 passed, 4 skipped".
+   The first command prints `1.0.0`, a torch version that starts with `2.15.0`, and `2.5.3`. The
+   second ends with "Every suggested name follows the rules that cover it." The third starts with
+   "the 37 example calls fit their signatures". The fourth takes about six minutes on four cores.
+   The planning ran it in an empty environment that was installed as in step 2. That run ended with
+   "2753 passed, 4 skipped" on 4 Dec 2026, before the steps B-22 to B-24 of Part 1 added tests. On
+   the machine of the planning the same command ended with "2778 passed, 12 skipped" at the commit
+   of B-24 (`03bcacd`).
 
 **Run the tests as `python -m pytest`.** The plan writes `pytest`. On the machine of the
 planning the command `pytest` starts another installation that has no pytest-xdist. That
@@ -221,7 +223,7 @@ pages of phase P, because it follows a page and lists where it gets lost.
 | `names_readings.jsonl` | The record of the settings. Each line has the name of today (`today`), the name after the renaming (`final`), the group, and what is still open for the setting (`open`) | Phase N reads its names from the record |
 | `names_other_readings.jsonl` | The readings of the functions, the values and the keys of a result | With `names.md`, in phase N |
 | `names_grammar.py` | It tests the rules of a name on every line of the record | After every change of the record |
-| `call_forms.py` | The signatures at the end, 33 example calls, and a translation of every call of today | Before and after each step of phase A |
+| `call_forms.py` | The signatures at the end, 37 example calls, and a translation of every call of today | Before and after each step of phase A |
 | `established/` | Scripts that measured what a decision rests on. The docstring of each script contains its output | When a step cites one. Run it as `python plan/part2/established/NAME.py` |
 
 ## The message that starts a session
