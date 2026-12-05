@@ -26,9 +26,10 @@ The file contains six things.
    sources and counts what becomes of each setting. The rules of the two translations are the
    map for the session that rewrites the calls.
 
-Four details of the form are open, and a comment marks each one where it applies: where
-`equalize_n` goes, ordered pairs for a directed quantity under `pairwise`, whether the tuning
-numbers of `dimensionality` are arguments or a group, and the default of the permutation test.
+One detail of the form is open, and a comment marks it where it applies: how the settings of
+`dimensionality` are organised. The fourteenth answer of the owner (4 Dec 2026) decided the
+other three: `equalize_rows`, the pairs of a quantity that depends on the order of its two
+signals, and the threshold of the warning about few permutations.
 The settings of a stream are a dict as today, because the shape of `Processing` belongs to
 point 2 of the README.
 
@@ -36,22 +37,22 @@ Run it from the root of the repository:
 
     python plan/part2/call_forms.py
 
-Result on 4 Dec 2026 (commit 79cbe2a):
+Result on 4 Dec 2026 (commit db5f299):
 
     the 33 example calls fit their signatures, and the 17 wrong calls stop with a message
-    calls of nmi.run read by the parser: 457. 406 fit a signature of the new form, 6 are refused
+    calls of nmi.run read by the parser: 460. 409 fit a signature of the new form, 6 are refused
         by one and 45 could not be written.
     calls of the named functions: 165. 159 fit, 0 are refused and 6 could not be written.
-    of the 565 calls that fit, 38 ask for the correction for the finite sample and 27 for the
+    of the 568 calls that fit, 38 ask for the correction for the finite sample and 27 for the
         permutation test.
     the calls of today write `estimator` as a string 47 times and as an object 22 times. They
         write a dict in place of a group or a step 11 times. These 58 values change their
         spelling under the rule of `check_form`.
-    the sources build 732 group objects with 2214 settings. 1192 settings keep their name, 1011
+    the sources build 740 group objects with 2227 settings. 1200 settings keep their name, 1016
         get a new name and 11 go. 33 move to another group, and 30 objects of today are divided
         between two groups (28 of `Training` and 2 of `Output`).
-    the sweep grids have 92 keys that the parser reads. 46 are `run_id`, which becomes
-        `n_repeats`. 35 keep their name, 5 get a new name, 4 are a second name of `config.py`
+    the sweep grids have 95 keys that the parser reads. 46 are `run_id`, which becomes
+        `n_repeats`. 38 keep their name, 5 get a new name, 4 are a second name of `config.py`
         and 2 are no setting.
 
 The six refused calls are tests that expect an error today: a missing `w_data`, a missing
@@ -106,7 +107,10 @@ STREAMS = {kind: f"x_params of a '{kind}' stream" for kind in ('continuous', 'sp
 # The arguments that belong to one function. A window, a lag and a list of pairs are written by
 # name. A window or a lag may be a list, and the call then estimates every value of the list
 # (step E-10: a list in an argument is a key of the grid).
-# Open detail of point 1: whether `pairwise` takes ordered pairs for a directed quantity.
+# Decided on 4 Dec 2026 (fourteenth answer): for a quantity that depends on the order of its two
+# signals, `pairwise=True` estimates each pair once, from the channel with the smaller index to
+# the other one. `both_directions=True` adds the other half of the matrix. A list of pairs is
+# estimated as it is written.
 OWN = {
     # the quantities
     'mi':                           "x, y=None, *, lag=0, pairwise=False",
@@ -139,21 +143,23 @@ OWN = {
                                     "corruption_method='rounding', n_noise_draws=50, "
                                     "threshold_fraction=0.9",
 }
-# Whether the tuning numbers of `dimensionality` are arguments or a group of their own is an open
-# detail of point 1. Their names are decided.
+# How the settings of `dimensionality` are organised is open (README, "The settings of
+# `nmi.dimensionality`"). Until the owner has decided, all of them are arguments of the function.
+# Their names are decided.
 
 # The two checks of an estimate. Every quantity takes them. `True` asks for the defaults, and an
 # object sets the details: `nmi.Rigorous(...)` or `nmi.Permutation(...)`.
-# Open detail of point 1: the default of the permutation test. `n_permutations` is 10 today, and
-# the call warns below 100.
+# Decided on 4 Dec 2026: the permutation test runs 25 permutations by default (thirteenth
+# answer) and warns below 20 (fourteenth answer).
 CHECKS = "rigorous=False, permutation=False"
 # The table of step E-08 refuses both checks for these two functions, so they do not list them.
 WITHOUT_CHECKS = ('dimensionality', 'coding_precision')
 
 # The groups of settings and the settings of the run. Every function takes them.
 SHARED = ("processing=None, preprocessing=None, model=None, training=None, evaluation=None, "
-          "split=None, estimator=None, output=None, sweep_grid=None, n_repeats=1, "
-          "n_workers=1, seed=None, device=None, verbose=True, show_progress=True")
+          "split=None, estimator=None, output=None, sweep_grid=None, equalize_rows=False, "
+          "n_repeats=1, n_workers=1, warn_networks_above=100, seed=None, device=None, verbose=True, "
+          "show_progress=True")
 
 # How an argument is passed. Each kind of argument has one written form. The owner agreed to
 # this rule on 3 Dec 2026 (README, "How a setting is passed").
@@ -709,8 +715,8 @@ def _translate_run(node: ast.Call, names):
                             function = 'conditional_transfer_entropy'
                 elif field == 'rigorous' or field in FIT_FIELDS:
                     new.add('rigorous')
-                elif field == 'equalize_n':            # open detail of point 1
-                    notes.append('equalize_n has no place yet')
+                elif field == 'equalize_n':            # an argument of every function since 4 Dec 2026
+                    new.add('equalize_rows')
                 elif field in FIELDS_OF_MODE.get(mode, {}):
                     if FIELDS_OF_MODE[mode][field] is None:    # the ceiling threshold of dimensionality
                         new.add('evaluation')

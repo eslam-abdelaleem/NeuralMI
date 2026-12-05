@@ -19,17 +19,20 @@ becomes of the three coverage settings of a continuous stream and added one thre
 twelfth answer of the owner"). The thirteenth answer decided the group of that threshold, the
 default of the permutation test, a threshold for a call that trains many networks, and that the
 six tuning numbers of `nmi.dimensionality` are a group (see "The thirteenth answer of the
-owner"). No name has changed in the package.
+owner"). The fourteenth answer decided the threshold of the warning about few permutations, the
+name `equalize_rows` and the place of `warn_networks_above`. It rejected the name of the group
+of the six tuning numbers and left the default of `padding_value` open (see "The fourteenth
+answer of the owner"). No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
-built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings.
-Today 51 of them follow every rule that covers them. With the names of this file all 123 do. 117
-names change, 74 stay, four settings go and seven are new. The library then has 198 settings. Two
-readers who had never seen the library read 131 of the 195 names of today right. Two other
-readers read the 195 names that the owner had accepted by then. They read 182 right, and no name
-was read wrong by both. The owner added five settings after that reading, and no reader has seen
-them. Readers of the same two kinds read 184 other names: the functions, the values of a setting
-and the keys of a result. They read 167 of them right, and none was read wrong by both.
+built, and `names_grammar.py` tests them on every setting. A rule covers 123 of the settings. Today
+51 of them follow every rule that covers them. With the names of this file all 123 do. 117 names
+change, 74 stay, four settings go and nine are new. The library then has 200 settings. Two readers
+who had never seen the library read 131 of the 195 names of today right. Two other readers read the
+195 names that the owner had accepted by then. They read 182 right, and no name was read wrong by
+both. The owner added seven settings after that reading. No reader has seen them. Readers of the
+same two kinds read 184 other names: the functions, the values of a setting and the keys of a
+result. They read 167 of them right, and none was read wrong by both.
 
 ## The five points of the owner
 
@@ -171,20 +174,40 @@ On 4 Dec 2026 the owner answered thirteen small points. `README.md` gives the an
 | | The point | The answer of the owner | What follows for the names |
 |--|----|----|----|
 | 1 | The group of `warn_retained_window_fraction_below` | `nmi.Evaluation`, as suggested | The record has no open text for the setting any more |
-| 2 | The default of the permutation test, 10 today | 25 | `n_permutations` keeps its name. `warn_permutations_below` is 100 today, so a call with the new default would warn about its own default. The author suggests 20. The record marks this default as open |
-| 3 | A warning for a call that trains very many networks | `warn_networks_above`, with the default 100 | A new setting. The author makes it an argument of every function beside `n_workers`. The owner has not seen this place |
-| 4 | `equalize_n` of the lag analysis | It stays and becomes an option of every sweep that changes the number of rows | The setting needs a new name, because `n` does not say what is counted. The author suggests `equalize_rows`, a switch with a verb of its own. The owner has not seen the name |
-| 5 | The six tuning numbers of `nmi.dimensionality` | A group of their own | The six names stay. The group needs a name. The author suggests `default_grid=nmi.DefaultGrid(...)`. The owner has not seen the name |
+| 2 | The default of the permutation test, 10 today | 25 | `n_permutations` keeps its name. `warn_permutations_below` is 100 today, so a call with the new default would warn about its own default. The author suggested 20, and the owner agreed in the fourteenth answer |
+| 3 | A warning for a call that trains very many networks | `warn_networks_above`, with the default 100 | A new setting. The author makes it an argument of every function beside `n_workers`. The owner agreed in the fourteenth answer |
+| 4 | `equalize_n` of the lag analysis | It stays and becomes an option of every sweep that changes the number of rows | The setting needs a new name, because `n` does not say what is counted. The author suggested `equalize_rows`, a switch with a verb of its own. The owner agreed in the fourteenth answer |
+| 5 | The six tuning numbers of `nmi.dimensionality` | A group of their own | The six names stay. The group needs a name. The author suggested `default_grid=nmi.DefaultGrid(...)`. The owner rejected the name in the fourteenth answer |
 | 6 | The two flips of an image, `random_flip_h` and `random_flip_v` | renamed, as suggested | `random_flip_h` flips an image top to bottom and becomes `random_flip_vertical`. `random_flip_v` flips it left to right and becomes `random_flip_horizontal`. The record of the settings does not contain the two names. W-10 renames them |
 
-The counts of this file do not change with this answer. The record gains `warn_networks_above`,
-the name of the cut and the group of the six numbers in one change, when the owner has answered
-the details of the rows 3 to 5.
+The counts of this file did not change with this answer. The record gained
+`warn_networks_above` and `equalize_rows` with the fourteenth answer.
 
 One more detail is about a default. A spike at the start of a window is stored as 0.0. This is
 also the default of `padding_value` (today `no_spike_value`), so the spike reads as an empty
-slot. The author suggests a default that no spike time of a window can have, such as -1. The
-record marks this default as open (`README.md`, "Five details that follow from the answer").
+slot. The author suggested a default that no spike time of a window can have, such as -1. In
+the fourteenth answer the owner said that -1 was tried before and may bias the estimate. The
+default is open (see the next section).
+
+## The fourteenth answer of the owner
+
+On 4 Dec 2026 the owner answered the details that followed from the thirteenth answer.
+`README.md` gives the answer in the part "The fourteenth answer". Six of its points are about a
+setting. The answer starts with "For the 6 small points, if i didn't mention i agree", so the
+points that it does not mention are decided as the author suggested.
+
+| | The point | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | The default of `warn_permutations_below` | not mentioned, so agreed | The default is 20. The record has no open text for the setting any more |
+| 2 | The name `equalize_rows` | not mentioned, so agreed | A new setting of every function, beside `sweep_grid`. It replaces `Lag(equalize_n=...)`. `names_grammar.py` knows the verb `equalize_` |
+| 3 | The place of `warn_networks_above` | not mentioned, so agreed | A new setting of every function, beside `n_workers` |
+| 4 | The group of the six tuning numbers of `nmi.dimensionality` | "I don't like default grid, i though it'd would be a dimensionality object like when we have nmi.Estimator for example. i feel that now this is not thought properly, let's see what's the best organization here" | The name `DefaultGrid` is rejected. How the settings of the function are organised is open. `README.md` compares four ways to organise them in the part "The settings of `nmi.dimensionality`". The six names stay. Until the owner has decided, the six are arguments of the function in the record |
+| 5 | The default of `padding_value` | "at some point we tried the -1, but i think it can introduce biases and issues in the estimation itself. so not sure what's the best way here, other thoughts?" | open. `README.md` compares six ways to store a window in the part "A spike at the start of a window", with the measurements of `established/spike_at_window_start.py` |
+| 6 | `pairwise` for a quantity that depends on the order of its two signals | "On pairwise, A is good" | `both_directions` keeps its name and gains a second use. With `pairwise` it adds the other half of the matrix (A-03) |
+
+The counts of this file change with the answer. 117 names change, 74 stay, four settings go and
+nine are new. The library then has 200 settings. No reader has seen `equalize_rows` and
+`warn_networks_above`.
 
 ## The rules of a name
 
@@ -203,14 +226,14 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 83 of the 198 names start
+**The role is the first word.** It says what kind of setting this is. 85 of the 200 names start
 with a role. Today 38 of the 195 do.
 
 | First word | The setting is | Settings | Examples |
 |--|----|--|--|
 | `n_` | a number of things that the call makes or has | 14 | `n_permutations`, `n_chunks`, `n_layers`, `n_neighbors` |
 | `min_`, `max_` | a limit that the call enforces. A change of it changes the result. | 15 | `max_epochs`, `min_fit_points`, `max_gradient_norm` |
-| `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 23 | `warn_rows_below`, `warn_ceiling_fraction_above` |
+| `warn_` | a threshold that only makes the library speak. A change of it changes no number. The name ends in `_above` or `_below`. | 24 | `warn_rows_below`, `warn_ceiling_fraction_above` |
 | `use_` | a switch that turns a part of the model or of the training on | 13 | `use_bias`, `use_decoder`, `use_mixed_precision` |
 | `drop_` | a switch that removes data | 2 | `drop_empty_windows`, `drop_bursty_neurons` |
 | `return_` | a switch that adds something to the result | 3 | `return_embeddings` |
@@ -219,10 +242,10 @@ with a role. Today 38 of the 195 do.
 | `save_` | something that is written to disk | 1 | `save_best_model_path` |
 | `custom_` | an object of the user that replaces a part | 3 | `custom_encoder`, `custom_critic` |
 
-Five more switches have a verb of their own: `gaussianize`, `rotate_each_epoch`,
-`convert_counts_to_rates`, `freeze_encoder` and `freeze_encoder_y`.
+Six more switches have a verb of their own: `gaussianize`, `rotate_each_epoch`,
+`convert_counts_to_rates`, `freeze_encoder`, `freeze_encoder_y` and `equalize_rows`.
 
-**The unit is the last word before the side.** It says what kind of value this is. 126 names end
+**The unit is the last word before the side.** It says what kind of value this is. 129 names end
 in a unit.
 
 | Last word | The value is | Examples |
@@ -417,8 +440,9 @@ threshold of `nmi.dimensionality`.
 The eighth answer of the owner came after the fourth reading. It removes `backbone`, one of the
 182 names that both readers read right, and adds three switches that no reader saw. The tenth
 answer adds `interpolation_method`. The twelfth answer removes `warn_padded_fraction_above` and
-adds `warn_retained_window_fraction_below`. Both readers had read the removed name right. Of the
-198 names after, both readers read 180 right, 13 are in between, and five were not read.
+adds `warn_retained_window_fraction_below`. Both readers had read the removed name right. The
+fourteenth answer adds `equalize_rows` and `warn_networks_above`. Of the 200 names after, both
+readers read 180 right, 13 are in between, and seven were not read.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -579,8 +603,8 @@ and a window with a hole is dropped. The twelfth answer decided what becomes of 
 coverage settings (see "The twelfth answer of the owner"). `min_coverage_fraction` goes for a
 continuous stream and stays a setting of a categorical stream. `padded_share` goes.
 `warn_bridged_fraction_above` stays. It is the threshold of the warning about a kept window of
-which an interpolation filled more than this fraction. The library keeps 198 settings, because
-`warn_retained_window_fraction_below` of `nmi.Evaluation` is new.
+which an interpolation filled more than this fraction. The number of settings did not change
+with that answer, because `warn_retained_window_fraction_below` of `nmi.Evaluation` is new.
 
 Kept, with a note:
 

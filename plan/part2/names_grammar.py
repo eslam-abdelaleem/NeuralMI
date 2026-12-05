@@ -37,7 +37,7 @@ ROLES = {
     'custom_': 'an object of the user that replaces a part',
 }
 # A switch whose action has a verb of its own keeps that verb.
-OWN_VERBS = ('gaussianize', 'rotate_', 'convert_', 'freeze_')
+OWN_VERBS = ('gaussianize', 'rotate_', 'convert_', 'freeze_', 'equalize_')
 # The signal, or the part of the network, that the setting belongs to comes last.
 SIDES = ('_x', '_y', '_w', '_head')
 # The last word before the side says what kind of value it is.

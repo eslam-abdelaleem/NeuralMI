@@ -11,6 +11,14 @@ samples only. The owner decided the details of the rule on 4 Dec 2026 (`README.m
 waits for the shape of `nmi.Processing`. The paragraphs **After Part 1** below give the state of
 each step as it is written today.
 
+**Open: a spike at the start of a window.** A window of spike times stores the time of a spike since
+the start of the window. A slot without a spike contains 0.0. A spike exactly at the start is
+therefore stored as 0.0 and reads as a slot without a spike. The owner has not chosen how a window
+stores such a spike. `README.md` compares six ways in the part "A spike at the start of a window",
+with the numbers of `established/spike_at_window_start.py`. The rewrite of this phase adds the step
+for the way that the owner chooses. Until then no step of this phase changes how a window stores a
+spike.
+
 A window is cut on one of two routes today. Streams on a regular clock that start together are
 windowed by sample number (the *unfold* route). Every other set of streams is put on one grid in
 time (the *grid* route). `run()` chooses the route from the data, and `create_dataset` always

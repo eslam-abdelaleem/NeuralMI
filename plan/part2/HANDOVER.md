@@ -46,8 +46,8 @@ phases in the order of the table. Start with the first phase that is ready and h
 | 10 | P: the pages, the packaging and the release | `5_api_pages_release.md` | 14 | each step says under **When** what it waits for |
 
 The six ready phases contain 49 of the 95 steps. Phase T is written after phase W in its file.
-It does not use the results of phase W, so it runs first while W waits. Step P-07 takes
-`ROADMAP.md` out of a test that would fail at every rename, so it runs before phase L.
+It does not use the results of phase W, so it runs first while W waits. Item 1 of step P-07
+removes a branch of a test that looked for the former `ROADMAP.md`, so it runs before phase L.
 
 **What is open.** The table lists what the owner has not decided, the steps that it touches,
 and what you do until it is decided.
@@ -56,15 +56,17 @@ and what you do until it is decided.
 |---|---|---|
 | How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
-| Which orders of a pair `pairwise` estimates for a quantity whose value depends on the order of its two signals, such as transfer entropy | E-08 (item 5), A-03 | Estimate one order of each pair, from the channel with the smaller index to the other one, and mirror no matrix of such a quantity. `README.md` compares three answers in the part "Two directions and `pairwise`" |
-| Five details that follow from the thirteenth answer. The owner has not seen them: the default of `warn_permutations_below`, the name `equalize_rows`, the place of `warn_networks_above`, the name of the group of the six tuning numbers of `dimensionality`, and the default of `padding_value` | A-04, E-10 and A-03, E-08 (item 7), A-12, phase W | E-08 makes `warn_networks_above=100` an argument of every function, as the step says. E-10 builds the cut into its loop and keeps `Lag(equalize_n=...)` as its public form. The steps of phase A and of phase W wait with their phases |
+| How the settings of `nmi.dimensionality` are organised. `README.md` compares four ways in the part "The settings of `nmi.dimensionality`" | A-12 | Phase A waits. Until the owner decides, every setting is an argument of the function, as in `call_forms.py` |
+| How a window of spike times stores a spike at its start. Today such a spike reads as a slot without a spike. `README.md` compares six ways in the part "A spike at the start of a window" | Phase W | Leave the stored windows as they are. The rewrite of phase W adds the step once the owner has chosen |
+| What an empty list of widths means, as in `Model(hidden_dim=[])`. The owner has not seen the suggestion of the author | R-01 (item 6) | Do the items 1 to 5 of R-01. Leave item 6 and ask in the report of phase R |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
-| What becomes of `ROADMAP.md`. `README.md` compares the file with the plan in the part "What `ROADMAP.md` contains" | P-07 | Remove the file from the test, as P-07 says, and leave the file as it is |
-| The choices of the release | P-03, P-05 and P-14 | Ask before these steps |
+| The name of the ideas file. The author renamed `ROADMAP.md` to `IDEAS.md` | P-07 | Use `IDEAS.md` |
+| The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
 
 `README.md` gives the detail of each open point in the part that starts with the bold words
 "What is open at the handover". Its part "The thirteenth answer" says what the owner answered to
-thirteen small points and lists the five details that follow.
+thirteen small points. Its part "The fourteenth answer" says what the owner decided after that
+and compares the ways for the two points that are open.
 
 ## Set-up
 
@@ -126,7 +128,7 @@ Read in this order. The plan is long. Most of `README.md` records a discussion t
    docstring, the text of a warning or a report.
 2. This file.
 3. `README.md` of this folder, in parts. Read the sections "How to use this plan" with its
-   seven rules, "The principles that every step follows", "The model behind the library", "What
+   eight rules, "The principles that every step follows", "The model behind the library", "What
    the code looks like at the end", "Decisions" and "Index of steps". They are about 430 lines.
 4. The introduction of the phase that you work on, and each step right before you do it.
 5. For phase A and phase N: `call_forms.py`, `names.md` and the record of the names in
@@ -140,17 +142,18 @@ only when you want the reason for a decision. `plan/part1/` records what Part 1 
 
 ## How one step is done
 
-The seven rules of `README.md` ("How to use this plan") apply to every step. The order below
+The eight rules of `README.md` ("How to use this plan") apply to every step. The order below
 puts them into one pass.
 
 1. Read the step, with its paragraphs **After Part 1** and **After the decided form** when it
    has them. The line numbers of the plan refer to commit `b712070`. Find a symbol by its name.
 2. Read the code that the step names. Where the step says "establish first", it names a fact
    that you check in the code before you edit. Keep the result for the commit message.
-3. Make the change together with its tests and its pages. A moved or renamed symbol keeps no
-   alias. A step without a field **Tests** or **Pages** still updates the tests that import a
-   moved name and the pages that name it. `tests/test_docs_drift.py` finds those pages. A
-   tutorial cell is edited and not run (rule 7).
+3. Make the change together with its tests, its pages and its entry in the development record
+   of `CHANGELOG.md` (rule 8). A moved or renamed symbol keeps no alias. A step without a field
+   **Tests** or **Pages** still updates the tests that import a moved name and the pages that
+   name it. `tests/test_docs_drift.py` finds those pages. A tutorial cell is edited and not run
+   (rule 7).
 4. Run `python -m pytest -m "not slow"`. From S-02 and S-03 on, this run contains the
    characterisation check (`tests/test_characterisation.py` compares the numbers of small calls
    with a stored snapshot) and the layer test (`tests/test_layers.py` fails when a module

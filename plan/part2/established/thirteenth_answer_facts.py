@@ -19,12 +19,19 @@ library on each of the four.
    and 281 of 4000 for windows of 0.01 s.
 4. An MLP encoder without a hidden layer. With `n_layers=0` the encoder is one linear layer. It
    builds no dropout, no norm layer and no spectral normalisation when a call sets the three.
-   `MLP.reads` still answers that the encoder reads the three settings, so a call does not list
-   them among the settings without an effect.
+   At commit d4eea66 `MLP.reads` still answered that the encoder reads the three settings, so a
+   call did not list them among the settings without an effect. Step B-22 of Part 1 corrected
+   the answer on the same day (commit a0ba6f7), so the last line of the result below is the one
+   of the library after that step.
 
 Run `python plan/part2/established/thirteenth_answer_facts.py` (about 6 seconds).
 
-Result on 4 Dec 2026 (commit d4eea66):
+Result on 4 Dec 2026. The parts 1 to 3 are unchanged since commit d4eea66. Part 4 is the output
+at commit db5f299, after B-22. Before B-22 its last line was
+`MLP.reads with n_layers=0: {'dropout': True, 'norm_layer': True, 'use_spectral_norm': True}`.
+The first version of part 4 looked for spectral normalisation in a way that could not find it.
+The script now looks for the attribute `weight_orig`, and the row with one hidden layer shows
+that the check can report "on".
 
 1. Both directions of transfer entropy, in one call and in two calls.
 terms of the call with bidirectional=True: ['i_xypast_yfuture', 'i_ypast_yfuture', 'i_yxpast_xfuture', 'i_xpast_xfuture']
@@ -40,7 +47,8 @@ windows of 0.01 s, the grid starts at 0: 4000 spikes lie in the windows and 3719
 4. An MLP encoder without a hidden layer.
 n_layers=0 with the defaults: the layers are ['Linear'], spectral normalisation is off
 n_layers=0 with the three settings: the layers are ['Linear'], spectral normalisation is off
-MLP.reads with n_layers=0: {'dropout': True, 'norm_layer': True, 'use_spectral_norm': True}
+n_layers=1 with the three settings: the layers are ['Linear', 'LayerNorm', 'LeakyReLU', 'Dropout', 'Linear', 'Linear'], spectral normalisation is on
+MLP.reads with n_layers=0: {'dropout': False, 'norm_layer': False, 'use_spectral_norm': False}
 """
 import warnings
 
@@ -121,14 +129,16 @@ def part_3():
 
 def part_4():
     """4. An MLP encoder without a hidden layer."""
-    sizes = dict(input_dim=4, hidden_dim=8, embedding_dim=2, n_layers=0)
+    sizes = dict(input_dim=4, hidden_dim=8, embedding_dim=2)
     settings = dict(dropout=0.5, norm_layer='layer', use_spectral_norm=True)
-    for label, encoder in (('with the defaults', MLP(**sizes)), ('with the three settings', MLP(**sizes, **settings))):
+    for label, encoder in (('n_layers=0 with the defaults', MLP(**sizes, n_layers=0)),
+                           ('n_layers=0 with the three settings', MLP(**sizes, n_layers=0, **settings)),
+                           ('n_layers=1 with the three settings', MLP(**sizes, n_layers=1, **settings))):
         layers = [type(module).__name__ for module in encoder.modules()
                   if not isinstance(module, torch.nn.Sequential) and not list(module.children())]
-        normalised = any('parametrizations' in name for name, _ in encoder.named_modules())
-        print(f"n_layers=0 {label}: the layers are {layers}, spectral normalisation is "
-              f"{'on' if normalised else 'off'}")
+        # The library applies `torch.nn.utils.spectral_norm`, and a layer with it has `weight_orig`.
+        normalised = any(hasattr(module, 'weight_orig') for module in encoder.modules())
+        print(f"{label}: the layers are {layers}, spectral normalisation is {'on' if normalised else 'off'}")
     print('MLP.reads with n_layers=0:', {name: MLP.reads(name, 0) for name in settings})
 
 

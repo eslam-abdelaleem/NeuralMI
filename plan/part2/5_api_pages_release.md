@@ -40,10 +40,11 @@ Two rules apply to every step of this phase.
    call, and the message shows the form to write (`check_form` in `call_forms.py`). The calls of
    today write a string or a dict in place of an object 58 times.
 
-Four details of the form are open, and the step that each one belongs to marks it: where
-`equalize_n` goes (A-03), ordered pairs for a directed quantity under `pairwise` (A-03), whether
-the tuning numbers of `dimensionality` are arguments or a group (A-12), and the default of the
-permutation test (A-04).
+The one detail of the form that is open is how the settings of `dimensionality` are organised
+(A-12). The fourteenth answer of the owner (4 Dec 2026) decided the three other details that
+were open here. The cut to the same number of rows is the argument `equalize_rows` (A-03).
+`pairwise` estimates one order of each pair when the value of the quantity depends on the order
+(A-03). The permutation test warns below 20 permutations (A-04).
 
 ### A-01 `rigorous` is one argument of every quantity
 
@@ -111,7 +112,7 @@ is not named after its quantity. The third signal is passed inside a config
 
 **Tests.** `nmi.run(` appears 412 times in the tests. `Conditional(` appears 78 times in 21 test
 files, `Interaction(` 45 times in 11 and `Transfer(` 32 times in 8. The three modes appear 169
-times. `translate_today` in `call_forms.py` writes 565 calls of today in the new form and names
+times. `translate_today` in `call_forms.py` writes 568 calls of today in the new form and names
 the function of each one. It cannot read 51 calls, because they pass the mode, the data or the
 config through a variable. Rewrite those by hand. The translation writes every argument with its
 name at the end. In this step keep the name of today for an argument that a later step renames
@@ -164,28 +165,43 @@ procedure, run at each lag of a list or for each pair of channels (`plan/part2/R
 6. Delete the classes `Lag` and `Pairwise`, the arguments `lag=nmi.Lag(...)` and
    `pairwise=nmi.Pairwise(...)` of `run()`, and the modes `'lag'` and `'pairwise'`.
 
-**Decided on 4 Dec 2026, in the thirteenth answer.** `Lag(equalize_n=True)` cuts every lag to
-the same number of samples (config.py:346). No test and no tutorial sets it, and two reference
-pages describe it. The owner decided that the cut stays and becomes an option of every sweep
-that changes the number of rows. E-10 builds it into the one preparation loop. This step makes
-it an argument of the functions. The author suggests the name `equalize_rows`, as an argument
-of every function beside `sweep_grid`. The owner has not seen the name. When the owner has
-agreed, add it to `plan/part2/names_readings.jsonl` as a line without `today` and to `SHARED`
-in `call_forms.py`. Add `'equalize_'` to `OWN_VERBS` in `names_grammar.py` as well.
+**The cut to the same number of rows, decided on 4 Dec 2026.** `Lag(equalize_n=True)` cuts
+every lag to the same number of samples (config.py:346). No test and no tutorial sets it, but
+two reference pages describe it. In the thirteenth answer the owner decided that the cut stays
+and becomes an option of every sweep that changes the number of rows. E-10 builds it into the
+one preparation loop. This step makes it the argument `equalize_rows=False` of every function,
+beside `sweep_grid`. The owner agreed to the name and to the place in the fourteenth answer.
+With `equalize_rows=True` every point of a sweep keeps as many rows as the point with the
+fewest rows has. A point keeps its first rows, as a lag does today (analysis/lag.py).
+`plan/part2/names_readings.jsonl`, `SHARED` in `call_forms.py` and `OWN_VERBS` in
+`names_grammar.py` contain the name.
 
-**Open.** One detail waits for the owner. The value of a quantity such as transfer entropy
-depends on the order of its two signals, so one estimate cannot fill both entries of a pair.
-Today `pairwise` estimates each pair of plain MI once and mirrors the matrix. The owner does
-not want a call that estimates both orders by default. `plan/part2/README.md` compares three
-answers in the part "Two directions and `pairwise`". Until the owner decides, the two functions
-of transfer entropy estimate one order of each pair, from the channel with the smaller index to
-the other one, and mirror no matrix (E-08, item 5).
+**The two orders of a pair, decided on 4 Dec 2026 in the fourteenth answer.** The value of a
+quantity such as transfer entropy depends on the order of its two signals, so one estimate
+cannot fill both entries of a pair. Today `pairwise` estimates each pair of plain MI once and
+mirrors the matrix. `plan/part2/README.md` compares three answers in the part "Two directions
+and `pairwise`". The owner chose answer A. It has three parts.
+- For a quantity whose value depends on the order, `pairwise=True` estimates each pair once,
+  from the channel with the smaller index to the other one. It mirrors no matrix (E-08,
+  item 5), so half of the matrix stays empty. The line of the log about the call names
+  `both_directions`.
+- `both_directions=True` also estimates the other order of each pair. The matrix is then
+  full. The result gives the directionality index of each pair. The switch means for a pair
+  what it means for two signals.
+- A list of pairs is estimated as it is written, so `pairwise=[(3, 0)]` is the transfer from
+  channel 3 to channel 0. The author reads the answer for a list with the switch in the same
+  way. The call then also estimates the other order of each pair of the list.
 
 **Tests.** `mode='lag'` appears 21 times in 11 test files and `mode='pairwise'` 19 times in 7.
 `Lag(` appears 20 times in the tests. Add a test that `lag=[1, 2]` and
 `sweep_grid={'lag': [1, 2]}` give the same result, a test of `lag` together with `pairwise`, and
 a test of the message for one signal without `pairwise`. Add a test that the cut to the same
-number of rows gives every point of a grid over `window_size` the same number of rows.
+number of rows gives every point of a grid over `window_size` the same number of rows. Add three
+tests of `transfer_entropy` with `pairwise`. The first checks that `pairwise=True` fills the
+entries from the smaller index to the larger one and no other entry. The second checks that
+`both_directions=True` fills every entry outside the diagonal and gives the index of each pair.
+The third checks that `pairwise=[(3, 0)]` returns the estimate that
+`transfer_entropy(x[3], x[0], ...)` returns with the same seed.
 
 **Pages.** 12 lines of the pages name `mode='lag'` and 7 name `mode='pairwise'`.
 
@@ -208,13 +224,11 @@ every other group of settings is a config. Its settings are validated in two pla
    `Permutation`. A dict in its place stops the call. Remove the five flat arguments.
 3. Validate the settings against the schema in one place.
 
-**Decided on 4 Dec 2026, in the thirteenth answer.** `n_permutations` is 25 by default. Today
-it is 10.
-
-**Open.** The call warns below 100 permutations today, so a call with the new default would
-still warn about its own default. The author suggests `warn_permutations_below=20`. With n
+**Decided on 4 Dec 2026.** `n_permutations` is 25 by default (thirteenth answer). Today it is
+10. `warn_permutations_below` is 20 by default (fourteenth answer). Today the call warns below
+100 permutations, so a call with the new default of 25 would warn about its own default. With n
 permutations the smallest p-value that the test can report is 1/(n + 1). It is below 0.05 from
-20 permutations on. The owner has not seen this default.
+20 permutations on.
 
 **Numbers.** A call that asks for the test with its default runs 25 permutations in place of
 10, so its p-value changes.
@@ -376,8 +390,8 @@ an oracle. Four default to torch tensors and four to numpy arrays. The size argu
 **Decided.** The owner agreed to the estimator on 4 Dec 2026, in the thirteenth answer. The
 owner added that the estimator behind the copula transform or behind linear encoders gives
 more estimators of other toolboxes. Item 7 uses the first half of that remark. The second half
-is an item of `ROADMAP.md` and no step of this plan (`plan/part2/README.md`, "What
-`ROADMAP.md` contains").
+is an idea of the ideas file and no step of this plan (`IDEAS.md`, "Preprocessing, embedding
+and objective as separate choices").
 
 **Why.** Every estimate that the library makes today trains a network or searches for nearest
 neighbours. A user has no cheap answer to compare it with, and `plot_cross_correlation` (deleted
@@ -575,17 +589,17 @@ uses of `Precision`.
 7. Delete the classes `Dimensionality` and `Precision`, the arguments `dimensionality=` and
    `precision=` of `run()`, and the two modes.
 
-**Decided on 4 Dec 2026, in the thirteenth answer.** Six settings of `dimensionality` tune the
-two choices that the function makes alone, its default grid and its reference fit. They become
-a group of their own. A call writes the group as an object. The six names stay as `names.md`
-gives them.
-
-**Open.** The name of the group waits for the owner. The author suggests
-`default_grid=nmi.DefaultGrid(...)`, as in
-`nmi.dimensionality(x, default_grid=nmi.DefaultGrid(grid_reach_factor=3.0))`. Until the owner
-has agreed, the six are arguments of the function, as in `call_forms.py`. When the name is
-decided, move the six from `OWN['dimensionality']` in `call_forms.py` into the group, and give
-the six lines of `plan/part2/names_readings.jsonl` the group.
+**Open.** How the settings of `dimensionality` are organised waits for the owner. Six of them tune
+the two choices that the function makes alone, its default grid and its reference fit. In the
+thirteenth answer (4 Dec 2026) the owner agreed to group the six in an object. The author suggested
+`default_grid=nmi.DefaultGrid(...)` for it. In the fourteenth answer the owner rejected that name.
+The owner had expected an object of `dimensionality`, as `nmi.Estimator` is the object of the
+estimator. The owner asked for the organisation of the settings to be thought through again.
+`plan/part2/README.md` compares the ways to organise them in the part "The settings of
+`nmi.dimensionality`". Until the owner decides, every setting is an argument of the function, as in
+`call_forms.py`. When the organisation is decided, move the settings of the object out of
+`OWN['dimensionality']` in `call_forms.py`, give their lines of `plan/part2/names_readings.jsonl`
+the group, and rewrite item 1 of this step.
 
 **Tests.** `mode='dimensionality'` appears 29 times in 11 test files and `mode='precision'` 9
 times in 3. `Dimensionality(` appears 15 times in the tests and `Precision(` 11 times.
@@ -635,7 +649,7 @@ outside `plan/` and `CHANGELOG.md`.
 
 **Why.** A user asks for five repeats with `sweep_grid={'run_id': range(5)}`, and the pages call
 the same thing a repeat. `run_id` is no setting of the library, and the key turns one estimate
-into a sweep. A parser reads 92 keys of a sweep grid in the tests, the tutorials and the pages,
+into a sweep. A parser reads 95 keys of a sweep grid in the tests, the tutorials and the pages,
 and 46 of them are `run_id`.
 
 **Change.**
@@ -671,7 +685,7 @@ the tutorials and the pages. No old name stays, and no message translates one.
 
 The steps run in the order N-01 to N-08, and A-11 follows them. N-01 changes the groups, N-02
 renames, and the other steps change what is more than a name. `call_forms.py` measures the work.
-The tests, the tutorials and the pages build 732 group objects with 2214 settings. 1011 settings
+The tests, the tutorials and the pages build 740 group objects with 2227 settings. 1016 settings
 get a new name, 11 go and 33 move to another group. `python plan/part2/names_grammar.py` and
 `python plan/part2/call_forms.py` must pass after each step.
 
@@ -758,7 +772,7 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
 5. A setting that a later step adds follows the rules of `names.md`. Copy the rules of
    `names_grammar.py` into a test of the package, because phase P removes `plan/`.
 
-**Tests.** The tests build 732 group objects together with the tutorials and the pages, and 1011
+**Tests.** The tests build 740 group objects together with the tutorials and the pages, and 1016
 of their settings get a new name. A sweep grid has 5 keys that get a new name and 4 that are a
 second name. `tests/test_call_forms.py` (A-02) is renamed with the other tests.
 
@@ -969,22 +983,45 @@ one, a message of the package contains the name of the setting together with its
 
 Each step says under **When** whether it can be done at any time or must wait for the code.
 
-### P-01 Write the changelog of the first release
+### P-01 Keep the history in the changelog and write the notes of the first release
 
-**When.** At any time. Set the date at the tag.
+**When.** Item 1 applies from the first step of the implementation. Items 2 and 3 can be done
+at any time. Set the date at the tag.
 
-**Why.** `CHANGELOG.md` has about 4,890 lines for a library that was never published. It contains
-a section `[1.0.0]`, a development record under `[Unreleased]` of about 3,650 lines, and below
-them the sections `[2.1.0]` and `[2.0.0]` from March 2026. Those two sections name files that
-no longer exist. The `[1.0.0]` section describes changes to things that no outside user saw.
+**Decided on 4 Dec 2026, in the fourteenth answer.** The changelog contains the history of
+every change of the library. The history is kept as a running record on `dev`. A change that
+was tried and rejected has its place in it, with its measurements and the reason. This replaces
+the first form of this step. That form replaced the file by one entry for the first release
+and left the record to git.
 
-**Change.** Replace the file by one entry for the first release. Describe what the library does,
-from `README.md` and `reference/USING.md`: the modes, the named quantities, the estimators, the
-processors, the rigorous correction, the permutation test, the transforms and the generators
-with exact answers. Add the supported versions of Python and torch and the known limits. Git
-keeps the development record.
+**Why.** `CHANGELOG.md` has 5,287 lines and three parts. The section `[1.0.0]` has about 1,130
+lines. It describes changes to things that no outside user saw, because the library was never
+published. The development record under `[Unreleased]` has about 4,050 lines. Its newest entry
+is first. Below it are the sections `[2.1.0]` and `[2.0.0]` from March 2026. On 4 Dec 2026 the
+author added to the record the changes of Part 1 and the three trials that the former
+`ROADMAP.md` described as tried and rejected.
 
-**Done when.** The file has one release section and an empty `[Unreleased]` above it.
+**Change.**
+1. Every step of this plan that changes the library adds an entry to the top of the
+   development record. An entry has the form of the entries that are there. Its heading starts
+   with `Added`, `Changed`, `Fixed`, `Removed`, `Tests` or `Tried and rejected`. Its text says
+   what the library did before, what it does now and what a user sees. It is wrapped at 80
+   characters.
+2. Move the text of the section `[1.0.0]` into the development record, below the entries of
+   `[Unreleased]`, so that no part of the history is lost.
+3. Write the section `[1.0.0]` again as the notes of the first release. Describe what the
+   library does, from `README.md` and `reference/USING.md`: the functions of the quantities,
+   the estimators, the processors, the rigorous correction, the permutation test, the
+   transforms and the generators with exact answers. Add the supported versions of Python and
+   torch and the known limits.
+
+**Open.** The owner has not been asked whether the file of the released branch contains the
+development record or the release notes alone. The record says of itself that it is kept on
+the development branch and is no part of the release notes. Ask the owner at the release,
+together with the choices of P-03, P-05 and P-14.
+
+**Done when.** The section `[1.0.0]` describes the library as a user meets it. Every step of the
+plan that changed the library has an entry in the development record.
 
 ### P-02 Keep the version in one place
 
@@ -1024,7 +1061,8 @@ The source distribution was never built, and the repository has no `MANIFEST.in`
 
 **Change.**
 1. Add `MANIFEST.in`. Include the changelog, the citation file, the licence and the README, and
-   leave out `plan/`, `CLAUDE.md`, the tutorial data and the built documentation.
+   leave out `plan/`, `CLAUDE.md`, the ideas file (`IDEAS.md`), the tutorial data and the built
+   documentation.
 2. Add a CI job that runs `python -m build` and `twine check dist/*`, lists the archive, installs
    the wheel in a clean environment and imports it.
 
@@ -1054,23 +1092,33 @@ install line is `pip install .`.
 **Done when.** `twine check` reports no problem in the long description, and the page on
 TestPyPI shows the images.
 
-### P-07 Move the roadmap out of the release
+### P-07 Keep the ideas file beside the plan
 
-**When.** Before phase L.
+**When.** Item 1 before phase L. Items 2 and 3 when the last step of the plan is done.
 
-**Why.** `ROADMAP.md` lives on `dev` and `tests/test_docs_drift.py:287` checks every name in
-backticks in it against the code. Each rename of this plan would then fail that test until the
-roadmap is edited too.
+**Decided on 4 Dec 2026, in the fourteenth answer.** A running list of ideas stays on `dev`,
+under another name than roadmap. It contains the ideas that are no part of the current work.
+The list has one entry for the current work (the refactoring of the whole library). This entry
+is checked once this plan is implemented. A change that was tried and rejected has its place in
+the changelog (P-01). On 4 Dec 2026 the author renamed `ROADMAP.md` to `IDEAS.md` and rebuilt
+it in this way (`plan/part2/README.md`, "The ideas file and the changelog"). The name
+`IDEAS.md` is a suggestion of the author and waits for the owner.
 
-**Change.** Turn the open items of the roadmap into issues and delete the file, or keep it and
-remove it from the check. Remove the branch of the test in either case.
+**Why.** One test of `tests/test_docs_drift.py` read `ROADMAP.md` beside the reference pages
+(lines 285-287). It checks that a private name or a dotted path in backticks still exists in
+the package. The test reads the file only when it exists, so since the rename it reads no such
+file. The ideas file names settings, calls and internal functions as they are today. Every
+rename and every move of this plan would fail a check of the file until the file is edited too.
 
-**Open.** In the thirteenth answer (4 Dec 2026) the owner called the file a first attempt at
-the work of this plan and asked what in it is still relevant. `plan/part2/README.md` compares
-the file with the plan in the part "What `ROADMAP.md` contains". The owner has not decided what
-becomes of the file. Until then, remove the branch of the test and leave the file as it is.
+**Change.**
+1. Remove the branch of `tests/test_docs_drift.py` that looks for `ROADMAP.md`, and add no
+   check of the ideas file.
+2. When the last step of the plan is done, write the settings, the calls and the internal
+   functions that the ideas file names as they are then.
+3. Check the entry "Refactor the whole library" in the list at the top of the file.
 
-**Done when.** The docs test does not read `ROADMAP.md`.
+**Done when.** `grep -n "ROADMAP" tests/test_docs_drift.py` shows nothing. The first entry of the
+list in the ideas file is checked.
 
 ### P-08 Store the tutorial data as arrays, with their source
 
@@ -1128,10 +1176,12 @@ limit. `draft-pdf.yml` builds the paper on every push from an action pinned to `
 **When.** At the release.
 
 **Why.** `CITATION.cff` points to the papers and has no entry for the software, and the release
-has no DOI. The repository has no code of conduct and no security policy.
+has no DOI. The repository has no code of conduct and no security policy. The former
+`ROADMAP.md` gave one more reason. JOSS asks for an archived release with a DOI when it accepts
+a paper, and a repository that is connected to Zenodo gets a DOI for every release.
 
 **Change.** Archive the release on Zenodo and put its DOI in `CITATION.cff` and `paper.md`. Add
-`CODE_OF_CONDUCT.md` and `SECURITY.md`.
+`CODE_OF_CONDUCT.md` and `SECURITY.md`. When the paper is accepted, `CITATION.cff` cites it.
 
 **Done when.** GitHub's "Cite this repository" gives the software with its DOI.
 

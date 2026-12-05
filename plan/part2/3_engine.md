@@ -399,15 +399,17 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
    embeddings. An entry is `True`, or it is marked as refused with a reason. One function reads
    the table and raises with the reason. It replaces the seven fields of `Mode` and the
    scattered checks.
-5. Fill the table by principle 2. The table below is the starting point. Establish each entry
-   marked "check" before you write it. The value of a quantity such as transfer entropy
-   depends on the order of its two signals. The owner has not decided which orders of a pair
-   `pairwise` estimates for such a quantity (`plan/part2/README.md`, "Two directions and
-   `pairwise`"). Until then, establish the entry with one order of each pair, from the channel
-   with the smaller index to the other one, and mirror no matrix of such a quantity. With a lag
-   other than 0, plain MI between two channels depends on their order as well. The entry (j, i)
-   at the lag L is the entry (i, j) at the lag -L, so a call with `pairwise` and a lag can
-   mirror the matrix only at the lag 0.
+5. Fill the table by principle 2. The table below is the starting point. Establish each entry marked
+   "check" before you write it. The value of a quantity such as transfer entropy depends on the
+   order of its two signals. In the fourteenth answer (4 Dec 2026) the owner decided which orders of
+   a pair `pairwise` estimates for such a quantity (`plan/part2/README.md`, "Two directions and
+   `pairwise`", answer A). The analysis estimates each pair once, from the channel with the smaller
+   index to the other one. It mirrors no matrix of such a quantity. A list of pairs is estimated as
+   it is written. The public switch `both_directions` asks for the other half of the matrix. A-03
+   adds the switch. Establish the entry with one order of each pair. With a lag other than 0, plain
+   MI between two channels depends on their order as well. The entry (j, i) at the lag L is the
+   entry (i, j) at the lag -L, so a call with `pairwise` and a lag can mirror the matrix only at the
+   lag 0.
 
    | Analysis | Several terms | Grid | Rigorous | Permutation |
    |---|---|---|---|---|
@@ -426,11 +428,10 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
 7. Extend `_announce_call` (run.py:497-528) so that it states the number of networks that the
    call will train, for every combination. The number includes the runs of a permutation test.
    Turn the message into a warning above a number that is a setting. The owner decided the
-   name `warn_networks_above` and the default 100 on 4 Dec 2026, in the thirteenth answer. The
-   author makes it an argument of every function beside `n_workers`, because it is a setting
-   of the run. The owner has not seen this place. Add the setting to
-   `plan/part2/names_readings.jsonl` as a line without `today`, and to `SHARED` in
-   `call_forms.py`.
+   name `warn_networks_above` and the default 100 on 4 Dec 2026, in the thirteenth answer. In
+   the fourteenth answer the owner agreed that it is an argument of every function beside
+   `n_workers`, because it is a setting of the run. `plan/part2/names_readings.jsonl` and
+   `SHARED` in `call_forms.py` contain the setting.
 8. Give each direction of transfer entropy its own ladder, and remove the mark of B-12.
 9. `Results._is_rigorous` (results.py:517) reads the recorded modifier. The figures of the lag
    curve and of the pairwise map draw the error of the fit when the modifier is on.
@@ -512,8 +513,9 @@ cut becomes an option of every sweep that changes the number of rows. Build it i
 of this step. With the option on, every combination of the keys that change the rows keeps as
 many rows as the combination with the fewest rows has. Each one keeps its first rows, as a lag
 does today (analysis/lag.py). The option stays `Lag(equalize_n=...)` in the public API until
-A-03 gives it its argument, so A-03 adds the test of the option with a grid over a window. Add
-a test that `mode='lag'` and `sweep_grid={'lag': [...]}` give the same numbers.
+A-03 makes it the argument `equalize_rows` of every function (decided in the fourteenth
+answer), so A-03 adds the test of the option with a grid over a window. Add a test that
+`mode='lag'` and `sweep_grid={'lag': [...]}` give the same numbers.
 
 **Why.** A grid key that changes the rows needs one preparation per value. This loop is written
 three times. `run._preparation_grid` and `_run_preparation_grid` (run.py:468-489 and 530-567)
