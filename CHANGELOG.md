@@ -1145,6 +1145,23 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a depth beside a list of widths warns for each network
+
+A network that takes a list of widths has one hidden layer for each width, so it
+does not read its depth. `Model(hidden_dim=[32], n_layers=3)` warned that
+`n_layers=3` is ignored. For Y and for the head of the hybrid critic the call
+gave no warning. `Model(hidden_dim_y=[8], n_layers_y=3)` and
+`Model(critic_type='hybrid', hidden_dim_head=[16], n_layers_head=3)` built the
+network of the list and named no setting. The warning for X did not say how to
+get the three layers. It also said that `n_layers` is ignored in a call in which
+the encoder of Y or the head of the hybrid critic reads it. A call now warns for
+each of the three pairs. The warning names the list, the network that takes it
+and the depth that this network does not read. It ends with the call for that
+many hidden layers of one width. For `hidden_dim=[32]` with `n_layers=3` it
+names `hidden_dim=32` and `n_layers=3`. A custom critic and a custom encoder
+read the two settings as they like, so the call no longer warns for them. No
+number changes.
+
 ### Fixed: an empty list of widths builds the linear encoder
 
 A list for `hidden_dim` gives one hidden layer for each width, so an empty list

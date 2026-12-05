@@ -742,8 +742,16 @@ Only the config of the active mode is used.
 **`w_data was provided but mode='...' does not use it`**
 Only `conditional`, `interaction` and `transfer` use a third variable.
 
-**`hidden_dim is a list of length ... and sets the number of hidden layers`**
-`n_layers` is ignored.
+**`... is a list, so ... one hidden layer for each of its widths and ... not read ...`**
+A network that takes a list of widths has one hidden layer for each width, so it does not read its
+depth. The call set a depth that differs from the number of widths in the list of the same network.
+A call can name three such pairs: `hidden_dim` with `n_layers`, the widths of Y with `n_layers_y`
+and `hidden_dim_head` with `n_layers_head` (for `critic_type='hybrid'`). The encoder of Y takes the
+widths of X where `hidden_dim_y` is unset. The message names the list, the network that takes it
+and the depth that this network does not read. It ends with the call for that many hidden layers of
+one width. For example, `hidden_dim=[32]` with `n_layers=3` gives one hidden layer of width 32. The
+message then names `hidden_dim=32` and `n_layers=3` for three hidden layers of that width. For
+layers of different widths, pass a list with one width for each layer and no depth.
 
 **`Spike processor settings given but not used: ...`**
 The spike processor has two forms, and each reads only some of its settings. With

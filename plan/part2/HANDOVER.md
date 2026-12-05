@@ -58,7 +58,6 @@ and what you do until it is decided.
 | Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike stream, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
-| A depth beside a list of widths gives no warning for Y and for the head of the hybrid critic, as in `Model(hidden_dim_y=[8], n_layers_y=3)`. The call warns for X. The author suggested a step B-25 of Part 1 for the two warnings (`README.md`, "The sixteenth answer") | none | Leave it as it is. The owner decides whether Part 1 fixes it |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
 
 `README.md` gives the detail of each open point in the part that starts with the bold words "What is
@@ -93,9 +92,9 @@ part "The sixteenth answer" gives the decision of the owner on both.
    second ends with "Every suggested name follows the rules that cover it." The third starts with
    "the 37 example calls fit their signatures". The fourth takes about six minutes on four cores.
    The planning ran it in an empty environment that was installed as in step 2. That run ended with
-   "2753 passed, 4 skipped" on 4 Dec 2026, before the steps B-22 to B-24 of Part 1 added tests. On
-   the machine of the planning the same command ended with "2778 passed, 12 skipped" at the commit
-   of B-24 (`03bcacd`).
+   "2753 passed, 4 skipped" on 4 Dec 2026, before the steps B-22 to B-25 of Part 1 added tests. On
+   the machine of the planning the same command ended with "2799 passed, 12 skipped" at the commit
+   of B-25.
 
 **Run the tests as `python -m pytest`.** The plan writes `pytest`. On the machine of the
 planning the command `pytest` starts another installation that has no pytest-xdist. That

@@ -548,8 +548,8 @@ The author did five things on 4 and 5 Dec 2026.
    `warn_chunk_rows_below` of `nmi.Rigorous` in this plan. The archive on Zenodo is step P-11. The
    spike at the start of a window is step W-11 of this plan.
 4. The development record of `CHANGELOG.md` gained 15 entries for the 35 steps of Part 1 that had
-   none. The steps B-22, B-23 and B-24 wrote their entries with their commits. The record describes
-   all 38 steps of `plan/part1/fixes.md`.
+   none. The steps B-22, B-23, B-24 and B-25 wrote their entries with their commits. The record
+   describes all 39 steps of `plan/part1/fixes.md`.
 5. `CLAUDE.md` states the two rules for every session, in its part "The changelog and the ideas
    file".
 
@@ -796,13 +796,14 @@ dropout=0.2)` each give a warning that names the setting, beside the info messag
 
 *A gap in principle 3 that this check found.* A list of widths sets the number of hidden layers by
 its length, so the call does not read a depth beside the list. The library has three such pairs of a
-list and a depth. For X, `Model(hidden_dim=[32], n_layers=3)` warns that `n_layers=3` is ignored
-(run.py:1247-1258). For Y and for the head of the hybrid critic the call gives no warning.
+list and a depth. At the commit of B-24, `Model(hidden_dim=[32], n_layers=3)` warned for X that
+`n_layers=3` is ignored. For Y and for the head of the hybrid critic the call gave no warning.
 `Model(hidden_dim=[32], hidden_dim_y=[8], n_layers_y=3)` and `Model(critic_type='hybrid',
-hidden_dim=[32], hidden_dim_head=[16], n_layers_head=3)` build the network of the list and name no
-setting (part 2 of the same script). The gap is older than B-24. No step of this plan closes it. The
-author reported it to the owner together with this record and suggested a step B-25 of Part 1 that
-adds the two warnings and changes no number. The owner has not answered.
+hidden_dim=[32], hidden_dim_head=[16], n_layers_head=3)` built the network of the list and named no
+setting (part 2 of the same script). The gap is older than B-24. The author reported it to the owner
+together with this record. Step B-25 of Part 1 closed it on 5 Dec 2026 (`plan/part1/fixes.md`). A
+call now warns for each of the three pairs. The warning says how to ask for that many layers of one
+width.
 
 ## A window contains recorded samples only
 

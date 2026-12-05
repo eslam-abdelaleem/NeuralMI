@@ -619,6 +619,74 @@ def _listed(values) -> str:
     return distinct[0] if len(distinct) == 1 else f"{', '.join(distinct[:-1])} and {distinct[-1]}"
 
 
+# The settings that say which network takes a list of widths and which depth stands beside the list.
+_WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
+                             'n_layers_head', 'critic_type', 'embedding_model', 'embedding_model_y')
+
+
+def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
+    """Warn about each depth that the caller set beside a list of widths, in every configuration of a grid.
+
+    A network that takes a list of widths has one hidden layer for each width, so it does not read its
+    depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
+    ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
+    utils.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
+    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic_type='hybrid'`` only.
+    A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
+    custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
+    when it is built, so none of them is judged. Each warning says how to ask for that many layers of
+    one width.
+    """
+    from .utils import _LIST_ENCODERS
+    from .models.critics import embeds_each_side
+    found = OrderedDict()
+    for params in _grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
+        if params.get('custom_critic') is not None:
+            continue
+        critic = setting(params, 'critic_type')
+        each_side = embeds_each_side(critic)
+        widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
+        widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
+        depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
+        model_x = str(setting(params, 'embedding_model')).lower()
+        custom_x = params.get('custom_embedding_cls')
+        custom_y = params.get('custom_embedding_cls_y') or (None if params.get('embedding_model_y') else custom_x)
+        takes_x = custom_x is None and model_x in _LIST_ENCODERS
+        takes_y = custom_y is None and str(params.get('embedding_model_y') or model_x).lower() in _LIST_ENCODERS
+
+        pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
+        if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
+            # Y reads the depth of X only where it has neither a list nor a depth of its own.
+            sides = ['X'] * takes_x + ['Y'] * (takes_y and own_y is None and depth_y is None)
+            who = ("the network of critic_type='concat' has" if not each_side
+                   else f"the encoder of {sides[0]} has" if len(sides) == 1
+                   else "the encoders of X and Y have" if sides else None)
+            pairs.append((widths_x, 'hidden_dim', who, 'hidden_dim', 'n_layers', depth_x))
+        if each_side and takes_y and isinstance(widths_y, list) and depth_y not in (None, len(widths_y)):
+            pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
+                          'hidden_dim_y', 'n_layers_y', depth_y))
+        # An empty list for the head is refused when the head is built.
+        if (critic == 'hybrid' and isinstance(widths_head, list) and widths_head
+                and depth_head not in (None, len(widths_head))):
+            pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
+                          'hidden_dim_head', 'n_layers_head', depth_head))
+        for widths, name, who, own, depth_name, depth in pairs:
+            if who is None:
+                continue
+            width = widths[0] if widths else default_of('hidden_dim')
+            remedy = (f"For no hidden layer, pass the empty list {own}=[]." if depth == 0 else
+                      f"For {depth} hidden layer{'' if depth == 1 else 's'} of width {width}, pass "
+                      f"{own}={width} and {depth_name}={depth}.")
+            found[(name, str(widths), who, depth_name, depth, remedy)] = None
+    for name, widths, who, depth_name, depth, remedy in found:
+        reads = 'do' if who.endswith('have') else 'does'
+        warnings.warn(
+            f"{name}={widths} is a list, so {who} one hidden layer for each of its widths and {reads} not "
+            f"read {depth_name}={depth}. {remedy}",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+
+
 # The settings that the loss of a network with decoders or a variational encoder reads.
 _LOSS_SETTINGS = ('use_decoder', 'use_variational', 'beta', 'decoder_lambda', 'decoder_lambda_x',
                   'decoder_lambda_y')
@@ -1244,18 +1312,9 @@ def _run_flat(
         if _row_phases and int(_row_phases) > 1:
             base_params[PHASES_KEY] = int(_row_phases)
 
-        # Warn about n_layers/hidden_dim list mismatch only when the user explicitly
-        # set n_layers (before defaults were applied, or in the grid), in every
-        # configuration of the grid.
-        _n_layers_set = 'n_layers' in _pre_default_keys or 'n_layers' in (sweep_grid or {})
-        for _params in _grid_settings(base_params, sweep_grid, ('hidden_dim', 'n_layers')):
-            _hd, _nl = _params.get('hidden_dim'), _params.get('n_layers')
-            if isinstance(_hd, list) and _n_layers_set and _nl != len(_hd):
-                warnings.warn(
-                    f"hidden_dim is a list of length {len(_hd)} and sets the number of "
-                    f"hidden layers. n_layers={_nl} is ignored.",
-                    UserWarning, stacklevel=user_stacklevel(),
-                )
+        # A depth beside a list of widths is not read by the network that takes the list. n_layers
+        # counts only when the caller set it (before the defaults were applied, or in the grid).
+        _warn_depths_beside_a_list(base_params, sweep_grid, _pre_default_keys | set(sweep_grid or {}))
 
         # Announce what beta and the lambdas mean whenever the bottleneck terms
         # are in play, since the same numbers meant something else under an

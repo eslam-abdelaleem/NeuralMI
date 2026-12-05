@@ -13,8 +13,9 @@ Part 2 tests principle 3 on a depth beside a list of widths. A list of widths se
 hidden layers by its length, so the call does not read the depth. The library has three such pairs:
 `hidden_dim` with `n_layers`, `hidden_dim_y` with `n_layers_y`, and `hidden_dim_head` with
 `n_layers_head`. For each pair the part prints the layers of the network without the depth and with
-it, the two estimates, and the warnings of the call that name the depth. The call warns for X. It
-gives no warning for Y and none for the head.
+it, the two estimates, and the warnings of the call that name the depth. At the commit of B-24 the
+call warned for X. It gave no warning for Y and none for the head. Step B-25 of Part 1 added the two
+warnings. Since that step each warning also says how to ask for that many layers of one width.
 
 The output of the run of 5 Dec 2026, at the commit of B-24 (03bcacd):
 
@@ -45,6 +46,19 @@ The output of the run of 5 Dec 2026, at the commit of B-24 (03bcacd):
       the layers with the depth:    {'embedding_net_x': [32, 4, 4], 'embedding_net_y': [32, 4, 4], 'decision_head': [16, 1]}
       the estimate without the depth 0.001356 and with it 0.001356
       warnings that name the depth: none
+
+The script cut each warning of part 2 at 110 characters in that run. It prints the whole warning now.
+
+The output of the run of 5 Dec 2026 after step B-25. The layers and the estimates are the ones above.
+In part 1 the warning of `Model(hidden_dim=[], n_layers=2)` has the new text. In part 2 each pair has
+one warning:
+
+  X: Model(hidden_dim=[32], n_layers=3)
+      warning that names the depth: hidden_dim=[32] is a list, so the encoders of X and Y have one hidden layer for each of its widths and do not read n_layers=3. For 3 hidden layers of width 32, pass hidden_dim=32 and n_layers=3.
+  Y: Model(hidden_dim=[32], hidden_dim_y=[8], n_layers_y=3)
+      warning that names the depth: hidden_dim_y=[8] is a list, so the encoder of Y has one hidden layer for each of its widths and does not read n_layers_y=3. For 3 hidden layers of width 8, pass hidden_dim_y=8 and n_layers_y=3.
+  the head: Model(hidden_dim=[32], hidden_dim_head=[16], n_layers_head=3)
+      warning that names the depth: hidden_dim_head=[16] is a list, so the head of the hybrid critic has one hidden layer for each of its widths and does not read n_layers_head=3. For 3 hidden layers of width 16, pass hidden_dim_head=16 and n_layers_head=3.
 """
 import logging
 import warnings
@@ -128,13 +142,16 @@ def part_2():
         extra = dict(critic_type=critic_type) if critic_type != 'separable' else {}
         estimate_without, _ = messages(data(), **widths, **extra)
         estimate_with, found = messages(data(), **widths, **depth, **extra)
-        named = [text[:110] for level, text in found if level == 'WARNING' and word in text]
+        named = [text for level, text in found if level == 'WARNING' and word in text]
         settings = ', '.join(f"{k}={v}" for k, v in {**widths, **depth}.items())
         print(f"  {side}: Model({settings})")
         print(f"      the layers without the depth: {without}")
         print(f"      the layers with the depth:    {with_depth}")
         print(f"      the estimate without the depth {estimate_without:.6f} and with it {estimate_with:.6f}")
-        print(f"      warnings that name the depth: {named if named else 'none'}")
+        for text in named:
+            print(f"      warning that names the depth: {text}")
+        if not named:
+            print("      warnings that name the depth: none")
 
 
 if __name__ == '__main__':

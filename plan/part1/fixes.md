@@ -676,6 +676,65 @@ stays in Part 1. The owner also said that the level of a message follows from th
 these rules the message of an empty list stays at the info level (`plan/part2/README.md`, "The
 sixteenth answer").
 
+### B-25 A depth beside a list of widths warns for each network
+
+**Why.** A network that takes a list of widths has one hidden layer for each width, so it does not
+read its depth (models/embeddings.py, `MLP`). By principle 3 of the plan, a setting that the call
+accepts and does not read produces a warning that names it (`plan/part2/README.md`, "The principles
+that every step follows"). A call can set three pairs of a list and a depth: `hidden_dim` with
+`n_layers`, the widths of Y with `n_layers_y`, and `hidden_dim_head` with `n_layers_head`. `run()`
+warned for the first pair only. `Model(hidden_dim=[32], hidden_dim_y=[8], n_layers_y=3)` and
+`Model(critic_type='hybrid', hidden_dim=[32], hidden_dim_head=[16], n_layers_head=3)` built the
+network of the list and named no setting. The warning of the first pair read "n_layers=3 is
+ignored". It did not say how to get three layers. It had the same text in a call in which the
+encoder of Y or the head of the hybrid critic reads `n_layers`. The check of the sixteenth answer
+found the gap (`plan/part2/established/sixteenth_answer_facts.py`, part 2). On 5 Dec 2026 the owner
+asked that the warning says what to do for three layers of one width.
+
+**Change.**
+1. One function of run.py (`_warn_depths_beside_a_list`) judges the three pairs in every
+   configuration of a grid, as `build_critic` builds the networks. It replaces the check of the
+   first pair in `run()`.
+2. The warning names the list, the network that takes it and the depth that this network does not
+   read. The network is the encoder of X, the encoder of Y, both encoders, the network of
+   `critic_type='concat'` or the head of the hybrid critic. Beside `n_layers` the encoder of Y is
+   named only where it has neither widths nor a depth of its own.
+3. The warning ends with the call for that many hidden layers of one width. For `hidden_dim=[32]`
+   with `n_layers=3` it ends with "For 3 hidden layers of width 32, pass hidden_dim=32 and
+   n_layers=3." The width is the first width of the list, or the default of `hidden_dim` for an
+   empty list. For a depth of 0 the warning names the empty list.
+4. For Y the list is `hidden_dim_y`, or `hidden_dim` where `hidden_dim_y` is unset. The call that
+   the warning names for Y sets `hidden_dim_y` and `n_layers_y`.
+5. A depth that equals the number of widths gives no warning, as before. `n_layers` counts only
+   when the caller set it, as before.
+6. A custom critic and a custom encoder read the two settings as they like, so the call no longer
+   warns for them. An encoder that takes one width refuses a list when it is built, so the call
+   gives no warning before that refusal.
+
+**Tests.** `tests/test_network_settings.py`, `TestADepthBesideAListOfWidthsWarns`, with 21 tests.
+Four of them compare the estimate of a call with the depth and without it at one seed. One builds
+the networks of the call that the warning names and counts their hidden layers. Thirteen of the 21
+failed before the change.
+
+**Pages.** The entry of the warning in `reference/MESSAGES.md`. The rows of `hidden_dim`,
+`hidden_dim_y`, `n_layers_y` and `hidden_dim_head` in `reference/PARAMETERS.md`. The row of the test
+file in `reference/TESTING.md`.
+
+**Numbers.** None changes.
+
+**Done when.** The new tests pass.
+
+**As executed.** The answer of the owner of 5 Dec 2026 reads "For the warning , would it name that
+if they want 3 layers with same hidden size what to do? I think it should, done properly of course".
+The author read it as the agreement to this step. The step is a commit of its own, so that it can be
+taken back alone. The fast part of the suite passes with the change (2799 passed, 12 skipped). The
+old warning said that `n_layers` is ignored in two calls in which another network reads it. In
+`Model(hidden_dim=[32], hidden_dim_y=16, n_layers=3)` the encoder of Y has three hidden layers of
+width 16. In `Model(critic_type='hybrid', hidden_dim=[32], n_layers=4)` the head has three hidden
+layers, because it takes `max(1, n_layers - 1)`. The new warning names the encoders that take the
+list in both calls. A grid over a depth beside a list runs every configuration, as before, and warns
+for each depth that differs from the number of widths.
+
 ## The analyses
 
 ### B-11 Compute the directionality index in one place

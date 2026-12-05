@@ -379,6 +379,129 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         assert 'A smaller window_size or embedding_dim' in text
 
 
+class TestADepthBesideAListOfWidthsWarns:
+    """A network that takes a list of widths has one hidden layer for each width and does not read its depth.
+    A call that sets a depth beside such a list warns. The warning names the network and says how to ask for
+    that many layers of one width. The pairs are ``hidden_dim`` with ``n_layers``, the widths of Y with
+    ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``."""
+
+    @staticmethod
+    def _run(grid=None, **model):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, 3)).astype(np.float32)
+        y = (x + rng.normal(size=(200, 3))).astype(np.float32)
+        sweep = dict(mode='sweep', sweep_grid=grid) if grid else {}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.run(x, y, model=nmi.Model(**{'embedding_dim': 4, **model}),
+                             training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0,
+                             **sweep)
+        return result, [str(w.message) for w in caught if 'is a list, so' in str(w.message)]
+
+    @staticmethod
+    def _hidden(net, width):
+        return len([m for m in _modules(net, nn.Linear) if m.out_features == width])
+
+    def test_the_widths_of_x_beside_a_depth(self):
+        assert self._run(hidden_dim=[32], n_layers=3)[1] == [
+            "hidden_dim=[32] is a list, so the encoders of X and Y have one hidden layer for each of its widths "
+            "and do not read n_layers=3. For 3 hidden layers of width 32, pass hidden_dim=32 and n_layers=3."]
+
+    def test_the_widths_of_y_beside_its_depth(self):
+        assert self._run(hidden_dim=[32], hidden_dim_y=[8], n_layers_y=3)[1] == [
+            "hidden_dim_y=[8] is a list, so the encoder of Y has one hidden layer for each of its widths and "
+            "does not read n_layers_y=3. For 3 hidden layers of width 8, pass hidden_dim_y=8 and n_layers_y=3."]
+
+    def test_the_widths_of_x_that_y_takes_beside_the_depth_of_y(self):
+        assert self._run(hidden_dim=[32, 32], n_layers_y=3)[1] == [
+            "hidden_dim=[32, 32] is a list, so the encoder of Y has one hidden layer for each of its widths and "
+            "does not read n_layers_y=3. For 3 hidden layers of width 32, pass hidden_dim_y=32 and n_layers_y=3."]
+
+    def test_the_widths_of_the_hybrid_head_beside_its_depth(self):
+        assert self._run(critic_type='hybrid', hidden_dim_head=[16], n_layers_head=3)[1] == [
+            "hidden_dim_head=[16] is a list, so the head of the hybrid critic has one hidden layer for each of "
+            "its widths and does not read n_layers_head=3. For 3 hidden layers of width 16, pass "
+            "hidden_dim_head=16 and n_layers_head=3."]
+
+    @pytest.mark.parametrize('model, depth', [
+        (dict(hidden_dim=[32]), dict(n_layers=3)),
+        (dict(hidden_dim=[32], hidden_dim_y=[8]), dict(n_layers_y=3)),
+        (dict(hidden_dim=[32, 32]), dict(n_layers_y=3)),
+        (dict(critic_type='hybrid', hidden_dim_head=[16]), dict(n_layers_head=3)),
+    ], ids=['x', 'y', 'y_with_the_widths_of_x', 'head'])
+    def test_the_estimate_is_the_estimate_of_the_list_alone(self, model, depth):
+        alone, quiet = self._run(**model)
+        beside, named = self._run(**model, **depth)
+        assert quiet == [] and len(named) == 1
+        assert beside.mi_estimate == alone.mi_estimate
+
+    def test_the_call_that_the_warning_names_builds_the_layers(self):
+        by_list = build_critic('hybrid', _params(hidden_dim=[32], n_layers=3, hidden_dim_y=[8], n_layers_y=3,
+                                                 hidden_dim_head=[16], n_layers_head=3))
+        named = build_critic('hybrid', _params(hidden_dim=32, n_layers=3, hidden_dim_y=8, n_layers_y=3,
+                                               hidden_dim_head=16, n_layers_head=3))
+        for net, width in (('embedding_net_x', 32), ('embedding_net_y', 8), ('decision_head', 16)):
+            assert self._hidden(getattr(by_list, net), width) == 1
+            assert self._hidden(getattr(named, net), width) == 3
+
+    def test_a_depth_of_zero_names_the_empty_list(self):
+        (text,) = self._run(hidden_dim=[32], n_layers=0)[1]
+        assert text.endswith("do not read n_layers=0. For no hidden layer, pass the empty list hidden_dim=[].")
+        (text,) = self._run(hidden_dim=[32, 32], n_layers_y=0)[1]
+        assert text.endswith("does not read n_layers_y=0. For no hidden layer, pass the empty list hidden_dim_y=[].")
+
+    def test_the_warning_names_the_network_that_takes_the_list(self):
+        # Y has a width of its own and no depth of its own, so it reads the depth of X.
+        (text,) = self._run(hidden_dim=[32], hidden_dim_y=16, n_layers=3)[1]
+        assert "so the encoder of X has one hidden layer for each of its widths and does not read n_layers=3" in text
+        built = build_critic('separable', _params(hidden_dim=[32], hidden_dim_y=16, n_layers=3))
+        assert self._hidden(built.embedding_net_y, 16) == 3
+        (text,) = self._run(critic_type='concat', hidden_dim=[32], n_layers=3)[1]
+        assert "so the network of critic_type='concat' has one hidden layer for each of its widths" in text
+
+    def test_each_depth_is_named_for_its_own_network(self):
+        of_x, of_y = self._run(hidden_dim=[32], n_layers=3, n_layers_y=4)[1]
+        assert "the encoder of X has" in of_x and "does not read n_layers=3" in of_x
+        assert "the encoder of Y has" in of_y and "pass hidden_dim_y=32 and n_layers_y=4" in of_y
+
+    @pytest.mark.parametrize('model', [
+        dict(hidden_dim=[32]),
+        dict(hidden_dim=[32, 32], n_layers=2),
+        dict(hidden_dim=[32, 32], n_layers_y=2),
+        dict(hidden_dim=32, n_layers=3),
+        dict(hidden_dim=16, hidden_dim_y=[8], n_layers=3),
+        dict(critic_type='hybrid', hidden_dim_head=[16, 16], n_layers_head=2),
+        dict(critic_type='hybrid', hidden_dim_head=16, n_layers_head=3),
+    ], ids=['no_depth', 'the_depth_of_the_list', 'the_depth_of_the_list_for_y', 'one_width', 'x_reads_the_depth',
+            'the_depth_of_the_list_for_the_head', 'one_width_for_the_head'])
+    def test_a_call_whose_depths_are_read_is_quiet(self, model):
+        assert self._run(**model)[1] == []
+
+    def test_every_configuration_of_a_grid_is_judged(self):
+        (text,) = self._run(grid={'n_layers': [1, 3]}, hidden_dim=[32])[1]
+        assert "do not read n_layers=3" in text
+        (text,) = self._run(grid={'hidden_dim': [[32], [32, 32]]}, n_layers=2)[1]
+        assert text.startswith("hidden_dim=[32] is a list") and "do not read n_layers=2" in text
+
+    def test_a_network_that_reads_the_pair_in_its_own_way_is_not_judged(self):
+        from neural_mi.run import _warn_depths_beside_a_list
+
+        def named(**over):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                _warn_depths_beside_a_list(_params(hidden_dim=[32], n_layers=3, **over), None, {'n_layers'})
+            return [str(w.message) for w in caught]
+
+        assert len(named()) == 1
+        # A custom encoder and a custom critic read the list and the depth as they like.
+        assert named(custom_embedding_cls=nn.Module) == []
+        assert named(custom_critic=nn.Module) == []
+        # An encoder that takes one width refuses the list when it is built.
+        assert named(embedding_model='gru') == []
+        with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[32\]"):
+            build_critic('separable', _params(embedding_model='gru', hidden_dim=[32], n_layers=3))
+
+
 class TestTheNoteOnALargeFirstLayer:
     """A first embedding layer larger than Model(large_first_layer=...) is noted at the info level."""
 
