@@ -1171,6 +1171,376 @@ because it is built with `n_layers`. The head of the hybrid critic and the head
 of a difference term always have a hidden layer, so they read the settings as
 before. The networks are built as before, so no number changes.
 
+### Fixed: `encoding='full_trajectory'` places a label at its time
+
+`encoding='full_trajectory'` gives a window one slot per sample period. The
+slots were filled in the order of the samples, so a window with missing samples
+moved every label after the gap to an earlier time. With the samples from 0.3 s
+to 0.6 s missing, a window of ten slots contained `0 1 2 1 2 0` and four empty
+slots. The recording says `0 1 2`, four empty slots and `1 2 0`. A jittered
+clock did the same on a small scale, because windows of ten slots received 9, 10
+or 11 samples. No message said so.
+
+A label now goes into the slot that its timestamp falls in. When two timestamps
+fall into one slot, the later label stays. A stamp that rounds to the end of the
+window is left to the next window. Numbers change only for this encoding on a
+clock with gaps or jitter.
+
+### Removed: code that nothing reached
+
+Each removal first proved again that nothing in `neural_mi/` reaches the code.
+No number changes.
+
+- The corruption methods of the datasets (`apply_noise`, `apply_precision`,
+  their `*_by_name` forms and `reset`) are removed, together with the full copy
+  of the data that each temporal dataset kept for them. `mode='precision'` calls
+  `corrupt()` on tensors. That function stays.
+- `SubsetView` and `data/views.py` are removed. The trainer read only the
+  indices of a view. It now keeps each partition as a sorted tensor of indices.
+- Arguments that nothing passed or read are removed. Examples are
+  `windows_in_task` and `**kwargs` of `ParameterSweep`, `std_cols` of the result
+  builder, the `n_workers` argument of `run_precision_analysis` and the `pack`
+  argument of `BundleShifter`.
+- `assemble.expand` and `ESTIMATOR_DEFAULTS` had no caller and are removed. The
+  critic builder had the two names `bias_x` and `bias_y` for one value. They are
+  merged into one name.
+- `Trainer.train(save_best_model_path=...)` was a second way to save a network.
+  It wrote a bare state dictionary. Its only caller passed `None`. The argument
+  is removed with the branch of the loader for that format. The loader now
+  refuses a file that is not in the bundled format with a `ValueError` that
+  names the format.
+- Three branches that could not run are removed from `models/critics.py` and
+  `models/embeddings.py`. One of them was the fallback for a torchvision older
+  than the version that `pyproject.toml` asks for.
+
+Comments and docstrings that named removed things are corrected. Two texts that
+a user can see changed with them. The log line of `AlignedStaticStreams` names
+its own class. The error of `validate_stride` advises `block_mi` with a
+`step_size` in the `x_params` of its processing.
+
+The `device` argument of the datasets stays. Seven docstrings called it unused,
+but a dataset stores its data on this device with `data_device='auto'`. The
+docstrings now say when the argument is read.
+
+### Fixed: plots and the summary of a result
+
+- `plot_embeddings` crashed when a call passed `show`. It now takes `show=True`,
+  as the four other plot functions do.
+- `animate` never drew the legend for categories, because the category codes
+  were turned into floats before the check. It now draws the legend for category
+  labels in place of the colour bar. It reads the history of X only. The
+  embeddings of Y were reduced and never shown.
+- `mi_rate`, `instantaneous_exchange`, `directed_information_rate` and
+  `offset_quantity` run `mode='conditional'`. Their result was presented as a
+  conditional MI. The figure of the components now names the function in its
+  title when the name differs from the label of the mode. `summary()` prints a
+  line `quantity`.
+- `plot()` on an estimate with `estimator='ksg'` raised "This result holds no
+  training history to draw". KSG trains no network, so the result has a value
+  and no curve. Such an estimate is now drawn as one bar with its spread over
+  the repeats. The error stays for a result that has neither a history nor a
+  value.
+
+### Fixed: the two rigorous ladders treat a short ladder alike
+
+`mode='rigorous'` counts the distinct values of gamma that have an estimate.
+With fewer than `min_gamma_points` it warns and returns an uncorrected result.
+The ladder of a difference quantity counted rows and raised
+`InsufficientDataError`. With three values of gamma and `min_gamma_points=5`,
+`mode='rigorous'` warned and a rigorous difference quantity stayed silent or
+raised. The second ladder now counts and warns as the first does. Both read the
+text of the warning from one place. With one value of gamma both ladders return
+NaN with the warning. The second ladder raises only when no chunk gave an
+estimate.
+
+### Fixed: `lag` and `dimensionality` choose the device as the other modes do
+
+The tasks of `mode='lag'` and `mode='dimensionality'` skipped the step that
+chooses the device of each task and applies `dataset_device='auto'`. In
+`mode='lag'` the memory warning also measured nothing, because the runner was
+built without the data. Both modes now pass their tasks through that step. The
+lag runner receives the data. No number changes on a machine without a GPU.
+
+### Fixed: transfer entropy in two directions
+
+- The log of a call and its result each computed the directionality index with a
+  rule of its own. The log gave 0.0 when a direction was NaN, but the result
+  gave NaN. One function now computes both. The log line shows the index of the
+  mean values of the two directions. The result contains the index of the
+  repeats after each is floored at zero.
+- With `rigorous=True` and `bidirectional=True`, every rung of the ladder
+  trained the two networks of the reverse direction, but the result reported the
+  forward ladder only. The ladder now trains one direction. A call with both
+  settings warns that the correction extrapolates the direction from X to Y only
+  and that the other direction needs its own call with the two signals swapped.
+  The forward ladder is unchanged, so no number changes.
+
+### Fixed: the scheduler, a list of widths and the decoders
+
+- `scheduler_params={'step_size': 5}` raised "multiple values" with the `step`
+  scheduler. `T_max` with the `cosine` scheduler and `mode` with the `plateau`
+  scheduler raised the same error. A key of `scheduler_params` now replaces the
+  value that the library sets. `cosine_warmup` did not read `scheduler_params`.
+  It now takes `start_factor`, `end_factor` and `total_iters` for its warm-up
+  and `T_max` and `eta_min` for its cosine part. Any other key raises a
+  `ValueError` that lists these five.
+- A list `hidden_dim` works for `mlp`, `cnn`, `cnn2d` and `tcn`. For `gru`,
+  `lstm`, `lru` and `transformer` it failed with an unrelated torch error.
+  `deepsets` used only the first width without a message. With
+  `use_decoder=True` every encoder crashed. A list is now refused for an encoder
+  that takes one width, with a message that names the encoder. It is also
+  refused together with `use_decoder=True`, with a message that says that a
+  decoder takes one width. A `deepsets` call with a list now raises where it
+  used the first width.
+- With `use_decoder=True` both decoders were built from X's `embedding_model`,
+  `hidden_dim` and `n_layers`. The Y decoder now reads `embedding_model_y`,
+  `hidden_dim_y` and `n_layers_y` where they are set, as the Y encoder does. An
+  encoder without a decoder of its own gets an MLP decoder. The notice of this
+  was a log line at information level and is now a warning. For a custom encoder
+  it names the class. Numbers change for a call with `use_decoder=True` whose Y
+  settings differ from X's.
+- `TransformerDecoder` lowered `hidden_dim` to a multiple of its number of heads
+  without a message, so `hidden_dim=30` with four heads built a width of 28. It
+  now raises the `ValueError` that the `Transformer` encoder raises in the same
+  case.
+
+### Fixed: the chunks of a rigorous run and streams with two sample rates
+
+The rigorous ladder cuts the rows of raw streams into the rows of its chunks. A
+probe of 1,680 chunks of two continuous streams found 1,129 chunks that did not
+contain the rows of their parent. Four faults were behind them.
+
+- Rows that are cut by sample number step by a whole number of samples of each
+  stream. A step of 0.25 s is 7.5 samples at 30 Hz and 25 samples at 100 Hz, so
+  the first stream stepped by 8 samples (0.267 s) and the second by 0.25 s.
+  After 150 rows the two streams were 2.5 s apart. No message said so. Streams
+  that would move more than half a sample apart are now placed on the grid in
+  time.
+- A chunk of streams with two rates had one row too few or raised "Not enough
+  samples". A chunk now gets the samples that its rows and their shifts read.
+- A chunk of regular streams whose clocks start apart was cut by sample number,
+  although its parent was placed on the grid in time. A chunk now keeps the
+  route of its parent.
+- A continuous window on the grid is read by interpolation between samples. A
+  chunk kept only the samples inside its stretch, so the first value of its
+  first row was zero. A cut in time now keeps one sample on each side of its
+  stretch.
+
+A second probe of 14,664 chunks of continuous, categorical and spike streams
+found no chunk with a wrong count or a wrong route. No value differs from its
+parent's by more than rounding. One difference remains by design. A chunk
+numbers the labels of a categorical stream again, so a chunk that lacks a label
+has other codes than its parent.
+
+Numbers change in three cases. The first is a call on streams with two sample
+rates whose step is not a whole number of samples in each stream. The second is
+a rigorous run on streams with two rates, where a chunk no longer loses a row.
+The third is a rigorous run on the grid in time (a spike stream with a
+continuous stream, or clocks that start apart), where the first row of a chunk
+no longer contains a zero in place of an interpolated value. Streams of one rate
+that start together are not affected.
+
+### Changed: the pages say where two calls differ by design
+
+Three statements are new in the docstrings and in `reference/USING.md`.
+
+- Rows given to `run()` without a processor have no order in time, so a rigorous
+  ladder cuts them in a random order. The named functions record that
+  consecutive rows are consecutive steps, so their chunks are contiguous and the
+  leak checks of the split apply. On the same arrays and seed, `run(x, y)` and
+  `instantaneous_mi(x, y)` agree by default. With a random split and an
+  evaluation subset they gave 0.73 and 0.61 bits.
+- `create_dataset` always places windows on a grid in time. `run()` windows
+  regular streams that start together by sample number. The two give windows of
+  the same width. The step and the rule that drops a window at the end can still
+  differ when the window is not a whole number of samples.
+- `verbose=False` shows warnings and errors. The docstring of `run()` said that
+  it shows only errors.
+
+### Added: `prediction_horizon` for the transfer entropy functions
+
+`mode='transfer'` reads `prediction_horizon`, but the functions
+`transfer_entropy` and `conditional_transfer_entropy` could not set it. Both now
+take it as a keyword-only argument with the default 1. The setting is the number
+of Y's next rows that form its future. The pages described it as "how many rows
+ahead Y's future is". They now say that Y's next `prediction_horizon` rows form
+one block. The default gives the same number as before.
+
+### Fixed: five faults in the checks and the state of `run()`
+
+- `n_permutations=0` returned a NaN p-value. `n_permutations=-1` raised a
+  `ZeroDivisionError` from a log message. A value that is not a positive integer
+  is now refused with a `ValueError` that names the setting.
+- A call set the two cuDNN flags of torch and never restored them, so one call
+  slowed the user's other GPU code for the rest of the session. Both flags now
+  have their earlier values after `run()` returns and after it raises.
+- The four dictionary defaults (`estimator_params`, `augmentation_params`,
+  `optimizer_params` and `scheduler_params`) were shared with `result.params`,
+  so editing a result changed the default of every later call. A default is now
+  copied when it is applied.
+- An unknown keyword of `run()`, such as the typo `seeds=1`, was answered with a
+  paragraph about config objects that was written for an older API. Python now
+  names the argument in a `TypeError`.
+- When the windows are built inside each task (`mode='lag'`, or a processor with
+  `shift_windows`), the small-sample warning counted the windows from the extent
+  of X in time. The count ignored every filter that removes windows later, such
+  as `drop_empty_windows`. For three neurons that fire only in the first 60 s of
+  a recording of 300 s, the count was 299 windows and 60 were built, so the call
+  did not warn. The warning now uses the smaller of that count and the number of
+  rows that are built.
+
+### Changed: a window contains every sample stamped inside it
+
+A window of 0.5 s at 25 Hz spans 12.5 samples. `create_dataset` gave such a
+window 13 samples. `run()` gave it 12 on regular streams that start together,
+because that route rounded to the nearest whole number. The same arguments
+therefore gave windows of two widths. Every route now counts each sample stamped
+inside the window, so 12.5 samples make 13. The step is converted by the same
+rule. The permutation test no longer has a copy of the old rounding. `run()`
+logs one line at information level when the window or the step is not a whole
+number of samples of a stream. The line names the stream and the samples that
+are used.
+
+Numbers change only for a window or a step that is not a whole number of
+samples, on regular streams that start together. Such a window takes one more
+sample in the cases that used to round down.
+
+### Fixed: four faults of the spike processor
+
+The spike processor has two forms. The padded form stores the spike times of a
+window. The binned form counts the spikes in bins. A call chooses it with
+`bin_size`.
+
+- Spike times that were not sorted gave wrong counts in the binned form. In a
+  reproduction, 400 shuffled spikes gave 7 windows instead of 20, with spikes
+  counted in the wrong bins. The binned form now sorts the times of each neuron,
+  as the padded form does. Numbers change only for unsorted spike times with
+  `bin_size`.
+- `n_seconds` is the length of a recording that runs past its last spike. The
+  binned form did not read it. With `drop_empty_windows=False` and
+  `n_seconds=20`, the padded form built 20 windows and the binned form built 16.
+  The binned form now reads `n_seconds` by the rule of the padded form. Numbers
+  change only for a call with `bin_size`, `drop_empty_windows=False` and an
+  `n_seconds` past the last spike. Such a call now keeps the silent windows at
+  the end.
+- A setting of the other form was accepted and ignored without a message. With
+  `bin_size` the ignored settings are `max_spikes_per_window`, `no_spike_value`,
+  `exclude_bursty_neurons` and `burst_threshold_multiplier`. Without `bin_size`
+  the ignored setting is `normalize_bins`. A call that sets one of them for the
+  form that does not read it now warns once. The warning names the settings and
+  the form that reads them.
+- `Processing(x='spike', x_time=t)` stopped with an `AttributeError`, because
+  the time vector was passed in the place of another argument. With `bin_size`
+  the vector was dropped without a message. A spike stream needs no time vector,
+  because its values are the spike times. The vector is now left unread. The
+  call warns once per run. A call that stopped with the error now runs.
+
+### Removed: `sample_rate` of a spike stream
+
+The settings of a spike stream accepted `sample_rate`. No code read it for a
+spike stream apart from one log line of `mode='lag'`. The key is removed, so a
+call that passes it is refused as a call with any other unknown setting of a
+processor is. The log line now says that the lags of a spike stream are in
+seconds.
+
+### Tests: the flow through the public calls
+
+`tests/test_flow.py` is new. Its 43 tests run the public calls on small data.
+Two routes to one quantity give one number for the same seed. Examples are an
+estimate and a sweep with one repeat, `block_mi` and `run()` with a windowed
+processing, and the transfer entropy functions and `offset_quantity`. Each named
+function and mode gives its known answer with KSG against
+`LatentGaussian.exact`. The quantities that must be zero are close to zero.
+Before this file the suite had no test that compares two routes, so a change
+could break an agreement without a failing test.
+
+### Tried and rejected: one training for the terms of a difference
+
+**Idea.** One model per difference, the conditioning set's pathway shared by the
+terms, one training on the sum of their losses, and both terms read at one
+epoch, so that errors in the shared pathway enter both terms alike.
+
+**Pilot.** Transfer entropy on linear-Gaussian data, 64 source neurons over 10
+bins, $2\times10^5$ samples, one recording, each term reported on its training
+rows as the library reports it. With each term read at the peak of its own
+held-out curve, sharing the target's-past encoder between the terms gave the
+values of training them apart, from time-shifted sources and from aligned ones.
+Reading both terms at one epoch raised the shifted-source values clearly above
+zero. On a shifted source the joint term peaks within a few epochs and the
+conditioning term much later, so no single epoch suits both. Sharing every
+weight changed nothing further.
+
+**Why not.** The branched encoder (`BranchedEmbedding`) already gives the
+conditioning set the same architecture in every term, and that is what made the
+errors cancel. Sharing weights would add a summed loss with a weight between the
+terms, tie the terms to one training loop, and narrow what the conditioning
+set's encoder can learn for the joint term, which matters where the conditioning
+set acts only together with the rest. A loss on the difference itself is not a
+bound and reads high by construction.
+
+**Revisit if** the two terms' encoders of a large conditioning set are seen to
+learn it differently.
+
+### Tried and rejected: keeping KSG's ties tied
+
+**Idea.** Map a tied group through KSG's ranks to one quantile, at its mid-rank,
+so that a variable and an exact copy of it stay alike on values that tie, such
+as a spike window's empty slots or a count.
+
+**Evidence.** KSG breaks ties with noise drawn for each variable apart. With a
+spike W that was X's own record from 40 s on, so that I(X; Y | W) = 0 on every
+row, KSG read a positive conditional MI on every seed tried. Conditioning the
+same spike rows on an exact copy of X read above zero with the rank map, below
+zero without it, and close to zero once X and its copy had their ties broken
+alike. On continuous values KSG read 0 exactly.
+
+**Why not.** Ties kept in place put rows at distance zero, where KSG's neighbour
+counts do not hold. Ties broken alike in every variable keep a copy a copy but
+make unrelated variables that tie in the same rows look dependent. The trained
+estimators read such data, `USING.md` says to use them there, and KSG warns when
+most values of a column tie.
+
+**Revisit if** a neighbour estimator for discrete values is wanted beside the
+plug-in estimators of the idea "Discrete estimators for spike words" in
+`IDEAS.md`.
+
+### Tried and rejected: spectral normalisation off by default
+
+**Idea.** Turn `use_spectral_norm` off by default, after a case on spike data
+where it seemed to hurt.
+
+**Study.** Eleven scenarios with exact values, inputs at unit scale, library
+defaults otherwise. Spectral normalisation on and off at the default learning
+rate and at four times it, 2 or 3 seeds, each setting read at the learning rate
+its own held-out value preferred (bits):
+
+| scenario | exact | held-out, on | held-out, off |
+|---|---|---|---|
+| 50 dimensions, 3 shared, 2,000 rows | 3.0 | 1.38 | 0.12 |
+| windowed multichannel oscillations | 3.95 | 3.27 | 2.41 |
+| binned spikes, information in counts | 1.15 | 0.50 | 0.34 |
+| binned spikes, information in timing | 1.15 | 1.10 | 1.01 |
+| hybrid critic, 50 dimensions | 3.0 | 1.55 | 0.81 |
+| heavy-tailed nonlinear transform | 3.0 | 2.69 | 2.58 |
+| Gaussian, 5 dimensions | 3.0 | 2.98 | 2.91 |
+| Gaussian, high MI | 6.5 | 6.04 | 6.00 |
+| XOR | 1.0 | 1.00 | 1.00 |
+| `mi_rate` on whitened signals (reported) | 0.23 | 0.21 | 0.22 |
+| hybrid critic, Gaussian, 5 dimensions | 3.0 | 2.88 | 2.96 |
+
+Turning it off often raised the training-side value while the held-out value
+fell (binned counts: 0.70 reported against 0.58), which is overfitting. Away
+from unit scale it fixes nothing either way: at ×1e-3 both settings fail, and at
+the scale of spike binning when it divided counts by the bin width by default,
+turning it off is worse.
+
+**Why not.** On is better or tied everywhere except one easy case, where off
+leads by 0.08 bits.
+
+**Revisit if** a recording shows held-out values rising with it off. The spike
+case that prompted the idea is the first to rerun, since its loss may have come
+from that bin scaling, which `normalize_bins=False` now leaves out by default.
+
 ### Fixed: settings that were accepted and then ignored
 
 `mode='precision'` trained its baseline network through a copy of the training

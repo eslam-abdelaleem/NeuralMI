@@ -16,6 +16,8 @@ related quantities from neural data. Version 1.0.0 is not released yet.
 | `tests/` | The test suite. `reference/TESTING.md` maps each test file to what it covers |
 | `reference/` | The pages on the settings, the messages, the use and the internals. `tests/test_docs_drift.py` fails when a page and the code disagree |
 | `tutorials/`, `docs/` | The tutorial notebooks and the documentation site |
+| `CHANGELOG.md` | The history of every change of the library |
+| `IDEAS.md` | The ideas that are no part of the current work |
 | `plan/` | The plan of the work before the first release. A session that implements the plan starts with `plan/part2/HANDOVER.md` |
 
 ## How to write for Eslam
@@ -138,6 +140,19 @@ Four decisions of Eslam apply to every change.
 part "The principles that every step follows" states the first decision above together with
 three more principles of the plan: each concept is defined in one place, a setting that a call
 accepts is read by that call, and a warning is for what changes how a result should be read.
+
+## The changelog and the ideas file
+
+Eslam decided both rules on 4 Dec 2026.
+
+1. `CHANGELOG.md` contains the history of every change of the library, as a running record on
+   `dev`. A commit that changes the library adds an entry at the top of the part "Development
+   record" of that file. The entry has the form of the entries that are there. A change that
+   was tried and rejected gets an entry too, under a heading that starts with "Tried and
+   rejected".
+2. `IDEAS.md` is the running list of the ideas that are no part of the current work. Its first
+   entry is the current work (the refactoring of the whole library). That entry is checked once
+   Part 2 is implemented.
 
 ## Claims come from running code
 
