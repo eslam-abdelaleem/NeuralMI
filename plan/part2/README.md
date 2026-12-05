@@ -68,6 +68,11 @@ Eight things in this folder are known to change.
    default call stores a spike at the start of a window as today and warns. The warning names a pad
    that a user can set (W-11, a new step). The plan has 96 open steps with it. The owner also
    confirmed that the fixes B-23 and B-24 stay in Part 1 and that the ideas file is `IDEAS.md`.
+9. In the seventeenth answer on 5 Dec 2026 the owner asked that the warning for a depth beside a
+   list of widths says what to do. Step B-25 of Part 1 did that. The owner also asked which form
+   of the large topic is the cleanest, the most consistent, easy to use and not confusing for a
+   user. The author answered with a test on six readers and with one suggestion for each of the
+   three questions (see "The seventeenth answer" below). The owner has not decided.
 
 ## The points to discuss before the execution
 
@@ -118,8 +123,10 @@ the two points ("Once those are clear, we can talk the large topic").
    fourteenth answer decided row k and the file of row d (see "The fourteenth answer").
 4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in the
    next section), together with point 10 and point 12. The author sent the draft to the owner on 5
-   Dec 2026, after the sixteenth answer, with a suggestion for each of the three. The owner has not
-   answered. Phase W and phase A wait for this group.
+   Dec 2026, after the sixteenth answer, with a suggestion for each of the three. In the seventeenth
+   answer the owner asked which form is the cleanest, the most consistent, easy to use and not
+   confusing for a user. The author answered on the same day (see "The seventeenth answer"). The
+   owner has not decided. Phase W and phase A wait for this group.
 5. *Two points that the fourteenth answer left open.* The first is how the settings of
    `nmi.dimensionality` are organised (point 1). The second is how a window stores a spike at its
    start (point 15). The part "The fourteenth answer" compares the ways for each. The fifteenth
@@ -1468,7 +1475,7 @@ channel names that moved into the group. The names of the three classes are open
 
 **The three shapes, point 10 and point 12, as sent to the owner on 5 Dec 2026.** After the sixteenth
 answer the author sent the draft above to the owner, together with a suggestion for point 12 and for
-point 10. The owner has not answered.
+point 10. The owner answered with a question (see "The seventeenth answer" below).
 
 *The shape.* The suggestion is the third shape. One part of it follows from a rule that the owner
 agreed to on 3 Dec 2026 ("How a setting is passed"). A group contains the settings that every
@@ -1495,6 +1502,69 @@ name everywhere. The two signals are X and Y in the whole library. 14 settings o
 `nmi.Processing` end in `_x` or `_y` after the renaming. The result names the reverse direction
 `te_yx` today and `estimate_yx` after the renaming. The log and the summary of today print `TE(X→Y)`
 and `TE(Y→X)`. With `both_directions=True` each signal is the source and the target in turn.
+
+**The seventeenth answer, 5 Dec 2026.** The owner answered the five questions of the author in two
+parts. The first part reads "2 small. For the warning , would it name that if they want 3 layers
+with same hidden size what to do? I think it should, done properly of course". The second part reads
+"For the two big ones, what's the cleanest most consistent and yet easy to use and not confusing for
+the user?"
+
+*The warning.* The author read the first part as the agreement to step B-25 of Part 1 and executed
+it (`plan/part1/fixes.md`). A call that sets a depth beside a list of widths warns for each of the
+three pairs. The warning ends with the call for that many layers of one width.
+`Model(hidden_dim=[32], n_layers=3)` gives "hidden_dim=[32] is a list, so the encoders of X and Y
+have one hidden layer for each of its widths and do not read n_layers=3. For 3 hidden layers of
+width 32, pass hidden_dim=32 and n_layers=3."
+
+*The two names.* The answer does not mention `warn_window_start_spike_fraction_above` and
+`start_pad_fraction`. Both names stay as they are. The owner has not confirmed them. Both follow the
+rules of `names.md` ("Two names that the owner has not confirmed" there), so the author did not ask
+again.
+
+*The question on the large topic.* The author had asked three large questions: the shape, point 12
+and point 10. The author read "the two big ones" as the large topic and answered all three.
+
+*What the author measured for the answer.* Six readers without any context read and wrote calls in
+one shape each (`established/shape_readers.md`). All six answered every reading question right and
+wrote every call right, so the test does not separate the shapes by mistakes. The shortest right
+calls for the six tasks have 1054 characters in the shape of today, 666 with the description in the
+group and 572 with the description on the data. All four readers of the first two shapes named the
+rule that an unset signal is read as X is read as a place where they had to guess. Three of them
+wrote the second signal out. The two readers of the third shape asked whether `given=` takes an
+object as `mi` does. The page did not show such a call. All six readers read `transfer_entropy(a, b,
+history_window=5)` as the transfer from `a` to `b`. None was sure, because the page did not say the
+direction.
+
+*The answer of the author, as sent on 5 Dec 2026.* The answer has one suggestion for each question.
+
+- *The shape.* The description travels with the signal (the third shape). A plain array needs no
+  description. `window_size` and `step_size` are arguments of the function. The reasons follow the
+  four words of the owner. The third shape is the shortest to write. In 82 of the 111 `Processing`
+  objects of today the call sets only the window and the step (`established/processing_shape.py`).
+  Such a call is `nmi.mi(x, y, window_size=10)` in the third shape. Each setting of a signal has one
+  name, where the other two shapes need a field for each side. The window is a plain argument, as
+  `history_window` is. The shape has none of the two rules that the readers had to guess. A
+  description cannot stay on the wrong signal when two arguments change places.
+- *What the third shape costs.* Two signals of one kind are each written out. In the second shape
+  the second signal follows the first. In the code of today the settings of Y or W are a copy of X
+  76 of 86 times. The shape also changes three decisions of the owner: the group `processing`
+  leaves the eight groups, the channel names move to the signal, and the eleven names that the
+  owner accepted for `nmi.Processing` on 4 Dec 2026 are replaced by the arguments of the three
+  classes. The names `nmi.Spikes`, `nmi.Continuous` and `nmi.Categorical` are working names.
+- *Point 12.* One function. `nmi.mi(x, y, window_size=1)` is the instantaneous MI. `nmi.mi(x, y,
+  window_size=10)` is the block MI. `instantaneous_mi` and `block_mi` go. The reason is the
+  measurement of `established/three_plain_mi.py`. The suggestion needs the window as an argument of
+  `mi`. With the first or the second shape `block_mi` stays the short form of a call with a window.
+- *Point 10.* `nmi.transfer_entropy(x, y, history_window=5)` stays and means the transfer from X
+  to Y. The author applied the rule that a setting has one name everywhere. The two signals are X
+  and Y in every function, so `source=` and `target=` would be second names for them. The
+  docstring says the direction, because no reader was sure of it.
+
+*What is open.* The owner has not decided the shape and point 12. Point 10 follows from a written
+rule. The owner has not remarked on it. If the owner takes the third shape, three parts of this plan
+change: the rule "How a setting is passed" and the decision that every function takes eight groups,
+the names of `nmi.Processing` in `names.md`, and phase W with step A-02. The author then writes
+where each setting of `nmi.Processing` goes and shows the list to the owner.
 
 ## What Part 1 left to this plan
 

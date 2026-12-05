@@ -54,8 +54,9 @@ and what you do until it is decided.
 
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
-| How a call describes its streams (the shape of `nmi.Processing`) | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
-| Named roles for transfer entropy (`source=`, `target=`), and whether `mi`, `instantaneous_mi` and `block_mi` stay three functions | A-02 | Do not start phase A |
+| How a call describes its streams (the shape of `nmi.Processing`). The author suggested the shape in which the description travels with the signal, as in `nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(speed, timestamps=t), window_size=0.5)` (`README.md`, "The seventeenth answer"). The owner has not decided | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
+| Whether `mi`, `instantaneous_mi` and `block_mi` stay three functions. The author suggested one function, `mi`, with `window_size` | A-02 | Do not start phase A |
+| Named roles for transfer entropy (`source=`, `target=`). By the rule that a setting has one name everywhere, the author keeps `transfer_entropy(x, y, ...)` as the transfer from X to Y. The owner has not remarked on it | A-02 | Keep `transfer_entropy(x, y, ...)`. Say the direction in the docstring |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike stream, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
@@ -65,7 +66,8 @@ open at the handover". Its part "The thirteenth answer" says what the owner answ
 small points. Its part "The fourteenth answer" says what the owner decided after that and compares
 the ways for the two points that were open then. Its part "The fifteenth answer" says what the owner
 answered on 5 Dec 2026 and gives the new suggestion of the author for each of the two points. Its
-part "The sixteenth answer" gives the decision of the owner on both.
+part "The sixteenth answer" gives the decision of the owner on both. Its part "The seventeenth
+answer" gives the question of the owner on the large topic and the answer of the author.
 
 ## Set-up
 
