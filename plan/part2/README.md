@@ -116,9 +116,10 @@ the two points ("Once those are clear, we can talk the large topic").
    the owner read them after the twelfth answer. The owner answered them in the thirteenth
    answer on 4 Dec 2026 (see the part after the table). Eleven were decided there. The
    fourteenth answer decided row k and the file of row d (see "The fourteenth answer").
-4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in
-   the next section), together with point 10 and point 12. The owner has not seen the draft.
-   Phase W and phase A wait for this group.
+4. *How a call describes its streams.* This is the shape of `nmi.Processing` (see the draft in the
+   next section), together with point 10 and point 12. The author sent the draft to the owner on 5
+   Dec 2026, after the sixteenth answer, with a suggestion for each of the three. The owner has not
+   answered. Phase W and phase A wait for this group.
 5. *Two points that the fourteenth answer left open.* The first is how the settings of
    `nmi.dimensionality` are organised (point 1). The second is how a window stores a spike at its
    start (point 15). The part "The fourteenth answer" compares the ways for each. The fifteenth
@@ -1407,9 +1408,9 @@ nmi.mi(lfp, speed, processing=nmi.Processing(
     processor_params_y={'window_size': 0.5, 'interpolation_method': pchip}))
 ```
 
-**The shape of `nmi.Processing`, a draft of the author.** The owner has not seen it. It belongs to
-this point, because the rule above removes settings of a stream and phase W rewrites how a
-stream is resolved (W-07).
+**The shape of `nmi.Processing`, a draft of the author.** The author sent it to the owner on 5 Dec
+2026 (see the part after the draft). It belongs to this point, because the rule above removes
+settings of a stream and phase W rewrites how a stream is resolved (W-07).
 
 Today a stream is described by three fields of the group: its kind (`x`), a dict of its settings
 (`x_params`) and its clock (`x_time`). After the renaming they are `processor_x`,
@@ -1463,6 +1464,36 @@ settings (`Stream`, data/plan.py:73-83). Three shapes are candidates.
 The author would take the third shape. It changes eleven names that the owner accepted on 4 Dec
 2026: the nine fields of `Processing` for the kind, the settings and the clock, and the two
 channel names that moved into the group. The names of the three classes are open.
+
+**The three shapes, point 10 and point 12, as sent to the owner on 5 Dec 2026.** After the sixteenth
+answer the author sent the draft above to the owner, together with a suggestion for point 12 and for
+point 10. The owner has not answered.
+
+*The shape.* The suggestion is the third shape. One part of it follows from a rule that the owner
+agreed to on 3 Dec 2026 ("How a setting is passed"). A group contains the settings that every
+function shares. An argument of one function or of a few is a plain value. The window is no setting
+of every function, because a quantity over time must not set it. By this rule `window_size` is a
+plain argument of the functions that cut windows, as it is in `block_mi` today. No rule covers where
+the kind and the clock of a stream are written. The author named three costs of the third shape. The
+group `processing` leaves the eight groups. The eleven names that the owner accepted for it change.
+A signal has two forms: an array, or an object that describes a recording.
+
+*Point 12.* `established/three_plain_mi.py` trains the three functions for plain MI on the same data
+at one seed. `instantaneous_mi(x, y)` gives the estimate of `block_mi(x, y, window_size=1)`, with
+the default settings and with a random split and an evaluation subset (1.067358 and 1.167862 bits).
+`block_mi(x, y, window_size=10)` gives the estimate of `run` with the same window in `processing`
+(1.124321 bits). `run(x, y)` gives 1.067358 bits with the default settings and 1.076309 bits with
+the random split, because it reads its rows as rows without an order in time. The three functions
+therefore compute one quantity. The window is its one choice. The suggestion is one function. `mi(x,
+y)` takes the rows as given. `mi(x, y, window_size=1)` reads them as the samples of a recording and
+is the instantaneous MI. `instantaneous_mi` and `block_mi` go. On 3 Dec 2026 the owner objected to
+two spellings of one quantity, `mi(x, y, given=w)` beside `conditional_mi(x, y, w)`.
+
+*Point 10.* The suggestion is to keep `transfer_entropy(x, y, history_window=5)`. A setting has one
+name everywhere. The two signals are X and Y in the whole library. 14 settings outside
+`nmi.Processing` end in `_x` or `_y` after the renaming. The result names the reverse direction
+`te_yx` today and `estimate_yx` after the renaming. The log and the summary of today print `TE(X→Y)`
+and `TE(Y→X)`. With `both_directions=True` each signal is the source and the target in turn.
 
 ## What Part 1 left to this plan
 
