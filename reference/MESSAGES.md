@@ -773,7 +773,7 @@ call does not use, and the message names it. The settings apply as follows:
 - `norm_layer` applies to every built-in encoder and to the same MLPs.
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or
   LSTM of more than one layer.
-- An MLP without a hidden layer (`n_layers=0`) is one linear layer. Of the MLP
+- An MLP without a hidden layer (`n_layers=0` or `hidden_dim=[]`) is one linear layer. Of the MLP
   settings it reads only `bias`, so the message lists `use_spectral_norm`,
   `dropout`, `norm_layer`, `activation` and `linear_path` when no other network of
   the call reads them. The network of the concat critic follows the same rule,
@@ -997,11 +997,23 @@ of all the rows, while the InfoNCE ceiling is that of one block. Raising
 `max_eval_samples` evaluates in fewer, larger blocks, at a memory cost that grows
 with the square of the block size.
 
+**`...=[] contains no width, so ... no hidden layer`**
+A list for `hidden_dim` gives one hidden layer for each width, so an empty list
+asks for no hidden layer. The MLP encoder is then one linear layer from the input
+to the embedding, as `n_layers=0` builds it. The message names the encoder that
+it applies to. `hidden_dim=[]` applies to the encoder of X and to the encoder of
+Y where Y has no widths of its own. `hidden_dim_y=[]` applies to the encoder of
+Y. The CNN, the CNN2D and the TCN need at least one width and refuse an empty
+list. The head of the hybrid critic needs a hidden layer, so `hidden_dim_head=[]`
+is refused too.
+
 **`Large first embedding layer detected`**
 The first layer has more than `Model(large_first_layer=...)` parameters because
 the flattened input is wide. With long windows and few samples, such a layer
 often overfits. Reduce `window_size` or `hidden_dim`. An encoder that handles the
-window axis itself (`cnn`, `gru`, `tcn`, `lru`) also helps.
+window axis itself (`cnn`, `gru`, `tcn`, `lru`) also helps. The only layer of an
+MLP that was built with `hidden_dim=[]` has `embedding_dim` outputs, so the
+message then names `embedding_dim`.
 
 **`... spike times are not sorted`**
 The library sorts the spike times automatically, so the message is harmless.

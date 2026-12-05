@@ -1145,6 +1145,21 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: an empty list of widths builds the linear encoder
+
+A list for `hidden_dim` gives one hidden layer for each width, so an empty list
+asks for no hidden layer. `Model(hidden_dim=[])` stopped with `IndexError: list
+index out of range` for the MLP, the CNN and the TCN, because the builder read
+the first and the last width of the list. `hidden_dim_y=[]` and
+`hidden_dim_head=[]` counted as unset. No message said so. `hidden_dim=[]` now
+builds the linear MLP that `n_layers=0` builds. An info message says how the
+call read the list. `hidden_dim_y=[]` gives Y a linear encoder. The CNN, the
+CNN2D and the TCN refuse an empty list with the reason that they give for
+`n_layers=0`. The head of the hybrid critic needs a hidden layer, so
+`hidden_dim_head=[]` is refused. The settings warning and the note on a large
+first layer follow the same reading. No number changes for a call that ran
+before, apart from a call with `hidden_dim_y=[]`.
+
 ### Fixed: `n_layers_y=0` builds a linear encoder for Y
 
 Y takes the depth of X where `n_layers_y` is unset. The builder read the depth

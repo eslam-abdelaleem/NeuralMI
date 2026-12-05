@@ -149,14 +149,14 @@ after any transform, whether or not it asks for one.
 |--|--|----|
 | `embedding_model` | `'mlp'` | The encoder: `'mlp'`, `'cnn'`, `'cnn2d'`, `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'`, `'deepsets'` or `'pretrained_backbone'`. In a difference quantity it encodes each part of X on a branch of its own ([USING.md](USING.md#the-encoder-of-a-difference)). |
 | `embedding_dim` | `64` | Size of each embedding. `mode='dimensionality'` sets it from [`Dimensionality`](#dimensionality) and ignores this value. |
-| `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). |
+| `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). An empty list `[]` sets no hidden layer. The MLP is then the linear encoder of `n_layers=0`, and the call says so at the info level. The CNN, the CNN2D and the TCN need at least one width. |
 | `n_layers` | `2` | Encoder depth. For the MLP, 0 gives a linear encoder that maps the input straight to the embedding. Of the MLP settings a linear encoder reads only `bias`. It has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and `activation` to act on. It adds no `linear_path`, because it is linear already. The other encoders need at least one layer. |
 | `embedding_model_y` | X's | Y's encoder, when it differs from X's. |
 | `embedding_dim_y` | X's | Y's embedding size. |
-| `hidden_dim_y` | X's | Y's hidden width. |
+| `hidden_dim_y` | X's | Y's hidden width. An empty list `[]` gives Y a linear encoder, as `n_layers_y=0` does. |
 | `n_layers_y` | X's | Y's depth. 0 gives Y a linear encoder, as `n_layers=0` does for X. |
 | `critic_type` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `mode='dimensionality'` uses `'hybrid'` when unset. |
-| `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`. |
+| `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`, with the last width of a list and with 64 for an empty list. The head needs at least one hidden layer, so an empty list for this setting is refused. |
 | `n_layers_head` | `None` | Depth of the head of the hybrid critic. `None` takes `max(1, n_layers - 1)`. |
 | `kernel_size` | `3` | Kernel width of the CNN, CNN2D and TCN encoders. |
 | `cnn_pooling` | `'flatten'` | How the CNN encoder combines its convolutions. `'flatten'` keeps every position of the window, so it keeps where a pattern occurs, as a lag or a history window needs. `'mean'` averages over the window and ignores where a pattern occurs. |

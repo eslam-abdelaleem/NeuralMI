@@ -208,8 +208,9 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
 
     def depth(hidden_dim, n_layers):
-        # A list hidden_dim gives one layer per width. Otherwise n_layers gives the number.
-        if isinstance(hidden_dim, list) and hidden_dim:
+        # A list hidden_dim gives one layer per width, so an empty list gives none. Otherwise n_layers
+        # gives the number.
+        if isinstance(hidden_dim, list):
             return len(hidden_dim)
         return n_layers if n_layers is not None else n_default
 
@@ -247,9 +248,12 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
         return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
 
     # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
-    linear = ['n_layers=0'] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
+    of_x = 'hidden_dim=[]' if model.hidden_dim == [] else 'n_layers=0'
+    linear = [of_x] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
     if sides and y_cls is MLP and y_depth == 0:
-        linear.append('n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
+        linear.append('hidden_dim_y=[]' if model.hidden_dim_y == [] else
+                      of_x if model.hidden_dim_y is None and model.hidden_dim == [] else
+                      'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
     linear = ' and '.join(dict.fromkeys(linear))
 
     ignored = []

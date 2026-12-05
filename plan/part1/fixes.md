@@ -31,7 +31,7 @@ reviews its commits before the next batch starts.
 | `dead-c` | X-06, X-07, X-10 |
 | `final review` | B-20 |
 | `open points` | B-21 |
-| `linear encoder` | B-22, B-23 |
+| `linear encoder` | B-22, B-23, B-24 |
 | `establish` | Q-01 to Q-05 (done, see the last section) |
 
 ## The flow test, the guard for every later step
@@ -622,6 +622,55 @@ before the change.
 
 **As executed.** The owner asked for B-22 and has not seen this step. It is a commit of its own,
 so that it can be taken back alone.
+
+### B-24 An empty list of widths builds the linear encoder
+
+**Why.** A list for `hidden_dim` gives one hidden layer for each width, so an empty list asks for no
+hidden layer. The MLP builds this network (models/embeddings.py, `MLP`). `build_critic` read the
+first and the last width of the list for the note on a large first layer and for the default width
+of the hybrid head (utils.py). `Model(hidden_dim=[])` therefore stopped with `IndexError: list index
+out of range` for the MLP, the CNN and the TCN. `hidden_dim_y=[]` and `hidden_dim_head=[]` counted
+as unset through `or`. No message said so. The settings check of `run()` read an empty list as no
+list. The fault was found during B-23. The owner decided on 5 Dec 2026 that an empty list means no
+hidden layer and that the call says so.
+
+**Change.**
+1. `build_critic` reads an empty list as no hidden layer. The MLP is then the linear encoder
+   that `n_layers=0` builds. An info message says how the call read the list. It names the
+   encoder of X, the encoder of Y or both.
+2. Y takes the widths of X only where `hidden_dim_y` is None, so `hidden_dim_y=[]` gives Y a
+   linear encoder.
+3. The CNN, the CNN2D and the TCN refuse an empty list with the reason that they give for
+   `n_layers=0`. An encoder that takes one width refuses every list, as before.
+4. The head of the hybrid critic needs a hidden layer (the schema refuses `n_layers_head=0`),
+   so `hidden_dim_head=[]` is refused. With `hidden_dim=[]` the head takes its default width
+   from the default of `hidden_dim`.
+5. The note on a large first layer counts the only layer of such an encoder (the input times
+   `embedding_dim`) and names `embedding_dim`.
+6. The settings check (run.py, `depth`) reads an empty list as a depth of 0. The text of the
+   settings warning names `hidden_dim=[]` or `hidden_dim_y=[]`.
+
+**Tests.** `tests/test_network_settings.py`, `TestAnEmptyListOfWidthsIsNoHiddenLayer`, with 12
+tests. One of them runs a call with `hidden_dim=[]` and a call with `n_layers=0` at one seed and
+compares the two estimates. Ten of the 12 failed before the change.
+
+**Pages.** The rows of `hidden_dim`, `hidden_dim_y` and `hidden_dim_head` in
+`reference/PARAMETERS.md`. A new entry and two changed entries in `reference/MESSAGES.md`. The
+row of the test file in `reference/TESTING.md`.
+
+**Numbers.** None changes for a call that ran before. `Model(hidden_dim=[])` gives the estimate
+of `Model(n_layers=0)`. A call with `hidden_dim_y=[]` gave the estimate of an unset
+`hidden_dim_y` before and gives that of a linear encoder for Y now. A call with
+`hidden_dim_head=[]` ran with the default head before and is refused now.
+
+**Done when.** The new tests pass.
+
+**As executed.** The owner decided what an empty list means. The owner did not say whether the fix
+belongs to Part 1 or to the plan of Part 2. The author made it here, because a call that stops with
+`IndexError` is a correctness fault with a clear fix. It is a commit of its own, so that it can be
+taken back alone. The fast part of the suite passes with the change (2778 passed, 12 skipped). One
+call on spike times gave the same estimate to the last digit with and without the change, at one
+seed, with the shift of the windows and without it.
 
 ## The analyses
 

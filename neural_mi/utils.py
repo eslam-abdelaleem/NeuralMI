@@ -514,6 +514,8 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
 # The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
 # DeepSets is one of them and refuses a list in its own constructor.
 _ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
+# The encoders that take a list for hidden_dim, one width for each layer.
+_LIST_ENCODERS = ('mlp', 'cnn', 'cnn2d', 'tcn')
 
 # The Model settings an encoder or a head can read beyond its sizes. Each
 # built-in encoder declares the ones it reads (BaseEmbedding.settings).
@@ -753,8 +755,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     spec_y = {
         'model_type': _y_model.lower() if _y_model else spec_x['model_type'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
-        'hidden_dim': embedding_params.get('hidden_dim_y') or spec_x['hidden_dim'],
-        # A depth of 0 is a value of its own, the linear encoder, so only None means unset.
+        # A depth of 0 and an empty list of widths are values of their own, the linear encoder, so only
+        # None means unset.
+        'hidden_dim': (spec_x['hidden_dim'] if embedding_params.get('hidden_dim_y') is None
+                       else embedding_params['hidden_dim_y']),
         'n_layers': (spec_x['n_layers'] if embedding_params.get('n_layers_y') is None
                      else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
@@ -789,11 +793,20 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         custom class every one its ``__init__`` names, and ``bias`` also
         through ``**kwargs``.
         """
-        if (spec['n_layers'] == 0 and not spec['custom_cls'] and spec['model_type'] != 'mlp'
-                and not isinstance(spec['hidden_dim'], list)):
+        # A list of widths sets the depth, so an empty list asks for no hidden layer, as n_layers=0 does.
+        empty = isinstance(spec['hidden_dim'], list) and not spec['hidden_dim']
+        if empty:
+            own = side == 'y' and embedding_params.get('hidden_dim_y') is not None
+            asked = f"{'hidden_dim_y' if own else 'hidden_dim'}=[]"
+        else:
             own = side == 'y' and embedding_params.get('n_layers_y') is not None
+            asked = f"{'n_layers_y' if own else 'n_layers'}=0"
+        linear = empty or (spec['n_layers'] == 0 and not isinstance(spec['hidden_dim'], list))
+        # An encoder that takes one width refuses every list below or in its constructor.
+        if (linear and not spec['custom_cls'] and spec['model_type'] != 'mlp'
+                and not (empty and spec['model_type'] not in _LIST_ENCODERS)):
             raise ValueError(
-                f"{'n_layers_y' if own else 'n_layers'}=0 builds a linear encoder, which only the MLP can be. "
+                f"{asked} builds a linear encoder, which only the MLP can be. "
                 f"{'embedding_model_y' if side == 'y' and _y_model else 'embedding_model'}="
                 f"{spec['model_type']!r} needs at least one layer."
             )
@@ -841,6 +854,21 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     Model_x, input_dim_x, model_kwargs = _resolve_side(spec_x, 'x')
     Model_y, input_dim_y, model_kwargs_y = _resolve_side(spec_y, 'y')
     hidden_dim, n_layers = spec_x['hidden_dim'], spec_x['n_layers']
+    # An empty list of widths is an unusual way to ask for the linear encoder, so the call says how it
+    # was read. A custom class reads the list as it likes.
+    _linear_by_list = {}
+    for _side, _spec in (('X', spec_x), ('Y', spec_y)):
+        if _spec['hidden_dim'] == [] and not _spec['custom_cls'] and _spec['model_type'] == 'mlp':
+            _own_y = _side == 'Y' and embedding_params.get('hidden_dim_y') is not None
+            _linear_by_list.setdefault('hidden_dim_y' if _own_y else 'hidden_dim', []).append(_side)
+    for _name, _sides in _linear_by_list.items():
+        _depth = 'n_layers_y' if _name == 'hidden_dim_y' else 'n_layers'
+        _who, _each = ((f"the encoder of {_sides[0]} has", "It is") if len(_sides) == 1
+                       else ("the encoders of X and Y have", "Each is"))
+        logger.info(
+            f"{_name}=[] contains no width, so {_who} no hidden layer. {_each} one linear layer, as "
+            f"{_depth}=0 builds it."
+        )
     # A term of a difference quantity: its X encoder reads each part of X on a
     # branch of its own, under one head (BranchedEmbedding).
     difference_term = embedding_params.get('_difference_term', False)
@@ -933,8 +961,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Large first layers (input_dim * hidden_dim) are the most common cause of
     # overfitting in neuroscience datasets where windows are high-dimensional but
     # sample counts are modest. Model(large_first_layer=...) sets the size noted.
-    _first_hidden = hidden_dim[0] if isinstance(hidden_dim, list) else hidden_dim
-    _last_hidden  = hidden_dim[-1] if isinstance(hidden_dim, list) else hidden_dim
+    # An empty list has no first and no last width. The first layer of its encoder is the output layer,
+    # and the head of the hybrid critic takes its default width from the default of hidden_dim.
+    _widths = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim]
+    _first_hidden = _widths[0] if _widths else spec_x['embedding_dim']
+    _last_hidden = _widths[-1] if _widths else default_of('hidden_dim')
     # A pair of inputs counts with both branches' sizes.
     _input_dim_x_total = sum(input_dim_x) if isinstance(input_dim_x, tuple) else input_dim_x
     first_layer_params = _input_dim_x_total * _first_hidden
@@ -942,9 +973,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     if first_layer_params > large_first_layer:
         logger.info(
             f"Large first embedding layer detected: input_dim_x={input_dim_x} x "
-            f"hidden_dim={hidden_dim} = {first_layer_params:,} parameters, more than "
+            + (f"hidden_dim={hidden_dim}" if _widths else f"embedding_dim={spec_x['embedding_dim']}")
+            + f" = {first_layer_params:,} parameters, more than "
             f"Model(large_first_layer={large_first_layer}). It may overfit small datasets. A smaller "
-            f"window_size or hidden_dim or another embedding model avoids that."
+            f"window_size or {'hidden_dim' if _widths else 'embedding_dim'} or another embedding model avoids that."
         )
 
     # --- Critic Assembly ---
@@ -954,6 +986,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
+        if embedding_params.get('hidden_dim_head') == []:
+            raise ValueError(
+                "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic_type='hybrid' "
+                "needs at least one, as n_layers_head >= 1 says. Pass at least one width."
+            )
         _head_hidden_dim = embedding_params.get('hidden_dim_head') or min(64, _last_hidden)
         _head_n_layers = embedding_params.get('n_layers_head') or max(1, n_layers - 1)
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,

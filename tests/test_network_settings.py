@@ -292,6 +292,93 @@ class TestADepthOfZeroForYIsAValue:
         assert names == ['dropout'] and 'an MLP without a hidden layer (n_layers_y=0)' in text
 
 
+class TestAnEmptyListOfWidthsIsNoHiddenLayer:
+    """``hidden_dim=[]`` asks for no hidden layer, as ``n_layers=0`` does. The MLP is then one linear layer,
+    and the call says how it read the list."""
+
+    @staticmethod
+    def _logged(caplog, critic='separable', **overrides):
+        import logging
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger='neural_mi'):
+            built = build_critic(critic, _params(**overrides))
+        return built, caplog.text
+
+    def test_both_encoders_are_the_linear_encoder_of_a_depth_of_zero(self, caplog):
+        built, text = self._logged(caplog, hidden_dim=[])
+        by_depth = build_critic('separable', _params(n_layers=0))
+        for side in ('embedding_net_x', 'embedding_net_y'):
+            assert repr(getattr(built, side)) == repr(getattr(by_depth, side))
+            assert len(_modules(getattr(built, side), nn.Linear)) == 1
+        assert ("hidden_dim=[] contains no width, so the encoders of X and Y have no hidden layer. Each is one "
+                "linear layer, as n_layers=0 builds it.") in text
+
+    def test_an_empty_list_for_y_is_a_value(self, caplog):
+        built, text = self._logged(caplog, hidden_dim=[8, 8], hidden_dim_y=[])
+        # X has two hidden layers, its readout and its linear path.
+        assert len(_modules(built.embedding_net_x, nn.Linear)) == 4
+        assert len(_modules(built.embedding_net_y, nn.Linear)) == 1
+        assert ("hidden_dim_y=[] contains no width, so the encoder of Y has no hidden layer. It is one linear "
+                "layer, as n_layers_y=0 builds it.") in text
+
+    def test_widths_of_y_keep_its_hidden_layers(self, caplog):
+        built, text = self._logged(caplog, hidden_dim=[], hidden_dim_y=[8])
+        assert len(_modules(built.embedding_net_x, nn.Linear)) == 1
+        assert len(_modules(built.embedding_net_y, nn.Linear)) == 3
+        assert "hidden_dim=[] contains no width, so the encoder of X has no hidden layer. It is one" in text
+
+    def test_a_list_with_a_width_is_quiet(self, caplog):
+        _, text = self._logged(caplog, hidden_dim=[8])
+        assert 'contains no width' not in text
+
+    @pytest.mark.parametrize('model', ['cnn', 'tcn'])
+    def test_an_encoder_that_cannot_be_linear_is_refused(self, model):
+        window = dict(window_size_x=3, window_size_y=3)
+        with pytest.raises(ValueError, match=rf"hidden_dim=\[\] builds a linear encoder.*embedding_model='{model}'"):
+            build_critic('separable', _params(embedding_model=model, hidden_dim=[], **window))
+        with pytest.raises(ValueError,
+                           match=rf"hidden_dim_y=\[\] builds a linear encoder.*embedding_model_y='{model}'"):
+            build_critic('separable', _params(embedding_model_y=model, hidden_dim_y=[], **window))
+
+    def test_an_encoder_of_one_width_refuses_every_list(self):
+        with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[\]"):
+            build_critic('separable', _params(embedding_model='gru', hidden_dim=[]))
+
+    def test_the_hybrid_head_keeps_its_hidden_layer(self):
+        built = build_critic('hybrid', _params(hidden_dim=[]))
+        # The head takes its default width from the default of hidden_dim.
+        widths = [m.out_features for m in _modules(built.decision_head, nn.Linear)]
+        assert widths == [min(64, BASE_PARAMS_SCHEMA['hidden_dim']['default']), 1]
+
+    def test_an_empty_list_for_the_hybrid_head_is_refused(self):
+        with pytest.raises(ValueError, match=r"hidden_dim_head=\[\] asks for a head without a hidden layer"):
+            build_critic('hybrid', _params(hidden_dim_head=[]))
+
+    def test_the_settings_warning_names_the_list(self):
+        from neural_mi.run import _unread_settings
+        (names, text), = _unread_settings('estimate', nmi.Model(hidden_dim=[], dropout=0.2), None)
+        assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim=[])' in text
+        model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', hidden_dim_y=[], dropout=0.2)
+        (names, text), = _unread_settings('estimate', model, None)
+        assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim_y=[])' in text
+
+    def test_a_call_runs_and_gives_the_estimate_of_a_depth_of_zero(self):
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(200, 3)).astype(np.float32)
+        y = (x + rng.normal(size=(200, 3))).astype(np.float32)
+        fixed = dict(training=nmi.Training(n_epochs=2), seed=0, show_progress=False)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            by_list = nmi.run(x, y, model=nmi.Model(hidden_dim=[]), **fixed)
+            by_depth = nmi.run(x, y, model=nmi.Model(n_layers=0), **fixed)
+        assert by_list.mi_estimate == by_depth.mi_estimate
+
+    def test_the_note_on_a_large_first_layer_counts_the_only_layer(self, caplog):
+        _, text = self._logged(caplog, input_dim_x=1000, n_channels_x=1, hidden_dim=[], embedding_dim=600)
+        assert 'Large first embedding layer detected: input_dim_x=1000 x embedding_dim=600' in text
+        assert 'A smaller window_size or embedding_dim' in text
+
+
 class TestTheNoteOnALargeFirstLayer:
     """A first embedding layer larger than Model(large_first_layer=...) is noted at the info level."""
 
