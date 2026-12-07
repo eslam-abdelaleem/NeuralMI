@@ -8,13 +8,14 @@ earlier phases make stale, and everything outside the package that the first rel
 ## Phase A: the public API
 
 At the end of phase E the engine has one entry that takes a quantity, every analysis accepts the
-modifiers, and the public API is still the one of today. This phase gives the API the form that
-the owner decided on 3 and 4 Dec 2026 (`plan/part2/README.md`, "The public API at the end"). Every
-quantity is a function of its own. `run`, `mode` and the config classes of the modes go. A group
-of settings is an object, a step is `True` or an object, and every other argument is a plain
-value. `plan/part2/call_forms.py` contains the signatures at the end, the full calls that the
-owner saw, and a translation of every call of today. Run it before and after each step of this
-phase.
+modifiers, and the public API is still the one of today. This phase gives the API the form that the
+owner decided on 3, 4 and 7 Dec 2026 (`plan/part2/README.md`, "The public API at the end"). Every
+quantity is a function of its own. `run`, `mode`, the config classes of the modes and the group
+`Processing` go. A signal is a plain array or a record that contains the data with their description
+(`plan/part2/signals.md`). A group of settings is an object, a step is `True` or an object, and
+every other argument is a plain value. `plan/part2/call_forms.py` contains the signatures at the
+end, the example calls and a translation of every call of today. Run it before and after each step
+of this phase.
 
 Each step changes one part of the API together with every test, tutorial cell and reference page
 that uses the old form. The counts come from a search of the repository at commit `79cbe2a`. Each
@@ -22,30 +23,43 @@ step also updates `tests/public_surface.txt` (S-04). A step edits the cells of a
 use what it changes. It does not run the notebook, because P-13 runs every notebook once (rule 7
 of `plan/part2/README.md`).
 
-The steps run in this order: A-01, A-04, A-06, A-02, A-03, A-12, A-13, A-05, A-14, A-07, A-08,
-A-10 and A-09. The first three turn each modifier into one argument while `run()` still exists.
-The next four replace `run()` and `mode` by the sixteen functions. A-11 is written with the
-names after the renaming, so it runs after the last step of phase N.
+The steps run in this order: A-01, A-04, A-06, A-02, A-03, A-12, A-15, A-13, A-05, A-14, A-07, A-08,
+A-10 and A-09. The first three turn each modifier into one argument while `run()` still exists. The
+next five replace `run()`, `mode` and the group `Processing` by the fourteen functions and the three
+classes of a signal. A-11 is written with the names after the renaming, so it runs after the last
+step of phase N.
 
 Two rules apply to every step of this phase.
 
-1. An argument that a step creates has the name of `plan/part2/names.md` from the start. The
-   arguments of `dimensionality` and of `coding_precision` are created by A-12, so they have
-   their names after the renaming from that step. A name that exists today keeps its form until
-   phase N renames it. The steps of this phase therefore write the settings of a group with the
-   names of today. Three names of `OWN` in `call_forms.py` are given by phase N only.
-   `half_window_x` of `mi_rate` is `half_width` until N-02, `both_directions` is `bidirectional`
-   until N-02, and `custom_quantity` is `offset_quantity` until N-07.
+1. An argument that a step creates has the name of `plan/part2/names.md` from the start. A-02
+   creates `source` and `target`. A-12 creates the arguments of `dimensionality` and of
+   `coding_precision`, so they have their names after the renaming from that step. A-15 creates the
+   three classes of a signal with their arguments `timestamps` and `channel_names`. A name that
+   exists today keeps its form until phase N renames it. The steps of this phase therefore write the
+   settings of a group and the settings of a signal with the names of today. Three names of `OWN` in
+   `call_forms.py` are given by phase N only. `half_window_x` of `mi_rate` is `half_width` until
+   N-02, `both_directions` is `bidirectional` until N-02, and `custom_quantity` is `offset_quantity`
+   until N-07.
 2. A group or a step is written in its one form. `model={...}` and `estimator='smile'` stop the
    call, and the message shows the form to write (`check_form` in `call_forms.py`). The calls of
    today write a string or a dict in place of an object 58 times.
 
-No detail of the form of a function is open. The fourteenth answer of the owner (4 Dec 2026)
-decided three details. The cut to the same number of rows is the argument `equalize_rows` (A-03).
-`pairwise` estimates one order of each pair when the value of the quantity depends on the order
-(A-03). The permutation test warns below 20 permutations (A-04). The sixteenth answer (5 Dec 2026)
-decided the fourth. The six numbers that tune the sizes that `dimensionality` chooses are
-constants of its module (A-12).
+The owner decided the details of the form of a function between 4 and 7 Dec 2026. The fourteenth
+answer (4 Dec 2026) decided three details. The cut to the same number of rows is the argument
+`equalize_rows` (A-03). `pairwise` estimates one order of each pair when the value of the quantity
+depends on the order (A-03). The permutation test warns below 20 permutations (A-04). The sixteenth
+answer (5 Dec 2026) decided the fourth. The six numbers that tune the sizes that `dimensionality`
+chooses are constants of its module (A-12). The eighteenth and the nineteenth answer (7 Dec 2026)
+decided three more. A signal carries its description, with the window as an argument of the function
+(A-15). Plain MI is one function (A-15). A function with a direction takes its two signals as
+`source` and `target` (A-02). The twentieth and the twenty-first answer (7 Dec 2026) decided that
+one rule answers a name that a place does not have (A-02, item 4).
+
+Three details of this phase are details of the author. The owner has not been asked about them. They
+are the name of the one recording that a function with a direction takes with `pairwise` (A-03), the
+two keys of a pair in the result of such a call (A-03) and the time step of a function over time
+whose signals give different steps (A-15, item 7). `HANDOVER.md` lists them with the other open
+points.
 
 ### A-01 `rigorous` is one argument of every quantity
 
@@ -78,7 +92,9 @@ shows nothing outside `plan/` and `CHANGELOG.md`.
 ### A-02 Each quantity is a function of its own
 
 **Decided.** The owner decided this form on 3 Dec 2026. The owner had rejected the earlier form,
-with `quantity=` and a third positional signal, on 18 Nov 2026.
+with `quantity=` and a third positional signal, on 18 Nov 2026. On 7 Dec 2026 the owner decided two
+more things. A function with a direction takes its two signals by name (the nineteenth answer). One
+rule answers a name that a place does not have (the twentieth and the twenty-first answer).
 
 **Why.** `mode='conditional'`, `mode='interaction'` and `mode='transfer'` name what is measured,
 while the other modes name what is done with the estimator. Eleven quantities have a function
@@ -86,20 +102,56 @@ today. Conditional MI has a mode and no function, and plain MI is `run(x, y)`, t
 is not named after its quantity. The third signal is passed inside a config
 (`Conditional(w_data=w)`), although it is data like X and Y.
 
+The value of four quantities changes when their two signals change places. Their functions are
+`transfer_entropy`, `conditional_transfer_entropy`, `directed_information_rate` and
+`cross_predictive_information` (`established/named_direction.py`). Six readers without any context
+read `transfer_entropy(a, b, history_window=5)` as the transfer from `a` to `b`. None of them was
+sure (`established/shape_readers.md`). The owner applied the decision on `given=` to this case. A
+signal whose role differs from the role of the others is passed by a required keyword, so that the
+order of the arrays cannot be mixed up.
+
+A name in the wrong place gets no useful answer today. `established/misplaced_name_today.py` writes
+eight names in a place that does not have them. Each of the eight exists in another place of the
+library. None of the eight answers says where the name belongs.
+
 **Change.**
-1. Add `mi(x, y, ...)` and `conditional_mi(x, y, *, given, ...)` to the named functions. Each
-   one builds its `Quantity` and calls the entry of the engine, as the other functions do since
-   E-09. The fourteen quantity functions are the ones of `OWN` in `call_forms.py`, where
-   `custom_quantity` stands for the `offset_quantity` of today (rule 1).
+1. Add `mi(x, y, ...)` and `conditional_mi(x, y, *, given, ...)` to the named functions. Each one
+   builds its `Quantity` and calls the entry of the engine, as the other functions do since E-09.
+   The package then has fourteen quantity functions. Twelve of them are the quantity functions of
+   `OWN` in `call_forms.py`. By rule 1, `custom_quantity` stands there for the `offset_quantity` of
+   today. The other two are `instantaneous_mi` and `block_mi`. A-15 removes them.
 2. `given` is a required keyword of `conditional_mi` and of `conditional_transfer_entropy`, and
    no other function takes it. `interaction_information(x, y, w)` keeps three positional
    signals, because their roles are equal. The argument `w_data` goes.
-3. The signals are the positional arguments `x`, `y` and `w`, in place of `x_data`, `y_data` and
-   `w_data`. Every other argument is a keyword.
-4. One function checks every call before the engine sees it, as `call` does in `call_forms.py`.
-   A keyword that the function does not list stops the call, and the message names the
-   functions that take it (`refuse`). A group or a step that is not written in its one form
-   stops the call, and the message shows that form (`check_form`).
+3. The signals of a function without a direction are the positional arguments `x`, `y` and `w`, in
+   place of `x_data`, `y_data` and `w_data`. Every other argument is a keyword. The four functions
+   with a direction take their two signals as the required keywords `source` and `target`
+   (`DIRECTED` in `call_forms.py`). `transfer_entropy(x, y, history_window=5)` stops with
+   "transfer_entropy() takes its two signals by name, because its value depends on their order.
+   Write transfer_entropy(source=..., target=..., history_window=...)." (`check_direction`). The
+   engine keeps its roles X and Y. The public function maps `source` to X and `target` to Y where
+   the call enters. The 13 settings of `Model` and of `Training` with a side keep their names. In
+   the four functions the first input of the network contains the pasts and the second input
+   contains the future of the target. The docstring of each of the four says so. Until A-15 a
+   function takes the group `processing`, as `run()` does.
+4. One function checks every call before the engine sees it, as `call` does in `call_forms.py`. It
+   applies two rules.
+   - *A name that the place does not have.* A keyword that the function does not list stops the
+     call. The message says where the library has the name and shows the form to write, as in "mi()
+     takes no `embedding_dim`. It is a setting of nmi.Model(), as in
+     model=nmi.Model(embedding_dim=...)." This is the one rule of `README.md` ("One answer for a
+     name that a place does not have"), with its three cases. The rule covers five kinds of place:
+     an argument of a function, a setting of a group or of a step, a setting of a signal, an option
+     of an estimator and a key of a sweep grid. One function of the package writes the message for
+     all five. It reads the tables of the package, as `refuse` reads `OWN`, `SETTINGS`,
+     `ESTIMATOR_OPTIONS` and `GRID_ARGUMENTS`. The groups get one constructor that they share, so
+     that a keyword that a group does not have gets the message of the rule in place of the error of
+     Python. In this step the rule covers every place that exists, with the names of this step. A
+     later step that creates a place registers it: A-15 the three classes of a signal, N-01 the
+     group `Evaluation` and N-05 the options of an estimator as keywords. The owner asked for one
+     rule in the twentieth answer and confirmed its three cases in the twenty-first answer.
+   - *The one form of a group or of a step.* A group or a step that is not written in its one form
+     stops the call. The message shows that form (`check_form`).
 5. `inspect.signature` of each function shows every argument, so that `help()` and an editor
    show them. The arguments that the functions share are written once, and a test compares them
    across the functions.
@@ -113,30 +165,43 @@ is not named after its quantity. The third signal is passed inside a config
 
 **Tests.** `nmi.run(` appears 417 times in the tests. `Conditional(` appears 78 times in 21 test
 files, `Interaction(` 45 times in 11 and `Transfer(` 32 times in 8. The three modes appear 169
-times. `translate_today` in `call_forms.py` writes 570 calls of today in the new form and names
-the function of each one. It cannot read 51 calls, because they pass the mode, the data or the
-config through a variable. Rewrite those by hand. The translation writes every argument with its
-name at the end. In this step keep the name of today for an argument that a later step renames
-or creates (rule 1).
+times. `translate_today` in `call_forms.py` writes 570 calls of today in the new form and names the
+function of each one. It cannot read 52 calls, because they pass the mode, the data or the config
+through a variable. Rewrite those by hand. The translation writes every argument with its name at
+the end. In this step keep the name of today for an argument that a later step renames or creates
+(rule 1). Keep the group `processing` of a call as it is, because A-15 rewrites it.
 
 The calls of today also write a group as a string or a dict 58 times: `estimator` as a string 47
 times, a dict for `training` 6 times, for `model` twice, for `rigorous` twice and for
 `preprocessing` once. Item 4 stops these forms, so rewrite each one as an object, as in
 `estimator=nmi.Estimator(name='smile')`. A-01 has rewritten the two of `rigorous`.
 
-Add `tests/test_call_forms.py` on small data. It contains the example calls and the wrong calls
-of `call_forms.py` that this step makes possible, with the names of today for every setting that
-a later step renames. Each example runs, and each wrong call stops with the message that
-`call_forms.py` prints. Each later step of this phase and of phase N adds the calls that it
-makes possible. After A-11 the file contains every call of `EXAMPLES` and `REFUSED` as
-`call_forms.py` writes it.
+The tests, the tutorials and the pages contain 94 calls of the four quantities with a direction: 63
+calls of the four functions and 31 calls of `run(..., mode='transfer')`. All 94 pass their signals
+by position, so each one gets the two keywords (`established/named_direction.py`).
 
-**Pages.** `nmi.run(` appears 87 times in the tutorials and 35 times in the pages. The calls
-with one of the four modes that remain follow in A-03 and A-12.
+Add `tests/test_call_forms.py` on small data. It contains the example calls and the wrong calls of
+`call_forms.py` that this step makes possible, with the names of today for every setting that a
+later step renames. Each example runs, and each wrong call stops with the message that
+`call_forms.py` prints. Each later step of this phase and of phase N adds the calls that it makes
+possible. After A-11 the file contains every call of `EXAMPLES` and `REFUSED` as `call_forms.py`
+writes it. Add a second test that repeats `test_one_rule` of `call_forms.py` on the tables of the
+package. It writes every name of the package in every place that does not have it and checks that
+the message names every place that has the name.
 
-**Done when.** `nmi.mi(x, y)` and `nmi.conditional_mi(x, y, given=w)` return a result,
-`nmi.mi(x, y, given=w)` stops with a message that names `conditional_mi`, `nmi.Conditional` does
-not exist, and every call of `run()` outside the package has a `mode`.
+**Pages.** `nmi.run(` appears 87 times in the tutorials and 35 times in the pages. The calls with
+one of the four modes that remain follow in A-03 and A-12. 29 lines in 5 files of the package print
+or describe a direction as X to Y (`established/named_direction.py`). Write them with the words of
+the call, source and target, so that a printed line does not name X and Y where the call named
+`source` and `target`. The owner agreed to these words for the call. The author applies them to the
+printed lines for the reason that N-06 gives for the keys of a result. `reference/MESSAGES.md` gets
+one entry for the rule on a name that a place does not have.
+
+**Done when.** `nmi.mi(x, y)` and `nmi.conditional_mi(x, y, given=w)` return a result, `nmi.mi(x, y,
+given=w)` stops with a message that names `conditional_mi`, `nmi.Conditional` does not exist, and
+every call of `run()` outside the package has a `mode`. `nmi.transfer_entropy(x, y,
+history_window=5)` stops with a message that shows `source=` and `target=`.
+`nmi.Model(batch_size=64)` stops with a message that names `nmi.Training()`.
 
 ### A-03 `lag` and `pairwise` are arguments of the functions that allow them
 
@@ -155,9 +220,15 @@ procedure, run at each lag of a list or for each pair of channels (`plan/part2/R
    `sweep_grid={'lag': range(-10, 11)}` are one request.
 2. The same four functions take `pairwise=False`. `True` takes every pair of channels, and a
    list of pairs takes those pairs.
-3. With `pairwise` the second signal may be left out. The pairs are then pairs of channels of
-   the one recording. A call without a second signal and without `pairwise` stops with a
-   message. This is the one rule between two arguments.
+3. With `pairwise` the second signal may be left out. The pairs are then pairs of channels of the
+   one recording. A call without a second signal and without `pairwise` stops, as in "mi() needs a
+   second signal `y`. With one signal, pairwise=True estimates every pair of its channels." A
+   function with a direction takes the one recording alone by position, as in
+   `transfer_entropy(spikes, history_window=5, pairwise=True)`. A call that passes the recording
+   together with `source` or `target` stops. The parameter of the recording is called `x` in the
+   signature, as the first signal of every function without a direction. The author chose the name,
+   and the owner has not been asked about it. This is one of the two rules between two arguments.
+   The other one is the rule that a call writes its step in one way (W-12 and A-15).
 4. `lag` and `pairwise` can be combined, as in
    `transfer_entropy(spikes, history_window=5, pairwise=True, lag=[0, 1, 2])`.
 5. The table of E-08 decides which functions list the two arguments. Its entries for a quantity
@@ -192,17 +263,23 @@ and `pairwise`". The owner chose answer A. It has three parts.
 - A list of pairs is estimated as it is written, so `pairwise=[(3, 0)]` is the transfer from
   channel 3 to channel 0. The author reads the answer for a list with the switch in the same
   way. The call then also estimates the other order of each pair of the list.
+- The result of such a call names the two channels of a pair `channel_source` and `channel_target`,
+  the words of the call (`names.md`, "Keys of `pairwise` and of `nmi.coding_precision`"). The result
+  is new in this step, so its keys have these names from this step (rule 1). A pairwise result of
+  `mi` or of `conditional_mi` keeps its keys of today until N-06. The author named the two keys by
+  the rule that the side is the last word of a name. The owner has not been asked about them.
 
 **Tests.** `mode='lag'` appears 21 times in 11 test files and `mode='pairwise'` 19 times in 7.
-`Lag(` appears 20 times in the tests. Add a test that `lag=[1, 2]` and
-`sweep_grid={'lag': [1, 2]}` give the same result, a test of `lag` together with `pairwise`, and
-a test of the message for one signal without `pairwise`. Add a test that the cut to the same
-number of rows gives every point of a grid over `window_size` the same number of rows. Add three
-tests of `transfer_entropy` with `pairwise`. The first checks that `pairwise=True` fills the
-entries from the smaller index to the larger one and no other entry. The second checks that
-`both_directions=True` fills every entry outside the diagonal and gives the index of each pair.
-The third checks that `pairwise=[(3, 0)]` returns the estimate that
-`transfer_entropy(x[3], x[0], ...)` returns with the same seed.
+`Lag(` appears 20 times in the tests. Add a test that `lag=[1, 2]` and `sweep_grid={'lag': [1, 2]}`
+give the same result, a test of `lag` together with `pairwise`, and a test of the message for one
+signal without `pairwise`. Add a test that the cut to the same number of rows gives every point of a
+grid over `window_size` the same number of rows. Add three tests of `transfer_entropy` with
+`pairwise`. The first checks that `pairwise=True` fills the entries from the smaller index to the
+larger one and no other entry. The second checks that `both_directions=True` fills every entry
+outside the diagonal and gives the index of each pair. The third checks that `pairwise=[(3, 0)]`
+returns the estimate that a call with channel 3 as `source` and channel 0 as `target` returns with
+the same seed, under the keys `channel_source` and `channel_target`. Add a test that a recording
+passed together with `source` stops.
 
 **Pages.** 12 lines of the pages name `mode='lag'` and 7 name `mode='pairwise'`.
 
@@ -249,7 +326,9 @@ permutations the smallest p-value that the test can report is 1/(n + 1). It is b
 `prediction_horizon` since step B-14 of Part 1 (quantities.py:683-687), and `predictive_information`
 forces the future to the length of the past.
 
-**Change.** Rename the arguments as in the table. Every window counts whole steps.
+**Change.** Rename the arguments as in the table. Every window counts whole steps. `window_size` of
+the five functions that cut windows is no window of this table. It keeps its name and its unit
+(A-15).
 
 | Function | Today | At the end |
 |---|---|---|
@@ -260,7 +339,6 @@ forces the future to the length of the past.
 | `instantaneous_exchange` | `k` | `history_window` |
 | `directed_information_rate` | `k` | `history_window` |
 | `mi_rate` | `h`, `half_width` | `history_window`, `half_width` |
-| `block_mi` | `window_size` | unchanged, because a processor cuts this window |
 
 1. A `future_window` of `None` takes the value of `history_window`.
 2. Rename the argument `prediction_horizon` of `te_spec` to `future_window`, and the arguments
@@ -352,10 +430,12 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
    Add to `tests/test_docs_drift.py` a comparison of `neural_mi.__all__` with the names of that
    page. A later step that adds or renames a public name then has to follow on the page, as
    N-01, N-07 and A-11 do.
-5. At the end of phase A the package exports sixteen functions that estimate, the ones of `OWN`
-   in `call_forms.py`, and nine groups of settings: `Processing`, `Preprocessing`, `Model`,
-   `Training`, `Split`, `Estimator`, `Output`, `Rigorous` and `Permutation`. One of the sixteen
-   functions is still called `offset_quantity` (rule 1). N-01 adds the tenth group, `Evaluation`.
+5. At the end of phase A the package exports fourteen functions that estimate, the ones of `OWN` in
+   `call_forms.py`. It exports the three classes of a signal (`Continuous`, `Spikes` and
+   `Categorical`), six groups of settings (`Preprocessing`, `Model`, `Training`, `Split`,
+   `Estimator` and `Output`) and the two classes of a step (`Rigorous` and `Permutation`). One of
+   the fourteen functions is still called `offset_quantity` (rule 1). N-01 adds the seventh group,
+   `Evaluation`.
 
 **Done when.** Every name of `neural_mi.__all__` appears in `docs/source/api_reference.rst`, and
 the new test passes.
@@ -568,13 +648,16 @@ uses of `Precision`.
 
 **Change.**
 1. Add the functions `dimensionality(x, y=None, ...)` and `coding_precision(x, y, ...)`. Their
-   settings are their arguments. The arguments are new, so they have their names after the renaming
-   from this step (rule 1), and N-02 does not rename them again. `OWN` in `call_forms.py` lists
-   them. The groups `nmi.dimensionality` and `nmi.precision` of `names_readings.jsonl` give the name
-   of today beside each one. 11 of the 23 settings change their name and five keep it. Seven go:
-   `ceiling_mi_fraction` (item 3) and the six tuning numbers (item 4).
-2. Neither function lists `rigorous` or `permutation`. The rule of A-02 writes the message for a
-   call that passes one.
+   settings are their arguments. Until A-15 both take the group `processing`, as the other functions
+   do. A-15 gives them `window_size`, `step_size` and `step_fraction`. The arguments are new, so
+   they have their names after the renaming from this step (rule 1), and N-02 does not rename them
+   again. `OWN` in `call_forms.py` lists them. The groups `nmi.dimensionality` and `nmi.precision`
+   of `names_readings.jsonl` give the name of today beside each one. 11 of the 23 settings change
+   their name and five keep it. Seven go: `ceiling_mi_fraction` (item 3) and the six tuning numbers
+   (item 4).
+2. Neither function lists `rigorous` or `permutation`. The one rule of A-02 (item 4) writes the
+   message for a call that passes one, as in "dimensionality() takes no `rigorous`. It is an
+   argument of every other function but coding_precision()."
 3. `dimensionality` changes in three places that the owner decided on 4 Dec 2026.
    - Its ceiling threshold `ceiling_mi_fraction` goes. The function reads the threshold of every
      call, `Training(ceiling_fraction=...)` today and
@@ -639,12 +722,13 @@ return a result, `nmi.dimensionality(x, y, rigorous=True)` stops with a message,
 
 **Decided.** The owner decided on 3 Dec 2026 that no public function is called `run`.
 
-**Why.** After A-02, A-03 and A-12 no call outside the package names `run()` or a mode. One entry
-called `run` mixes quantities and procedures. Its argument `mode` had to be checked against
-eight config classes.
+**Why.** After A-02, A-03 and A-12 no call outside the package names `run()` or a mode. A-15 has
+removed `instantaneous_mi` and `block_mi`, so the package has fourteen functions that estimate when
+this step runs. One entry called `run` mixes quantities and procedures. Its argument `mode` had to
+be checked against eight config classes.
 
 **Change.**
-1. Remove `run` from `neural_mi/__init__.py` and from `__all__`. The function that the sixteen
+1. Remove `run` from `neural_mi/__init__.py` and from `__all__`. The function that the fourteen
    public functions call stays in the engine, under a name that the package does not export.
 2. Remove the argument `mode` from that function. The procedure follows from the function that
    was called and from `pairwise`. The record of a call (E-12) keeps the name of the procedure
@@ -653,9 +737,9 @@ eight config classes.
    its record today.
 4. Rewrite the eight docstrings of the package that show `nmi.run(`.
 
-**Tests.** Rewrite the tests that pass a mode as a variable. `call_forms.py` counts 23 such
-calls. Add a test that the public surface (S-04) lists the sixteen functions and no `run`. One
-of the sixteen is `offset_quantity` until N-07.
+**Tests.** Rewrite the tests that pass a mode as a variable. `call_forms.py` counts 23 such calls.
+Add a test that the public surface (S-04) lists the fourteen functions and no `run`. One of the
+fourteen is `offset_quantity` until N-07.
 
 **Pages.** `reference/USING.md` presents the modes in its first sections. P-13 rewrites it
 around the functions.
@@ -693,6 +777,182 @@ it.
 
 **Done when.** `nmi.mi(x, y, n_repeats=3)` returns three repeats, and no grid of the tests, the
 tutorials or the pages has the key `run_id`.
+
+### A-15 The signals of a call carry their description
+
+**Decided.** The owner decided the shape on 7 Dec 2026 (`README.md`, "The eighteenth answer" to "The
+twentieth answer"). The description of a signal travels with the signal. The window is an argument
+of the function. Plain MI is one function. A described signal is a record. The classes are
+`nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical`. `plan/part2/signals.md` describes the shape
+and lists where each of the 33 settings of today is written. Item 7 of this step is a detail of the
+author.
+
+**Why.** Today a call describes its signals in the group `Processing` (config.py:250-275). The group
+has nine fields: the kind of each of the three streams, a dict with the settings of each one and the
+time stamps of each one. The step replaces the group for five reasons.
+
+- The window belongs to the whole call, because every stream of a call is put on one grid. Today the
+  window is a key of the settings of each stream. `one_grid` refuses two different values
+  (data/handler.py:715-750).
+- A stream without settings of its own is read with the settings of X (`defaults.stream_processing`,
+  defaults.py:318-335). Six readers without any context wrote calls in three shapes
+  (`established/shape_readers.md`). All four readers of the two shapes that have this rule named it
+  as a place where they had to guess.
+- The shortest right calls for the six tasks of that test have 1054 characters in the shape of today
+  and 572 with the description on the signal.
+- Plain MI has three functions after A-02: `mi`, `instantaneous_mi` and `block_mi`. `block_mi` gives
+  the estimate of `run` with the same window in `processing`. `instantaneous_mi` gives the estimate
+  of `block_mi` with a window of one sample (`established/three_plain_mi.py`).
+- A function over time works at one time step. Its call must set `window_size` to one step and leave
+  `step_size` unset. The library refuses every other value (`one_step_series`,
+  analysis/offsets.py:109-138). A setting with one legal value is no choice of the user.
+
+**Change.**
+1. *The three classes.* Add the classes `Continuous`, `Spikes` and `Categorical` to `config.py` and
+   export them from the package. A class takes the data as its first argument and the settings of
+   its kind of signal as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. An object of a
+   class is a record. It contains the data and the settings. It computes nothing and checks no value
+   when it is built, as a group of settings does. The function that receives the record reads it and
+   builds the rows. The table gives the data and the settings of each class with their names after
+   N-02, in the order of `established/signal_settings.py`.
+
+   | Class | The data | The settings |
+   |---|---|---|
+   | `nmi.Continuous` | an array of shape (samples, channels) | `timestamps`, `sample_rate`, `warn_period_deviation_above`, `gap_factor`, `warn_bridged_fraction_above`, `channel_names`, `interpolation_method` |
+   | `nmi.Spikes` | a list with one array of spike times for each neuron | `bin_size`, `convert_counts_to_rates`, `max_spikes_per_window`, `padding_value`, `duration`, `drop_empty_windows`, `drop_bursty_neurons`, `burst_factor`, `warn_window_start_spike_fraction_above`, `start_pad_fraction`, `channel_names` |
+   | `nmi.Categorical` | an array of labels | `timestamps`, `min_coverage_fraction`, `sample_rate`, `encoding_method`, `warn_encoding_width_above`, `channel_names` |
+
+   By rule 1 of this phase, a setting that a stream has today keeps its name of today in this step.
+   The engine reads these settings by their keys, so N-02 renames each one in every place at once.
+   `signals.md` gives the name of today beside each one ("Where each setting of today is written").
+   `timestamps` and `channel_names` have their names from this step, because their names of today
+   contain the side (`x_time` and `channel_names_x`). A setting that phase W added has its name
+   since that phase. A setting that is left out has the default of `defaults.py`, as in every group.
+2. *A signal of a call.* A signal is a plain array or a record. `resolve_call` (E-12) reads each
+   signal into the entry `streams` of the call record. It reads the kind from the class of the
+   record, the settings from its arguments and the clock from `timestamps`. From there on the engine
+   works with the resolved `Stream` objects of W-07. A plain array is read in one of three ways.
+   - A plain array of two dimensions without a window contains the rows as given. One row is one
+     observation.
+   - A plain array of two dimensions with a window is a continuous signal without a clock, as in
+     `block_mi` today. The window counts samples.
+   - A plain array of three dimensions contains rows that were built before the call, as today.
+3. *The window of a call.* `window_size`, `step_size` and `step_fraction` are arguments of the five
+   functions that cut windows: `mi`, `conditional_mi`, `interaction_information`, `dimensionality`
+   and `coding_precision` (`CUT_WINDOWS` in `call_forms.py`). The engine gives the three values to
+   every stream of the call. The refusal of two different windows therefore has no call that reaches
+   it, so delete it. The unit of a window stays the one of today (`reference/USING.md`, "Units of
+   time"). A call that writes `step_size` and `step_fraction` stops, as since W-12. A call that
+   passes a record to one of the five functions and no `window_size` stops. The message names the
+   argument `window_size` of the function. Today such a call stops with "A windowed processor needs
+   a window_size in at least one stream's processor_params". A key of `sweep_grid` keeps its form,
+   so `sweep_grid={'window_size': [0.1, 0.5]}` names the argument and reaches every signal of the
+   call.
+4. *Plain MI is one function.* Delete `instantaneous_mi` and `block_mi` (quantities.py:538 and 631).
+   `mi(x, y, window_size=10)` is the block MI of today. `mi(x, y, window_size=1)` is the
+   instantaneous MI of today. It reads its rows as the samples of a recording, so the ladder of the
+   correction cuts chunks that are contiguous in time and the leak checks of the split apply. `mi(x,
+   y)` takes the rows as given. The docstring of `mi` says how the three calls differ.
+   `FUNCTION_AFTER` in `call_forms.py` writes each call of the two functions as a call of `mi`.
+5. *A function over time.* The nine functions that cut no window take none of the three arguments.
+   Such a function reads its time step from its signals. The step is the `bin_size` of a spike
+   signal and one sample of a continuous signal. A plain array of two dimensions gives one row for
+   each of its samples, as today. No call can write a step or a row of several samples any more, so
+   the refusal of overlapping rows goes (`one_step_series`, analysis/offsets.py:109-138). The
+   refusal of a row that is wider than one step stays for a categorical signal, because its encoder
+   uses the last axis for the categories. Write its message for the decided form.
+6. *The group goes.* Delete the class `Processing`, the argument `processing=` of every function and
+   `defaults.stream_processing` with the one caller that W-07 left. Each signal has its own
+   description, so two signals of one kind are each written out. The validator of the settings of a
+   stream reads the record of a signal (`_validate_processor`, validation.py:308-343).
+7. *Signals with different time steps.* When the signals of a function over time give different
+   steps, the grid has the shortest one. Every recorded sample of every signal then has a row, so
+   the library creates no sample and loses none. A signal with a longer step has a sample for a part
+   of the rows only. W-14 says what follows. A row of the quantity that touches a missing row is
+   dropped. The call stops when no row of the quantity is left. The message that stops the call
+   names two fixes in the decided form. They are the `bin_size` of a spike signal and
+   `interpolation_method` for the slower signal (W-15). The item is a detail of the author. The
+   owner has not been asked about it. It follows from two written rules, principle 2 and the rule on
+   recorded samples. The author considered two other answers. A call that stops whenever its signals
+   give different steps would refuse calls that W-14 can answer. An argument for the time step would
+   write one number in two places for a spike signal, as its `bin_size` and as the argument.
+8. *The channel names.* `channel_names` is an argument of each class. The engine reads the names of
+   a signal from its record where it reads `channel_names_x` and `channel_names_y` of `Output`
+   today. These places are the labels of a pairwise result and the recorded parameters of a result
+   (analysis/modes.py:321-353, run.py:1369-1370). Remove the two fields from `Output`
+   (config.py:231-234).
+9. *`create_dataset`.* The function takes the signals and the window as the estimate takes them, as
+   in `nmi.data.create_dataset(spikes, position, window_size=0.1)`. With three or more signals it
+   takes a mapping from a name to a signal. Its arguments `processor_type_x`, `processor_params_x`
+   and `x_time` go, with their forms for Y (data/handler.py:754-758, in `data/create.py` since
+   W-02). A-08 exports the function from `neural_mi.data`.
+10. *Spike times without a description.* A signal that is a list of arrays with different lengths
+    has no rows, so the call stops with a `DataShapeError`. The message says what the call received
+    and how spike times are described: "`x` is a list of 5 arrays with different lengths, so it has
+    no rows. If each array contains the spike times of one neuron, pass nmi.Spikes(x,
+    bin_size=...)." The owner confirmed the message in the twentieth answer. Today such a list stops
+    with an error of NumPy about an inhomogeneous shape. A list of arrays with the same length is
+    read as rows, as today.
+11. *What a record shows.* A setting of a record is read as an attribute, as in `spikes.bin_size`. A
+    record prints its kind, the size of its data and the settings that the user set. It does not
+    print the data.
+12. *The rule on names.* The three classes are places of the one rule for a name that a place does
+    not have (A-02, item 4), so register them. `nmi.Spikes(spike_times, window_size=0.1)` then stops
+    with "nmi.Spikes() has no setting `window_size`. It is an argument of mi(), conditional_mi(),
+    interaction_information(), dimensionality() and coding_precision()." `nmi.mi(x, y,
+    bin_size=0.01)` stops with "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in
+    nmi.Spikes(data, bin_size=...)."
+13. *The messages.* By principle 5, a message of the package that names `Processing`, a kind of
+    processor or the dict of its settings names the class of the signal and its argument after this
+    step. The warning of W-16 writes its remedy as `nmi.Continuous(...,
+    interpolation_method='linear')`. The warnings of W-06 and of W-11 name the arguments of
+    `nmi.Spikes`.
+
+**Tests.** The counts of this step come from commit `1b49b14`. `Processing(` appears 121 times in 32
+test files. The parser of `call_forms.py` reads 128 `Processing` objects in the tests, the tutorials
+and the pages, with 597 settings. 285 settings are the window or the step of the call and become
+arguments of the function. 242 name the kind of a signal. 48 are another setting of a signal and 22
+are time stamps. Both kinds become arguments of a class. 34 values are a dict that the parser cannot
+read, so rewrite those by hand. 4 calls of a function over time set a window of one time step and
+lose it. One object writes two different windows for its streams. It is the test of the refusal that
+item 3 deletes, so it goes. `instantaneous_mi(` appears 11 times in 7 test files and `block_mi(` 17
+times in 7. `create_dataset(` appears 57 times in 12 test files. `channel_names_x` appears 9 times
+in 2 test files. Add these tests.
+- A record with a wrong value, such as `nmi.Spikes(spike_times, bin_size=-1)`, is built without an
+  error. The call that receives it stops.
+- One record goes into two calls with two windows. `established/rows_of_a_record.py` gives the
+  numbers for one list of spike times with `bin_size=0.01`: 595 rows of 10 bins for a window of 0.1
+  s and 119 rows of 50 bins for a window of 0.5 s.
+- At one seed, `mi(x, y, window_size=1)` returns the estimate of `instantaneous_mi(x, y)`. `mi(x, y,
+  window_size=10)` returns the estimate of `block_mi(x, y, window_size=10)`. Record the two numbers
+  before the two functions are deleted.
+- A record without `window_size` stops one of the five functions with a message that names
+  `window_size`.
+- A list of arrays with different lengths stops with the message of item 10.
+- A function over time gives the rows of today for a spike signal beside a continuous signal with a
+  period of one bin. The call of today writes that step as the `window_size` of each stream.
+- The tests of W-14 that set a grid faster than a stream are written with two signals that give two
+  steps. A function with one signal has the step of that signal, so one of these tests changes its
+  function.
+- The wrong calls of `call_forms.py` on a signal stop with their messages
+  (`tests/test_call_forms.py`, A-02).
+
+**Pages.** `Processing(` appears 3 times in 2 tutorials and 6 times in 2 pages. `create_dataset(`
+appears 17 times in one tutorial. `block_mi(` appears 8 times in 3 tutorials and `instantaneous_mi(`
+twice in one. Four parts of `reference/USING.md` describe the group or the window of a stream:
+"Units of time" (827-864), "One grid for every stream" (866-916), "`create_dataset`" (1032) and
+"Calling them" (1195-1222). Rewrite them for the signals. `reference/PARAMETERS.md` gets one table
+for each class in place of the table of `Processing` and of the tables of the three kinds of stream.
+The three window arguments move to the table of the functions. `reference/MESSAGES.md` follows the
+messages of item 13. `docs/source/api_reference.rst` lists the three classes (the test of A-08).
+
+**Numbers.** Unchanged for a call that is written in the new form with the same description. A call
+of a function over time whose signals give different steps follows item 7.
+
+**Done when.** `nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(pos,
+timestamps=pos_t), window_size=0.1)` returns a result. `nmi.Processing`, `nmi.instantaneous_mi` and
+`nmi.block_mi` do not exist. `grep -rnE "(^|[^a-zA-Z])Processing\(" --include=*.py --include=*.md
+--include=*.ipynb .` shows nothing outside `plan/` and `CHANGELOG.md`. The new tests pass.
 
 ## Phase N: the names
 
