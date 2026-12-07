@@ -6,8 +6,8 @@ a described signal is, how a user reads the prepared rows and where each setting
 `nmi.Processing` is written. The phase on the windows (`4_data_training.md`) and step A-02 are
 rewritten from this file.
 
-The file marks what the owner decided, what follows from a written rule and what the author
-suggests. The owner has not checked the suggestions.
+The file marks what the owner decided and what follows from a written rule. The owner checked the
+four small points at its end on 7 Dec 2026, in the nineteenth answer.
 
 ## The shape
 
@@ -31,8 +31,8 @@ The owner decided two things on 7 Dec 2026.
 2. Plain MI is one function. `nmi.mi(x, y, window_size=1)` is the instantaneous MI of today.
    `nmi.mi(x, y, window_size=10)` is the block MI of today. `instantaneous_mi` and `block_mi` go.
 
-The class names `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` are working names of the
-author.
+The owner accepted the class names `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` on 7 Dec
+2026, in the nineteenth answer.
 
 ## What a described signal is
 
@@ -42,7 +42,7 @@ receives the record reads it and builds the rows.
 
 The owner asked on 7 Dec 2026 whether the object is the processed form of the data or a constructor.
 The owner said that the answer must be consistent with the rest of the library. Three facts give the
-answer.
+answer. The owner agreed to it in the nineteenth answer.
 
 1. *Every group of settings is a record.* The seven groups of today (`Model`, `Training`, `Split`,
    `Estimator`, `Output`, `Processing` and `Preprocessing`) are dataclasses without a
@@ -168,26 +168,33 @@ A rule of today goes with the group. A signal without settings of its own is rea
 settings of X (`defaults.stream_processing`). With the shape each signal has its own description, so
 two signals of one kind are each written out.
 
-## What the author suggests beyond the decision
+## Four small points that came with the shape
 
-The owner has not checked these four points.
+The author suggested the four points on 7 Dec 2026. The owner answered them on the same day, in the
+nineteenth answer ("all works, except something that i might have not got about c").
 
 1. *The names of the classes.* `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical`. The kinds of
-   today are `'continuous'`, `'spike'` and `'categorical'`.
+   today are `'continuous'`, `'spike'` and `'categorical'`. Decided.
 2. *A plain array.* A plain array of two dimensions is a continuous signal without a clock, as in
    `block_mi` today. A plain array of three dimensions contains rows that were built before the
-   call, as today.
-3. *Spike times without a description.* A list of spike-time arrays that is passed without
-   `nmi.Spikes` stops the call with a message that names `nmi.Spikes`. Today such a call stops with
-   a message about rows that do not line up.
+   call, as today. Decided.
+3. *Spike times without a description.* A person who uses the library for the first time has spike
+   times as a list with one array for each neuron and passes the list as a signal. The library
+   cannot read such a list as rows, so the call stops. The message says what the call received and
+   how spike times are described, as in "`x` is a list of 5 arrays with different lengths, so it has
+   no rows. If each array contains the spike times of one neuron, pass nmi.Spikes(x, bin_size=...)".
+   The owner gave a rule for this point. A message is written for a first user and names no earlier
+   form of the library (principle 5 of `README.md`). The owner has not confirmed the form of the
+   message. Today a list of arrays with different lengths stops with an error of NumPy. A list of
+   arrays with the same length stops with a message about rows that do not line up.
 4. *What a record shows.* A setting of a record is read as an attribute, as in `spikes.bin_size`. A
    record prints its kind, the size of its data and the settings that the user set. It does not
-   print the data.
+   print the data. Decided.
 
 ## What is rewritten from this file
 
-The steps below describe the form before 7 Dec 2026. They are rewritten once the owner has checked
-the four suggestions.
+The steps below describe the form before 7 Dec 2026. They are rewritten for the eighteenth and the
+nineteenth answer.
 
 - Phase W in `4_data_training.md`. W-07 resolves the settings of a stream. W-08 names the kinds of a
   stream.

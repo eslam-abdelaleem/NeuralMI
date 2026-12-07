@@ -134,7 +134,7 @@ some time after it ends.
 
 ## What Eslam decided for the library
 
-Four decisions of Eslam apply to every change.
+Five decisions of Eslam apply to every change.
 
 1. The library does not decide for the user. A call that is unwise or expensive warns and runs.
    The library refuses only what it cannot do. The message of a refusal gives the reason.
@@ -143,9 +143,12 @@ Four decisions of Eslam apply to every change.
 3. Nothing is released yet. A renamed function or setting therefore keeps no alias for its old
    name.
 4. A setting has one name everywhere.
+5. The finished library has no history. A message or a warning is written for a person who uses
+   the library for the first time. It names no earlier form of the library. Eslam decided this
+   on 7 Dec 2026.
 
-`plan/part2/README.md` lists every decision on the form of the library under "Decisions". Its
-part "The principles that every step follows" states the first decision above together with
+`plan/part2/README.md` lists every decision on the form of the library under "Decisions". Its part
+"The principles that every step follows" states the first and the fifth decision above together with
 three more principles of the plan: each concept is defined in one place, a setting that a call
 accepts is read by that call, and a warning is for what changes how a result should be read.
 

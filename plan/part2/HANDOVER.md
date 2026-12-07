@@ -51,18 +51,21 @@ branch of a test that looked for the former `ROADMAP.md`, so it runs before phas
 
 **Decided on 7 Dec 2026 and not yet in the steps.** The description of a signal travels with the
 signal, as in `nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(speed, timestamps=t),
-window_size=0.5)`. The group `nmi.Processing` goes. Plain MI is one function, `mi`, with
-`window_size`. `signals.md` says what follows and where each setting of today is written. Phase W,
-the steps A-02 and A-03, `names.md` and `call_forms.py` describe the form before this decision. Do
-not start phase W or A until they are rewritten.
+window_size=0.5)`. The group `nmi.Processing` goes. A described signal is a record, as a group of
+settings is. Plain MI is one function, `mi`, with `window_size`. The four functions with a direction
+take their two signals by the required keywords `source=` and `target=`, as in
+`nmi.transfer_entropy(source=x, target=y, history_window=5)`. A message is written for a person who
+uses the library for the first time and names no earlier form of the library (principle 5 of
+`README.md`). `signals.md` says what follows for the signals and where each setting of today is
+written. Phase W, the steps A-02 and A-03, `names.md` and `call_forms.py` describe the form before
+these decisions. Do not start phase W or A until they are rewritten.
 
 **What is open.** The table lists what the owner has not decided, the steps that it touches,
 and what you do until it is decided.
 
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
-| The form of a named direction for the four quantities whose value depends on the order of their two signals. The author suggested the required keywords `source=` and `target=`, as in `nmi.transfer_entropy(source=x, target=y, history_window=5)` (`README.md`, "The eighteenth answer"). The owner has not decided | A-02, A-03 and the keys of a result in N-06 | Do not start phase A |
-| Four small suggestions on the signals of a call: the names of the three classes, what a plain array means, spike times without a description, and what a record shows (`signals.md`, "What the author suggests beyond the decision"). The owner has not checked them | Phases W and A | Do not start phase W or A |
+| The form of the message for spike times that are passed without `nmi.Spikes`. The author suggested a message that says what the call received and how spike times are described (`README.md`, "The nineteenth answer"). The owner has not confirmed the form | The step of phase W on the kinds of a signal | Write the message by principle 5 |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike stream, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
@@ -75,7 +78,8 @@ answered on 5 Dec 2026 and gives the new suggestion of the author for each of th
 part "The sixteenth answer" gives the decision of the owner on both. Its part "The seventeenth
 answer" gives the question of the owner on the large topic and the answer of the author. Its part
 "The eighteenth answer" gives the decision of the owner on the shape and on plain MI, and what the
-author established for a named direction.
+author established for a named direction. Its part "The nineteenth answer" gives the decision on the
+direction and the rule of the owner on messages.
 
 ## Set-up
 
@@ -185,7 +189,7 @@ time, because the suite uses all four cores.
 
 ## When a step does not go as written
 
-Most steps leave small choices open. Decide them by the four principles of `README.md` ("The
+Most steps leave small choices open. Decide them by the five principles of `README.md` ("The
 principles that every step follows"). Say in the commit message what you chose. Four cases need
 more.
 

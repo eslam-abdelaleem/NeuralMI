@@ -166,7 +166,9 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:582-58
 **Change.**
 1. Write the rule in the docstring of the messages module, as principle 4 of `plan/part2/README.md`
    states it. What the library is doing is a log message. Anything that may change how a result
-   should be read is a Python warning. A call that cannot proceed raises.
+   should be read is a Python warning. A call that cannot proceed raises. State principle 5 there as
+   well. A message is written for a person who uses the library for the first time. It names no
+   earlier form of the library.
 2. Keep `set_verbosity(level)` for the session and `verbose=` for one call. Delete `set_verbose`
    and its export in `neural_mi/__init__.py`. `set_verbosity` takes its levels in lower case, as
    in `'error'`, like every other value of the library (the owner, 4 Dec 2026, N-03).

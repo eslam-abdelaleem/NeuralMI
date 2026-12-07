@@ -25,7 +25,7 @@ run the notebook (rule 7). `tests/test_call_forms.py` grows step by step. `run.p
 sixteenth answer N-02 renames 100 settings and A-12 renames 11. The options that A-10 and E-08 add
 have suggested names.
 
-Ten things in this folder are known to change.
+Eleven things in this folder are known to change.
 
 1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md` and are closed.
    X-03 changed no code, because the datasets read the `device` argument. Part 1 also fixed the
@@ -80,6 +80,11 @@ Ten things in this folder are known to change.
     large it is (see "The eighteenth answer" below). `signals.md` says what follows from the shape.
     Phase W, the steps A-02 and A-03, `names.md` and `call_forms.py` still describe the form before
     this answer.
+11. In the nineteenth answer on 7 Dec 2026 the owner agreed that a described signal is a record and
+    took the form of the direction with the required keywords `source=` and `target=`. The owner
+    accepted three of the four small suggestions of `signals.md`. For the fourth the owner gave a
+    rule on messages. A message is written for a person who uses the library for the first time and
+    names no earlier form of the library (principle 5, see "The nineteenth answer" below).
 
 ## The points to discuss before the execution
 
@@ -88,8 +93,8 @@ The owner and the author go through these points one at a time. A point that is 
 
 | # | Point | State on 4 Dec 2026 |
 |---|---|---|
-| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. The thirteenth answer (4 Dec 2026) decided three of the four details that were open. The permutation test runs 25 permutations by default. The cut to the same number of rows is an option of every sweep that changes the number of rows. The six tuning numbers of `dimensionality` are grouped in an object. The fourteenth answer (4 Dec 2026) decided the fourth detail, `pairwise` for a quantity that depends on the order of its two signals (answer A of "Two directions and `pairwise`"). It also decided the default of `warn_permutations_below`, the name `equalize_rows` and the place of `warn_networks_above`. The same answer rejected the name of the object for the six tuning numbers. In the fifteenth answer (5 Dec 2026) the owner said that a user is unlikely to set the six tuning numbers and that their names mean nothing to a user. The sixteenth answer (5 Dec 2026) decided that the six are constants of the module and no settings (see "The sixteenth answer"). The eighteenth answer (7 Dec 2026) changed two things of this form. A function takes seven groups, because the group `nmi.Processing` goes (point 2). The two signals of four functions get a named direction. Its form is open (point 10) |
-| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`). In the twelfth answer (4 Dec 2026) the owner decided the rest. The call warns when fewer than half of the windows are left (`warn_retained_window_fraction_below=0.5`). The 20 % rule (`min_coverage_fraction`) goes for a continuous stream. The warning about filled windows stays (`warn_bridged_fraction_above`). The warning about zeros outside the recording goes (`padded_share`). The details of the rule are decided. The shape of `nmi.Processing` was open until 7 Dec 2026. In the eighteenth answer the owner decided that the description of a signal travels with the signal (`signals.md`). The group `nmi.Processing` goes. Phase W is rewritten from `signals.md` |
+| 1 | The form of a call (A-02, A-03, A-12, A-13, E-09) | The owner decided the form on 3 Dec 2026 in two answers. Each quantity is a function of its own with the arguments that it allows. `run` and `mode` go, `lag` and `pairwise` are arguments, `dimensionality` and `precision` are functions, the names stay full, and a wrong argument stops with a message that names the right function. The owner agreed on 3 Dec 2026 to the rule for how a setting is passed: a group is always an object, a step is `True` or an object, and every other argument is a plain value. One signal with `pairwise` is the one exception to two signals, and `bidirectional` stays as `both_directions`. `call_forms.py` tests the rule. Repeats are a setting of the run, `n_repeats` (decided on 4 Dec 2026). Since 4 Dec 2026 every function takes eight groups, with `evaluation=nmi.Evaluation(...)` beside `training`. The steps of phase A describe this form since 4 Dec 2026. The thirteenth answer (4 Dec 2026) decided three of the four details that were open. The permutation test runs 25 permutations by default. The cut to the same number of rows is an option of every sweep that changes the number of rows. The six tuning numbers of `dimensionality` are grouped in an object. The fourteenth answer (4 Dec 2026) decided the fourth detail, `pairwise` for a quantity that depends on the order of its two signals (answer A of "Two directions and `pairwise`"). It also decided the default of `warn_permutations_below`, the name `equalize_rows` and the place of `warn_networks_above`. The same answer rejected the name of the object for the six tuning numbers. In the fifteenth answer (5 Dec 2026) the owner said that a user is unlikely to set the six tuning numbers and that their names mean nothing to a user. The sixteenth answer (5 Dec 2026) decided that the six are constants of the module and no settings (see "The sixteenth answer"). The eighteenth answer (7 Dec 2026) changed two things of this form. A function takes seven groups, because the group `nmi.Processing` goes (point 2). The two signals of four functions are passed by the required keywords `source=` and `target=` (point 10, decided in the nineteenth answer) |
+| 2 | The details of the rule that a window contains recorded samples only: what a user can ask for on purpose, and what becomes of the coverage settings | The owner decided the reading in the tenth answer (4 Dec 2026), after a comparison of the reading of today with recorded samples (`established/reading_rules_exact.py`, `established/reading_rules_library.py`). A window contains recorded samples only. A hole is a pause longer than `gap_factor` sample periods, with the default 1.5, and a window with a hole is dropped. `interpolation_method` asks for an interpolation. In the eleventh answer (4 Dec 2026) the owner decided that the library offers three kinds by name (`'linear'`, `'previous'` and `'sinc'`). The owner also agreed that the small-sample warning of today names the drop. The owner asked whether a window still needs a recorded part when the user asks for an interpolation. The author compared the two answers (`established/filled_windows.py`). In the twelfth answer (4 Dec 2026) the owner decided the rest. The call warns when fewer than half of the windows are left (`warn_retained_window_fraction_below=0.5`). The 20 % rule (`min_coverage_fraction`) goes for a continuous stream. The warning about filled windows stays (`warn_bridged_fraction_above`). The warning about zeros outside the recording goes (`padded_share`). The details of the rule are decided. The shape of `nmi.Processing` was open until 7 Dec 2026. In the eighteenth answer the owner decided that the description of a signal travels with the signal (`signals.md`). The group `nmi.Processing` goes. Phase W is rewritten from `signals.md`. In the nineteenth answer (7 Dec 2026) the owner agreed that a described signal is a record. The owner accepted the names of the three classes, the reading of a plain array and what a record shows. For the message about spike times without `nmi.Spikes` the owner gave a rule on messages (principle 5) |
 | 3 | The table of what can be combined with what (E-08) | open |
 | 4 | `Results.best`: the ranking by held-out MI, a column for the gap, and no rule of its own for configurations that the held-out rows cannot tell apart (A-07) | agreed by the owner on 4 Dec 2026, in the thirteenth answer |
 | 5 | The Gaussian estimator on the same rows as the trained estimators (A-10) | agreed by the owner on 4 Dec 2026, in the thirteenth answer |
@@ -97,7 +102,7 @@ The owner and the author go through these points one at a time. A point that is 
 | 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | decided on 4 Dec 2026, in the thirteenth answer. X-11 and A-09 are executed. `random_flip_h` becomes `random_flip_vertical`. `random_flip_v` becomes `random_flip_horizontal` |
 | 8 | The choices of the release (phase P) | open. The fourteenth answer (4 Dec 2026) decided what becomes of `ROADMAP.md` and of the changelog (see "The ideas file and the changelog"). The sixteenth answer (5 Dec 2026) decided the name of the ideas file, `IDEAS.md` |
 | 9 | The order and the size of the execution | open |
-| 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | The author kept `transfer_entropy(x, y, ...)` in the seventeenth answer. In the eighteenth answer (7 Dec 2026) the owner said that a quantity that needs a direction can name it, as `given=` names the conditioning signal, and asked whether this works and how large it is. The author suggested two required keywords for four functions (`established/named_direction.py`). The form is open |
+| 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | The author kept `transfer_entropy(x, y, ...)` in the seventeenth answer. In the eighteenth answer (7 Dec 2026) the owner said that a quantity that needs a direction can name it, as `given=` names the conditioning signal, and asked whether this works and how large it is. The author suggested two required keywords for four functions (`established/named_direction.py`). In the nineteenth answer (7 Dec 2026) the owner took this form. The four functions take their two signals as `source=` and `target=` |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | decided on 7 Dec 2026, in the eighteenth answer. Plain MI is one function, `mi`, with `window_size`. `instantaneous_mi` and `block_mi` go |
 | 13 | Whether each setting reads in plain language: the arguments of the functions and the fields of `Model`, `Training`, `Processing` and the other groups, 195 names | The owner read the first audit on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points: `use_` for every switch, more general rules at the start or the end of a name, `split_method`, the names that stayed unclear, and the functions, the groups, the values and the keys of a result. `names.md` contains the answers of the author: eleven rules that `names_grammar.py` tests on all 195 settings, 118 new names, four blind readings (131 names of today read right by both readers, 182 after, and none read wrong by both), and an audit of the functions, the values and the keys. On 4 Dec 2026 the owner accepted the rules, `split_method` with one name for a setting everywhere, `estimate` as the word for the value in a result, `coding_precision`, `DifferenceWarning` and `n_repeats`. In a fifth answer on the same day the owner accepted `custom_quantity`, four moves between groups and the names of `nmi.dimensionality`. The last blind reading is done. The names are decided. Six smaller changes come with them, and the owner answered them in a sixth, a seventh and an eighth answer. The last two questions are decided. A network of torchvision is a value of `encoder`, as in `encoder='resnet18'`, with the switches `use_pretrained_weights` and `freeze_encoder`. The module with the transform classes is `nmi.transforms`. The classes of `nmi.models` that end in `Embedding` end in `Encoder` (ninth answer). The work on the names is phase N. The twelfth, the fourteenth and the sixteenth answer changed the counts. After the sixteenth answer 111 names change, ten settings go and eleven are new (`names.md`, "The sixteenth answer of the owner") |
@@ -117,14 +122,16 @@ the two points ("Once those are clear, we can talk the large topic").
    message about dropped windows is a warning, the kinds of interpolation with a name, and the
    three coverage settings of today. The owner answered in the eleventh and in the twelfth
    answer on 4 Dec 2026. All three are decided (see "The twelfth answer" in the next section).
-2. *How the implementation runs.* The author asked two questions on 4 Dec 2026. The first is
-   whether an implementing session pushes to `dev` after every phase or once at the end of the
-   implementation. In both cases a session does one phase, runs the whole test suite, reports to
-   the owner and stops. The second is whether the plan is pushed before the planning ends, as a
-   safety copy. In the twelfth answer the owner postponed both questions ("we'll talk about this
-   once we finish the the points above"). The thirteenth answer postponed them again ("we can
-   talk pushing after"). The author asked both again on 7 Dec 2026, with a suggestion for each (see
-   "The eighteenth answer"). Until the owner answers, `HANDOVER.md` tells a session not to push.
+2. *How the implementation runs.* The author asked two questions on 4 Dec 2026. The first is whether
+   an implementing session pushes to `dev` after every phase or once at the end of the
+   implementation. In both cases a session does one phase, runs the whole test suite, reports to the
+   owner and stops. The second is whether the plan is pushed before the planning ends, as a safety
+   copy. In the twelfth answer the owner postponed both questions ("we'll talk about this once we
+   finish the the points above"). The thirteenth answer postponed them again ("we can talk pushing
+   after"). The author asked both again on 7 Dec 2026, with a suggestion for each (see "The
+   eighteenth answer"). In the nineteenth answer the owner said that the push of the planning waits
+   until point 3 of that answer is clear. The owner asked what the phases are before an answer to
+   the first question. Until the owner answers, `HANDOVER.md` tells a session not to push.
 3. *Thirteen small points.* The table below gives them with the suggestion of the author, as
    the owner read them after the twelfth answer. The owner answered them in the thirteenth
    answer on 4 Dec 2026 (see the part after the table). Eleven were decided there. The
@@ -134,8 +141,9 @@ the two points ("Once those are clear, we can talk the large topic").
    Dec 2026, after the sixteenth answer, with a suggestion for each of the three. In the seventeenth
    answer the owner asked which form is the cleanest, the most consistent, easy to use and not
    confusing for a user. The author answered on the same day (see "The seventeenth answer"). In the
-   eighteenth answer (7 Dec 2026) the owner decided the shape and point 12. The form of point 10 is
-   open. Phase W and phase A wait until their steps are rewritten for this answer.
+   eighteenth answer (7 Dec 2026) the owner decided the shape and point 12. The nineteenth answer (7
+   Dec 2026) decided the form of point 10 and three of the four small suggestions of `signals.md`.
+   Phase W and phase A wait until their steps are rewritten for these two answers.
 5. *Two points that the fourteenth answer left open.* The first is how the settings of
    `nmi.dimensionality` are organised (point 1). The second is how a window stores a spike at its
    start (point 15). The part "The fourteenth answer" compares the ways for each. The fifteenth
@@ -1687,7 +1695,75 @@ choices of the release wait for the implementation, as the plan says.
 *What is open.* The owner has not decided the form of the direction and has not checked the four
 suggestions of `signals.md`. The owner has not answered the two questions on how the implementation
 runs. `call_forms.py`, `names.md`, phase W and the steps A-02 and A-03 still describe the form
-before this answer.
+before this answer. The owner answered on 7 Dec 2026 (see "The nineteenth answer" below).
+
+**The nineteenth answer, 7 Dec 2026.** The owner answered the five questions that ended the reply to
+the eighteenth answer. Three points are decided with it. For one point the owner gave a rule on
+messages. The owner asked one question back.
+
+*What a described signal is.* The owner wrote "agree". `nmi.Spikes(...)` is a record, as
+`nmi.Model(...)` is. A user reads the prepared rows with `nmi.data.create_dataset(...)`.
+
+*The direction.* The owner wrote "yes" to form A. The four functions with a direction take their two
+signals by the required keywords `source=` and `target=` (`established/named_direction.py`). Point
+10 is decided.
+
+*The four small suggestions of `signals.md`.* The owner wrote "all works, except something that i
+might have not got about c". The names of the three classes, the reading of a plain array and what a
+record shows are decided. Point c is the message for spike times that are passed without
+`nmi.Spikes`. The owner gave a rule for it: "when we have the version of the library that is
+implemented here, there should no be "history" in the sense that we don't have to correct a user
+that does something the library does today and we'll put it in another form so the message warns
+against that. messages/warnings should be for a fresh users (we don't have users now) that will be
+using this for the first time. Does that make sense?"
+
+*The rule on messages.* The finished library has no history. A message or a warning is written for a
+person who uses the library for the first time. It says what the call received and what the library
+needs, in the names of the finished library. No message refers to an earlier form of the library.
+This is principle 5 of the plan since 7 Dec 2026. Phase N stated it for names before ("No old name
+stays, and no message translates one").
+
+*What the author established for the rule.*
+
+- The package of today contains no message that refers to an earlier form. On 7 Dec 2026 the author
+  searched the package, the tests and the pages for the words of such a message ("no longer",
+  "deprecated", "renamed", "removed", "formerly", "legacy" and others) and read each hit. The 23
+  hits in the package use the words in another sense, as in "the network no longer improves".
+- Point c is a case of a first user. A person has spike times as a list with one array for each
+  neuron and passes the list as a signal. The call must stop, because the library cannot read such a
+  list as rows. Today a list of arrays with different lengths stops with an error of NumPy ("setting
+  an array element with a sequence. The requested array has an inhomogeneous shape after 1
+  dimensions"). A list of arrays with the same length is read as rows and stops with the message
+  about rows that do not line up. The sentence of the author on the call of today described this
+  state for the owner. It was no part of the message.
+- One planned message referred to an earlier form. Step A-13 said under **Done when** that
+  `nmi.mi(x, y, mode='lag')` stops with a message. The finished library has no argument `mode`, so
+  the call stops as a call with any unknown argument does. The step says so since 7 Dec 2026.
+- The other planned messages are cases of a first user. `nmi.mi(x, y, given=w)` names
+  `conditional_mi`, because `given` is an argument of another function of the finished library. A
+  group that receives a setting of another group names the group that has it (N-01). A function with
+  a direction that receives its two signals by position says how they are passed.
+
+*The form of point c that the author suggested on 7 Dec 2026.* A signal that is a list of
+one-dimensional arrays stops the call. The message says what the call received and how spike times
+are described. It names no earlier form.
+
+```
+nmi.mi(spike_times, position, window_size=0.1)
+
+DataShapeError: `x` is a list of 5 arrays with different lengths, so it has no rows.
+If each array contains the spike times of one neuron, pass nmi.Spikes(x, bin_size=...).
+```
+
+*The push.* The owner wrote "Push wait till after clearning #3 above". The commits stay local until
+the owner says that point 3 is clear.
+
+*The phases.* The owner asked "what are the phases?" before an answer to the question whether an
+implementing session pushes after every phase. The author answered with the table of the ten phases
+(`HANDOVER.md`, "The state of the plan").
+
+*What is open.* The owner has not confirmed the form of point c. The question on the pushes of an
+implementing session is open. The push of the planning waits for point 3.
 
 ## What Part 1 left to this plan
 
@@ -1760,7 +1836,7 @@ These rules apply to every step.
 
 ## The principles that every step follows
 
-Four principles decide the small choices that the steps leave open.
+Five principles decide the small choices that the steps leave open.
 
 1. **One home.** Each concept is defined in one place, and every other place reads it from there.
 2. **Refuse only what cannot be done.** The library refuses a call only when it cannot give it
@@ -1772,6 +1848,10 @@ Four principles decide the small choices that the steps leave open.
 4. **A message informs and a warning asks for attention.** What the library is doing goes to the
    logger, and one switch controls how much of it is shown. Anything that may change how a result
    should be read is a Python warning, whatever the level of the logger.
+5. **A message is written for a first user.** The finished library has no history. A message or a
+   warning is written for a person who uses the library for the first time. It says what the call
+   received and what the library needs, in the names of the finished library. No message refers to
+   an earlier form of the library. The owner decided this on 7 Dec 2026 ("The nineteenth answer").
 
 ## The model behind the library
 

@@ -660,9 +660,10 @@ of the sixteen is `offset_quantity` until N-07.
 **Pages.** `reference/USING.md` presents the modes in its first sections. P-13 rewrites it
 around the functions.
 
-**Done when.** `hasattr(nmi, 'run')` is false, `nmi.mi(x, y, mode='lag')` stops with a message,
-and `grep -rn "nmi\.run(" --include=*.py --include=*.md --include=*.ipynb .` shows nothing
-outside `plan/` and `CHANGELOG.md`.
+**Done when.** `hasattr(nmi, 'run')` is false, `nmi.mi(x, y, mode='lag')` stops as a call with any
+unknown argument does, no message of the package names `mode` or `run` (principle 5), and `grep -rn
+"nmi\.run(" --include=*.py --include=*.md --include=*.ipynb .` shows nothing outside `plan/` and
+`CHANGELOG.md`.
 
 ### A-14 Repeats are a setting of the run
 
@@ -701,8 +702,9 @@ name after, and `names_grammar.py` tests the rules of a name. This phase gives e
 value, key and class its name. It comes after phase A, because the earlier phases describe the
 code with the names of today, and because both phases touch the same lines of every call.
 
-Nothing is released, so a new name replaces the old one in one pass over the package, the tests,
-the tutorials and the pages. No old name stays, and no message translates one.
+Nothing is released, so a new name replaces the old one in one pass over the package, the tests, the
+tutorials and the pages. No old name stays, and no message translates one (principle 5 of
+`plan/part2/README.md`).
 
 The steps run in the order N-01 to N-08, and A-11 follows them. N-01 changes the groups, N-02
 renames, and the other steps change what is more than a name. `call_forms.py` measures the work.
