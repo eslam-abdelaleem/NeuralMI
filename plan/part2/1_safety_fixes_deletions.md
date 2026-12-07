@@ -19,12 +19,12 @@ below add that check and three guards against the kinds of drift that this plan 
 1. Install the package with `plan/part2/constraints.txt` (`plan/part2/HANDOVER.md`, "Set-up"). The
    file pins the versions of the planning sessions, so that the snapshot of S-02 compares numbers
    on one set of versions in every session.
-2. Run `pytest -q` and `pytest -m "not slow" -q` on the starting commit.
+2. Run `python -m pytest -q` and `python -m pytest -m "not slow" -q` on the starting commit.
 3. Write `plan/part2/BASELINE.md` with the commit, the versions of Python, torch and numpy, the
    number of tests, any failure and the wall time of both runs. List the skipped tests with the
-   reason of each skip. `plan/part2/HANDOVER.md` gives the numbers of the planning under "What
-   the planning measured". With the pinned versions, 2753 tests of the fast part passed and 4
-   were skipped.
+   reason of each skip. `plan/part2/HANDOVER.md` gives the numbers of the planning under "What the
+   planning measured". With the pinned versions, 2753 tests of the fast part passed and 4 were
+   skipped on 4 Dec 2026. The last four fixes of Part 1 added tests after that day.
 
 **Done when.** `plan/part2/BASELINE.md` exists and the suite passes, or each failure is listed in it.
 
@@ -66,8 +66,8 @@ tests allow a tolerance, so they cannot show this.
 5. Keep the whole module under about three minutes with `-n auto` by shrinking the data and the
    epochs. Add the file to `reference/TESTING.md`.
 
-**Done when.** `python -m tests.characterisation.record` followed by
-`pytest tests/test_characterisation.py` passes twice in a row.
+**Done when.** `python -m tests.characterisation.record` followed by `python -m pytest
+tests/test_characterisation.py` passes twice in a row.
 
 ### S-03 Add a test of the import layers
 
@@ -103,7 +103,7 @@ the imports sit inside functions (35 of them in `analysis/`). Without a test the
 ### S-05 Add a test that no signature repeats a default
 
 **Why.** `reference/INTERNALS.md` says that a default has one home, but the signatures of
-`_run_flat` (run.py:946-1029), `run_rigorous_scalar_analysis` (rigorous.py:959-975),
+`_run_flat` (run.py:1045-1128), `run_rigorous_scalar_analysis` (rigorous.py:959-975),
 `run_precision_analysis` (precision.py:43-48) and `run_dimensionality_analysis`
 (dimensionality.py:423-447) repeat schema defaults as literals.
 
@@ -130,12 +130,12 @@ remove or change a public name, so they stay in Part 2.
 
 ### X-08 Delete the two plots that nothing calls
 
-**Why.** `plot_cross_correlation` and `analyze_mi_heatmap` (visualize/plot.py) are called by
-nothing in the library, the tutorials or the README. `reference/USING.md:1726-1727` lists them,
-and `reference/MESSAGES.md:896` documents one of their messages. `analyze_mi_heatmap` chooses a
-configuration by a rule that the owner no longer supports, and `Results.best` is the tool that
-ranks configurations (A-07). The cross-correlation returns in A-10, as the Gaussian estimator
-with `mode='lag'`.
+**Why.** `plot_cross_correlation` and `analyze_mi_heatmap` (visualize/plot.py) are called by nothing
+in the library, the tutorials or the README. `reference/USING.md:1726-1727` lists them, and
+`reference/MESSAGES.md:910` documents one of their messages. `analyze_mi_heatmap` chooses a
+configuration by a rule that the owner no longer supports, and `Results.best` is the tool that ranks
+configurations (A-07). The cross-correlation returns in A-10, as the Gaussian estimator with
+`mode='lag'`.
 
 **Change.** Delete both functions, their exports in `visualize/__init__.py` and their tests in
 `tests/test_visualize.py`.
@@ -148,7 +148,7 @@ shows nothing.
 ### X-09 One switch for messages, and a warning for what needs attention
 
 **After Part 1.** Item 4 is done, and the docstring of `run` states the level correctly
-(run.py:744-747). Step B-09 of Part 1 turned the fallback to an MLP decoder into a warning, so that
+(run.py:843-846). Step B-09 of Part 1 turned the fallback to an MLP decoder into a warning, so that
 example no longer applies. The package has no call of `logger.warning` and one call of
 `logger.error`, for the ladder that cannot be fitted (analysis/rigorous.py:583). Item 3 is therefore
 that one call. A comment at logger.py:61 also names `set_verbose`, and the search of Done when finds
@@ -175,9 +175,9 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:582-58
 3. List every call of `logger.warning` and `logger.error` in the package, and turn each one into
    a Python warning or an exception by the rule.
 4. Correct the docstring of `run`. It says that `verbose=False` shows only errors, while the
-   code sets the level to warnings (run.py:1071).
+   code sets the level to warnings (run.py:1170).
 
-**Pages.** Remove `set_verbose` from `reference/MESSAGES.md:904`, `reference/USING.md:1765` and
+**Pages.** Remove `set_verbose` from `reference/MESSAGES.md:918`, `reference/USING.md:1765` and
 `docs/source/api_reference.rst:107`, and state the rule once in `reference/USING.md`.
 
 **Done when.** `grep -rn "set_verbose\b\|logger.warning\|logger.error" neural_mi/` shows nothing.

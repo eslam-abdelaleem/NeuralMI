@@ -73,8 +73,8 @@ rows.n_windows_retained, rows.window_retention
 ```
 
 The function exists today with the arguments `processor_type_x`, `processor_params_x` and `x_time`
-for each signal (`reference/USING.md`, "`create_dataset`"). Step A-08 exports it from
-`neural_mi.data`. With three or more signals it takes a mapping from a name to a signal, as today.
+for each signal (`reference/USING.md`, "`create_dataset`"). `neural_mi.data` exports it today. With
+three or more signals it takes a mapping from a name to a signal, as today.
 
 ## The three classes
 
@@ -112,7 +112,8 @@ Today a grid over the window reaches every stream of the call (`tests/test_strea
 ## Where each setting of today is written
 
 The table is the output of `established/signal_settings.py` on 7 Dec 2026. It has one row for each
-setting that a call of today writes for a stream, 33 rows in all.
+of the 29 settings that a call of today writes for a stream and one row for each of the 4 new
+settings.
 
 | Today | In the finished library | Where it is written |
 |---|---|---|
@@ -145,7 +146,7 @@ setting that a call of today writes for a stream, 33 rows in all.
 | `burst_threshold_multiplier` of a spike stream | `burst_factor` | `nmi.Spikes(burst_factor=...)` |
 | `encoding` of a categorical stream | `encoding_method` | `nmi.Categorical(encoding_method=...)` |
 | `max_encoding_width` of a categorical stream | `warn_encoding_width_above` | `nmi.Categorical(warn_encoding_width_above=...)` |
-| no setting of today, new for a continuous stream | `step_fraction` | an argument of the function |
+| no setting of today, new for every kind of stream | `step_fraction` | an argument of the function |
 | no setting of today, new for a continuous stream | `interpolation_method` | `nmi.Continuous(interpolation_method=...)` |
 | no setting of today, new for a spike stream | `warn_window_start_spike_fraction_above` | `nmi.Spikes(warn_window_start_spike_fraction_above=...)` |
 | no setting of today, new for a spike stream | `start_pad_fraction` | `nmi.Spikes(start_pad_fraction=...)` |

@@ -1,10 +1,10 @@
 # Part 2: plan to consolidate NeuralMI before its first release
 
 **State on 7 Dec 2026.** Part 1 (`plan/part1/`) is executed and pushed, and the library is correct
-as it is. This plan is the next stage. The owner and the author discuss it point by point before
-any step is executed, and the execution happens in a session of its own. That session starts
-with `HANDOVER.md` of this folder. It says which phases can start, what to read and how one step
-is done.
+as it is. This plan is the next stage. The owner and the author discussed it point by point until 7
+Dec 2026. Every phase is ready since that day. The execution happens in a session of its own. That
+session starts with `HANDOVER.md` of this folder. It says in which order the phases run, what to
+read and how one step is done.
 
 On 3 Dec 2026 every remaining step was compared with the code as it is after Part 1 (commit
 `b712070`). Of 81 steps, 65 stand as written, and 44 of those needed new line numbers. Ten steps
@@ -30,6 +30,17 @@ direction, a rule on messages and a rule on names (the eighteenth to the twenty-
 steps of phase W, of phase A and of phase N were rewritten for these answers on the same day. Phase
 W has five new steps (W-12 to W-16) and phase A has one (A-15). The plan then has 102 open steps.
 107 settings change their name. A-04, A-12 and A-15 give 19 of them their names, so N-02 renames 88.
+
+At the end of that day three independent readers checked the plan. The first read the handover as a
+new session reads it. The second compared the steps of phase W with the rule and with the code. The
+third compared the steps of the phases A and N with `call_forms.py`, with the record of the names
+and with the code. Their findings were checked against the files. The steps were corrected where a
+finding was right. Four corrections change what a session does. The phases run in the order of their
+files, so phase W runs before phase T. `GridShifter.moves` keeps its answer in W-13, because a row
+of a continuous stream can still move by one sample (item 6). Between W-13 and W-14 the rows of a
+quantity over time keep the reader of today (W-13, item 12). A-03 writes the switch of the two
+directions as `bidirectional` until N-02 renames it. The line numbers of four files were brought to
+commit `1b49b14` ("About this plan").
 
 Thirteen things in this folder are known to change.
 
@@ -104,8 +115,10 @@ Thirteen things in this folder are known to change.
 
 ## The points to discuss before the execution
 
-The owner and the author go through these points one at a time. A point that is settled moves to
-"Decisions" below, and the steps that it changes are rewritten.
+The owner and the author went through these points one at a time until 7 Dec 2026. A point that was
+settled moved to "Decisions" below. The steps that it changes were rewritten. Two points are left to
+the implementation. Step E-08 fills the table of point 3. The choices of point 8 are asked before
+the steps of the release.
 
 | # | Point | State |
 |---|---|---|
@@ -1607,10 +1620,11 @@ point that the author had not asked. The shape and point 12 are decided with it.
 10 is open.
 
 *The shape.* The owner wrote "Agree on C". The description of a signal travels with the signal.
-`signals.md` says what follows from the decision and lists where each of the 33 settings of today is
-written. The owner then asked what the object is: "to be clear, this means that when we do
-nmi.Spikes(all stuff) this gives the processed form of data that goes to the estimator and can be
-read, or it's just a constructor? it has to be consistent with the rest of the library."
+`signals.md` says what follows from the decision and lists where each of the 29 settings of today
+and each of the 4 new settings is written. The owner then asked what the object is: "to be clear,
+this means that when we do nmi.Spikes(all stuff) this gives the processed form of data that goes to
+the estimator and can be read, or it's just a constructor? it has to be consistent with the rest of
+the library."
 
 *The answer of the author on the object, as sent on 7 Dec 2026.* The object is a record. It contains
 the data and the settings that say how to read them. It computes nothing when it is built. Three
@@ -1674,10 +1688,10 @@ nmi.transfer_entropy(spikes, history_window=5, pairwise=True)
 - The seven keys of a result get the words of the call, so that a result does not name `x` and `y`
   where the call named `source` and `target`. The table gives the suggestion of the author. The
   names have had no blind reading.
-- The 13 settings of `nmi.Model` and of `nmi.Training` with a side keep their names. `_x` and `_y`
-  name the two inputs of the network in every function. In the four functions the first input
-  contains the pasts and the second input contains the future of the target. The docstring of each
-  of the four says so.
+- The 13 settings of `nmi.Model` and of `nmi.Training` with a side keep the endings `_x` and `_y`.
+  The two endings name the two inputs of the network in every function. In the four functions the
+  first input contains the pasts and the second input contains the future of the target. The
+  docstring of each of the four says so.
 - The engine keeps its roles X and Y. The public function maps the two names where the call enters.
 
 | The key after the renaming of phase N | With the two roles |
@@ -1948,8 +1962,11 @@ that Part 1 fixed arose this way. The plan removes the copies so that each conce
 defined in one place. The public API gets the form that the owner decided on 3, 4 and 7 Dec 2026.
 
 The plan was written against commit `39f42d1` of `dev`. Its line numbers were brought to commit
-`b712070`, the code after Part 1, on 3 Dec 2026. The numbers drift once the first steps are
-merged, so find each symbol by its name.
+`b712070`, the code after Part 1, on 3 Dec 2026. The last four fixes of Part 1 (B-22 to B-25) came
+after that commit. They moved lines in `neural_mi/run.py`, `neural_mi/utils.py`,
+`neural_mi/models/embeddings.py` and `reference/MESSAGES.md`. On 7 Dec 2026 the line numbers of
+these four files were brought to commit `1b49b14`, the code after the four fixes. The numbers drift
+once the first steps are merged, so find each symbol by its name.
 
 ## How to use this plan
 
@@ -1977,8 +1994,9 @@ These rules apply to every step.
 
 1. One step is one commit on the branch of the implementation (`HANDOVER.md`, "Set-up"). A step with
    lettered parts is one commit per part.
-2. Before each commit, run `pytest -m "not slow"`, the characterisation check of S-02 and the layer
-   test of S-03. Run the full suite at the end of each phase.
+2. Before each commit, run `python -m pytest -m "not slow"`. From S-02 and S-03 on, this run
+   contains the characterisation check and the layer test. Run the full suite at the end of each
+   phase.
 3. A step changes no number unless it has a **Numbers** field. A step that has one regenerates the
    snapshot of S-02 in the same commit. Its commit message lists the cases that changed.
 4. The pages follow the code in the same commit. `tests/test_docs_drift.py` compares
@@ -2369,12 +2387,13 @@ as `Model`, `Training`, `Split`, `Processing`, `Rigorous` and `Permutation`. `ri
 details. Every quantity takes them. Their eight and four settings would otherwise be arguments
 of every function.
 
-No argument has to be checked against a mode. The defaults of `lag` and `pairwise` have a meaning
-in every call of a function that lists them. A function that cannot take an argument does not
-list it, and Python refuses the call. One rule writes the message from the signatures, and it
-names the functions that take the argument. One rule between two arguments is left. The second
-signal may be left out only with `pairwise`. Today `run()` takes eight configs of a mode and warns
-when one of them belongs to another mode, and 33 lines of `run.py` read the mode or its record.
+No argument has to be checked against a mode. The defaults of `lag` and `pairwise` have a meaning in
+every call of a function that lists them. A function that cannot take an argument does not list it,
+and Python refuses the call. One rule writes the message from the signatures and names the functions
+that take the argument. Two rules between two arguments are left. The second signal may be left out
+only with `pairwise`. A call writes its step in one way, as `step_size` or as `step_fraction`
+(W-12). Today `run()` takes eight configs of a mode and warns when one of them belongs to another
+mode, and 33 lines of `run.py` read the mode or its record.
 
 The classes carry little. The table counts the calls that a parser reads in the tests, the
 tutorials and the pages.
@@ -2842,10 +2861,10 @@ The owner has settled these points.
   and `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a
   training run and checked. `warn_retained_window_fraction_below` is its 24th setting. Every
   function takes seven groups since 7 Dec 2026.
-- The procedure of `nmi.dimensionality` and its reference fit stay as they are. Its 17 names are
-  the ones of `names.md`. Its ceiling threshold goes, and the function reads
-  `warn_ceiling_fraction_above` of `nmi.Evaluation`. Its final message and its summary name the
-  next smaller size that was fitted.
+- The procedure of `nmi.dimensionality` and its reference fit stay as they are. Its 11 names are the
+  ones of `names.md`, after the sixteenth answer made the six tuning numbers constants. Its ceiling
+  threshold goes, and the function reads `warn_ceiling_fraction_above` of `nmi.Evaluation`. Its
+  final message and its summary name the next smaller size that was fitted.
 - The last blind reading of all names is done, and no name is read wrong by both readers. Every
   warning names its `warn_` setting with its group, because a reader of the bare name does not
   know the group.

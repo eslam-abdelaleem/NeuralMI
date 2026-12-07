@@ -54,7 +54,7 @@ The output of the run of 7 Dec 2026, with the record of the twentieth answer:
 | `burst_threshold_multiplier` of a spike stream | `burst_factor` | `nmi.Spikes(burst_factor=...)` |
 | `encoding` of a categorical stream | `encoding_method` | `nmi.Categorical(encoding_method=...)` |
 | `max_encoding_width` of a categorical stream | `warn_encoding_width_above` | `nmi.Categorical(warn_encoding_width_above=...)` |
-| no setting of today, new for a continuous stream | `step_fraction` | an argument of the function |
+| no setting of today, new for every kind of stream | `step_fraction` | an argument of the function |
 | no setting of today, new for a continuous stream | `interpolation_method` | `nmi.Continuous(interpolation_method=...)` |
 | no setting of today, new for a spike stream | `warn_window_start_spike_fraction_above` | `nmi.Spikes(warn_window_start_spike_fraction_above=...)` |
 | no setting of today, new for a spike stream | `start_pad_fraction` | `nmi.Spikes(start_pad_fraction=...)` |
@@ -144,7 +144,8 @@ def rows() -> list:
         out.append((f"`{key}` of {of}", f"`{r['final']}`" if r['final'] else 'goes', where))
     for kind, r in new:
         assert cf.homes(r) in ((FUNCTION,), (CLASS[kind],)), r
-        out.append((f"no setting of today, new for a {kind} stream", f"`{r['final']}`", written(r)))
+        of = 'every kind of stream' if cf.homes(r) == (FUNCTION,) else f'a {kind} stream'
+        out.append((f"no setting of today, new for {of}", f"`{r['final']}`", written(r)))
     return out
 
 

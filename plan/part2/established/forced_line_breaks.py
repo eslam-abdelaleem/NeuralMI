@@ -31,10 +31,12 @@ docs/figures/readme_figures.ipynb: 8 Markdown cells, 24 lines continue a paragra
 """
 import glob
 import json
+import pathlib
 import re
 
-PAGES = sorted(glob.glob('reference/*.md')) + ['README.md', 'CONTRIBUTING.md']
-NOTEBOOKS = sorted(glob.glob('tutorials/*.ipynb')) + ['docs/figures/readme_figures.ipynb']
+ROOT = pathlib.Path(__file__).resolve().parents[3]     # the root of the repository
+PAGES = sorted(glob.glob('reference/*.md', root_dir=ROOT)) + ['README.md', 'CONTRIBUTING.md']
+NOTEBOOKS = sorted(glob.glob('tutorials/*.ipynb', root_dir=ROOT)) + ['docs/figures/readme_figures.ipynb']
 STARTS_A_BLOCK = ('|', '#', '- ', '* ', '>')
 
 
@@ -59,10 +61,11 @@ def continued_lines(text: str) -> int:
 
 if __name__ == '__main__':
     for path in PAGES:
-        text = open(path).read()
+        text = (ROOT / path).read_text()
         print(f"{path}: {len(text.splitlines())} lines, {continued_lines(text)} continue a paragraph or a "
               f"list item")
     for path in NOTEBOOKS:
-        cells = [cell for cell in json.load(open(path))['cells'] if cell['cell_type'] == 'markdown']
+        cells = [cell for cell in json.loads((ROOT / path).read_text())['cells']
+                 if cell['cell_type'] == 'markdown']
         count = sum(continued_lines(''.join(cell['source'])) for cell in cells)
         print(f"{path}: {len(cells)} Markdown cells, {count} lines continue a paragraph or a list item")

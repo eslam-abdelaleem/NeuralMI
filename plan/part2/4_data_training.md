@@ -231,7 +231,7 @@ the form there as well. The warning of item 3 then names the arguments of `nmi.S
 
 **After Part 1.** Steps B-16 and B-17 of Part 1 did most of this step. Both forms now read
 `n_seconds`. `_warn_unused_spike_settings` (data/handler.py:560) warns about a setting that the
-chosen form does not read, and the pages have the entry and the marks (reference/MESSAGES.md:748 and
+chosen form does not read, and the pages have the entry and the marks (reference/MESSAGES.md:756 and
 the spike table of reference/PARAMETERS.md). The check of Done when passes today. What remains is
 item 2, the two forms declared in the processor's record of R-04, and item 3.
 
@@ -260,24 +260,22 @@ data/handler.py:58), the warning about a `step_size` that can be read in two way
 (data/handler.py:133), and the two warnings about a spike setting or a time vector that the stream
 does not read (data/handler.py:560 and 585). Three sets in `data/handler.py` suppress their repeats
 inside one process (`_RETENTION_WARNED`, `_AMBIGUOUS_STEP_WARNED` and `_UNUSED_SPIKE_WARNED`, lines
-39-55), and `run()` empties them at the start of a call (run.py:1065). Part 1 added the third set.
-This is a second mechanism beside `collect_repeats`, and what a user sees depends on `n_workers`. A
-call with four tasks shows the spike warning once with one worker. With two workers it adds that the
-warning was raised 3 times, and with four workers 5 times
-(`plan/part2/established/warn_once_workers.py`). Add item 4 to the Change: raise the messages about
-settings where the streams are resolved, raise the retention warning where the rows are planned, and
-delete the three sets with `reset_retention_warnings`. The messages then appear once for a call,
-whatever `n_workers` is. The owner has not seen this item yet. W-12 runs before this step and
-deletes the warning about a `step_size` with two readings together with its set. Two messages and
-two sets are therefore left when this step starts. This step moves the warning about low retention
-as it is. W-16 then replaces it and writes its final text.
+39-55). `run()` empties them at the start of a call (run.py:1164). Part 1 added the third set. The
+sets are a second mechanism beside `collect_repeats`. With them, what a user sees depends on
+`n_workers`. A call with four tasks shows the spike warning once with one worker. With two workers
+it adds that the warning was raised 3 times, and with four workers 5 times
+(`plan/part2/established/warn_once_workers.py`). Item 4 of the Change removes the sets. The owner
+has not seen this item yet. W-12 runs before this step. It deletes the warning about a `step_size`
+with two readings together with its set. Three warnings and two sets are therefore left when this
+step starts: the warning about low retention and the two warnings about a setting that a stream does
+not read.
 
 **After the decided form.** The rule that Y and W read with the processor and the settings of X goes
 with the group `Processing` (A-15). Each signal then has its own description. This step leaves one
 place that applies the rule, so A-15 removes it in one place.
 
 **Why.** The rule that Y and W read with X's processor and settings is in
-`defaults.stream_processing`, but six places apply it: `run.py:1053-1058`,
+`defaults.stream_processing`, but six places apply it: `run.py:1152-1157`,
 `analysis/lag.py:58-62`, `analysis/sweep.py:49-51`, `analysis/offsets.py:40-58`,
 `handler._stream_specs_from_pair` and `RowPlan.of_pair`. The dataset constructors also repeat
 defaults as literals (`min_coverage_fraction=0.2`, `encoding`).
@@ -287,8 +285,20 @@ defaults as literals (`min_coverage_fraction=0.2`, `encoding`).
    (data/plan.py:85-92), and pass resolved `Stream` objects from there on.
 2. Remove the other calls of `stream_processing`.
 3. Make each windower take a resolved `Stream` instead of keyword arguments with defaults.
+4. Remove the sets. Raise the two warnings about a setting that a stream does not read where the
+   streams are resolved (item 1). A call then raises each of them once, in its own process. Raise
+   the warning about low retention where the rows are planned, with its text of today. W-16 replaces
+   that warning and writes its final text. Delete `_RETENTION_WARNED` and `_UNUSED_SPIKE_WARNED`
+   together with `reset_retention_warnings` and its call in `run()`. `collect_repeats` then groups
+   the repeats of every message, so what a user sees does not depend on `n_workers`.
 
-**Done when.** `stream_processing` is called from one place.
+**Tests.** `tests/test_data_processors.py` and `tests/test_empty_windows.py` call
+`reset_retention_warnings` before a test of a warning. Remove the calls with the function. Add a
+test that the call of `established/warn_once_workers.py` shows the spike warning once and without a
+count of repeats, with one worker and with two.
+
+**Done when.** `stream_processing` is called from one place. `grep -rn "_WARNED" neural_mi/` shows
+nothing.
 
 ### W-08 One vocabulary for the kind of a stream
 
@@ -449,23 +459,27 @@ and shorter than 1 cannot be written.
    samples between two windows unread, as a `step_size` above the window does today. The call runs
    with it (principle 2).
 3. A call that sets neither of the two has a step of one window, as today. A call that sets both
-   stops. The message says that both write the step between two windows and asks for one of them, as
-   `call` does in `call_forms.py`.
+   stops. The message says that both write the step between two windows and asks for one of them.
+   `call` in `call_forms.py` has the text for the decided form, where the two are arguments of a
+   function.
 4. While this phase runs, `step_fraction` is a key of the settings of each kind of stream, beside
    `step_size` (`PROCESSOR_DEFAULTS`, defaults.py:301). `one_grid` resolves the step of each stream
    before it compares two streams (data/handler.py:715-750). It resolves a fraction in the same way,
    so two streams that write one step in the two forms share a grid. A-15 makes the window and the
    two forms of the step arguments of the functions that cut windows.
-5. Delete `_warn_if_step_is_ambiguous` and the set `_AMBIGUOUS_STEP_WARNED` (data/handler.py:53 and
-   133-176).
+5. Delete `_warn_if_step_is_ambiguous` and the set `_AMBIGUOUS_STEP_WARNED` (data/handler.py:52 and
+   133-176). Delete with them the two calls of the method in `WindowManager` (lines 96 and 123), the
+   sentence of the docstring that names the method (line 188) and the line of
+   `reset_retention_warnings` that empties the set (line 45).
 
 **Tests.** A `step_size` below 1 is written 15 times in 5 test files. Rewrite each one as
 `step_fraction`. `tests/test_shift_windowing.py:41-57` tests the two readings of
-`resolve_step_size`. `tests/test_data_processors.py:739-792` and
-`tests/test_repeated_messages.py:262-268` test the warning. Replace these tests by three. The first
-checks that `resolve_step_size(0.5, 0.25)` returns 0.25. The second checks that `step_fraction=0.25`
-gives the windows that `step_size=0.25` gives today. The third checks that a call with both settings
-stops with the message.
+`resolve_step_size`. `tests/test_data_processors.py:739-792` tests the warning. Replace these tests
+by three. The first checks that `resolve_step_size(0.5, 0.25)` returns 0.25. The second checks that
+`step_fraction=0.25` gives the windows that `step_size=0.25` gives today. The third checks that a
+call with both settings stops with the message. `tests/test_repeated_messages.py:262-268` is no test
+of this warning. It replaces `handler.resolve_step_size` by a function that warns at every call, to
+test how `create_dataset` groups its repeats. Keep that test.
 
 **Pages.** The table of `step_size` in `reference/USING.md` (849-864), the entry of the warning in
 `reference/MESSAGES.md` (356-359) and the tables of the three kinds of stream in
@@ -518,8 +532,10 @@ Dec 2026").
    from `samples_in` (W-01). The first one is the sample nearest to the start of the window. At a
    tie it is the earlier one. The window is dropped when the stretch ends before the window is full.
    It is also dropped when its start lies in a hole or outside the recording, more than half a
-   period away from the nearest sample. This reading replaces the `np.interp` of
-   `move_data_to_windows` and the count of `validate_window_coverage`. No value is a zero.
+   period away from the nearest sample. For the windows of a call this reading replaces the
+   `np.interp` of `move_data_to_windows` and the count of `validate_window_coverage`. No value of
+   such a window is a zero. The rows of a quantity over time keep the reader of today until W-14
+   (item 12).
 4. *A stream half a period off the grid* (item 8). The two samples around the start of a window are
    then about equally near, so jitter in the stamps decides between them from one window to the
    next. The reading therefore keeps the alignment of the window before. It takes the sample on the
@@ -531,12 +547,14 @@ Dec 2026").
    that is cut by sample number moves in this way today. A moved window is tested as an unmoved one.
    A row whose moved window meets a hole or leaves the recording keeps its unmoved window in that
    epoch, in every stream, as it does today after the 20 % test.
-6. *Rows that cannot move.* `GridShifter.moves` answers today that the rows of a grid in time always
-   move (data/plan.py:469-472, `established/hole_with_sample_rate.py`). The trainer reads the answer
-   when it sets the gap of the split (training/trainer.py:516-523). After this step a continuous
-   stream moves by whole samples, so its rows cannot move when they are one sample apart. Make
-   `moves` answer for a plan of such streams what `WindowShifter.moves` answers on the unfold route
-   (data/shift_windowing.py:180-183).
+6. *Whether the rows can move.* `GridShifter.moves` answers today that the rows of a grid in time
+   always move (data/plan.py:469-472, `established/hole_with_sample_rate.py`). Its docstring gives
+   the reason that a stream reads between its samples. The trainer reads the answer when it adds one
+   step to the span of a row for the gap of the split (training/trainer.py:516-523). After this step
+   a continuous stream moves by whole samples. A shift of more than half a period moves the start of
+   a window to the next sample, also when the rows are one sample apart. A row can therefore still
+   reach up to one step further. The answer of `moves` stays as it is, for every plan on the grid in
+   time. Rewrite its docstring for the reading of this step.
 7. *The two coverage settings* (item 6). Remove `min_coverage_fraction` of a continuous stream and
    `padded_share` from `PROCESSOR_DEFAULTS['continuous']`, together with the warning about
    zero-padded values (data/temporal.py:434-446). A call that passes one of the two for a continuous
@@ -558,9 +576,9 @@ Dec 2026").
 10. *A larger `gap_multiple`* (item 4). `gap_multiple=2.5` lets a window continue across a single
     missing sample, so its later values are one slot early. The call says so in a line of the log
     with the number of such windows. W-16 makes the number a part of the one line about the windows
-    of a call. `README.md` does not give the level of this message. A line of the log follows the
-    pattern of the rule, where a drop of windows is a line of the log until fewer than half of the
-    windows are left. The level is a detail of the author.
+    of a call. `README.md` says that the call says so. It gives no level for the message. A line of
+    the log follows the pattern of the rule, where a drop of windows is a line of the log until
+    fewer than half of the windows are left. The level is a detail of the author.
 11. *A hole beside a sample rate.* A stream with `sample_rate` beside its time stamps takes the
     unfold route whatever the time stamps contain, because `stream_period` returns `1 / sample_rate`
     and does not read them. In `established/hole_with_sample_rate.py` one window then contains five
@@ -568,10 +586,14 @@ Dec 2026").
     the check of the route read the time stamps of a stream that has them. A stream whose time
     stamps contain a hole takes the grid route. A user whose samples are regular and whose stamps
     are wrong passes `sample_rate` and no time stamps (item 4 of the rule).
-12. *The rows of a quantity over time.* They pass through the same reader (`grid_rows`,
-    analysis/offsets.py:60-106). Until W-14 they are read as today, behind the option of W-02 (item
-    3) that keeps every window. W-14 removes that reader. The warning about zero-padded values goes
-    in this step (item 7), so a zero at the end of such rows is silent until W-14.
+12. *The rows of a quantity over time.* `grid_rows` builds them with the windower of a continuous
+    stream as well (analysis/offsets.py:60-106), through the option of W-02 (item 3) that keeps
+    every window. The reader of item 3 drops a window that it cannot fill, so it cannot serve a plan
+    that keeps every window. Keep the reader of today for such a plan until W-14. The windower then
+    has two readers between this step and W-14. A plan that keeps every window reads its rows as
+    today, with `np.interp` and a zero outside the recording. Every other plan reads with the reader
+    of item 3. W-14 removes the reader of today. The warning about zero-padded values goes in this
+    step (item 7), so a zero at the end of such rows is silent until W-14.
 
 **Tests.**
 - A regular stream whose windows start on its samples gives the windows of today.
@@ -591,8 +613,8 @@ Dec 2026").
 - `gap_multiple=2.5` keeps a window across one missing sample and counts it in the line of the log.
 - A stream with `sample_rate` and time stamps that contain a hole gets no window with samples from
   both sides of the hole.
-- Rows of a continuous stream that are one sample apart do not move. The gap of their split has no
-  added step.
+- Rows of a continuous stream that are one sample apart take the window of the next row when the
+  shift is above half a period. `GridShifter.moves` is true for them.
 
 **Pages.** `reference/USING.md` says how a continuous stream is read in three parts: "Units of time"
 (827-864), "One grid for every stream" (866-916) and "Window shifting" (997-1031). Rewrite the three
@@ -655,7 +677,8 @@ stream are its bins, as today.
    after this step.
 
 **Tests.**
-- A recording on one clock without a hole gives the rows of today. Its last row is its last sample.
+- A recording on one clock without a hole gives the rows of today, apart from a last row that is a
+  zero today. Its last row is its last sample.
 - A recording with a hole gives no row of the quantity that touches a row inside the hole. The
   storage of white noise with ten holes is near 0 with KSG. `README.md` gives -0.007 bits for this
   case.
@@ -710,7 +733,10 @@ knows the signal can ask for values between its samples on purpose.
    (`data/processors/continuous.py`, W-05).
 3. *The reading of a window.* Each value is read at the exact time of its slot, between two samples
    of one stretch. A window is dropped when one of its slots lies in a hole, before the first sample
-   or after the last one.
+   or after the last one. The reader counts the values of the kept windows that are no recorded
+   sample (item 5 of the rule). A value is a recorded sample when its slot lies on the time of a
+   sample, within the tolerance of the stretches (W-13, item 1). The call gives the number in a line
+   of the log. W-16 makes the number a part of the one line about the windows of a call.
 4. *How long a pause a kind may cross.* `gap_multiple` says it. With the default 1.5 a kind fills no
    missing sample. `'linear'` with `gap_multiple=2.5` fills a single missing sample with the mean of
    its two neighbours.
@@ -733,8 +759,7 @@ knows the signal can ask for values between its samples on purpose.
    detail of the author.
 8. *The shift of the rows at each epoch.* A stream with a kind moves between its samples, as every
    continuous stream on the grid route does today (item 12 of the rule). A moved window is tested as
-   an unmoved one. `GridShifter.moves` answers for such a stream that its rows can always move
-   (W-13, item 6).
+   an unmoved one. `GridShifter.moves` keeps its answer (W-13, item 6).
 9. *A quantity over time.* With a kind the rows are read at their times inside a stretch. A row in a
    hole is missing, as in W-14. The message that stops the call names both fixes: the step of the
    slower stream or an interpolation. The line of the log counts the rows that are no recorded
@@ -762,6 +787,9 @@ costs of the default").
   `gap_multiple` lets the line cross. It gives the number of the kept windows without a recorded
   value.
 - The check of the split counts the reach of `'sinc'` and of `'linear'` in the span of a row.
+- A call with `'linear'` on a grid between the samples gives the number of the values of its windows
+  in a line of the log, because none of them is a recorded sample. With `gap_multiple=2.5` on a grid
+  on the samples the number is the number of the filled values.
 - A 30 Hz stream with `'linear'` on a 100 Hz grid gives a quantity over time its rows. The line of
   the log counts the rows that are no recorded sample.
 
@@ -796,18 +824,20 @@ setting that brings the windows back.
 
 **Change.**
 1. *Where the windows are counted.* Count the dropped windows once for a call, where the rows are
-   planned (W-07, **After Part 1**). Count them for each stream with the cause: a hole of a
-   continuous stream, an empty window of a spike stream, too few labels of a categorical stream, or
-   a window that reaches outside the recording. A window that reaches outside the recording is
-   counted apart.
+   planned (W-07, item 4). Count them for each stream with the cause: a hole of a continuous stream,
+   an empty window of a spike stream, too few labels of a categorical stream, or a window that
+   reaches outside the recording. A window that reaches outside the recording is counted apart.
 2. *One line of the log.* A call that drops windows says so in one line of the log. The line gives
    the number of the dropped windows of each stream with the cause. For a hole it adds the longest
-   pause. The line also contains the two numbers that W-13 and W-15 report: the windows that
-   continue across a missing sample and the values that are no recorded sample.
+   pause. The line also contains the two numbers that W-13 and W-15 report. W-13 counts the windows
+   that continue across a missing sample (item 10). W-15 counts the values that are no recorded
+   sample (item 3).
 3. *A big drop is a warning.* The line becomes a warning when the share of the windows that are left
    is below `warn_retained_window_fraction_below`. The setting is new. Its default is 0.5, the
    number of today. The warning takes the place of the warning of `report_retention`, so a call
-   raises one warning about dropped windows. Delete `report_retention`. While this phase runs, the
+   raises one warning about dropped windows. Delete `report_retention`. The row plan takes the three
+   numbers that the function returns from the count of item 1: the windows that were built, the
+   windows that were kept and their share (data/plan.py:314 and 350). While this phase runs, the
    setting is a field of `Training` beside `small_sample`. N-01 moves both to `Evaluation`.
 4. *The warning names the remedy.* For the windows that a hole of a continuous stream dropped, the
    warning writes the setting in a form that the user can copy. The form is `'linear'` with the
@@ -871,7 +901,7 @@ that the random draws keep their order.
 **After Part 1.** `held_out_rows`, `rows_to_fill_a_batch` and `too_few_held_out` are already
 functions of `training/trainer.py` (lines 66, 76 and 89). The three split methods are still methods
 (lines 1480, 1485 and 1534). Move all six to `training/split.py`. The importers of the three
-functions follow: run.py:1560 and 1587, analysis/rigorous.py:671, and the docstring at
+functions follow: run.py:1650 and 1677, analysis/rigorous.py:671, and the docstring at
 training/epochs.py:187.
 
 **Why.** `_create_random_split`, `_create_blocked_split`, `_select_eval_indices`,
@@ -988,7 +1018,7 @@ Chunking in training mode is still to establish.
 
 ### T-08 The encoders share what they repeat
 
-**Why.** `GRU` and `LSTM` are nearly identical (models/embeddings.py:404-502). The Xavier
+**Why.** `GRU` and `LSTM` are nearly identical (models/embeddings.py:409-507). The Xavier
 initialisation is written five times. Every built-in encoder except `MLP` and `CNN1D` accepts
 `**kwargs` that it ignores, so a mistyped setting goes unnoticed.
 

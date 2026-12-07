@@ -18,10 +18,10 @@ end, the example calls and a translation of every call of today. Run it before a
 of this phase.
 
 Each step changes one part of the API together with every test, tutorial cell and reference page
-that uses the old form. The counts come from a search of the repository at commit `79cbe2a`. Each
-step also updates `tests/public_surface.txt` (S-04). A step edits the cells of a tutorial that
-use what it changes. It does not run the notebook, because P-13 runs every notebook once (rule 7
-of `plan/part2/README.md`).
+that uses the old form. The counts come from a search of the repository at commit `1b49b14`. Each
+step also updates `tests/public_surface.txt` (S-04). A step edits the cells of a tutorial that use
+what it changes. It does not run the notebook, because P-13 runs every notebook once (rule 7 of
+`plan/part2/README.md`).
 
 The steps run in this order: A-01, A-04, A-06, A-02, A-03, A-12, A-15, A-13, A-05, A-14, A-07, A-08,
 A-10 and A-09. The first three turn each modifier into one argument while `run()` still exists. The
@@ -55,16 +55,16 @@ decided three more. A signal carries its description, with the window as an argu
 `source` and `target` (A-02). The twentieth and the twenty-first answer (7 Dec 2026) decided that
 one rule answers a name that a place does not have (A-02, item 4).
 
-Three details of this phase are details of the author. The owner has not been asked about them. They
+Four details of this phase are details of the author. The owner has not been asked about them. They
 are the name of the one recording that a function with a direction takes with `pairwise` (A-03), the
-two keys of a pair in the result of such a call (A-03) and the time step of a function over time
-whose signals give different steps (A-15, item 7). `HANDOVER.md` lists them with the other open
-points.
+two keys of a pair in the result of such a call (A-03), the time step of a function over time whose
+signals give different steps (A-15, item 7) and the names of the two options of the Gaussian
+estimator (A-10, item 8). `HANDOVER.md` lists them with the other open points.
 
 ### A-01 `rigorous` is one argument of every quantity
 
-**After Part 1.** The search of Done when also matches docstrings in `neural_mi/` (run.py:393, 785
-and 1670, analysis/modes.py and analysis/rigorous.py). They follow in this step.
+**After Part 1.** The search of Done when also matches docstrings in `neural_mi/` (run.py:424, 884
+and 1760, analysis/modes.py and analysis/rigorous.py). They follow in this step.
 
 **Why.** The correction is requested in four ways today: `mode='rigorous'` with a `Rigorous`
 config, a field `rigorous=True` on `Transfer`, `Conditional` and `Interaction` with seven fit
@@ -130,8 +130,9 @@ library. None of the eight answers says where the name belongs.
    "transfer_entropy() takes its two signals by name, because its value depends on their order.
    Write transfer_entropy(source=..., target=..., history_window=...)." (`check_direction`). The
    engine keeps its roles X and Y. The public function maps `source` to X and `target` to Y where
-   the call enters. The 13 settings of `Model` and of `Training` with a side keep their names. In
-   the four functions the first input of the network contains the pasts and the second input
+   the call enters. The settings of `Model` and of `Training` with a side keep the endings `_x` and
+   `_y`. 11 settings have such an ending today. The finished library has 13, because A-11 adds two.
+   In the four functions the first input of the network contains the pasts and the second input
    contains the future of the target. The docstring of each of the four says so. Until A-15 a
    function takes the group `processing`, as `run()` does.
 4. One function checks every call before the engine sees it, as `call` does in `call_forms.py`. It
@@ -181,13 +182,15 @@ calls of the four functions and 31 calls of `run(..., mode='transfer')`. All 94 
 by position, so each one gets the two keywords (`established/named_direction.py`).
 
 Add `tests/test_call_forms.py` on small data. It contains the example calls and the wrong calls of
-`call_forms.py` that this step makes possible, with the names of today for every setting that a
-later step renames. Each example runs, and each wrong call stops with the message that
-`call_forms.py` prints. Each later step of this phase and of phase N adds the calls that it makes
-possible. After A-11 the file contains every call of `EXAMPLES` and `REFUSED` as `call_forms.py`
-writes it. Add a second test that repeats `test_one_rule` of `call_forms.py` on the tables of the
-package. It writes every name of the package in every place that does not have it and checks that
-the message names every place that has the name.
+`call_forms.py` that this step makes possible, with the names of today for every setting and every
+argument that a later step renames. Each example runs. Each wrong call stops with the message that
+`call_forms.py` prints, written with the same names of today. The message of
+`directed_information_rate` therefore names `k` until A-05 renames the argument. Each later step of
+this phase and of phase N adds the calls that it makes possible. After A-11 the file contains every
+call of `EXAMPLES` and `REFUSED` as `call_forms.py` writes it. Add a second test that repeats
+`test_one_rule` of `call_forms.py` on the tables of the package. It writes every name of the package
+in every place that does not have it and checks that the message names every place that has the
+name.
 
 **Pages.** `nmi.run(` appears 87 times in the tutorials and 35 times in the pages. The calls with
 one of the four modes that remain follow in A-03 and A-12. 29 lines in 5 files of the package print
@@ -249,10 +252,13 @@ fewest rows has. A point keeps its first rows, as a lag does today (analysis/lag
 `names_grammar.py` contain the name.
 
 **The two orders of a pair, decided on 4 Dec 2026 in the fourteenth answer.** The value of a
-quantity such as transfer entropy depends on the order of its two signals, so one estimate
-cannot fill both entries of a pair. Today `pairwise` estimates each pair of plain MI once and
-mirrors the matrix. `plan/part2/README.md` compares three answers in the part "Two directions
-and `pairwise`". The owner chose answer A. It has three parts.
+quantity such as transfer entropy depends on the order of its two signals, so one estimate cannot
+fill both entries of a pair. Today `pairwise` estimates each pair of plain MI once and mirrors the
+matrix. `plan/part2/README.md` compares three answers in the part "Two directions and `pairwise`".
+The owner chose answer A. It has three parts, the first three points below. The fourth point names
+the keys of the result. The points write the switch of the two directions with its final name
+`both_directions`. The argument is `bidirectional` until N-02 renames it (rule 1 of this phase), so
+this step writes `bidirectional` in the code, in the line of the log and in its tests.
 - For a quantity whose value depends on the order, `pairwise=True` estimates each pair once,
   from the channel with the smaller index to the other one. It mirrors no matrix (E-08,
   item 5), so half of the matrix stays empty. The line of the log about the call names
@@ -288,9 +294,9 @@ passed together with `source` stops.
 
 ### A-04 `permutation` is one argument
 
-**Why.** The permutation test is set by five flat arguments of `run()` (run.py:664-668), while
+**Why.** The permutation test is set by five flat arguments of `run()` (run.py:763-767), while
 every other group of settings is a config. Its settings are validated in two places
-(run.py:1041-1044 and 1178-1186), and B-03 added the missing check of `n_permutations`.
+(run.py:1140-1143 and 1278-1286), and B-03 added the missing check of `n_permutations`.
 
 **Change.**
 1. Add the group `Permutation` with the fields `n_permutations`, `shuffle_method`,
@@ -370,8 +376,8 @@ for the same number. After E-08 and E-10 a grid is a modifier of every analysis.
 2. A result with one configuration and one repeat is shown as a training curve. A result with
    more is shown as the table of a sweep.
 
-**Tests.** `mode='sweep'` appears 47 times in 20 test files. `tests/test_results.py:89` asserts
-the printed name of the mode and follows.
+**Tests.** `mode='sweep'` appears 50 times in 21 test files. `tests/test_results.py:89` asserts the
+printed name of the mode and follows.
 
 **Pages.** Eight cells in three notebooks and seven lines of the reference pages. State in
 `reference/USING.md` the three kinds of key that a grid accepts: a setting of the network or of
@@ -398,15 +404,16 @@ the user nothing to choose by.
 **Change.**
 1. Add `Results.keys()`. It returns the keys that `get` can read, grouped by the table that
    contains them.
-2. Show the quantity's name and symbol from `view` (E-11) in `__repr__` and in `summary()`.
+2. Show the quantity's name and symbol from `view` (E-11) in `__repr__`. `summary()` prints the
+   quantity since Part 1 (results.py:701-703).
 3. Add to the table of `best` the gap between the training value and the held-out value of
    each configuration, and its number of parameters where the runs record it. Keep the order by
    held-out MI, and apply no rule to the configurations that cannot be told apart. Say in the
    docstring that the smallest gap and the smallest network are two reasonable ways to choose
    among them, and that neither has a basis in theory.
 4. Let `best` work on any result with more than one configuration, whatever its analysis.
-5. Say in the docstring of `to_json` that it exports a result, and that `save` and `load` are
-   the pair that restores one.
+5. Part 1 did this item. The docstring of `to_json` says that it exports a result and that `save`
+   and `load` are the pair that restores one (results.py:973-979).
 6. A result records no mode (A-13). Its figure and its summary follow the quantity and the keys
    of its grid: a curve for a list of lags, a matrix for pairs of channels, a training curve
    for one configuration with one repeat, and the table of a sweep otherwise. `view` of E-11
@@ -424,7 +431,9 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 
 **Change.**
 1. Remove `validation` and `results` from `__all__`. L-05 already removed `utils`.
-2. Export `create_dataset` and `build_offset_arrays` from `neural_mi.data`.
+2. Export `build_offset_arrays` from `neural_mi.data`, beside `create_dataset`. The package exports
+   `create_dataset` there today. Three places import it from `neural_mi.data.handler`:
+   `reference/USING.md` (1034 and 1042) and one cell of tutorial 04. Point them to `neural_mi.data`.
 3. Export the two sweep plots from `neural_mi.visualize`.
 4. List every public name in `docs/source/api_reference.rst`. `Preprocessing` is missing today.
    Add to `tests/test_docs_drift.py` a comparison of `neural_mi.__all__` with the names of that
@@ -548,12 +557,12 @@ before phase P. The **Why** describes the code of today with the names of today.
 `custom_embedding_cls` is `custom_encoder`, each with its `_y` form. `pytorch_predefined` has no
 name after. It keeps its name until this step removes it.
 
-**Why.** The value `'pretrained_backbone'` bundles three choices (models/embeddings.py:997-1198).
+**Why.** The value `'pretrained_backbone'` bundles three choices (models/embeddings.py:1002-1203).
 The network comes from torchvision, by the name in `pytorch_predefined` or `'resnet18'`
-(embeddings.py:1067). ImageNet weights are loaded when `pretrained=True`, and the default is
-`False` (embeddings.py:1070, defaults.py:153). The network is always frozen, also with random
-weights (embeddings.py:1126-1127), and a trainable MLP head maps its features to the embedding
-(embeddings.py:1130). A user who writes `embedding_model='pretrained_backbone'` and nothing else
+(embeddings.py:1072). ImageNet weights are loaded when `pretrained=True`, and the default is
+`False` (embeddings.py:1075, defaults.py:153). The network is always frozen, also with random
+weights (embeddings.py:1131-1132), and a trainable MLP head maps its features to the embedding
+(embeddings.py:1135). A user who writes `embedding_model='pretrained_backbone'` and nothing else
 gets a frozen network with random weights, and no message says so. No setting trains a network of
 torchvision, and no setting freezes an encoder of the user. Both blind readers read the value as
 a network with trained weights.
@@ -566,9 +575,9 @@ a network with trained weights.
    encoders of the library and says that every name of `torchvision.models.list_models()` is
    accepted. A name of torchvision without torchvision installed stops, and the message names
    the extra `vision` (pyproject.toml:53). The message of today names the class and
-   `pip install torchvision` (embeddings.py:1061-1065), so rewrite it.
+   `pip install torchvision` (embeddings.py:1066-1070), so rewrite it.
 2. Remove the value `'pretrained_backbone'` and the setting `pytorch_predefined` (config.py:87
-   and 120, defaults.py:129 and 152, utils.py:38 and 521, validation.py:47, analysis/task.py:242,
+   and 120, defaults.py:129 and 152, utils.py:38 and 523, validation.py:47, analysis/task.py:242,
    models/decoders.py:584). The check of a 4-D input warns for an encoder that does not keep the
    two spatial dimensions (analysis/task.py:242 and 270-277, the attribute `image_input` since
    R-01). Every network of torchvision counts as an encoder of images there, so
@@ -582,19 +591,19 @@ a network with trained weights.
    with torchvision how to ask whether a network has weights (`get_model_weights`).
 4. *What is trained.* `freeze_encoder=True` sets `requires_grad=False` on every parameter of
    the encoder and keeps the encoder in eval mode during training, as the backbone class does
-   today (embeddings.py:1187-1198). The library trains a head on top of it. This is the MLP head
+   today (embeddings.py:1192-1203). The library trains a head on top of it. This is the MLP head
    that the backbone class builds today, with `hidden_dim`, `n_layers` and `embedding_dim`
-   (embeddings.py:1130). Move the freezing and the head out of the backbone class into one
+   (embeddings.py:1135). Move the freezing and the head out of the backbone class into one
    wrapper that takes any encoder. The switch then works with every encoder of the table and
    with `custom_encoder`. The head reads the size of its input from the output of the encoder.
 5. A network of torchvision keeps its channel adapter, its global pooling, its handling of an
-   input of another size and its head (embeddings.py:1075-1185). Without `freeze_encoder` the
+   input of another size and its head (embeddings.py:1080-1190). Without `freeze_encoder` the
    network is trained with them.
 6. Both switches are off by default. A Y side with an encoder of its own (`encoder_y` or
    `custom_encoder_y`) has the switches `use_pretrained_weights_y` and `freeze_encoder_y`, and
    both are off unless set. A Y side without an encoder of its own is built like the X side,
    with the switches of the X side. Add the two fields to `Model` (config.py:84-124) and to the
-   keys that the Y side reads (utils.py:760-761).
+   keys that the Y side reads (utils.py:766-767).
 7. A frozen encoder with random weights warns, and the call runs. The message says that the
    encoder is frozen with random weights and names `use_pretrained_weights`.
 8. Rename the class `PretrainedBackboneEmbedding` to `TorchvisionEncoder`, because its network
@@ -700,13 +709,14 @@ the default sizes, so they stay and set the constants with `monkeypatch`. `GRID`
 file reads the defaults of four of the six from the schema (line 24) and reads the constants
 after this step.
 
-**Pages.** 20 lines of the pages name `mode='dimensionality'` and 10 name `mode='precision'`. Two
-tutorial cells call the dimensionality mode. `reference/PARAMETERS.md` loses the rows of the six
-tuning numbers (375-380). Its rows of `embedding_dims` and `reference_dim` name some of the six (366
-and 369). `reference/MESSAGES.md` (947-958) and `reference/THEORY.md` (1083-1099) describe how the
-function chooses its sizes with the names of the six. All three pages describe the rule with the
-numbers written out after this step. Two items of the section `[1.0.0]` of the changelog name the
-six (CHANGELOG.md:65-67 and 419-420). The step rewrites both for the constants.
+**Pages.** 20 lines of the pages name `mode='dimensionality'` and 10 name `mode='precision'`. One
+Markdown cell of tutorial 05 names `mode='dimensionality'` in two lines. No tutorial cell calls the
+mode. `reference/PARAMETERS.md` loses the rows of the six tuning numbers (375-380). Its rows of
+`embedding_dims` and `reference_dim` name some of the six (366 and 369). `reference/MESSAGES.md`
+(961-972) and `reference/THEORY.md` (1083-1099) describe how the function chooses its sizes with the
+names of the six. All three pages describe the rule with the numbers written out after this step.
+Two items of the section `[1.0.0]` of the changelog name the six (CHANGELOG.md:65-67 and 419-420).
+The step rewrites both for the constants.
 
 **Numbers.** A call that sets `ceiling_mi_fraction` to another value than 0.85 would warn at
 another threshold. No test and no tutorial sets it. A call that sets one of the six tuning numbers
@@ -733,8 +743,8 @@ be checked against eight config classes.
 2. Remove the argument `mode` from that function. The procedure follows from the function that
    was called and from `pairwise`. The record of a call (E-12) keeps the name of the procedure
    for the engine.
-3. Remove the code that checks a config against a mode. 33 lines of `run.py` read the mode or
-   its record today.
+3. Remove the code that checks a config against a mode. 33 lines of `run.py` read the record of the
+   mode today (`grep -c -E "MODES\[|_spec\b" neural_mi/run.py`).
 4. Rewrite the eight docstrings of the package that show `nmi.run(`.
 
 **Tests.** Rewrite the tests that pass a mode as a variable. `call_forms.py` counts 23 such calls.
@@ -784,8 +794,8 @@ tutorials or the pages has the key `run_id`.
 twentieth answer"). The description of a signal travels with the signal. The window is an argument
 of the function. Plain MI is one function. A described signal is a record. The classes are
 `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical`. `plan/part2/signals.md` describes the shape
-and lists where each of the 33 settings of today is written. Item 7 of this step is a detail of the
-author.
+and lists where each of the 29 settings of today and each of the 4 new settings is written. Item 7
+of this step is a detail of the author.
 
 **Why.** Today a call describes its signals in the group `Processing` (config.py:250-275). The group
 has nine fields: the kind of each of the three streams, a dict with the settings of each one and the
@@ -893,7 +903,7 @@ time stamps of each one. The step replaces the group for five reasons.
    in `nmi.data.create_dataset(spikes, position, window_size=0.1)`. With three or more signals it
    takes a mapping from a name to a signal. Its arguments `processor_type_x`, `processor_params_x`
    and `x_time` go, with their forms for Y (data/handler.py:754-758, in `data/create.py` since
-   W-02). A-08 exports the function from `neural_mi.data`.
+   W-02). `neural_mi.data` exports the function today.
 10. *Spike times without a description.* A signal that is a list of arrays with different lengths
     has no rows, so the call stops with a `DataShapeError`. The message says what the call received
     and how spike times are described: "`x` is a list of 5 arrays with different lengths, so it has
@@ -1057,9 +1067,9 @@ eleven fields (config.py:204-205, 215-216, 239-240 and 271-275).
    `name` is the one field without a keyword, and a sweep grid and a column of a result call it
    `estimator`, in place of `estimator_name` (`names.md`, "`nmi.Estimator`"). The engine has a
    twelfth second name, `bidirectional_te`, for the argument `bidirectional` of the transfer
-   functions (config.py:390-392, run.py:994 and 1480), because `Model` has a field of the same name.
-   The two are `both_directions` and `use_bidirectional` after this step, and the key of the engine
-   is `both_directions`.
+   functions (config.py:390-392, run.py:1093 and 1570), because `Model` has a field of the same
+   name. The two are `both_directions` and `use_bidirectional` after this step, and the key of the
+   engine is `both_directions`.
 3. Go group by group, and do not replace a word in all files at once. One word can be two
    settings. `bidirectional` is an argument of the transfer functions and a field of `Model`,
    and the two get different names. `mode` of `Split` becomes `split_method`, the name that the

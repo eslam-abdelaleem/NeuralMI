@@ -213,16 +213,16 @@ path (quantities.py:367-371). Run both on one such case and record the outcome.
 
 **After Part 1.** For part h, `RowPlan.of_pair` has a caller at analysis/rigorous.py:622 and
 `count_rows` at analysis/dimensionality.py:86. The flag `'preprocessed'` is also set at
-run.py:1413-1436 and allowed at validation.py:321-322. The 15 mentions of `ParameterSweep` in the
+run.py:1503-1526 and allowed at validation.py:321-322. The 15 mentions of `ParameterSweep` in the
 tests are in `tests/test_sweep.py` (9), `test_safety.py` (3), `test_combining_terms.py` (2) and
 `test_reproducibility.py` (1).
 
-**Why.** `_run_flat` builds the rows in five branches (run.py:1350-1450), and
+**Why.** `_run_flat` builds the rows in five branches (run.py:1440-1540), and
 `run_training_task` accepts four forms of data (analysis/task.py:182-224). Only conditional MI
 and interaction information use the plan. Each branch repeats the same bookkeeping: the
-`'preprocessed'` flags (run.py:1407-1414 and 1429-1436), the retention keys (1366-1368 and
-1444-1446) and the geometry (1370 and 1438). One branch counts the rows outside the plan
-(`_deferred_window_count`, run.py:1523-1554).
+`'preprocessed'` flags (run.py:1497-1504 and 1519-1526), the retention keys (1456-1458 and
+1534-1536) and the geometry (1460 and 1528). One branch counts the rows outside the plan
+(`_deferred_window_count`, run.py:1613-1644).
 
 **Change.** At the end, `_run_flat` builds one `RowPlan` for every mode, calls `materialize()`
 when the rows do not shift, and every task receives `TermRows(plan, PAIR)`. Each part below is
@@ -230,8 +230,8 @@ one commit.
 
 a. **Estimate and sweep.** `produce_single_network` (modes.py:87-91) calls
    `estimate_terms` with the kind `mi`. Check with the snapshot each of the three forms that it
-   replaces: rows given already (run.py:1400-1418), rows cut once in `run()` (1419-1450) and rows
-   cut in each task (1376-1399).
+   replaces: rows given already (run.py:1490-1508), rows cut once in `run()` (1509-1540) and rows
+   cut in each task (1466-1489).
 
 b. **The ladder of plain MI.** `_Chunker` already cuts a plan (analysis/rigorous.py:592-692).
    Pass the plan, so that `AnalysisWorkflow._prepare_tasks` always builds
@@ -249,7 +249,7 @@ d. **Pairwise.** `_slice_channel` (analysis/pairwise.py:45-56) slices raw lists,
    the cross map (lines 199-274).
 
 e. **Dimensionality.** Establish first what the mode receives when `shift_windows` is on
-   (run.py:1376). `_halves` (analysis/dimensionality.py:146-262) splits built rows into two
+   (run.py:1466). `_halves` (analysis/dimensionality.py:146-262) splits built rows into two
    views. Wrap each pair of views in a plan of rows given already, and replace the private calls
    of `ParameterSweep` (dimensionality.py:304-314) by `estimate_terms`.
 
@@ -420,12 +420,12 @@ wrappers. Several of those refusals exist only because a call is expensive, and 
    | `precision` | refused: it evaluates one frozen critic | yes | refused: no ladder is defined for its curve | refused: its curve has no null |
 
 6. Lift the refusals that only protect the user from a cost: two lists of windows in `mi_rate`
-   (quantities.py:875-881), the permutation test together with the correction (run.py:391-396),
+   (quantities.py:875-881), the permutation test together with the correction (run.py:422-427),
    and `Rigorous(temporal_chunking=...)` for a difference quantity (quantities.py:87-92). Keep
    the refusals of what cannot be done, such as custom split indices for rows that the library
    builds (quantities.py:160-169) and a stream of built rows beside a windowed one
    (data/plan.py:48-58).
-7. Extend `_announce_call` (run.py:497-528) so that it states the number of networks that the
+7. Extend `_announce_call` (run.py:528-559) so that it states the number of networks that the
    call will train, for every combination. The number includes the runs of a permutation test.
    Turn the message into a warning above a number that is a setting. The owner decided the
    name `warn_networks_above` and the default 100 on 4 Dec 2026, in the thirteenth answer. In
@@ -458,7 +458,7 @@ and `conditional_mi` on top of this step.
 **Why.** A quantity at chosen times reaches the engine through a side door.
 `quantities._by_offsets` builds the rows itself and then calls `run()` on rows that are built
 already. It passes their geometry, stride phases and stream kinds through three private
-arguments of the public function (run.py:669-671). It also repeats decisions that `run()` makes:
+arguments of the public function (run.py:768-770). It also repeats decisions that `run()` makes:
 the input scaling (quantities.py:352-371), the split of the grid (332-345) and the paths of
 saved networks (138-150). `transfer_entropy` calls `run(mode='transfer')` instead, and the hook
 of that mode (modes.py:543-624) prepares the streams in a second way. The two families of
@@ -485,7 +485,7 @@ quantities differ only in how a row is built, so one function can serve both.
    `_rigorous_settings`, `_difference_fit` and `_FIT_FIELDS`, `modes._prepare_transfer`,
    `_transfer_terms` and `_to_2d`, `run_transfer_entropy`, `Mode.builds_own_rows`, and the
    arguments `_rows`, `_row_phases` and `_stream_kinds` of `run()` and `_run_flat` with the code
-   that reads them (run.py:911-917, 1212-1214, 1297-1301).
+   that reads them (run.py:1010-1016, 1311-1313, 1387-1391).
 7. Keep `mode='transfer'`, `mode='conditional'` and `mode='interaction'` as names that set the
    quantity, until A-02 removes them.
 8. `block_mi` keeps building its rows through the processors, so it stays a call of `run()`
@@ -518,7 +518,7 @@ answer), so A-03 adds the test of the option with a grid over a window. Add a te
 `mode='lag'` and `sweep_grid={'lag': [...]}` give the same numbers.
 
 **Why.** A grid key that changes the rows needs one preparation per value. This loop is written
-three times. `run._preparation_grid` and `_run_preparation_grid` (run.py:468-489 and 530-567)
+three times. `run._preparation_grid` and `_run_preparation_grid` (run.py:499-520 and 561-598)
 handle the settings of a processor. `quantities._named_run` (quantities.py:194-226) handles a
 function's own window, with `parallel.dispatch_tasks` and `merge_results`. A recursion in
 `_by_offsets` (quantities.py:332-345) handles the first kind inside the second. A user also
@@ -590,11 +590,11 @@ nothing.
 then contains the name of the procedure, written by the public function that was called.
 `mode_settings` contains the arguments of `dimensionality` or of `coding_precision` (A-12).
 
-**Why.** `run()` flattens the configs into three dicts (run.py:836-922). `_run_flat` takes about
-80 named arguments (946-1029) and puts about 40 of them back into `base_params` with `_inject`
-(1102-1177). Its signature repeats schema defaults as literals, so the set of keys that the
-caller set (run.py:1201) wrongly contains 16 keys. `ParameterValidator` receives `locals()` (line
-1202), and the hooks of the modes read a namespace of 40 fields (1467-1482). A mode's settings
+**Why.** `run()` flattens the configs into three dicts (run.py:935-1021). `_run_flat` takes about
+80 named arguments (1045-1128) and puts about 40 of them back into `base_params` with `_inject`
+(1201-1276). Its signature repeats schema defaults as literals, so the set of keys that the
+caller set (run.py:1300) wrongly contains 16 keys. `ParameterValidator` receives `locals()` (line
+1301), and the hooks of the modes read a namespace of 40 fields (1557-1572). A mode's settings
 are defined four times: in its config class, in `MODES[mode].settings`, in the signature of
 `_run_flat` and in the signature of its analysis function.
 
@@ -629,8 +629,8 @@ are defined four times: in its config class, in `MODES[mode].settings`, in the s
    `BASE_PARAMS_SCHEMA` and `mode_settings` from `MODES[mode].settings`. `Mode.overrides`
    receives `settings` and `set_by_caller`.
 4. The hooks and the producers read the record. Delete the namespace, `_inject`,
-   `_ENGINE_PARAMS` (run.py:1514-1519), the named arguments of `_run_flat` and the second copy
-   of the code that sets the log level (run.py:1062-1074, since `call_verbosity` at line 927
+   `_ENGINE_PARAMS` (run.py:1604-1609), the named arguments of `_run_flat` and the second copy
+   of the code that sets the log level (run.py:1161-1173, since `call_verbosity` at line 927
    already does it).
 5. Remove every literal default that the test of S-05 lists. Each analysis function receives its
    resolved settings. This covers `precision.py:45-47`, `dimensionality.py:428-445` and the dead

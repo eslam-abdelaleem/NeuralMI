@@ -10,6 +10,10 @@ The planning sessions wrote this file on 4 Dec 2026. They rewrote the section "T
 plan" on 7 Dec 2026, when the planning ended. Each implementing session adds one entry to the log
 at the end.
 
+Three words of the plan need a note. The plan calls the planning sessions "the author". A step has a
+letter for its phase and a number, as in W-13. The steps B-01 to B-25 are the fixes of Part 1
+(`plan/part1/fixes.md`).
+
 ## The task
 
 Part 1 made the library correct and coherent as it is. It is executed and pushed. The whole test
@@ -52,15 +56,16 @@ them.
 | 3 | L: moves that put each module in its layer | `2_moves_registries.md` | 13 | Step P-07 runs before it |
 | 4 | R: one table for each kind of name | `2_moves_registries.md` | 6 | |
 | 5 | E: one path from a call to its result | `3_engine.md` | 14 | |
-| 6 | T: the trainer and the task | `4_data_training.md` | 8 | |
-| 7 | W: one window grid and the data layer | `4_data_training.md` | 16 | It runs with the public API of today |
+| 6 | W: one window grid and the data layer | `4_data_training.md` | 16 | It runs with the public API of today |
+| 7 | T: the trainer and the task | `4_data_training.md` | 8 | |
 | 8 | A: the public API | `5_api_pages_release.md` | 15 | The introduction of the phase gives the order of its steps. A-11 runs after N-08 |
 | 9 | N: the names | `5_api_pages_release.md` | 8 | |
 | 10 | P: the pages, the packaging and the release | `5_api_pages_release.md` | 14 | Each step says under **When** what it waits for |
 
-Phase T is written after phase W in its file and runs before it. Neither phase uses the results
-of the other. Item 1 of step P-07 removes a branch of a test that looked for the former
-`ROADMAP.md`, so it runs before phase L.
+The phases run in the order of their files, with the two exceptions that the table names. Item 1 of
+step P-07 removes a branch of a test that looked for the former `ROADMAP.md`, so it runs before
+phase L. A-11 is written with the names after the renaming, so it runs after the last step of phase
+N.
 
 **What is open or assumed.** The table lists what the owner has not decided and what the owner
 has not confirmed. It gives the steps that each point touches and what you do.
@@ -68,7 +73,7 @@ has not confirmed. It gives the steps that each point touches and what you do.
 | Open or assumed | The steps that it touches | What you do |
 |---|---|---|
 | The name of the branch of the implementation. The owner named `streamlined` and `updated` and left the choice to the author. The author suggested `streamlined` | every step | Use the name that the owner gives you. This file writes `streamlined` |
-| Whether the branch of the implementation is added to the branches of `.github/workflows/tests.yml`. Today a push to that branch runs no test on GitHub | the push at the end of a phase | Leave the workflow as it is until the owner answers. The whole suite on your machine is the check |
+| Whether the branch of the implementation is added to the branches of `.github/workflows/tests.yml`. Today a push to that branch runs no test on GitHub | the push at the end of a phase | Leave the list of branches as it is until the owner answers. The whole suite on your machine is the check. P-03 and P-10 change other parts of the workflow |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike signal, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
 | Details of the author in the steps on the windows. Each step marks them with the words "detail of the author" or "has not seen" | W-07, W-13 to W-16 | Do the steps as written. List these details in the report of phase W |
@@ -77,7 +82,7 @@ has not confirmed. It gives the steps that each point touches and what you do.
 | The time step of a function over time whose signals give different steps. The author applied two written rules, principle 2 and the rule on recorded samples | A-15, item 7 | Do the item as written. Show one example in the report of phase A |
 | The names of the two options of the Gaussian estimator, `ridge_fraction` and `warn_rows_per_dimension_below`. The owner has not seen them | A-10 | Use the names. List them in the report of phase A |
 | The older entries of `CHANGELOG.md` are wrapped at 80 characters. The owner has not been asked whether they are joined | P-13 | Keep their line breaks. Ask in the report of phase P |
-| The choices of the release. They include how the branch of the implementation returns to `dev` and to `main`, and whether `plan/` is deleted from `dev` | P-01, P-03, P-05 and P-14 | Ask before these steps |
+| The choices of the release. They include how the branch of the implementation returns to `dev` and to `main`, whether `plan/` is deleted from `dev` and whether the changelog of `main` contains the notes of the release | P-03, P-05, P-14 and the items 2 and 3 of P-01 | Ask before these steps. Item 1 of P-01 applies from the first step (rule 8) |
 
 The search below finds every place where a step marks a detail of the author.
 
@@ -106,16 +111,29 @@ The implementation runs on the owner's machine. The planning ran in a cloud sess
    git checkout -b streamlined origin/dev
    ```
 
-   Do not commit to `dev` or to `main`. `CLAUDE.md` says under "Git" what each branch is for.
-2. Install the package with the versions of the planning sessions, in an environment of its own
-   with Python 3.13.
+   A later session continues on the branch. It starts with the log at the end of this file and with
+   the ticks in "Index of steps" of `README.md`.
 
    ```bash
+   git checkout streamlined
+   git pull
+   ```
+
+   Do not commit to `dev` or to `main`. `CLAUDE.md` says under "Git" what each branch is for.
+2. Install the package with the versions of the planning sessions, in an environment of its own
+   with Python 3.13. Use the environment that the owner names. Without one, create it in the root of
+   the repository, where `.gitignore` lists `.venv/`.
+
+   ```bash
+   python3.13 -m venv .venv
+   source .venv/bin/activate
    pip install -c plan/part2/constraints.txt -e ".[test]"
    ```
 
    The install takes several minutes on Linux, because the torch package of PyPI brings the CUDA
-   libraries there.
+   libraries there. P-13 runs the notebooks and needs the extra `tutorials` as well, as in
+   `pip install -c plan/part2/constraints.txt -e ".[test,tutorials]"`. `constraints.txt` pins no
+   package of that extra.
 3. Check the state before you change anything.
 
    ```bash
@@ -131,19 +149,19 @@ The implementation runs on the owner's machine. The planning ran in a cloud sess
    of the planning machine. It ended there with "2799 passed, 12 skipped" at the commit of B-25,
    the last commit that changed the package.
 
-**Run the tests as `python -m pytest`.** The plan writes `pytest`. On the machine of the
-planning the command `pytest` starts another installation that has no pytest-xdist. That
-installation stops with "unrecognized arguments: -n". `python -m pytest` uses the packages that
-you installed.
+**Run the tests as `python -m pytest`.** On the machine of the planning the bare command `pytest`
+starts another installation that has no pytest-xdist. That installation stops with "unrecognized
+arguments: -n". `python -m pytest` uses the packages that you installed.
 
 **Keep the versions fixed.** The snapshot of step S-02 stores the numbers of small training runs.
 Its test skips on a machine with another platform or with another version of Python, torch or numpy.
 A session that installs newer packages would therefore work without the safety net and would see
 only a skipped test. Install with `constraints.txt` in every session. Run every session of the
-implementation on the same machine. If a version must change, change the file in a commit of its own
-and regenerate the snapshot in that commit. The planning tested the file. An empty environment with
-these versions gave the same numbers as the machine of the planning in all 49 calls of
-`numbers_guard.py`.
+implementation on the same machine. The tests on GitHub run Python 3.11 and 3.12 without
+`constraints.txt`, so the test of the snapshot is skipped there. If a version must change, change
+the file in a commit of its own and regenerate the snapshot in that commit. The planning tested the
+file. An empty environment with these versions gave the same numbers as the machine of the planning
+in all 49 calls of `numbers_guard.py`.
 
 **What the planning measured.** The numbers are of a cloud machine with four cores and no GPU. Your
 machine gives other times. It can also give other counts of skipped tests. Step S-01 records the
@@ -186,8 +204,9 @@ only when you want the reason for a decision. `plan/part1/` records what Part 1 
 The nine rules of `README.md` ("How to use this plan") apply to every step. The order below
 puts them into one pass.
 
-1. Read the step, with its paragraphs **After Part 1** and **After the decided form** when it
-   has them. The line numbers of the plan refer to commit `b712070`. Find a symbol by its name.
+1. Read the step, with its paragraphs **After Part 1** and **After the decided form** when it has
+   them. The line numbers of the plan refer to commit `1b49b14`, the last commit of the planning
+   that changed the package. They drift with the first steps, so find a symbol by its name.
 2. Read the code that the step names. Where the step says "establish first", it names a fact
    that you check in the code before you edit. Keep the result for the commit message.
 3. Make the change together with its tests, its pages and its entry in the development record
@@ -253,9 +272,12 @@ Push to no other branch. `dev` keeps the state of the planning until the owner s
 of the implementation returns to it. `main` is the branch that a user sees. The owner updates it
 from `dev`. No session pushes to it without the owner's go.
 
-`.github/workflows/tests.yml` runs the suite on a push to `main` or to `dev`. A push to the
-branch of the implementation runs no test on GitHub until the owner decides to add the branch
-(the table of the open points). Say in every report which commits are not pushed.
+`.github/workflows/tests.yml` runs the suite on a push to `main` or to `dev` and on a pull request
+to one of the two. A push to the branch of the implementation runs no test on GitHub until the owner
+decides to add the branch (the table of the open points). The workflow tests Python 3.11 and 3.12
+with the newest packages that `pyproject.toml` allows. A third job tests Python 3.11 with the oldest
+ones. A test can therefore pass on your machine and fail there. Say in every report which commits
+are not pushed.
 
 At the end of a session, add an entry to the log at the end of this file and commit it.
 

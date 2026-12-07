@@ -826,18 +826,26 @@ CONSTANTS_AT_THE_END = tuple(t for t, f in FIELDS_OF_MODE['dimensionality'].item
 assert len(CONSTANTS_AT_THE_END) == 6
 
 
+ROOT = pathlib.Path(__file__).resolve().parents[2]     # the root of the repository
+
+
 def _sources():
-    for path in sorted(glob.glob('tests/**/*.py', recursive=True)):
-        yield path, open(path).read()
-    for notebook in sorted(glob.glob('tutorials/*.ipynb')):
-        for i, cell in enumerate(json.load(open(notebook))['cells']):
+    """The code of the tests, the tutorials and the pages. The paths start at the root of the
+    repository, so the script gives the same output from every working directory."""
+    def found(pattern):
+        return sorted(glob.glob(pattern, root_dir=ROOT, recursive=True))
+
+    for path in found('tests/**/*.py'):
+        yield path, (ROOT / path).read_text()
+    for notebook in found('tutorials/*.ipynb'):
+        for i, cell in enumerate(json.loads((ROOT / notebook).read_text())['cells']):
             if cell['cell_type'] == 'code':
                 lines = ''.join(cell['source']).splitlines(True)
                 yield f"{notebook} cell {i}", ''.join(
                     line for line in lines if not line.lstrip().startswith(('%', '!')))
-    pages = glob.glob('reference/*.md') + glob.glob('docs/**/*.md', recursive=True) + ['README.md']
+    pages = found('reference/*.md') + found('docs/**/*.md') + ['README.md']
     for page in sorted(pages):
-        blocks = re.findall(r"```python\n(.*?)```", open(page).read(), flags=re.S)
+        blocks = re.findall(r"```python\n(.*?)```", (ROOT / page).read_text(), flags=re.S)
         for i, block in enumerate(blocks):
             yield f"{page} block {i}", block
 
