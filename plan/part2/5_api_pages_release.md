@@ -1316,11 +1316,12 @@ author added to the record the changes of Part 1 and the three trials that the f
 `ROADMAP.md` described as tried and rejected.
 
 **Change.**
-1. Every step of this plan that changes the library adds an entry to the top of the
-   development record. An entry has the form of the entries that are there. Its heading starts
-   with `Added`, `Changed`, `Fixed`, `Removed`, `Tests` or `Tried and rejected`. Its text says
-   what the library did before, what it does now and what a user sees. It is wrapped at 80
-   characters.
+1. Every step of this plan that changes the library adds an entry to the top of the development
+   record. An entry has the form of the entries that are there. Its heading starts with `Added`,
+   `Changed`, `Fixed`, `Removed`, `Tests` or `Tried and rejected`. Its text says what the library
+   did before, what it does now and what a user sees. A paragraph of a new entry is one line (rule 9
+   of `README.md`). The entries that are there are wrapped at 80 characters and keep their line
+   breaks.
 2. Move the text of the section `[1.0.0]` into the development record, below the entries of
    `[Unreleased]`, so that no part of the history is lost.
 3. Write the section `[1.0.0]` again as the notes of the first release. Describe what the
@@ -1329,10 +1330,13 @@ author added to the record the changes of Part 1 and the three trials that the f
    transforms and the generators with exact answers. Add the supported versions of Python and
    torch and the known limits.
 
-**Open.** The owner has not been asked whether the file of the released branch contains the
-development record or the release notes alone. The record says of itself that it is kept on
-the development branch and is no part of the release notes. Ask the owner at the release,
-together with the choices of P-03, P-05 and P-14.
+**Decided on 7 Dec 2026, in the twenty-first answer.** The changelog of `main` contains no
+development record. The owner wrote that `main` has "a clean changelog (as it has now, compared to
+dev changelog which is an ongoing history that should be kept and added to so that at any point in
+the developmenet if we ever need to check something we have histroy of it)". The record stays on
+`dev` and on the branch of the implementation. The owner has not been asked whether the changelog of
+`main` contains the notes of item 3 at the release. Ask at the release, together with the choices of
+P-03, P-05 and P-14.
 
 **Done when.** The section `[1.0.0]` describes the library as a user meets it. Every step of the
 plan that changed the library has an entry in the development record.
@@ -1527,16 +1531,24 @@ settings say how the quantity is estimated and checked. The five tutorials and t
 the README figures store their outputs, and the API and some numbers have changed.
 
 **Change.**
-1. Organise `USING.md` as the sixteen functions, then the arguments of a function, then the two
-   steps and the groups of settings.
+1. Organise `USING.md` as the fourteen functions, then the signals and the arguments of a function,
+   then the two steps and the groups of settings.
 2. Generate its table of what each function accepts from the signatures.
 3. Say what `_raw` means in a key of a result, and show `grouped_warnings()` in a `with`
    statement (`names.md`, "For the session that renames").
 4. Run the five tutorials and `docs/figures/readme_figures.ipynb` again. Compare every number
    that a reference page quotes with the new outputs.
 5. Update the examples of `README.md` and `paper.md`.
+6. Join the lines of every paragraph and of every list item that still has a forced line break, in
+   the pages of `reference/`, in `README.md`, in `CONTRIBUTING.md` and in the Markdown cells of the
+   tutorials (rule 9 of `README.md`). A code block, a table, a heading and a line that ends with
+   two spaces keep their line breaks. Write the joining as a small script and read its diff.
+   `plan/part2/established/forced_line_breaks.py` counts the lines that are left. The older entries
+   of `CHANGELOG.md` keep their line breaks. The owner has not been asked about them.
 
 **Done when.** Every notebook runs from a clean kernel, and `tests/test_docs_drift.py` passes.
+`python plan/part2/established/forced_line_breaks.py` prints 0 for every page and for every
+tutorial.
 
 ### P-14 Remove this folder
 
@@ -1551,3 +1563,9 @@ the README figures store their outputs, and the API and some numbers have change
 
 **Done when.** `git ls-files plan` shows nothing on that branch, and `grep -n "plan/" CLAUDE.md`
 shows nothing or the file is gone.
+
+**After the twenty-first answer.** The released branch is `main`. The owner updates `main` from
+`dev` in one commit that leaves out `plan/`, the sources of the paper, `IDEAS.md` and the
+development record of the changelog (`README.md`, "The twenty-first answer"). That update does item
+1 for `main`. `main` has no `CLAUDE.md` on 7 Dec 2026. Ask the owner whether `plan/` is deleted from
+`dev` as well once Part 2 is implemented.

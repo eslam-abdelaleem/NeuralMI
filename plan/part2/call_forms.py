@@ -24,7 +24,7 @@ The file contains seven things.
    `model=nmi.Model(...)`. A step that is off unless asked is `True` or an object. The owner
    agreed to this rule on 3 Dec 2026. `check_direction` tests how a function whose value depends
    on the order of its two signals receives them: by the names `source` and `target`.
-5. `EXAMPLES` are the full calls shown to the owner, with the names after the renaming. Each one
+5. `EXAMPLES` are full calls in the decided form, with the names after the renaming. Each one
    must fit its signature and the settings of its classes. `REFUSED` are wrong calls. Each one
    must stop with a message that shows the right call.
 6. `translate_today` reads every call of `nmi.run` and of the twelve named functions in the tests,
@@ -34,8 +34,8 @@ The file contains seven things.
    counts what becomes of each setting. The rules of the two translations are the map for the
    session that rewrites the calls.
 
-No detail of the form of a function is open. The fourteenth answer of the owner (4 Dec 2026)
-decided `equalize_rows`, the pairs of a quantity that depends on the order of its two signals,
+The owner decided the details of the form of a function in these answers. The fourteenth answer
+(4 Dec 2026) decided `equalize_rows`, the pairs of a quantity that depends on the order of its two signals,
 and the threshold of the warning about few permutations. The sixteenth answer (5 Dec 2026)
 decided that the six tuning numbers of `dimensionality` are constants of its module, so the
 function has eleven arguments of its own beside its window. The same answer added two settings of
@@ -43,7 +43,10 @@ a spike signal, `warn_window_start_spike_fraction_above` and `start_pad_fraction
 not confirmed the two names, and example 10 uses them. The eighteenth and the nineteenth answer
 (7 Dec 2026) decided four things: a signal carries its description, the window is an argument of
 the function, plain MI is one function, and a function with a direction names its two signals.
-The twentieth answer (7 Dec 2026) asked for the one rule of item 3.
+The twentieth answer (7 Dec 2026) asked for the one rule of item 3, and the twenty-first answer
+confirmed the rule. One detail of the signatures is a choice of the author that the owner has not
+been asked about. It is the parameter `x` of the one recording that a function with a direction
+takes with `pairwise`.
 
 Run it from the root of the repository:
 

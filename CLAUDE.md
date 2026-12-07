@@ -48,6 +48,17 @@ The rules below are the core of the skill, for a session that cannot load it.
    Then show the smallest example that works. Explain the options in the order in which a user
    meets them. Describe the current behaviour. The history belongs in the changelog.
 
+### Line breaks
+
+Eslam decided on 7 Dec 2026 that a text has no forced line break. Write a paragraph or a list
+item as one line, in a Markdown file and in a Markdown cell of a tutorial. The program that
+shows the file wraps the line. The rule applies to every text that the implementation of Part 2
+writes or edits: the pages of `reference/`, the tutorials, `README.md` and the new entries of
+`CHANGELOG.md` and of `IDEAS.md`. Eslam gave the rule for the implementation ("this is for after
+not now"), so this file and the files of `plan/` keep the line breaks that they have. Eslam
+named Markdown files and tutorials. The planning session read the rule so that a docstring and a
+comment of a Python file keep the line length of the code.
+
 ### A reply to Eslam in the chat
 
 Eslam asked for the first four rules during the planning. The fifth is part of the skill.
@@ -120,12 +131,26 @@ compares a list of steps with the code. One to three sonnet agents were enough e
 
 ## Git
 
-The work happens on the branch `dev`. A push to `dev` or to `main` runs the test suite on
-GitHub. A push to `main` also deploys the documentation site.
+Eslam said on 7 Dec 2026 how the branches are used.
+
+| Branch | What it is for |
+|---|---|
+| `dev` | The branch of the work. It contains `plan/`, the sources of the paper (`paper.md` and `paper.bib`), `IDEAS.md`, this file and the development record of `CHANGELOG.md` |
+| `main` | The branch that a user sees. The documentation site is built from it. It has none of the files above. Its `CHANGELOG.md` contains no development record |
+| The branch of the implementation | Part 2 is implemented on a branch of its own that starts from `dev`. `plan/part2/HANDOVER.md` gives its name |
+
+A push to `dev` or to `main` runs the test suite on GitHub. A push to `main` also deploys the
+documentation site. A push to another branch runs no test there.
+
+Eslam updates `main` from `dev` in one commit with the title "Update main from dev: ...". The
+commit contains the files of `dev` without the ones that `main` does not have. Never commit or
+push to `main` without Eslam's go in the same session. Before such a push, say what `main` will
+contain and what it will not contain.
 
 Commit locally as often as the work needs it. Do not push after every change. Eslam's rule in
 the planning was: "don't keep pushing to dev, do things locally, once things are clear, we push
-once". Ask before you push when you are not sure that a piece of work is clear.
+once". A session that implements Part 2 pushes its branch once at the end of each phase. Ask
+before you push when you are not sure that a piece of work is clear.
 
 A cloud session shows a reminder of the commits that are not pushed at the end of a turn. The
 planning sessions answered the reminder with one sentence and did not push, because of this

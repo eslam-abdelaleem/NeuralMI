@@ -273,8 +273,9 @@ assumed. No reader has read them. The section "The keys of a result" lists them.
 **The answer to a name in the wrong place.** In the twentieth answer the owner asked whether the
 message for a name in the wrong place says where the name belongs, and whether it does so for every
 input. `README.md` states the one rule that answers this ("One answer for a name that a place does
-not have"). The rule changes no name. It uses the record of this file. `call_forms.py` reads from
-`names_readings.jsonl` which place has each name.
+not have"). The owner confirmed the rule in the twenty-first answer. The rule changes no name. It
+uses the record of this file. `call_forms.py` reads from `names_readings.jsonl` which place has each
+name.
 
 **The counts of this file change with the answers.** 107 names change, 72 stay, 16 settings go and
 13 are new. The 192 lines of the record with a name after the renaming contain 188 different names.
@@ -1259,11 +1260,11 @@ the third reading looked elsewhere for 13 of them. The group contains four kinds
 | The size of an evaluation: `max_eval_rows`, `train_eval_rows`, `test_eval_rows` | 3 | `estimator` |
 | Thresholds of warnings about the estimate: the ceiling, the saturation, the shortfall of the held-out value, the error amplification, the number of rows | 6 | `estimator`, `output`, `split` and `processing` |
 
-The author described two layouts: one group with four headings on the pages, or two groups. On
-4 Dec 2026 the owner chose two groups. `nmi.Training` keeps the 18 settings of the optimisation.
-The new group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a
-training run and checked. A setting keeps its name, and only the group in which a user writes it
-differs.
+The author described two layouts: one group with four headings on the pages, or two groups. On 4 Dec
+2026 the owner chose two groups. `nmi.Training` keeps the 18 settings of the optimisation. The new
+group `nmi.Evaluation` contains the 23 settings that say how the estimate is read from a training
+run and checked. The twelfth answer added a 24th setting, `warn_retained_window_fraction_below`. A
+setting keeps its name, and only the group in which a user writes it differs.
 
 ```python
 # one group, the layout of today with the new names
