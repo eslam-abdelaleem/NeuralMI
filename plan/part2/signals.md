@@ -1,0 +1,197 @@
+# The signals of a call
+
+A call describes each of its signals on the signal. The owner decided this shape on 7 Dec 2026, in
+the eighteenth answer (`README.md`, "The eighteenth answer"). This file says what the shape is, what
+a described signal is, how a user reads the prepared rows and where each setting of today's
+`nmi.Processing` is written. The phase on the windows (`4_data_training.md`) and step A-02 are
+rewritten from this file.
+
+The file marks what the owner decided, what follows from a written rule and what the author
+suggests. The owner has not checked the suggestions.
+
+## The shape
+
+A signal is passed as a plain array or as an object that contains the data together with their
+description. The window belongs to the whole call, so it is an argument of the function.
+
+```python
+nmi.mi(x, y)                                   # the rows as given, one row is one observation
+nmi.mi(x, y, window_size=10)                   # two recordings, in windows of 10 samples
+
+spikes = nmi.Spikes(spike_times, bin_size=0.01)
+position = nmi.Continuous(pos, timestamps=pos_t)
+nmi.mi(spikes, position, window_size=0.1)      # spikes with behaviour, in windows of 0.1 s
+nmi.conditional_mi(spikes, position, given=nmi.Categorical(direction, timestamps=pos_t),
+                   window_size=0.1)
+```
+
+The owner decided two things on 7 Dec 2026.
+
+1. The description travels with the signal. The group `nmi.Processing` goes.
+2. Plain MI is one function. `nmi.mi(x, y, window_size=1)` is the instantaneous MI of today.
+   `nmi.mi(x, y, window_size=10)` is the block MI of today. `instantaneous_mi` and `block_mi` go.
+
+The class names `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` are working names of the
+author.
+
+## What a described signal is
+
+`nmi.Spikes(spike_times, bin_size=0.01)` is a record. It contains the data and the settings that say
+how to read them. It computes nothing and checks nothing when it is built. The function that
+receives the record reads it and builds the rows.
+
+The owner asked on 7 Dec 2026 whether the object is the processed form of the data or a constructor.
+The owner said that the answer must be consistent with the rest of the library. Three facts give the
+answer.
+
+1. *Every group of settings is a record.* The seven groups of today (`Model`, `Training`, `Split`,
+   `Estimator`, `Output`, `Processing` and `Preprocessing`) are dataclasses without a
+   `__post_init__`. The same is true of the eight classes with the settings of a mode (`Rigorous`,
+   `Precision`, `Lag`, `Transfer`, `Dimensionality`, `Conditional`, `Interaction` and `Pairwise`).
+   `nmi.Model(hidden_dim=[32], n_layers=3)` builds without a warning. The warning of step B-25 comes
+   from the call that receives the group.
+2. *One signal cannot know its rows.* The rows of a signal depend on the window of the call. They
+   also depend on the other signals of the call. Every signal of a call is put on one grid. A window
+   is kept only where every signal has data (`reference/USING.md`, "One grid for every stream"). One
+   record can therefore go into two calls with two windows. `established/rows_of_a_record.py` builds
+   the rows of today for one list of spike times with `bin_size=0.01`. A window of 0.1 s gives 595
+   rows of 10 bins. A window of 0.5 s gives 119 rows of 50 bins. A window of 0.1 s beside a position
+   signal that covers the first 20 s of the 60 s gives 197 rows.
+3. *The rows are built in one place.* This is principle 1 of the plan (one home). The row plan of a
+   call builds the rows (`RowPlan`, data/plan.py). A class that built rows of its own would be a
+   second builder. The steps W-02 and W-03 remove such a copy.
+
+## How a user reads the prepared rows
+
+`create_dataset` builds the rows of a call without training. It takes the signals and the window as
+the estimate takes them. Step W-02 makes it return the rows that the estimate trains on.
+
+```python
+rows = nmi.data.create_dataset(spikes, position, window_size=0.1)
+rows.stream('x').data.shape                    # (windows, channels, width)
+rows.n_windows_retained, rows.window_retention
+```
+
+The function exists today with the arguments `processor_type_x`, `processor_params_x` and `x_time`
+for each signal (`reference/USING.md`, "`create_dataset`"). Step A-08 exports it from
+`neural_mi.data`. With three or more signals it takes a mapping from a name to a signal, as today.
+
+## The three classes
+
+A class has the settings of its kind of signal. Each setting has one name, without a side. The
+script `established/signal_settings.py` builds the lists from the record of the names and stops when
+a setting of the schema of today has no place.
+
+| Class | The data | The settings, in the order of the record |
+|---|---|---|
+| `nmi.Continuous` | an array of shape (samples, channels) | `timestamps`, `sample_rate`, `warn_period_deviation_above`, `gap_factor`, `warn_bridged_fraction_above`, `interpolation_method`, `channel_names` |
+| `nmi.Spikes` | a list with one array of spike times for each neuron | `bin_size`, `convert_counts_to_rates`, `max_spikes_per_window`, `padding_value`, `duration`, `drop_empty_windows`, `drop_bursty_neurons`, `burst_factor`, `warn_window_start_spike_fraction_above`, `start_pad_fraction`, `channel_names` |
+| `nmi.Categorical` | an array of labels | `timestamps`, `encoding_method`, `warn_encoding_width_above`, `sample_rate`, `min_coverage_fraction`, `channel_names` |
+
+A setting that is left out has the default of the library, as in every group. The defaults stay in
+`neural_mi/defaults.py`.
+
+## The window of a call
+
+`window_size`, `step_size` and `step_fraction` are arguments of the functions that cut windows:
+`mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision`. This
+follows from the rule "How a setting is passed" that the owner agreed to on 3 Dec 2026. A group
+contains the settings that every function shares. An argument of one function or of a few is a plain
+value.
+
+A function over time takes none of the three. Such a function works at one time step. Today its call
+must set `window_size` to one step and leave `step_size` unset. The library refuses every other
+value (`one_step_series`, analysis/offsets.py:109-138). A setting with one legal value is no choice
+of the user. The function reads the step from its signals. The step is the `bin_size` of a spike
+signal and one sample of a continuous signal.
+
+A key of `sweep_grid` keeps its form. `sweep_grid={'window_size': [0.1, 0.5]}` names the argument.
+Today a grid over the window reaches every stream of the call (`tests/test_stream_inheritance.py`).
+
+## Where each setting of today is written
+
+The table is the output of `established/signal_settings.py` on 7 Dec 2026. It has one row for each
+setting that a call of today writes in `nmi.Processing`, 33 rows in all.
+
+| Today | After the renaming | Where the shape writes it |
+|---|---|---|
+| `Processing(x=...)` | `processor_x` | the class of the signal: `nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical` |
+| `Processing(x_params=...)` | `processor_params_x` | the arguments of that class. The three settings of the grid are arguments of the function |
+| `Processing(y=...)` | `processor_y` | the class of the signal: `nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical` |
+| `Processing(y_params=...)` | `processor_params_y` | the arguments of that class. The three settings of the grid are arguments of the function |
+| `Processing(w=...)` | `processor_w` | the class of the signal: `nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical` |
+| `Processing(w_params=...)` | `processor_params_w` | the arguments of that class. The three settings of the grid are arguments of the function |
+| `Processing(x_time=...)` | `timestamps_x` | `timestamps` of `nmi.Continuous` and of `nmi.Categorical` |
+| `Processing(y_time=...)` | `timestamps_y` | `timestamps` of `nmi.Continuous` and of `nmi.Categorical` |
+| `Processing(w_time=...)` | `timestamps_w` | `timestamps` of `nmi.Continuous` and of `nmi.Categorical` |
+| `Output(channel_names_x=...)` | `channel_names_x` | `channel_names` of each of the three classes |
+| `Output(channel_names_y=...)` | `channel_names_y` | `channel_names` of each of the three classes |
+| `window_size` of every kind of stream | `window_size` | an argument of the function |
+| `step_size` of every kind of stream | `step_size` | an argument of the function |
+| `min_coverage_fraction` of a continuous or a categorical stream | `min_coverage_fraction` | `nmi.Categorical(min_coverage_fraction=...)`. It goes for a continuous signal |
+| `sample_rate` of a continuous or a categorical stream | `sample_rate` | `nmi.Continuous(sample_rate=...)` and `nmi.Categorical(sample_rate=...)` |
+| `period_tolerance` of a continuous stream | `warn_period_deviation_above` | `nmi.Continuous(warn_period_deviation_above=...)` |
+| `padded_share` of a continuous stream | goes | goes |
+| `gap_multiple` of a continuous stream | `gap_factor` | `nmi.Continuous(gap_factor=...)` |
+| `bridged_share` of a continuous stream | `warn_bridged_fraction_above` | `nmi.Continuous(warn_bridged_fraction_above=...)` |
+| `bin_size` of a spike stream | `bin_size` | `nmi.Spikes(bin_size=...)` |
+| `normalize_bins` of a spike stream | `convert_counts_to_rates` | `nmi.Spikes(convert_counts_to_rates=...)` |
+| `max_spikes_per_window` of a spike stream | `max_spikes_per_window` | `nmi.Spikes(max_spikes_per_window=...)` |
+| `no_spike_value` of a spike stream | `padding_value` | `nmi.Spikes(padding_value=...)` |
+| `n_seconds` of a spike stream | `duration` | `nmi.Spikes(duration=...)` |
+| `drop_empty_windows` of a spike stream | `drop_empty_windows` | `nmi.Spikes(drop_empty_windows=...)` |
+| `exclude_bursty_neurons` of a spike stream | `drop_bursty_neurons` | `nmi.Spikes(drop_bursty_neurons=...)` |
+| `burst_threshold_multiplier` of a spike stream | `burst_factor` | `nmi.Spikes(burst_factor=...)` |
+| `encoding` of a categorical stream | `encoding_method` | `nmi.Categorical(encoding_method=...)` |
+| `max_encoding_width` of a categorical stream | `warn_encoding_width_above` | `nmi.Categorical(warn_encoding_width_above=...)` |
+| no setting of today, new for a continuous stream | `step_fraction` | an argument of the function |
+| no setting of today, new for a continuous stream | `interpolation_method` | `nmi.Continuous(interpolation_method=...)` |
+| no setting of today, new for a spike stream | `warn_window_start_spike_fraction_above` | `nmi.Spikes(warn_window_start_spike_fraction_above=...)` |
+| no setting of today, new for a spike stream | `start_pad_fraction` | `nmi.Spikes(start_pad_fraction=...)` |
+
+On 4 Dec 2026, in the twelfth answer, the owner removed two settings of a continuous stream:
+`padded_share` and `min_coverage_fraction`.
+
+## What the shape changes in the earlier decisions
+
+The owner agreed to the shape together with these three changes (the seventeenth answer of the
+author and the eighteenth answer of the owner).
+
+1. Every function takes seven groups: `preprocessing`, `model`, `training`, `evaluation`, `split`,
+   `estimator` and `output`. Since 4 Dec 2026 the plan had eight, with `processing`.
+2. The channel names are the setting `channel_names` of each signal. The plan had moved
+   `channel_names_x` and `channel_names_y` from `nmi.Output` to `nmi.Processing`.
+3. The eleven names that the owner accepted for `nmi.Processing` on 4 Dec 2026 go. They are the
+   first eleven rows of the table above.
+
+A rule of today goes with the group. A signal without settings of its own is read today with the
+settings of X (`defaults.stream_processing`). With the shape each signal has its own description, so
+two signals of one kind are each written out.
+
+## What the author suggests beyond the decision
+
+The owner has not checked these four points.
+
+1. *The names of the classes.* `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical`. The kinds of
+   today are `'continuous'`, `'spike'` and `'categorical'`.
+2. *A plain array.* A plain array of two dimensions is a continuous signal without a clock, as in
+   `block_mi` today. A plain array of three dimensions contains rows that were built before the
+   call, as today.
+3. *Spike times without a description.* A list of spike-time arrays that is passed without
+   `nmi.Spikes` stops the call with a message that names `nmi.Spikes`. Today such a call stops with
+   a message about rows that do not line up.
+4. *What a record shows.* A setting of a record is read as an attribute, as in `spikes.bin_size`. A
+   record prints its kind, the size of its data and the settings that the user set. It does not
+   print the data.
+
+## What is rewritten from this file
+
+The steps below describe the form before 7 Dec 2026. They are rewritten once the owner has checked
+the four suggestions.
+
+- Phase W in `4_data_training.md`. W-07 resolves the settings of a stream. W-08 names the kinds of a
+  stream.
+- Step A-02 in `5_api_pages_release.md`, with the signatures of `OWN` and `SHARED` in
+  `call_forms.py` and the translation of the 128 `Processing` objects of today.
+- The eleven names of `nmi.Processing` in `names.md` and the counts of that file.
+- The rule "How a setting is passed" and the decision on eight groups in `README.md`.

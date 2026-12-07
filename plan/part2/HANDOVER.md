@@ -12,7 +12,7 @@ rewritten when the planning ends. Each implementing session adds one entry to th
 ## The task
 
 Part 1 made the library correct and coherent as it is. It is executed and pushed. The whole test
-suite passed on the machine of the planning on 4 Dec 2026, with 2767 passed tests and 12 skipped
+suite passed on the machine of the planning on 7 Dec 2026, with 2821 passed tests and 12 skipped
 tests.
 
 Part 2 consolidates the package before its first release. The library was built in steps, and
@@ -23,7 +23,7 @@ decided. Nothing is released, so no step keeps an old name alive.
 The work is 96 open steps in ten phases. An eleventh phase, B, was executed by Part 1. The index at
 the end of `README.md` lists every step. A tick marks the 21 steps that Part 1 closed.
 
-## The state of the plan on 5 Dec 2026
+## The state of the plan on 7 Dec 2026
 
 **Decided.** The owner decided the form of a call, every name, the groups of settings and how a
 continuous stream is read. `README.md` lists every decision under "Decisions". The names are in
@@ -40,8 +40,8 @@ phases in the order of the table. Start with the first phase that is ready and h
 | 4 | R: one table for each kind of name | `2_moves_registries.md` | 6 | ready |
 | 5 | E: one path from a call to its result | `3_engine.md` | 14 | ready |
 | 6 | T: the trainer and the task | `4_data_training.md` | 8 | ready |
-| 7 | W: one window grid and the data layer | `4_data_training.md` | 11 | waiting for the owner |
-| 8 | A: the public API | `5_api_pages_release.md` | 14 | waiting for the owner |
+| 7 | W: one window grid and the data layer | `4_data_training.md` | 11 | waiting. Its steps are rewritten from `signals.md` first |
+| 8 | A: the public API | `5_api_pages_release.md` | 14 | waiting for the owner and for the rewrite of A-02 and A-03 |
 | 9 | N: the names | `5_api_pages_release.md` | 8 | waiting, because it runs after phase A |
 | 10 | P: the pages, the packaging and the release | `5_api_pages_release.md` | 14 | each step says under **When** what it waits for |
 
@@ -49,14 +49,20 @@ The six ready phases contain 49 of the 96 steps. Phase T is written after phase 
 does not use the results of phase W, so it runs first while W waits. Item 1 of step P-07 removes a
 branch of a test that looked for the former `ROADMAP.md`, so it runs before phase L.
 
+**Decided on 7 Dec 2026 and not yet in the steps.** The description of a signal travels with the
+signal, as in `nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(speed, timestamps=t),
+window_size=0.5)`. The group `nmi.Processing` goes. Plain MI is one function, `mi`, with
+`window_size`. `signals.md` says what follows and where each setting of today is written. Phase W,
+the steps A-02 and A-03, `names.md` and `call_forms.py` describe the form before this decision. Do
+not start phase W or A until they are rewritten.
+
 **What is open.** The table lists what the owner has not decided, the steps that it touches,
 and what you do until it is decided.
 
 | Open | The steps that it touches | Until it is decided |
 |---|---|---|
-| How a call describes its streams (the shape of `nmi.Processing`). The author suggested the shape in which the description travels with the signal, as in `nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(speed, timestamps=t), window_size=0.5)` (`README.md`, "The seventeenth answer"). The owner has not decided | Phases W and A, and N-02 | Do not start phase W or A. Phase W is rewritten around the rule that a window contains recorded samples only once this point is decided. The details of that rule are decided |
-| Whether `mi`, `instantaneous_mi` and `block_mi` stay three functions. The author suggested one function, `mi`, with `window_size` | A-02 | Do not start phase A |
-| Named roles for transfer entropy (`source=`, `target=`). By the rule that a setting has one name everywhere, the author keeps `transfer_entropy(x, y, ...)` as the transfer from X to Y. The owner has not remarked on it | A-02 | Keep `transfer_entropy(x, y, ...)`. Say the direction in the docstring |
+| The form of a named direction for the four quantities whose value depends on the order of their two signals. The author suggested the required keywords `source=` and `target=`, as in `nmi.transfer_entropy(source=x, target=y, history_window=5)` (`README.md`, "The eighteenth answer"). The owner has not decided | A-02, A-03 and the keys of a result in N-06 | Do not start phase A |
+| Four small suggestions on the signals of a call: the names of the three classes, what a plain array means, spike times without a description, and what a record shows (`signals.md`, "What the author suggests beyond the decision"). The owner has not checked them | Phases W and A | Do not start phase W or A |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike stream, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
 | The choices of the release. One of them is whether the changelog of the released branch contains the development record | P-01, P-03, P-05 and P-14 | Ask before these steps |
@@ -67,7 +73,9 @@ small points. Its part "The fourteenth answer" says what the owner decided after
 the ways for the two points that were open then. Its part "The fifteenth answer" says what the owner
 answered on 5 Dec 2026 and gives the new suggestion of the author for each of the two points. Its
 part "The sixteenth answer" gives the decision of the owner on both. Its part "The seventeenth
-answer" gives the question of the owner on the large topic and the answer of the author.
+answer" gives the question of the owner on the large topic and the answer of the author. Its part
+"The eighteenth answer" gives the decision of the owner on the shape and on plain MI, and what the
+author established for a named direction.
 
 ## Set-up
 
@@ -115,13 +123,14 @@ planning in all 49 calls of `numbers_guard.py`.
 environment of the planning, so the CPU build of torch and the pretrained weights of torchvision
 could not be downloaded there. A test must not need pretrained weights (A-11).
 
-**What the planning measured.** The numbers are of 4 Dec 2026, on a machine with four cores. In
-an empty environment that was installed as in step 2, the fast part of the suite ended with 2753
-passed tests and 4 skipped tests in about six minutes. The 22 slow tests passed there in about
-three minutes. The machine of the planning itself has no torchvision, so 8 tests of the
-torchvision encoder were skipped there as well. The whole suite ended on that machine with 2767
-passed tests and 12 skipped tests in about seven minutes. Step S-01 records both runs on your
-machine and lists the skipped tests with the reason of each.
+**What the planning measured.** The numbers are of 4 Dec 2026, on a machine with four cores. In an
+empty environment that was installed as in step 2, the fast part of the suite ended with 2753 passed
+tests and 4 skipped tests in about six minutes. The 22 slow tests passed there in about three
+minutes. The machine of the planning itself has no torchvision, so 8 tests of the torchvision
+encoder were skipped there as well. The whole suite ended on that machine with 2767 passed tests and
+12 skipped tests in about seven minutes. On 7 Dec 2026, after the last four fixes of Part 1 (B-22 to
+B-25), it ended there with 2821 passed tests and 12 skipped tests in about eight minutes. Step S-01
+records both runs on your machine and lists the skipped tests with the reason of each.
 
 ## What to read
 
@@ -138,6 +147,8 @@ Read in this order. The plan is long. Most of `README.md` records a discussion t
    `names_readings.jsonl`. In `README.md`, read the two parts that start with the bold words
    "How a setting is passed" and "The names of the arguments of a call".
 6. For phase W: the section "A window contains recorded samples only" of `README.md`.
+7. For phase W and phase A: `signals.md`. It says how a call describes its signals since the
+   decision of 7 Dec 2026, and where each setting of `nmi.Processing` is written.
 
 The rest of the section "The public API at the end" describes forms that were set aside. Read it
 only when you want the reason for a decision. `plan/part1/` records what Part 1 did, and
