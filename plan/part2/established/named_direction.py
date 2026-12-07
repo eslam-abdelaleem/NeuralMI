@@ -20,6 +20,10 @@ The script does three things.
    message that shows the form to write.
 3. It counts what the change touches in the tests, the tutorials and the pages of today.
 
+Since the rewrite of `call_forms.py` on 7 Dec 2026 that file contains the form with the two roles.
+`both` binds each call of part 2 here and there. The two files accept the same calls and write the
+same messages.
+
 The output of the run of 7 Dec 2026, at commit fd39886:
 
 1. The functions of two signals.
@@ -114,7 +118,7 @@ def lag_and_order() -> bool:
 # ----------------------------------------------------------------------------------------------
 
 # The arguments of each function after the two roles. They are the ones of `OWN` in call_forms.py
-# without the two signals. One recording is passed alone, as in `mi(x, pairwise=True)`.
+# without the signals. One recording is passed alone, as in `mi(x, pairwise=True)`.
 REST = {
     'transfer_entropy': "history_window, future_window=1, both_directions=False, stride=1, lag=0, "
                         "pairwise=False",
@@ -124,7 +128,7 @@ REST = {
     'cross_predictive_information': "history_window, future_window=None, stride=1",
 }
 for _name in DIRECTED:      # the arguments beside the signals are the decided ones
-    _decided = [p for p in cf.SIGNATURES[_name].parameters if p not in ('x', 'y')]
+    _decided = [p for p in cf.SIGNATURES[_name].parameters if p not in ('x', 'source', 'target')]
     _own = [p.strip().split('=')[0] for p in REST[_name].split(',')]
     assert _decided[:len(_own)] == _own, (_name, _own, _decided[:len(_own)])
 
@@ -134,7 +138,8 @@ def bind(name: str, *signals, source=None, target=None, **rest) -> dict:
     inspect.signature(eval(f"lambda *, {REST[name]}: None")).bind(**rest)
     pairwise = rest.get('pairwise', False)
     takes_pairwise = 'pairwise' in REST[name]
-    written = f"Write {name}(source=..., target=..., history_window=...)."
+    required = [p.strip() for p in REST[name].split(',') if '=' not in p]
+    written = f"Write {name}(source=..., target=..., {', '.join(f'{p}=...' for p in required)})."
     if len(signals) >= 2:
         raise TypeError(f"{name}() takes its two signals by name, because its value depends on their "
                         f"order. {written}")
@@ -165,12 +170,30 @@ class Signal:
         self.kind, self.data, self.settings = kind, data, settings
 
 
+def both(name: str, *signals, **rest) -> dict:
+    """Bind a call here and with `call` of call_forms.py. Since 7 Dec 2026 that file contains the
+    form with the two roles, so the two must accept the same calls and write the same messages."""
+    try:
+        cf.call(name, *signals, **rest)
+        theirs = None
+    except TypeError as error:
+        theirs = str(error)
+    try:
+        ours = bind(name, *signals, **rest)
+    except TypeError as error:
+        # Python words a missing argument itself, so only the messages of the two files are compared.
+        assert theirs is not None and (theirs == str(error) or 'missing' in str(error)), (theirs, str(error))
+        raise
+    assert theirs is None, theirs
+    return ours
+
+
 def test_forms() -> tuple:
     a, b, w, rec = 'a', 'b', 'w', 'recording'
-    te = lambda *s, **k: bind('transfer_entropy', *s, **k)
-    cte = lambda *s, **k: bind('conditional_transfer_entropy', *s, **k)
-    dirate = lambda *s, **k: bind('directed_information_rate', *s, **k)
-    cpi = lambda *s, **k: bind('cross_predictive_information', *s, **k)
+    te = lambda *s, **k: both('transfer_entropy', *s, **k)
+    cte = lambda *s, **k: both('conditional_transfer_entropy', *s, **k)
+    dirate = lambda *s, **k: both('directed_information_rate', *s, **k)
+    cpi = lambda *s, **k: both('cross_predictive_information', *s, **k)
     spikes_a, spikes_b = Signal('spikes', a, bin_size=0.01), Signal('spikes', b, bin_size=0.01)
 
     good = [

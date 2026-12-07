@@ -1,6 +1,6 @@
 # The names of the settings
 
-**Status on 5 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first audit
+**Status on 7 Dec 2026.** This file answers point 13 of `README.md`. The owner read the first audit
 on 3 Dec 2026, accepted every suggestion that the answer did not mention, and raised five points.
 The sections below contain the answers of the author to those points. On 4 Dec 2026 the owner
 accepted the rules of a name (see "The fourth answer of the owner"). On the same day the owner
@@ -26,17 +26,20 @@ names of the six tuning numbers mean nothing to a user. In the sixteenth answer 
 owner decided that the six become constants of the module and that the default of `padding_value`
 stays 0.0. A spike stream gains a warning threshold and a pad for a spike at the start of a window
 (see "The sixteenth answer of the owner"). The owner has not confirmed the names of these two
-settings. No name has changed in the package.
+settings. On 7 Dec 2026 the owner decided how a call describes its signals (see "The eighteenth to
+the twentieth answer of the owner"). The group `nmi.Processing` goes. A signal is a plain array or
+an object of one of three classes. The window is an argument of the function. Four functions name
+their two signals `source` and `target`. No name has changed in the package.
 
 **The result.** A user of the library can write 195 settings. Eleven rules now say how a name is
-built, and `names_grammar.py` tests them on every setting. A rule covers 117 of the settings. Today
-51 of them follow every rule that covers them. With the names of this file all 117 do. 111 names
-change, 74 stay, ten settings go and eleven are new. The library then has 196 settings. Two readers
-who had never seen the library read 131 of the 195 names of today right. Two other readers read the
-195 names that the owner had accepted by then. They read 182 right, and no name was read wrong by
-both. Later answers of the owner added nine settings. No reader has seen them. Readers of the same
-two kinds read 184 other names: the functions, the values of a setting and the keys of a result.
-They read 167 of them right, and none was read wrong by both.
+built, and `names_grammar.py` tests them on every setting. A rule covers 109 of the settings. Today
+49 of them follow every rule that covers them. With the names of this file all 109 do. 107 names
+change, 72 stay, 16 settings go and 13 are new. The finished library then has 188 different names of
+a setting. Two readers who had never seen the library read 131 of the 195 names of today right. Two
+other readers read the 195 names that the owner had accepted by then. They read 182 right, and no
+name was read wrong by both. Later answers of the owner added 13 names. No reader has seen them.
+Readers of the same two kinds read 184 other names: the functions, the values of a setting and the
+keys of a result. They read 167 of them right, and none was read wrong by both.
 
 ## The five points of the owner
 
@@ -74,7 +77,7 @@ On 4 Dec 2026 the owner answered the six questions that were left.
 | | The question | The answer of the owner | What follows |
 |--|----|----|----|
 | 1 | `custom_quantity` in place of `offset_quantity` | yes | decided |
-| 2 | Four moves between groups: `save_best_model_path` and `track_train_mi` to `nmi.Output`, the channel names to `nmi.Processing`, `warn_chunk_rows_below` to `nmi.Rigorous` | yes | decided |
+| 2 | Four moves between groups: `save_best_model_path` and `track_train_mi` to `nmi.Output`, the channel names to `nmi.Processing`, `warn_chunk_rows_below` to `nmi.Rigorous` | yes | decided. Since the eighteenth answer the channel names are the setting `channel_names` of each signal |
 | 3 | One group or two groups for the 41 settings of `nmi.Training` | two groups | `nmi.Training` keeps 18 settings. The new group `nmi.Evaluation` contains 23 |
 | 4 | The understanding of `nmi.dimensionality` and of its reference fit, as the author described it | it is correct | the procedure stays |
 | 5 | The names of `nmi.dimensionality` | yes | 17 names. The ceiling threshold leaves the function |
@@ -244,7 +247,42 @@ assumed. Each has an open text in the record. `names_grammar.py` prints the two 
 
 The counts of this file change with the answer. 111 names change, 74 stay, ten settings go and
 eleven are new. The library then has 196 settings. A rule covers 117 of the settings of today. No
-reader has seen the two new names.
+reader has seen the two new names. The answers of 7 Dec 2026 changed the counts again (see the next
+section).
+
+## The eighteenth to the twentieth answer of the owner
+
+On 7 Dec 2026 the owner decided how a call describes its signals. `README.md` gives the three
+answers in the parts "The eighteenth answer", "The nineteenth answer" and "The twentieth answer".
+`signals.md` describes the form. Four points of the answers are about a name. The seventeenth answer
+(5 Dec 2026) decided no name.
+
+| | The point | The answer of the owner | What follows for the names |
+|--|----|----|----|
+| 1 | Where a call describes its signals: in the group `nmi.Processing`, or on each signal, with the window as an argument of the function | "Agree on C" | The group `nmi.Processing` goes. A signal is a plain array or an object of a class that contains the data and their description. The six settings for the kind and for the settings of a stream have no name any more. The class says the kind. The settings of a stream are the arguments of the class. `timestamps_x`, `timestamps_y` and `timestamps_w` become the one setting `timestamps`. `channel_names_x` and `channel_names_y` become the one setting `channel_names`. `window_size`, `step_size` and `step_fraction` keep their names and are arguments of the five functions that cut windows |
+| 2 | The three functions for plain MI | "All are the same thing with window size as an option, agree" | `instantaneous_mi` and `block_mi` go. Plain MI is `nmi.mi`, with `window_size`. The library has twelve quantity functions. With `nmi.dimensionality` and `nmi.coding_precision`, 14 functions estimate |
+| 3 | The names of the three classes | "all works, except something that i might have not got about c". Point c is the message for spike times without a description, and the names were another point | `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` are decided |
+| 4 | How a function with a direction takes its two signals | "yes" to the two required keywords | `source` and `target` are new. Four functions take them: `transfer_entropy`, `conditional_transfer_entropy`, `directed_information_rate` and `cross_predictive_information` |
+
+**The keys of a directed result.** Seven keys of a result named a signal as `x` or `y` in the fourth
+reading, as in `estimate_yx`. A call of the four functions names its signals `source` and `target`,
+so the result uses the same two words. The author suggested the seven names together with the two
+keywords. The owner said yes to that form and did not remark on the seven names, so they count as
+assumed. No reader has read them. The section "The keys of a result" lists them.
+
+**The answer to a name in the wrong place.** In the twentieth answer the owner asked whether the
+message for a name in the wrong place says where the name belongs, and whether it does so for every
+input. `README.md` states the one rule that answers this ("One answer for a name that a place does
+not have"). The rule changes no name. It uses the record of this file. `call_forms.py` reads from
+`names_readings.jsonl` which place has each name.
+
+**The counts of this file change with the answers.** 107 names change, 72 stay, 16 settings go and
+13 are new. The 192 lines of the record with a name after the renaming contain 188 different names.
+Three names are written in more than one line of the record: `window_size` in two, `timestamps` in
+three and `channel_names` in two. A rule covers 109 of the settings of today. Eight settings left
+the rules. They ended in a side or in `_params` because the group had one field for each signal. No
+reader has seen `timestamps`, `channel_names`, `source` and `target`. Both readers of the fourth
+reading had read right each of the eleven names that went.
 
 ## The rules of a name
 
@@ -263,7 +301,7 @@ then the side.
 A reader who knows the three lists below can tell what kind of setting a name is before reading
 its documentation.
 
-**The role is the first word.** It says what kind of setting this is. 82 of the 196 names start with
+**The role is the first word.** It says what kind of setting this is. 82 of the 188 names start with
 a role. Today 38 of the 195 do.
 
 | First word | The setting is | Settings | Examples |
@@ -282,7 +320,7 @@ a role. Today 38 of the 195 do.
 Six more switches have a verb of their own: `gaussianize`, `rotate_each_epoch`,
 `convert_counts_to_rates`, `freeze_encoder`, `freeze_encoder_y` and `equalize_rows`.
 
-**The unit is the last word before the side.** It says what kind of value this is. 125 names end in
+**The unit is the last word before the side.** It says what kind of value this is. 120 names end in
 a unit.
 
 | Last word | The value is | Examples |
@@ -297,16 +335,18 @@ a unit.
 | `_params` | a dict that is passed on to a part | `optimizer_params` |
 | `_path`, `_device`, `_indices`, `_names`, `_value` | what the word says | `train_indices`, `padding_value` |
 
-**The side is the last word.** `_x`, `_y` and `_w` name the signal, and `_head` names the head of
-the hybrid critic. 28 names end in a side. Today the side stands first in six settings of
-`nmi.Processing` (`x_params`, `x_time`), in the middle of `lr_head_multiplier`, and last everywhere
-else.
+**The side is the last word.** `_x` and `_y` name the signal, and `_head` names the head of the
+hybrid critic. 17 names end in a side: 16 settings of `nmi.Model` and of `nmi.Training`, and
+`half_window_x` of `nmi.mi_rate`. The description of a signal has no side since the eighteenth
+answer of the owner. Its settings are the arguments of the class of the signal, as in
+`nmi.Continuous(lfp, timestamps=t)`. Today the side stands first in six settings of `nmi.Processing`
+(`x_params`, `x_time`), in the middle of `lr_head_multiplier`, and last everywhere else.
 
-**A name without a role and without a unit is the thing itself.** 30 names are of this kind. They
-are a part that is chosen by its name (`encoder`, `critic`, `optimizer`, `scheduler`,
-`activation`), a term that every user of the field knows (`dropout`, `patience`, `seed`, `stride`,
-`lag`), or an argument that says what the function estimates (`given`, `pairwise`,
-`both_directions`, `rigorous`, `permutation`).
+**A name without a role and without a unit is the thing itself.** 27 names are of this kind. They
+are a part that is chosen by its name (`encoder`, `critic`, `optimizer`, `scheduler`, `activation`),
+a term that every user of the field knows (`dropout`, `patience`, `seed`, `stride`, `lag`,
+`timestamps`), or an argument that says what the function estimates (`given`, `source`, `target`,
+`pairwise`, `both_directions`, `rigorous`, `permutation`).
 
 **What the rules change.** `names_grammar.py` counts, for each rule, the settings that the rule
 covers and the names that follow it.
@@ -320,15 +360,16 @@ covers and the names that follow it.
 | A share between 0 and 1 ends in `_fraction` | 11 | 5 | 11 |
 | "This many times something" ends in `_factor` | 3 | 0 | 3 |
 | A choice of how a step is done ends in `_method` or `_transform` | 11 | 2 | 11 |
-| The signal or the part that a setting belongs to comes last | 23 | 15 | 23 |
+| The signal or the part that a setting belongs to comes last | 15 | 13 | 15 |
 | A request for more output starts with `return_`, `track_` or `save_` | 7 | 6 | 7 |
-| A dict that is passed on to a part ends in `_params` | 8 | 8 | 8 |
+| A dict that is passed on to a part ends in `_params` | 5 | 5 | 5 |
 | An object of the user that replaces a part starts with `custom_` | 3 | 3 | 3 |
 
-The table counts the settings of today. The eleven new settings follow their rules as well.
-`n_repeats` starts with `n_`. `step_fraction` and `start_pad_fraction` end in `_fraction`.
+The table counts the settings of today. The 13 new settings follow their rules as well. `n_repeats`
+starts with `n_`. `step_fraction` and `start_pad_fraction` end in `_fraction`.
 `interpolation_method` ends in `_method`. The three new thresholds start with `warn_` and end in
 `_above` or `_below`. The four new switches start with a verb. Two of them end in the side `_y`.
+`source` and `target` are plain things.
 
 Today one idea is written with many words. A share ends in `_fraction`, `_improvement`, `_ratio`,
 `_share` or `_shift`. A factor ends in `_multiple` or `_multiplier`. A choice of a method ends in
@@ -391,11 +432,10 @@ N-02 removes the second name.
 
 The rule is that the name of the field is also the key of a sweep, the column of a result and the
 word in a message. A name must therefore make sense without its group. `method` does not, and
-`split_method` does. Both readers read `split_method` right, with high confidence. The repeated
-word in `nmi.Split(split_method='blocked')` is the price. The same rule gives
-`split_gap_fraction`, `processor_x`, `processor_params_x` and `timestamps_x`. It also removes the
-second names from `config.py`. The name of the estimator is the one field that is written without
-a keyword, as in `nmi.Estimator('ksg')`, and a sweep calls it `estimator`.
+`split_method` does. Both readers read `split_method` right, with high confidence. The repeated word
+in `nmi.Split(split_method='blocked')` is the price. The same rule gives `split_gap_fraction`. It
+also removes the second names from `config.py`. The name of the estimator is the one field that is
+written without a keyword, as in `nmi.Estimator('ksg')`, and a sweep calls it `estimator`.
 
 **One idea, one word.** The same thing has one word in every name, in every key of a result and on
 the pages.
@@ -425,9 +465,9 @@ for its own nearest-neighbour estimator of mutual information. The readers read 
 `learning_rate`, `batch_size`, `dropout`, `kernel_size` and `patience` already follow the rules
 and stay.
 
-`stride` of a function and `step_size` of a processor stay two words. A call can have both. A
-quantity that is defined by time offsets takes a processor whose rows are one step wide, and
-`stride` counts those rows.
+`stride` and `step_size` stay two words. `step_size` is the distance between two windows of a
+function that cuts windows, in the unit of `window_size`. `stride` counts the time steps between two
+rows of a function over time. No function takes both (`OWN` in `call_forms.py`).
 
 ## How the names were read
 
@@ -456,10 +496,11 @@ readings count for less than two people. A name that both readers read wrong is 
 it misleads. A name that both read right can still mislead a person.
 
 `names_readings.jsonl` contains one line for each setting: the name of today, the name after the
-renaming (`final`), the name shown in each reading, the four verdicts, the eight guesses, the
-rules that cover the setting and the group that it moves to (`moves_to`).
-`names_other_readings.jsonl` contains the readings of the functions, the values and the keys of a
-result, the groups that the readers chose for each setting, and the matching task on
+renaming (`final`), the name shown in each reading, the four verdicts, the eight guesses, the rules
+that cover the setting and the place that it moves to (`moves_to`). The place is a group, a class of
+a signal or "a quantity function". A setting of a signal that two or three classes have lists each
+of them. `names_other_readings.jsonl` contains the readings of the functions, the values and the
+keys of a result, the groups that the readers chose for each setting, and the matching task on
 `nmi.dimensionality`.
 
 ## What the four readings showed
@@ -480,9 +521,12 @@ adds `interpolation_method`. The twelfth answer removes `warn_padded_fraction_ab
 `warn_retained_window_fraction_below`. Both readers had read the removed name right. The fourteenth
 answer adds `equalize_rows` and `warn_networks_above`. The sixteenth answer removes the six tuning
 numbers of `nmi.dimensionality` and adds two settings of a spike stream. Both readers had read three
-of the six names right. The other three were in between. Of the 196 names after, both readers read
-177 right, ten are in between and nine were not read. The paragraphs below report the readings as
-they were, so they contain the six names.
+of the six names right. The other three were in between. The eighteenth answer removes eleven names
+that both readers had read right. They are the six names for the kind and for the settings of a
+stream and the five names with a side for the time stamps and for the channel names. The answer adds
+`timestamps` and `channel_names`. The nineteenth answer adds `source` and `target`. Of the 188
+different names after, both readers read 165 right, ten are in between and 13 were not read. The
+paragraphs below report the readings as they were, so they contain the names that went.
 
 **From the second reading to the third.** The rules changed 63 names after the second reading.
 The third reading shows that the rules did not cost what the second reading had gained. Eight
@@ -521,15 +565,25 @@ four readings in order.
 
 ### Arguments of a quantity function
 
-17 settings. 2 change. `n_repeats` is new.
+17 settings. 2 change. Five settings are new: `n_repeats`, `equalize_rows`, `warn_networks_above`,
+`source` and `target`. Since the eighteenth answer `step_size` and `step_fraction` are arguments of
+a function as well. The record lists both under the continuous stream.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
 | `half_width` | `half_window_x` | It is the window of X. It reaches this many steps to each side of the present. The signal comes last. | PP → RR → RR → RR |
 | `bidirectional` | `both_directions` | `nmi.Model` has a `bidirectional` for another thing, a GRU or an LSTM that reads a sequence both ways. | RR → RR → RR → RR |
 | new | `n_repeats` | The number of times that each configuration is run. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | RR |
+| new | `equalize_rows` | A switch with a verb of its own. It is an option of every sweep that changes the number of rows. It replaces `Lag(equalize_n=...)` (the thirteenth and the fourteenth answer). | not read |
+| new | `warn_networks_above` | A threshold that only warns. It is the threshold of the warning for a call that trains very many networks, with the default 100 (the thirteenth and the fourteenth answer). | not read |
+| new | `source` | The signal whose past is read. It is a required keyword of the four functions with a direction (the nineteenth answer). | not read |
+| new | `target` | The signal that is predicted. It is a required keyword of the same four functions. | not read |
 
 Kept, read right by both readers: `given`, `history_window`, `future_window`, `window_size`, `stride`, `lag`, `pairwise`, `sweep_grid`, `rigorous`, `permutation`, `n_workers`, `seed`, `device`, `verbose`, `show_progress`.
+
+`window_size` is the window of a call since the eighteenth answer. `nmi.mi(x, y, window_size=10)` is
+the `block_mi` of today. Five functions take it: `mi`, `conditional_mi`, `interaction_information`,
+`dimensionality` and `coding_precision`.
 
 ### `nmi.Permutation`
 
@@ -608,26 +662,27 @@ Kept, read right by both readers: `corruption_method`.
 
 ### `nmi.Processing`
 
-9 settings. 9 change.
+9 settings. The group goes with the eighteenth answer of the owner. Six of its settings then have no
+name. The other three become one setting of a signal.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
-| `x` | `processor_x` | The name is the same everywhere. The engine and a sweep call it `processor_type_x` today. The signal comes last. | RR → RR → RR → RR |
-| `x_params` | `processor_params_x` | As `processor_x`. A dict that is passed on to a part ends in `_params`. | RR → RR → RR → RR |
-| `y` | `processor_y` | As `processor_x`. | RR → RR → RR → RR |
-| `y_params` | `processor_params_y` | As `processor_params_x`. | RR → RR → RR → RR |
-| `w` | `processor_w` | As `processor_x`. Today the engine writes `w_processor_type`, with the signal first. | RR → RR → RR → RR |
-| `w_params` | `processor_params_w` | As `processor_params_x`. | RR → RR → RR → RR |
-| `x_time` | `timestamps_x` | The value is the list of the time stamps of the samples. The signal comes last. | RR → RR → RR → RR |
-| `y_time` | `timestamps_y` | As `timestamps_x`. | RR → RR → RR → RR |
-| `w_time` | `timestamps_w` | As `timestamps_x`. | RR → RR → RR → RR |
+| `x`, `y`, `w` | no name | The kind of a signal is the class of its object: `nmi.Continuous`, `nmi.Spikes` or `nmi.Categorical`. A plain array needs no kind. | RR → RR → RR → RR each |
+| `x_params`, `y_params`, `w_params` | no name | The settings of a signal are the arguments of its class, as in `nmi.Spikes(spike_times, bin_size=0.01)`. | RR → RR → RR → RR each |
+| `x_time`, `y_time`, `w_time` | `timestamps` | The value is the list of the time stamps of the samples. It is a setting of `nmi.Continuous` and of `nmi.Categorical`. A setting of a signal has no side. | RR → RR → RR → RR each. `timestamps` was not read |
 
-The shape of this group is a part of point 2 of `README.md`. The names above fit the shape of today, one processor and one dict of settings for each signal.
+The third and the fourth reading showed nine names with a side for this group: `processor_x`,
+`processor_params_x` and `timestamps_x`, and the same three for `y` and for `w`. The owner had
+accepted them on 4 Dec 2026. They fitted the shape of today, one kind and one dict of settings for
+each signal. `signals.md` lists where each setting of a stream is written in the finished library.
 
 ### Settings of a continuous stream
 
-8 settings. 3 change and `padded_share` goes. `min_coverage_fraction` goes for a continuous
-stream and stays for a categorical one. `step_fraction` and `interpolation_method` are new.
+8 settings. 3 change and `padded_share` goes. `min_coverage_fraction` goes for a continuous stream
+and stays for a categorical one. `step_fraction` and `interpolation_method` are new. Since the
+eighteenth answer the settings of a continuous stream are the arguments of `nmi.Continuous`,
+together with `timestamps` and `channel_names`. `window_size`, `step_size` and `step_fraction` are
+arguments of the function.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -657,6 +712,8 @@ Kept, read right by both readers: `window_size`, `sample_rate`. Both readers als
 ### Settings of a spike stream
 
 8 settings. 5 change. `warn_window_start_spike_fraction_above` and `start_pad_fraction` are new.
+Since the eighteenth answer the settings of a spike stream are the arguments of `nmi.Spikes`,
+together with `channel_names`.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
@@ -686,7 +743,9 @@ Kept, read right by both readers: `bin_size`, `max_spikes_per_window`, `drop_emp
 | `max_encoding_width` | `warn_encoding_width_above` | It only sets when the call warns. | PP → RR → RR → RR |
 
 A categorical stream also keeps `min_coverage_fraction`. The record lists that setting under the
-continuous stream. A continuous stream loses it with the twelfth answer.
+continuous stream. A continuous stream loses it with the twelfth answer. Since the eighteenth answer
+the settings of a categorical stream are the arguments of `nmi.Categorical`, together with
+`timestamps`, `sample_rate` and `channel_names`.
 
 ### `nmi.Preprocessing`
 
@@ -824,15 +883,14 @@ Kept, read right by both readers: `name`, `clip`, `gaussianize`.
 
 ### `nmi.Output`
 
-10 settings. 3 change.
+10 settings. 5 change.
 
 | Today | After | Why | Readings |
 |--|--|----|--|
 | `track_spectral_history` | `track_embedding_spectrum` | One reader took it for the spectrum of the weights. | RW → RR → RR → RR |
 | `whitening` | `embedding_whitening_method` | A choice ends in `_method`. Both readers placed `whitening_method` in `Preprocessing`, so the name says what is whitened. | PP → PP → RR → RR |
 | `rotated_embeddings_per_epoch` | `rotate_each_epoch` | Both readers took it for a switch that stores embeddings at every epoch. It changes the rotation that is applied. | PP → RR → RR → RR |
-
-Kept, and moved to another group: `channel_names_x` to `nmi.Processing`, `channel_names_y` to `nmi.Processing`.
+| `channel_names_x`, `channel_names_y` | `channel_names` | The names of the channels describe a signal. They are a setting of each of the three signal classes, without a side (the eighteenth answer). | RR → RR → RR → RR each. `channel_names` was not read |
 
 Kept, read right by both readers: `units`, `return_embeddings`, `track_embeddings`, `return_rotated_embeddings`, `return_rotation_matrices`.
 
@@ -1069,10 +1127,13 @@ mixed order and the group names without any description. For each setting they c
 which they would look for it. The list left out the second and the third signal of a setting
 (`_y`, `_w`) and the name of the estimator.
 
-The test ran twice. The third reading used the nine groups of today. Its result led to four
-moves, to four names with one more word and to the question of a second group beside
-`nmi.Training`. The owner decided all three on 4 Dec 2026. The fourth reading repeated the test
-with new readers, with ten groups and with every setting in its group after these decisions.
+The test ran twice. The third reading used the nine groups of today. Its result led to four moves,
+to four names with one more word and to the question of a second group beside `nmi.Training`. The
+owner decided all three on 4 Dec 2026. The fourth reading repeated the test with new readers, with
+ten groups and with every setting in its group after these decisions. The test ran before the owner
+decided the form of the signals on 7 Dec 2026. Its group `processing` contained the settings of the
+streams. In the finished library they are the arguments of the three signal classes and the window
+arguments of a function (`signals.md`).
 
 | Group | Settings in the list | Both readers chose it | One reader | Neither |
 |--|--|--|--|--|
@@ -1104,13 +1165,14 @@ the new group. The other four are differences between readers (`clip`, `gap_fact
 differences between readers as well: `use_zero_start`, and three settings of a spike stream that
 one reader placed in `preprocessing`.
 
-**The group names work.** `evaluation` was new in the fourth reading. Both readers placed in it
-all 18 settings of the group that are no warning threshold. Both readers of the third reading had
-found 12 of the same 18 in `training`. `training` now contains what a reader expects there. Both
-readers found 16 of its 17 settings, and one looked for `use_random_window_offset` in
-`processing`. `processing` and `preprocessing` differ by three letters. The readers chose one for
-a setting of the other in 3 of 62 placements in the third reading and in 3 of 64 in the fourth.
-The test gives no reason to rename a group.
+**The group names work.** `evaluation` was new in the fourth reading. Both readers placed in it all
+18 settings of the group that are no warning threshold. Both readers of the third reading had found
+12 of the same 18 in `training`. `training` now contains what a reader expects there. Both readers
+found 16 of its 17 settings, and one looked for `use_random_window_offset` in `processing`.
+`processing` and `preprocessing` differ by three letters. The readers chose one for a setting of the
+other in 3 of 62 placements in the third reading and in 3 of 64 in the fourth. The test gives no
+reason to rename a group. The group `nmi.Processing` goes with the eighteenth answer, so the
+finished library has one of these two names.
 
 **Four settings move.** The owner agreed to the moves on 4 Dec 2026. For the first three, both
 readers of the third reading looked in another group, and that group fits what the setting does.
@@ -1121,7 +1183,7 @@ setting. It changes no name and no behaviour.
 |--|----|--|--|----|--|
 | `save_best_model_path` | The path of a file. The weights of each trained network are saved there at its best epoch. | `nmi.Training` | `nmi.Output` | It changes nothing in the training. It asks for something that the call leaves behind. | both chose `output` |
 | `track_train_mi` (today `eval_train`) | The MI on the training rows is also measured at every epoch, and the curve is kept. The value is `True`, a fraction of the rows, a number of rows or `'full'`. | `nmi.Training` | `nmi.Output` | It adds a curve to the result and changes no estimate. `nmi.Output` already contains `track_embeddings` and `track_embedding_spectrum`. | both chose `output` |
-| `channel_names_x`, `channel_names_y` | The names of the channels. Only the result and the figure of `pairwise` use them, as labels. | `nmi.Output` | `nmi.Processing` | They describe the signal. | both chose `processing` |
+| `channel_names_x`, `channel_names_y` | The names of the channels. Only the result and the figure of `pairwise` use them, as labels. | `nmi.Output` | `nmi.Processing` in the fourth reading. Since the eighteenth answer they are the setting `channel_names` of each signal class | They describe the signal. | both chose `processing` |
 | `warn_chunk_rows_below` (today `min_reliable_samples`) | The correction warns when a chunk has fewer rows than this. | `nmi.Training` | `nmi.Rigorous` | Only the correction reads it. | one chose `rigorous`, one chose `output` |
 
 ```python
@@ -1130,8 +1192,8 @@ training=nmi.Training(eval_train=True, save_best_model_path='best.pt', min_relia
 output=nmi.Output(channel_names_x=['CA1-1', 'CA1-2'])
 
 # after the moves, with the new names
+lfp = nmi.Continuous(recording, channel_names=['CA1-1', 'CA1-2'])
 rigorous=nmi.Rigorous(warn_chunk_rows_below=200)
-processing=nmi.Processing(channel_names_x=['CA1-1', 'CA1-2'])
 output=nmi.Output(track_train_mi=True, save_best_model_path='best.pt')
 ```
 
@@ -1315,7 +1377,16 @@ Five more findings came from reading the list of public names.
 
 All the function names from the literature were read right in both readings: `transfer_entropy`,
 `active_information_storage`, `predictive_information`, `instantaneous_mi`, `block_mi`, `mi_rate`,
-`instantaneous_exchange` and `directed_information_rate`.
+`instantaneous_exchange` and `directed_information_rate`. `instantaneous_mi` and `block_mi` go with
+the eighteenth answer. Plain MI is the one function `nmi.mi`. Its argument `window_size` selects
+what the two functions computed.
+
+**The three signal classes.** `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` are new with the
+eighteenth answer. The owner accepted the names in the nineteenth answer. Each name is the kind of a
+stream of today: `'continuous'`, `'spike'` and `'categorical'`. No reading of this file showed the
+class names. Four of the six readers of the test of the shapes read and wrote calls with them, two
+of them in the form that the owner chose. All four answered every question right and wrote every
+call right (`established/shape_readers.md`).
 
 ## The values of a setting
 
@@ -1489,15 +1560,22 @@ Kept: `slope`, `is_reliable`, `r_squared`.
 |--|--|--|
 | `component` | `term` | RR |
 | `amplification_factor` | `error_amplification` | RR |
-| `amplification_factor_yx` | `error_amplification_yx` | RR |
-| `i_xypast_yfuture` | `mi_xypast_yfuture` | RR |
-| `i_ypast_yfuture` | `mi_ypast_yfuture` | RR |
-| `i_yxpast_xfuture` | `mi_yxpast_xfuture` | RR |
-| `i_xpast_xfuture` | `mi_xpast_xfuture` | RR |
-| `te_yx` | `estimate_yx` | RR |
-| `te_yx_raw` | `estimate_yx_raw` | PP |
+| `amplification_factor_yx` | `error_amplification_reverse` | not read. The fourth reading showed `error_amplification_yx`: RR |
+| `i_xypast_yfuture` | `mi_both_pasts_target_future` | not read. The fourth reading showed `mi_xypast_yfuture`: RR |
+| `i_ypast_yfuture` | `mi_target_past_target_future` | not read. The fourth reading showed `mi_ypast_yfuture`: RR |
+| `i_yxpast_xfuture` | `mi_both_pasts_source_future` | not read. The fourth reading showed `mi_yxpast_xfuture`: RR |
+| `i_xpast_xfuture` | `mi_source_past_source_future` | not read. The fourth reading showed `mi_xpast_xfuture`: RR |
+| `te_yx` | `estimate_reverse` | not read. The fourth reading showed `estimate_yx`: RR |
+| `te_yx_raw` | `estimate_reverse_raw` | not read. The fourth reading showed `estimate_yx_raw`: PP |
 
 Kept: `mi_xw_y`, `mi_w_y`, `mi_x_y`, `failed_term`, `directionality_index`, `row_step`, `row_span`.
+
+Seven keys of this table name the two signals of a function with a direction. Since the nineteenth
+answer such a function takes its signals as `source` and `target`, so the keys use these two words
+in place of `x` and `y`. `reverse` marks the transfer from the target to the source, the direction
+that `both_directions=True` adds. `both_pasts` is the past of the source together with the past of
+the target. The author suggested the seven names on 7 Dec 2026 with the two keywords. The owner said
+yes to that form and did not remark on the names. No reader has read them.
 
 **Keys of `pairwise` and of `nmi.coding_precision`.**
 
@@ -1514,6 +1592,10 @@ Kept: `mi_xw_y`, `mi_w_y`, `mi_x_y`, `failed_term`, `directionality_index`, `row
 | `corrupt_target` | `corrupted_signal` | the name of the setting |
 
 Kept: `lag`, `n_channels`, `baseline_mi`, `corruption_method`.
+
+A pairwise result of a function with a direction names the two channels of a pair `channel_source`
+and `channel_target` (A-03). The two words are the keywords of the call. They come last, as a side
+does. No reader has read these two keys.
 
 **Keys of `nmi.dimensionality`, of the embeddings and of the permutation test.**
 
@@ -1535,10 +1617,10 @@ Kept: `embedding_dim`, `dimension_at_most`, `dimension_at_most_std`, `dimension_
 **The keys that the readers did not read right.** These are 13 of the 116. Each was read partly
 right by at least one reader, and none was read wrong.
 
-- `estimate_raw`, `estimate_raw_mean`, `estimate_yx_raw`, `train_mi_raw` and
-  `null_distribution_raw` (P, P each). `_raw` is the value before the floor at zero. The readers
-  read the value before the correction for the finite sample, alone or beside the right reading.
-  The pages have to say what `_raw` means. No shorter word was found.
+- `estimate_raw`, `estimate_raw_mean`, `estimate_yx_raw` (now `estimate_reverse_raw`),
+  `train_mi_raw` and `null_distribution_raw` (P, P each). `_raw` is the value before the floor at
+  zero. The readers read the value before the correction for the finite sample, alone or beside the
+  right reading. The pages have to say what `_raw` means. No shorter word was found.
 - `band_train_mi_low` and `band_train_mi_high` (P, P each). The first is the lower of the two
   training values at the first and the last epoch of the band. The readers read the lower edge of
   a band of training values, as the readers of the third reading had read `band_low`. The gain of
@@ -1568,7 +1650,7 @@ and the seventh answer of the owner adds one.
 
 | | Suggestion | State |
 |--|----|--|
-| 1 | `step_size` is always a distance in the unit of `window_size`, and a new `step_fraction` is the fraction. A stream with both is refused. | agreed by the owner on 3 Dec 2026 |
+| 1 | `step_size` is always a distance in the unit of `window_size`, and a new `step_fraction` is the fraction. A call with both is refused. | agreed by the owner on 3 Dec 2026. Since the eighteenth answer both are arguments of a function that cuts windows |
 | 2 | The options of an estimator are keywords, as in `nmi.Estimator('ksg', n_neighbors=4)`. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 3 | `warn_chunk_rows_below` (today `min_reliable_samples`) moves from `nmi.Training` to `nmi.Rigorous`. | agreed by the owner on 4 Dec 2026, with the other moves |
 | 4 | One definition for the shortfall of the held-out value. `Training(gap_share=0.5)` warns when the held-out value is below this share of the estimate. `held_out_gap=0.1` of `nmi.dimensionality` warns when it falls short of the training value by more than this share. With the second definition the default of `Training` stays 0.5, and any other value v becomes 1 - v. The two settings keep two names. | agreed by the owner on 4 Dec 2026, in the seventh answer: two settings, one definition |
@@ -1578,7 +1660,7 @@ and the seventh answer of the owner adds one.
 | 8 | Repeats are a setting of the run, as in `n_repeats=5`. Today a user writes `sweep_grid={'run_id': range(5)}`, and the pages call the same thing a repeat. | agreed by the owner on 4 Dec 2026 |
 | 9 | `set_verbose` goes, and `set_verbosity` takes its levels in lower case. | agreed by the owner on 4 Dec 2026, in the sixth answer |
 | 10 | "Off" is the word `'none'`, because `None` means "not set". This repairs `whitening=None`. | the owner raised no point on it in the sixth answer |
-| 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | agreed by the owner on 4 Dec 2026 |
+| 11 | Two settings move to `nmi.Output` and one pair moves to `nmi.Processing` (see where a reader looks for a setting). | agreed by the owner on 4 Dec 2026. Since the eighteenth answer the pair is the setting `channel_names` of each signal class |
 | 12 | `nmi.Training` becomes two groups, `nmi.Training` and `nmi.Evaluation`. | decided by the owner on 4 Dec 2026 |
 | 13 | The second names of 11 fields in `neural_mi/config.py` go, because a setting has one name everywhere. | agreed by the owner on 4 Dec 2026, with `split_method` |
 | 14 | `'zscore'` of `Preprocessing(channel=...)` becomes `'std'`, the word that the whitening has today. `'temporal'` becomes `'lagged'`, `'col_interleaved'` becomes `'column_interleaved'`, and the values of `curve_diagnosis` lose their spaces. | decided by the owner on 4 Dec 2026, in the seventh answer. The author had suggested `'zscore'` for both settings, and the owner chose `'std'` as the better known word |
@@ -1684,20 +1766,22 @@ The numbers of the default grid of `nmi.dimensionality` were arguments of that f
 
 ## Names that no reader has seen
 
-Nine settings are left. Three are the ones that the eighth answer of the owner added:
+13 names of a setting are left. Three are the ones that the eighth answer of the owner added:
 `use_pretrained_weights_y`, `freeze_encoder` and `freeze_encoder_y`. The fourth is
 `interpolation_method` of the tenth answer. The fifth is `warn_retained_window_fraction_below` of
 the twelfth answer. The fourteenth answer added `equalize_rows` and `warn_networks_above`. The
-sixteenth answer added `warn_window_start_spike_fraction_above` and `start_pad_fraction`.
-`names_grammar.py` lists the nine. The fourth reading showed every other setting under its name
-after the renaming. The two exceptions are `channel_split_method` and `n_channel_splits`, and the
-third reading had shown those.
+sixteenth answer added `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The
+eighteenth answer added `timestamps` and `channel_names`. The readers had read both with a side at
+the end. The nineteenth answer added `source` and `target`. `names_grammar.py` lists the 13. The
+fourth reading showed every other setting under its name after the renaming. The two exceptions are
+`channel_split_method` and `n_channel_splits`, and the third reading had shown those.
 
-The fourth reading showed every function, class and value that this file renamed up to then
-under its new name. The module
-name `nmi.transforms` was read as a part of `transforms.ZCA()`. Of the 74 keys of a result that
-change, the readers read 72 under the new name. The other two, `corrupted_signal` and
-`plateau_fraction`, report a setting, and the readers read the setting.
+The fourth reading showed every function, class and value that this file renamed up to then under
+its new name. The module name `nmi.transforms` was read as a part of `transforms.ZCA()`. Of the 74
+keys of a result that change, the readers read 72 under the new name. The other two,
+`corrupted_signal` and `plateau_fraction`, report a setting, and the readers read the setting. The
+nineteenth answer changes seven of the 72 again. Step A-03 adds two keys for the channels of a
+directed pair. No reader has read these nine keys (see "The keys of a result").
 
 The seventh and the eighth answer of the owner came after the reading. No reader saw the values
 `channel_transform='std'` and `encoder='resnet18'`, the three new settings or the class
@@ -1707,8 +1791,11 @@ built by the rule for a choice of how a step is done, and interpolation is the u
 operation. `warn_retained_window_fraction_below` is built by the rule for a threshold that only
 warns. Its middle is the key `retained_window_fraction` of a result. `equalize_rows` has a verb of
 its own. `warn_networks_above` and `warn_window_start_spike_fraction_above` are built by the rule
-for a threshold that only warns. `start_pad_fraction` is built by the rule for a share. No further
-reading is planned for these names.
+for a threshold that only warns. `start_pad_fraction` is built by the rule for a share. `timestamps`
+and `channel_names` are two names that both readers read right, without the side at their end.
+`source` and `target` are the words that the code of today uses for the two signals of a transfer
+entropy, in `te_spec(..., source='x', target='y')` (analysis/transfer.py:28). No further reading is
+planned for these names.
 
 ## For the session that renames
 
@@ -1716,9 +1803,10 @@ Nothing is released, so a new name replaces the old one in one pass over the pac
 the tutorials and the pages, and no old name stays. The pass comes after the form of a call is
 settled (point 1), because both touch the same lines.
 
-- The map of the settings is `names_readings.jsonl`, with the fields `today` and `final`. A
-  setting that goes has no `final`, and a new setting has no `today`. `moves_to` is the group
-  that a setting moves to, and `note` says what else changes with it.
+- The map of the settings is `names_readings.jsonl`, with the fields `today` and `final`. A setting
+  that goes has no `final`, and a new setting has no `today`. `moves_to` is the place that a setting
+  moves to. The place is a group, one or several classes of a signal, or "a quantity function".
+  `note` says what else changes with the setting.
 - The map of the keys of a result is the section above. `names_other_readings.jsonl` contains the
   readings.
 - `python plan/part2/names_grammar.py` must pass after any change of a name. It stops when a name
@@ -1735,6 +1823,13 @@ settled (point 1), because both touch the same lines.
   data check moves to `data/` (L-09), and the rest becomes the public module `nmi.transforms`
   (N-07). The six transform classes are the public names of that module, with `ZScore` under the
   name `Standardize`. Three helpers stay in the file and are no public names.
+- The description of a signal is no group. `nmi.Processing` goes. Its settings are the arguments of
+  `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical`, or arguments of the function. `signals.md`
+  has the table of all 33 settings. `established/signal_settings.py` checks the record against the
+  schema of the library.
+- A name that is written in the wrong place gets one answer in every place (`README.md`, "One answer
+  for a name that a place does not have"). `call_forms.py` tests the rule on every name of the
+  record.
 - The field `open` of a line of `names_readings.jsonl` says what the owner has not decided for that
   setting. After the sixteenth answer two lines have an open text. Both are about a name that the
   owner has seen and has not confirmed: `warn_window_start_spike_fraction_above` and

@@ -47,9 +47,9 @@ UNITS = ('_fraction', '_factor', '_size', '_dim', '_dims', '_window', '_rate', '
          '_grid', '_sigma', '_at_once', '_per_window', '_above', '_below')
 # A name without a role and without a unit: the value is the thing itself, a part chosen by its
 # name or a term that every user of the field knows.
-BARE = {'given', 'lag', 'pairwise', 'both_directions', 'rigorous', 'permutation', 'seed', 'device', 'verbose',
-        'stride', 'encoder', 'critic', 'optimizer', 'scheduler', 'activation', 'norm_layer', 'backbone',
-        'dropout', 'patience', 'clip', 'units', 'duration', 'processor', 'timestamps', 'corrupted_signal',
+BARE = {'given', 'source', 'target', 'lag', 'pairwise', 'both_directions', 'rigorous', 'permutation', 'seed',
+        'device', 'verbose', 'stride', 'encoder', 'critic', 'optimizer', 'scheduler', 'activation', 'norm_layer',
+        'backbone', 'dropout', 'patience', 'clip', 'units', 'duration', 'timestamps', 'corrupted_signal',
         'first_side_channels', 'name'}
 
 # ---------------------------------------------------------------------------------------------
@@ -88,7 +88,7 @@ RULES = {
         ok=lambda n: n.endswith(('_method', '_transform'))),
     'side': dict(
         text='The signal or the part that a setting belongs to comes last',
-        ids=[4, 54, 56, 58, 59, 60, 61, 94, 95, 96, 97, 99, 100, 118, 125, 126, 127, 128, 159, 168, 169, 194, 195],
+        ids=[4, 94, 95, 96, 97, 99, 100, 118, 125, 126, 127, 128, 159, 168, 169],
         ok=lambda n: n.endswith(SIDES)),
     'output': dict(
         text='A request for more output starts with return_, track_ or save_',
@@ -96,15 +96,17 @@ RULES = {
         ok=lambda n: n.startswith(('return_', 'track_', 'save_'))),
     'params': dict(
         text='A dict that is passed on to a part ends in _params',
-        ids=[54, 56, 58, 156, 158, 167, 168, 169],
+        ids=[156, 158, 167, 168, 169],
         ok=lambda n: strip_side(n).endswith('_params')),
     'custom': dict(
         text='An object of the user that replaces a part starts with custom_',
         ids=[116, 117, 118],
         ok=lambda n: n.startswith('custom_')),
 }
-# Two settings may share a name when they are one thing. `window_size` is written once per stream.
-SHARED_ON_PURPOSE = {'window_size'}
+# Settings of today that become one setting. Today each stream of a call writes its window, its clock
+# and its channel names. Since 7 Dec 2026 a call has one `window_size`, and `timestamps` and
+# `channel_names` are settings of the signal, written without a side (`signals.md`).
+SHARED_ON_PURPOSE = {'window_size', 'timestamps', 'channel_names'}
 
 
 def strip_side(name):
@@ -140,9 +142,11 @@ def main():
     rows, new = load()
     by_id = {r['id']: r for r in rows}
     after = {i: r['final'] for i, r in by_id.items() if r['final'] is not None}
+    names_after = {r['final'] for r in rows + new if r['final']}
     print(f"{len(rows)} settings today. {sum(r['final'] not in (None, r['today']) for r in rows)} change their "
           f"name, {sum(r['final'] == r['today'] for r in rows)} keep it, {sum(r['final'] is None for r in rows)} "
-          f"go, and {len(new)} are new. {len(after) + len(new)} settings after.\n")
+          f"go, and {len(new)} are new. {len(after) + len(new)} lines of the record have a name after, and "
+          f"they contain {len(names_after)} different names.\n")
 
     print(f"{'rule':<66}{'covers':>7}{'today':>7}{'after':>7}")
     broken = []
@@ -190,16 +194,17 @@ def main():
     longest = max(list(after.values()) + [r['final'] for r in new], key=len)
     print(f"The longest name after: {longest} ({len(longest)} characters).")
 
-    all_after = list(after.values()) + [r['final'] for r in new]
+    all_after = list(dict.fromkeys(list(after.values()) + [r['final'] for r in new]))
     roles = [parse(n)[0] for n in all_after]
-    print(f"Of the {len(all_after)} names after, {sum(r is not None for r in roles)} start with a role, "
+    print(f"Of the {len(all_after)} different names after, {sum(r is not None for r in roles)} start with a role, "
           f"{sum(parse(n)[1] is not None for n in all_after)} end in a unit, "
           f"{sum(parse(n)[2] is not None for n in all_after)} end in a side, and "
           f"{sum(parse(n)[0] is None and parse(n)[1] is None for n in all_after)} are a plain thing.")
     print('   by role: ' + ', '.join(f"{role} {sum(r == role for r in roles)}" for role in list(ROLES) + ['verb']))
 
-    unread = [r['final'] for r in rows + new
-              if r['final'] and r['final'] not in (r['shown_in_reading_3'], r.get('shown_in_reading_4'))]
+    unread = list(dict.fromkeys(
+        r['final'] for r in rows + new
+        if r['final'] and r['final'] not in (r['shown_in_reading_3'], r.get('shown_in_reading_4'))))
     print(f"\nNames after the renaming that no blind reader saw: {', '.join(unread) if unread else 'none'}.")
 
     still_open = [(r['today'], r['final'], r['open']) for r in rows + new if r.get('open')]
