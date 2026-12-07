@@ -31,7 +31,7 @@ from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pai
                               Rigorous, Transfer)
 from neural_mi.analysis.conditional import _cmi_rigorous_scalar, run_conditional_mi
 from neural_mi.analysis.interaction import _ii_rigorous_scalar, run_interaction_information
-from neural_mi.analysis.transfer import _te_rigorous_scalar, run_transfer_entropy
+from neural_mi.analysis.transfer import _te_rigorous_scalar, directionality_index, run_transfer_entropy
 from neural_mi.results import (_draw_axis_curve, _draw_components, _draw_dimensionality,
                                _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
                                _draw_training, _overlay_extrapolations, _overlay_training,
@@ -63,12 +63,12 @@ def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
     return negative
 
 
-def _produced(rows, details, config_keys, *, mean_cols=('test_mi',), std_cols=(),
+def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
               first_cols=(), row_scalars=None) -> Dict[str, Any]:
     """A producer's rows and how to aggregate them. The axis they run along within each configuration is
     the mode's own, declared in MODES, which produce() adds."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
-                mean_cols=list(mean_cols), std_cols=list(std_cols), first_cols=list(first_cols),
+                mean_cols=list(mean_cols), first_cols=list(first_cols),
                 row_scalars=row_scalars or {})
 
 
@@ -84,7 +84,7 @@ def _repeat_params(params: Dict[str, Any], run_id: Any, has_run_id: bool) -> Dic
 # Modes whose repeat is one network
 # ---------------------------------------------------------------------------
 
-def produce_single_network(mode, x, y, base_params, grid, *, to_bits, n_workers=1):
+def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
     """estimate and sweep: one network per repeat."""
     results = ParameterSweep(x, y, base_params).run(grid, n_workers=n_workers)
     rows, details, config_keys = single_network_rows(results, grid, to_bits)
@@ -221,11 +221,7 @@ def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
             row['te_yx'] = back_values[i]
             _floor_at_zero(row, 'te_yx')
             failed_terms += back_failed[i]
-            total = abs(row['mi']) + abs(row['te_yx'])
-            if math.isnan(total):
-                row['directionality_index'] = math.nan
-            else:
-                row['directionality_index'] = (row['mi'] - row['te_yx']) / total if total > 1e-10 else 0.0
+            row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
     for col, key, _ in spec + (_TRANSFER_REVERSE if bidirectional else []):
@@ -411,10 +407,10 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
                      first_cols=('mi_best', 'mi_curve'))
 
 
-def produce_precision(x, y, base_params, *, to_bits, n_workers=1, precision_kwargs=None):
+def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
     """One baseline network, evaluated at every tau."""
     from neural_mi.analysis.precision import run_precision_analysis
-    out = run_precision_analysis(x, y, base_params, n_workers=n_workers, **(precision_kwargs or {}))
+    out = run_precision_analysis(x, y, base_params, **(precision_kwargs or {}))
     rows = []
     for record in out['samples']:
         value = convert_record({'mi': record['mi']}, to_bits)['mi']
@@ -436,7 +432,6 @@ def produce_precision(x, y, base_params, *, to_bits, n_workers=1, precision_kwar
     for entry in (info.get('precision_thresholds') or {}).values():
         if entry.get('threshold_value') is not None:
             entry['threshold_value'] = entry['threshold_value'] * scale
-    info.pop('raw_results', None)
     return _produced(rows, {0: info}, (), mean_cols=())
 
 
@@ -615,11 +610,17 @@ def _prepare_transfer(call) -> Dict[str, Any]:
                        rows={name: s for name, s in (('x', call.x_run), ('y', call.y_run), ('w', call.w_run))
                              if s is not None},
                        processors=call.processor_of, sweep_grid=call.sweep_grid)
+    if call.rigorous and call.bidirectional:
+        warnings.warn(
+            "Transfer entropy with rigorous=True and bidirectional=True corrects the direction from "
+            "X to Y only. The other direction needs its own call with the two signals swapped.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
     if call.rigorous:
         ctx.update(_rigorous_terms(
             call, extra_data={'w_data': call.w_run} if call.w_run is not None else None,
             extra_kwargs={'history_window': history_window, 'prediction_horizon': prediction_horizon,
-                          'stride': call.stride, 'bidirectional': call.bidirectional}))
+                          'stride': call.stride}))
     return ctx
 
 
@@ -732,7 +733,7 @@ class Mode:
 
 
 def _single(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_single_network(mode, x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers)
+    return produce_single_network(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers)
 
 
 def _lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
@@ -764,8 +765,7 @@ def _dimensionality(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers
 
 
 def _precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_precision(x, y, base_params, to_bits=to_bits, n_workers=n_workers,
-                             precision_kwargs=ctx.get('precision_kwargs'))
+    return produce_precision(x, y, base_params, to_bits=to_bits, precision_kwargs=ctx.get('precision_kwargs'))
 
 
 _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the quantity, and no one "

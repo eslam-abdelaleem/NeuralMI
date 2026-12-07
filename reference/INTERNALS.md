@@ -47,14 +47,14 @@ moved in time.
 | `conditional.py`, `interaction.py`, `transfer.py` | the component trainings of the difference quantities |
 | `offsets.py` | the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `utils.build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of `processing=`) and `grid_rows` |
 
-**`neural_mi/data/`** contains the preprocessing. In `plan.py`, `RowPlan` is the
+**`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the
 one plan of every stream that a quantity uses. Both the rows of every task and
 the streams of every term come from this plan (see [The row plan](#the-row-plan)
 below). `handler.py` has `create_dataset` for any number of streams on one grid,
 `create_single_dataset` for one stream, `one_grid` (the grid's one window and
 step) and the stream containers (`AlignedStreams`, `StreamBundle`,
 `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have
-the per-processor datasets. `views.py` has the `SubsetView` used for splits.
+the per-processor datasets.
 `shift_windowing.py` has the windowing by sample number that implements the
 moves of a plan, and the phase shifter for rows thinned by a stride.
 
@@ -67,8 +67,8 @@ conditioning term first. The X of the joint term is the pair (rest of X,
 conditioning set). The plan packs this pair (`pack` in `data/plan.py`), or the
 quantity does so when it builds its rows by offset. `build_critic` then builds
 one branch per part of X from the call's encoder. Every stage that uses X takes
-the pair: `PairDecoder`, the augmentations, `StaticDataset`'s corruptions,
-`ConcatCritic` and the nonparametric estimator. **`neural_mi/estimators/`** has
+the pair: `PairDecoder`, the augmentations, `ConcatCritic` and the
+nonparametric estimator. **`neural_mi/estimators/`** has
 the bounds in `bounds.py`, registered by name in `ESTIMATORS`. KSG is in
 `ksg.py` and registered in `NONPARAMETRIC`, with its conditional form in
 `NONPARAMETRIC_CONDITIONAL`. **`neural_mi/training/trainer.py`** has the
@@ -188,8 +188,8 @@ A null trial reruns the mode's producer, with X moved in time, through the same
 `produce()` call as the observed value. The null is therefore built from exactly
 the rows that the observed value was built from. Moving the source leaves Y and
 W in place, so Y's history in transfer entropy and the link between Y and W in
-the conditional quantities are kept. The trials go through `dispatch_tasks` like
-every other task.
+the conditional quantities are kept. The trials run in a pool opened by `parallel.worker_pool`, like
+every other loop of independent work.
 
 ### Parallelism and seeds
 
@@ -302,8 +302,11 @@ stream that the call uses (`data/plan.py`). Each stream carries its processor
 and every setting. `resolve_stream` resolves these settings once from the call's
 parameters and the schema. The grid has the window and step of `one_grid`. A
 plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular
-clock that start together are windowed by sample number
-(`shift_windowing.BundleShifter`). Any other plan puts every stream on one grid
+clock that start together and step together are windowed by sample number
+(`shift_windowing.BundleShifter`). Each stream then steps by a whole number of
+its own samples, so two streams whose steps differ in time (0.5 s is 13 samples
+at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move
+more than half a sample apart. Any other plan puts every stream on one grid
 in time, from the latest start to the earliest end, through the processors' own
 datasets, and keeps a window only where every stream is valid. A plan of rows
 that were built already (`'rows'`) packs them as given.
@@ -322,7 +325,8 @@ moves the streams either by sample number or, on the grid in time, by windowing
 every stream again at the starts of the rows plus the offset
 (`plan.GridShifter`). On the grid, a row that fails a stream's rule at that
 offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans
-of its chunks (`RowPlan.cut`). A permutation trial moves X inside the plan
+of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and
+contains the rows at its indices. A permutation trial moves X inside the plan
 without moving its grid (`RowPlan.replace`).
 
 The plan contains the rows but not what a task does with them. Each term's task

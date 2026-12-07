@@ -6,7 +6,7 @@ Each decoder is the approximate inverse of the corresponding encoder in
 ``z`` (shape ``(batch, embedding_dim)``) and reconstructs the original input
 (shape ``(batch, n_channels, window_size)``).
 
-Decoders are used when ``use_decoder=True`` in ``base_params``.  The
+Decoders are used when ``use_decoder=True`` in the settings of the call.  The
 reconstruction loss (MSE between input and reconstruction) is added to the
 training objective, encouraging the encoder to retain information about the
 input while maximising mutual information with the other variable (Deep
@@ -33,10 +33,11 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import math
+import warnings
 from typing import Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import logger
+from neural_mi.logger import user_stacklevel
 from neural_mi.models.embeddings import _resolve_activation
 
 
@@ -403,11 +404,8 @@ class TransformerDecoder(BaseDecoder):
         self.window_size = window_size
         self._act = _get_output_activation(output_activation)
 
-        # Ensure hidden_dim is divisible by nhead
         if hidden_dim % nhead != 0:
-            hidden_dim = (hidden_dim // nhead) * nhead
-            if hidden_dim == 0:
-                hidden_dim = nhead
+            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by nhead ({nhead}).")
 
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
         # Learned position queries (one per time step)
@@ -531,7 +529,7 @@ def build_decoder(
     window_size : int
         Sequence length of the reconstructed output. For ``'cnn2d'``, used
         only as a fallback (assumed square) when ``height``/``width`` are not
-        given in ``**kwargs``.
+        given.
     n_layers : int
         Number of decoder layers.
     output_activation : str
@@ -587,8 +585,9 @@ def build_decoder(
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
-        logger.info(
+        warnings.warn(
             f"No dedicated decoder exists for embedding_model='{embedding_model}'. "
-            f"MLPDecoder is used for the reconstruction loss."
+            f"MLPDecoder is used for the reconstruction loss.",
+            UserWarning, stacklevel=user_stacklevel()
         )
         return MLPDecoder(**common, window_size=window_size, activation=activation)

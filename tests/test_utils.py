@@ -142,7 +142,7 @@ def test_build_critic_unknown_embedding_model_lists_options():
         build_critic('separable', {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'not_a_real_model'})
 
 
-# --- build_optimizer_and_scheduler (shared by task.py and precision.py) ---
+# --- build_optimizer_and_scheduler (called by task.py for every training) ---
 
 class TestBuildOptimizerAndScheduler:
     def _critic(self):
@@ -178,6 +178,31 @@ class TestBuildOptimizerAndScheduler:
             {'learning_rate': 1e-3, 'n_epochs': 20, 'scheduler': 'cosine'}, critic)
         assert isinstance(scheduler, torch.optim.lr_scheduler.CosineAnnealingLR)
 
+    def test_scheduler_params_override_the_library_values(self):
+        """A key that the library also sets (``T_max``, ``step_size``, ``mode``) is overridden,
+        and it must not raise "multiple values"."""
+        sched = torch.optim.lr_scheduler
+        base = {'learning_rate': 1e-3, 'n_epochs': 30}
+        _, s = build_optimizer_and_scheduler(
+            {**base, 'scheduler': 'cosine', 'scheduler_params': {'T_max': 7}}, self._critic())
+        assert isinstance(s, sched.CosineAnnealingLR) and s.T_max == 7
+        _, s = build_optimizer_and_scheduler(
+            {**base, 'scheduler': 'step', 'scheduler_params': {'step_size': 5}}, self._critic())
+        assert isinstance(s, sched.StepLR) and s.step_size == 5
+        _, s = build_optimizer_and_scheduler(
+            {**base, 'scheduler': 'plateau', 'scheduler_params': {'mode': 'min'}}, self._critic())
+        assert isinstance(s, sched.ReduceLROnPlateau) and s.mode == 'min'
+        _, s = build_optimizer_and_scheduler(
+            {**base, 'scheduler': 'cosine_warmup', 'scheduler_params': {'total_iters': 6}}, self._critic())
+        assert isinstance(s, sched.SequentialLR)
+        assert s._milestones == [6]
+
+    def test_cosine_warmup_refuses_an_unknown_scheduler_param(self):
+        with pytest.raises(ValueError, match="cosine_warmup"):
+            build_optimizer_and_scheduler(
+                {'learning_rate': 1e-3, 'n_epochs': 30, 'scheduler': 'cosine_warmup',
+                 'scheduler_params': {'gamma': 0.5}}, self._critic())
+
     def test_unknown_scheduler_raises_with_helpful_message(self):
         critic = self._critic()
         with pytest.raises(ValueError, match="torch.optim.lr_scheduler class"):
@@ -196,7 +221,7 @@ class TestBuildOptimizerAndScheduler:
         assert all(id(p) in optimized_ids for p in decoder.parameters())
 
     def test_no_decoders_by_default(self):
-        """precision.py's use case: omitting decoder_x/decoder_y must work
+        """A training without decoders: omitting decoder_x/decoder_y must work
         (they default to None) and not error."""
         critic = self._critic()
         optimizer, _ = build_optimizer_and_scheduler({'learning_rate': 1e-3}, critic)

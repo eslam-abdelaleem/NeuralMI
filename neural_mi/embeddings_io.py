@@ -12,8 +12,8 @@ under a generated name in that directory.
 
 :func:`extract_embeddings` reloads a saved critic and embeds any pair of input
 arrays with it. A saved model carries a ``build_params`` dict beside its state
-dictionary, so the architecture is rebuilt automatically. A bare state
-dictionary also loads when the caller supplies ``base_params``.
+dictionary, so the architecture is rebuilt automatically. A file that is not in
+that form is refused.
 """
 from __future__ import annotations
 
@@ -136,13 +136,6 @@ def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys) -> 
     return os.path.abspath(path)
 
 
-# Architecture keys that must be present to rebuild a critic
-_REQUIRED_BUILD_KEYS = (
-    'critic_type', 'embedding_model', 'hidden_dim', 'embedding_dim', 'n_layers',
-    'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
-)
-
-
 _EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 
@@ -159,13 +152,10 @@ def extract_embeddings(
     shuffling, so the returned arrays are index-aligned with the input arrays.
     Inference runs in mini-batches to avoid OOM errors on large datasets.
 
-    A saved model takes one of two forms:
-
-    - **Bundled**: a dict with ``'state_dict'`` and ``'build_params'`` keys.
-      ``build_params`` holds every architecture hyperparameter, so the critic
-      is reconstructed automatically.
-    - **Bare state_dict**: the caller must provide ``base_params`` describing
-      the architecture the model was trained on.
+    A saved model is a dict with ``'state_dict'`` and ``'build_params'`` keys, as
+    ``Training(save_best_model_path=...)`` writes it. ``build_params`` holds every
+    architecture hyperparameter, so the critic is reconstructed automatically. A
+    file without these keys, such as a bare state dict, raises ``ValueError``.
 
     Parameters
     ----------
@@ -180,10 +170,9 @@ def extract_embeddings(
     y_data : np.ndarray or torch.Tensor
         Input data for variable Y.
     base_params : dict, optional
-        Required when loading a bare state_dict, and then holding the settings
-        :func:`~neural_mi.utils.build_critic` reads. With a bundled file it
-        supplies what could not be saved, such as a ``custom_embedding_cls``
-        defined inside a function.
+        Supplies what could not be saved with the network, such as a
+        ``custom_embedding_cls`` defined inside a function, and overrides the
+        saved ``build_params`` for the keys that it holds.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``).  Auto-detected if None.
 
@@ -207,7 +196,6 @@ def extract_embeddings(
     loaded = torch.load(model_path, map_location='cpu', weights_only=False)
 
     if isinstance(loaded, dict) and 'state_dict' in loaded and 'build_params' in loaded:
-        # New format
         state_dict = loaded['state_dict']
         bp = {**loaded['build_params'], **(base_params or {})}
         unsaved = {k: v for k, v in bp.items() if isinstance(v, _Unsaved)}
@@ -221,22 +209,10 @@ def extract_embeddings(
                      f"(critic_type={bp.get('critic_type')}, "
                      f"embedding_model={bp.get('embedding_model')}).")
     else:
-        # Old format, raw state dict
-        state_dict = loaded
-        if base_params is None:
-            raise ValueError(
-                f"'{model_path}' appears to be an old-format state-dict file with no "
-                f"embedded build_params.  Provide the base_params dict that was used "
-                f"during training so the architecture can be reconstructed."
-            )
-        bp = base_params
-        missing = [k for k in _REQUIRED_BUILD_KEYS if k not in bp]
-        if missing:
-            raise ValueError(
-                f"base_params is missing required keys for critic reconstruction: "
-                f"{missing}.  Please provide all architecture parameters."
-            )
-        logger.debug(f"Loaded old-format state dict from {model_path}.")
+        raise ValueError(
+            f"'{model_path}' is not a network saved by `Training(save_best_model_path=...)`. "
+            f"It has no 'state_dict' and 'build_params' entries."
+        )
 
     # --- Rebuild critic ---
     _device = get_device(device)

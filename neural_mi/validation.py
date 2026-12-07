@@ -8,6 +8,7 @@ before starting a potentially long-running analysis.
 from typing import Dict, Any, Optional
 import numpy as np
 import torch
+import copy
 import warnings
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.exceptions import DataShapeError
@@ -148,7 +149,7 @@ class DataValidator:
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
                     logger.info(
                         f"{name}[{i}] spike times are not sorted. "
-                        "SpikeWindowDataset sorts them."
+                        "The dataset sorts them."
                     )
         elif proc_type in ['continuous', 'categorical']:
             if isinstance(data, (np.ndarray, torch.Tensor)):
@@ -406,7 +407,7 @@ class ParameterValidator:
                 schema_type = schema['type']
                 type_allows_none = isinstance(schema_type, tuple) and type(None) in schema_type
                 if default_val is not None or type_allows_none:
-                    bp[key] = default_val
+                    bp[key] = copy.deepcopy(default_val)
                     if verbose:
                         logger.info(f"Parameter '{key}' not specified. Defaulting to {default_val}.")
 

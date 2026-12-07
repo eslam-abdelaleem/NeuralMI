@@ -62,8 +62,8 @@ def animate_training(
         - ``'test_mi_history'``: always required (drives the MI panel).
         - ``'train_mi_history'``: overlaid on the MI panel when present.
         - ``'spectral_metrics_history'``: drives the spectral-metrics panel.
-        - ``'embedding_history_x'`` / ``'embedding_history_y'``: drive the
-          embedding panel (populated when ``track_embeddings != False``).
+        - ``'embedding_history_x'``: drives the embedding panel, which shows
+          the embeddings of X (populated when ``track_embeddings != False``).
 
     panels : list of str, optional
         Which panels to include. When ``None`` (default) panels are
@@ -141,7 +141,6 @@ def animate_training(
     train_history = list(details.get('train_mi_history', []))
     spectral_history = list(details.get('spectral_metrics_history', []))
     embed_history_x = list(details.get('embedding_history_x', []))
-    embed_history_y = list(details.get('embedding_history_y', []))
     best_epoch = details.get('best_epoch')
 
     n_frames = len(test_history)
@@ -164,18 +163,15 @@ def animate_training(
 
     # ---- pre-fit reducer for consistent embedding coordinates ----
     _reduced_x: List[np.ndarray] = []
-    _reduced_y: List[np.ndarray] = []
     method_label = reduction.upper() if reduction != 'none' else ''
 
     if 'embeddings' in panels:
         if embed_history_x:
             _, _reduced_x = _fit_reducer(embed_history_x, n_components, reduction)
-        if embed_history_y:
-            _, _reduced_y = _fit_reducer(embed_history_y, n_components, reduction)
-        if not _reduced_x and not _reduced_y:
+        if not _reduced_x:
             warnings.warn(
                 "panels includes 'embeddings' but this repeat holds no "
-                "'embedding_history_x' / 'embedding_history_y'. Pass "
+                "'embedding_history_x'. Pass "
                 "Output(track_embeddings=512) (or any positive value) to record "
                 "embeddings per epoch. Removing the 'embeddings' panel.",
                 UserWarning,
@@ -277,14 +273,14 @@ def animate_training(
     # ---- embedding panels ----
     # Fix axis limits across all frames for stable animation.
     embed_scatters: List = []
-    if embed_axes and (_reduced_x or _reduced_y):
-        _src = _reduced_x if _reduced_x else _reduced_y
+    if embed_axes and _reduced_x:
+        _src = _reduced_x
         _all_flat = np.concatenate(_src, axis=0)  # (n_frames * n_tracked, n_components)
         _pad_frac = 0.06
 
         for i_ax, (ax_emb, lk) in enumerate(zip(embed_axes, embed_label_keys)):
             color_arr = embedding_labels[lk] if (embedding_labels and lk in embedding_labels) else None
-            c, cmap, vmin, vmax = _resolve_scatter_color(color_arr)
+            c, cmap, vmin, vmax, is_categorical = _resolve_scatter_color(color_arr)
 
             z0 = _src[0]
             if n_components == 2:
@@ -314,10 +310,10 @@ def animate_training(
             ax_emb.set_title(f'Embeddings X{label_suffix}')
 
             # Add colorbar or legend
-            if c is not None and np.issubdtype(np.asarray(c).dtype, np.floating):
-                fig.colorbar(sc, ax=ax_emb, fraction=0.04, pad=0.04)
-            elif color_arr is not None:
+            if is_categorical:
                 _add_categorical_legend(ax_emb, color_arr)
+            elif c is not None:
+                fig.colorbar(sc, ax=ax_emb, fraction=0.04, pad=0.04)
 
             embed_scatters.append(sc)
 
@@ -358,7 +354,7 @@ def animate_training(
             artists.extend(list(bar_container))
 
         # Embedding panels
-        _src = _reduced_x if _reduced_x else _reduced_y
+        _src = _reduced_x
         if embed_scatters and _src and frame < len(_src):
             z = _src[frame]
             for sc in embed_scatters:
@@ -416,7 +412,7 @@ def _auto_panels(details: dict) -> List[str]:
         # Always show PR line if it exists (even alongside spectrum)
         if 'pr_singular' in first or 'pr_eig' in first:
             panels.append('spectral_metrics')
-    if details.get('embedding_history_x') or details.get('embedding_history_y'):
+    if details.get('embedding_history_x'):
         panels.append('embeddings')
     return panels
 
@@ -477,9 +473,9 @@ def _fit_reducer(
 
 
 def _resolve_scatter_color(color_arr):
-    """Return (c, cmap, vmin, vmax) for ax.scatter."""
+    """Return (c, cmap, vmin, vmax, is_categorical) for ax.scatter."""
     if color_arr is None:
-        return None, None, None, None
+        return None, None, None, None, False
     color_arr = np.asarray(color_arr)
     is_categorical = not np.issubdtype(color_arr.dtype, np.floating)
     if is_categorical:
@@ -488,8 +484,8 @@ def _resolve_scatter_color(color_arr):
                      dtype=float)
         n_cats = len(unique_vals)
         cmap = plt.colormaps.get_cmap('tab10').resampled(n_cats)
-        return c, cmap, -0.5, n_cats - 0.5
-    return color_arr.astype(float), 'viridis', None, None
+        return c, cmap, -0.5, n_cats - 0.5, True
+    return color_arr.astype(float), 'viridis', None, None, False
 
 
 def _add_categorical_legend(ax, color_arr):

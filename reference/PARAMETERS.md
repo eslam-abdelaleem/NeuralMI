@@ -61,7 +61,7 @@ taken as already windowed, with shape `(n_samples, n_channels)` or
 | `y_params` | X's | Y's processor parameters. When Y falls back to X's, only the keys Y's processor takes are kept. |
 | `w` | X's | The third stream's processor, for `mode='conditional'`, `'interaction'`, `'transfer'` and the named quantities that take one. |
 | `w_params` | X's | The third stream's processor parameters. When W falls back to X's, only the keys W's processor takes are kept. |
-| `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). |
+| `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample of a continuous or categorical stream. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). A spike stream reads none, and one given for it is reported. |
 
 Every stream of a call is windowed on one grid. On this grid a window covers the
 same interval in X, Y and W and is kept only where every stream is valid. Every
@@ -96,14 +96,13 @@ neuron.
 | `window_size` | required | Window length in seconds. |
 | `step_size` | one window | Distance between window starts. Below 1 it is a fraction of `window_size`. |
 | `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. |
-| `normalize_bins` | `False` | With `bin_size`, divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
-| `max_spikes_per_window` | `None` | Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
-| `no_spike_value` | `0.0` | Value of an empty spike-time slot. |
+| `normalize_bins` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
+| `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
+| `no_spike_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. |
 | `n_seconds` | `None` | Recording length in seconds, when it runs past the last spike. |
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
-| `exclude_bursty_neurons` | `False` | Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
-| `burst_threshold_multiplier` | `5.0` | The threshold for `exclude_bursty_neurons`. |
-| `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
+| `exclude_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
+| `burst_threshold_multiplier` | `5.0` | Read only without `bin_size`. The threshold for `exclude_bursty_neurons`. |
 
 **`'categorical'`** reads integer labels of shape `(n_timepoints, n_channels)`.
 Other values are mapped to consecutive integers with a warning.
@@ -112,7 +111,7 @@ Other values are mapped to consecutive integers with a warning.
 |--|--|----|
 | `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
 | `step_size` | one window | Distance between window starts. Below 1 it is a fraction of `window_size`. |
-| `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot). |
+| `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
 | `max_encoding_width` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
@@ -150,14 +149,14 @@ after any transform, whether or not it asks for one.
 |--|--|----|
 | `embedding_model` | `'mlp'` | The encoder: `'mlp'`, `'cnn'`, `'cnn2d'`, `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'`, `'deepsets'` or `'pretrained_backbone'`. In a difference quantity it encodes each part of X on a branch of its own ([USING.md](USING.md#the-encoder-of-a-difference)). |
 | `embedding_dim` | `64` | Size of each embedding. `mode='dimensionality'` sets it from [`Dimensionality`](#dimensionality) and ignores this value. |
-| `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). |
-| `n_layers` | `2` | Encoder depth. For the MLP, 0 gives a linear encoder that maps the input straight to the embedding. The other encoders need at least one layer. |
+| `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). A call that sets `n_layers` to another number than the length of the list warns. The warning says how to ask for that many layers of one width. An empty list `[]` sets no hidden layer. The MLP is then the linear encoder of `n_layers=0`, and the call says so at the info level. The CNN, the CNN2D and the TCN need at least one width. |
+| `n_layers` | `2` | Encoder depth. For the MLP, 0 gives a linear encoder that maps the input straight to the embedding. Of the MLP settings a linear encoder reads only `bias`. It has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and `activation` to act on. It adds no `linear_path`, because it is linear already. The other encoders need at least one layer. |
 | `embedding_model_y` | X's | Y's encoder, when it differs from X's. |
 | `embedding_dim_y` | X's | Y's embedding size. |
-| `hidden_dim_y` | X's | Y's hidden width. |
-| `n_layers_y` | X's | Y's depth. |
+| `hidden_dim_y` | X's | Y's hidden width. A list sets each layer of Y's encoder and overrides `n_layers_y`. The call warns as it does for `hidden_dim`. An empty list `[]` gives Y a linear encoder, as `n_layers_y=0` does. |
+| `n_layers_y` | X's | Y's depth. 0 gives Y a linear encoder, as `n_layers=0` does for X. Y's encoder does not read it beside a list of widths. The list is `hidden_dim_y`, or `hidden_dim` where `hidden_dim_y` is unset. |
 | `critic_type` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `mode='dimensionality'` uses `'hybrid'` when unset. |
-| `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`. |
+| `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`, with the last width of a list and with 64 for an empty list. A list sets each hidden layer of the head and overrides `n_layers_head`. The call warns as it does for `hidden_dim`. The head needs at least one hidden layer, so an empty list for this setting is refused. |
 | `n_layers_head` | `None` | Depth of the head of the hybrid critic. `None` takes `max(1, n_layers - 1)`. |
 | `kernel_size` | `3` | Kernel width of the CNN, CNN2D and TCN encoders. |
 | `cnn_pooling` | `'flatten'` | How the CNN encoder combines its convolutions. `'flatten'` keeps every position of the window, so it keeps where a pattern occurs, as a lag or a history window needs. `'mean'` averages over the window and ignores where a pattern occurs. |
@@ -223,7 +222,7 @@ after any transform, whether or not it asks for one.
 | `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
 | `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |
 | `scheduler` | `None` | `'cosine'`, `'cosine_warmup'`, `'step'`, `'plateau'`, or a `torch.optim.lr_scheduler` class. The named schedules are sized on `n_epochs` (the cap), so a run that `patience` stops ends before they do. `'plateau'` follows the held-out curve instead. |
-| `scheduler_params` | `{}` | Extra arguments for the scheduler. |
+| `scheduler_params` | `{}` | Arguments for the scheduler. A key that the library also sets replaces the library's value: `T_max` for `'cosine'`, `step_size` for `'step'` and `mode` for `'plateau'`. `'cosine_warmup'` takes `start_factor`, `end_factor` and `total_iters` for its warm-up and `T_max` and `eta_min` for its cosine part, and refuses any other key. |
 | `lr_head_multiplier` | `None` | Learning-rate multiplier for the hybrid critic's head. |
 | `gradient_clip_val` | `None` | Clip the gradient norm to this value. |
 | `use_amp` | `'auto'` | Mixed precision: `'auto'` uses it on CUDA only. |
@@ -323,9 +322,9 @@ For `mode='transfer'`.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `history_window` | required | Length of the X and Y histories, in rows. |
-| `prediction_horizon` | `1` | How many rows ahead Y's future is. |
+| `prediction_horizon` | `1` | The number of Y's next rows that form its future. |
 | `stride` | `1` | Rows between consecutive history windows. |
-| `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. |
+| `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. With `rigorous=True` the ladder corrects the direction from X to Y only, and the call warns. |
 | `w_data` | `None` | A third process whose history is conditioned on, for conditional transfer entropy. |
 | `rigorous` | `False` | Extrapolate each repeat to infinite data. |
 | `gamma_range`, `curvature_t_threshold`, `min_gamma_points`, `confidence_level`, `residual_threshold`, `leverage_threshold`, `left_out_share` | as in `Rigorous` | The fit of `rigorous=True` with the meanings and defaults of [`Rigorous`](#rigorous). |

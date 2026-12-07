@@ -33,8 +33,7 @@ def _product_dict(**kwargs: Dict[str, List]) -> List[Dict[str, Any]]:
     return [dict(zip(keys, instance)) for instance in itertools.product(*vals)]
 
 
-def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any],
-                      extra_processor_params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
     """One task's parameters: `base_params` with one grid point applied.
 
     Every grid value lands at the top level. A value whose key is a processor
@@ -52,11 +51,9 @@ def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any],
                                               proc_type_x, base_params.get('processor_params_x'))
     own = {'x': base_params.get('processor_params_x'), 'y': params_y}
     all_keys = set().union(*PROCESSOR_PARAMS_SCHEMA.values())
-    extra = extra_processor_params or {}
     for side, proc_type in (('x', proc_type_x), ('y', proc_type_y)):
         accepted = set(PROCESSOR_PARAMS_SCHEMA.get(proc_type, all_keys if proc_type is None else []))
         merged = dict(own[side] or {})
-        merged.update(extra.get(f'processor_params_{side}', {}))
         merged.update({k: v for k, v in values.items() if k in accepted})
         params[f'processor_params_{side}'] = merged
     return params
@@ -67,7 +64,7 @@ class ParameterSweep:
     This class prepares and distributes training tasks across multiple processes
     to efficiently explore a grid of hyperparameters.
     """
-    def __init__(self, x_data, y_data, base_params, **kwargs):
+    def __init__(self, x_data, y_data, base_params):
         """
         Parameters
         ----------
@@ -77,8 +74,6 @@ class ParameterSweep:
             Data for variable Y.
         base_params : Dict[str, Any]
             A dictionary of fixed parameters for the MI estimator's trainer.
-        **kwargs : Dict[str, Any]
-            Additional keyword arguments to be added to `base_params`.
         """
         self.x_data, self.y_data = x_data, y_data
         self.base_params = base_params.copy()
@@ -90,7 +85,6 @@ class ParameterSweep:
                 'input_dim_y': y_data.shape[1] * y_data.shape[2] if y_data is not None else 0,
                 'n_channels_x': x_data.shape[1],
                 'n_channels_y': y_data.shape[1] if y_data is not None else 0,
-                **kwargs
             })
         elif isinstance(x_data, tuple) and isinstance(x_data[0], torch.Tensor) and x_data[0].ndim == 3:
             # A pair X (BranchedEmbedding's two-tensor input, the joint term
@@ -103,10 +97,7 @@ class ParameterSweep:
                 'input_dim_y': y_data.shape[1] * y_data.shape[2] if y_data is not None else 0,
                 'n_channels_x': (a_data.shape[1], c_data.shape[1]),
                 'n_channels_y': y_data.shape[1] if y_data is not None else 0,
-                **kwargs
             })
-        else:
-             self.base_params.update(kwargs)
 
     def _run_parallel(self, tasks: List[tuple], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
         """
@@ -159,27 +150,8 @@ class ParameterSweep:
                 ))
         return all_results
     
-    def _prepare_tasks(
-        self,
-        sweep_grid: Dict[str, List],
-        windows_in_task: Optional[bool] = None,
-        **kwargs,
-    ) -> List[tuple]:
-        """Prepares the tasks for the parameter sweep.
-
-        Parameters
-        ----------
-        windows_in_task : bool or None, optional
-            When ``True``, raw (un-processed) data is forwarded to each task,
-            which cuts its own rows: rows that move under ``shift_windows``.
-            When ``False``, the rows stored in ``self.x_data`` are forwarded
-            as they are. If ``None`` (default), the value is inferred: data
-            that is already a 3-D ``torch.Tensor`` (shape ``(N, C, W)``) is
-            rows; everything else is raw.
-        """
-        # Auto-detect when not provided
-        if windows_in_task is None:
-            windows_in_task = not (isinstance(self.x_data, torch.Tensor) and self.x_data.ndim == 3)
+    def _prepare_tasks(self, sweep_grid: Dict[str, List]) -> List[tuple]:
+        """One task per point of the grid: the data, the point's parameters and the task's label."""
         tasks = []
         run_id_base = str(uuid.uuid4())
         sweep_grid = sweep_grid or {}
@@ -204,21 +176,14 @@ class ParameterSweep:
                     f"sweep or set Processing(x=...) to a windowed processor."
                 )
 
-            current_params = merge_grid_values(
-                self.base_params, params,
-                {k: kwargs[k] for k in ('processor_params_x', 'processor_params_y') if k in kwargs})
+            current_params = merge_grid_values(self.base_params, params)
 
             # Each network saved from a grid is named by its grid values.
             current_params = with_model_labels(current_params, **params)
 
-            if windows_in_task:
-                # Raw data path: processor runs inside the worker, so tensors
-                # must still be on CPU before crossing the process boundary.
-                task_data_x = _ensure_cpu(self.x_data)
-                task_data_y = _ensure_cpu(self.y_data)
-            else:
-                task_data_x = _ensure_cpu(self.x_data)
-                task_data_y = _ensure_cpu(self.y_data)
+            # Tensors must be on CPU before crossing the process boundary.
+            task_data_x = _ensure_cpu(self.x_data)
+            task_data_y = _ensure_cpu(self.y_data)
 
             # The task's label. Its seeds come from its repeat (run_id) and its
             # role (neural_mi/seeds.py). Its place in the grid plays no part.
@@ -228,10 +193,9 @@ class ParameterSweep:
         logger.debug(f"Created {len(tasks)} tasks for the sweep.")
         return tasks
 
-    def run(self, sweep_grid: Dict[str, List], windows_in_task: Optional[bool] = None, n_workers: Optional[int] = None,
-            **kwargs) -> List[Dict[str, Any]]:
+    def run(self, sweep_grid: Dict[str, List], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
         """Executes the hyperparameter sweep in parallel."""
-        tasks = with_device(self._prepare_tasks(sweep_grid, windows_in_task, **kwargs), n_workers or 1)
+        tasks = with_device(self._prepare_tasks(sweep_grid), n_workers or 1)
         results = self._run_parallel(tasks, n_workers)
         logger.info("Parameter sweep finished.")
         return results

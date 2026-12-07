@@ -428,6 +428,7 @@ def plot_embeddings(
     dim: int = 2,
     title: Optional[str] = None,
     ax: Optional[plt.Axes] = None,
+    show: bool = True,
     **kwargs,
 ) -> plt.Axes:
     """Visualise learned embeddings in 2-D or 3-D.
@@ -457,6 +458,9 @@ def plot_embeddings(
     ax : plt.Axes, optional
         Axes to plot on.  Created automatically if None.  For dim=3 the axes
         must be a 3-D axes (``projection='3d'``).
+    show : bool, optional
+        Whether to call ``plt.show()`` at the end.  Set to ``False`` when
+        composing the axes into a larger figure.  Defaults to True.
     **kwargs
         Additional keyword arguments forwarded to ``ax.scatter``.
 
@@ -469,7 +473,6 @@ def plot_embeddings(
     --------
     >>> zx, zy = nmi.extract_embeddings('model.pt', x_test, y_test)
     >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, method='pca')
-    >>> plt.show()
     """
     from neural_mi.logger import logger as _logger
 
@@ -599,6 +602,8 @@ def plot_embeddings(
     sns.despine(ax=ax)
     if created_fig:
         plt.tight_layout()
+    if show:
+        plt.show()
 
     return ax
 

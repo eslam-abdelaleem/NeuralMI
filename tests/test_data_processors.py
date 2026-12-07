@@ -329,186 +329,6 @@ def test_a_spike_plan_moves_every_stream_and_keeps_its_rows():
             assert not torch.equal(moved['x'], base['x'])
 
 
-def test_continuous_noise_application(continuous_data):
-    """Test that noise corrupts continuous data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise
-    noise_amplitude = 0.5
-    dataset.apply_noise(noise_amplitude)
-
-    # Data should be different
-    assert not torch.allclose(dataset.data, original_data)
-    
-    # But should be close (within reasonable bounds)
-    diff = torch.abs(dataset.data - original_data)
-    assert torch.all(diff < noise_amplitude * 5)  # Within ~5 sigma
-
-
-def test_continuous_noise_reset(continuous_data):
-    """Test that reset removes noise and returns to original data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise
-    dataset.apply_noise(0.5)
-
-    # Verify data changed
-    assert not torch.allclose(dataset.data, original_data)
-    # Reset
-    dataset.reset()
-    # Should match original exactly
-    assert torch.allclose(dataset.data, original_data)
-
-
-def test_spike_noise_application(spike_data):
-    """Test that noise corrupts spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply temporal jitter
-    jitter_amplitude = 0.1
-    dataset.apply_noise(jitter_amplitude)
-
-    # Data should be different (at spike locations)
-    assert not torch.allclose(dataset.data, original_data)
-    # Differences should be bounded by jitter amplitude
-    diff = torch.abs(dataset.data - original_data)
-    non_zero_mask = original_data != dataset.no_spike_value
-    assert torch.all(diff[non_zero_mask] <= jitter_amplitude / 2 * 1.01)  # Small tolerance for rounding
-
-
-def test_spike_noise_reset(spike_data):
-    """Test that reset removes noise from spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply jitter
-    dataset.apply_noise(0.1)
-
-    # Verify data changed
-    assert not torch.allclose(dataset.data, original_data)
-    # Reset
-    dataset.reset()
-    # Should match original exactly
-    assert torch.allclose(dataset.data, original_data)
-
-
-def test_paired_noise_both_datasets(continuous_data, spike_data):
-    """Test noise application to both datasets in a pair."""
-    c_data, c_time = continuous_data
-    s_data = spike_data
-    
-    x_dataset = ContinuousWindowDataset(c_data, c_time)
-    y_dataset = SpikeWindowDataset(s_data)
-    paired_dataset = PairedTemporalDataset(x_dataset, y_dataset, window_size=1.0)
-    
-    # Store original
-    original_x = paired_dataset.x_dataset.data.clone()
-    original_y = paired_dataset.y_dataset.data.clone()
-    # Apply noise to both
-    # paired_dataset.add_noise(amplitude_x=0.5, amplitude_y=0.1)
-    # FIX: Method is apply_noise, not add_noise
-    paired_dataset.apply_noise(amplitude_x=0.5, amplitude_y=0.1)
-
-    # Both should be different
-    assert not torch.allclose(paired_dataset.x_dataset.data, original_x)
-    assert not torch.allclose(paired_dataset.y_dataset.data, original_y)
-
-
-def test_paired_noise_selective(continuous_data, spike_data):
-    """Test noise application to only one dataset in a pair."""
-    c_data, c_time = continuous_data
-    s_data = spike_data
-    
-    x_dataset = ContinuousWindowDataset(c_data, c_time)
-    y_dataset = SpikeWindowDataset(s_data)
-    paired_dataset = PairedTemporalDataset(x_dataset, y_dataset, window_size=1.0)
-    
-    # Store original
-    original_x = paired_dataset.x_dataset.data.clone()
-    original_y = paired_dataset.y_dataset.data.clone()
-    # Apply noise only to X
-    # paired_dataset.add_noise(amplitude_x=0.5, amplitude_y=0)
-    # FIX: Method is apply_noise
-    paired_dataset.apply_noise(amplitude_x=0.5, amplitude_y=0)
-
-    # Only X should be different
-    assert not torch.allclose(paired_dataset.x_dataset.data, original_x)
-    assert torch.allclose(paired_dataset.y_dataset.data, original_y)
-
-
-def test_multiple_noise_applications(continuous_data):
-    """Test applying noise multiple times with resets."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Store original
-    original_data = dataset.data.clone()
-    # Apply noise, reset, apply again
-    dataset.apply_noise(0.3)
-    noisy_data_1 = dataset.data.clone()
-    dataset.reset()
-    dataset.apply_noise(0.3)
-    noisy_data_2 = dataset.data.clone()
-
-    # After reset, original should be restored
-    dataset.reset()
-    assert torch.allclose(dataset.data, original_data)
-    # Two different noise applications should produce different results
-    assert not torch.allclose(noisy_data_1, noisy_data_2)
-
-
-def test_precision_continuous(continuous_data):
-    """Test precision/rounding on continuous data."""
-    data, time = continuous_data
-    wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
-    dataset.move_data_to_windows()
-    
-    # Apply precision
-    precision = 0.1
-    held = dataset.data_master != 0
-    dataset.apply_precision(precision)
-    # Every value that held one sits at the centre of a bin of width precision.
-    values = dataset.data[held] / precision - 0.5
-    assert torch.allclose(values, torch.round(values), atol=1e-4, rtol=1e-5)
-    assert torch.all(dataset.data[~held] == 0)
-
-
-def test_precision_spike(spike_data):
-    """Test precision/rounding on spike data."""
-    wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
-    dataset.move_data_to_windows()
-
-    # Apply precision
-    precision = 0.05
-    held = dataset.data_master != dataset.no_spike_value
-    dataset.apply_precision(precision)
-
-    # Every spike time sits at the centre of a bin of width precision, the
-    # unused slots are untouched, and no spike lands on the unused value.
-    values = dataset.data[held] / precision - 0.5
-    assert torch.allclose(values, torch.round(values), atol=1e-4, rtol=1e-5)
-    assert torch.all(dataset.data[~held] == dataset.no_spike_value)
-    assert torch.all(dataset.data[held] != dataset.no_spike_value)
-
-
 # --- Data Splitting Tests ---
 
 import neural_mi as nmi
@@ -693,7 +513,6 @@ class TestDatasetDevice:
         ds = ContinuousWindowDataset(data, time, window_manager=wm)
         ds.move_data_to_windows()
         assert ds.data.device.type == 'cpu'
-        assert ds.data_master.device.type == 'cpu'
 
     def test_temporal_dataset_auto(self):
         """ContinuousWindowDataset with data_device='auto' uses compute device."""
@@ -705,17 +524,6 @@ class TestDatasetDevice:
         ds = ContinuousWindowDataset(data, time, window_manager=wm, data_device='auto')
         ds.move_data_to_windows()
         assert ds.data.device.type == compute_dev.type
-
-    def test_noise_stays_on_the_data_device(self):
-        """apply_noise leaves the corrupted data on the device the data was on."""
-        data = np.random.randn(100, 2)
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(data, time, window_manager=wm)
-        ds.move_data_to_windows()
-        device = ds.data.device
-        ds.apply_noise(0.01)
-        assert ds.data.device == device
 
     def test_dataset_device_propagates_through_run(self):
         """run() with Training(dataset_device='cpu') completes without error."""
@@ -749,66 +557,6 @@ class TestDatasetDevice:
 class TestPipelineInvariants:
     """Correctness invariants across the data pipeline."""
 
-    # --- SubsetView: device-agnostic indexing ---
-
-    def test_subset_view_getitem_returns_tensors(self):
-        """SubsetView.__getitem__ with an integer idx returns tensors."""
-        from neural_mi.data.views import SubsetView
-        x = np.random.randn(40, 3)
-        y = np.random.randn(40, 3)
-        ds = create_dataset(x, y, data_device='cpu')
-        view = SubsetView(ds, indices=np.arange(20))
-        x_item, y_item = view[0]
-        assert isinstance(x_item, torch.Tensor)
-        assert isinstance(y_item, torch.Tensor)
-
-    def test_subset_view_index_is_cpu_long(self):
-        """SubsetView index tensor is always a CPU LongTensor."""
-        from neural_mi.data.views import SubsetView
-        ds = create_dataset(np.random.randn(40, 3), np.random.randn(40, 3))
-        view = SubsetView(ds, indices=np.arange(20))
-        assert view.indices.device.type == 'cpu'
-        assert view.indices.dtype == torch.long
-
-    def test_subset_view_all_indices_accessible(self):
-        """Every index in the subset is reachable via __getitem__."""
-        from neural_mi.data.views import SubsetView
-        ds = create_dataset(np.random.randn(40, 3), np.random.randn(40, 3))
-        view = SubsetView(ds, indices=list(range(20)))
-        for i in range(len(view)):
-            xi, yi = view[i]
-            assert xi.shape[0] == 3
-
-    # --- SpikeWindowDataset.apply_precision: always reads data_master ---
-
-    def test_spike_apply_precision_idempotent(self, spike_data):
-        """apply_precision is idempotent: calling it twice at the same level
-        gives the same result as calling it once."""
-        wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-        ds = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds.move_data_to_windows()
-        ds.apply_precision(0.05)
-        result_first = ds.data.clone()
-        ds.apply_precision(0.05)
-        assert torch.allclose(ds.data, result_first)
-
-    def test_spike_apply_precision_independent_of_call_order(self, spike_data):
-        """Applying precision A then B equals applying B alone: data_master is
-                always the reference, never already-rounded data.
-        """
-        wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-
-        ds_ab = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds_ab.move_data_to_windows()
-        ds_ab.apply_precision(0.1)
-        ds_ab.apply_precision(0.05)
-
-        ds_b = SpikeWindowDataset(spike_data, window_manager=wm)
-        ds_b.move_data_to_windows()
-        ds_b.apply_precision(0.05)
-
-        assert torch.allclose(ds_ab.data, ds_b.data)
-
     # --- PairedDataset._align_datasets: effective truncation ---
 
     def test_align_datasets_refuses_rows_that_do_not_line_up(self):
@@ -825,32 +573,6 @@ class TestPipelineInvariants:
         y_data = np.random.randn(100, 3).astype(np.float32)
         paired = PairedDataset(StaticDataset(x_data), StaticDataset(y_data))
         assert len(paired) == 100
-
-    # --- CategoricalWindowDataset: data_master consistency ---
-
-    def test_categorical_full_trajectory_data_master_equals_data(self):
-        """data_master matches data immediately after move_data_to_windows."""
-        data = np.random.randint(0, 3, size=(100, 2))
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = CategoricalWindowDataset(data, time, window_manager=wm,
-                                      encoding='full_trajectory')
-        ds.move_data_to_windows()
-        assert hasattr(ds, 'data_master')
-        assert torch.equal(ds.data, ds.data_master)
-
-    def test_categorical_full_trajectory_reset_restores_data(self):
-        """reset() restores data to data_master after in-place modification."""
-        data = np.random.randint(0, 3, size=(100, 2))
-        time = np.arange(100, dtype=float)
-        wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = CategoricalWindowDataset(data, time, window_manager=wm,
-                                      encoding='full_trajectory')
-        ds.move_data_to_windows()
-        saved = ds.data_master.clone()
-        ds.data = torch.zeros_like(ds.data)
-        ds.reset()
-        assert torch.equal(ds.data, saved)
 
     # --- CategoricalWindowDataset: 1-D input (mirrors ContinuousWindowDataset) ---
 
@@ -1102,3 +824,248 @@ class TestSlotsInWindow:
         first = {round(v) for v in ds.x_data[0, 0].tolist()}
         second = {round(v) for v in ds.x_data[1, 0].tolist()}
         assert not first & second
+
+
+# Unsorted spike times with bin_size
+def _shuffled_and_sorted(seed=0, n_neurons=3, duration=20.0, n=400):
+    rng = np.random.default_rng(seed)
+    sorted_ = [np.sort(rng.uniform(0, duration, n)) for _ in range(n_neurons)]
+    shuffled = [rng.permutation(s) for s in sorted_]
+    return shuffled, sorted_
+
+
+def test_binned_spikes_unsorted_equal_sorted_through_create_dataset():
+    """With bin_size, shuffled spike times give the tensors that sorted ones give."""
+    shuffled, sorted_ = _shuffled_and_sorted()
+    params = {'window_size': 1.0, 'step_size': 1.0, 'bin_size': 0.1}
+    built = [create_dataset(x, y, processor_type_x='spike', processor_params_x=params,
+                            processor_type_y='spike', processor_params_y=params)
+             for x, y in ((shuffled, shuffled[::-1]), (sorted_, sorted_[::-1]))]
+    assert built[0].x_data.shape[0] == 20
+    assert torch.equal(built[0].x_data, built[1].x_data)
+    assert torch.equal(built[0].y_data, built[1].y_data)
+
+
+def test_binned_spikes_unsorted_equal_sorted_through_run():
+    """The same holds for run(): the estimate of a shuffled stream is the one of a sorted stream."""
+    import neural_mi as nmi
+    shuffled, sorted_ = _shuffled_and_sorted(n=300)
+    estimates = []
+    for x in (shuffled, sorted_):
+        r = nmi.run(x, x[::-1], mode='estimate',
+                    processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
+                                              y='spike', y_params={'window_size': 1.0, 'bin_size': 0.1}),
+                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                    training=nmi.Training(n_epochs=1, patience=1),
+                    n_workers=1, seed=0, show_progress=False)
+        estimates.append(r.mi_estimate)
+    assert estimates[0] == estimates[1]
+
+
+def test_spike_stream_sample_rate_is_an_unknown_setting(spike_data):
+    """A spike stream has no sample_rate, so it is reported as every other unknown processor setting."""
+    import neural_mi as nmi
+    with pytest.raises(ValueError, match="Unknown parameters.*sample_rate"):
+        nmi.run(spike_data, spike_data, mode='estimate',
+                processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'sample_rate': 1000.0}),
+                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                training=nmi.Training(n_epochs=1, patience=1),
+                n_workers=1, show_progress=False)
+
+
+def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
+    rng = np.random.default_rng(seed)
+    return [np.sort(rng.uniform(0, duration * 0.8, 200)) for _ in range(n_neurons)]
+
+
+def test_binned_spikes_read_n_seconds_like_the_padded_form():
+    """With drop_empty_windows=False and n_seconds past the last spike, both forms build the same windows,
+    and the windows after the last spike hold zero counts."""
+    x, y = _spikes_ending_early(0), _spikes_ending_early(1)
+    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
+    built = {}
+    for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
+        p = {**base, **extra, 'n_seconds': 20.0}
+        built[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
+                                     processor_type_y='spike', processor_params_y=p)
+    assert built['padded'].x_data.shape[0] == 20
+    assert built['binned'].x_data.shape[0] == 20
+    assert float(built['binned'].x_data[-2:].sum()) == 0.0
+
+
+def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
+    """Without n_seconds the extent is still the last spike, as in the padded form."""
+    x, y = _spikes_ending_early(0), _spikes_ending_early(1)
+    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
+    n = {}
+    for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
+        p = {**base, **extra}
+        n[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
+                                 processor_type_y='spike', processor_params_y=p).x_data.shape[0]
+    assert n['binned'] == n['padded'] < 20
+
+
+# A spike setting that the chosen form does not read
+_SPIKE_FORM_SETTINGS = [
+    ('max_spikes_per_window', 5, 'bin_size', 0.1),
+    ('no_spike_value', -1.0, 'bin_size', 0.1),
+    ('exclude_bursty_neurons', True, 'bin_size', 0.1),
+    ('burst_threshold_multiplier', 2.0, 'bin_size', 0.1),
+    ('normalize_bins', True, None, None),
+]
+_SETTING_NOT_READ = "Spike processor settings given but not used"
+
+
+def _setting_warnings(caught):
+    return [w for w in caught if _SETTING_NOT_READ in str(w.message)]
+
+
+def _spike_params(extra, form_key=None, form_value=None):
+    p = {'window_size': 1.0, **extra}
+    if form_key is not None:
+        p['bin_size'] = form_value
+    return p
+
+
+def _create_with(params):
+    reset_retention_warnings()
+    rng = np.random.default_rng(0)
+    x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        create_dataset(x, x[::-1], processor_type_x='spike', processor_params_x=params,
+                       processor_type_y='spike', processor_params_y=params)
+    return _setting_warnings(caught)
+
+
+def _run_with(params):
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x, x[::-1], mode='estimate',
+                processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                training=nmi.Training(n_epochs=1, patience=1),
+                n_workers=1, seed=0, show_progress=False)
+    return _setting_warnings(caught)
+
+
+@pytest.mark.parametrize('route', [_create_with, _run_with], ids=['create_dataset', 'run'])
+@pytest.mark.parametrize('name,value,reader_key,reader_value', _SPIKE_FORM_SETTINGS,
+                         ids=[s[0] for s in _SPIKE_FORM_SETTINGS])
+def test_spike_setting_of_the_other_form_is_reported(route, name, value, reader_key, reader_value):
+    other_form = {'window_size': 1.0, name: value}
+    if name == 'normalize_bins':
+        other_form_params = other_form
+        reading_params = {**other_form, 'bin_size': 0.1}
+    else:
+        other_form_params = {**other_form, 'bin_size': 0.1}
+        reading_params = other_form
+    # Set together with the form that does not read it: reported once, naming the setting and its form.
+    got = route(other_form_params)
+    assert len(got) == 1
+    assert name in str(got[0].message)
+    assert ('read only with bin_size' if name == 'normalize_bins' else 'read only without bin_size') in str(got[0].message)
+    # Set together with the form that reads it, or not set at all: no warning.
+    assert route(reading_params) == []
+    assert route({'window_size': 1.0}) == []
+    assert route({'window_size': 1.0, 'bin_size': 0.1}) == []
+
+
+# A time vector given for a spike stream
+_SPIKE_CLOCK_NOT_READ = "A time vector was given for a spike stream"
+
+
+def _spike_population():
+    rng = np.random.default_rng(0)
+    return [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+
+
+def _create_spike_x(params, x_time):
+    reset_retention_warnings()
+    x = _spike_population()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        dataset = create_dataset(x, x[::-1], x_time=x_time,
+                                 processor_type_x='spike', processor_params_x=params,
+                                 processor_type_y='spike', processor_params_y=params)
+    return dataset.x_data, [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)]
+
+
+def _run_spike_x(params, x_time):
+    import neural_mi as nmi
+    x = _spike_population()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.run(x, x[::-1], mode='estimate',
+                         processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params,
+                                                   x_time=x_time),
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, patience=1),
+                         n_workers=1, seed=0, show_progress=False)
+    return (torch.tensor(result.dataframe['mi_mean'].to_numpy()),
+            [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)])
+
+
+@pytest.mark.parametrize('route', [_create_spike_x, _run_spike_x], ids=['create_dataset', 'run'])
+@pytest.mark.parametrize('params', [{'window_size': 1.0}, {'window_size': 1.0, 'bin_size': 0.1}],
+                         ids=['spike times', 'binned'])
+def test_a_time_vector_of_a_spike_stream_is_reported_and_not_read(route, params):
+    """A spike stream is its own clock, because its values are the spike times. A time vector given for it
+    is reported once, and the stream is built as without it, in both forms of the processor."""
+    without, silent = route(params, None)
+    with_clock, said = route(params, np.arange(200) * 0.1)
+    assert silent == []
+    assert len(said) == 1
+    assert torch.equal(with_clock, without)
+
+
+class TestTrajectoryPlacesALabelAtItsTime:
+    """``encoding='full_trajectory'`` gives every sample period of a window a slot. A label goes into the
+    slot that its timestamp falls in, so a label after a gap keeps its place in time."""
+
+    @staticmethod
+    def _labels_by_slot(row, n_slots=10, n_categories=3):
+        """The label in each slot of one window of one channel, and None for an empty slot."""
+        grid = np.asarray(row).reshape(n_slots, n_categories)
+        assert grid.sum(axis=1).max() <= 1, "a slot holds two labels"
+        return [int(slot.argmax()) if slot.sum() > 0 else None for slot in grid]
+
+    @staticmethod
+    def _recording():
+        """Six seconds at 10 Hz with the labels 0 1 2 0 1 2 ..., so a window of 1 s has ten slots."""
+        return (np.arange(60) % 3).reshape(-1, 1), np.arange(60) * 0.1
+
+    def _first_window(self, labels, times):
+        settings = {'window_size': 1.0, 'encoding': 'full_trajectory'}
+        dataset = create_dataset(labels, labels.copy(), x_time=times, y_time=times,
+                                 processor_type_x='categorical', processor_params_x=settings,
+                                 processor_type_y='categorical', processor_params_y=settings)
+        return dataset.x_data[0, 0].numpy()
+
+    def test_a_complete_clock_fills_every_slot_in_order(self):
+        labels, times = self._recording()
+        assert self._labels_by_slot(self._first_window(labels, times)) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
+
+    def test_a_label_after_a_gap_keeps_its_slot(self):
+        labels, times = self._recording()
+        recorded = np.ones(60, dtype=bool)
+        recorded[3:7] = False                                # the samples stamped 0.3 s to 0.6 s are missing
+        row = self._first_window(labels[recorded], times[recorded])
+        assert self._labels_by_slot(row) == [0, 1, 2, None, None, None, None, 1, 2, 0]
+
+    def test_two_labels_in_one_slot_leave_the_later_one(self):
+        labels, times = self._recording()
+        times = times.copy()
+        times[4] = 0.39                                      # stamped early, in the slot of the sample at 0.3 s
+        row = self._first_window(labels, times)
+        assert self._labels_by_slot(row) == [0, 1, 2, 1, None, 2, 0, 1, 2, 0]
+
+    def test_a_window_that_starts_between_two_samples(self):
+        labels, times = self._recording()
+        manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
+        dataset = CategoricalWindowDataset(labels, times, window_manager=manager, encoding='full_trajectory')
+        # The window from 0.05 s to 1.05 s takes the samples stamped 0.1 s to 1.0 s.
+        assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [1, 2, 0, 1, 2, 0, 1, 2, 0, 1]

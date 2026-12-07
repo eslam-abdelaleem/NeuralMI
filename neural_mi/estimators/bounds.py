@@ -21,8 +21,7 @@ but stays because ``smile_lower_bound`` uses it internally.
 
 To add a new estimator, define a function here following the same
 ``(scores: torch.Tensor) -> torch.Tensor`` signature, then register it in
-``neural_mi.estimators.ESTIMATORS`` (and ``ESTIMATOR_DEFAULTS`` if it needs
-non-empty default keyword arguments).
+``neural_mi.estimators.ESTIMATORS``.
 """
 import torch
 import torch.nn.functional as F

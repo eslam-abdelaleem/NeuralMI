@@ -6,7 +6,7 @@ embedding_model='cnn' and CNN2DDecoder for embedding_model='cnn2d' (matching
 the real embedding_model names, not 'cnn1d'), and that use_decoder=True works
 end-to-end for both without a shape mismatch in the reconstruction loss.
 """
-import logging
+import warnings
 
 import numpy as np
 import pytest
@@ -15,7 +15,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Model, Training
 from neural_mi.models.decoders import (
-    build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder,
+    build_decoder, MLPDecoder, CNN1DDecoder, CNN2DDecoder, TransformerDecoder,
 )
 from neural_mi.defaults import default_of
 
@@ -51,21 +51,19 @@ class TestBuildDecoderDispatch:
         out = d(torch.randn(3, 4))
         assert out.shape == (3, 1, 4, 4)
 
-    def test_unknown_embedding_model_falls_back_to_mlp_and_says_so(self, caplog):
-        with caplog.at_level(logging.INFO, logger='neural_mi'):
+    def test_unknown_embedding_model_falls_back_to_mlp_and_says_so(self):
+        with pytest.warns(UserWarning, match="No dedicated decoder") as rec:
             d = _build('some_unregistered_model', embedding_dim=4, hidden_dim=8,
                               n_channels=2, window_size=10, n_layers=2)
         assert isinstance(d, MLPDecoder)
-        assert "No dedicated decoder" in caplog.text
-        assert "some_unregistered_model" in caplog.text
+        assert "some_unregistered_model" in str(rec[0].message)
 
-    def test_pretrained_backbone_falls_back_to_mlp_and_says_so(self, caplog):
-        """pretrained_backbone has no dedicated decoder; the swap is logged, not silent."""
-        with caplog.at_level(logging.INFO, logger='neural_mi'):
+    def test_pretrained_backbone_falls_back_to_mlp_and_says_so(self):
+        """pretrained_backbone has no dedicated decoder; the swap is a warning, not silent."""
+        with pytest.warns(UserWarning, match="No dedicated decoder"):
             d = _build('pretrained_backbone', embedding_dim=4, hidden_dim=8,
                               n_channels=3, window_size=49, n_layers=2)
         assert isinstance(d, MLPDecoder)
-        assert "No dedicated decoder" in caplog.text
 
     @pytest.mark.parametrize('dropout', [0.0, 0.3])
     def test_the_transformer_decoder_drops_out_at_the_calls_rate(self, dropout):
@@ -75,10 +73,9 @@ class TestBuildDecoderDispatch:
         rates = {m.p for m in d.modules() if isinstance(m, torch.nn.Dropout)}
         assert rates == {dropout}
 
-    def test_dedicated_decoders_do_not_fall_back(self, caplog):
-        with caplog.at_level(logging.INFO, logger='neural_mi'):
-            _build('gru', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=1)
-        assert "No dedicated decoder" not in caplog.text
+    def test_dedicated_decoders_do_not_fall_back(self, recwarn):
+        _build('gru', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=1)
+        assert not [w for w in recwarn if "No dedicated decoder" in str(w.message)]
 
 
 def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
@@ -194,3 +191,82 @@ class TestBottleneckWeighting:
         both = self._recon(lam=0.01)
         x_only = self._recon(decoder_lambda_x=0.01, decoder_lambda_y=0.0)
         assert 0.0 < x_only < both
+
+
+class TestDecoderOfEachSide:
+    """Each decoder is built from the settings of its own side, Y falling back to X's as the encoders do."""
+
+    @staticmethod
+    def _spy(monkeypatch, **model_kwargs):
+        import neural_mi.models.decoders as dec
+        calls = []
+        real = dec.build_decoder
+
+        def spy(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw):
+            calls.append(dict(embedding_model=embedding_model, hidden_dim=hidden_dim, n_layers=kw['n_layers']))
+            return real(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw)
+
+        monkeypatch.setattr(dec, 'build_decoder', spy)
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((80, 1, 10)).astype('float32')
+        y = rng.standard_normal((80, 1, 10)).astype('float32')
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            nmi.run(x, y, mode='estimate', model=Model(embedding_dim=4, use_decoder=True, **model_kwargs),
+                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+        return calls
+
+    def test_y_decoder_follows_the_y_settings(self, monkeypatch):
+        calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=1,
+                          embedding_model_y='gru', hidden_dim_y=12, n_layers_y=2, shared_encoder=False)
+        assert calls[0] == dict(embedding_model='mlp', hidden_dim=8, n_layers=1)
+        assert calls[1] == dict(embedding_model='gru', hidden_dim=12, n_layers=2)
+
+    def test_y_decoder_takes_the_x_settings_where_its_own_are_unset(self, monkeypatch):
+        calls = self._spy(monkeypatch, embedding_model='gru', hidden_dim=8, n_layers=1)
+        assert calls[0] == calls[1] == dict(embedding_model='gru', hidden_dim=8, n_layers=1)
+
+    def test_a_y_depth_of_zero_is_a_value(self, monkeypatch):
+        calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
+                          shared_encoder=False)
+        assert calls[0]['n_layers'] == 2 and calls[1]['n_layers'] == 0
+
+    def test_a_custom_encoder_gets_the_mlp_warning(self):
+        from neural_mi.models.embeddings import MLP
+
+        class MyEncoder(MLP):
+            pass
+
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((80, 1, 10)).astype('float32')
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class MyEncoder'"):
+            nmi.run(x, x + 0.1, mode='estimate',
+                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
+                                use_decoder=True),
+                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+
+    def test_a_custom_encoder_named_like_a_built_in_still_gets_the_mlp_warning(self):
+        from neural_mi.models.embeddings import MLP
+
+        class GRU(MLP):
+            pass
+
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((80, 1, 10)).astype('float32')
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class GRU'"):
+            nmi.run(x, x + 0.1, mode='estimate',
+                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
+                                use_decoder=True),
+                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+
+
+class TestTransformerDecoderHeads:
+    """The decoder refuses a width that its heads do not divide, as the transformer encoder does."""
+
+    def test_a_width_that_the_heads_do_not_divide_raises(self):
+        with pytest.raises(ValueError, match=r"hidden_dim \(30\) must be divisible by nhead \(4\)\."):
+            TransformerDecoder(embedding_dim=8, hidden_dim=30, n_channels=2, window_size=5, nhead=4)
+
+    def test_a_width_that_the_heads_divide_is_kept(self):
+        d = TransformerDecoder(embedding_dim=8, hidden_dim=32, n_channels=2, window_size=5, nhead=4)
+        assert d.memory_proj.out_features == 32

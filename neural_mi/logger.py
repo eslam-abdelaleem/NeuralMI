@@ -154,8 +154,8 @@ def set_verbose(verbose: bool):
     ----------
     verbose : bool
         If True, sets the logger to INFO level so informational messages are shown.
-        If False, sets the logger to WARNING level so only errors are logged.
-        Warnings are Python warnings and do not depend on the level.
+        If False, sets the logger to WARNING level so only warnings and errors are logged.
+        Python warnings do not depend on the level.
     """
     set_verbosity(3 if verbose else 2)
 

@@ -154,6 +154,47 @@ class TestTransferRigorous:
         for key in ('is_reliable', 'slope', 'fit_quality_warning', 'leverage_warning'):
             assert key in result.runs.columns, f"Missing key '{key}' in result.runs"
 
+    @staticmethod
+    def _bidirectional_run(bidirectional):
+        """One small rigorous transfer run, with the number of trainings it makes and its warnings."""
+        import warnings
+        import neural_mi as nmi
+        import neural_mi.analysis.rigorous as rigorous_module
+        import neural_mi.analysis.sweep as sweep_module
+        rng = np.random.default_rng(13)
+        x = rng.normal(size=(800, 2)).astype(np.float32)
+        y = (np.roll(x, 1, axis=0) + 0.3 * rng.normal(size=(800, 2))).astype(np.float32)
+        calls = []
+
+        def counted(original):
+            def wrapper(task):
+                calls.append(1)
+                return original(task)
+            return wrapper
+
+        with patch.object(sweep_module, 'run_training_task', counted(sweep_module.run_training_task)), \
+                patch.object(rigorous_module, 'run_training_task', counted(rigorous_module.run_training_task)), \
+                warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.run(
+                x, y, mode='transfer',
+                transfer=Transfer(history_window=5, rigorous=True, bidirectional=bidirectional,
+                                  gamma_range=range(1, 4), min_gamma_points=2),
+                model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
+                verbose=False, show_progress=False, seed=0,
+            )
+        return len(calls), result, [str(w.message) for w in caught]
+
+    def test_transfer_rigorous_bidirectional_trains_one_direction(self):
+        """A bidirectional ladder trains the forward networks only and says so once."""
+        n_forward, forward, forward_messages = self._bidirectional_run(False)
+        n_both, both, both_messages = self._bidirectional_run(True)
+        assert n_both == n_forward
+        assert both.mi_estimate == forward.mi_estimate
+        said = [m for m in both_messages if 'from X to Y only' in m]
+        assert len(said) == 1
+        assert not [m for m in forward_messages if 'from X to Y only' in m]
+
     def test_transfer_standard_path_unaffected(self):
         """Ensure rigorous=False (default) still works for transfer mode."""
         import neural_mi as nmi

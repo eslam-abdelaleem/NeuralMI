@@ -106,7 +106,16 @@ def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
 def _draw_training(result: 'Results', ax, view):
     """The held-out curve of each repeat, with the chosen epoch marked."""
     runs, colours, units, kwargs = view.runs, view.colours, view.units, view.kwargs
-    if runs is None or runs.empty or 'test_mi_history' not in runs.columns:
+    if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
+            or runs['test_mi_history'].isna().all()):
+        row = view.row
+        if row is not None and not row.empty and not pd.isna(row.iloc[0].get('mi_mean')):
+            r = row.iloc[0]
+            _bars(ax, ['MI estimate'], [r['mi_mean']], colours, units, kwargs.pop('title', 'Estimate'))
+            std = r.get('mi_std')
+            if std is not None and not pd.isna(std):
+                ax.errorbar(0, r['mi_mean'], yerr=std, color='black', capsize=6, linewidth=1.5)
+            return ax, False
         raise ValueError(
             "This result holds no training history to draw. Each repeat records "
             "'test_mi_history' in result.runs during training."
@@ -212,7 +221,12 @@ def _draw_components(result: 'Results', ax, view):
     r = view.row.iloc[0]
     labels = [label for _, label in spec.components] + [spec.symbol]
     values = [r[f'{col}_mean'] for col, _ in spec.components] + [r['mi_mean']]
-    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', spec.title))
+    # A named function that runs this mode for another quantity (mi_rate through 'conditional') is
+    # named in the title. The quantity that the mode itself estimates is in the title already.
+    quantity = result.params.get('quantity')
+    own = quantity is None or quantity.replace('_', ' ').lower() == (spec.label or '').lower()
+    title = spec.title if own else f'{quantity} ({spec.title})'
+    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
     return ax, False
 
 
@@ -684,6 +698,9 @@ class Results:
         print(sep)
         print(f"  NeuralMI Results  |  mode = '{self.mode}'")
         print(sep)
+        quantity = self.params.get('quantity')
+        if quantity:
+            print(f"  {'quantity':<12}: {quantity}")
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:
@@ -742,11 +759,13 @@ class Results:
         A result over several configurations is drawn as MI against the swept
         keys: a line for one key, a heatmap for two, bars for more (override
         with ``kind='line'|'heatmap'|'bar'``). A single configuration gets its
-        mode's own figure: the training curve for estimate, the extrapolation
-        for rigorous, the components for the difference quantities, the MI
-        against tau for precision, the matrix for pairwise and the curve over
-        embedding dimensions for dimensionality. ``config_id`` picks one configuration out of
-        several for those per-configuration figures.
+        mode's own figure: the training curve for estimate (one bar with the
+        estimate when no network was trained, as with ``estimator='ksg'``),
+        the extrapolation for rigorous, the components for the difference
+        quantities, the MI against tau for precision, the matrix for pairwise
+        and the curve over embedding dimensions for dimensionality.
+        ``config_id`` picks one configuration out of several for those
+        per-configuration figures.
 
         Parameters
         ----------

@@ -179,6 +179,12 @@ def _fit_target(param_dict: Dict[str, Any]) -> str:
     return str(shown) if shown else "this call"
 
 
+def _warn_few_gamma_points(param_dict: Dict[str, Any], min_gamma_points: int) -> None:
+    """The warning of a fit with fewer values of gamma than ``min_gamma_points``, which both ladders give."""
+    warnings.warn(f"Fit for {_fit_target(param_dict)} is unreliable (final gamma points < {min_gamma_points}).",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
 def _fit_label(param_dict: Dict[str, Any]) -> str:
     """The prefix of a message about one fit."""
     return f"Fit for {_fit_target(param_dict)}: "
@@ -506,9 +512,7 @@ def _post_process_and_correct(df: pd.DataFrame, sweep_grid: Dict[str, Any],
             enough_gamma_points = len(gammas_used) >= min_gamma_points
             is_reliable = enough_gamma_points and linear_region_found
             if not enough_gamma_points:
-                warnings.warn(f"Fit for {_fit_target(param_dict)} is unreliable "
-                              f"(final gamma points < {min_gamma_points}).",
-                              UserWarning, stacklevel=user_stacklevel())
+                _warn_few_gamma_points(param_dict, min_gamma_points)
             elif not linear_region_found:
                 warnings.warn(
                     f"Fit for {_fit_target(param_dict)} is unreliable. No linear region was found down to "
@@ -1069,8 +1073,10 @@ def run_rigorous_scalar_analysis(
     Raises
     ------
     InsufficientDataError
-        If fewer than ``min_gamma_points`` rows are collected across all gamma
-        values (i.e. almost every ``scalar_fn`` call failed).
+        If no row is collected, because every ``scalar_fn`` call failed. A
+        ladder with one value of gamma, or with fewer than
+        ``min_gamma_points`` values, gives a warning and an unreliable fit, as
+        ``mode='rigorous'`` does.
     """
     # A plan (conditional MI, interaction information) is cut into the plans of
     # its chunks. mode='transfer' passes raw 2-D series, which its histories
@@ -1122,11 +1128,10 @@ def run_rigorous_scalar_analysis(
                     row[key] = r[key]
             rows.append(row)
 
-    if len(rows) < min_gamma_points:
+    if not rows:
         raise InsufficientDataError(
-            f"The rigorous fit collected only {len(rows)} successful chunk "
-            f"estimates. It needs min_gamma_points={min_gamma_points} to "
-            f"extrapolate."
+            "The rigorous fit collected no chunk estimate, because the estimate of every chunk failed. "
+            "It has nothing to extrapolate."
         )
 
     ladder = pd.DataFrame(rows, columns=['gamma', 'chunk', 'train_mi']
@@ -1166,7 +1171,9 @@ def run_rigorous_scalar_analysis(
 
     enough_gamma_points = len(gammas_used) >= min_gamma_points
     is_reliable = enough_gamma_points and linear_region_found
-    if enough_gamma_points and not linear_region_found:
+    if not enough_gamma_points:
+        _warn_few_gamma_points({}, min_gamma_points)
+    elif not linear_region_found:
         warnings.warn(
             f"Rigorous fit (rigorous=True): no linear region was found down to "
             f"min_gamma_points={min_gamma_points}. The fit uses gamma={gammas_used} without having "

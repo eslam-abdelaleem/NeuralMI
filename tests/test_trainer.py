@@ -557,3 +557,21 @@ def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
         else:
             assert not said
     assert partly_negative >= 1, "no run came out partly negative; widen the scan"
+
+
+class TestPartitionIndices:
+    """The rows of a partition as the trainer keeps them: in ascending order, as a ``torch.long`` tensor on
+    the CPU, so that one index selects the rows of data on any device."""
+
+    @pytest.mark.parametrize('given', [[5, 1, 3], np.array([5, 1, 3]), torch.tensor([5, 1, 3])],
+                             ids=['list', 'array', 'tensor'])
+    def test_they_are_sorted_long_and_on_the_cpu(self, given):
+        from neural_mi.training.trainer import _sorted_indices
+        indices = _sorted_indices(given)
+        assert indices.tolist() == [1, 3, 5]
+        assert indices.dtype == torch.long and indices.device.type == 'cpu'
+
+    def test_an_empty_partition_is_an_empty_long_tensor(self):
+        from neural_mi.training.trainer import _sorted_indices
+        indices = _sorted_indices(np.array([], dtype=int))
+        assert indices.numel() == 0 and indices.dtype == torch.long

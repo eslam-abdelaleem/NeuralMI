@@ -197,16 +197,22 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     (``BaseEmbedding.settings``), a custom one reads those its ``__init__``
     names, and the MLPs built around the encoders (the hybrid critic's head,
     the concat critic's network, the head of a difference term's branched
-    encoder) read the MLP settings.
+    encoder) read the MLP settings. What a network reads can depend on its
+    number of layers (``BaseEmbedding.reads``), so each network is asked at
+    the depth that the call builds it with.
     """
     from .utils import _EMBEDDING_CLASSES, MODEL_SETTINGS, _accepts_kwarg, _names
     from .models.critics import CRITICS, embeds_each_side
     from .models.embeddings import MLP
     critic = model.critic_type or _default_critic(mode)
-    # The MLPs around the encoders: the hybrid critic's head, the concat
-    # critic's network, and the head of a difference term's branched encoder
-    # (neural_mi/models/embeddings.py, BranchedEmbedding).
-    heads = getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None
+    n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
+
+    def depth(hidden_dim, n_layers):
+        # A list hidden_dim gives one layer per width, so an empty list gives none. Otherwise n_layers
+        # gives the number.
+        if isinstance(hidden_dim, list):
+            return len(hidden_dim)
+        return n_layers if n_layers is not None else n_default
 
     def encoder(custom, name):
         return custom if custom is not None else _EMBEDDING_CLASSES.get((name or 'mlp').lower())
@@ -216,30 +222,55 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
         y_cls = encoder(model.custom_embedding_cls_y, model.embedding_model_y)
     else:
         y_cls = x_cls
-    sides = [] if not embeds_each_side(critic) else [
-        (x_cls, model.n_layers), (y_cls, model.n_layers_y if model.n_layers_y is not None else model.n_layers)]
-    n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
+    # Y takes X's width and depth where its own are unset, as utils.build_critic builds it.
+    x_depth = depth(model.hidden_dim, model.n_layers)
+    y_depth = depth(model.hidden_dim_y if model.hidden_dim_y is not None else model.hidden_dim,
+                    model.n_layers_y if model.n_layers_y is not None else model.n_layers)
+    sides = [(x_cls, x_depth), (y_cls, y_depth)] if embeds_each_side(critic) else []
+    # The MLPs around the encoders. The concat critic's network is built at the depth of the call. The
+    # hybrid critic's head and the head of a difference term's branched encoder
+    # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
+    if not embeds_each_side(critic):
+        head_depth = x_depth
+    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None:
+        head_depth = 1
+    else:
+        head_depth = None
 
     def reads(cls, name, n_layers):
         if cls is None:          # an unknown embedding_model, which the build refuses
             return True
         if cls in _EMBEDDING_CLASSES.values():
-            return cls.reads(name, n_layers if n_layers is not None else n_default)
+            return cls.reads(name, n_layers)
         return _names(cls, name) or (name == 'bias' and _accepts_kwarg(cls, 'bias'))
+
+    def head_reads(name):
+        return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
+
+    # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
+    of_x = 'hidden_dim=[]' if model.hidden_dim == [] else 'n_layers=0'
+    linear = [of_x] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
+    if sides and y_cls is MLP and y_depth == 0:
+        linear.append('hidden_dim_y=[]' if model.hidden_dim_y == [] else
+                      of_x if model.hidden_dim_y is None and model.hidden_dim == [] else
+                      'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
+    linear = ' and '.join(dict.fromkeys(linear))
 
     ignored = []
     for name in MODEL_SETTINGS:
         if name not in chosen:
             continue
-        if any(reads(cls, name, n) for cls, n in sides) or (heads and name in MLP.head_settings):
+        if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
         where = [f"'{key}'" for key, cls in _EMBEDDING_CLASSES.items() if name in cls.settings]
         text = f"embedding_model {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
             text += (" and to the MLP heads of critic_type='hybrid' or 'concat' and of a difference "
                      "quantity")
-        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and 'dropout' in cls.settings
-                                     for cls, _ in sides):
+        if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
+            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only bias"
+        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and cls is not MLP
+                                     and 'dropout' in cls.settings for cls, _ in sides):
             text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
         ignored.append(([name], f"{name} (applies to {text.strip()})"))
     if not embeds_each_side(critic):
@@ -588,6 +619,74 @@ def _listed(values) -> str:
     return distinct[0] if len(distinct) == 1 else f"{', '.join(distinct[:-1])} and {distinct[-1]}"
 
 
+# The settings that say which network takes a list of widths and which depth stands beside the list.
+_WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
+                             'n_layers_head', 'critic_type', 'embedding_model', 'embedding_model_y')
+
+
+def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
+    """Warn about each depth that the caller set beside a list of widths, in every configuration of a grid.
+
+    A network that takes a list of widths has one hidden layer for each width, so it does not read its
+    depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
+    ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
+    utils.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
+    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic_type='hybrid'`` only.
+    A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
+    custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
+    when it is built, so none of them is judged. Each warning says how to ask for that many layers of
+    one width.
+    """
+    from .utils import _LIST_ENCODERS
+    from .models.critics import embeds_each_side
+    found = OrderedDict()
+    for params in _grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
+        if params.get('custom_critic') is not None:
+            continue
+        critic = setting(params, 'critic_type')
+        each_side = embeds_each_side(critic)
+        widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
+        widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
+        depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
+        model_x = str(setting(params, 'embedding_model')).lower()
+        custom_x = params.get('custom_embedding_cls')
+        custom_y = params.get('custom_embedding_cls_y') or (None if params.get('embedding_model_y') else custom_x)
+        takes_x = custom_x is None and model_x in _LIST_ENCODERS
+        takes_y = custom_y is None and str(params.get('embedding_model_y') or model_x).lower() in _LIST_ENCODERS
+
+        pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
+        if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
+            # Y reads the depth of X only where it has neither a list nor a depth of its own.
+            sides = ['X'] * takes_x + ['Y'] * (takes_y and own_y is None and depth_y is None)
+            who = ("the network of critic_type='concat' has" if not each_side
+                   else f"the encoder of {sides[0]} has" if len(sides) == 1
+                   else "the encoders of X and Y have" if sides else None)
+            pairs.append((widths_x, 'hidden_dim', who, 'hidden_dim', 'n_layers', depth_x))
+        if each_side and takes_y and isinstance(widths_y, list) and depth_y not in (None, len(widths_y)):
+            pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
+                          'hidden_dim_y', 'n_layers_y', depth_y))
+        # An empty list for the head is refused when the head is built.
+        if (critic == 'hybrid' and isinstance(widths_head, list) and widths_head
+                and depth_head not in (None, len(widths_head))):
+            pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
+                          'hidden_dim_head', 'n_layers_head', depth_head))
+        for widths, name, who, own, depth_name, depth in pairs:
+            if who is None:
+                continue
+            width = widths[0] if widths else default_of('hidden_dim')
+            remedy = (f"For no hidden layer, pass the empty list {own}=[]." if depth == 0 else
+                      f"For {depth} hidden layer{'' if depth == 1 else 's'} of width {width}, pass "
+                      f"{own}={width} and {depth_name}={depth}.")
+            found[(name, str(widths), who, depth_name, depth, remedy)] = None
+    for name, widths, who, depth_name, depth, remedy in found:
+        reads = 'do' if who.endswith('have') else 'does'
+        warnings.warn(
+            f"{name}={widths} is a list, so {who} one hidden layer for each of its widths and {reads} not "
+            f"read {depth_name}={depth}. {remedy}",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+
+
 # The settings that the loss of a network with decoders or a variational encoder reads.
 _LOSS_SETTINGS = ('use_decoder', 'use_variational', 'beta', 'decoder_lambda', 'decoder_lambda_x',
                   'decoder_lambda_y')
@@ -669,7 +768,6 @@ def run(
     _rows: Optional[RowGeometry] = None,
     _row_phases: Optional[int] = None,
     _stream_kinds: Optional[Dict[str, Optional[str]]] = None,
-    **_removed: Any,
 ) -> Results:
     """Unified entry point for all NeuralMI analyses (config-based API).
 
@@ -691,6 +789,12 @@ def run(
         Already-processed data (``processing=None``) is shape
         ``(n_samples, n_channels, window_size)`` (3-D) or ``(n_samples, n_channels)``
         (2-D, treated as a trailing window size of 1).
+
+        Rows given without a processor carry no order in time, so a rigorous ladder cuts
+        them in a random order. The named functions such as :func:`instantaneous_mi` record
+        that consecutive rows are consecutive steps, so their chunks are contiguous and the
+        leak checks of the split apply. On the same arrays and seed the two can therefore
+        differ with a random split and an evaluation subset.
     mode : {'estimate', 'sweep', 'rigorous', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
     processing : Processing or dict, optional
@@ -737,9 +841,9 @@ def run(
         recorded in ``Results.params['random_seed']``: the terms of a difference
         quantity share their split and evaluation rows through it.
     verbose : bool, optional
-        True logs informational messages for this call and False only errors.
-        Warnings are Python warnings and do not depend on it. None, the default, keeps the level set by
-        ``nmi.set_verbosity()``.
+        True shows the library's informational log lines for this call. False hides them and
+        keeps the log lines at warning level and above. Python warnings do not depend on it.
+        None, the default, keeps the level set by ``nmi.set_verbosity()``.
     show_progress : bool
         Progress bars.
     device : str, optional
@@ -791,17 +895,6 @@ def run(
             f"Unknown mode: '{mode}'. Expected one of: "
             f"{', '.join(repr(m) for m in MODES)}."
         )
-    if _removed:
-        _per_mode = ', '.join(f"{name}={spec.config.__name__}(...)"
-                              for name, spec in MODES.items() if spec.config is not None)
-        raise TypeError(
-            f"run() got unexpected keyword argument(s) {sorted(_removed)}. "
-            f"Parameters are grouped into config objects: model=Model(...), "
-            f"training=Training(...), split=Split(...), processing=Processing(...), "
-            f"estimator=..., output=Output(...), and one config per mode: {_per_mode}. "
-            f"See help(neural_mi.run)."
-        )
-
     # Coerce dict/str inputs to config instances.
     model = as_config(model, Model)
     if model is not None:
@@ -1046,6 +1139,8 @@ def _run_flat(
     sweep_grid = _normalise_grid(sweep_grid)
     if isinstance(min_permutations, bool) or not isinstance(min_permutations, int) or min_permutations < 1:
         raise ValueError(f"min_permutations must be a positive integer, got {min_permutations!r}.")
+    if isinstance(n_permutations, bool) or not isinstance(n_permutations, int) or n_permutations < 1:
+        raise ValueError(f"n_permutations must be a positive integer, got {n_permutations!r}.")
     _call_args = dict(locals())
     # Y and W read with X's processor and settings when they have none of their
     # own (defaults.stream_processing), resolved here once for every path below:
@@ -1070,6 +1165,7 @@ def _run_flat(
     _reset_retention()  # dedup is per run, not per process lifetime
     _prev_level = logger.level
     _prev_handler_levels = [h.level for h in logger.handlers]
+    _prev_cudnn = (torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark)
     if verbose is not None:
         target_level = _logging.INFO if verbose else _logging.WARNING
         logger.setLevel(target_level)
@@ -1216,18 +1312,9 @@ def _run_flat(
         if _row_phases and int(_row_phases) > 1:
             base_params[PHASES_KEY] = int(_row_phases)
 
-        # Warn about n_layers/hidden_dim list mismatch only when the user explicitly
-        # set n_layers (before defaults were applied, or in the grid), in every
-        # configuration of the grid.
-        _n_layers_set = 'n_layers' in _pre_default_keys or 'n_layers' in (sweep_grid or {})
-        for _params in _grid_settings(base_params, sweep_grid, ('hidden_dim', 'n_layers')):
-            _hd, _nl = _params.get('hidden_dim'), _params.get('n_layers')
-            if isinstance(_hd, list) and _n_layers_set and _nl != len(_hd):
-                warnings.warn(
-                    f"hidden_dim is a list of length {len(_hd)} and sets the number of "
-                    f"hidden layers. n_layers={_nl} is ignored.",
-                    UserWarning, stacklevel=user_stacklevel(),
-                )
+        # A depth beside a list of widths is not read by the network that takes the list. n_layers
+        # counts only when the caller set it (before the defaults were applied, or in the grid).
+        _warn_depths_beside_a_list(base_params, sweep_grid, _pre_default_keys | set(sweep_grid or {}))
 
         # Announce what beta and the lambdas mean whenever the bottleneck terms
         # are in play, since the same numbers meant something else under an
@@ -1390,7 +1477,12 @@ def _run_flat(
                 # offset 0, which the tasks move from. They are built here
                 # for the check alone and let go after it.
                 _at_zero = RowPlan(_streams, shift=_shifts).rows()['windows'] if _streams else None
-                _warn_small_sample(*_counted, base_params=base_params, mode=mode,
+                _n_counted, _unit = _counted
+                if _at_zero is not None:
+                    # Filters that remove windows later (drop_empty_windows) are not in the
+                    # prediction, so the rows built at offset 0 bound it from above.
+                    _n_counted = min(_n_counted, next(iter(_at_zero.values())).shape[0])
+                _warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
                                    rows=None if _at_zero is None else dict(_at_zero),
                                    processors={name: s.processor for name, s in _streams.items()},
                                    sweep_grid=sweep_grid)
@@ -1489,7 +1581,7 @@ def _run_flat(
                                config_keys=produced['config_keys'],
                                axis_keys=produced['axis_keys'],
                                mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
-                               std_cols=produced['std_cols'], details=produced['details'],
+                               details=produced['details'],
                                row_scalars=produced['row_scalars'])
         if permutation_test:
             # run() refused a null the mode cannot give (_check_requests).
@@ -1500,6 +1592,7 @@ def _run_flat(
             attach_nulls(result, trials, produced['axis_keys'])
         return result
     finally:
+        torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = _prev_cudnn
         logger.setLevel(_prev_level)
         for h, lv in zip(logger.handlers, _prev_handler_levels):
             h.setLevel(lv)

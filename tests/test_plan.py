@@ -204,3 +204,154 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
         stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
         series = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
         assert len(series['x']) == 1200
+
+
+class TestAWindowContainsEverySampleStampedInsideIt:
+    """0.5 s at 25 Hz spans 12.5 samples. Every route gives that window 13 samples."""
+
+    @staticmethod
+    def _plan(shift=False):
+        x = np.random.default_rng(0).standard_normal((500, 2)).astype('float32')
+        params = {'window_size': 0.5, 'sample_rate': 25}
+        return x, params, RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
+                                              y=resolve_stream(x, None, 'continuous', params)), shift=shift)
+
+    def test_the_unfold_route_and_create_dataset_cut_windows_of_13_samples(self):
+        from neural_mi.data.handler import create_dataset
+        x, params, plan = self._plan()
+        built = create_dataset(OrderedDict(x=dict(data=x, processor_type='continuous', processor_params=params),
+                                           y=dict(data=x, processor_type='continuous', processor_params=params)))
+        assert plan.route == 'unfold'
+        windows = plan.rows()['windows']['x']
+        assert windows.shape[-1] == 13 and built.stream('x').data.shape[-1] == 13
+        assert len(plan) == 38
+        for a, b in zip(windows[:-1], windows[1:]):
+            assert not set(a[0].tolist()) & set(b[0].tolist())
+
+    @pytest.mark.parametrize('shift', [False, True])
+    def test_a_chunk_of_k_rows_has_k_rows(self, shift):
+        _, _, plan = self._plan(shift)
+        for lo, hi in [(0, 10), (5, 20), (3, 12)]:
+            chunk = plan.cut(np.arange(lo, hi))
+            assert len(chunk) == hi - lo
+            assert chunk.rows()['windows']['x'].shape[-1] == 13
+            np.testing.assert_array_equal(chunk.rows()['windows']['x'].numpy(),
+                                          plan.rows()['windows']['x'][lo:hi].numpy())
+            if shift:
+                assert chunk.rows()['shifter'].n_windows >= hi - lo
+
+    @pytest.mark.parametrize('window, step', [(0.3, 0.1), (0.5, 0.25), (0.62, 0.3)])
+    def test_a_chunk_keeps_its_rows_when_the_step_is_not_whole_samples(self, window, step):
+        x = np.random.default_rng(0).standard_normal((500, 2)).astype('float32')
+        params = {'window_size': window, 'step_size': step, 'sample_rate': 25}
+        plan = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
+                                   y=resolve_stream(x, None, 'continuous', params)), shift=True)
+        for lo, hi in [(0, 5), (3, 9), (len(plan) - 6, len(plan))]:
+            chunk = plan.cut(np.arange(lo, hi))
+            assert len(chunk) == hi - lo
+            assert chunk.rows()['shifter'].n_windows >= hi - lo
+
+
+def _sampled(rate, seconds=40.0, start=0.0, clock=False, stamp=False):
+    """A continuous stream as ``(data, time, settings)``. With ``clock`` it carries a time vector, and
+    otherwise a ``sample_rate``. With ``stamp`` each sample is its own time, so a window shows where it
+    starts."""
+    t = start + np.arange(int(seconds * rate)) / rate
+    data = t[:, None] if stamp else np.stack([np.sin(3.1 * t), np.cos(1.7 * t)], 1)
+    return data, (t if clock else None), ({} if clock else {'sample_rate': rate})
+
+
+def _plan_of(streams, window, step=None, shift=False):
+    out = OrderedDict()
+    for name, (data, time, settings) in streams.items():
+        kind = settings.pop('kind', 'continuous') if 'kind' in settings else 'continuous'
+        params = dict(settings, window_size=window)
+        if step is not None:
+            params['step_size'] = step
+        out[name] = resolve_stream(data, time, kind, params)
+    return RowPlan(out, shift=shift)
+
+
+class TestStreamsStepTogether:
+    """Rows cut by sample number step by a whole number of each stream's own samples. Streams whose
+    steps differ in time would move apart row by row, so such a plan goes on the grid in time."""
+
+    def test_a_step_that_is_whole_in_every_stream_is_cut_by_sample_number(self):
+        plan = _plan_of(OrderedDict(x=_sampled(30, stamp=True), y=_sampled(100, stamp=True)), window=0.5)
+        windows = plan.rows()['windows']
+        assert plan.route == 'unfold'
+        np.testing.assert_allclose(windows['x'][:, 0, 0].numpy(), windows['y'][:, 0, 0].numpy(), atol=1e-6)
+
+    @pytest.mark.parametrize('rates, window, step', [((30, 100), 0.25, None), ((25, 100), 0.5, None),
+                                                     ((25, 100), 1.0, 0.5), ((100, 30), 0.25, None)])
+    def test_row_i_starts_at_the_same_time_in_every_stream(self, rates, window, step):
+        """0.25 s is 7.5 samples at 30 Hz and 25 samples at 100 Hz. Cut by sample number, the first
+        stream would step by 8 samples (0.267 s) and the second by 0.25 s."""
+        plan = _plan_of(OrderedDict(x=_sampled(rates[0], stamp=True), y=_sampled(rates[1], stamp=True)),
+                        window=window, step=step)
+        windows = plan.rows()['windows']
+        assert plan.route == 'grid'
+        assert len(plan) > 50
+        np.testing.assert_allclose(windows['x'][:, 0, 0].numpy(), windows['y'][:, 0, 0].numpy(), atol=1e-6)
+
+    def test_clocks_that_differ_by_less_than_half_a_sample_over_the_plan_stay_on_sample_numbers(self):
+        """Two measured clocks never agree to the last digit. The plan is cut by sample number while
+        the streams stay within half a sample of each other from the first row to the last."""
+        t = np.arange(1000) / 25.0
+        slower = t * (1 + 1e-7)
+        x = np.sin(t)[:, None]
+        plan = RowPlan(OrderedDict(x=resolve_stream(x, t, 'continuous', {'window_size': 0.48}),
+                                   y=resolve_stream(x, slower, 'continuous', {'window_size': 0.48})))
+        assert plan.route == 'unfold'
+
+
+class TestAChunkContainsTheRowsOfItsParent:
+    """The rigorous ladder cuts a plan into the plans of its chunks (``RowPlan.cut``). A chunk has the
+    rows at its indices: their count, their values at every shift, and the route that built them."""
+
+    @staticmethod
+    def _spike_stream(seed):
+        rng = np.random.default_rng(seed)
+        return ([np.sort(rng.uniform(0.0, 40.0, 800)) for _ in range(3)], None,
+                {'kind': 'spike', 'bin_size': 0.1})
+
+    CASES = {
+        'one rate': lambda self: (OrderedDict(x=_sampled(25), y=_sampled(25)), 0.5, None),
+        'one rate, a step of one sample': lambda self: (OrderedDict(x=_sampled(25), y=_sampled(25)), 0.3, 0.1),
+        'two rates': lambda self: (OrderedDict(x=_sampled(25), y=_sampled(100)), 1.0, None),
+        'two rates, a step below the window': lambda self: (OrderedDict(x=_sampled(25), y=_sampled(100)), 1.0, 0.2),
+        'two rates on the grid': lambda self: (OrderedDict(x=_sampled(25), y=_sampled(100)), 0.5, None),
+        'two rates with clocks': lambda self: (OrderedDict(x=_sampled(30, clock=True),
+                                                           y=_sampled(100, clock=True)), 0.5, None),
+        'clocks that start apart': lambda self: (OrderedDict(x=_sampled(25, clock=True),
+                                                             y=_sampled(25, start=5.013, clock=True)), 0.48, None),
+        'spikes and a continuous stream': lambda self: (OrderedDict(x=self._spike_stream(0), y=_sampled(25)),
+                                                        0.5, None),
+    }
+    ROUTES = {'one rate': 'unfold', 'one rate, a step of one sample': 'unfold', 'two rates': 'unfold',
+              'two rates, a step below the window': 'unfold', 'two rates on the grid': 'grid',
+              'two rates with clocks': 'unfold', 'clocks that start apart': 'grid',
+              'spikes and a continuous stream': 'grid'}
+
+    @pytest.mark.parametrize('case', sorted(CASES))
+    @pytest.mark.parametrize('shift', [False, True])
+    def test_a_chunk_has_the_rows_of_its_parent(self, case, shift):
+        streams, window, step = self.CASES[case](self)
+        plan = _plan_of(streams, window, step, shift=shift)
+        assert plan.route == self.ROUTES[case]
+        whole, n = plan.rows(), len(plan)
+        for lo, hi in [(0, 5), (3, 9), (n - 6, n), (n // 2, n // 2 + 1), (0, n)]:
+            chunk = plan.cut(np.arange(lo, hi))
+            rows = chunk.rows()
+            assert chunk.route == plan.route
+            assert len(chunk) == hi - lo
+            for name, built in rows['windows'].items():
+                np.testing.assert_allclose(built.numpy(), whole['windows'][name][lo:hi].numpy(), atol=1e-6)
+            if not shift:
+                continue
+            # The largest shift a plan cut by sample number draws, and most of a step on the grid.
+            largest = (whole['shifter'].shifters[whole['shifter'].reference].max_shift
+                       if plan.route == 'unfold' else 0.9 * plan.step)
+            moved, moved_whole = rows['shifter'].windows_at(largest), whole['shifter'].windows_at(largest)
+            for name, built in moved.items():
+                np.testing.assert_allclose(built.numpy(), moved_whole[name][lo:hi].numpy(), atol=1e-6)

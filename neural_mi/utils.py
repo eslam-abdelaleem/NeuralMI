@@ -69,8 +69,8 @@ def _configure_multiprocessing() -> None:
     """Lazily configure multiprocessing for parallel pool creation.
 
     Called once, lazily, just before any Pool is created. Guarded by
-    _mp_configured so it is idempotent even if workflow.py and sweep.py both
-    call it in the same process.
+    _mp_configured so it is idempotent even if several pools are opened
+    in the same process (``parallel.worker_pool`` calls it before each one).
     """
     global _mp_configured
     if _mp_configured:
@@ -135,7 +135,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
     ``step_size`` reads any value below 1 as a fraction of ``window_size``, and
     these quantities have no single window length for a fraction to refer to
     (``cross_predictive_information`` has its own ``k``,
-    ``mi_rate`` has ``h`` and ``W``). Whole samples only, therefore, with no
+    ``mi_rate`` has ``h`` and ``half_width``). Whole samples only, therefore, with no
     fractional reading.
     """
     if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
@@ -143,7 +143,8 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
             f"stride must be a whole number of samples, got {stride!r}. Unlike a "
             f"processor's step_size, stride has no fractional reading: {quantity} "
             f"has no single window length for a fraction to be taken of. For a "
-            f"fractional step over a raw series, use block_mi's step_size."
+            f"fractional step over a raw series, use block_mi with a step_size in the "
+            f"x_params of its processing."
         )
     if stride < 1:
         raise ValueError(f"stride must be >= 1, got {stride}.")
@@ -510,6 +511,12 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
     return (1.0 / np.log(2) if to_bits else 1.0), ('bits' if to_bits else 'nats')
 
 
+# The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
+# DeepSets is one of them and refuses a list in its own constructor.
+_ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
+# The encoders that take a list for hidden_dim, one width for each layer.
+_LIST_ENCODERS = ('mlp', 'cnn', 'cnn2d', 'tcn')
+
 # The Model settings an encoder or a head can read beyond its sizes. Each
 # built-in encoder declares the ones it reads (BaseEmbedding.settings).
 MODEL_SETTINGS = ('use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'kernel_size', 'cnn_pooling',
@@ -748,8 +755,12 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     spec_y = {
         'model_type': _y_model.lower() if _y_model else spec_x['model_type'],
         'custom_cls': _y_custom or (None if _y_model else spec_x['custom_cls']),
-        'hidden_dim': embedding_params.get('hidden_dim_y') or spec_x['hidden_dim'],
-        'n_layers': embedding_params.get('n_layers_y') or spec_x['n_layers'],
+        # A depth of 0 and an empty list of widths are values of their own, the linear encoder, so only
+        # None means unset.
+        'hidden_dim': (spec_x['hidden_dim'] if embedding_params.get('hidden_dim_y') is None
+                       else embedding_params['hidden_dim_y']),
+        'n_layers': (spec_x['n_layers'] if embedding_params.get('n_layers_y') is None
+                     else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
     }
     _Y_KEYS = ('embedding_model_y', 'custom_embedding_cls_y', 'hidden_dim_y',
@@ -782,11 +793,22 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         custom class every one its ``__init__`` names, and ``bias`` also
         through ``**kwargs``.
         """
-        if (spec['n_layers'] == 0 and not spec['custom_cls'] and spec['model_type'] != 'mlp'
-                and not isinstance(spec['hidden_dim'], list)):
+        # A list of widths sets the depth, so an empty list asks for no hidden layer, as n_layers=0 does.
+        empty = isinstance(spec['hidden_dim'], list) and not spec['hidden_dim']
+        if empty:
+            own = side == 'y' and embedding_params.get('hidden_dim_y') is not None
+            asked = f"{'hidden_dim_y' if own else 'hidden_dim'}=[]"
+        else:
+            own = side == 'y' and embedding_params.get('n_layers_y') is not None
+            asked = f"{'n_layers_y' if own else 'n_layers'}=0"
+        linear = empty or (spec['n_layers'] == 0 and not isinstance(spec['hidden_dim'], list))
+        # An encoder that takes one width refuses every list below or in its constructor.
+        if (linear and not spec['custom_cls'] and spec['model_type'] != 'mlp'
+                and not (empty and spec['model_type'] not in _LIST_ENCODERS)):
             raise ValueError(
-                f"n_layers=0 builds a linear encoder, which only the MLP can be. "
-                f"embedding_model={spec['model_type']!r} needs at least one layer."
+                f"{asked} builds a linear encoder, which only the MLP can be. "
+                f"{'embedding_model_y' if side == 'y' and _y_model else 'embedding_model'}="
+                f"{spec['model_type']!r} needs at least one layer."
             )
         if spec['custom_cls']:
             EmbeddingModel = spec['custom_cls']
@@ -797,6 +819,12 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 f"Unknown embedding_model: {spec['model_type']!r}. Built-in options: "
                 f"{sorted(_EMBEDDING_CLASSES)}. Pass a class via custom_embedding_cls "
                 f"for anything else."
+            )
+        if (not spec['custom_cls'] and spec['model_type'] in _ONE_WIDTH_ENCODERS
+                and isinstance(spec['hidden_dim'], list)):
+            raise ValueError(
+                f"embedding_model={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
+                f"{spec['hidden_dim']}. Pass an int. Only 'mlp', 'cnn', 'cnn2d' and 'tcn' take a list."
             )
         model_kwargs = {
             'hidden_dim': spec['hidden_dim'],
@@ -826,6 +854,21 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     Model_x, input_dim_x, model_kwargs = _resolve_side(spec_x, 'x')
     Model_y, input_dim_y, model_kwargs_y = _resolve_side(spec_y, 'y')
     hidden_dim, n_layers = spec_x['hidden_dim'], spec_x['n_layers']
+    # An empty list of widths is an unusual way to ask for the linear encoder, so the call says how it
+    # was read. A custom class reads the list as it likes.
+    _linear_by_list = {}
+    for _side, _spec in (('X', spec_x), ('Y', spec_y)):
+        if _spec['hidden_dim'] == [] and not _spec['custom_cls'] and _spec['model_type'] == 'mlp':
+            _own_y = _side == 'Y' and embedding_params.get('hidden_dim_y') is not None
+            _linear_by_list.setdefault('hidden_dim_y' if _own_y else 'hidden_dim', []).append(_side)
+    for _name, _sides in _linear_by_list.items():
+        _depth = 'n_layers_y' if _name == 'hidden_dim_y' else 'n_layers'
+        _who, _each = ((f"the encoder of {_sides[0]} has", "It is") if len(_sides) == 1
+                       else ("the encoders of X and Y have", "Each is"))
+        logger.info(
+            f"{_name}=[] contains no width, so {_who} no hidden layer. {_each} one linear layer, as "
+            f"{_depth}=0 builds it."
+        )
     # A term of a difference quantity: its X encoder reads each part of X on a
     # branch of its own, under one head (BranchedEmbedding).
     difference_term = embedding_params.get('_difference_term', False)
@@ -836,10 +879,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             "and cannot also be Y's encoder. Set shared_encoder=False."
         )
 
-    bias_x = bias_y = values['bias']
+    bias = values['bias']
 
-    for Model_, unused in ((Model_x, None), (Model_y, None)):
-        if not (bias_x and bias_y) and not getattr(Model_, 'zero_preserving', True):
+    for Model_ in (Model_x, Model_y):
+        if not bias and not getattr(Model_, 'zero_preserving', True):
             warnings.warn(
                 f"bias=False was requested and {Model_.__name__} carries an "
                 f"input-independent additive term (a positional encoding or biases "
@@ -854,7 +897,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # explicit bias request that such a class cannot receive is reported rather
     # than forced on it.
     for Model_, kwargs in ((Model_x, model_kwargs), (Model_y, model_kwargs_y)):
-        if 'bias' not in kwargs and not (bias_x and bias_y):
+        if 'bias' not in kwargs and not bias:
             # Only reachable when bias was actually turned off AND the class cannot
             # receive it. Gating this on any other capability would report a bias
             # problem the class does not have.
@@ -899,18 +942,18 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # one encoder, so the two sides never share statistics.
     _dim_x = embedding_params['input_dim_x']
     modes_x, mode_y = _scaling_modes(embedding_params, len(_dim_x) if isinstance(_dim_x, tuple) else 1)
-    scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias_x,
+    scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias,
                              reads_padding=model_kwargs.get('no_spike_value'))
-    scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias_y,
+    scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias,
                              reads_padding=model_kwargs_y.get('no_spike_value'))
 
     # Optionally wrap with VariationalWrapper, works for every encoder type. A
     # shared encoder shares its variational heads as well.
     if use_variational:
-        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias_x)
+        net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias)
         net_y = (net_x if shared_encoder and scaled_y is scaled_x
                  else VariationalWrapper.sharing(net_x, scaled_y) if shared_encoder
-                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias_y))
+                 else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias))
     else:
         net_x, net_y = scaled_x, scaled_y
 
@@ -918,8 +961,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Large first layers (input_dim * hidden_dim) are the most common cause of
     # overfitting in neuroscience datasets where windows are high-dimensional but
     # sample counts are modest. Model(large_first_layer=...) sets the size noted.
-    _first_hidden = hidden_dim[0] if isinstance(hidden_dim, list) else hidden_dim
-    _last_hidden  = hidden_dim[-1] if isinstance(hidden_dim, list) else hidden_dim
+    # An empty list has no first and no last width. The first layer of its encoder is the output layer,
+    # and the head of the hybrid critic takes its default width from the default of hidden_dim.
+    _widths = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim]
+    _first_hidden = _widths[0] if _widths else spec_x['embedding_dim']
+    _last_hidden = _widths[-1] if _widths else default_of('hidden_dim')
     # A pair of inputs counts with both branches' sizes.
     _input_dim_x_total = sum(input_dim_x) if isinstance(input_dim_x, tuple) else input_dim_x
     first_layer_params = _input_dim_x_total * _first_hidden
@@ -927,9 +973,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     if first_layer_params > large_first_layer:
         logger.info(
             f"Large first embedding layer detected: input_dim_x={input_dim_x} x "
-            f"hidden_dim={hidden_dim} = {first_layer_params:,} parameters, more than "
+            + (f"hidden_dim={hidden_dim}" if _widths else f"embedding_dim={spec_x['embedding_dim']}")
+            + f" = {first_layer_params:,} parameters, more than "
             f"Model(large_first_layer={large_first_layer}). It may overfit small datasets. A smaller "
-            f"window_size or hidden_dim or another embedding model avoids that."
+            f"window_size or {'hidden_dim' if _widths else 'embedding_dim'} or another embedding model avoids that."
         )
 
     # --- Critic Assembly ---
@@ -939,6 +986,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         # Hybrid concatenates the two embeddings before scoring, so the head's
         # input is their combined width and the two may differ.
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
+        if embedding_params.get('hidden_dim_head') == []:
+            raise ValueError(
+                "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic_type='hybrid' "
+                "needs at least one, as n_layers_head >= 1 says. Pass at least one width."
+            )
         _head_hidden_dim = embedding_params.get('hidden_dim_head') or min(64, _last_hidden)
         _head_n_layers = embedding_params.get('n_layers_head') or max(1, n_layers - 1)
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,
@@ -966,9 +1018,8 @@ def build_optimizer_and_scheduler(
 ) -> Tuple[torch.optim.Optimizer, Optional[Any]]:
     """Build the optimizer and optional LR scheduler from base_params.
 
-    Shared by task.py (per-sweep training, which may include reconstruction
-    decoders and a per-head LR multiplier) and precision.py (a single
-    train-once-evaluate-many baseline model, no decoders). This function
+    Used by task.py for each training run, which may include reconstruction
+    decoders and a per-head LR multiplier. This function
     expects ``params`` to be fully populated (e.g. via
     ``ParameterValidator.apply_defaults``): it accesses ``learning_rate`` and
     ``n_epochs`` strictly and will raise a ``KeyError`` if either is missing,
@@ -1036,17 +1087,29 @@ def build_optimizer_and_scheduler(
         if isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
         elif _sched_val == 'cosine':
-            scheduler = _lr_sched.CosineAnnealingLR(optimizer, T_max=n_epochs, **_sched_params)
+            scheduler = _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': n_epochs, **_sched_params})
         elif _sched_val == 'step':
-            scheduler = _lr_sched.StepLR(optimizer, step_size=max(1, n_epochs // 3), **_sched_params)
+            scheduler = _lr_sched.StepLR(optimizer, **{'step_size': max(1, n_epochs // 3), **_sched_params})
         elif _sched_val == 'plateau':
-            scheduler = _lr_sched.ReduceLROnPlateau(optimizer, mode='max', **_sched_params)
+            scheduler = _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **_sched_params})
         elif _sched_val == 'cosine_warmup':
+            _warmup_keys = {'start_factor', 'end_factor', 'total_iters'}
+            _cosine_keys = {'T_max', 'eta_min'}
+            _unknown = set(_sched_params) - _warmup_keys - _cosine_keys
+            if _unknown:
+                raise ValueError(
+                    f"Unknown scheduler_params {sorted(_unknown)} for scheduler 'cosine_warmup'. "
+                    f"It takes {sorted(_warmup_keys | _cosine_keys)}."
+                )
             warmup = max(1, int(n_epochs * 0.1))
-            warmup_sched = _lr_sched.LinearLR(optimizer, start_factor=0.1, end_factor=1.0, total_iters=warmup)
-            cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, T_max=max(1, n_epochs - warmup))
+            warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
+            warmup_args.update({k: v for k, v in _sched_params.items() if k in _warmup_keys})
+            cosine_args = {'T_max': max(1, n_epochs - warmup_args['total_iters'])}
+            cosine_args.update({k: v for k, v in _sched_params.items() if k in _cosine_keys})
+            warmup_sched = _lr_sched.LinearLR(optimizer, **warmup_args)
+            cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, **cosine_args)
             scheduler = _lr_sched.SequentialLR(
-                optimizer, schedulers=[warmup_sched, cosine_sched], milestones=[warmup]
+                optimizer, schedulers=[warmup_sched, cosine_sched], milestones=[warmup_args['total_iters']]
             )
         else:
             raise ValueError(

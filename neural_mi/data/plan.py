@@ -14,11 +14,12 @@ streams.
 
 Two routes cut the rows. Streams on a regular clock (continuous or
 categorical, with a ``sample_rate``, a regular time vector or neither) that
-start together are windowed by sample number, each in its own samples, and
-every full window is a row. Any other plan (a spike stream, an irregular
-clock, clocks that start apart) puts every stream on one grid in time, which
-starts at the latest start among the streams and ends at the earliest end, and
-keeps a window only where every stream is valid. ``drop_empty_windows``, on by
+start together and step together are windowed by sample number, each in its
+own samples, and every full window is a row. Any other plan (a spike stream,
+an irregular clock, clocks that start apart, streams whose whole-sample steps
+differ in time) puts every stream on one grid in time, which starts at the
+latest start among the streams and ends at the earliest end, and keeps a
+window only where every stream is valid. ``drop_empty_windows``, on by
 default, makes a silent spike window invalid, so the rows are then the windows
 where every spike stream fired.
 
@@ -39,6 +40,7 @@ import numpy as np
 import torch
 
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
+from neural_mi.logger import logger
 
 REGULAR = ('continuous', 'categorical')
 
@@ -116,9 +118,13 @@ class RowPlan:
     times : array-like, optional
         The rows' start times, given instead of derived: a chunk of a larger
         plan (:meth:`cut`) keeps its parent's rows.
+    periods : mapping of str to float, optional
+        Each stream's seconds per sample, given instead of read from the
+        stream: a chunk of a plan whose rows are cut by sample number is cut
+        the same way, with its parent's periods.
     """
 
-    def __init__(self, streams, *, shift: bool = False, times=None, identity=None):
+    def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None):
         from neural_mi.data.handler import one_grid
         from neural_mi.data.shift_windowing import resolve_step_size
         self.streams = OrderedDict(streams)
@@ -126,6 +132,7 @@ class RowPlan:
             raise ValueError("A row plan needs at least one stream.")
         self.shift = bool(shift)
         self._times = None if times is None else np.asarray(times, dtype=float)
+        self._periods = None if periods is None else dict(periods)
         self._identity = identity
         self._retention = None
         self._rows = None
@@ -170,14 +177,17 @@ class RowPlan:
     @property
     def route(self) -> str:
         """``'rows'`` for rows built already, ``'unfold'`` for streams on a regular clock that start
-        together, ``'grid'`` for everything else."""
-        from neural_mi.data.shift_windowing import stream_period
+        together and step together, ``'grid'`` for everything else. A chunk keeps the route of the
+        plan it was cut from, which its ``periods`` or its ``times`` record."""
+        from neural_mi.data.shift_windowing import seconds_to_samples, stream_period
         kinds = {s.processor for s in self.streams.values()}
         if kinds == {None}:
             return 'rows'
-        if not kinds <= set(REGULAR):
+        if self._periods is not None:
+            return 'unfold'
+        if self._times is not None or not kinds <= set(REGULAR):
             return 'grid'
-        periods, starts = [], []
+        periods, starts, steps, lengths = [], [], [], []
         for s in self.streams.values():
             period = stream_period(s.params, s.time)
             if period is None:
@@ -185,7 +195,24 @@ class RowPlan:
             periods.append(period)
             starts.append(float(np.asarray(s.time, dtype=float).ravel()[0])
                           if s.time is not None and len(np.asarray(s.time)) else 0.0)
-        return 'grid' if max(starts) - min(starts) > 0.5 * max(periods) else 'unfold'
+            steps.append(seconds_to_samples(self.step, period) * period)
+            lengths.append(len(s.data) * period)
+        if max(starts) - min(starts) > 0.5 * max(periods):
+            return 'grid'
+        # Each stream steps by a whole number of its own samples. Streams whose steps differ in time
+        # move apart row by row (0.5 s is 13 samples at 25 Hz and 50 at 100 Hz), so they are cut by
+        # sample number only while they stay within half a sample over the whole plan, the tolerance
+        # of their starts.
+        apart = (max(steps) - min(steps)) * (min(lengths) / max(steps))
+        return 'grid' if apart > 0.5 * max(periods) else 'unfold'
+
+    def _period(self, name: str) -> float:
+        """Seconds per sample of one stream on the unfold route: its parent's for a chunk."""
+        from neural_mi.data.shift_windowing import stream_period
+        if self._periods is not None:
+            return self._periods[name]
+        s = self.streams[name]
+        return stream_period(s.params, s.time)
 
     def __len__(self) -> int:
         return len(self.rows()['times'])
@@ -232,13 +259,18 @@ class RowPlan:
 
     def _rows_unfold(self) -> Dict[str, Any]:
         from neural_mi.data.shift_windowing import (BundleShifter, _prep_shift_side, seconds_to_samples,
-                                                    stream_period, stream_spec)
+                                                    stream_spec)
         specs = OrderedDict()
         for name, s in self.streams.items():
-            period = stream_period(s.params, s.time)
+            period = self._period(name)
             raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
-            specs[name] = stream_spec(raw, seconds_to_samples(self.window, period),
-                                      seconds_to_samples(self.step, period), encoder, period)
+            window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
+            if not (np.isclose(self.window / period, window) and np.isclose(self.step / period, step)):
+                logger.info(f"A window of {self.window:g} and a step of {self.step:g} are "
+                            f"{self.window / period:g} and {self.step / period:g} samples of stream "
+                            f"'{name}'. Each window takes {window} samples and the windows step by "
+                            f"{step} samples.")
+            specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
             raise ValueError(f"The streams hold no window of {self.window} with a step of {self.step}.")
@@ -331,8 +363,9 @@ class RowPlan:
     def cut(self, rows) -> 'RowPlan':
         """The plan of the rows at indices ``rows``: a chunk of a rigorous ladder. Rows built already
         are taken as indexed. The rows of raw streams form one contiguous stretch, and the streams are
-        cut to the stretch those rows and their shifts cover."""
-        from neural_mi.data.shift_windowing import seconds_to_samples, stream_period
+        cut to the stretch those rows and their shifts cover. The chunk is built by the route of this
+        plan, so its rows are these rows."""
+        from neural_mi.data.shift_windowing import seconds_to_samples
         rows = np.asarray(rows, dtype=int)
         if self.route == 'rows':
             windows = self.rows()['windows']
@@ -344,15 +377,22 @@ class RowPlan:
         times = self.rows()['times'][lo:hi]
         start, end = float(times[0]), float(times[-1]) + self.window + (self.step if self.shift else 0.0)
         if self.route == 'unfold':
-            origin = self.rows()['origin']
+            # Row i of a stream starts at its sample i * step. A stream needs the samples that its
+            # rows and their shifts read. BundleShifter cuts every stream to the shortest one in
+            # time, so no stream is left shorter in time than the longest need.
+            periods = OrderedDict((name, self._period(name)) for name in self.streams)
+            needs = OrderedDict()
+            for name, period in periods.items():
+                window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
+                needs[name] = (lo * step, (hi - lo - 1) * step + window + (step - 1 if self.shift else 0))
+            longest = max(need * periods[name] for name, (_, need) in needs.items())
             streams = OrderedDict()
             for name, s in self.streams.items():
-                period = stream_period(s.params, s.time)
-                a = int(round((start - origin) / period))
-                b = a + seconds_to_samples(end - start, period)
+                a, need = needs[name]
+                b = a + max(need, seconds_to_samples(longest, periods[name]))
                 time = None if s.time is None else np.asarray(s.time)[a:b]
                 streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
-            return RowPlan(streams, shift=self.shift)
+            return RowPlan(streams, shift=self.shift, periods=periods)
         streams = OrderedDict((name, Stream(_cut_in_time(s, start, end), _cut_time(s, start, end),
                                             s.processor, s.params))
                               for name, s in self.streams.items())
@@ -364,7 +404,7 @@ class RowPlan:
         streams[name] = Stream(data, streams[name].time, streams[name].processor, streams[name].params)
         if self.route == 'grid':
             return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
-        return RowPlan(streams, shift=self.shift)
+        return RowPlan(streams, shift=self.shift, periods=self._periods)
 
 
 @dataclass(frozen=True)
@@ -478,7 +518,8 @@ def _take_rows(data, rows):
 
 
 def _cut_in_time(stream: Stream, start: float, end: float):
-    """A raw stream's data in ``[start, end)``, in its own time."""
+    """A raw stream's data in ``[start, end)``, in its own time. A sampled stream keeps one sample
+    on each side as well (:func:`_samples_around`)."""
     if stream.processor == 'spike':
         out = []
         for neuron in stream.data:
@@ -486,8 +527,7 @@ def _cut_in_time(stream: Stream, start: float, end: float):
             out.append(neuron[np.searchsorted(neuron, start, side='left'):
                               np.searchsorted(neuron, end, side='left')])
         return out
-    time = _clock(stream)
-    a, b = np.searchsorted(time, start, side='left'), np.searchsorted(time, end, side='left')
+    a, b = _samples_around(_clock(stream), start, end)
     return stream.data[a:b]
 
 
@@ -495,8 +535,16 @@ def _cut_time(stream: Stream, start: float, end: float):
     if stream.processor == 'spike':
         return stream.time
     time = _clock(stream)
-    a, b = np.searchsorted(time, start, side='left'), np.searchsorted(time, end, side='left')
+    a, b = _samples_around(time, start, end)
     return time[a:b]
+
+
+def _samples_around(time: np.ndarray, start: float, end: float) -> Tuple[int, int]:
+    """The samples stamped in ``[start, end)`` and one on each side. A continuous window is read by
+    interpolation between samples, so the window at an edge of a chunk needs the sample outside it
+    to hold what it held in the whole recording."""
+    a, b = np.searchsorted(time, start, side='left'), np.searchsorted(time, end, side='left')
+    return max(0, int(a) - 1), min(len(time), int(b) + 1)
 
 
 def _clock(stream: Stream) -> np.ndarray:

@@ -43,12 +43,16 @@ def reset_retention_warnings() -> None:
     """Clear the retention-warning dedup cache, called once per ``run()``."""
     _RETENTION_WARNED.clear()
     _AMBIGUOUS_STEP_WARNED.clear()
+    _UNUSED_SPIKE_WARNED.clear()
 
 
 # Warned once per (window_size, step_size) pair per process, for the same
 # reason as the retention warning above: the advice does not change between
 # tasks, and a sweep would otherwise repeat it once per task.
 _AMBIGUOUS_STEP_WARNED = set()
+
+# The same holds for the spike settings that the chosen form does not read.
+_UNUSED_SPIKE_WARNED = set()
 
 
 def report_retention(per_stream_valid, kept):
@@ -257,20 +261,6 @@ class _NamedStreams:
     def __getitem__(self, idx):
         return tuple(dataset[idx] for dataset in self._streams.values())
 
-    def apply_noise_by_name(self, amplitudes):
-        """Apply noise per stream, keyed by stream name."""
-        for name, amplitude in (amplitudes or {}).items():
-            dataset = self._streams.get(name)
-            if dataset is not None and amplitude > 0:
-                dataset.apply_noise(amplitude)
-
-    def apply_precision_by_name(self, precisions):
-        """Apply precision per stream, keyed by stream name."""
-        for name, precision in (precisions or {}).items():
-            dataset = self._streams.get(name)
-            if dataset is not None and precision > 0:
-                dataset.apply_precision(precision)
-
 
 class AlignedStreams(_NamedStreams, Dataset):
     """Any number of named streams sharing one window grid.
@@ -378,13 +368,6 @@ class AlignedStreams(_NamedStreams, Dataset):
             )
         else:
             self.window_manager.n_windows = len(self.window_manager.window_times)
-        self._notify_subset_views()
-
-    def _notify_subset_views(self):
-        """Notify all registered subset views that windows have been rebuilt."""
-        if hasattr(self, '_subset_views'):
-            for view in self._subset_views:
-                view._on_dataset_updated()
 
     def set_window_size(self, window_size):
         """Change window size and rebuild windows."""
@@ -470,13 +453,6 @@ class _PairAccessors:
         y_data = self.y_dataset[idx] if self.y_dataset else None
         return x_data, y_data
 
-    def apply_noise(self, amplitude_x=0, amplitude_y=0):
-        """Apply noise to both datasets."""
-        self.apply_noise_by_name({'x': amplitude_x, 'y': amplitude_y})
-
-    def apply_precision(self, precision_x=0, precision_y=0):
-        self.apply_precision_by_name({'x': precision_x, 'y': precision_y})
-
 
 class StreamBundle(_PairAccessors, AlignedStreams):
     """Any number of aligned streams, answering to ``x``/``y`` for the first two.
@@ -486,15 +462,12 @@ class StreamBundle(_PairAccessors, AlignedStreams):
     about ``x_data``/``y_data`` keeps working because those names still resolve.
     """
 
-    def __init__(self, streams, **kwargs):
-        super().__init__(streams, **kwargs)
-
 
 class PairedTemporalDataset(StreamBundle):
     """Wrapper for paired X and Y datasets with temporal alignment.
 
     Two named streams over :class:`AlignedStreams`, plus the pair-shaped
-    accessors (``x_data``, ``y_window_width``, ``apply_noise(amplitude_x=...)``)
+    accessors (``x_data``, ``y_window_width``)
     that callers already use. The alignment itself lives in the base class,
     where it is written as a fold and so carries any number of streams.
     """
@@ -537,9 +510,6 @@ class PairedTemporalDataset(StreamBundle):
             validate_windows=validate_windows, step_size=step_size,
         )
 
-    # The two streams by their historic names. Read-only: nothing outside
-    # __init__ ever rebound them, only mutated the dataset objects they hold.
-
 class AlignedStaticStreams(_NamedStreams, Dataset):
     """Any number of already-windowed streams, truncated to a common length.
 
@@ -553,7 +523,7 @@ class AlignedStaticStreams(_NamedStreams, Dataset):
         self._adopt_streams(streams, 'AlignedStaticStreams')
         if len(self._streams) > 1:
             self._align_datasets()
-        logger.info("Created PairedDataset")
+        logger.info("Created AlignedStaticStreams")
 
     def _align_datasets(self):
         """Refuse streams whose rows do not line up one for one (data.plan.rows_line_up), as every call
@@ -578,6 +548,50 @@ class PairedDataset(_PairAccessors, AlignedStaticStreams):
             Dataset for Y variable
         """
         super().__init__(OrderedDict((('x', x_dataset), ('y', y_dataset))))
+
+
+# The spike processor has two forms, and each reads only some of its settings. A value that differs from
+# the default counts as given by the caller, because run() fills in the defaults before the data is built.
+_SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
+_SPIKE_SETTINGS_OF_TIMES_FORM = ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
+                                 'burst_threshold_multiplier')
+
+
+def _warn_unused_spike_settings(s):
+    """Warn once per run about the spike settings that the chosen form does not read."""
+    binned = s['bin_size'] is not None
+    unread = _SPIKE_SETTINGS_OF_TIMES_FORM if binned else _SPIKE_SETTINGS_OF_BINNED_FORM
+    given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
+    if not given:
+        return
+    key = (binned, tuple(given))
+    if key in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add(key)
+    names = ', '.join(given)
+    verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
+    if binned:
+        advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
+                  f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
+    else:
+        advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
+                  f"{pronoun} {verb} read only with bin_size. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
+    warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
+def _warn_unread_spike_clock(time):
+    """Warn once per run about a time vector given for a spike stream, which neither form reads."""
+    if time is None or 'time' in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add('time')
+    warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
+                  "because its values are the spike times. Remove the time vector of this stream.",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
 def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
     """Create a dataset for a single variable.
 
@@ -586,14 +600,15 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     data : array-like
         Raw data for this variable.
     time : array-like or None
-        Time vector; required for temporal processors.
+        Time vector of a continuous or categorical stream. A spike stream reads none,
+        because its values are the spike times, and a vector given for it is reported.
     proc_type : str or None
         Processor type: ``'continuous'``, ``'spike'``, ``'categorical'``, or
         ``None`` for pre-processed static data.
     proc_params : dict or None
         Processor-specific parameters extracted from ``processor_params_x/y``.
     device : str, optional
-        Compute device (reference only).
+        Compute device. The data is stored on it only with ``data_device='auto'``.
     data_device : str, optional
         Device for storing dataset tensors.  Defaults to ``'cpu'``.  Pass
         ``'auto'`` to co-locate data with the compute device (useful for
@@ -623,11 +638,14 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
         # own min_coverage_fraction is untouched by this, which is what lets a
         # timestamped continuous variable keep masking genuinely unobserved
         # stretches while silent spike windows are retained as data.
+        _warn_unused_spike_settings(s)
+        _warn_unread_spike_clock(time)
         if s['bin_size'] is not None:
             return BinnedSpikeDataset(data, bin_size=s['bin_size'], device=device,
                                       normalize=s['normalize_bins'], data_device=data_device,
-                                      drop_empty_windows=s['drop_empty_windows'])
-        return SpikeWindowDataset(data, time, device=device,
+                                      drop_empty_windows=s['drop_empty_windows'],
+                                      n_seconds=s['n_seconds'])
+        return SpikeWindowDataset(data, device=device,
                                   no_spike_value=s['no_spike_value'],
                                   exclude_bursty_neurons=s['exclude_bursty_neurons'],
                                   burst_threshold_multiplier=s['burst_threshold_multiplier'],
@@ -761,6 +779,12 @@ def create_dataset(x_data, y_data=None,
     fraction of a window away from the pair it is meant to condition and share
     no window times with it at all. Every stream here lands on one grid, and a
     window survives only where all of them have data.
+
+    This function always places windows on a grid in time. ``run()`` cuts
+    regular streams that start together and step together by sample number
+    instead. The two give windows of the same width, but the step and the rule
+    that drops a window at the end can differ when the window is not a whole
+    number of samples.
 
     Parameters
     ----------

@@ -90,9 +90,10 @@ def test_conditional_w_split(capture_engine):
     assert kw['rigorous'] is True
 
 
-def test_removed_flat_kwarg_raises(capture_engine):
-    with pytest.raises(TypeError, match="config objects"):
-        nmi.run([[1]], [[1]], mode='estimate', n_epochs=50)  # flat kwargs are not accepted
+def test_an_unknown_argument_is_named_by_python(capture_engine):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'seeds'") as caught:
+        nmi.run([[1]], [[1]], mode='estimate', seeds=1)
+    assert "config objects" not in str(caught.value)
 
 
 def test_stray_mode_config_warns(capture_engine):

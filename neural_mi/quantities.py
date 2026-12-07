@@ -543,6 +543,12 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     of :func:`instantaneous_exchange` and :func:`directed_information_rate`.
     ``mode='estimate'`` computes MI on rows built in any other way.
 
+    This function records that consecutive rows are consecutive steps, so a
+    ladder cuts contiguous chunks and the leak checks of the split apply.
+    ``run(x, y)`` treats rows given without a processor as unordered and cuts
+    them in a random order, so the two agree by default but can differ with a
+    random split and an evaluation subset.
+
     Parameters
     ----------
     x_data, y_data : array-like, shape (T, n_channels)
@@ -677,7 +683,7 @@ def block_mi(
 def transfer_entropy(
     x_data, y_data, history_window: Union[int, list], stride: int = 1,
     bidirectional: bool = False, rigorous=False,
-    n_workers: int = 1, show_progress: bool = True, **run_kwargs
+    n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})`.
 
@@ -703,8 +709,13 @@ def transfer_entropy(
         :func:`active_information_storage` for an iterable.
     stride : int, default=1
         See :func:`active_information_storage`.
+    prediction_horizon : int, default=1
+        The number of Y's next rows that form its future. It is one whole
+        number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
         Also estimate :math:`\text{TE}_{Y\to X}` and the directionality index.
+        With ``rigorous=True`` the ladder corrects the direction from X to Y
+        only, and the call warns that the reverse direction is not in the result.
     rigorous, n_workers, show_progress, **run_kwargs
         See :func:`active_information_storage`. ``processing=`` puts spike
         times or streams on separate clocks onto one grid of one-step rows.
@@ -719,22 +730,25 @@ def transfer_entropy(
         history folded into the conditioning side.
     """
     _windows('transfer_entropy', history_window=(history_window, 1))
+    validate_window(prediction_horizon, 'prediction_horizon', 'transfer_entropy()')
 
     def build(hw):
         # mode='transfer' builds the histories and records their geometry.
         return ('transfer', x_data, y_data, None,
-                {'history_window': hw, 'stride': stride, 'bidirectional': bidirectional}, None, 1)
+                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
+                 'bidirectional': bidirectional}, None, 1)
 
     return _named('transfer_entropy', 'history_window', history_window, build,
                   run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress, construction={'stride': stride},
+                  show_progress=show_progress,
+                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
                   sweep_mode='transfer')
 
 
 def conditional_transfer_entropy(
     x_data, y_data, w_data, history_window: Union[int, list], stride: int = 1,
     bidirectional: bool = False, rigorous=False,
-    n_workers: int = 1, show_progress: bool = True, **run_kwargs
+    n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})`.
 
@@ -751,8 +765,12 @@ def conditional_transfer_entropy(
         :func:`active_information_storage` for an iterable.
     stride : int, default=1
         See :func:`active_information_storage`.
+    prediction_horizon : int, default=1
+        The number of Y's next rows that form its future. It is one whole
+        number for the call, not an iterable, and it is passed by keyword.
     bidirectional : bool, default=False
-        Also estimate the reverse direction, conditioned on W as well.
+        Also estimate the reverse direction, conditioned on W as well. With
+        ``rigorous=True`` the ladder corrects the direction from X to Y only.
     rigorous, n_workers, show_progress, **run_kwargs
         See :func:`transfer_entropy`. ``processing=`` reads W with
         ``Processing(w=..., w_params=..., w_time=...)``, or with X's settings
@@ -763,14 +781,17 @@ def conditional_transfer_entropy(
     neural_mi.results.Results
     """
     _windows('conditional_transfer_entropy', history_window=(history_window, 1))
+    validate_window(prediction_horizon, 'prediction_horizon', 'conditional_transfer_entropy()')
 
     def build(hw):
         return ('transfer', x_data, y_data, w_data,
-                {'history_window': hw, 'stride': stride, 'bidirectional': bidirectional}, None, 1)
+                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
+                 'bidirectional': bidirectional}, None, 1)
 
     return _named('conditional_transfer_entropy', 'history_window', history_window, build,
                   run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress, construction={'stride': stride},
+                  show_progress=show_progress,
+                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
                   sweep_mode='transfer')
 
 

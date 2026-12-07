@@ -499,7 +499,7 @@ result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 
 Transfer entropy from X to Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past};
 Y_{fut})$ for histories of `history_window` rows and a future
-`prediction_horizon` rows ahead. Its components are the columns
+made of Y's next `prediction_horizon` rows. Its components are the columns
 `i_xypast_yfuture` and `i_ypast_yfuture`. `Transfer(bidirectional=True)` also
 estimates the direction from Y to X and the directionality index
 $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) /
@@ -507,6 +507,9 @@ $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) /
 `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own
 `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and
 keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction).
+With `rigorous=True` the gamma ladder trains one direction only, so the corrected
+value is the one from X to Y. Call again with the two signals swapped for the other
+direction.
 Transfer entropy measures predictive information flow, so a large value in one
 direction is no evidence of a causal influence in that direction
 ([THEORY.md](THEORY.md#temporal-information-quantities)).
@@ -827,7 +830,17 @@ A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of
 its clock. A continuous or categorical stream with a `sample_rate` but no clock
 is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A
 continuous or categorical stream with neither is windowed in samples. Spike
-times are taken as seconds. `window_size` and `step_size` are in these units.
+times are taken as seconds. A spike stream therefore takes no clock, and a time
+vector given for it is reported and not read. `window_size` and `step_size` are
+in these units.
+A window that is not a whole number of samples takes every sample stamped inside
+it, so 0.5 s at 25 Hz takes 13 samples.
+Streams with different sample rates share one window and one step in time. When
+the step is a whole number of samples in every stream, each stream is cut by its
+own sample numbers. Otherwise the windows are placed on one grid in time, and
+each window is read at the rate of its stream, between samples where needed. An
+example is a step of 0.25 s, which is 7.5 samples at 30 Hz and 25 samples at
+100 Hz.
 The lags of `mode='lag'` are in seconds for spike data and for streams with a
 `sample_rate`. Every other stream counts its lags in samples even when it has a
 clock. On data that are already windowed, a lag counts windows. The library warns
@@ -1000,8 +1013,9 @@ reported values do not depend on the last shift drawn.
 | `transfer`, the named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 | `block_mi` | shifted | not shifted |
 
-On a grid in time (a spike stream, an irregular clock or clocks that start at
-different times), a moved window can fail the rule of its stream. Examples are a
+On a grid in time (a spike stream, an irregular clock, clocks that start at
+different times or sample rates whose steps differ in time), a moved window can
+fail the rule of its stream. Examples are a
 spike window that falls silent under `drop_empty_windows` and a continuous window
 that moves onto a gap. The row then keeps its unmoved windows in every stream for
 that epoch, so training never sees a row that the estimate leaves out.
@@ -1038,6 +1052,11 @@ built = create_dataset(OrderedDict((
 built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
+
+`create_dataset` always places windows on a grid in time, while `run()` cuts
+regular streams that start together and step together by sample number. The
+windows have the same width, but the step and the rule that drops a window at
+the end can differ when the window is not a whole number of samples.
 
 `create_dataset(x, y, ...)` builds two streams named `x` and `y`. With three or
 more streams, it returns a bundle that gives the first two streams as `x_data`
@@ -1149,6 +1168,13 @@ keyword that `run()` takes and return the same `Results`.
 [THEORY.md](THEORY.md#temporal-information-quantities) defines each quantity and
 the identities between them.
 
+The named functions record that consecutive rows are consecutive steps in time,
+so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows
+given to `run()` without a processor carry no order in time, so a ladder cuts
+them in a random order. On the same arrays and seed, `run(x, y)` and
+`instantaneous_mi(x, y)` agree by default but can differ with a random split and
+an evaluation subset.
+
 | function | quantity | runs as |
 |---|---|---|
 | `active_information_storage(x, k, future_k=1)` | $I(X_{past}(k); X_0)$ | `estimate` |
@@ -1156,8 +1182,8 @@ the identities between them.
 | `instantaneous_mi(x, y)` | $I(X_0; Y_0)$ | `estimate` |
 | `cross_predictive_information(x, y, k)` | $I(X_{past}(k); Y_{fut}(k))$ | `estimate` |
 | `block_mi(x, y, window_size)` | $I(X_{1:w}; Y_{1:w})$ | `estimate`, windowed by the processors |
-| `transfer_entropy(x, y, history_window)` | $I(Y_0; X_{past} \mid Y_{past})$ | `transfer` |
-| `conditional_transfer_entropy(x, y, w, history_window)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ | `transfer` |
+| `transfer_entropy(x, y, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ | `transfer` |
+| `conditional_transfer_entropy(x, y, w, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ | `transfer` |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ | `interaction` |
 | `mi_rate(x, y, h, half_width)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ | `conditional` |
 | `instantaneous_exchange(x, y, k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ | `conditional` |
@@ -1240,7 +1266,8 @@ r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 
 `rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every
 repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy`
-also take `bidirectional=True`.
+also take `bidirectional=True`, and `prediction_horizon`, one whole number for
+the call that sets how many of Y's next rows form its future.
 
 For a quantity built as a difference, `mi_std` over repeats tells you whether the
 difference is resolved at all. A value smaller than its spread has no reliable
@@ -1659,7 +1686,11 @@ custom ones.
 `result.plot()` draws the figure of the result's mode: the held-out MI against
 epoch for `estimate`, the ladder and fit for `rigorous`, the components beside the
 difference for the difference quantities, MI against $\tau$ for `precision`, the
-matrix for `pairwise` and MI against embedding size for `dimensionality`. A result
+matrix for `pairwise` and MI against embedding size for `dimensionality`. An
+estimate that trained no network (`estimator='ksg'`) has no curve, so its figure
+is one bar with the estimate. When a named function such as `mi_rate` ran the
+mode, the figure of the components is titled with the name of the function, and
+`result.summary()` prints the name on a line `quantity`. A result
 over several configurations (a sweep or a lag scan) is drawn as MI against the
 swept keys: a line for one key, a heatmap for two and bars for more.
 `kind='line'`, `'heatmap'` or `'bar'` overrides the choice. `config_id=` picks the
@@ -1733,7 +1764,7 @@ as asked is logged at the info level and hidden by default.
 `nmi.set_verbosity(level)` sets the logging level for the session.
 `nmi.set_verbose(True)` shows the informational messages. A call keeps that level
 unless it passes `verbose=True` (informational messages for this call) or
-`verbose=False` (errors only). [MESSAGES.md](MESSAGES.md) explains each message
+`verbose=False` (warnings and errors only). [MESSAGES.md](MESSAGES.md) explains each message
 under its text. The library's own exceptions derive from `nmi.NeuralMIError`:
 `nmi.DataShapeError` for a shape that a processor cannot read,
 `nmi.InsufficientDataError` for too little data for the request, and

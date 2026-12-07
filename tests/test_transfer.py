@@ -280,3 +280,13 @@ class TestConditionalTransferEntropy:
                                      gamma_range=range(1, 4)),
                    model=_MODEL, training=_TRAINING, n_workers=1, show_progress=False)
         assert r.runs['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
+
+
+def test_directionality_index_rule():
+    import math
+    from neural_mi.analysis.transfer import directionality_index
+    assert math.isnan(directionality_index(math.nan, 0.5))
+    assert math.isnan(directionality_index(0.5, math.nan))
+    assert directionality_index(0.0, 0.0) == 0.0
+    assert directionality_index(0.3, 0.1) == pytest.approx(0.5)
+    assert directionality_index(0.0, 0.2) == pytest.approx(-1.0)

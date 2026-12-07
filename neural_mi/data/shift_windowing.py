@@ -39,13 +39,16 @@ def seconds_to_samples(value: float, period: float) -> int:
     (seconds if `period` came from a `sample_rate`, otherwise raw samples
     if `period=1.0`) to an integer sample count for one side of a pair.
 
-    Rounds to the nearest sample; always at least 1. Needed because
-    `torch.Tensor.unfold` requires an integer element count, but
+    A window contains every sample stamped inside it, so a duration that is
+    not a whole number of samples rounds up: 0.5 s at 25 Hz spans 12.5 samples
+    and takes 13. This is the rule of ``slots_in_window``, which this function
+    calls, so every route cuts the same window. The result is at least 1.
+    Needed because `torch.Tensor.unfold` requires an integer element count, but
     `processor_params['window_size'/'step_size']` may be given in seconds
-    (whenever `sample_rate` is set), passing that straight to `unfold`
-    crashes with a confusing `TypeError` for any non-integer value.
+    (whenever `sample_rate` is set). Do not use it to convert a lag.
     """
-    return max(1, int(round(value / period)))
+    from neural_mi.data.temporal import slots_in_window
+    return max(1, slots_in_window(value, period))
 
 
 def resolve_step_size(window_size: float, step_size: Optional[float]) -> float:
@@ -256,7 +259,7 @@ class BundleShifter:
     reads is the caller's job (``pack``).
     """
 
-    def __init__(self, streams, pack=None, shift=False):
+    def __init__(self, streams, shift=False):
         """
         Parameters
         ----------
@@ -265,9 +268,6 @@ class BundleShifter:
             value takes ``raw``, ``window_size``, ``step_size``, and optionally
             ``encoder`` and ``period`` (default 1.0). ``window_size``/
             ``step_size`` are already in that stream's own raw-sample units.
-        pack : callable, optional
-            Maps the name-keyed windows to whatever the caller wants back. The
-            default returns them by name.
         shift : bool, optional
             Whether the windows will move. Each stream then keeps one step at
             its end for the shift.
@@ -292,7 +292,6 @@ class BundleShifter:
         self.n_windows = min(sh.n_windows for sh in self.shifters.values())
         for shifter in self.shifters.values():
             shifter.n_windows = self.n_windows
-        self._pack = pack
 
     def windows_at(self, shift):
         """Reslice every stream at ``shift``, given in the reference's samples."""
@@ -302,7 +301,7 @@ class BundleShifter:
             own_shift = shift if name == self.reference else int(round(shift * reference_period
                                                                         / self.periods[name]))
             out[name] = shifter.windows_at(max(0, min(own_shift, shifter.max_shift)))
-        return self._pack(out) if self._pack is not None else out
+        return out
 
     def random_shift(self, generator: torch.Generator = None) -> int:
         return self.shifters[self.reference].random_shift(generator)

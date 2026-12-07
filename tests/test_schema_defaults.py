@@ -147,3 +147,15 @@ class TestASavedNetworkRebuildsAsTrained:
             extract_embeddings(path, x, y)
         zx, _ = extract_embeddings(path, x, y, base_params={'custom_embedding_cls': Local})
         assert zx.shape == (5, 4)
+
+
+@pytest.mark.parametrize('name', ['estimator_params', 'augmentation_params', 'optimizer_params', 'scheduler_params'])
+def test_editing_a_result_does_not_change_a_later_default(name):
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(200, 1)).astype(np.float32)
+    result = neural_mi.run(x, x + 0.1 * rng.normal(size=(200, 1)).astype(np.float32), mode='estimate',
+                           model=neural_mi.Model(embedding_dim=4, hidden_dim=8),
+                           training=neural_mi.Training(n_epochs=1, batch_size=64),
+                           n_workers=1, show_progress=False)
+    result.params['base_params'][name]['edited'] = 1
+    assert BASE_PARAMS_SCHEMA[name]['default'] == {}

@@ -57,9 +57,9 @@ class TestTheRule:
         assert stream_processing(None, None, 'continuous', _X_PARAMS) == ('continuous', _X_PARAMS)
 
     def test_settings_are_kept_to_the_keys_the_streams_processor_takes(self):
-        spike_x = {'window_size': 0.1, 'bin_size': 0.01, 'sample_rate': _RATE}
+        spike_x = {'window_size': 0.1, 'bin_size': 0.01}
         assert stream_processing('continuous', None, 'spike', spike_x) == (
-            'continuous', {'window_size': 0.1, 'sample_rate': _RATE})
+            'continuous', {'window_size': 0.1})
 
     def test_settings_given_are_the_streams_own(self):
         assert stream_processing(None, {'window_size': 0.2}, 'continuous', _X_PARAMS) == (

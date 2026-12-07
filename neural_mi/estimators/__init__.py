@@ -26,7 +26,3 @@ NONPARAMETRIC_CONDITIONAL = {
     'ksg': ksg_cmi,
 }
 
-# Default keyword arguments for estimators.  Override via ``estimator_params`` in base_params.
-ESTIMATOR_DEFAULTS = {
-    'smile': {'clip': 5.0},
-}

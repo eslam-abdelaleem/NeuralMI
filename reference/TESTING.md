@@ -73,18 +73,18 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_known_answers.py` | known answers the correctness fixes were found against, each with a tolerance that fails on the error its fix removed: the rate of a smooth process after whitening, an estimate unchanged across units under channel preprocessing, a W that starts late giving no conditional information, a W window unlike X's refused by `run()` and placed by `offset_quantity`, a step longer than the window, and a rigorous ladder on a starved sample that is not reliable |
+| `test_flow.py` | the flow check through the public calls. Two routes to one quantity give one number for the same seed (estimate and sweep, windows of one sample, `block_mi`, `lag` at 0, a grid over `window_size`, pairwise, bits and nats, the transfer entropy functions against `offset_quantity`, `mode='conditional'` and `mode='interaction'` against their functions, a list of `k`, save and load). Each named function and mode gives its known answer with KSG against `LatentGaussian.exact`. The quantities that must be zero are close to zero. The raw terms of transfer entropy match term by term, and `mode='lag'` peaks at +3 when Y follows X by 3 rows |
 
 ### Data
 
 | file | covers |
 |---|---|
-| `test_data_processors.py` | window construction for continuous, spike and categorical data, time shifting, noise, rounding, every split mode, mixed-modality alignment, and the processors' checks of the time vector and the settings that set them |
+| `test_data_processors.py` | window construction for continuous, spike and categorical data, time shifting, every split mode, mixed-modality alignment, and the processors' checks of the time vector and the settings that set them |
 | `test_shift_windowing.py` | windowing by sample number: step-size resolution, categorical re-encoding parity with `CategoricalWindowDataset`, streams at different sample rates moving by the same time, cross-unit warnings, and which route a row plan takes |
-| `test_plan.py` | one row plan per quantity: one grid over every stream, every term on the same rows, settings resolved once, fits made per stream, one offset per epoch for every stream, one window and one step per grid |
+| `test_plan.py` | one row plan per quantity: one grid over every stream, every term on the same rows, settings resolved once, fits made per stream, one offset per epoch for every stream, one window and one step per grid, streams of two rates that step together, and a chunk that contains the rows of its parent |
 | `test_augmentations.py` | each augmentation's effect and shape contract, the spatial-on-3-D warning, custom callables, application order, and the boolean shortcuts |
 | `test_empty_windows.py` | `drop_empty_windows`, its independence from the continuous coverage rule, retention reporting, and the mixed-unit warning |
 | `test_rows.py` | how rows lie in time: the geometry each builder records, the split's leak checks, the rigorous chunks and the block shuffle that use it, the phase shifter of strided rows, and the identity of the rows each task reports |
-| `test_views.py` | `SubsetView` by index, channel and time region, and temporal index conversion |
 | `test_preprocessing.py` | `Preprocessing(channel=..., time=...)` on each continuous stream apart: the channel transforms leave every quantity unchanged, whitening leaves the rate quantities unchanged and warns elsewhere, spike-time and categorical streams take neither, and the data check changes nothing, takes its thresholds from `Preprocessing(...)`, reports which streams the encoders scale and warns about the data that scaling does not suit |
 
 ### Generators and oracles
@@ -103,19 +103,20 @@ Each file covers one functional area. Run
 | `test_cnn2d.py` | the 2-D encoder, its `build_critic` path, 4-D input handling, the image splits of `mode='dimensionality'` |
 | `test_branched_embedding.py` | `BranchedEmbedding`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `shift_windows`, and the quantities that use it against the oracle |
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
+| `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
 | `test_shared_encoder.py` | weight identity, parameter count, the concat critic ignoring it with a warning, the dimensionality-mode default |
 | `test_pretrained_backbone.py` | the spatial-mismatch warning, and that the backbone stays frozen with BatchNorm in eval through training |
 | `test_custom_critic.py` | `Model(custom_critic=...)` as a recipe built in every task: each repeat and each term of a difference trains its own, the joint term's pair reaches it, and an object is refused |
 | `test_input_scaling.py` | `Model(input_scaling=...)`: `'auto'` by default, each kind of stream scaled as its kind requires (continuous channel by channel, spike counts and spike times by one scale for the stream, categorical left as it is), encoders without biases left uncentred, DeepSets keeping its padding while every encoder that does not name a padding value is scaled as its stream requires, each stream and each side of a shared encoder with statistics of its own, the statistics saved with the network and applied on rebuild, estimates that do not depend on the units, and binned spikes kept as counts |
 | `test_linear_path.py` | `Model(linear_path=True)`: MLP encoders taking the path by default and the MLP heads and an MLP without hidden layers never, the path starting closed so that it changes no output at the start, its spectral normalisation, its opening with training, the concat critic's block scoring keeping it, and the report for turning it off on an encoder without one |
 | `test_zero_start.py` | `Model(zero_start=True)`: every encoder giving its readout, every library critic starting each score at exactly zero (the separable critic with every encoder, the hybrid and concat critics, scaled and variational encoders), the zeroed rows learning from the first step, and a shared encoder, `zero_start=False` and a custom critic keeping their own start |
-| `test_network_settings.py` | every `Model` setting reaching every network that has the part it names, `activation` reaching every rectified layer of the encoders, the MLP heads and the decoders, and a warning for a setting that no network of the call uses |
+| `test_network_settings.py` | every `Model` setting reaching every network that has the part it names, `activation` reaching every rectified layer of the encoders, the MLP heads and the decoders, a warning for a setting that no network of the call uses, the rule that an MLP without a hidden layer reads only `bias`, an empty list of widths as a way to ask for no hidden layer, and the warning for a depth that is set beside a list of widths |
 
 ### Training
 
 | file | covers |
 |---|---|
-| `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, and the default stopping rule |
+| `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, the default stopping rule, and the index tensor of each partition |
 | `test_epoch_rule.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `n_epochs`, and the `Training(...)` settings that set every threshold of them |
 | `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch |
 | `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own |
@@ -155,7 +156,7 @@ Each file covers one functional area. Run
 | `test_conditional.py` | CMI independence and correlation properties, the component details, categorical conditioning variables, spike and mixed streams on one grid |
 | `test_combining_terms.py` | the one rule for terms trained apart: measured, learned nothing or failed, repeats paired by position, terms that used different rows refused, the repeat rows and the rigorous rungs |
 | `test_paired_terms.py` | the terms of a difference split and evaluate the same rows, with or without a seed |
-| `test_rigorous_diagnostics.py` | fit diagnostics, their presence in corrected results, scalar rigorous analysis, chunk-range translation, and the rungs the fit leaves out: those that produced nothing or did not resolve, a difference's rung judged by its joint term, and every gamma that loses `left_out_share` of its rungs |
+| `test_rigorous_diagnostics.py` | fit diagnostics, their presence in corrected results, scalar rigorous analysis, chunk-range translation, and the rungs the fit leaves out: those that produced nothing or did not resolve, a difference's rung judged by its joint term, every gamma that loses `left_out_share` of its rungs, and the same warning from both ladders for a ladder with fewer gammas than `min_gamma_points` |
 | `test_sweep.py` | sweep mechanics: dimension inference, subsampling, processor-param sweeps, save-path collisions |
 | `test_sweep_best.py` | `result.best`: the configuration with the highest held-out MI first, then those within `Training(top_se=...)` standard errors of it, the summary that names them, and only a sweep having one |
 | `test_transfer.py` | transfer entropy in both directions and the directionality index |
@@ -172,7 +173,7 @@ Each file covers one functional area. Run
 |---|---|
 | `test_reproducibility.py` | seeded reproducibility in estimate, sweep and rigorous modes, and under parallelism |
 | `test_seeds.py` | every seed from the call's seed, the repeat and the role: a configuration gives the same result alone, in a grid, in any order and in a processor grid, each repeat draws its own seeds and its terms share them, lag seeds alike with and without `run_id`, the rungs of both ladders draw apart, and the draws outside a task (the ladder's order, channel splits, corruption noise) do not depend on what was drawn before them |
-| `test_device.py` | the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, the GPU chosen only when it beats the CPU workers together by the margin, and the timing path and the recorded `device` end to end |
+| `test_device.py` | the device a call trains on when it names none: a named device kept, no GPU timed without a GPU, in a worker or for a short call, the GPU chosen only when it beats the CPU workers together by the margin, the timing path and the recorded `device` end to end, and `lag` and `dimensionality` that choose the device and give the memory warning as a sweep does |
 | `test_parallel.py` | `dispatch_tasks`: empty and single-task shortcuts, order preservation, and the parallel path matching the sequential one. `worker_pool`: each worker's share of the CPU threads, and a count set through `OMP_NUM_THREADS` kept |
 
 ### Utilities

@@ -191,6 +191,11 @@ class MLP(_BaseMLP):
     # embeddings rather than encoding an input, so it reads every setting but the linear path.
     head_settings = {key: value for key, value in settings.items() if key != 'linear_path'}
 
+    @classmethod
+    def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
+        """An MLP without a hidden layer is one linear layer. Of its settings it reads ``bias`` only."""
+        return setting in cls.settings and (setting == 'bias' or n_layers is None or n_layers > 0)
+
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int,
                  n_layers: int, activation: str = default_of('activation'),
                  use_spectral_norm: bool = default_of('use_spectral_norm'),
@@ -868,7 +873,11 @@ class DeepSets(BaseEmbedding):
                  norm_layer: Optional[str] = None, **kwargs):
         super().__init__()
         self.no_spike_value = float(no_spike_value)
-        width = hidden_dim if isinstance(hidden_dim, int) else hidden_dim[0]
+        if isinstance(hidden_dim, (list, tuple)):
+            raise ValueError(
+                f"DeepSets takes one hidden width, and hidden_dim is the list {list(hidden_dim)}. Pass an int."
+            )
+        width = hidden_dim
         act = _resolve_activation(activation)
         phi = [nn.Linear(1, width, bias=bias), act()]
         for _ in range(max(0, n_layers - 1)):
@@ -1064,17 +1073,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
 
         # --- Load backbone from torchvision ---
         weights_arg = 'DEFAULT' if pretrained else None
-        try:
-            backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
-        except AttributeError:
-            # Older torchvision API
-            ctor = getattr(_tv_models, model_name, None)
-            if ctor is None:
-                raise ValueError(
-                    f"Unknown torchvision model: '{model_name}'. "
-                    f"Check torchvision.models for available names."
-                )
-            backbone_full = ctor(pretrained=pretrained)
+        backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
 
         # --- Strip classification head, keep feature extractor ---
         # torchvision models expose a consistent .features or children() hierarchy.
@@ -1314,11 +1313,10 @@ class VariationalWrapper(nn.Module):
     contribution of exactly ``0.0``, giving a deterministic, stable embedding
     for downstream tasks.
 
-    This class replaces the former ``VarMLP`` and generalises variational
-    embeddings to *all* encoder architectures (MLP, CNN1D, GRU, LSTM, TCN,
-    Transformer, and any custom encoder).  Enable it by setting
-    ``use_variational=True`` in ``base_params``; ``build_critic`` wraps the
-    selected encoder automatically.
+    It gives variational embeddings to *all* encoder architectures (MLP, CNN1D,
+    GRU, LSTM, TCN, Transformer, and any custom encoder).  Enable it with
+    ``Model(use_variational=True)``; ``build_critic`` wraps the selected encoder
+    automatically.
 
     Parameters
     ----------

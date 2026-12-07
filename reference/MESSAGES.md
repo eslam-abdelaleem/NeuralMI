@@ -464,8 +464,10 @@ contain no dependence at all. `permutation_test=True` on a single estimate tests
 this.
 
 **`Fit for ... is unreliable (final gamma points < ...)`**
-`is_reliable` is `False` because too few rungs remain to fit. Widen
-`gamma_range`, or lower `min_gamma_points` and accept a weaker fit.
+`is_reliable` is `False` because the fit has fewer values of gamma than
+`min_gamma_points`. `mode='rigorous'` and a difference quantity with
+`rigorous=True` give the same message. Widen `gamma_range`, or lower
+`min_gamma_points` and accept a weaker fit.
 
 **`Fit for ... is unreliable. No linear region was found`**
 Enough rungs remain, but they never met the curvature criterion. The fit uses them
@@ -475,6 +477,12 @@ without the linearity that it assumes, so its intercept cannot be trusted.
 Leaving out the rungs at $\gamma = 1$ moves the intercept by more than
 `leverage_threshold`, because the extrapolation depends heavily on the point from
 the full data. `is_reliable` is `False`.
+
+**`Transfer entropy with rigorous=True and bidirectional=True corrects the direction from X to Y only`**
+The gamma ladder of transfer entropy trains the networks of one direction. The
+corrected value and its fit describe the direction from X to Y, and the reverse
+direction is not in the result. For the other direction, call `run()` again with
+the two signals swapped.
 
 **`Rigorous analysis expected ... tasks`**
 The ladder has fewer trainings than requested. The missing rungs are not a random
@@ -734,8 +742,29 @@ Only the config of the active mode is used.
 **`w_data was provided but mode='...' does not use it`**
 Only `conditional`, `interaction` and `transfer` use a third variable.
 
-**`hidden_dim is a list of length ... and sets the number of hidden layers`**
-`n_layers` is ignored.
+**`... is a list, so ... one hidden layer for each of its widths and ... not read ...`**
+A network that takes a list of widths has one hidden layer for each width, so it does not read its
+depth. The call set a depth that differs from the number of widths in the list of the same network.
+A call can name three such pairs: `hidden_dim` with `n_layers`, the widths of Y with `n_layers_y`
+and `hidden_dim_head` with `n_layers_head` (for `critic_type='hybrid'`). The encoder of Y takes the
+widths of X where `hidden_dim_y` is unset. The message names the list, the network that takes it
+and the depth that this network does not read. It ends with the call for that many hidden layers of
+one width. For example, `hidden_dim=[32]` with `n_layers=3` gives one hidden layer of width 32. The
+message then names `hidden_dim=32` and `n_layers=3` for three hidden layers of that width. For
+layers of different widths, pass a list with one width for each layer and no depth.
+
+**`Spike processor settings given but not used: ...`**
+The spike processor has two forms, and each reads only some of its settings. With
+`bin_size`, `max_spikes_per_window`, `no_spike_value`, `exclude_bursty_neurons`
+and `burst_threshold_multiplier` are not read, because the windows hold counts.
+Without `bin_size`, `normalize_bins` is not read, because the windows hold spike
+times. The message names the settings that were given with the other form and says
+which form reads them. A value that equals its default is not reported.
+
+**`A time vector was given for a spike stream and is not read`**
+A spike stream needs no time vector, because its values are the spike times. Neither
+form of the spike processor reads one, so the estimate is the same with and without
+it. Remove `x_time`, `y_time` or `w_time` of the spike stream.
 
 **`These settings have no effect in this call and are ignored: ...`**
 Each listed setting applies only with an encoder, a critic or a switch that this
@@ -752,6 +781,12 @@ call does not use, and the message names it. The settings apply as follows:
 - `norm_layer` applies to every built-in encoder and to the same MLPs.
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or
   LSTM of more than one layer.
+- An MLP without a hidden layer (`n_layers=0` or `hidden_dim=[]`) is one linear layer. Of the MLP
+  settings it reads only `bias`, so the message lists `use_spectral_norm`,
+  `dropout`, `norm_layer`, `activation` and `linear_path` when no other network of
+  the call reads them. The network of the concat critic follows the same rule,
+  because it is built with `n_layers`. The head of the hybrid critic and the head
+  of a difference term always have a hidden layer.
 - Under `critic_type='concat'` no encoder is built, so the encoder settings
   (including those for Y) and `shared_encoder` do not apply.
 - The head settings apply to `critic_type='hybrid'`, `beta` applies to
@@ -816,6 +851,14 @@ only the first samples.
 ---
 
 ## Other
+
+**`No dedicated decoder exists for embedding_model='...'`**
+With `use_decoder=True`, the encoder of a side has no decoder of its own. A custom
+encoder, `'pretrained_backbone'` and `'deepsets'` are such encoders, and the message
+names the class of a custom one. An MLP decoder rebuilds that side for the
+reconstruction loss, so the loss does not mirror the encoder. Each side's decoder
+follows the settings of its own side, and the Y side takes X's settings where its
+own (`embedding_model_y`, `hidden_dim_y`, `n_layers_y`) are unset.
 
 **`... was raised ... times in this ... and shown once`**
 A rigorous ladder, a parallel grid or a loop of calls can raise the same warning
@@ -944,9 +987,6 @@ distinct values. Pass integer codes to choose the mapping yourself.
 **`Excluding ... bursty neuron(s)`**
 The exclusion is active and leaves the listed neurons out of the estimate.
 
-**`No dedicated decoder exists for embedding_model='...'`**
-The reconstruction uses a generic decoder for this encoder.
-
 **`Held-out MI evaluated on all ... rows in ... blocks of at most ... rows at every epoch, averaged`**
 The held-out subset (`test_subset_size`) is larger than `max_eval_samples`, the
 largest number of rows that one evaluation may use. At every epoch, each block is
@@ -965,11 +1005,23 @@ of all the rows, while the InfoNCE ceiling is that of one block. Raising
 `max_eval_samples` evaluates in fewer, larger blocks, at a memory cost that grows
 with the square of the block size.
 
+**`...=[] contains no width, so ... no hidden layer`**
+A list for `hidden_dim` gives one hidden layer for each width, so an empty list
+asks for no hidden layer. The MLP encoder is then one linear layer from the input
+to the embedding, as `n_layers=0` builds it. The message names the encoder that
+it applies to. `hidden_dim=[]` applies to the encoder of X and to the encoder of
+Y where Y has no widths of its own. `hidden_dim_y=[]` applies to the encoder of
+Y. The CNN, the CNN2D and the TCN need at least one width and refuse an empty
+list. The head of the hybrid critic needs a hidden layer, so `hidden_dim_head=[]`
+is refused too.
+
 **`Large first embedding layer detected`**
 The first layer has more than `Model(large_first_layer=...)` parameters because
 the flattened input is wide. With long windows and few samples, such a layer
 often overfits. Reduce `window_size` or `hidden_dim`. An encoder that handles the
-window axis itself (`cnn`, `gru`, `tcn`, `lru`) also helps.
+window axis itself (`cnn`, `gru`, `tcn`, `lru`) also helps. The only layer of an
+MLP that was built with `hidden_dim=[]` has `embedding_dim` outputs, so the
+message then names `embedding_dim`.
 
 **`... spike times are not sorted`**
 The library sorts the spike times automatically, so the message is harmless.
@@ -988,7 +1040,3 @@ backbone can run. Both add parameters that are not part of the pretrained model.
 **`Each permutation reruns the whole call`**
 Every null trial repeats the full call with every configuration of the grid, so
 the test costs `n_permutations` times as much as the call.
-
-**`SubsetView: window count dropped from ... to ...`**
-The windows of the dataset that a `SubsetView` uses were built again (for example
-with a new window size). Fewer of them now fall in the time regions of the view.

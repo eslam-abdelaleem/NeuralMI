@@ -135,7 +135,7 @@ BASE_PARAMS_SCHEMA = {
     'embedding_model_y': {'type': str, 'default': None},
     'embedding_dim_y': {'type': int, 'default': None},
     'hidden_dim_y': {'type': (int, list), 'default': None},
-    'n_layers_y': {'type': int, 'default': None},
+    'n_layers_y': {'type': int, 'min': 0, 'default': None},
     'custom_embedding_cls_y': {'type': type, 'default': None},
     'max_n_batches': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
     'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
@@ -303,7 +303,7 @@ PROCESSOR_DEFAULTS = {
                    'sample_rate': None, 'period_tolerance': 0.05, 'padded_share': 0.1, 'gap_multiple': 3.0,
                    'bridged_share': 0.3},
     'spike': {'window_size': None, 'step_size': None, 'max_spikes_per_window': None, 'n_seconds': None,
-              'sample_rate': None, 'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
+              'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
               'exclude_bursty_neurons': False, 'burst_threshold_multiplier': 5.0,
               'drop_empty_windows': True},
     'categorical': {'window_size': None, 'step_size': None, 'sample_rate': None,

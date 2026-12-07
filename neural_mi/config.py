@@ -3,9 +3,10 @@
 
 These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
-:class:`Estimator`, :class:`Output`, :class:`Processing`) plus one config per
-analysis mode (:class:`Rigorous`, :class:`Precision`, :class:`Lag`,
-:class:`Transfer`, :class:`Dimensionality`, :class:`Conditional`).
+:class:`Estimator`, :class:`Output`, :class:`Processing`, :class:`Preprocessing`)
+plus one config per analysis mode (:class:`Rigorous`, :class:`Precision`,
+:class:`Lag`, :class:`Transfer`, :class:`Dimensionality`, :class:`Conditional`,
+:class:`Interaction`, :class:`Pairwise`).
 
 Design notes
 ------------

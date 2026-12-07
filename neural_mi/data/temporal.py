@@ -6,7 +6,6 @@ from abc import ABC, abstractmethod
 from neural_mi.utils import get_device
 import warnings
 from neural_mi.logger import logger, user_stacklevel
-from neural_mi.data.corruption import corrupt
 from neural_mi.defaults import PROCESSOR_DEFAULTS
 
 _CONTINUOUS = PROCESSOR_DEFAULTS['continuous']
@@ -120,11 +119,9 @@ class TemporalWindowDataset(Dataset, ABC):
     """
     Base class for all temporal window datasets.
 
-    Keeps 3 versions of main data
+    Keeps 2 versions of main data
     1. data_orig: A numpy master matching the original (n_timepoints, n_channels), assigned in child classes
-    2. data_master: A clean copy of data moved to windows (n_windows, n_timepoints_in_window, n_channels)
-    3. data: A working copy of data moved to windows. 
-    This is less memory-efficient but makes actions like applying noise repeatedly FAR faster
+    2. data: The data moved to windows (n_windows, n_timepoints_in_window, n_channels)
     """
     
     def __init__(self, window_manager=None, device=None, data_device='cpu'):
@@ -134,8 +131,7 @@ class TemporalWindowDataset(Dataset, ABC):
         window_manager : WindowManager, optional
             External window manager for alignment.
         device : str, optional
-            Compute device used by the model.  Kept for reference; not used
-            for data tensor storage.
+            Compute device used by the model. The data is stored on it only with ``data_device='auto'``.
         data_device : str, optional
             Device on which ``self.data`` tensors are stored.  Defaults to
             ``'cpu'`` so that large windowed arrays live in pageable system RAM
@@ -150,7 +146,6 @@ class TemporalWindowDataset(Dataset, ABC):
             self.data_device = torch.device('cpu')
         else:
             self.data_device = torch.device(str(data_device))
-        self.data_master = None  # Allocated when moving to windows
         self.data = None         # Allocated when moving to windows
 
     # ------ Window handling
@@ -190,7 +185,6 @@ class TemporalWindowDataset(Dataset, ABC):
         """Trim data to only valid windows."""
         if self.window_manager is not None and self.data is not None:
             self.data = self.data[self.window_manager.valid_windows, :, :]
-            self.data_master = self.data_master[self.window_manager.valid_windows, :, :]
     
     # ------ Size and indexing
     @abstractmethod
@@ -214,17 +208,6 @@ class TemporalWindowDataset(Dataset, ABC):
         on a regular clock narrows it so that its windows also end within its samples
         (:class:`_SampledStream`)."""
         return self.get_temporal_extent()[1]
-    
-    # ------ Modifying data
-    @abstractmethod
-    def apply_noise(self, amplitude):
-        """Apply noise to data."""
-        pass
-
-    @abstractmethod
-    def apply_precision(self, precision_level):
-        """Round data to a specific resolution/precision level."""
-        pass
 
 
 class _SampledStream:
@@ -294,7 +277,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         window_manager : WindowManager, optional
             External window manager for temporal alignment with another dataset.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         min_coverage_fraction : float, optional
             Minimum fraction of a window that must be covered by actual data
             for the window to be considered valid.  Defaults to 0.2.  "Covered"
@@ -496,7 +479,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data[:, i, :] = interp_vals.reshape(self.window_manager.n_windows, self.max_samples_per_window)
 
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage.
@@ -569,27 +551,6 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def __getitem__(self, idx):
         return self.data[idx]
-    
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Add uniform jitter of width `amplitude` to every sample that holds a value.
-
-        Zero samples, including the zeros that pad a gap in the recording, are
-        left as they are, so corruption never creates a signal where none was
-        recorded (see :func:`neural_mi.data.corruption.corrupt`). Always starts
-        from the uncorrupted data, and ``amplitude=0`` restores it.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise').clone()
-
-    def apply_precision(self, precision_level):
-        """Move every sample that holds a value to the centre of its bin of width `precision_level`.
-
-        Zero samples are left as they are, as in :meth:`apply_noise`.
-        """
-        self.data = corrupt(self.data_master, precision_level, 'rounding').clone()
-
 
 
 class SpikeWindowDataset(TemporalWindowDataset):
@@ -614,7 +575,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
         no_spike_value : float, optional
             Placeholder value for empty spike-time slots.  Defaults to 0.0.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         exclude_bursty_neurons : bool, optional
             If True, neurons with a peak spike count exceeding
             ``burst_threshold_multiplier`` times the median are excluded.
@@ -791,9 +752,8 @@ class SpikeWindowDataset(TemporalWindowDataset):
 
             self._cached_window_inds.append(np.where(has_data)[0])
 
-        # Convert to tensor on data_device. Keep a master clone for noise/precision ops.
+        # Convert to tensor on data_device.
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Which windows contain at least one spike. Assumes window manager attached.
@@ -812,26 +772,6 @@ class SpikeWindowDataset(TemporalWindowDataset):
     
     def __getitem__(self, idx):
         return self.data[idx]
-    
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Jitter every spike time by a uniform draw of width `amplitude`.
-
-        Unused slots (``no_spike_value``) are left as they are, so no spike is
-        created (see :func:`neural_mi.data.corruption.corrupt`). Always starts
-        from the uncorrupted spike times, and ``amplitude=0`` restores them.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise', self.no_spike_value).clone()
-
-    def apply_precision(self, precision_level):
-        """Move every spike time to the centre of its bin of width `precision_level`.
-
-        Unused slots are left as they are, and no spike lands on
-        ``no_spike_value``, so the spike count is unchanged.
-        """
-        self.data = corrupt(self.data_master, precision_level, 'rounding', self.no_spike_value).clone()
 
 
 class BinnedSpikeDataset(TemporalWindowDataset):
@@ -860,15 +800,20 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         indistinguishable from spike times alone. A timestamped continuous
         partner supplies that mask via its own coverage rule, which this flag
         leaves untouched.
+    n_seconds : float, optional
+        Explicit recording duration in seconds, used as the end of the temporal
+        extent instead of the last observed spike, as in ``SpikeWindowDataset``.
     """
 
     def __init__(self, spike_times, bin_size: float,
                  window_manager=None, device=None, normalize: bool = False,
-                 data_device='cpu', drop_empty_windows: bool = True):
+                 data_device='cpu', drop_empty_windows: bool = True,
+                 n_seconds=None):
         super().__init__(window_manager, device, data_device)
         self.drop_empty_windows = drop_empty_windows
-        self.data_orig = [np.array(st) for st in spike_times]
+        self.data_orig = [np.sort(np.array(st)) for st in spike_times]
         self.bin_size = bin_size
+        self._n_seconds = n_seconds
         self.normalize = normalize
         if window_manager is not None:
             self.set_window_manager(window_manager)
@@ -885,7 +830,8 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         valid = [st for st in self.data_orig if len(st) > 0]
         if not valid:
             return 0, 0
-        return min(st[0] for st in valid), max(st[-1] for st in valid)
+        t_end = float(self._n_seconds) if self._n_seconds is not None else max(st[-1] for st in valid)
+        return min(st[0] for st in valid), t_end
 
     def move_data_to_windows(self):
         if self.window_manager is None:
@@ -941,7 +887,6 @@ class BinnedSpikeDataset(TemporalWindowDataset):
                 data[:, i, :] /= actual_bin_width
 
         self.data = torch.tensor(data, device=self.data_device)
-        self.data_master = self.data.detach().clone()
 
     def validate_window_coverage(self):
         """Mark a window valid if at least one neuron fired in it.
@@ -959,23 +904,6 @@ class BinnedSpikeDataset(TemporalWindowDataset):
     
     def __getitem__(self, idx):
         return self.data[idx]
-
-    def reset(self):
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """Add uniform noise of width `amplitude` to every bin that holds spikes.
-
-        Empty bins are left as they are (see
-        :func:`neural_mi.data.corruption.corrupt`). This degrades the counts
-        and leaves the spike times alone; timing precision is measured on the
-        spike-time representation, without ``bin_size``.
-        """
-        self.data = corrupt(self.data_master, amplitude, 'noise').clone()
-
-    def apply_precision(self, precision_level):
-        """Move every nonzero bin value to the centre of its bin of width `precision_level`."""
-        self.data = corrupt(self.data_master, precision_level, 'rounding').clone()
 
 
 class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
@@ -996,7 +924,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
-            Compute device (kept for reference; not used for data storage).
+            Compute device. The data is stored on it only with ``data_device='auto'``.
         min_coverage_fraction : float, optional
             Minimum fraction of a window covered by actual data for it to be
             considered valid.  Defaults to 0.2.
@@ -1093,7 +1021,6 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"Unknown encoding '{self.encoding}'. "
                 f"Expected 'majority_vote', 'probability' or 'full_trajectory'."
             )
-        self.data_master = self.data.detach().clone()
 
     def _move_majority_vote(self):
         """One-hot of the most common category per window. Shape: (n_windows, n_channels, n_categories)
@@ -1181,6 +1108,11 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         Uses a two-pointer sliding window so each time point is included in
         every window whose range [wt[w], wt[w]+window_size) it falls in.
         Supports overlapping windows (step_size < window_size).
+
+        A window has one slot per sample period, and a sample goes into the slot
+        that its timestamp falls in. A period without a sample leaves its slot
+        empty, so a sample after a gap keeps its place in time. When two
+        timestamps fall into one slot, the later sample stays.
         """
         n_channels = self.data_orig.shape[1]
         wt = self.window_manager.window_times
@@ -1203,20 +1135,29 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 L += 1
             while R < len(times_in) and times_in[R] < w_end:
                 R += 1
-            n_pts = min(R - L, self.max_samples_per_window)
-            if n_pts == 0:
+            if R <= L:
                 continue
             window_counts[w] = R - L
-            # Vectorised one-hot placement: position p → columns [p*K .. p*K+K)
-            slice_data = data_in[L:L + n_pts, :]        # (n_pts, n_channels)
-            pos_offsets = np.arange(n_pts) * self.n_categories  # (n_pts,)
-            col_indices = pos_offsets[:, None] + slice_data      # (n_pts, n_channels)
+            # The slot of each sample, from its timestamp. The small term keeps a
+            # sample stamped on a slot's edge, up to rounding, in the slot it starts.
+            slots = np.floor((times_in[L:R] - w_start) / self.period + 1e-6).astype(int)
+            # A sample stamped within rounding of the window's end belongs to the
+            # next window's first slot and is left out here.
+            inside = slots < self.max_samples_per_window
+            slots, slice_data = slots[inside], data_in[L:R][inside]  # (n_in,), (n_in, n_channels)
+            if slots.size == 0:
+                continue
+            # The timestamps are in order, so the last sample of a slot is the one
+            # before the slot changes.
+            last = np.append(slots[1:] != slots[:-1], True)
+            slots, slice_data = slots[last], slice_data[last]
+            # Vectorised one-hot placement: slot p → columns [p*K .. p*K+K)
+            col_indices = (slots * self.n_categories)[:, None] + slice_data
             for c in range(n_channels):
                 data[w, c, col_indices[:, c]] = 1.0
 
         self._window_counts = window_counts
         self.data = torch.tensor(data, device=self.data_device)
-        # data_master is set by move_data_to_windows() after this returns.
 
     def validate_window_coverage(self):
         """Check which windows have sufficient data coverage."""
@@ -1229,37 +1170,3 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     def __getitem__(self, idx):
         """Return one-hot encoded windowed data at index."""
         return self.data[idx]
-    
-    def reset(self):
-        """Undo any added noise by resetting to original data. Does not undo time shifts."""
-        self.data = self.data_master.detach().clone()
-
-    def apply_noise(self, amplitude):
-        """
-        Noise corruption is not defined for categorical data.
-
-        Raises
-        ------
-        NotImplementedError
-            Always. Apply augmentation to the underlying signal before encoding.
-        """
-        raise NotImplementedError(
-            "Noise corruption is not defined for categorical data. "
-            "Apply augmentation to the underlying signal before encoding."
-        )
-
-    def apply_precision(self, precision_level):
-        """
-        Precision corruption is not defined for categorical data.
-
-        Raises
-        ------
-        NotImplementedError
-            Always. Apply augmentation to the underlying signal before encoding.
-        """
-        raise NotImplementedError(
-            "Precision corruption is not defined for categorical data. "
-            "Apply augmentation to the underlying signal before encoding."
-        )
-
-

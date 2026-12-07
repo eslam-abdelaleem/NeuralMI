@@ -152,10 +152,11 @@ class TestResults:
         plt.close('all')
 
     @patch('matplotlib.pyplot.show')
-    def test_plot_estimate_missing_history_raises(self, mock_show):
+    def test_plot_estimate_missing_history_draws_a_bar(self, mock_show):
         r = rf.estimate(history=None)
-        with pytest.raises(ValueError, match="test_mi_history"):
-            r.plot()
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        plt.close('all')
 
     @patch('matplotlib.pyplot.show')
     def test_plot_estimate_uses_units_from_params(self, mock_show):
@@ -365,7 +366,7 @@ class TestRepeatsThatProducedNothing:
         produced = {'rows': [{'config_id': 0, 'run_id': r, 'mi': v, 'raw_train_mi': v - 0.1}
                              for r, v in enumerate([0.3, 0.0, 0.5])],
                     'details': {}, 'axis_keys': []}
-        mi, raw = row_values('estimate', produced)[(0,)]
+        mi, raw = row_values(produced)[(0,)]
         assert mi == pytest.approx(0.4) and raw == pytest.approx(0.3)
 
     def test_measured_repeats_count_whatever_their_sign(self):
@@ -379,3 +380,83 @@ class TestRepeatsThatProducedNothing:
         assert row['mi_raw_mean'] == pytest.approx(-0.475 / 3) and row['mi_mean'] == 0.0
         assert row['mi_std'] == pytest.approx(np.std([0.075, -0.25, -0.30], ddof=1)) and row['n_zero'] == 0
         assert row['te_yx_mean'] == 0.0                                  # the mean of -0.1 is floored
+
+
+# ---------------------------------------------------------------------------
+# A result of a named quantity is titled with its name
+# ---------------------------------------------------------------------------
+
+class TestNamedQuantityTitle:
+    COMPONENTS = {'mi_xw_y': 1.25, 'mi_w_y': 0.43}
+
+    def test_plot_title_names_the_quantity(self):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
+        ax = r.plot(show=False)
+        assert 'mi_rate' in ax.get_title()
+        plt.close('all')
+
+    def test_summary_names_the_quantity(self, capsys):
+        rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
+        out = capsys.readouterr().out
+        assert "quantity    : mi_rate" in out
+        assert "mode = 'conditional'" in out
+
+    def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82)
+        ax = r.plot(show=False)
+        assert ax.get_title() == 'Conditional MI components'
+        plt.close('all')
+        r.summary()
+        assert 'quantity' not in capsys.readouterr().out
+
+    def test_the_quantity_of_the_mode_itself_is_not_repeated_in_the_title(self):
+        components = {'mi_xw_y': 1.25, 'mi_x_y': 0.6, 'mi_w_y': 0.43}
+        r = rf.difference('interaction', components, 0.22, quantity='interaction_information')
+        ax = r.plot(show=False)
+        assert ax.get_title() == 'Interaction information components'
+        plt.close('all')
+
+    def test_the_bar_labels_stay_as_they_are(self):
+        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
+        ax = r.plot(show=False)
+        labels = [t.get_text() for t in ax.get_xticklabels()]
+        assert labels == [t.get_text() for t in
+                          rf.difference('conditional', self.COMPONENTS, 0.82).plot(show=False).get_xticklabels()]
+        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# plot() of an estimate without a training history is a bar
+# ---------------------------------------------------------------------------
+
+class TestPlotWithoutTrainingHistory:
+    @staticmethod
+    def _ksg_estimate():
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(300, 1)).astype(np.float32)
+        y = x + rng.normal(size=(300, 1)).astype(np.float32)
+        import neural_mi as nmi
+        return nmi.run(x, y, estimator='ksg', seed=0, verbose=False, show_progress=False)
+
+    def test_ksg_estimate_plots_one_bar(self):
+        r = self._ksg_estimate()
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        assert ax.patches[0].get_height() == pytest.approx(r.mi_estimate)
+        plt.close('all')
+
+    def test_spread_over_repeats_is_drawn(self):
+        r = rf.estimate()
+        r.runs = r.runs.drop(columns='test_mi_history')
+        r.dataframe['mi_std'] = 0.05
+        ax = r.plot(show=False)
+        assert len(ax.patches) == 1
+        assert len(ax.collections) >= 1 or len(ax.lines) > 1
+        plt.close('all')
+
+    def test_a_result_with_neither_history_nor_value_still_raises(self):
+        r = rf.estimate()
+        r.runs = r.runs.drop(columns='test_mi_history')
+        r.dataframe['mi_mean'] = float('nan')
+        with pytest.raises(ValueError, match='no training history'):
+            r.plot(show=False)
