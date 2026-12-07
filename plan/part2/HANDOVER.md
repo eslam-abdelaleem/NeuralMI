@@ -16,9 +16,9 @@ letter for its phase and a number, as in W-13. The steps B-01 to B-25 are the fi
 
 ## The task
 
-Part 1 made the library correct and coherent as it is. It is executed and pushed. The whole test
-suite passed on the machine of the planning on 7 Dec 2026, with 2821 passed tests and 12 skipped
-tests.
+Part 1 made the library correct and coherent as it is. It is executed and pushed. `main` has the
+library of Part 1 since 7 Dec 2026 (commit `892dfba`). The whole test suite passed on the machine of
+the planning on 7 Dec 2026, with 2821 passed tests and 12 skipped tests.
 
 Part 2 consolidates the package before its first release. The library was built in steps, and
 several steps left a second copy of code that already existed. Part 2 removes the copies, so
@@ -45,7 +45,10 @@ them.
   form of the library (principle 5 of `README.md`).
 - One rule answers a name that a place does not have, in every place where a call writes a name
   (A-02, item 4).
-- A text that a step writes has no forced line break inside a paragraph (rule 9 of `README.md`).
+- A text that a step writes has no forced line break inside a paragraph. A docstring and a comment
+  of a Python file keep the line length of the code (rule 9 of `README.md`).
+- The implementation happens on the branch `streamlined`. The first commit of the branch adds it to
+  the branches of `.github/workflows/tests.yml` (item 1 of "Set-up").
 
 **Every phase is ready.** Work through the phases in the order of the table.
 
@@ -72,8 +75,6 @@ has not confirmed. It gives the steps that each point touches and what you do.
 
 | Open or assumed | The steps that it touches | What you do |
 |---|---|---|
-| The name of the branch of the implementation. The owner named `streamlined` and `updated` and left the choice to the author. The author suggested `streamlined` | every step | Use the name that the owner gives you. This file writes `streamlined` |
-| Whether the branch of the implementation is added to the branches of `.github/workflows/tests.yml`. Today a push to that branch runs no test on GitHub | the push at the end of a phase | Leave the list of branches as it is until the owner answers. The whole suite on your machine is the check. P-03 and P-10 change other parts of the workflow |
 | The table of what can be combined with what | E-08 | Fill the table as the step says. Show it in the report of phase E |
 | The names of the two new settings of a spike signal, `warn_window_start_spike_fraction_above` and `start_pad_fraction`. The owner read both names and did not remark on them | W-11 | Use the two names |
 | Details of the author in the steps on the windows. Each step marks them with the words "detail of the author" or "has not seen" | W-07, W-13 to W-16 | Do the steps as written. List these details in the report of phase W |
@@ -82,7 +83,7 @@ has not confirmed. It gives the steps that each point touches and what you do.
 | The time step of a function over time whose signals give different steps. The author applied two written rules, principle 2 and the rule on recorded samples | A-15, item 7 | Do the item as written. Show one example in the report of phase A |
 | The names of the two options of the Gaussian estimator, `ridge_fraction` and `warn_rows_per_dimension_below`. The owner has not seen them | A-10 | Use the names. List them in the report of phase A |
 | The older entries of `CHANGELOG.md` are wrapped at 80 characters. The owner has not been asked whether they are joined | P-13 | Keep their line breaks. Ask in the report of phase P |
-| The choices of the release. They include how the branch of the implementation returns to `dev` and to `main`, whether `plan/` is deleted from `dev` and whether the changelog of `main` contains the notes of the release | P-03, P-05, P-14 and the items 2 and 3 of P-01 | Ask before these steps. Item 1 of P-01 applies from the first step (rule 8) |
+| The choices of the release. They include how the branch of the implementation returns to `dev` and to `main`, whether its name then leaves the branches of `tests.yml`, whether `plan/` is deleted from `dev` and whether the changelog of `main` contains the notes of the release | P-03, P-05, P-14 and the items 2 and 3 of P-01 | Ask before these steps. Item 1 of P-01 applies from the first step (rule 8) |
 
 The search below finds every place where a step marks a detail of the author.
 
@@ -91,25 +92,34 @@ grep -n -i "detail of the author\|details of the author\|has not been asked\|has
 ```
 
 `README.md` records the discussion behind each decision. Its parts "The thirteenth answer" to "The
-twenty-first answer" say what the owner answered on each day and what the author established for
-the answer. The last four are of 7 Dec 2026. "The eighteenth answer" gives the decision on the
+twenty-second answer" say what the owner answered on each day and what the author established for
+the answer. The last five are of 7 Dec 2026. "The eighteenth answer" gives the decision on the
 signals and on plain MI. "The nineteenth answer" gives the direction and the rule on messages. "The
 twentieth answer" and "One answer for a name that a place does not have" give the rule on names.
-"The twenty-first answer" says how the branches are used and gives the rule on line breaks.
+"The twenty-first answer" says how the branches are used and gives the rule on line breaks. "The
+twenty-second answer" gives the name of the branch and records the update of `main`.
 
 ## Set-up
 
 The implementation runs on the owner's machine. The planning ran in a cloud session.
 
-1. Work on the branch of the implementation. The owner decided on 7 Dec 2026 that the
-   implementation starts from `dev` on a branch of its own and that all work of Part 2 happens
-   there. If the branch does not exist, ask the owner for its name in your first message and
-   create it from `dev`.
+1. Work on the branch `streamlined`. The owner decided on 7 Dec 2026 that the implementation starts
+   from `dev` on a branch with this name and that all work of Part 2 happens there. If the branch
+   does not exist, create it from `dev`.
 
    ```bash
    git fetch origin dev
    git checkout -b streamlined origin/dev
    ```
+
+   The first commit of the branch adds it to the test workflow. The owner agreed to this on 7 Dec
+   2026. In `.github/workflows/tests.yml`, change the line `branches: [ main, dev ]` under `push` to
+   `branches: [ main, dev, streamlined ]`. Leave the line under `pull_request` as it is. The same
+   commit corrects two sentences of `CLAUDE.md`. The section "Git" says that a push to a branch
+   other than `dev` and `main` runs no test on GitHub. Write there that a push to `streamlined` runs
+   the suite as well. The section "Line breaks" gives the line length of a docstring and of a
+   comment as a reading of the planning session. Write there that the owner confirmed the reading on
+   7 Dec 2026.
 
    A later session continues on the branch. It starts with the log at the end of this file and with
    the ticks in "Index of steps" of `README.md`.
@@ -170,7 +180,10 @@ environment that was installed as in step 2, the fast part of the suite ended wi
 and 4 skipped tests in about six minutes. The 22 slow tests passed there in about three minutes. The
 machine of the planning itself has no torchvision, so 8 tests of the torchvision encoder were
 skipped there as well. On 7 Dec 2026, after the last four fixes of Part 1 (B-22 to B-25), the whole
-suite ended on that machine with 2821 passed tests and 12 skipped tests in about eight minutes.
+suite ended on that machine with 2821 passed tests and 12 skipped tests in about eight minutes. On
+GitHub the whole suite passed on the same day for the same package. It gave 2829 passed tests and 4
+skipped tests on Python 3.11 and on Python 3.12. With the oldest supported packages it gave 2828
+passed tests and 5 skipped tests.
 
 **What the network of the planning allowed.** `download.pytorch.org` was blocked in the cloud
 environment of the planning, so the CPU build of torch and the pretrained weights of torchvision
@@ -273,11 +286,12 @@ of the implementation returns to it. `main` is the branch that a user sees. The 
 from `dev`. No session pushes to it without the owner's go.
 
 `.github/workflows/tests.yml` runs the suite on a push to `main` or to `dev` and on a pull request
-to one of the two. A push to the branch of the implementation runs no test on GitHub until the owner
-decides to add the branch (the table of the open points). The workflow tests Python 3.11 and 3.12
-with the newest packages that `pyproject.toml` allows. A third job tests Python 3.11 with the oldest
-ones. A test can therefore pass on your machine and fail there. Say in every report which commits
-are not pushed.
+to one of the two. The first commit of the branch adds `streamlined` to the branches of a push (item
+1 of "Set-up"), so each push of the branch runs the suite there as well. The workflow tests Python
+3.11 and 3.12 with the newest packages that `pyproject.toml` allows. A third job tests Python 3.11
+with the oldest ones. A test can therefore pass on your machine and fail there. Read the result of
+the three jobs after each push and give it in the report of the phase. Say in every report which
+commits are not pushed.
 
 At the end of a session, add an entry to the log at the end of this file and commit it.
 

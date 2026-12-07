@@ -1579,3 +1579,9 @@ shows nothing or the file is gone.
 development record of the changelog (`README.md`, "The twenty-first answer"). That update does item
 1 for `main`. `main` has no `CLAUDE.md` on 7 Dec 2026. Ask the owner whether `plan/` is deleted from
 `dev` as well once Part 2 is implemented.
+
+**After the twenty-second answer.** The owner confirmed on 7 Dec 2026 that `CLAUDE.md` is no file of
+`main`, so item 2 needs no question for `main`. The first commit of the branch `streamlined` added
+the branch to the branches of `.github/workflows/tests.yml` and changed the sentence of `CLAUDE.md`
+on the pushes that run the tests (`HANDOVER.md`, "Set-up"). When the branch has returned to `dev`,
+ask the owner whether the two changes are taken back.

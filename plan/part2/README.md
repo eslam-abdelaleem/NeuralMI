@@ -42,7 +42,7 @@ quantity over time keep the reader of today (W-13, item 12). A-03 writes the swi
 directions as `bidirectional` until N-02 renames it. The line numbers of four files were brought to
 commit `1b49b14` ("About this plan").
 
-Thirteen things in this folder are known to change.
+Fourteen things in this folder are known to change.
 
 1. The steps B-01 to B-13, X-01 to X-07 and X-10 moved to `plan/part1/fixes.md` and are closed.
    X-03 changed no code, because the datasets read the `device` argument. Part 1 also fixed the
@@ -112,6 +112,10 @@ Thirteen things in this folder are known to change.
     implementation runs on a branch of its own, in a local session (see "The twenty-first answer"
     below). The owner added a rule for the text that Part 2 writes. A paragraph has no forced line
     break (rule 9 of "How to use this plan").
+14. In the twenty-second answer on 7 Dec 2026 the owner gave the go for the update of `main` and
+    confirmed the name of the branch of the implementation, `streamlined`. `main` has the library of
+    Part 1 since commit `892dfba`. The owner also agreed that each push of the branch is tested on
+    GitHub (see "The twenty-second answer" below).
 
 ## The points to discuss before the execution
 
@@ -130,7 +134,7 @@ the steps of the release.
 | 6 | The renames of `run.py` to `engine.py` and of `logger.py` to `messages.py` (L-10, E-14) | agreed by the owner on 4 Dec 2026, in the thirteenth answer. With the decided form no public function is called `run`, so the plan no longer adds a module `api.py`. The public functions stay in `quantities.py`. They are fourteen since 7 Dec 2026 |
 | 7 | The optional steps: seaborn (X-11), the generators (A-09), and the names `random_flip_h` and `random_flip_v` (W-10) | decided on 4 Dec 2026, in the thirteenth answer. X-11 and A-09 are executed. `random_flip_h` becomes `random_flip_vertical`. `random_flip_v` becomes `random_flip_horizontal` |
 | 8 | The choices of the release (phase P) | open. The fourteenth answer (4 Dec 2026) decided what becomes of `ROADMAP.md` and of the changelog (see "The ideas file and the changelog"). The sixteenth answer (5 Dec 2026) decided the name of the ideas file, `IDEAS.md` |
-| 9 | The order and the size of the execution | decided on 7 Dec 2026, in the twenty-first answer. The implementation runs phase by phase on a branch of its own, in a local session of the owner, and pushes after each phase (see "The twenty-first answer"). `HANDOVER.md` gives the order of the phases |
+| 9 | The order and the size of the execution | decided on 7 Dec 2026, in the twenty-first answer. The implementation runs phase by phase on a branch of its own, in a local session of the owner, and pushes after each phase (see "The twenty-first answer"). The branch is `streamlined` (see "The twenty-second answer"). `HANDOVER.md` gives the order of the phases |
 | 10 | Named roles for transfer entropy, `source=` and `target=` (found by the panel) | The author kept `transfer_entropy(x, y, ...)` in the seventeenth answer. In the eighteenth answer (7 Dec 2026) the owner said that a quantity that needs a direction can name it, as `given=` names the conditioning signal, and asked whether this works and how large it is. The author suggested two required keywords for four functions (`established/named_direction.py`). In the nineteenth answer (7 Dec 2026) the owner took this form. The four functions take their two signals as `source=` and `target=` |
 | 11 | One argument for an analysis and its settings, in place of `mode='lag'` with `lag=nmi.Lag(...)` (found by the panel) | settled inside point 1 on 3 Dec 2026. `mode` goes, and `lag=` and `pairwise=` are arguments |
 | 12 | The three functions for plain MI once `run` is `mi`: `mi`, `instantaneous_mi` and `block_mi` | decided on 7 Dec 2026, in the eighteenth answer. Plain MI is one function, `mi`, with `window_size`. `instantaneous_mi` and `block_mi` go |
@@ -164,7 +168,8 @@ twenty-first answer (7 Dec 2026) closed the groups 2 and 4.
    the first question. In the twentieth answer the owner agreed that an implementing session pushes
    after a phase. The twenty-first answer (7 Dec 2026) gave the rest. The planning is pushed to
    `dev` once. `main` is updated after that push. The implementation runs on a branch of its own
-   (see "The twenty-first answer").
+   (see "The twenty-first answer"). The twenty-second answer gave the go for `main` and confirmed
+   the name of the branch.
 3. *Thirteen small points.* The table below gives them with the suggestion of the author, as
    the owner read them after the twelfth answer. The owner answered them in the thirteenth
    answer on 4 Dec 2026 (see the part after the table). Eleven were decided there. The
@@ -1904,7 +1909,8 @@ to it. it can push after each phase is done." Four things follow.
 3. *The branch of the implementation.* The implementing session starts from `dev` on a new branch.
    The name of the branch contains no version, because the result may still be version 1.0. The
    owner named `streamlined` and `updated` and left the choice to the author. The author suggested
-   `streamlined`. All work of Part 2 happens on that branch.
+   `streamlined`. The owner confirmed the name in the twenty-second answer. All work of Part 2
+   happens on that branch.
 4. *The session.* The implementing session runs on the owner's machine and no longer in the cloud,
    so that it can run the tutorials. It pushes after each phase.
 
@@ -1937,8 +1943,58 @@ their line breaks, because the owner gave the rule for the implementation ("this
 now"). Every page of `reference/` and every tutorial has such breaks today
 (`established/forced_line_breaks.py`).
 
-*What is open.* The owner has not confirmed the name of the branch. The update of `main` waits for
-the owner's go. The author asked whether the new branch is added to the branches of `tests.yml`.
+*What was open after this answer.* The owner had not confirmed the name of the branch. The update of
+`main` waited for the owner's go. Whether the new branch is added to the branches of `tests.yml` was
+not decided. The twenty-second answer closed the three points.
+
+**The twenty-second answer, 7 Dec 2026.** The owner gave the go for the update of `main`, confirmed
+the name of the branch and agreed to five small points.
+
+*What the author reported before the answer.* The planning was pushed to `dev` once, as 37 commits
+that end with `e634f7e`. The four checks on GitHub passed for that commit. The whole suite gave 2829
+passed tests and 4 skipped tests on Python 3.11 and on Python 3.12. With the oldest supported
+packages it gave 2828 passed tests and 5 skipped tests. The report listed what `main` would contain
+and what it would not contain, as "The twenty-first answer" gives it. It added two checks of the
+files for `main`. The documentation site builds from them with the same 88 warnings that a build
+from `main` of 16 Nov 2026 gives on the machine of the planning. 15 of the 129 files of the site
+change: the five reference pages, the API page, eight pages that show source code and the search
+index. No tutorial page changes. The tutorials were run at the commit of B-21, where all 85 code
+cells ran (`plan/part1/README.md`). The four fixes after that commit, B-22 to B-25, are about a
+network with a list of widths or without a hidden layer. A search of the code cells found no
+tutorial that builds such a network. The tutorials were not run again after the four fixes.
+
+*The questions and the answers.* The author asked four questions. The owner answered "1. yes 2. yes
+3. yes 4. all fit."
+
+1. *The go for `main`.* The author updated `main` on the same day with commit `892dfba`, "Update
+   main from dev: the fixes from the review of the whole library". The commit changes 66 files, adds
+   2 and removes 2. `main` has 195 files after it, as before. Each file of `neural_mi/`, `tests/`,
+   `reference/`, `tutorials/` and `docs/` equals the file of `dev` at `e634f7e`. The changelog of
+   `main` is its header of 7 lines. GitHub started no test run for the commit. The run that deploys
+   the documentation site was created 3.5 minutes after the push and ended with `startup_failure`
+   before a job ran. The session of the planning may not start a workflow run, so the author asked
+   the owner to start the deployment again on GitHub. Until then the site shows the pages of 16 Nov
+   2026. The package and the tests of the commit are the files that passed on GitHub for `e634f7e`
+   of `dev`.
+2. *The name of the branch.* The branch of the implementation is `streamlined`. The author had
+   compared the name with `updated`, `refactor` and `part2`. `updated` does not say which update is
+   meant. `refactor` leaves out that Part 2 also changes the public calls, the names and some
+   numbers. `part2` means nothing once `plan/` is removed.
+3. *The answers in the handover.* The author wrote the answers into `HANDOVER.md` and into this file
+   and pushed `dev` once more. The commit changes files of `plan/` only.
+4. *The five small points.* The owner agreed to the suggestion of each.
+   - The implementing session adds the branch to the branches of `.github/workflows/tests.yml` in
+     its first commit. Each push of the branch then runs the suite on GitHub, on Python 3.11 and
+     3.12 and with the oldest supported packages. The repository is public.
+   - `CLAUDE.md` is no file of `main`. The owner had named the plan, the paper, the ideas file and
+     the changelog.
+   - The commit on `main` has the title above. Its author is "Claude", as for the commits of the
+     planning on `dev`. The earlier updates of `main` show the name of the owner.
+   - A docstring and a comment of a Python file keep the line length of the code (rule 9 of "How to
+     use this plan").
+   - Seven details of the plan are details of the author. The implementing session uses them as
+     written and shows them to the owner in the report of their phase. `HANDOVER.md` lists them. The
+     owner agreed to this way. The details themselves are not confirmed.
 
 ## What Part 1 left to this plan
 
@@ -2016,10 +2072,10 @@ These rules apply to every step.
 9. A text that a step writes has no forced line break. A paragraph or a list item is one line, in a
    Markdown file and in a Markdown cell of a tutorial. The program that shows the file wraps the
    line. A step that edits a paragraph of a page joins the lines of that paragraph. P-13 joins the
-   paragraphs that no step has edited. The owner named Markdown files and tutorials. The author
-   reads the rule so that a docstring and a comment of a Python file keep the line length of the
-   code. The files of this folder keep their line breaks. The owner decided the rule on 7 Dec 2026,
-   in the twenty-first answer.
+   paragraphs that no step has edited. The owner named Markdown files and tutorials. A docstring and
+   a comment of a Python file keep the line length of the code. The author read the rule in this
+   way. The owner confirmed the reading in the twenty-second answer. The files of this folder keep
+   their line breaks. The owner decided the rule on 7 Dec 2026, in the twenty-first answer.
 
 ## The principles that every step follows
 
@@ -2970,13 +3026,16 @@ The owner has settled these points.
   says how spike times are described (nineteenth and twentieth answer, A-15).
 - One rule answers a name that a place does not have, in every place where a call writes a name
   (7 Dec 2026, twentieth and twenty-first answer, A-02).
-- The planning is pushed to `dev`. `main` then gets the corrected library without the plan, the
-  sources of the paper, the ideas file and the development record. That update waits for the owner's
-  go. The implementation runs in a local session of the owner, on a branch of its own that starts
-  from `dev`. The session pushes after each phase (7 Dec 2026, twenty-first answer).
+- The planning is pushed to `dev`. `main` has the corrected library without the plan, the sources of
+  the paper, the ideas file, `CLAUDE.md` and the development record (commit `892dfba` of 7 Dec
+  2026). The implementation runs in a local session of the owner on the branch `streamlined`. The
+  branch starts from `dev`. Its first commit adds it to the branches of
+  `.github/workflows/tests.yml`. The session pushes after each phase (7 Dec 2026, twenty-first and
+  twenty-second answer).
 - A text that Part 2 writes has no forced line break inside a paragraph or a list item, in a
   Markdown file and in a Markdown cell of a tutorial (twenty-first answer, rule 9 of "How to use
-  this plan").
+  this plan"). A docstring and a comment of a Python file keep the line length of the code
+  (twenty-second answer).
 
 The plan assumes these points, and the owner has not confirmed them yet. Each one names the steps
 that change if the answer differs.
@@ -3002,8 +3061,6 @@ that change if the answer differs.
    principle 2 and the rule on recorded samples.
 7. Some details of the steps W-07 and W-13 to W-16 are details of the author. Each step marks them.
    `HANDOVER.md` lists them with the other points that are assumed.
-8. The name of the branch of the implementation is `streamlined`. The owner offered the name beside
-   `updated` and left the choice to the author.
 
 The thirteenth answer confirmed three points that this list contained before: the Gaussian
 estimator, the ranking of `Results.best` and the names of the modules. They are in the list of
