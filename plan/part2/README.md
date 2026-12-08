@@ -3124,7 +3124,7 @@ contain nothing.
 - [x] R-01 Encoders
 - [x] R-02 Critics, optimisers, schedulers and activations
 - [x] R-03 Estimators
-- [ ] R-04 Processors
+- [x] R-04 Processors
 - [ ] R-05 The small sets of names
 - [ ] R-06 A test that the registries and the validator agree
 

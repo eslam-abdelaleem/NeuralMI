@@ -35,7 +35,8 @@ from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
 from .models.io import model_file, resolve_model_path, announce_saving_several
-from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, scaled_streams, setting, stream_kind_of, stream_processing
+from .data.processors import scaled_streams, stream_kind_of
+from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, setting, stream_processing
 from .analysis.modes import MODES
 import inspect as _inspect
 from .config import (
@@ -548,7 +549,7 @@ def run(
     # of which each task keeps one in every _row_phases (data/rows.py).
     flat['_row_phases'] = _row_phases
     # Private: the kind of each stream of rows a named quantity built, which
-    # decides how its encoder scales it (defaults.stream_scaling).
+    # decides how its encoder scales it (data.processors.stream_scaling).
     flat['_stream_kinds'] = _stream_kinds
     analysis_kwargs['n_workers'] = n_workers
 
@@ -917,7 +918,7 @@ def _run_flat(
         # How the encoders scale each stream (Model(input_scaling=...)), decided
         # once here from the kind of rows each stream gives, before the paths
         # below clear the processor types of rows they build themselves
-        # (defaults.stream_scaling). Without y_data, Y is half of X's channels.
+        # (data.processors.stream_scaling). Without y_data, Y is half of X's channels.
         _scaling_kinds = _stream_kinds or {
             'x': stream_kind_of(processor_type_x, processor_params_x),
             'w': stream_kind_of(w_processor_type, w_processor_params),

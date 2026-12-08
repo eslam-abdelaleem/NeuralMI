@@ -61,7 +61,8 @@ from neural_mi.data.check import check_settings
 from neural_mi.data.streams import prepare
 from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
 from neural_mi.config import (Conditional, Interaction, Model, Preprocessing, Processing, Rigorous, Split, Training, Transfer, as_config)
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of, stream_kind_of, stream_scaling
+from neural_mi.data.processors import stream_kind_of, stream_scaling
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 
 
 # The fit settings a Rigorous config carries into a difference quantity's own
@@ -349,7 +350,7 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
     model = run_kwargs.get('model')
     model = model if isinstance(model, dict) else vars(model) if model is not None else {}
     # How the encoders scale each stream (Model(input_scaling=...), unset meaning its default), as run()
-    # decides for streams it reads itself, from the kind of rows each gives (defaults.stream_scaling).
+    # decides for streams it reads itself, from the kind of rows each gives (data.processors.stream_scaling).
     mode = model.get('input_scaling') or default_of('input_scaling')
     kinds = ({name: stream_kind_of(resolved[0], resolved[1])
               for name, resolved in resolve_stream_processing(processing).items()}

@@ -1,6 +1,6 @@
 """Model(input_scaling=...) removes the units and the offset of an encoder's input by the training rows.
 
-'auto', the default, scales each stream as its kind asks (defaults.SCALING_OF_KIND), one scale per unit:
+'auto', the default, scales each stream as its kind asks (data.processors.SCALING_OF_KIND), one scale per unit:
 each channel of a continuous stream, or of rows passed in built already, by its own mean and spread; spike
 counts centred neuron by neuron and divided by one spread for the whole stream; spike times divided by one
 root mean square for the whole stream, with the padding left in place. A categorical stream is left as it is.
@@ -64,7 +64,7 @@ def _spikes(f=1.0, n=300, seed=0):
 # ---------------------------------------------------------------------------
 
 def test_how_each_kind_of_stream_is_scaled():
-    from neural_mi.defaults import stream_kind_of, stream_scaling
+    from neural_mi.data.processors import stream_kind_of, stream_scaling
     assert BASE_PARAMS_SCHEMA['input_scaling']['default'] == 'auto'
     assert stream_kind_of(None) == stream_kind_of('continuous') == 'continuous'
     assert stream_kind_of('spike', {'bin_size': 0.01}) == 'spike_counts'
@@ -136,7 +136,7 @@ def test_every_encoder_and_the_concat_critic_scale_their_input(overrides, where)
 
 def test_each_stream_decides_for_itself():
     """The parts of a pair X decide apart, and a part made of streams of different kinds is left as it is."""
-    from neural_mi.defaults import side_scaling
+    from neural_mi.data.processors import side_scaling
     params = {'_scaled_streams': {'x': 'channel', 'w': 'times', 'y': 'channel'}}
     assert side_scaling(params, ('x', 'w'), 'y') == (('channel', 'times'), 'channel')
     assert side_scaling(params, (('y', 'w'),), 'y') == ((None,), 'channel')    # a part made of two streams

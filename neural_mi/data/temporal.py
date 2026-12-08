@@ -786,7 +786,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         temporal precision at the cost of a higher-dimensional input to the critic.
     window_manager : WindowManager, optional
     device : str or torch.device, optional
-    normalize : bool, optional
+    normalize_bins : bool, optional
         If True, divide bin counts by bin_size to express as spikes/second.
         Default False, which keeps the counts.
     drop_empty_windows : bool, optional
@@ -806,7 +806,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
     """
 
     def __init__(self, spike_times, bin_size: float,
-                 window_manager=None, device=None, normalize: bool = False,
+                 window_manager=None, device=None, normalize_bins: bool = False,
                  data_device='cpu', drop_empty_windows: bool = True,
                  n_seconds=None):
         super().__init__(window_manager, device, data_device)
@@ -814,7 +814,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         self.data_orig = [np.sort(np.array(st)) for st in spike_times]
         self.bin_size = bin_size
         self._n_seconds = n_seconds
-        self.normalize = normalize
+        self.normalize_bins = normalize_bins
         if window_manager is not None:
             self.set_window_manager(window_manager)
             self.move_data_to_windows()
@@ -883,7 +883,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
                 # land in the same (window, bin) pair and must accumulate.
                 np.add.at(data[:, i, :], (window_idx_flat, bin_idx_flat), 1.0)
 
-            if self.normalize:
+            if self.normalize_bins:
                 data[:, i, :] /= actual_bin_width
 
         self.data = torch.tensor(data, device=self.data_device)

@@ -29,7 +29,8 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
-        'data.rows', 'data.offsets', 'data.shift_windowing', 'data.static', 'data.streams', 'data.temporal'),
+        'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing', 'data.static', 'data.streams',
+        'data.temporal'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),

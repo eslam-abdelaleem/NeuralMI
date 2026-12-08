@@ -1231,7 +1231,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
 class ChannelScaling(nn.Module):
     """Removes the units and the offset of its input by statistics of the training rows, one scale per unit.
 
-    ``mode`` is how, as the stream behind the input asks (:data:`neural_mi.defaults.SCALING_OF_KIND`):
+    ``mode`` is how, as the stream behind the input asks (:data:`neural_mi.data.processors.SCALING_OF_KIND`):
 
     - ``'channel'`` centres each channel and divides it by its own standard deviation, for a stream whose
       channels can each be a different quantity.

@@ -402,6 +402,8 @@ places read the record.
 
 **Done when.** `create_single_dataset` contains no chain over processor names.
 
+**As executed.** The record lives in the new module `data/processors.py`. W-05 turns this module into the package `data/processors/`. The defaults stay in `PROCESSOR_DEFAULTS`. The record takes its settings from there. The dataset classes read their defaults from that table for their own arguments. The record imports the classes, so the table cannot move into the record without a cycle. A form holds the dataset class, the kind of its rows and the scaling of that kind, so `SCALING_OF_KIND` follows from the forms. Only the kind `'mixed'` is written there by hand. `stream_kind_of`, `stream_scaling`, `scaled_streams` and `side_scaling` read the record, so they moved with it. The class of a form reads each setting that it names as an argument. The argument `normalize` of `BinnedSpikeDataset` became `normalize_bins` for this (decision 4 of CLAUDE.md, one name for a setting). The two warnings of the spike processor moved to the new module. The field `warn` of its record names them. W-06 drives them from the forms. `REGULAR` and `_REGULAR_GRID_TYPES` became the helper `regular_clock(name)`.
+
 ### R-05 The small sets of names
 
 **After Part 1.** The reason is stated too broadly. `ALLOWED_VALUES` (validation.py:44-56) writes

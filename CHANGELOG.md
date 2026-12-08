@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: each processor is one record
+
+What a processor is was written in five places: its settings in `PROCESSOR_DEFAULTS`, a chain over its name in `create_single_dataset`, the processors on a regular clock in `REGULAR` of the row plan and again in the data handler, and the kind of its rows in `stream_kind_of` and `SCALING_OF_KIND`. `PROCESSORS` in the new module `neural_mi/data/processors.py` now holds one record for each processor. The record holds the settings with their defaults, whether the samples sit on a regular clock and the forms of the processor. A form names its dataset class, the kind of rows that the class gives and how `input_scaling='auto'` scales them. `create_single_dataset` builds each stream with the class of its form. The class reads each setting that it names as an argument, so the argument `normalize` of `BinnedSpikeDataset` is now `normalize_bins`, the name of the setting. The two warnings of the spike processor moved to the new module. The record of the spike processor names them. `stream_kind_of`, `SCALING_OF_KIND` and the helpers that scale a stream moved from `defaults.py` to the new module, because they read the record. The defaults stay in `PROCESSOR_DEFAULTS`, because the dataset classes read them there for their own arguments. No number changes.
+
 ### Added: the TUBA and NWJ bounds, in one table of estimators
 
 `estimator='tuba'` and `estimator='nwj'` select the TUBA and NWJ bounds. They take the same scores of a trained critic as InfoNCE. The estimators were spread over three tables and nine branches on KSG. `ESTIMATORS` in `neural_mi/estimators/__init__.py` now holds one record for each estimator, with its function, whether it trains a network, its conditional form and whether it is capped at the log of the rows it scores. Every branch reads the record. The tests of known answers cover `'infonce'`, `'smile'` and `'ksg'`. No number changes for the three estimators that existed.

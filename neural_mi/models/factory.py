@@ -10,8 +10,8 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.defaults import (default_of, norm_layer_of, processor_setting, scaled_streams, setting,
-                               stream_kind_of)
+from neural_mi.data.processors import scaled_streams, stream_kind_of
+from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import ENCODERS, MLP, VariationalWrapper, InputScaling, BranchedEmbedding
@@ -97,7 +97,7 @@ def critic_recipe_takes(recipe) -> Optional[set]:
 def _scaling_modes(embedding_params: Dict[str, Any], n_parts_x: int
                    ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
     """How the critic scales each part of its X input and its Y input, as the task decided for the streams
-    behind them (``input_scaling_x``, ``input_scaling_y``, :func:`neural_mi.defaults.side_scaling`): a mode
+    behind them (``input_scaling_x``, ``input_scaling_y``, :func:`neural_mi.data.processors.side_scaling`): a mode
     of :class:`neural_mi.models.embeddings.ChannelScaling`, or None for an input left as it is."""
     fx = embedding_params.get('input_scaling_x')
     fx = tuple(fx) if isinstance(fx, (tuple, list)) else (fx,)
@@ -454,7 +454,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     net_y_base = net_x_base if shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
 
     # Model(input_scaling='auto'): each input reaches its encoder with its units
-    # and offset removed, as the stream behind it asks (defaults.SCALING_OF_KIND),
+    # and offset removed, as the stream behind it asks (data.processors.SCALING_OF_KIND),
     # by statistics the trainer sets from the training rows
     # (models.critics.fit_input_scaling). They are buffers of the network, saved
     # and applied with it. The encoder's own needs come on top (_scaled_input):

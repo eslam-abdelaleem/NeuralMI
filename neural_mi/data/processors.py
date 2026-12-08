@@ -1,0 +1,205 @@
+# neural_mi/data/processors.py
+"""The processors and what each one is.
+
+A processor reads the raw data of a stream and builds its windows of rows. ``PROCESSORS`` holds one record for
+each processor. The record holds the settings that the processor takes with their defaults, whether its samples
+sit on a regular clock, and its forms. A form is one dataset class that builds the rows, together with the kind
+of rows that it gives and with how ``input_scaling='auto'`` scales them. The spike processor has two forms. Its
+setting ``bin_size`` chooses between them. Each other processor has one form.
+
+Every part of the library that needs to know what a processor is reads its record. ``create_single_dataset``
+builds the dataset of a stream with the class of its form. The row plan unfolds only streams on a regular clock.
+The encoders scale each stream as the kind of its rows asks.
+
+The defaults of the settings are written in ``neural_mi.defaults.PROCESSOR_DEFAULTS``, because the dataset
+classes read them there for the defaults of their own arguments. This module imports the dataset classes, so the
+classes cannot import their defaults from here.
+"""
+import inspect
+import warnings
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+
+from neural_mi.data.temporal import (BinnedSpikeDataset, CategoricalWindowDataset, ContinuousWindowDataset,
+                                     SpikeWindowDataset)
+from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting, setting
+from neural_mi.messages import user_stacklevel
+
+
+@dataclass(frozen=True)
+class Form:
+    """One way in which a processor builds the rows of a stream.
+
+    ``dataset`` is the class that builds the rows. It reads each setting of the processor that it names as an
+    argument. It reads the time vector of the stream when it has the argument ``time_vector``. ``kind`` is the
+    kind of rows that the class gives. ``scaling`` is how ``input_scaling='auto'`` scales these rows
+    (``SCALING_OF_KIND``). ``chosen_by`` names the setting that chooses the form when the setting is set.
+    """
+    dataset: type
+    kind: str
+    scaling: Optional[str]
+    chosen_by: Optional[str] = None
+
+    def build(self, data, time, settings: Mapping[str, Any], device=None, data_device='cpu'):
+        """The dataset of a stream, built by ``dataset`` from the resolved ``settings`` of its processor."""
+        arguments = inspect.signature(self.dataset).parameters
+        given = {name: value for name, value in settings.items() if name in arguments}
+        if 'time_vector' in arguments:
+            given['time_vector'] = time
+        return self.dataset(data, device=device, data_device=data_device, **given)
+
+
+@dataclass(frozen=True)
+class Processor:
+    """What a processor is.
+
+    ``settings`` holds every setting that the processor takes, with its default. ``regular_clock`` says whether
+    the samples of a stream sit on a regular clock, one sample per period. The windows of streams on a regular
+    clock can be cut by unfolding their samples (``RowPlan.route``). ``forms`` holds the forms in which the
+    processor builds its rows (``Processor.form``). ``warn``, when it is set, gives the warnings of the
+    processor about the settings and the time vector of a stream.
+    """
+    name: str
+    settings: Mapping[str, Any]
+    regular_clock: bool
+    forms: Tuple[Form, ...]
+    warn: Optional[Callable[[Mapping[str, Any], Any], None]] = None
+
+    def resolve(self, params: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
+        """Every setting of the processor, from ``params`` or from its default."""
+        return {name: processor_setting(self.name, params, name) for name in self.settings}
+
+    def form(self, settings: Mapping[str, Any]) -> Form:
+        """The form that builds the rows under ``settings``. The forms are tried in their order. A form is
+        taken when its ``chosen_by`` setting is set or when it has no ``chosen_by``."""
+        return next(form for form in self.forms
+                    if form.chosen_by is None or settings.get(form.chosen_by) is not None)
+
+
+# The spike processor has two forms, and each reads only some of its settings. A value that differs from
+# the default counts as given by the caller, because run() fills in the defaults before the data is built.
+_SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
+_SPIKE_SETTINGS_OF_TIMES_FORM = ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
+                                 'burst_threshold_multiplier')
+
+# The spike warnings are given once per run. reset_retention_warnings (data/handler.py) clears this set.
+_UNUSED_SPIKE_WARNED = set()
+
+
+def _warn_unused_spike_settings(s):
+    """Warn once per run about the spike settings that the chosen form does not read."""
+    binned = s['bin_size'] is not None
+    unread = _SPIKE_SETTINGS_OF_TIMES_FORM if binned else _SPIKE_SETTINGS_OF_BINNED_FORM
+    given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
+    if not given:
+        return
+    key = (binned, tuple(given))
+    if key in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add(key)
+    names = ', '.join(given)
+    verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
+    if binned:
+        advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
+                  f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
+    else:
+        advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
+                  f"{pronoun} {verb} read only with bin_size. "
+                  f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
+    warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
+def _warn_unread_spike_clock(time):
+    """Warn once per run about a time vector given for a spike stream, which neither form reads."""
+    if time is None or 'time' in _UNUSED_SPIKE_WARNED:
+        return
+    _UNUSED_SPIKE_WARNED.add('time')
+    warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
+                  "because its values are the spike times. Remove the time vector of this stream.",
+                  UserWarning, stacklevel=user_stacklevel())
+
+
+def _warn_spike_stream(settings: Mapping[str, Any], time) -> None:
+    """The warnings of the spike processor about a stream. One warns about the settings that the chosen form
+    does not read. The other warns about a time vector given for the stream. Neither form reads a time vector."""
+    _warn_unused_spike_settings(settings)
+    _warn_unread_spike_clock(time)
+
+
+# Silence is only discarded on the spike side. A continuous partner's own min_coverage_fraction is untouched
+# by drop_empty_windows. A timestamped continuous variable therefore keeps masking stretches that were not
+# observed, while the silent windows of a spike stream can be kept as data.
+PROCESSORS = {processor.name: processor for processor in (
+    Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
+              forms=(Form(ContinuousWindowDataset, kind='continuous', scaling='channel'),)),
+    Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
+              forms=(Form(BinnedSpikeDataset, kind='spike_counts', scaling='counts', chosen_by='bin_size'),
+                     Form(SpikeWindowDataset, kind='spike_times', scaling='times')),
+              warn=_warn_spike_stream),
+    Processor('categorical', PROCESSOR_DEFAULTS['categorical'], regular_clock=True,
+              forms=(Form(CategoricalWindowDataset, kind='categorical', scaling=None),)),
+)}
+
+# How input_scaling='auto' scales the rows of each kind (stream_scaling). It uses one scale per unit. The
+# channels of a continuous stream, or of rows passed in built already, can each be a different quantity.
+# 'channel' therefore centres each channel by its own mean and scales it by its own spread. Every channel of a
+# spike stream has the same unit, so the stream takes one scale and a quiet neuron stays quiet. 'counts'
+# centres each channel of spike counts and divides it by the spread of the whole stream. 'times' divides the
+# spike times by their root mean square and leaves the padding where it is. A categorical stream is encoded as
+# one-hot vectors or as probabilities. This encoding has no unit to remove, so its rows are left as they are.
+# Rows that mix streams of different kinds ('mixed') are left as they are too.
+SCALING_OF_KIND = {**{form.kind: form.scaling for processor in PROCESSORS.values() for form in processor.forms},
+                   'mixed': None}
+
+
+def regular_clock(processor: Optional[str]) -> bool:
+    """Whether the samples of a stream read by ``processor`` sit on a regular clock. A stream without a
+    processor has rows built already and no clock."""
+    return processor in PROCESSORS and PROCESSORS[processor].regular_clock
+
+
+def stream_kind_of(processor: Optional[str], params: Optional[Dict[str, Any]] = None) -> str:
+    """The kind of rows a stream gives its encoder: the kind of the form that its processor takes under
+    ``params`` (:meth:`Processor.form`). A stream without a processor gives the rows that were passed in built
+    already. These count as continuous rows, as do the rows of a processor that ``PROCESSORS`` does not
+    declare."""
+    record = PROCESSORS.get(processor)
+    return record.form(params or {}).kind if record is not None else 'continuous'
+
+
+def stream_scaling(input_scaling: Optional[str], kind: Optional[str]) -> Optional[str]:
+    """How an encoder scales the rows of a stream of ``kind`` (:func:`stream_kind_of`): under
+    ``input_scaling='auto'`` as :data:`SCALING_OF_KIND` says, and under ``'none'`` not at all."""
+    if input_scaling != 'auto':
+        return None
+    return SCALING_OF_KIND[kind or 'continuous']
+
+
+def scaled_streams(params: Dict[str, Any], kinds: Dict[str, Optional[str]]) -> Dict[str, Optional[str]]:
+    """How the encoders scale each stream of ``kinds``, a stream's name to its kind, under the
+    ``input_scaling`` of ``params`` (:func:`stream_scaling`)."""
+    mode = setting(params, 'input_scaling')
+    return {name: stream_scaling(mode, kind) for name, kind in kinds.items()}
+
+
+def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
+                 ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
+    """How a network scales each part of its X input, read from the streams ``x_streams``, and its Y
+    input, read from ``y_stream``: as :func:`neural_mi.run.run` decided for every stream
+    (``_scaled_streams``), or else as the processors in ``params`` give, Y reading with X's when it has
+    none of its own."""
+    decided = params.get('_scaled_streams')
+    if decided is None:
+        kind_x = stream_kind_of(params.get('processor_type_x'), params.get('processor_params_x'))
+        kind_y = (stream_kind_of(params.get('processor_type_y'), params.get('processor_params_y'))
+                  if params.get('processor_type_y') else kind_x)
+        decided = scaled_streams(params, {'x': kind_x, 'w': kind_x, 'y': kind_y})
+
+    def scaling(names) -> Optional[str]:
+        # A part built from several streams (a conditioning past of Y and W) is scaled as they are when they
+        # agree, and left as it is when they do not.
+        modes = {decided.get(name, decided.get('x')) for name in ((names,) if isinstance(names, str) else names)}
+        return modes.pop() if len(modes) == 1 else None
+    return tuple(scaling(names) for names in x_streams), scaling(y_stream)

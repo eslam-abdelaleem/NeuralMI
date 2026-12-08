@@ -40,11 +40,8 @@ import numpy as np
 import torch
 
 from neural_mi.data.arrays import float_tensor, with_window_axis
-from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
+from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.messages import logger
-
-REGULAR = ('continuous', 'categorical')
-
 
 def refuse_mixed_streams(built, windowed) -> None:
     """Refuse streams given as rows built already beside streams a processor windows, the one rule for
@@ -87,10 +84,10 @@ def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default."""
     if processor is None:
         return Stream(data, time, None, dict(params or {}))
-    if processor not in PROCESSOR_DEFAULTS:
+    record = PROCESSORS.get(processor)
+    if record is None:
         raise ValueError(f"Unknown processor type: '{processor}'.")
-    return Stream(data, time, processor,
-                  {name: processor_setting(processor, params, name) for name in PROCESSOR_DEFAULTS[processor]})
+    return Stream(data, time, processor, record.resolve(params))
 
 
 @dataclass(frozen=True)
@@ -186,7 +183,7 @@ class RowPlan:
             return 'rows'
         if self._periods is not None:
             return 'unfold'
-        if self._times is not None or not kinds <= set(REGULAR):
+        if self._times is not None or not all(regular_clock(kind) for kind in kinds):
             return 'grid'
         periods, starts, steps, lengths = [], [], [], []
         for s in self.streams.values():

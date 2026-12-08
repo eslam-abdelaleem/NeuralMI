@@ -5,18 +5,12 @@ import numpy as np
 from collections import OrderedDict
 from collections.abc import Mapping
 
-from .temporal import (
-    ContinuousWindowDataset, SpikeWindowDataset, BinnedSpikeDataset, CategoricalWindowDataset,
-)
+from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED, regular_clock
 from .static import StaticDataset
 from .shift_windowing import resolve_step_size
 from torch.utils.data import Dataset
-from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.repeats import groups_repeats
-
-_REGULAR_GRID_TYPES = ('continuous', 'categorical')
-
 
 def _truncate_leading(data, min_len: int):
     """Truncate the leading (sample) dimension to ``min_len``, whether
@@ -52,8 +46,6 @@ def reset_retention_warnings() -> None:
 # tasks, and a sweep would otherwise repeat it once per task.
 _AMBIGUOUS_STEP_WARNED = set()
 
-# The same holds for the spike settings that the chosen form does not read.
-_UNUSED_SPIKE_WARNED = set()
 
 
 def report_retention(per_stream_valid, kept):
@@ -551,48 +543,6 @@ class PairedDataset(_PairAccessors, AlignedStaticStreams):
         super().__init__(OrderedDict((('x', x_dataset), ('y', y_dataset))))
 
 
-# The spike processor has two forms, and each reads only some of its settings. A value that differs from
-# the default counts as given by the caller, because run() fills in the defaults before the data is built.
-_SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
-_SPIKE_SETTINGS_OF_TIMES_FORM = ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
-                                 'burst_threshold_multiplier')
-
-
-def _warn_unused_spike_settings(s):
-    """Warn once per run about the spike settings that the chosen form does not read."""
-    binned = s['bin_size'] is not None
-    unread = _SPIKE_SETTINGS_OF_TIMES_FORM if binned else _SPIKE_SETTINGS_OF_BINNED_FORM
-    given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
-    if not given:
-        return
-    key = (binned, tuple(given))
-    if key in _UNUSED_SPIKE_WARNED:
-        return
-    _UNUSED_SPIKE_WARNED.add(key)
-    names = ', '.join(given)
-    verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
-    if binned:
-        advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
-                  f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
-                  f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
-    else:
-        advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
-                  f"{pronoun} {verb} read only with bin_size. "
-                  f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
-    warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
-                  UserWarning, stacklevel=user_stacklevel())
-
-
-def _warn_unread_spike_clock(time):
-    """Warn once per run about a time vector given for a spike stream, which neither form reads."""
-    if time is None or 'time' in _UNUSED_SPIKE_WARNED:
-        return
-    _UNUSED_SPIKE_WARNED.add('time')
-    warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
-                  "because its values are the spike times. Remove the time vector of this stream.",
-                  UserWarning, stacklevel=user_stacklevel())
-
-
 def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
     """Create a dataset for a single variable.
 
@@ -618,49 +568,16 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     if proc_type is None:
         return StaticDataset(data, device=device, data_device=data_device)
 
-    if proc_type not in PROCESSOR_DEFAULTS:
+    processor = PROCESSORS.get(proc_type)
+    if processor is None:
         raise ValueError(f"Unknown processor type: '{proc_type}'.")
     # Every setting the processor takes, from the caller's parameters or the
     # schema's default (neural_mi.defaults.PROCESSOR_DEFAULTS).
-    s = {name: processor_setting(proc_type, proc_params, name) for name in PROCESSOR_DEFAULTS[proc_type]}
+    s = processor.resolve(proc_params)
+    if processor.warn is not None:
+        processor.warn(s, time)
+    return processor.form(s).build(data, time, s, device=device, data_device=data_device)
 
-    if proc_type == 'continuous':
-        return ContinuousWindowDataset(data, time, device=device,
-                                       min_coverage_fraction=s['min_coverage_fraction'],
-                                       data_device=data_device,
-                                       sample_rate=s['sample_rate'],
-                                       period_tolerance=s['period_tolerance'],
-                                       padded_share=s['padded_share'],
-                                       gap_multiple=s['gap_multiple'],
-                                       bridged_share=s['bridged_share'])
-
-    elif proc_type == 'spike':
-        # Silence is only discarded on the spike side. A continuous partner's
-        # own min_coverage_fraction is untouched by this, which is what lets a
-        # timestamped continuous variable keep masking genuinely unobserved
-        # stretches while silent spike windows are retained as data.
-        _warn_unused_spike_settings(s)
-        _warn_unread_spike_clock(time)
-        if s['bin_size'] is not None:
-            return BinnedSpikeDataset(data, bin_size=s['bin_size'], device=device,
-                                      normalize=s['normalize_bins'], data_device=data_device,
-                                      drop_empty_windows=s['drop_empty_windows'],
-                                      n_seconds=s['n_seconds'])
-        return SpikeWindowDataset(data, device=device,
-                                  no_spike_value=s['no_spike_value'],
-                                  exclude_bursty_neurons=s['exclude_bursty_neurons'],
-                                  burst_threshold_multiplier=s['burst_threshold_multiplier'],
-                                  data_device=data_device,
-                                  max_spikes_per_window=s['max_spikes_per_window'],
-                                  n_seconds=s['n_seconds'],
-                                  drop_empty_windows=s['drop_empty_windows'])
-
-    return CategoricalWindowDataset(data, time, device=device,
-                                    min_coverage_fraction=s['min_coverage_fraction'],
-                                    encoding=s['encoding'],
-                                    data_device=data_device,
-                                    sample_rate=s['sample_rate'],
-                                    max_encoding_width=s['max_encoding_width'])
 
 def _stream_specs_from_pair(x_data, y_data, x_time, y_time,
                             processor_type_x, processor_params_x,
@@ -697,7 +614,7 @@ def _warn_on_mixed_units(specs):
         return
     for name, spec in specs.items():
         kind = spec.get('processor_type')
-        if kind not in _REGULAR_GRID_TYPES or spec.get('time') is not None:
+        if not regular_clock(kind) or spec.get('time') is not None:
             continue
         if not (spec.get('processor_params') or {}).get('sample_rate'):
             warnings.warn(

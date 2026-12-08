@@ -526,7 +526,7 @@ def _joint_marginal_difference(
     ``joint_streams`` and ``marginal_streams``, when given, name the streams
     behind each term's inputs, ``(x_parts, y)``, for terms whose rows the
     caller built from several streams (transfer entropy): each part's encoder
-    scales it as its streams decide (:func:`neural_mi.defaults.side_scaling`).
+    scales it as its streams decide (:func:`neural_mi.data.processors.side_scaling`).
 
     Shared by conditional MI (I(X;Y|W) = I(XW;Y) - I(W;Y)) and transfer
     entropy in both directions (TE(X→Y) = I(xy_past;y_future) -

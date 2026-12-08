@@ -620,7 +620,7 @@ class TestPipelineInvariants:
         # One spike per bin's start, well inside a single window at t=0.
         spikes = np.array([0.1])
         wm = WindowManager(window_size=window_size, t_start=0.0, t_end=window_size)
-        ds = BinnedSpikeDataset([spikes], bin_size=bin_size, window_manager=wm, normalize=True)
+        ds = BinnedSpikeDataset([spikes], bin_size=bin_size, window_manager=wm, normalize_bins=True)
         # A count of 1 spike normalized should equal 1/actual_bin_width, not 1/bin_size.
         expected = 1.0 / actual_bin_width
         actual = ds.data[0, 0, :].max().item()
