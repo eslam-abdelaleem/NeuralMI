@@ -19,7 +19,7 @@ from neural_mi.training.epochs import stands_above_zero
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
 from neural_mi.analysis.device import with_device
-from neural_mi.estimators import NONPARAMETRIC_CONDITIONAL
+from neural_mi.estimators import ESTIMATORS
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import saved_paths, with_model_labels
 from neural_mi.analysis.grid import _product, merge_grid_values
@@ -250,7 +250,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     """
     _scale, _units = mi_report_units(base_params)
     name = base_params.get('estimator_name')
-    if name in NONPARAMETRIC_CONDITIONAL:
+    if name in ESTIMATORS and ESTIMATORS[name].conditional_fn is not None:
         if result < 0 and not signed:
             warnings.warn(
                 f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "

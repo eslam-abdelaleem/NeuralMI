@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: the TUBA and NWJ bounds, in one table of estimators
+
+`estimator='tuba'` and `estimator='nwj'` select the TUBA and NWJ bounds. They take the same scores of a trained critic as InfoNCE. The estimators were spread over three tables and nine branches on KSG. `ESTIMATORS` in `neural_mi/estimators/__init__.py` now holds one record for each estimator, with its function, whether it trains a network, its conditional form and whether it is capped at the log of the rows it scores. Every branch reads the record. The tests of known answers cover `'infonce'`, `'smile'` and `'ksg'`. No number changes for the three estimators that existed.
+
 ### Changed: the allowed critics, optimisers and schedulers come from their tables
 
 The check of the settings read the names of the critics, the optimisers and the schedulers from lists of its own. It now reads them from `CRITICS` of `models/critics.py` and from the tables of `training/optim.py`, so a name added to a table is accepted at once. The names of the schedulers are a tuple, so the message that lists them keeps one order. No number changes.

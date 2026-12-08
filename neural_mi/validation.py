@@ -17,7 +17,7 @@ import torch
 from neural_mi.analysis.modes import MODES
 from neural_mi.config import Estimator, Model, Output, Split, Training
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PROCESSOR_PARAMS_SCHEMA, default_of
-from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC
+from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
@@ -56,7 +56,7 @@ ALLOWED_VALUES = {
     'embedding_model': list(ENCODERS),
     'split_mode': ['blocked', 'random'],
     'output_units': ['bits', 'nats'],
-    'estimator_name': [*ESTIMATORS, *NONPARAMETRIC],  # 'infonce', 'smile', 'ksg'
+    'estimator_name': list(ESTIMATORS),
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
     'norm_layer': [None, 'auto', 'none', 'batch', 'layer'],
@@ -637,7 +637,7 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
         return value != BASE_PARAMS_SCHEMA.get(name, {}).get('default')
 
     groups = []
-    if estimator is not None and estimator.name in NONPARAMETRIC:
+    if estimator is not None and not trains_network(estimator.name):
         # Nothing is trained: every Model, Training and Split setting goes unread.
         unread = sorted(f.name for cfg in (model, training, split) if cfg is not None
                         for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS)
@@ -753,9 +753,10 @@ def _check_estimator_params(estimator: Optional[Estimator]) -> None:
     if estimator is None or not estimator.params:
         return
     name = estimator.name or BASE_PARAMS_SCHEMA['estimator_name']['default']
-    bound = ESTIMATORS.get(name) or NONPARAMETRIC.get(name)
-    if bound is None:
+    spec = ESTIMATORS.get(name)
+    if spec is None:
         return  # an unknown name is refused with the other settings
+    bound = spec.fn
     takes = [p for p in _inspect.signature(bound).parameters if p not in ('scores', 'x', 'y', 'seed')]
     unknown = sorted(set(estimator.params) - set(takes))
     if unknown:

@@ -388,6 +388,8 @@ there which estimators the oracle tests cover.
 
 **Done when.** `grep -rn "NONPARAMETRIC\|is infonce_lower_bound" neural_mi/` shows nothing.
 
+**As executed.** A helper `trains_network(name)` reads the record for the branches that ask whether a call trains a network. A name that no record has counts as one that trains, as it did when the branches asked `name in NONPARAMETRIC`. The trainer receives the function of the estimator, so it finds the record of that function and reads `log_n_ceiling`. Established first: on the data of the snapshot case `estimate_rows`, `'tuba'` and `'nwj'` each trained and gave a finite estimate. After six epochs TUBA gave 0.062642 bits and InfoNCE 0.062578 bits, so TUBA trains with its own bound. The tests of `tests/test_estimators.py` and `tests/test_ksg.py` read no table, so only the new test reads `ESTIMATORS`.
+
 ### R-04 Processors
 
 **Why.** What a processor is, is written in `PROCESSOR_DEFAULTS` and `PROCESSOR_PARAMS_SCHEMA`

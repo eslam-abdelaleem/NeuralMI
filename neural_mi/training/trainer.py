@@ -31,7 +31,7 @@ from neural_mi.training.spectrum import (compute_cross_covariance_rotation, comp
 from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_split_leaks
 from neural_mi.training.augmentations import apply_augmentations
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
-from neural_mi.estimators import infonce_lower_bound
+from neural_mi.estimators import ESTIMATORS
 
 def _ranks(sample: np.ndarray) -> List[int]:
     """Return each element's rank (position in sorted order) within `sample`."""
@@ -231,6 +231,8 @@ class Trainer:
        """
         self.device, self.model = device, model.to(device)
         self.estimator_fn, self.optimizer = estimator_fn, optimizer
+        # A bound that cannot exceed the log of the rows it scores, read from the record of its function.
+        self.log_n_ceiling = any(spec.fn is estimator_fn and spec.log_n_ceiling for spec in ESTIMATORS.values())
         self.use_variational, self.beta = use_variational, beta
         self.estimator_params = estimator_params if estimator_params is not None else {}
         self.custom_smoothing_fn = custom_smoothing_fn
@@ -1105,7 +1107,7 @@ class Trainer:
                              top_se=top_se, band_share=band_share, ran_to_limit=_ran_to_limit)
         _train_saturation = (final_train_mi * _scale / _train_ceiling_mi) if _train_ceiling_mi else None
         _ceiling_side = None
-        if self.estimator_fn is infonce_lower_bound and final_train_mi > 0:
+        if self.log_n_ceiling and final_train_mi > 0:
             _ceiling_side = warn_about_ceiling(
                 final_train_mi * _scale, _held_at_read * _scale, _train_ceiling_mi, _test_ceiling_mi,
                 _train_block_size, _test_block_size, len(test_idx), _units, ceiling_fraction)

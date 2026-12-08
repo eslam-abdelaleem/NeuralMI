@@ -25,7 +25,7 @@ from neural_mi.analysis.task import run_training_task
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
 from neural_mi.analysis.device import with_device
-from neural_mi.estimators import NONPARAMETRIC
+from neural_mi.estimators import trains_network
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels
 from neural_mi.exceptions import CombinationWarning, InsufficientDataError, TrainingError
@@ -672,7 +672,7 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
     anything. ``Training(min_reliable_samples=...)`` moves it. A nonparametric
     estimator holds nothing out, so the line does not apply to it.
     """
-    if params.get('estimator_name') in NONPARAMETRIC:
+    if not trains_network(params.get('estimator_name')):
         return
     smallest = min(kept_rows(len(c), params) for c in chunks)
     line = params.get('min_reliable_samples')

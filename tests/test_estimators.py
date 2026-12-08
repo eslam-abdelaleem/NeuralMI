@@ -4,7 +4,7 @@ import numpy as np
 import torch
 import neural_mi as nmi
 from neural_mi import Model, Training, Estimator, Processing
-from neural_mi.estimators import infonce_lower_bound, smile_lower_bound
+from neural_mi.estimators import ESTIMATORS, infonce_lower_bound, smile_lower_bound
 
 class TestEstimators:
     @pytest.fixture
@@ -96,3 +96,20 @@ class TestEstimators:
         # Assert that the clipping had a significant effect on the final result
         import numpy as np
         assert not np.isclose(results_unclipped.mi_estimate, results_clipped.mi_estimate)
+
+
+@pytest.mark.parametrize('name', sorted(ESTIMATORS))
+def test_every_registered_estimator_runs_through_run(name):
+    """Every name of ESTIMATORS selects its estimator through run() and gives a finite estimate."""
+    import warnings
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 1)).astype('float32')
+    y = (x + 0.5 * rng.standard_normal((300, 1))).astype('float32')
+    settings = dict(seed=0, verbose=False, show_progress=False)
+    if ESTIMATORS[name].trains_network:
+        settings.update(model=Model(embedding_dim=4, hidden_dim=16), training=Training(n_epochs=2, batch_size=64),
+                        device='cpu')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.run(x, y, estimator=name, **settings)
+    assert np.isfinite(result.mi_estimate)

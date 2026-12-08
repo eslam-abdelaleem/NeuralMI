@@ -48,7 +48,7 @@ from neural_mi.analysis.modes import produce
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, rows_line_up
-from neural_mi.estimators import NONPARAMETRIC
+from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
 from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
@@ -454,7 +454,7 @@ def run(
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
     _check_grid(mode, sweep_grid, model, training, output, split, estimator)
-    if estimator is not None and estimator.name in NONPARAMETRIC and MODES[mode].reads_critic:
+    if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
             f"mode='{mode}' reads the embeddings of a trained critic, and estimator='{estimator.name}' "
             f"trains none. Use a critic estimator ('infonce' or 'smile') for this mode."

@@ -16,7 +16,7 @@ from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
-from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC, NONPARAMETRIC_CONDITIONAL
+from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, save_network
@@ -136,12 +136,12 @@ def _nonparametric(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
     as_array = lambda t: t.detach().cpu().numpy() if isinstance(t, torch.Tensor) else np.asarray(t)
     x, y = dataset.x_data, as_array(dataset.y_data)
     settings = dict(params.get('estimator_params') or {}, seed=_seeds(params)[0])
-    name = params['estimator_name']
+    spec = ESTIMATORS[params['estimator_name']]
     if isinstance(x, tuple):
         rest, z = (as_array(part) for part in x)
-        value = NONPARAMETRIC[name](z, y, **settings) + NONPARAMETRIC_CONDITIONAL[name](rest, y, z, **settings)
+        value = spec.fn(z, y, **settings) + spec.conditional_fn(rest, y, z, **settings)
     else:
-        value = NONPARAMETRIC[name](as_array(x), y, **settings)
+        value = spec.fn(as_array(x), y, **settings)
     return {'train_mi': value, 'eval_size': len(y), 'train_eval_size': len(y)}
 
 
@@ -281,7 +281,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         else:
             params['input_dim_y'] = _y.shape[1] * _y.shape[2]
 
-    if params.get('estimator_name') in NONPARAMETRIC:
+    if not trains_network(params.get('estimator_name')):
         return {**_reported(params), **_nonparametric(dataset, params), IDENTITY_KEY: _rows}
 
     # Which inputs the encoders scale (Model(input_scaling=...)): each part of X
@@ -394,7 +394,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # Inject custom smoothing into Trainer init
     trainer = Trainer(
         model=critic.to(device),
-        estimator_fn=ESTIMATORS[params['estimator_name']],
+        estimator_fn=ESTIMATORS[params['estimator_name']].fn,
         optimizer=optimizer,
         device=device,
         use_variational=setting(params, 'use_variational'),

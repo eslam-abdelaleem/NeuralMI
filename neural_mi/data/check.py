@@ -105,12 +105,12 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     stream's scale was checked before its rows were built (neural_mi/preprocessing.py). A categorical
     processor's rows are one-hot or probabilities, with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
-    from neural_mi.estimators import NONPARAMETRIC
+    from neural_mi.estimators import trains_network
     from neural_mi.training.trainer import too_few_held_out
     scale_band, sample_rows = setting(base_params, 'scale_band'), setting(base_params, 'sample_rows')
     trained = [p for p in _grid_settings(base_params, sweep_grid, ('estimator_name', 'train_fraction',
                                                                    'batch_size'))
-               if p.get('estimator_name') not in NONPARAMETRIC]
+               if trains_network(p.get('estimator_name'))]
     counts = sorted({_held_out_count(n_samples, p) for p in trained})
     if not trained:
         held = "a nonparametric estimate holds none out"
