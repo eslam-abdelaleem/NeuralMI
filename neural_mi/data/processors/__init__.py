@@ -115,13 +115,14 @@ def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
                       UserWarning, stacklevel=user_stacklevel())
 
 
-# Silence is only discarded on the spike side. A continuous partner's own min_coverage_fraction is untouched
-# by drop_empty_windows. A timestamped continuous variable therefore keeps masking stretches that were not
-# observed, while the silent windows of a spike stream can be kept as data.
+# Silence is only discarded on the spike side. drop_empty_windows leaves the windows of a continuous partner
+# alone, and a window that reaches into a hole of the continuous partner is dropped. A timestamped continuous
+# variable therefore keeps masking stretches that were not observed, while the silent windows of a spike stream
+# can be kept as data.
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
-              forms=(Form(ContinuousWindowDataset, ('min_coverage_fraction', 'sample_rate', 'period_tolerance',
-                                                    'padded_share', 'gap_multiple', 'bridged_share'),
+              forms=(Form(ContinuousWindowDataset, ('sample_rate', 'period_tolerance', 'gap_multiple',
+                                                    'bridged_share'),
                           kind='continuous', scaling='channel'),)),
     Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
               forms=(Form(BinnedSpikeDataset, ('n_seconds', 'bin_size', 'normalize_bins', 'drop_empty_windows'),

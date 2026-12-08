@@ -805,18 +805,18 @@ The width of a window depends on the processor:
 
 | processor | width of a window of `window_size=w` |
 |---|---|
-| continuous | the $\lceil w / p \rceil$ samples stamped inside $[t, t+w)$, for one sample every $p$ |
+| continuous | $\lceil w / p \rceil$ recorded samples that follow each other, for one sample every $p$ |
 | categorical | the number of categories, under `encoding='majority_vote'` and `'probability'`; categories times samples under `'full_trajectory'` |
 | spike, spike times | `max_spikes_per_window`, set by the densest window |
 | spike, with `bin_size` | $\lceil w / \mathrm{bin\_size} \rceil$ bins |
 
-A window contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A log message gives the number of samples whenever a window or a step is not a whole number of samples.
+A window that starts on a sample contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A window of a continuous stream that starts between two samples holds as many samples, from the sample nearest to its start ([One grid for every stream](#one-grid-for-every-stream)). A log message gives the number of samples whenever a window or a step is not a whole number of samples.
 
 `x_window_width` and `y_window_width` on the rows that `create_dataset` returns give the widths directly.
 
 ### Units of time
 
-A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time, and each window is read at the rate of its stream, between samples where needed. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. The lags of `mode='lag'` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
+A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. A window of a continuous stream on the grid starts with the sample nearest to its start, so the windows of the 30 Hz stream start up to about half a sample period away from the grid. A line of the log gives the largest distance and the steps that are a whole number of samples of every stream. The lags of `mode='lag'` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
 
 `step_size` sets how far each window moves on, in the unit of `window_size`. `step_fraction` sets the same step as a fraction of `window_size`. A call that sets both stops, because both write the step between two windows.
 
@@ -831,11 +831,7 @@ A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of
 
 ### One grid for every stream
 
-All the streams of a call are windowed on one grid (the *row plan* of the call).
-The grid starts at the latest start among the streams and ends at the earliest
-end. A window is kept only where every stream has data. A window covers the same
-interval in X, Y and W. Each stream keeps its own processor, parameters and
-clock:
+All the streams of a call are windowed on one grid (the *row plan* of the call). The grid starts at the latest start among the streams and ends at the earliest end. When a continuous or categorical stream is part of the call, the grid starts on a sample of the first such stream in the order of the call. A window is kept only where every stream has data. A window covers the same interval in X, Y and W. Each stream keeps its own processor, parameters and clock:
 
 ```python
 processing = Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
@@ -856,15 +852,9 @@ data stream by stream, so they come out the same in every term. These choices ar
 the categories of a categorical stream, the bursty neurons of a spike stream
 (`exclude_bursty_neurons`) and its spike slots.
 
-On every route, a continuous or categorical window lies within the samples of
-its stream, from the first sample to the end of the sample period of the last
-one. The library never cuts a window that would run past either end. Inside that
-stretch, a window is kept only when at least `min_coverage_fraction` of it
-contains samples. `details` and `runs` report the fraction of windows kept
-(`window_retention`) and the counts behind it (`n_windows_built`,
-`n_windows_retained`). A window must be valid in every stream, so three streams
-that each keep 62% of their windows keep only about 24% jointly. When retention
-falls below 50%, the library warns and names the responsible stream.
+A window of a continuous stream holds recorded samples. Its n values are n samples that follow each other, from the sample nearest to the start of the window. When the start lies within a twentieth of a period of the middle between two samples, the earlier sample comes first. The period of a stream is `1 / sample_rate` when the stream has a `sample_rate`. Otherwise it is the median interval between its time stamps. A pause between two samples longer than `gap_multiple` periods is a hole (1.5 periods by default). The samples of a window never reach across a hole. A window is therefore dropped when the samples after its first one reach a hole or the end of the recording before the window is full. It is also dropped when its start lies in a hole or outside the recording, more than half a period away from the nearest sample. One missing sample makes a pause of two periods, so every window that would contain it is dropped. Time stamps that lie less than a quarter of a period off a regular clock make no pause of 1.5 periods, so they drop no window. A stream whose samples lie half a period off the grid keeps one alignment over the whole recording, also when its time stamps jitter. With `gap_multiple=2.5` a window reaches across one missing sample. Its later values are then one slot early. A line of the log gives the number of such windows.
+
+A categorical window lies within the samples of its stream, from the first sample to the end of the sample period of the last one. It is kept only when at least `min_coverage_fraction` of it contains samples. `details` and `runs` report the fraction of windows kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. When retention falls below 50%, the library warns and names the responsible stream.
 
 ### Silent spike windows
 
@@ -882,7 +872,8 @@ Keeping silent windows is safe only when the whole extent was observed, because
 in spike times a stretch without spikes looks the same as a stretch without
 recording. This is the case when unobserved stretches were cut out beforehand.
 It is also the case when the pairing includes a continuous stream with its own
-clock, because the coverage check of that stream masks unobserved stretches.
+clock, because the call drops every window that reaches into a hole of that
+stream.
 
 Dropping silent windows also breaks the time axis, because consecutive windows
 can then lie more than one step apart. For that reason, the quantities defined
@@ -947,16 +938,7 @@ its own past predicts, together with the option that would help.
 
 ### Window shifting
 
-By default, `Training(shift_windows=True)` moves the windows of the training rows
-at every epoch, so that the network sees many sets of window boundaries. The rows
-stay the same rows. At each epoch the library draws one offset within one step
-and starts the windows of every stream that much later. X, Y and W therefore
-move together. Every term of a difference also moves its rows by the same offset
-at the same epoch. The grid leaves one step at its end for the shift. Rows cut by
-sample number that start one sample apart never move, because a shift would only
-relabel them. On a grid in time they move by a fraction of a sample, taking
-values between samples. Evaluation always uses the unshifted rows, so the
-reported values do not depend on the last shift drawn.
+By default, `Training(shift_windows=True)` moves the windows of the training rows at every epoch, so that the network sees many sets of window boundaries. The rows stay the same rows. At each epoch the library draws one offset within one step and starts the windows of every stream that much later. X, Y and W therefore move together. Every term of a difference also moves its rows by the same offset at the same epoch. The grid leaves one step at its end for the shift. Rows cut by sample number that start one sample apart never move, because a shift would only relabel them. On a grid in time a continuous stream reads its samples again at the moved starts, so its windows move by whole samples. A shift of more than half a period moves the start of a window to the next sample, also when the rows start one sample apart. Evaluation always uses the unshifted rows, so the reported values do not depend on the last shift drawn.
 
 | call | rows a processor cuts | rows passed in built already |
 |---|---|---|
@@ -964,12 +946,7 @@ reported values do not depend on the last shift drawn.
 | `transfer`, the named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 | `block_mi` | shifted | not shifted |
 
-On a grid in time (a spike stream, an irregular clock, clocks that start at
-different times or sample rates whose steps differ in time), a moved window can
-fail the rule of its stream. Examples are a
-spike window that falls silent under `drop_empty_windows` and a continuous window
-that moves onto a gap. The row then keeps its unmoved windows in every stream for
-that epoch, so training never sees a row that the estimate leaves out.
+On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.
 
 Transfer entropy and the quantities built from offsets keep every step as a row
 at the default `stride=1`. At a larger `stride`, they are built at every step,

@@ -81,12 +81,10 @@ n_channels)`.
 | `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
 | `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
 | `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
-| `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
 | `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
-| `padded_share` | `0.1` | The call warns when more than this share of the time points at which the stream is interpolated for its windows fall outside the recorded range. Those points are filled with zeros. |
-| `gap_multiple` | `3.0` | An interval between samples longer than this many median periods counts as a gap. |
-| `bridged_share` | `0.3` | The call warns when a window that it keeps for the estimate has more than this share of its samples interpolated across a gap. |
+| `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. The samples of a window never reach across a hole. One missing sample makes a pause of two periods, so it is a hole at the default. With `2.5` a window reaches across one missing sample. Its later values are then one slot early. |
+| `bridged_share` | `0.3` | The windows of a call hold recorded samples, so no warning reads this setting. |
 
 **`'spike'`** reads a list with one array of spike times (in seconds) per
 neuron.

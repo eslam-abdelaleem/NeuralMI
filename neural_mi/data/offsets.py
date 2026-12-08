@@ -267,8 +267,7 @@ def grid_rows(specs):
     Validation is off on purpose. Dropping windows compacts the row axis and so
     destroys the uniform spacing offsets depend on: a 40 s gap in a 1 s grid
     turns the steps into ``{1.0, 41.0}``, and an offset of five rows then means
-    five seconds in one place and forty-five in another. Keeping every row
-    leaves the gap visible to the coverage warnings.
+    five seconds in one place and forty-five in another.
 
     Parameters
     ----------

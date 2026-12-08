@@ -357,8 +357,9 @@ $I(X_{-L..L}; Y_0)$ with $L$ = `half_width`. At `half_width=0` this is
 quantity. It is the baseline against which the conditioned values are compared.
 
 **`Window coverage validation kept ... of ... windows`**
-Windows were dropped because the stream that the message names had no valid data
-in them. The estimate describes only the retained windows and is in bits per
+Windows were dropped because the stream that the message names could not fill
+them. A continuous stream cannot fill a window whose samples would reach across a
+hole or outside the recording. The estimate describes only the retained windows and is in bits per
 retained window. Report the retention beside any estimate on real data. For spike
 data, `{'drop_empty_windows': False}` in the processor parameters keeps silent
 windows and estimates the unrestricted quantity
@@ -389,18 +390,6 @@ blocks with a gap around each block.
 The requested blocks do not fit the dataset, so the split fell back to a random
 split. A random split leaks between neighbouring windows of a time series. Reduce
 `n_test_blocks` or use more data.
-
-**`ContinuousWindowDataset: .../... interpolated time points (...) are zero-padded due to data gaps`**
-More than the share `padded_share` of the interpolated points fall outside the
-recorded range, so they were filled with zeros. Check the time vector against
-the data.
-
-**`ContinuousWindowDataset: .../... retained window(s) have more than bridged_share=... of their samples bridged by interpolation`**
-Windows that passed the coverage check and entered the estimate are still largely
-interpolated across a gap. A gap is an interval between samples that is longer
-than `gap_multiple` median sample periods. The processor parameter
-`bridged_share` sets how much of a window may lie across gaps before the call
-warns. Raise `min_coverage_fraction` to drop such windows.
 
 **`SpikeWindowDataset: max_spikes_per_window cap applied`**
 Spikes beyond the cap are dropped in each window. Shorten the window or raise the
@@ -795,8 +784,7 @@ from raw streams, in every mode except transfer entropy
 **`drop_empty_windows=True has no effect on stream ... here`**
 A quantity defined by time offsets keeps every window in the rows that it builds,
 because dropping one would put two distant windows next to each other and change
-what an offset means. Silent stretches stay as silent rows. Gaps in the recording
-stay visible to the coverage warnings.
+what an offset means. Silent stretches stay as silent rows.
 
 **`panels includes 'embeddings' but this repeat holds no 'embedding_history_x'`**
 The animation drops its embedding panel. Set `Output(track_embeddings=...)` before

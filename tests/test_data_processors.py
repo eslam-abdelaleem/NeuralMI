@@ -52,56 +52,42 @@ def test_continuous_window_dataset(continuous_data):
     assert dataset.data.shape[1] == 2
     assert dataset.data.shape[2] > 0
 
-def test_continuous_window_warns_on_heavily_gap_interpolated_retained_window(caplog):
-    """min_coverage_fraction only counts raw timestamps per window, not
-    how much of a *retained* window's content is fabricated by np.interp
-    bridging a large internal gap. A window can pass coverage on the
-    strength of a few real timestamps near its start while most of its span
-    sits deep inside an empty gap -- that must be surfaced, not silent.
-    (remove_invalid_windows(), where this is checked, runs when a row plan
-    keeps its windows on the grid in time, so exercise it through
-    create_dataset.)"""
+def test_a_continuous_window_never_reaches_into_a_hole():
+    """Two stretches of ten samples with a hole between them: a window of five samples is kept only inside one
+    stretch, and every value of a kept window is a recorded sample."""
     t = np.concatenate([np.arange(0, 10, 1.0), np.arange(90, 100, 1.0)])
-    data = np.random.randn(len(t), 1)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        create_dataset(data, x_time=t, processor_type_x='continuous',
-                       processor_params_x={'window_size': 20.0, 'min_coverage_fraction': 0.2})
-    assert any('bridged by interpolation' in str(w.message) for w in caught)
+    built = create_dataset(t[:, None], x_time=t, processor_type_x='continuous',
+                           processor_params_x={'window_size': 5.0})
+    windows = built.x_data[:, 0, :].numpy()
+    assert len(windows) > 0
+    assert np.all(np.isin(windows, t))
+    assert np.all(np.diff(windows, axis=1) == 1.0)
 
 
-def test_continuous_window_no_gap_warning_for_clean_data(caplog):
-    """A dataset with no large internal gaps must not trigger the gap-interpolation warning. A jitter
-    of the clock puts the stream on the grid in time, where the warning is checked."""
+def test_a_clean_clock_with_jitter_keeps_every_window():
+    """A jitter of the clock puts the stream on the grid in time. Every window of the grid is kept."""
     t = np.arange(0, 100, 1.0) + np.random.default_rng(0).uniform(0, 0.01, 100)
-    data = np.random.randn(len(t), 1)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        built = create_dataset(data, x_time=t, processor_type_x='continuous',
-                               processor_params_x={'window_size': 10.0})
+    built = create_dataset(np.random.randn(len(t), 1), x_time=t, processor_type_x='continuous',
+                           processor_params_x={'window_size': 10.0})
     assert built.plan.route == 'grid'
-    assert not any('bridged by interpolation' in str(w.message) for w in caught)
+    assert built.n_windows_retained == built.n_windows_built
 
 
 class TestTheChecksAreProcessorSettings:
     """Each threshold the continuous and categorical processors check their streams by is a processor
     setting, and its message names it."""
 
-    @staticmethod
-    def _gappy(**settings):
-        t = np.concatenate([np.arange(0, 10, 1.0), np.arange(90, 100, 1.0)])
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            create_dataset(np.random.default_rng(0).standard_normal((len(t), 1)), x_time=t,
-                           processor_type_x='continuous',
-                           processor_params_x={'window_size': 20.0, 'min_coverage_fraction': 0.2, **settings})
-        return [str(w.message) for w in caught if 'bridged by interpolation' in str(w.message)]
-
-    def test_bridged_share_and_gap_multiple(self):
-        messages = self._gappy()
-        assert messages and 'bridged_share=0.3' in messages[0] and 'gap_multiple=3' in messages[0]
-        assert not self._gappy(bridged_share=0.99)
-        assert not self._gappy(gap_multiple=1000.0)
+    def test_gap_multiple(self):
+        """One missing sample is a hole at the default gap_multiple=1.5, so no window reaches across it.
+        gap_multiple=2.5 lets a window reach across it."""
+        t = np.delete(np.arange(0, 100, 1.0), 50) + np.random.default_rng(0).uniform(0, 0.01, 99)
+        across = {}
+        for gap in (1.5, 2.5):
+            built = create_dataset(t[:, None], x_time=t, processor_type_x='continuous',
+                                   processor_params_x={'window_size': 10.0, 'step_size': 1.0, 'gap_multiple': gap})
+            first, last = built.x_data[:, 0, 0].numpy(), built.x_data[:, 0, -1].numpy()
+            across[gap] = int(np.sum((first < 50) & (last > 50)))
+        assert across[1.5] == 0 and across[2.5] > 0
 
     def test_period_tolerance(self):
         t = np.r_[0.0, np.arange(1.04, 100.0, 1.0)]          # the first interval is 4% long
@@ -114,19 +100,6 @@ class TestTheChecksAreProcessorSettings:
             messages = [str(w.message) for w in caught if 'first inter-sample interval' in str(w.message)]
             assert bool(messages) == warned
         assert 'period_tolerance=0.01' in messages[0]
-
-    def test_padded_share(self):
-        data = np.random.default_rng(2).standard_normal((100, 1))
-        for share, warned in ((0.5, False), (None, True)):
-            settings = {} if share is None else {'padded_share': share}
-            # Windows up to time 120 run 20 samples past the last one: a sixth of the points.
-            wm = WindowManager(window_size=10, t_start=0, t_end=120)
-            with warnings.catch_warnings(record=True) as caught:
-                warnings.simplefilter('always')
-                ContinuousWindowDataset(_stream(data, np.arange(100), **settings), window_manager=wm)
-            messages = [str(w.message) for w in caught if 'zero-padded' in str(w.message)]
-            assert bool(messages) == warned
-        assert 'padded_share=0.1' in str(messages)
 
     def test_max_encoding_width_through_the_processor(self):
         """The processor builds the dataset before it knows the window, so the width is checked when the rows
@@ -158,27 +131,25 @@ class TestTheChecksAreProcessorSettings:
         from neural_mi.data.processors import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
         x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_multiple=7.0,
-                                               bridged_share=0.6, period_tolerance=0.2, padded_share=0.4))
-        assert (x_side.gap_multiple, x_side.bridged_share, x_side.period_tolerance, x_side.padded_share) == \
-            (7.0, 0.6, 0.2, 0.4)
+                                               bridged_share=0.6, period_tolerance=0.2))
+        assert (x_side.gap_multiple, x_side.bridged_share, x_side.period_tolerance) == (7.0, 0.6, 0.2)
 
 
 def test_continuous_window_with_jumps():
-    """Test ContinuousWindowDataset dealing with jumps in time with no data"""
+    """A recording with a jump in time: no kept window starts in the jump or reaches across it, and every
+    kept window holds 15 samples of one stretch that follow each other."""
     x = np.hstack((np.linspace(0, 100, 1000), np.linspace(200, 300, 1000)))
-    dat = np.vstack((np.sin(x), np.cos(x))).T
+    dat = np.arange(len(x), dtype=float)[:, None]
     window_size = 1.5
     wm = WindowManager(window_size, t_start=x[0], t_end=x[-1])
     dataset = ContinuousWindowDataset(_stream(dat, x), window_manager=wm)
-    window_on_jump_ind = np.floor(100/window_size).astype(int)
-    jump_window = dataset[window_on_jump_ind]
-    valid_windows = dataset.validate_window_coverage()
-    assert torch.all(jump_window[:,0:5] != 0.0) # Start of window has data
-    # NOTE: New interpolation logic interpolates across gaps, so zeros are not guaranteed unless we mask
-    # assert torch.all(jump_window[:,-5:] == 0.0)
-    assert wm.n_windows == len(valid_windows)
-    # +1 is b/c last window is open interval (window_times only define start of each window)
-    assert (np.sum(wm.window_times < 100) + np.sum(wm.window_times > 200) + 1) == np.sum(valid_windows)
+    valid = dataset.validate_window_coverage()
+    assert wm.n_windows == len(valid) and valid.any() and not valid.all()
+    kept = dataset.data[valid, 0, :].numpy()
+    assert np.all(np.diff(kept, axis=1) == 1.0)
+    assert not np.any((kept[:, 0] < 1000) & (kept[:, -1] >= 1000))
+    starts = wm.window_times[valid]
+    assert not np.any((starts > 100.1) & (starts < 199.9))
 
 
 # SpikeWindowDataset Tests

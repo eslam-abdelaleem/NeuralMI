@@ -319,15 +319,18 @@ class RowPlan:
     def _rows_grid(self) -> Dict[str, Any]:
         datasets = OrderedDict((name, create_single_dataset(s))
                                for name, s in self.streams.items())
-        for name, ds in datasets.items():
-            if getattr(ds, 'period', None):
-                _say_samples(name, self.window, self.step, ds.period)
-        manager = WindowManager(self.window, step_size=self.step)
+        manager = WindowManager(self.window, step_size=self.step, keep_every_window=self.keep_every_window)
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:
             extents = [ds.get_temporal_extent() for ds in datasets.values()]
             origin = float(max(e[0] for e in extents))
+            # The grid starts on a sample of the first stream on a regular clock, at or after the latest start.
+            sampled = next((ds for ds in datasets.values() if hasattr(ds, 'time_vector')), None)
+            if sampled is not None:
+                stamps = np.asarray(sampled.time_vector, dtype=float)
+                at = int(np.searchsorted(stamps, origin - 1e-9 * abs(sampled.period)))
+                origin = float(stamps[min(at, len(stamps) - 1)])
             end = float(min(e[1] for e in extents))
             if origin >= end:
                 raise ValueError(
@@ -340,6 +343,15 @@ class RowPlan:
             starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
         _attach(datasets, manager, times)
+        periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
+        for name, ds in datasets.items():
+            if getattr(ds, 'period', None):
+                _say_samples(name, self.window, self.step, ds.period, distance=getattr(ds, 'start_distance', None),
+                             fit=_fitting_step(periods))
+            if getattr(ds, 'slipped_windows', 0):
+                logger.info(f"{ds.slipped_windows} windows of stream '{name}' reach across a missing sample, "
+                            f"because gap_multiple={ds.gap_multiple:g} lets them. Their later values are one "
+                            f"slot early.")
         retention, dropped = None, []
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
@@ -446,17 +458,39 @@ class RowPlan:
                        phases=self.phases, kinds=self.kinds)
 
 
-def _say_samples(name: str, window: float, step: float, period: float, step_samples: Optional[int] = None):
+def _say_samples(name: str, window: float, step: float, period: float, step_samples: Optional[int] = None,
+                 distance: Optional[float] = None, fit: Optional[float] = None):
     """Log that a window or a step is not a whole number of the samples of stream ``name``, with the samples
     that each window takes. On the unfold route the windows step by ``step_samples`` samples. On the grid
-    route the step stays a duration. The messages of a call group the repeats of this message."""
+    route the step stays a duration. A continuous stream then reads the samples nearest to each start, up to
+    ``distance`` away from it, and ``fit`` is the smallest step that is a whole number of samples of every
+    stream. The messages of a call group the repeats of this message."""
     in_window, in_step = window / period, step / period
     if np.isclose(in_window, round(in_window)) and np.isclose(in_step, round(in_step)):
         return
-    moves = (f"The windows step by {step_samples} samples." if step_samples is not None
-             else f"The windows start {step:g} apart in time.")
+    if step_samples is not None:
+        moves = f"The windows step by {step_samples} samples."
+    else:
+        moves = f"The windows start {step:g} apart in time."
+        if distance:
+            moves += f" A window starts up to {distance:g} away from the first sample that it reads."
+        if fit is not None:
+            moves += f" A step that is a multiple of {fit:g} is a whole number of samples of every stream."
     logger.info(f"A window of {window:g} and a step of {step:g} are {in_window:g} and {in_step:g} samples of "
                 f"stream '{name}'. Each window takes {samples_in(window, period)} samples. {moves}")
+
+
+def _fitting_step(periods) -> Optional[float]:
+    """The smallest step that is a whole number of samples of every one of ``periods``, among the first thousand
+    multiples of the longest period, or ``None``."""
+    if not periods:
+        return None
+    longest = max(periods)
+    for multiple in range(1, 1001):
+        step = multiple * longest
+        if all(abs(step / p - round(step / p)) <= 1e-6 * (step / p) for p in periods):
+            return step
+    return None
 
 
 @dataclass(frozen=True)

@@ -90,7 +90,8 @@ class _SampledStream:
     """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of
     time, one period each, and a window of it lies within that stretch. The row plan's unfold route
     (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from
-    the same samples. min_coverage_fraction then judges gaps inside the stretch."""
+    the same samples. A hole inside the stretch drops a window of a continuous stream, and
+    min_coverage_fraction judges it for a categorical stream."""
 
     def get_temporal_extent(self):
         """From the first sample to the end of the last one's period, where a window that starts on the

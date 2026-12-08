@@ -700,19 +700,19 @@ class TestWProcessorInheritance:
 class TestThreeWayWindowAlignment:
     """X, Y and W refer to the same windows by construction.
 
-        Window validity differs by stream: a continuous X carrying
-        `min_coverage_fraction` against a categorical W with no such rule keeps
-        different windows. Truncating the three to a shared length would pair
+        Window validity differs by stream: a continuous X drops every window
+        that reaches into a hole, and a categorical W keeps a window with a
+        fifth of its labels, so the two keep different windows. Truncating the three to a shared length would pair
         windows from different times whenever the extra window is not at an edge
         (measured on a real recording: 18% of pairs misaligned). `run()` builds
         all three streams on one grid and keeps the windows valid for all of them.
 
         The fixture reproduces the divergence at a tenth of that scale: a gap in
-        the shared time base that only X's `min_coverage_fraction` reacts to.
+        the shared time base that X and W treat differently.
     """
 
     WIN, STEP, DT, T = 2.0, 1.0, 0.1, 1200
-    X_PARAMS = {'window_size': WIN, 'step_size': STEP, 'min_coverage_fraction': 0.9}
+    X_PARAMS = {'window_size': WIN, 'step_size': STEP}
     Y_PARAMS = {'window_size': WIN, 'step_size': STEP}
     W_PARAMS = {'window_size': WIN, 'step_size': STEP}
 
@@ -736,16 +736,13 @@ class TestThreeWayWindowAlignment:
         return Training(n_epochs=3, learning_rate=1e-3, batch_size=64,
                         patience=2, shift_windows=False)
 
-    def test_the_two_pairings_really_do_disagree(self):
-        """The premise. Without this the other tests would pass vacuously."""
+    def test_the_two_streams_really_do_disagree(self):
+        """The premise. Without this the other tests would pass vacuously. Around the gap the categorical W keeps
+        two windows that the continuous X drops."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=3.0)
-        xy = create_dataset(x_data=x, x_time=t, y_data=y, y_time=t,
-                            processor_type_x='continuous', processor_params_x=self.X_PARAMS,
-                            processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
-        wy = create_dataset(x_data=w, x_time=t, y_data=y, y_time=t,
-                            processor_type_x='categorical', processor_params_x=self.W_PARAMS,
-                            processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
+        xy = create_dataset(x_data=x, x_time=t, processor_type_x='continuous', processor_params_x=self.X_PARAMS)
+        wy = create_dataset(x_data=w, x_time=t, processor_type_x='categorical', processor_params_x=self.W_PARAMS)
         tx = np.asarray(xy.window_times)
         tw = np.asarray(wy.window_times)
         assert len(tx) != len(tw), "fixture no longer produces a divergence"
@@ -774,8 +771,8 @@ class TestThreeWayWindowAlignment:
 
     def test_the_last_window_is_the_same_for_every_stream(self):
         """Without a gap the pairings keep the same windows. A window lies within each stream's samples
-        whatever its coverage rule, so X's stricter min_coverage_fraction no longer drops an end window
-        that W's keeps, and the run has nothing to align or truncate."""
+        whatever its rule, so X does not drop an end window that W keeps, and the run has nothing to align
+        or truncate."""
         from neural_mi import Conditional
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=0.0)

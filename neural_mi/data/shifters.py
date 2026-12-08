@@ -274,8 +274,9 @@ class GridShifter:
 
     @property
     def moves(self) -> bool:
-        """Whether a shift can move the rows. On a grid in time it can always, by up to one step: rows
-        one sample apart move by part of a sample, their streams read between samples."""
+        """Whether a shift can move the rows. On a grid in time it can always, by up to one step. A continuous
+        stream reads the samples nearest to the moved start, so a shift of more than half a period moves a
+        window to the next sample, also when the rows are one sample apart."""
         return self.step > 0
 
     def windows_at(self, shift: float):

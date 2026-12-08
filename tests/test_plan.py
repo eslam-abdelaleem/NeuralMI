@@ -325,15 +325,19 @@ class TestStreamsStepTogether:
 
     @pytest.mark.parametrize('rates, window, step', [((30, 100), 0.25, None), ((25, 100), 0.5, None),
                                                      ((25, 100), 1.0, 0.5), ((100, 30), 0.25, None)])
-    def test_row_i_starts_at_the_same_time_in_every_stream(self, rates, window, step):
+    def test_row_i_starts_within_half_a_sample_of_its_time_in_every_stream(self, rates, window, step):
         """0.25 s is 7.5 samples at 30 Hz and 25 samples at 100 Hz. Cut by sample number, the first
-        stream would step by 8 samples (0.267 s) and the second by 0.25 s."""
+        stream would step by 8 samples (0.267 s) and the second by 0.25 s. On the grid in time, row i of
+        every stream starts at the recorded sample nearest to the start of the row."""
         plan = _plan_of(OrderedDict(x=_sampled(rates[0], stamp=True), y=_sampled(rates[1], stamp=True)),
                         window=window, step=step)
-        windows = plan.rows()['windows']
+        rows = plan.rows()
         assert plan.route == 'grid'
         assert len(plan) > 50
-        np.testing.assert_allclose(windows['x'][:, 0, 0].numpy(), windows['y'][:, 0, 0].numpy(), atol=1e-6)
+        for name, rate in zip(('x', 'y'), rates):
+            first = rows['windows'][name][:, 0, 0].numpy().astype(float)
+            assert np.all(np.abs(first - rows['times']) <= 0.5 / rate + 1e-5)
+            np.testing.assert_allclose(first * rate, np.round(first * rate), atol=1e-2)
 
     def test_clocks_that_differ_by_less_than_half_a_sample_over_the_plan_stay_on_sample_numbers(self):
         """Two measured clocks never agree to the last digit. The plan is cut by sample number while

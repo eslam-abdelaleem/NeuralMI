@@ -714,9 +714,8 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_window
         With shift_windows=True the task windows the data, and it must use the
         caller's time vectors. In sample units a continuous X and a spike Y in
         seconds disagree on a gappy timeline, where index and real time diverge,
-        and no window could satisfy coverage. The gaps and the coverage floor are
-        both load-bearing: without them the two readings stay close enough to
-        survive.
+        and no window could avoid a hole. The gaps are load-bearing: without them
+        the two readings stay close enough to survive.
     """
     rng = np.random.default_rng(0)
     t = _gappy_timeline()
@@ -726,7 +725,7 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_window
               for _ in range(6)]
 
     win = {'window_size': 1.0, 'step_fraction': 0.5}
-    cont = dict(win, min_coverage_fraction=0.9)
+    cont = dict(win)
 
     kwargs = dict(
         processing=nmi.Processing(x='continuous', x_params=cont, x_time=t,
