@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one parser for eval_train and track_embeddings
+
+The trainer read `eval_train` and `track_embeddings` with two nearly identical blocks of code. Both now go through one parser (`_subset_rows`). It turns `False`, `True`, `'full'`, a fraction or a count into a number of rows. The number of evaluation blocks of the held-out rows and of the training rows is counted once, where each set is drawn, and every later use reads that count. The message of an unknown value names the meaning of `True` and `'full'` for each setting, as before. An unknown value of `eval_train` now stops the call also when no row trains. No number of the snapshot changed.
+
 ### Changed: train() takes the settings as one mapping
 
 `Trainer.train(dataset, settings)` reads every setting of the task from `settings` with the default of the schema. It had 44 keyword arguments, each with a default that repeated the schema, and `run_training_task` forwarded each of them. The task now passes its resolved settings in one argument. The scheduler and the two seeds belong to the trainer and its random draws, so they are arguments of `Trainer(...)` now (`scheduler`, `split_seed` and `shift_seed`). The tests build the mapping with `tests/train_settings.py`. No number of the snapshot changed.

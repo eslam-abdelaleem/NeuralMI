@@ -35,6 +35,27 @@ from neural_mi.training.split import (create_blocked_split, create_random_split,
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
+def _subset_rows(value, pool: int, true_rows: int, name: str, true_text: str, pool_text: str) -> int:
+    """How many of ``pool`` rows a setting of the form of ``eval_train`` and ``track_embeddings`` asks for. False, None
+    and 0 ask for none, True for ``true_rows``, 'full' and 1.0 for every row, a float in (0, 1) for that share (at
+    least 2), and an int of 1 or more for that many, never more than the pool. ``true_text`` and ``pool_text`` say
+    in the message of an unknown value what True and 'full' mean for the setting ``name``."""
+    if value is False or value is None or (not isinstance(value, str) and value == 0):
+        return 0
+    # True must be tested before the numbers: True == 1.0, and isinstance(True, int) holds.
+    if value is True:
+        return min(true_rows, pool)
+    if value == 'full' or (isinstance(value, float) and value == 1.0):
+        return pool
+    if isinstance(value, float) and 0.0 < value < 1.0:
+        return max(2, min(int(pool * value), pool))
+    if isinstance(value, int) and value >= 1:
+        return min(value, pool)
+    raise ValueError(
+        f"{name}={value!r} is not a recognised value. Use False to disable, True for {true_text}, 'full' or 1.0 "
+        f"for {pool_text}, a float in (0, 1) for a fraction of them, or an int >= 1 for that many.")
+
+
 def _blocks_of(n_rows: int, max_rows: int) -> Tuple[int, int]:
     """Blocks of at most max_rows that n_rows are evaluated in, and the rows of the largest."""
     n_blocks = -(-n_rows // max_rows)
@@ -361,14 +382,16 @@ class Trainer:
         actual_test_subset_size = min(test_subset_size or max_eval_samples, len(test_idx))
         test_eval_idx = select_eval_indices(test_idx, actual_test_subset_size, _contiguous, self._rng)
         test_eval_indices = _sorted_indices(test_eval_idx)
+        # The blocks that each evaluation of the held-out rows takes, counted once.
+        _test_blocks, _test_block_size = (_blocks_of(actual_test_subset_size, max_eval_samples)
+                                          if actual_test_subset_size else (1, None))
         if actual_test_subset_size > max_eval_samples:
-            _blocks, _per_block = _blocks_of(actual_test_subset_size, max_eval_samples)
             logger.info(
-                f"Held-out MI evaluated on all {actual_test_subset_size} rows in {_blocks} blocks of at most "
-                f"{_per_block} rows at every epoch, averaged. A single evaluation is limited to "
+                f"Held-out MI evaluated on all {actual_test_subset_size} rows in {_test_blocks} blocks of at most "
+                f"{_test_block_size} rows at every epoch, averaged. A single evaluation is limited to "
                 f"max_eval_samples={max_eval_samples}. Each block uses its own rows as negatives, so the "
-                f"ceiling is log({_per_block}) and the precision is that of all {actual_test_subset_size} rows. "
-                f"Every epoch costs {_blocks} evaluations. Raise max_eval_samples to evaluate in fewer, "
+                f"ceiling is log({_test_block_size}) and the precision is that of all {actual_test_subset_size} rows. "
+                f"Every epoch costs {_test_blocks} evaluations. Raise max_eval_samples to evaluate in fewer, "
                 f"larger blocks if memory allows."
             )
 
@@ -398,77 +421,40 @@ class Trainer:
         actual_train_subset_size = min(actual_train_subset_size, len(train_idx))
         train_eval_idx = select_eval_indices(train_idx, actual_train_subset_size, _contiguous, self._rng)
         train_eval_indices = _sorted_indices(train_eval_idx)
+        # The blocks that the evaluation of the training rows behind the estimate takes, counted once.
+        _train_blocks, _train_block_size = (_blocks_of(actual_train_subset_size, max_eval_samples)
+                                            if actual_train_subset_size else (1, None))
 
-        # Determine the subset for per-epoch train MI tracking (eval_train parameter)
-        _do_epoch_train_eval = bool(eval_train is not False and eval_train is not None and eval_train != 0)
-        if _do_epoch_train_eval and len(train_idx) > 0:
-            # `eval_train is True` must be tested before the 1.0 branch: in Python
-            # True == 1.0, so a value check would swallow it.
-            if eval_train is True:
-                epoch_train_n = min(len(train_idx), max_eval_samples)
-            elif eval_train == 'full' or (isinstance(eval_train, float) and eval_train == 1.0):
-                # The whole training set, deliberately not capped by max_eval_samples.
-                # This is what makes the per-epoch train curve comparable to the
-                # reported estimate instead of sitting below it on a smaller
-                # evaluation subset (and so under a lower InfoNCE ceiling).
-                epoch_train_n = len(train_idx)
-            elif isinstance(eval_train, float) and 0.0 < eval_train < 1.0:
-                epoch_train_n = max(2, min(int(len(train_idx) * eval_train), len(train_idx)))
-            elif isinstance(eval_train, int) and eval_train >= 1:
-                epoch_train_n = min(eval_train, len(train_idx))
-            else:
-                raise ValueError(
-                    f"eval_train={eval_train!r} is not a recognised value. Use False to "
-                    f"disable, True for a fixed subset of up to "
-                    f"max_eval_samples={max_eval_samples} training rows, 'full' or 1.0 for the entire "
-                    f"training set, a float in (0, 1) for a fraction of it, or an int >= 1 "
-                    f"for that many samples."
-                )
-            if _do_epoch_train_eval:
-                epoch_train_eval_idx = select_eval_indices(train_idx, epoch_train_n, _contiguous, self._rng)
-                epoch_train_eval_indices = _sorted_indices(epoch_train_eval_idx)
-        else:
-            _do_epoch_train_eval = False
+        # The rows of the training curve (eval_train). 'full' or 1.0 is the whole training set, deliberately not
+        # capped by max_eval_samples, so the curve can be read against the reported estimate instead of sitting
+        # below it on a smaller set with a lower InfoNCE ceiling.
+        epoch_train_n = _subset_rows(eval_train, len(train_idx), min(len(train_idx), max_eval_samples),
+                                     'eval_train', f"a fixed subset of up to max_eval_samples={max_eval_samples} "
+                                     f"training rows", "every training row")
+        _do_epoch_train_eval = epoch_train_n > 0 and len(train_idx) > 0
+        if _do_epoch_train_eval:
+            epoch_train_eval_idx = select_eval_indices(train_idx, epoch_train_n, _contiguous, self._rng)
+            epoch_train_eval_indices = _sorted_indices(epoch_train_eval_idx)
 
-        # Determine the subset for per-epoch embedding tracking (track_embeddings param)
+        # The rows whose embeddings are kept at every epoch (track_embeddings): always the FIRST N rows, so that
+        # the labels of the user align with the order of the data.
         _N_total = len(dataset)
         _DEFAULT_EMBED_N = 512
-        _do_embed_tracking = not (
-            track_embeddings is False or track_embeddings is None or track_embeddings == 0
-        )
+        embed_track_n = _subset_rows(track_embeddings, _N_total, _DEFAULT_EMBED_N, 'track_embeddings',
+                                     f"the first {_DEFAULT_EMBED_N} samples", "every sample")
+        _do_embed_tracking = embed_track_n > 0
+        if track_embeddings == 'full' or (isinstance(track_embeddings, float) and track_embeddings == 1.0):
+            warnings.warn(
+                f"track_embeddings={track_embeddings!r}: storing embeddings for all "
+                f"{_N_total} samples at every epoch can be very memory-intensive "
+                f"({_N_total} × embedding_dim × n_epochs × 4 bytes). "
+                f"Pass an integer (e.g. track_embeddings=512) to limit tracking to the "
+                f"first N samples.",
+                UserWarning,
+                stacklevel=user_stacklevel(),
+            )
         if _do_embed_tracking:
-            # `is True` must precede the numeric branches: True == 1.0 in Python,
-            # and isinstance(True, int) is also True.
-            if track_embeddings is True:
-                embed_track_n = min(_DEFAULT_EMBED_N, _N_total)
-            elif track_embeddings == 'full' or (isinstance(track_embeddings, float)
-                                                and track_embeddings == 1.0):
-                warnings.warn(
-                    f"track_embeddings={track_embeddings!r}: storing embeddings for all "
-                    f"{_N_total} samples at every epoch can be very memory-intensive "
-                    f"({_N_total} × embedding_dim × n_epochs × 4 bytes). "
-                    f"Pass an integer (e.g. track_embeddings=512) to limit tracking to the "
-                    f"first N samples.",
-                    UserWarning,
-                    stacklevel=user_stacklevel(),
-                )
-                embed_track_n = _N_total
-            elif isinstance(track_embeddings, int) and track_embeddings >= 1:
-                embed_track_n = min(track_embeddings, _N_total)
-            elif isinstance(track_embeddings, float) and 0.0 < track_embeddings < 1.0:
-                embed_track_n = max(2, min(int(_N_total * track_embeddings), _N_total))
-            else:
-                raise ValueError(
-                    f"track_embeddings={track_embeddings!r} is not a recognised value. Use "
-                    f"False to disable, True for the first {_DEFAULT_EMBED_N} samples, "
-                    f"'full' or 1.0 for every sample, a float in (0, 1) for a fraction of "
-                    f"them, or an int >= 1 for that many."
-                )
-            if _do_embed_tracking:
-                # Always the FIRST N samples so user labels align with original data order
-                embed_track_idx = np.arange(embed_track_n)
-        else:
-            embed_track_n = 0
+            embed_track_idx = np.arange(embed_track_n)
 
         # The trainer rotates the per-epoch history, so it has work only when
         # embeddings are tracked. The final embeddings are rotated after
@@ -734,10 +720,7 @@ class Trainer:
         # larger. Each block's rows are its own negatives, so the rows of one
         # block set the ceiling.
         _eval_size = actual_test_subset_size if actual_test_subset_size > 0 else None
-        _test_blocks, _test_block_size = _blocks_of(_eval_size, max_eval_samples) if _eval_size else (1, None)
         _train_eval_size = actual_train_subset_size if actual_train_subset_size > 0 else None
-        _train_blocks, _train_block_size = (_blocks_of(_train_eval_size, max_eval_samples)
-                                            if _train_eval_size else (1, None))
         _test_ceiling_mi = (np.log(_test_block_size) * _scale) if _test_block_size and _test_block_size >= 2 else None
         _train_ceiling_mi = (np.log(_train_block_size) * _scale) if _train_block_size and _train_block_size >= 2 else None
         _test_saturation = (final_test_mi * _scale / _test_ceiling_mi) if _test_ceiling_mi else None

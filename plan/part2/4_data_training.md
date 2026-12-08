@@ -972,7 +972,7 @@ repeat default values that can drift from the schema.
 
 **Done when.** `train` has two parameters, and the test of S-05 lists no default of the trainer.
 
-**As executed.** `train(dataset, settings)` reads each setting with `setting(settings, name)`, one line for each, at the start of the method. `tests/test_settings_are_read.py` finds a read by such a call, so a shorter form would hide the reads from it. `train_indices` and `test_indices` have no default in the schema and are read with `.get`. The scheduler and the two seeds are no settings of the call. The task builds the scheduler and draws the seeds, so they became arguments of `Trainer(...)` beside the optimiser. The trainer still makes a new generator from `split_seed` at each call of `train`. The helper of item 3 is `tests/train_settings.py`, which calls `base_settings`. The spies of four tests read the settings in place of the keyword arguments.
+**As executed.** `train(dataset, settings)` reads each setting with `setting(settings, name)`, one line for each, at the start of the method. `tests/test_settings_are_read.py` finds a read by such a call, so a shorter form would hide the reads from it. `train_indices` and `test_indices` have no default in the schema and are read with `.get`. The scheduler and the two seeds are no settings of the call. The task builds the scheduler and draws the seeds, so they became arguments of `Trainer(...)` beside the optimiser. The trainer still makes a new generator from `split_seed` at each call of `train`. The helper of item 3 is `tests/train_settings.py`. It calls `base_settings`. The spies of four tests read the settings in place of the keyword arguments.
 
 ### T-03 Evaluation in blocks is one function
 
@@ -991,6 +991,8 @@ in blocks of at most `max_eval_samples`.
 **Tests.** `tests/test_blocked_evaluation.py` guards this step.
 
 **Done when.** The trainer has one loop over evaluation blocks.
+
+**As executed.** The parser is `_subset_rows` of `training/trainer.py`. It keeps the meaning of every value of the two settings and the two texts of the message. The warning about tracking every row stays with `track_embeddings`. The number of blocks of the held-out rows and of the training rows behind the estimate is counted once, where each set is drawn. The line of the log about the training side counts the blocks of the larger of its two sets, the rows behind the estimate and the rows of the curve, so it keeps its own count. `_eval_blocks` was already the one loop over evaluation blocks (After Part 1).
 
 ### T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`
 
