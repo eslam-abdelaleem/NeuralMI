@@ -323,10 +323,11 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
 
 def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
     """mode='precision' trains its baseline through the shared training task,
-        which builds its rows from the pair's plan on the caller's timestamps,
-        as every other mode does: a 25 Hz recording with window_size=1.0 gives
-        80 windows 25 samples wide. The spy stops the run at the build, which is
-        the only part under test.
+        whose rows come from the pair's plan, windowed on the caller's timestamps
+        as in every other mode: a 25 Hz recording with window_size=1.0 gives
+        80 windows 25 samples wide. Rows that do not shift are built before the
+        task, so the plan that the task builds holds them. The spy stops the run
+        at that build, which is the only part under test.
     """
     from neural_mi.data.plan import RowPlan
 
@@ -355,7 +356,6 @@ def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
         precision_module.run_precision_analysis(x, y, base_params, tau_grid=[0.1])
 
     plan = seen['plan']
-    assert plan.streams['x'].time is not None and plan.streams['y'].time is not None
     windows = plan.rows()['windows']
     assert windows['x'].shape[2] == 25
     assert len(plan) == 80

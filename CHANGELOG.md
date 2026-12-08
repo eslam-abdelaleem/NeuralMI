@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the baseline of the precision mode trains from the plan of its pair
+
+The baseline network of `mode='precision'` reads `TermRows(plan, PAIR)`. The plan is built before the task when its rows do not shift. Rows that shift stay unbuilt, and the corruption reads the rows at offset 0 that the trainer keeps, as before. No number changes.
+
 ### Changed: the dimensionality mode trains every view from the plan of its pair
 
 Each pair of views of `mode='dimensionality'` becomes the plan of its pair (`estimate.pair_plan`): rows built already, or the raw streams that each task windows when `shift_windows` is on. The fits of every view go to the runner in one list, with the grid handling of `estimate.grid_tasks` in place of the private method of `ParameterSweep`. The shared split counts the rows of the plan. No number changes.

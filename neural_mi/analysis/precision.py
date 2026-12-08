@@ -15,7 +15,9 @@ from typing import Dict, Any, List, Union
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.task import run_training_task
+from neural_mi.analysis.estimate import pair_plan
 from neural_mi.analysis.runner import with_device
+from neural_mi.data.plan import PAIR, TermRows
 from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings
@@ -114,7 +116,11 @@ def run_precision_analysis(
     params = dict(base_params)
     from neural_mi.validation import ParameterValidator
     ParameterValidator({'base_params': params}).apply_defaults()
-    [task] = with_device([(x_data, y_data, {**params, '_keep_trained': True}, 'precision')], 1)
+    # The plan of the pair, built here when its rows do not shift. Rows that shift stay unbuilt, and the
+    # trainer keeps the rows at offset 0 for the corruption below (_frozen_eval_x).
+    plan = pair_plan(x_data, y_data, params)
+    plan = plan if plan.shift else plan.materialize()
+    [task] = with_device([(TermRows(plan, PAIR), None, {**params, '_keep_trained': True}, 'precision')], 1)
     baseline_results = run_training_task(task)
     trainer = baseline_results.pop('_trainer')
     dataset = baseline_results.pop('_dataset')
