@@ -1046,7 +1046,8 @@ def _estimate(call: Call) -> Results:
                            mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
                            details=produced['details'],
                            row_scalars=produced['row_scalars'],
-                           view=view_of(call.mode, ctx['quantity'], call.rigorous is not None))
+                           view=view_of(call.mode, ctx['quantity'], call.rigorous is not None),
+                           counted=produced.get('counted'))
     if call.permutation is not None:
         # resolve_call refused a null the mode cannot give (_check_requests).
         trials = permutation_nulls(

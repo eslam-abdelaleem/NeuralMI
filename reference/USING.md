@@ -473,22 +473,7 @@ result.mi_estimate                                   # TE from X to Y
 result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 ```
 
-Transfer entropy from X to Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past};
-Y_{fut})$ for histories of `history_window` rows and a future
-made of Y's next `prediction_horizon` rows. Its components are the columns
-`i_xypast_yfuture` and `i_ypast_yfuture`. `Transfer(bidirectional=True)` also
-estimates the direction from Y to X and the directionality index
-$(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) /
-(|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is
-`te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own
-`amplification_factor_yx`. A repeat that comes out negative is reported as 0 and
-keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction).
-With `rigorous=True` the gamma ladder trains one direction only, so the corrected
-value is the one from X to Y. Call again with the two signals swapped for the other
-direction.
-Transfer entropy measures predictive information flow, so a large value in one
-direction is no evidence of a causal influence in that direction
-([THEORY.md](THEORY.md#temporal-information-quantities)).
+Transfer entropy from X to Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `prediction_horizon` rows. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `Transfer(bidirectional=True)` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
 For conditional transfer entropy, `Transfer(w_data=w)` also conditions both
 components on the history of W. `details[config_id]['n_samples']` gives the

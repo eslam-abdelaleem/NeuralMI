@@ -16769,6 +16769,7 @@
      "mi_raw_mean",
      "mi_std",
      "n_failed",
+     "n_failed_repeats_reverse",
      "n_runs",
      "n_zero",
      "te_yx_mean"
@@ -17056,6 +17057,9 @@
      NaN
     ],
     "dataframe.n_failed": [
+     0
+    ],
+    "dataframe.n_failed_repeats_reverse": [
      0
     ],
     "dataframe.n_runs": [

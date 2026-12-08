@@ -1,5 +1,7 @@
 # tests/test_transfer.py
 """Tests for the transfer entropy analysis mode."""
+import warnings
+
 import pytest
 import numpy as np
 import torch
@@ -289,3 +291,36 @@ def test_directionality_index_rule():
     assert directionality_index(0.0, 0.0) == 0.0
     assert directionality_index(0.3, 0.1) == pytest.approx(0.5)
     assert directionality_index(0.0, 0.2) == pytest.approx(-1.0)
+
+
+def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
+    """With bidirectional=True a repeat whose reverse direction failed has no te_yx. n_failed counts the repeats
+    of the value from X to Y, and n_failed_repeats_reverse those of the reverse direction."""
+    import neural_mi.analysis.runner as runner
+    from neural_mi.exceptions import TrainingError
+    from neural_mi.training.trainer import Trainer
+    real_task, real_train, state = runner.run_training_task, Trainer.train, {'fail': False}
+
+    def task(t):
+        # The network of one term of the reverse direction in the second repeat fails to train.
+        state['fail'] = t.labels.get('component') == 'i_yxpast_xfuture' and t.run_id == 1
+        return real_task(t)
+
+    def train(self, dataset, settings):
+        if state['fail']:
+            raise TrainingError("Training aborted: the test stops this network.")
+        return real_train(self, dataset, settings)
+
+    monkeypatch.setattr(runner, 'run_training_task', task)
+    monkeypatch.setattr(Trainer, 'train', train)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 1))
+    y = np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((300, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, bidirectional=True),
+                         sweep_grid={'run_id': [0, 1]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False, seed=0)
+    row = result.dataframe.iloc[0]
+    assert row['n_failed'] == 0 and row['n_failed_repeats_reverse'] == 1
+    assert result.runs['te_yx'].isna().sum() == 1

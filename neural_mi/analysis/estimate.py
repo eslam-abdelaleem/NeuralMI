@@ -216,12 +216,18 @@ def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
 
 
 def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
-              first_cols=(), row_scalars=None) -> Dict[str, Any]:
+              first_cols=(), row_scalars=None, counted=None) -> Dict[str, Any]:
     """A producer's rows and how to aggregate them. The axis they run along within each configuration is
-    the mode's own, declared in MODES, which produce() adds."""
+    the mode's own, declared in MODES, which produce() adds. ``counted`` names the columns whose repeats
+    without a value are counted under a key of their own (:func:`neural_mi.analysis.assemble.aggregate`)."""
     return dict(rows=rows, details=details, config_keys=list(config_keys),
                 mean_cols=list(mean_cols), first_cols=list(first_cols),
-                row_scalars=row_scalars or {})
+                row_scalars=row_scalars or {}, counted=dict(counted or {}))
+
+
+# The count of the repeats whose reverse direction of transfer entropy has no value (names.md: a count names its
+# things, and `reverse` marks the direction that bidirectional=True adds).
+_REVERSE_COUNT = {'te_yx': 'n_failed_repeats_reverse'}
 
 
 @dataclass(frozen=True)
@@ -311,7 +317,8 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
     mean_cols = [term.key for term in kind.terms]
     if both:
         mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['te_yx', 'directionality_index']
-    return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars)
+    return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars,
+                     counted=_REVERSE_COUNT if both else None)
 
 
 def _retention_of(plan) -> Dict[str, Any]:
@@ -362,6 +369,7 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     produced = _rigorous_produced(rows, details, config_keys, axis_keys=tuple(parts[0].axis))
     if len(by_part[0]) > 1:
         produced['mean_cols'] = ['te_yx', 'directionality_index']
+        produced['counted'] = dict(_REVERSE_COUNT)
     return produced
 
 

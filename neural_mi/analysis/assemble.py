@@ -14,7 +14,7 @@ under ``mi``, and whatever per-repeat diagnostics the mode reports.
 """
 import math
 import warnings
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -117,7 +117,8 @@ def embedding_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'mi',
-              mean_cols: Iterable[str] = (), first_cols: Iterable[str] = ()) -> pd.DataFrame:
+              mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
+              counted: Optional[Mapping[str, str]] = None) -> pd.DataFrame:
     """One row per group: ``mi_mean``, ``mi_std``, ``n_runs``, ``n_zero``, ``n_failed`` and column means.
 
     A repeat that carries its measured value in ``mi_raw`` (a difference of
@@ -137,6 +138,10 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     such as a repeat of a difference in which a term failed
     (:func:`neural_mi.analysis.quantity.combine_terms`). They are left out of
     every mean and spread.
+    ``counted`` maps a column of ``mean_cols`` to the key under which the
+    repeats without a value in it (NaN) are counted, as ``n_failed`` counts
+    those of the value: ``n_failed_repeats_reverse`` for the reverse direction
+    of transfer entropy (``te_yx``).
     Grid values that pandas cannot group on (dicts) are grouped by a hashable
     stand-in and restored afterwards.
     """
@@ -160,6 +165,10 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     grouper = key_cols[0] if len(key_cols) == 1 else key_cols
     for _, group in work.groupby(grouper, sort=False, dropna=False):
         n_rows = len(group)
+        # The repeats without a value in a counted column, read before any repeat is left out of the means.
+        counts = {key: int(pd.to_numeric(group[f'{col}_raw' if f'{col}_raw' in group.columns else col],
+                                          errors='coerce').isna().sum())
+                  for col, key in (counted or {}).items() if col in group.columns}
         if measured:
             values, n_zero = pd.to_numeric(group['mi_raw'], errors='coerce'), 0
             n_failed = int(values.isna().sum())
@@ -183,6 +192,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
         row['n_runs'] = n_rows
         row['n_zero'] = n_zero
         row['n_failed'] = n_failed
+        row.update(counts)
         for col in mean_cols:
             raw = f'{col}_raw' in group.columns
             col_values = pd.to_numeric(group[f'{col}_raw' if raw else col], errors='coerce')
@@ -229,7 +239,8 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
                   details: Optional[Dict[int, Dict[str, Any]]] = None,
                   row_scalars: Optional[Dict[Any, Dict[str, Any]]] = None,
-                  view: Optional[Dict[str, Any]] = None):
+                  view: Optional[Dict[str, Any]] = None,
+                  counted: Optional[Mapping[str, str]] = None):
     """Assemble repeat rows into a :class:`Results`.
 
     Parameters
@@ -281,7 +292,7 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
     params['axis_keys'] = list(axis_keys)
 
     group_cols = [c for c in ordered if c in runs.columns]
-    dataframe = aggregate(runs, group_cols, mean_cols=mean_cols, first_cols=first_cols)
+    dataframe = aggregate(runs, group_cols, mean_cols=mean_cols, first_cols=first_cols, counted=counted)
     for key, scalars in (row_scalars or {}).items():
         *axis_values, cid = key if isinstance(key, tuple) else (key,)
         mask = dataframe['config_id'] == cid
