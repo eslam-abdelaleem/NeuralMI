@@ -1,5 +1,4 @@
 """Tests that run() reads every config into the record of the call (run.Call) that it hands the engine."""
-import importlib
 
 import numpy as np
 import torch
@@ -9,8 +8,7 @@ import neural_mi as nmi
 from neural_mi import (Model, Training, Split, Output, Processing,
                        Precision, Transfer, Conditional, Lag)
 
-# neural_mi.run is the *function* (shadowing the submodule), so grab the module explicitly.
-run_module = importlib.import_module('neural_mi.run')
+import neural_mi.engine as engine
 
 
 @pytest.fixture
@@ -22,7 +20,7 @@ def capture_engine(monkeypatch):
         seen['call'] = call
         return "ENGINE_CALLED"
 
-    monkeypatch.setattr(run_module, '_run', fake)
+    monkeypatch.setattr(engine, '_run', fake)
     return seen
 
 

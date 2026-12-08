@@ -2,7 +2,7 @@
 """Each mode is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
 
 USING.md's table of what each analysis accepts is checked against ANALYSES,
-run() takes one config per mode that has one, and run.py tests what a mode can
+run() takes one config per mode that has one, and the engine tests what a mode can
 do by asking its declaration, not by listing modes by name.
 The contract test (tests/test_contract.py) checks each producer against the
 axis its mode declares.

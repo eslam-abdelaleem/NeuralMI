@@ -8,7 +8,7 @@ import warnings as _warnings
 from tqdm import TqdmWarning as _TqdmWarning
 _warnings.filterwarnings("ignore", message="IProgress not found", category=_TqdmWarning)
 
-from .run import run
+from .engine import run
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,

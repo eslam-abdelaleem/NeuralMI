@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the engine is engine.py
+
+`neural_mi/run.py` is now `neural_mi/engine.py`. The package exports `run` from there, so the attribute `run` of the package no longer hides a module of the same name. The tests import `neural_mi.engine` without the workaround through `importlib`. The API page says that each named quantity names its quantity and calls `run()`.
+
 ### Changed: a typed task record
 
 A training task is a record (`analysis.task.Task`) with the fields `rows`, `settings`, `role`, `run_id`, `labels`, `term`, `keep_trained` and `time_steps`, in place of the tuple `(x, y, params, run_id)`. `run_training_task(task)` reads them. The role, the mark of a term of a difference, the labels of the saved file, the request to keep the trainer and the timing of a device are no longer keys of the settings (`_role`, `_difference_term`, `_model_labels`, `_keep_trained` and `_time_steps`). The sizes of the inputs are local values of the task. The task passes them to `build_critic` and to `save_network` with the settings. The schema no longer lists `input_dim_x`, `input_dim_y`, `n_channels_x` and `n_channels_y`. The factory and a saved network name the mark of a term `difference_term`. `grid_tasks(rows, params, grid, term=...)` builds the tasks on the rows of a plan. `model_file(path, labels)` and `save_network(model, params, keys, labels)` take the labels of the network.

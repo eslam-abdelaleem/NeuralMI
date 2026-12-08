@@ -517,7 +517,7 @@ class Trainer:
             train_idx, test_idx = self._create_random_split(len(dataset), train_fraction)
         else:
             # The rows' geometry is recorded where they were built: a processor
-            # (run.py, or this task for windowing done here), an offset builder
+            # (the engine, or this task for windowing done here), an offset builder
             # of a named quantity, transfer entropy (neural_mi/data/rows.py).
             _leak_kwargs = {}
             if rows is not None:

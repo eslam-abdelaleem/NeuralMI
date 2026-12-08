@@ -1,14 +1,14 @@
 # tests/call_factory.py
-"""Records of a call (:class:`neural_mi.run.Call`) with chosen fields, for the tests of the checks that read a
+"""Records of a call (:class:`neural_mi.engine.Call`) with chosen fields, for the tests of the checks that read a
 record.
 
-A call of :func:`neural_mi.run` builds its record with :func:`neural_mi.run.resolve_call`. These records skip
+A call of :func:`neural_mi.run` builds its record with :func:`neural_mi.engine.resolve_call`. These records skip
 that function, so that a test can give the checks settings that no config passes on.
 """
 from collections import OrderedDict
 
 from neural_mi.analysis.quantity import QUANTITIES
-from neural_mi.run import Call
+from neural_mi.engine import Call
 
 
 def make_call(mode='estimate', settings=None, streams=None, mode_settings=None, rigorous=None, **fields):

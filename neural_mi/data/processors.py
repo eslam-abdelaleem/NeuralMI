@@ -192,7 +192,7 @@ def scaled_streams(params: Dict[str, Any], kinds: Dict[str, Optional[str]]) -> D
 def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
                  ) -> Tuple[Tuple[Optional[str], ...], Optional[str]]:
     """How a network scales each part of its X input, read from the streams ``x_streams``, and its Y
-    input, read from ``y_stream``: as :func:`neural_mi.run.run` decided for every stream
+    input, read from ``y_stream``: as :func:`neural_mi.run` decided for every stream
     (``_scaled_streams``), or else as the processors in ``params`` give, Y reading with X's when it has
     none of its own."""
     decided = params.get('_scaled_streams')

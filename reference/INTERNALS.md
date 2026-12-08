@@ -21,7 +21,7 @@ moved in time.
 
 | file | contents |
 |---|---|
-| `neural_mi/run.py` | `run()` builds the record of the call (`Call`) with `resolve_call` and hands it to the engine. `resolve_call` reads each config through `settings()` and runs the checks that read the call as a whole. `_run` seeds the call, announces what it costs (`_announce_call`) and runs the loop over preparations (`_run_preparation_grid`). `_estimate` checks the record and fills its defaults, builds the plan of the rows, runs the producer and builds the result |
+| `neural_mi/engine.py` | `run()` builds the record of the call (`Call`) with `resolve_call` and hands it to the engine. `resolve_call` reads each config through `settings()` and runs the checks that read the call as a whole. `_run` seeds the call, announces what it costs (`_announce_call`) and runs the loop over preparations (`_run_preparation_grid`). `_estimate` checks the record and fills its defaults, builds the plan of the rows, runs the producer and builds the result |
 | `neural_mi/config.py` | the config dataclasses, `Processing` through `Pairwise`, and `as_config` |
 | `neural_mi/defaults.py` | `BASE_PARAMS_SCHEMA` and `PROCESSOR_DEFAULTS` (with `PROCESSOR_PARAMS_SCHEMA`, the names it declares): every setting's type and default. A mode's own settings are part of its declaration in `analysis/modes.py` |
 | `neural_mi/validation.py` | `ParameterValidator`, the allowed values (`ALLOWED_VALUES`, read from the tables and the constants beside the code of each setting), the per-stream processor checks, and the checks of the settings that `run()` runs before any work (`_check_grid`, `_warn_ineffective_settings`, `_check_requests` and the others). Each mode's own check is in the module of its procedure, and `MODES` names it |
@@ -180,24 +180,7 @@ both sides of the split. A random split suits only independent samples.
 
 ### Rows in time order
 
-Whatever builds rows from a time series records their geometry once, in the
-parameters that every task receives (`neural_mi/data/rows.py`). The record
-gives, in one unit, the distance between the starts of consecutive rows
-(`row_step`) and the stretch that one row covers (`row_span`). A processor
-records the geometry of its windows (`run.py` when it windows once for the call,
-`task.py` when a task windows for itself). Rows built by offset get their
-geometry from the spec that builds them (`offsets.build_rows` and
-`offsets.spec_geometry`). A named quantity or `offset_quantity` passes this
-geometry to `run()` through the private `_rows` argument. Transfer entropy
-records it for its histories (`quantity.te_spec`). When windows shift, rows that
-a `stride` above one thins are built at every step. With `_row_phases`, each
-task then keeps one row in every `stride` (`shift_windowing.RowPhaseShifter`
-moves the phase each epoch). The record still gives the step of the kept rows.
-`data.rows.kept_rows` gives their count. Rows without the record, such as arrays
-passed in already built or samples in no order, are not known to be in time
-order. The record is reported per network in `runs` and
-`details[config_id]['trainings']`. A plan records the geometry of its own grid
-(`RowPlan.geometry`).
+Whatever builds rows from a time series records their geometry once, in the parameters that every task receives (`neural_mi/data/rows.py`). The record gives, in one unit, the distance between the starts of consecutive rows (`row_step`) and the stretch that one row covers (`row_span`). A processor records the geometry of its windows (`engine.py` when it windows once for the call, `task.py` when a task windows for itself). Rows built by offset get their geometry from the spec that builds them (`offsets.build_rows` and `offsets.spec_geometry`). `estimate.offsets_plan` records it in the settings of the call. Transfer entropy records it for its histories (`quantity.te_spec`). When windows shift, rows that a `stride` above one thins are built at every step. With `_row_phases`, each task then keeps one row in every `stride` (`shift_windowing.RowPhaseShifter` moves the phase each epoch). The record still gives the step of the kept rows. `data.rows.kept_rows` gives their count. Rows without the record, such as arrays passed in already built or samples in no order, are not known to be in time order. The record is reported per network in `runs` and `details[config_id]['trainings']`. A plan records the geometry of its own grid (`RowPlan.geometry`).
 
 Everything that depends on the time order uses the record and nothing else. The trainer's blocked split warns when its gap is shorter than the span of a row. Its random split warns when rows share samples, as does the split that `mode='dimensionality'` shares across its fits. The gamma ladder cuts recorded rows into contiguous chunks through `ladder._Chunker`. A block shuffle moves blocks of rows, each as long as the span of one row. Whether rows move each epoch is a separate matter. The trainer takes it from the shifter that a dataset carries.
 

@@ -24,7 +24,7 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
 # the layer of the place that it moves to. `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become
-# the modules of estimation of phase E. `run` becomes `engine.py` (E-14). The package itself holds the public names
+# the modules of estimation of phase E. The package itself holds the public names
 # and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
@@ -38,7 +38,7 @@ LAYERS = {
         'analysis.ladder', 'analysis.runner', 'analysis.quantity', 'analysis.estimate'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
-    5: ('validation', 'run'),
+    5: ('validation', 'engine'),
     6: ('quantities', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate', 'generators',
         'generators.oracle'),
     7: ('neural_mi',),

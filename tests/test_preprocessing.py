@@ -140,8 +140,7 @@ class TestApplying:
 class TestThroughTheCalls:
 
     def test_run_applies_and_records_it(self, monkeypatch):
-        import importlib
-        run_module = importlib.import_module('neural_mi.run')
+        import neural_mi.engine as run_module
         seen = {}
 
         def capture(mode, x, y, *args, **kwargs):

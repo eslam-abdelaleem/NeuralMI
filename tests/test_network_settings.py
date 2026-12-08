@@ -484,7 +484,7 @@ class TestADepthBesideAListOfWidthsWarns:
         assert text.startswith("hidden_dim=[32] is a list") and "do not read n_layers=2" in text
 
     def test_a_network_that_reads_the_pair_in_its_own_way_is_not_judged(self):
-        from neural_mi.run import _warn_depths_beside_a_list
+        from neural_mi.engine import _warn_depths_beside_a_list
 
         def named(**over):
             with warnings.catch_warnings(record=True) as caught:

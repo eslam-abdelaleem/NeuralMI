@@ -45,7 +45,7 @@ from typing import Any, Dict, Optional, Union
 from neural_mi.analysis.quantity import Quantity
 from neural_mi.config import Processing, Rigorous, as_config
 from neural_mi.results import Results
-from neural_mi.run import run
+from neural_mi.engine import run
 
 
 def _is_sweep(value: Any) -> bool:

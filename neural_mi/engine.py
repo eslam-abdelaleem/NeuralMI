@@ -1,9 +1,7 @@
-# neural_mi/run.py
-"""Provides the main `run` function, the primary entry point for the library.
-
-This module orchestrates the entire analysis pipeline, from data validation
-and preprocessing to model training and results aggregation. The `run` function
-acts as a unified interface for all supported analysis modes.
+# neural_mi/engine.py
+"""The engine of a call: :func:`run`, the record of a call (:class:`Call`) that :func:`resolve_call` builds from its
+arguments, the loop over the preparations of the data (:func:`_run_preparation_grid`) and the code that turns a
+plan of rows into a result (:func:`_estimate`).
 """
 import glob
 import os

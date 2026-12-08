@@ -73,7 +73,7 @@ def _engine_reads():
                 read.add(node.args[-1].value)
             elif isinstance(node, ast.FunctionDef):
                 params = {a.arg for a in node.args.args + node.args.kwonlyargs}
-                if path.name == 'run.py' and node.name in ROUTING:
+                if path.name == 'engine.py' and node.name in ROUTING:
                     read |= params & _uses_in(node)
                 else:
                     read |= params

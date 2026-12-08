@@ -264,7 +264,7 @@ class TestRigorousConditionalTransferUnitConversion:
     """result.mi_estimate / details['mi_error'] and dataframe['train_mi'] must be
     converted to bits exactly once, matching every other mode's convention.
 
-    Two bugs found together in run.py's rigorous conditional/transfer branches:
+    Two bugs found together in the engine's rigorous conditional/transfer branches:
     (1) _convert_mi_units's dict branch never converted 'mi_corrected'/'mi_error'/
         'mi_error_pred'/'slope' (only the DataFrame and list-of-dicts branches did),
         so these stayed in nats even with output_units='bits' (the default).

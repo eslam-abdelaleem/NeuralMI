@@ -42,9 +42,9 @@ Per-mode configs:
 Named quantities (``quantities``)
 ---------------------------------
 
-Functions for the standard information-theoretic quantities. Each builds the
-arrays its offset pattern needs and calls ``run()``, so every one takes the
-keyword arguments of ``run()`` and returns the same ``Results``. None adds
+Functions for the standard information-theoretic quantities. Each names its
+quantity and calls ``run()``, so every one takes the keyword arguments of
+``run()`` and returns the same ``Results``. None adds
 estimation logic of its own. All are importable from ``neural_mi``, as in
 ``from neural_mi import transfer_entropy``.
 
