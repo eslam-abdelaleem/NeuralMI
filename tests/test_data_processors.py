@@ -792,7 +792,7 @@ class TestAmbiguousStepSize:
             wm.update_parameters(window_size=0.4, step_size=0.2)
 
 
-class TestSlotsInWindow:
+class TestSamplesIn:
     """The slot count has to survive a measured period's float error.
 
     A real 30 Hz time vector's median gap is 0.03333333333333144, so
@@ -802,18 +802,18 @@ class TestSlotsInWindow:
     """
 
     def test_a_measured_period_does_not_gain_a_slot(self):
-        from neural_mi.data.temporal import slots_in_window
+        from neural_mi.data.grid import samples_in
         t = np.arange(0, 300, 1 / 30.)
         period = float(np.median(np.diff(t)))
         assert period != 1 / 30.                      # the float error is real
-        assert slots_in_window(1.0, period) == 30
-        assert slots_in_window(2.0, period) == 60
+        assert samples_in(1.0, period) == 30
+        assert samples_in(2.0, period) == 60
 
     def test_a_genuine_fraction_still_rounds_up(self):
-        from neural_mi.data.temporal import slots_in_window
-        assert slots_in_window(0.5, 1 / 25.) == 13    # 12.5 samples needs 13 slots
-        assert slots_in_window(0.35, 0.1) == 4
-        assert slots_in_window(0.05, 0.1) == 1        # never fewer than one
+        from neural_mi.data.grid import samples_in
+        assert samples_in(0.5, 1 / 25.) == 13    # 12.5 samples needs 13 slots
+        assert samples_in(0.35, 0.1) == 4
+        assert samples_in(0.05, 0.1) == 1        # never fewer than one
 
     def test_windows_tile_on_a_measured_clock(self):
         t = np.arange(0, 60, 1 / 30.)

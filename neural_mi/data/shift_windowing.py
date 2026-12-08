@@ -31,24 +31,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+from neural_mi.data.grid import samples_in
 from neural_mi.data.rows import PHASES_KEY, kept_rows
-
-
-def seconds_to_samples(value: float, period: float) -> int:
-    """Convert a duration in the shared ``WindowManager`` time unit
-    (seconds if `period` came from a `sample_rate`, otherwise raw samples
-    if `period=1.0`) to an integer sample count for one side of a pair.
-
-    A window contains every sample stamped inside it, so a duration that is
-    not a whole number of samples rounds up: 0.5 s at 25 Hz spans 12.5 samples
-    and takes 13. This is the rule of ``slots_in_window``, which this function
-    calls, so every route cuts the same window. The result is at least 1.
-    Needed because `torch.Tensor.unfold` requires an integer element count, but
-    `processor_params['window_size'/'step_size']` may be given in seconds
-    (whenever `sample_rate` is set). Do not use it to convert a lag.
-    """
-    from neural_mi.data.temporal import slots_in_window
-    return max(1, slots_in_window(value, period))
 
 
 def resolve_step_size(window_size: float, step_size: Optional[float]) -> float:
@@ -142,7 +126,7 @@ class WindowShifter:
         categorical data (paired with `encoder`), float for continuous.
     window_size, step_size : int
         Already converted to this side's own raw-sample-count units (see
-        `seconds_to_samples`), same meaning as
+        `neural_mi.data.grid.samples_in`), same meaning as
         ``Processing(..., x_params={'window_size':..., 'step_size':...})``
         when no `sample_rate` is set.
     encoder : callable, optional
@@ -280,9 +264,8 @@ class BundleShifter:
         self.shifters = OrderedDict()
         for name, spec in streams.items():
             period = periods[name]
-            # A duration read back in samples, with the tolerance a measured
-            # period needs (1000 * 0.001 / 0.001 is 999.999...).
-            n_keep = min(spec['raw'].shape[0], int(np.floor(duration / period + 1e-6)))
+            # The samples of this stream stamped inside the duration of the shortest stream.
+            n_keep = min(spec['raw'].shape[0], samples_in(duration, period))
             self.shifters[name] = WindowShifter(
                 spec['raw'][:n_keep], spec['window_size'], spec['step_size'],
                 spec.get('encoder'), max_shift=spec['step_size'] - 1 if shift else 0,

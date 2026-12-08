@@ -28,7 +28,8 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
-    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
+    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.grid', 'data.handler',
+        'data.plan',
         'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing', 'data.static', 'data.streams',
         'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
@@ -65,12 +66,10 @@ INSIDE_FUNCTIONS = {
     ('data.plan', 'RowPlan._rows_unfold', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan.build', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan.build', 'data.static'): 'W-09',
-    ('data.plan', 'RowPlan.cut', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan.geometry', 'data.rows'): 'W-09',
     ('data.plan', 'RowPlan.route', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'rows_line_up', 'exceptions'): 'W-09',
     ('data.shift_windowing', '_prep_shift_side', 'data.temporal'): 'W-09',
-    ('data.shift_windowing', 'seconds_to_samples', 'data.temporal'): 'W-09',
     ('data.shift_windowing', 'try_build_row_phase_dataset', 'data.handler'): 'W-09',
     ('data.shift_windowing', 'try_build_row_phase_dataset', 'data.static'): 'W-09',
 }

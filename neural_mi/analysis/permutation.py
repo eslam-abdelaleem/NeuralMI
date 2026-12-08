@@ -36,7 +36,7 @@ from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import _hashable
 from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
-from neural_mi.data.shift_windowing import seconds_to_samples
+from neural_mi.data.grid import samples_in
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
@@ -149,14 +149,14 @@ def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
         # No processor windows this series later (transfer entropy clears the
         # processors of the series it prepares): its rows are built from it by offset (transfer
         # entropy), or they are its samples.
-        return max(1, int(round(rows.span))) if rows is not None else 1
+        return samples_in(rows.span, 1.0) if rows is not None else 1
     if params.get('sample_rate'):
         period = 1.0 / float(params['sample_rate'])
     elif base_params.get('x_time') is not None and len(base_params['x_time']) > 1:
         period = float(np.median(np.diff(np.asarray(base_params['x_time'], dtype=float))))
     else:
         period = 1.0
-    return seconds_to_samples(float(window), period)
+    return samples_in(float(window), period)
 
 
 def _roll_rows(x: Any, offset: int) -> Any:

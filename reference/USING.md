@@ -811,35 +811,19 @@ The width of a window depends on the processor:
 
 | processor | width of a window of `window_size=w` |
 |---|---|
-| continuous | $w$ samples, covering $[t, t+w)$ |
+| continuous | the $\lceil w / p \rceil$ samples stamped inside $[t, t+w)$, for one sample every $p$ |
 | categorical | the number of categories, under `encoding='majority_vote'` and `'probability'`; categories times samples under `'full_trajectory'` |
 | spike, spike times | `max_spikes_per_window`, set by the densest window |
-| spike, with `bin_size` | $w / \mathrm{bin\_size}$ bins |
+| spike, with `bin_size` | $\lceil w / \mathrm{bin\_size} \rceil$ bins |
+
+A window contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A log message gives the number of samples whenever a window or a step is not a whole number of samples.
 
 `x_window_width` and `y_window_width` on a dataset built by `create_dataset`
 give the widths directly.
 
 ### Units of time
 
-A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of
-its clock. A continuous or categorical stream with a `sample_rate` but no clock
-is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A
-continuous or categorical stream with neither is windowed in samples. Spike
-times are taken as seconds. A spike stream therefore takes no clock, and a time
-vector given for it is reported and not read. `window_size` and `step_size` are
-in these units.
-A window that is not a whole number of samples takes every sample stamped inside
-it, so 0.5 s at 25 Hz takes 13 samples.
-Streams with different sample rates share one window and one step in time. When
-the step is a whole number of samples in every stream, each stream is cut by its
-own sample numbers. Otherwise the windows are placed on one grid in time, and
-each window is read at the rate of its stream, between samples where needed. An
-example is a step of 0.25 s, which is 7.5 samples at 30 Hz and 25 samples at
-100 Hz.
-The lags of `mode='lag'` are in seconds for spike data and for streams with a
-`sample_rate`. Every other stream counts its lags in samples even when it has a
-clock. On data that are already windowed, a lag counts windows. The library warns
-when this happens.
+A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time, and each window is read at the rate of its stream, between samples where needed. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. The lags of `mode='lag'` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
 
 `step_size` sets how far each window moves on. Below 1, it is taken as a fraction
 of `window_size`:

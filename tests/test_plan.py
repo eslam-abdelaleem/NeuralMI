@@ -229,6 +229,40 @@ class TestAWindowContainsEverySampleStampedInsideIt:
         for a, b in zip(windows[:-1], windows[1:]):
             assert not set(a[0].tolist()) & set(b[0].tolist())
 
+    def test_run_reads_the_windows_that_create_dataset_builds(self, monkeypatch):
+        """run() reads windows of 13 samples, as create_dataset builds them."""
+        widths = []
+        rows = RowPlan.rows
+
+        def spy(plan):
+            built = rows(plan)
+            widths.append(built['windows']['x'].shape[-1])
+            return built
+        monkeypatch.setattr(RowPlan, 'rows', spy)
+        x, params, _ = self._plan()
+        nmi.run(x, x, processing=nmi.Processing(x='continuous', x_params=params), estimator='ksg',
+                show_progress=False)
+        assert widths and set(widths) == {13}
+
+    def test_the_unfold_route_says_how_many_samples_a_window_takes(self, caplog):
+        _, _, plan = self._plan()
+        with caplog.at_level('INFO', logger='neural_mi'):
+            plan.rows()
+        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of stream 'x'. Each window "
+                "takes 13 samples. The windows step by 13 samples.") in caplog.text
+
+    def test_the_grid_route_cuts_windows_of_13_samples_and_says_so(self, caplog):
+        """Two rates put the plan on the grid in time. The 25 Hz stream takes 13 samples in a window, and the
+        step stays a duration."""
+        plan = _plan_of(OrderedDict(x=_sampled(25), y=_sampled(100)), window=0.5)
+        with caplog.at_level('INFO', logger='neural_mi'):
+            windows = plan.rows()['windows']
+        assert plan.route == 'grid'
+        assert windows['x'].shape[-1] == 13 and windows['y'].shape[-1] == 50
+        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of stream 'x'. Each window "
+                "takes 13 samples. The windows start 0.5 apart in time.") in caplog.text
+        assert "of stream 'y'" not in caplog.text
+
     @pytest.mark.parametrize('shift', [False, True])
     def test_a_chunk_of_k_rows_has_k_rows(self, shift):
         _, _, plan = self._plan(shift)

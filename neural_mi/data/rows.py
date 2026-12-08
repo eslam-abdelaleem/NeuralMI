@@ -19,11 +19,11 @@ Each training task also reports which rows it read (:func:`row_identity`), so
 that the terms of a difference, trained in separate tasks, can be checked to
 have read the same rows (:func:`neural_mi.analysis.quantity.combine_terms`).
 """
-import math
 import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
+from neural_mi.data.grid import samples_in
 from neural_mi.messages import user_stacklevel
 
 STEP_KEY = 'row_step'
@@ -49,7 +49,7 @@ class RowGeometry:
     def rows_per_span(self) -> int:
         """The consecutive rows that one row's span takes in, itself included: the rows it can share
         samples with on one side, plus one."""
-        return max(1, math.ceil(self.span / self.step - 1e-9))
+        return samples_in(self.span, self.step)
 
     @property
     def overlapping(self) -> bool:

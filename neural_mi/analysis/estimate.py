@@ -33,7 +33,8 @@ from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.arrays import _as_tensor, _ensure_cpu
 from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows, resolve_stream
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
-from neural_mi.data.shift_windowing import resolve_step_size, safe_n_windows, seconds_to_samples
+from neural_mi.data.grid import samples_in
+from neural_mi.data.shift_windowing import resolve_step_size, safe_n_windows
 from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import prepare
@@ -634,9 +635,9 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
     if getattr(x_data, 'ndim', None) != 2:
         return None
     period = 1.0 / wp['sample_rate'] if wp.get('sample_rate') else 1.0
-    step = seconds_to_samples(resolve_step_size(window, wp.get('step_size')), period)
+    step = samples_in(resolve_step_size(window, wp.get('step_size')), period)
     n_rows = x_data.shape[0] - int(round(largest_lag / period))
-    return safe_n_windows(max(n_rows, 0), seconds_to_samples(window, period), step,
+    return safe_n_windows(max(n_rows, 0), samples_in(window, period), step,
                           step - 1 if base_params.get('shift_windows') else 0), 'windows'
 
 def _held_out_count(n_rows: int, base_params: dict) -> int:

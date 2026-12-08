@@ -927,6 +927,9 @@ processors build their rows. A stream whose encoder centres and scales it channe
 by channel is marked as such. The line then ends by naming
 `Model(input_scaling='none')` as the setting that turns this off.
 
+**`A window of ... and a step of ... are ... and ... samples of stream '...'`**
+A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start.
+
 **`Dimensionality: the grid runs over embedding_dim 1 to ... because the reference fit has a participation ratio of ...`**, **`Dimensionality: the grid runs over ... values of embedding_dim from 1 to ... on a log scale`**
 The default grid reaches `Dimensionality(grid_reach=...)` times the participation
 ratio of the reference fit, because the ratio can fall below the true dimension.

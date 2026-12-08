@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one rule converts a duration to samples
+
+`neural_mi/data/grid.py` holds `samples_in(duration, period)`, the number of samples stamped inside a window that starts on a sample. A duration that is not a whole number of samples rounds up, so 0.5 s at 25 Hz holds 13 samples. Every conversion of a window, a step or a span of rows into samples calls it: the two routes of a row plan, the three processors that sample a stream, the permutation test, the report on the rows and `RowGeometry.rows_per_span`. `seconds_to_samples` and `slots_in_window` are gone. `BundleShifter` used to keep the samples of a stream that fit in the duration of the shortest stream, rounded down. It now keeps every sample stamped inside that duration. The warning on the width of `encoding='full_trajectory'` counts the samples of a window by the same rule. The grid route now logs, as the unfold route does, when a window or a step is not a whole number of the samples of a stream. The message has an entry in `reference/MESSAGES.md`, and `reference/USING.md` states the rule beside the table of widths. No number of the snapshot changed.
+
 ### Changed: a result imports its figures, and the report on the rows sits beside the plans
 
 The figures sit below the result in the layers of the package. `results.py` imports the figures, the animation and `band_floor` at its top, and `visualize` imports nothing from `results.py`. `_scalar`, `_finite`, `_unreliable_reasons` and `_rigorous_unreliable_reason` moved into `visualize/figures.py`. The report on the rows that reach the estimator (`_warn_small_sample` and its helpers) moved from `data/check.py` into `analysis/estimate.py`, beside the plans whose rows it counts, because it reads the grid, the split and the estimator of the call. `data/check.py` keeps the check of the streams. `_grid_settings` is now `grid.grid_settings`. No import of the package points to a higher layer.

@@ -125,6 +125,8 @@ round up. Data whose windows are whole numbers of samples are unaffected.
 **Done when.** `grep -rn "int(round" neural_mi/data/` shows no conversion of a duration, and the
 new tests pass.
 
+**As executed.** `samples_in` keeps the relative tolerance of `slots_in_window` in place of the absolute 1e-9 of item 2. With the absolute tolerance, an hour of a 30 Hz recording with a measured period gives 108001 samples instead of 108000 (`tests/test_shift_windowing.py`). `seconds_to_samples` and `slots_in_window` are gone, because a renamed function keeps no alias. Each of their callers calls `samples_in`. `RowGeometry.rows_per_span` and the count of windows of the report on the rows call it too. `BundleShifter` now keeps every sample of a stream stamped inside the duration of the shortest stream. One `int(round(...))` stays in `data/`. It converts a shift of the windows from the samples of the first stream into the samples of another stream (`BundleShifter.windows_at`). A shift is an offset in time and goes to the nearest sample, as a lag does. It is no duration of a window. One function, `_say_samples` in `data/plan.py`, writes the log message of item 4 on both routes. The message has an entry in `reference/MESSAGES.md`. `tests/test_plan.py` already compared `create_dataset` with the plan of the unfold route. A new test there spies on the rows that `run()` reads. No number of the snapshot changed.
+
 ### W-02 `create_dataset` reads the row plan
 
 **After the decided form.** The function keeps its arguments of today in this step, because the

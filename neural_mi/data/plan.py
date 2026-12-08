@@ -40,6 +40,7 @@ import numpy as np
 import torch
 
 from neural_mi.data.arrays import float_tensor, with_window_axis
+from neural_mi.data.grid import samples_in
 from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.data.shift_windowing import RowPhaseShifter
 from neural_mi.messages import logger
@@ -194,7 +195,7 @@ class RowPlan:
         """``'rows'`` for rows built already, ``'unfold'`` for streams on a regular clock that start
         together and step together, ``'grid'`` for everything else. A chunk keeps the route of the
         plan it was cut from, which its ``periods`` or its ``times`` record."""
-        from neural_mi.data.shift_windowing import seconds_to_samples, stream_period
+        from neural_mi.data.shift_windowing import stream_period
         kinds = {s.processor for s in self.streams.values()}
         if kinds == {None}:
             return 'rows'
@@ -210,7 +211,7 @@ class RowPlan:
             periods.append(period)
             starts.append(float(np.asarray(s.time, dtype=float).ravel()[0])
                           if s.time is not None and len(np.asarray(s.time)) else 0.0)
-            steps.append(seconds_to_samples(self.step, period) * period)
+            steps.append(samples_in(self.step, period) * period)
             lengths.append(len(s.data) * period)
         if max(starts) - min(starts) > 0.5 * max(periods):
             return 'grid'
@@ -272,18 +273,13 @@ class RowPlan:
                 'retention': self._retention, 'shifter': None}
 
     def _rows_unfold(self) -> Dict[str, Any]:
-        from neural_mi.data.shift_windowing import (BundleShifter, _prep_shift_side, seconds_to_samples,
-                                                    stream_spec)
+        from neural_mi.data.shift_windowing import BundleShifter, _prep_shift_side, stream_spec
         specs = OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
             raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
-            window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
-            if not (np.isclose(self.window / period, window) and np.isclose(self.step / period, step)):
-                logger.info(f"A window of {self.window:g} and a step of {self.step:g} are "
-                            f"{self.window / period:g} and {self.step / period:g} samples of stream "
-                            f"'{name}'. Each window takes {window} samples and the windows step by "
-                            f"{step} samples.")
+            window, step = samples_in(self.window, period), samples_in(self.step, period)
+            _say_samples(name, self.window, self.step, period, step)
             specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
@@ -303,6 +299,9 @@ class RowPlan:
         from neural_mi.data.handler import WindowManager, create_single_dataset, report_retention
         datasets = OrderedDict((name, create_single_dataset(s.data, s.time, s.processor, s.params))
                                for name, s in self.streams.items())
+        for name, ds in datasets.items():
+            if getattr(ds, 'period', None):
+                _say_samples(name, self.window, self.step, ds.period)
         manager = WindowManager(self.window, step_size=self.step_size)
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
@@ -387,7 +386,6 @@ class RowPlan:
         are taken as indexed. The rows of raw streams form one contiguous stretch, and the streams are
         cut to the stretch those rows and their shifts cover. The chunk is built by the route of this
         plan, so its rows are these rows."""
-        from neural_mi.data.shift_windowing import seconds_to_samples
         rows = np.asarray(rows, dtype=int)
         if self.route == 'rows':
             windows = self.rows()['windows']
@@ -406,13 +404,13 @@ class RowPlan:
             periods = OrderedDict((name, self._period(name)) for name in self.streams)
             needs = OrderedDict()
             for name, period in periods.items():
-                window, step = seconds_to_samples(self.window, period), seconds_to_samples(self.step, period)
+                window, step = samples_in(self.window, period), samples_in(self.step, period)
                 needs[name] = (lo * step, (hi - lo - 1) * step + window + (step - 1 if self.shift else 0))
             longest = max(need * periods[name] for name, (_, need) in needs.items())
             streams = OrderedDict()
             for name, s in self.streams.items():
                 a, need = needs[name]
-                b = a + max(need, seconds_to_samples(longest, periods[name]))
+                b = a + max(need, samples_in(longest, periods[name]))
                 time = None if s.time is None else np.asarray(s.time)[a:b]
                 streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
             return RowPlan(streams, shift=self.shift, periods=periods)
@@ -429,6 +427,20 @@ class RowPlan:
             return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
         return RowPlan(streams, shift=self.shift, periods=self._periods, row_geometry=self.row_geometry,
                        phases=self.phases, kinds=self.kinds)
+
+
+
+def _say_samples(name: str, window: float, step: float, period: float, step_samples: Optional[int] = None):
+    """Log that a window or a step is not a whole number of the samples of stream ``name``, with the samples
+    that each window takes. On the unfold route the windows step by ``step_samples`` samples. On the grid
+    route the step stays a duration. The messages of a call group the repeats of this message."""
+    in_window, in_step = window / period, step / period
+    if np.isclose(in_window, round(in_window)) and np.isclose(in_step, round(in_step)):
+        return
+    moves = (f"The windows step by {step_samples} samples." if step_samples is not None
+             else f"The windows start {step:g} apart in time.")
+    logger.info(f"A window of {window:g} and a step of {step:g} are {in_window:g} and {in_step:g} samples of "
+                f"stream '{name}'. Each window takes {samples_in(window, period)} samples. {moves}")
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ from neural_mi.devices import get_device
 import warnings
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.defaults import PROCESSOR_DEFAULTS
+from neural_mi.data.grid import samples_in
 
 _CONTINUOUS = PROCESSOR_DEFAULTS['continuous']
 _CATEGORICAL = PROCESSOR_DEFAULTS['categorical']
@@ -63,26 +64,6 @@ def relabel_categorical_data(data) -> np.ndarray:
             f"remap them to [0, n_categories) first."
         )
     return np.asarray(arr, dtype=np.int32)
-
-
-def slots_in_window(window_size: float, unit: float) -> int:
-    """How many units of length ``unit`` fit in a window of ``window_size``.
-
-    A ceiling with a tolerance, because ``unit`` is usually a *measured*
-    period. The median gap of a real 30 Hz time vector comes back as
-    0.03333333333333144, so ``window_size / unit`` is 30.000000000001705 and a
-    bare ``ceil`` asks for a 31st slot the window does not contain. That extra slot reaches past the window's end, so the boundary sample lands in two windows at ``step_size = window_size`` and undoes the half-open tiling
-    the processors otherwise agree on.
-
-    A ratio within a relative 1e-9 of a whole number is taken as that number.
-    Anything genuinely fractional still rounds up, so a 0.5 s window at 25 Hz
-    keeps the 13th slot that its 12.5 samples need.
-    """
-    ratio = window_size / unit
-    nearest = round(ratio)
-    if nearest >= 1 and abs(ratio - nearest) <= 1e-9 * nearest:
-        return int(nearest)
-    return int(np.ceil(ratio))
 
 
 def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
@@ -376,7 +357,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
         Assumes a fixed sample rate outside large jumps, for efficiency.
         """
-        self.max_samples_per_window = slots_in_window(
+        self.max_samples_per_window = samples_in(
             self.window_manager.window_size, self.period)
     
     def move_data_to_windows(self):
@@ -823,7 +804,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
 
     def _compute_max_samples_per_window(self):
         """Number of bins per window = ceil(window_size / bin_size)."""
-        self.max_samples_per_window = slots_in_window(
+        self.max_samples_per_window = samples_in(
             self.window_manager.window_size, self.bin_size)
 
     def get_temporal_extent(self):
@@ -982,7 +963,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     
     def _compute_max_samples_per_window(self):
         """Compute maximum samples that fit in a window."""
-        self.max_samples_per_window = slots_in_window(
+        self.max_samples_per_window = samples_in(
             self.window_manager.window_size, self.period)
     
     def move_data_to_windows(self):
@@ -998,7 +979,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         
         logger.debug(f"CategoricalWindowDataset: using encoding='{self.encoding}'")
         if self.encoding == 'full_trajectory':
-            max_samples = int(np.ceil(self.window_manager.window_size / self.period))
+            max_samples = samples_in(self.window_manager.window_size, self.period)
             enc_dim = self.n_categories * max_samples
             if enc_dim > self.max_encoding_width:
                 warnings.warn(

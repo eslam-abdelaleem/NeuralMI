@@ -4,12 +4,15 @@ conversion, the categorical reslice+encode path, the bundle that keeps streams
 in step, the vectorized spike windowing it sits alongside (data/temporal.py),
 and which route a row plan takes (data/plan.py)."""
 import warnings
+from collections import OrderedDict
+
 import numpy as np
 import torch
 import pytest
 
+from neural_mi.data.grid import samples_in
 from neural_mi.data.shift_windowing import (
-    seconds_to_samples, resolve_step_size, make_categorical_encoder, WindowShifter,
+    BundleShifter, resolve_step_size, make_categorical_encoder, WindowShifter,
 )
 from neural_mi.data.temporal import (
     CategoricalWindowDataset, relabel_categorical_data,
@@ -18,18 +21,28 @@ from neural_mi.data.temporal import (
 from neural_mi.data.handler import WindowManager
 
 
-def test_seconds_to_samples():
-    assert seconds_to_samples(0.5, 1.0 / 1000.0) == 500
-    assert seconds_to_samples(1.0, 1.0) == 1  # no sample_rate -> already "samples"
-    assert seconds_to_samples(0.01, 1.0) == 1  # rounds up to at least 1
+def test_samples_in():
+    assert samples_in(0.5, 1.0 / 1000.0) == 500
+    assert samples_in(1.0, 1.0) == 1  # no sample_rate -> already "samples"
+    assert samples_in(0.01, 1.0) == 1  # rounds up to at least 1
 
 
 @pytest.mark.parametrize('value, period, expected', [
     (0.5, 0.04, 13), (0.25, 0.1, 3), (13.5, 1.0, 14), (0.3, 0.1, 3), (1.0, 0.1, 10),
-    (1.0, 0.03333333333333144, 30),
+    (1.0, 0.03333333333333144, 30), (3600.0, 0.03333333333330302, 108000),
 ])
 def test_a_window_takes_every_sample_stamped_inside_it(value, period, expected):
-    assert seconds_to_samples(value, period) == expected
+    """The first four rows are the four columns of the table of W-01. The last two are measured periods of a
+    30 Hz time vector, of 300 s and of 3700 s."""
+    assert samples_in(value, period) == expected
+
+
+def test_a_bundle_keeps_every_sample_stamped_inside_the_shortest_stream():
+    """The first stream lasts 0.5 s. The second, at 25 Hz, has 13 samples stamped inside that time."""
+    from neural_mi.data.shift_windowing import stream_spec
+    bundle = BundleShifter(OrderedDict(a=stream_spec(torch.zeros(100, 1), 1, 1, None, 0.005),
+                                       b=stream_spec(torch.zeros(1000, 1), 1, 1, None, 0.04)))
+    assert bundle.shifters['b'].raw.shape[0] == 13
 
 
 class TestResolveStepSize:
@@ -124,7 +137,7 @@ class TestBundleShifterDifferentSampleRates:
         raw_x = torch.randn(10000, 2)  # 1000 Hz, 10 sec
         raw_y = torch.randn(5000, 2)   # 500 Hz, 10 sec
         period_x, period_y = 1.0 / 1000.0, 1.0 / 500.0
-        wsx, wsy = seconds_to_samples(0.5, period_x), seconds_to_samples(0.5, period_y)
+        wsx, wsy = samples_in(0.5, period_x), samples_in(0.5, period_y)
         shifter = BundleShifter(OrderedDict(x=stream_spec(raw_x, wsx, wsx, period=period_x),
                                             y=stream_spec(raw_y, wsy, wsy, period=period_y)), shift=True)
         n_windows = shifter.n_windows
