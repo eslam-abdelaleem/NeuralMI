@@ -324,12 +324,12 @@ def test_critic_chunking_equivalency(critic_type):
     else:
         critic_class = SeparableCritic
 
-    # 1. Run without chunking (max_n_batches > batch_size)
-    critic_full = critic_class(**kwargs, max_n_batches=100)
+    # 1. Run without chunking (max_n_batches > batch_size). A critic chunks only in evaluation.
+    critic_full = critic_class(**kwargs, max_n_batches=100).eval()
     scores_full, kl_full = critic_full(x_data, y_data)
 
     # 2. Run with aggressive chunking (max_n_batches < batch_size)
-    critic_chunked = critic_class(**kwargs, max_n_batches=3)
+    critic_chunked = critic_class(**kwargs, max_n_batches=3).eval()
     scores_chunked, kl_chunked = critic_chunked(x_data, y_data)
 
     # 3. Assert mathematical equivalence.
@@ -341,6 +341,23 @@ def test_critic_chunking_equivalency(critic_type):
         f"{critic_type} chunking altered the score matrix!"
     assert torch.allclose(kl_full, kl_chunked, rtol=1e-4, atol=1e-4), \
         f"{critic_type} chunking altered the variational KL loss!"
+
+
+def test_a_critic_in_training_embeds_the_whole_batch_at_once():
+    """In training an encoder embeds the whole batch at once, whatever max_n_batches says. Chunks would normalise
+    each chunk of a batch-norm layer by its own statistics (plan/part2/established/chunking_in_training.py)."""
+    from neural_mi.models.factory import build_critic
+    params = dict(embedding_model='mlp', hidden_dim=16, n_layers=2, embedding_dim=4, norm_layer='batch',
+                  input_dim_x=6, input_dim_y=6, n_channels_x=6, n_channels_y=6, use_variational=False,
+                  shared_encoder=False)
+    x = torch.randn(96, 6, 1) * torch.linspace(0.5, 3, 96)[:, None, None]
+    y = torch.randn(96, 6, 1)
+    embedded = []
+    for max_n_batches in (512, 16):
+        torch.manual_seed(1)
+        critic = build_critic('separable', dict(params, max_n_batches=max_n_batches)).train()
+        embedded.append(critic.get_embeddings(x, y)[0])
+    assert torch.equal(embedded[0], embedded[1])
 
 # --- Gradient Tests for Critics ---
 

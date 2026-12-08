@@ -1080,6 +1080,8 @@ Chunking in training mode is still to establish.
 
 **Done when.** `Trainer.__init__.__doc__` is not `None`.
 
+**As executed.** Two commits. h1 made items 1 to 3. The docstring of `Trainer.__init__` got a first line, and `train()` declares that it returns a `TrainingRun`. The trainer moves the decoders when it is built and no longer in `train()`. `get_embeddings` is the one method. A custom critic defines it, so the pages and the message of the refusal name it in place of `get_training_embeddings`. h2 made item 4. A script established the reading of the audit (`established/chunking_in_training.py`). In training, chunks of 64 rows changed the embeddings of an encoder with a batch-norm layer by up to 2.77 and its running mean by 0.025. They kept 1,172,992 bytes for the backward pass where one pass kept 926,080. In evaluation the chunks changed nothing. `names.md` renames the setting to `max_rows_at_once` in phase N, so it is a number of rows. A network reads the whole batch at once in training (`self.training`) and reads at most `max_n_batches` rows at once in evaluation. The rows of a network that scores pairs are the pairs. The test of chunking now runs the critics in evaluation mode. A new test checks that a critic with a batch-norm layer embeds a training batch alike with `max_n_batches` 512 and 16.
+
 ### T-08 The encoders share what they repeat
 
 **Why.** `GRU` and `LSTM` are nearly identical (models/embeddings.py:409-507). The Xavier

@@ -3169,7 +3169,7 @@ contain nothing.
 - [x] T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`
 - [x] T-05 Precision and dimensionality use public hooks of the trainer
 - [x] T-06 `run_training_task` becomes a short function
-- [ ] T-07 Small repairs in the trainer and the critics
+- [x] T-07 Small repairs in the trainer and the critics
 - [ ] T-08 The encoders share what they repeat
 
 **A. Public API**

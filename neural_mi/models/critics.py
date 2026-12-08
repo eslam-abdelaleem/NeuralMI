@@ -197,6 +197,11 @@ class BaseCritic(nn.Module):
     def _compute_embeddings_chunked(self, x, y, net_x, net_y, max_n_batches, use_variational):
         """Computes embeddings efficiently, accumulating KL from the variational wrappers.
 
+        In evaluation an encoder embeds at most ``max_n_batches`` rows at once, which bounds the memory of an
+        evaluation of many rows. In training it embeds the whole batch at once. Chunks would split the statistics
+        of a batch-norm layer, and autograd would keep the activations of every chunk for the backward pass, so
+        chunks save no memory there (plan/part2/established/chunking_in_training.py).
+
         ``VariationalWrapper.forward`` already returns a per-sample-mean KL (raw KL
         summed over the embedding dimensions and batch, then divided by batch size).
         We accumulate those per-sample means across chunks and average them, no
@@ -206,8 +211,8 @@ class BaseCritic(nn.Module):
         batch_size = _batch_size_of(x)
         n_chunks = 0
 
-        # Fast path for small datasets, wrapper already gives per-sample mean KL.
-        if batch_size <= max_n_batches:
+        # One pass in training and for few rows. The wrapper already gives per-sample mean KL.
+        if self.training or batch_size <= max_n_batches:
             x_out = net_x(x)
             y_out = net_y(y)
             x_embedded, y_embedded, total_kl = self._get_embeddings_and_kl(x_out, y_out)
@@ -362,7 +367,9 @@ class HybridCritic(BaseCritic):
         #    so the full (N², 2d) pair tensor is never materialized at once.
         if _is_plain_mlp(self.decision_head):
             return _score_pairs(self.decision_head, x_embedded, y_embedded), total_kl_loss
-        chunk_rows = max(1, self.max_n_batches // batch_size)
+        # In evaluation a chunk holds at most max_n_batches pairs. In training the head scores the whole batch
+        # at once, as the encoders embed it (_compute_embeddings_chunked).
+        chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=x_embedded.device)
         y_exp = y_embedded.unsqueeze(0)  # (1, N, d), shared view, no copy
 
@@ -427,10 +434,12 @@ class ConcatCritic(BaseCritic):
             return (_score_pairs(self.embedding_net, x_flat, y_flat),
                     torch.tensor(0.0, device=y.device))
 
-        # Row-wise chunking: process chunk_rows rows of x per iteration.
-        # Each chunk contains chunk_rows * N pairs, bounding peak memory to
-        # max_n_batches pairs, same budget as the original flat-index loop.
-        chunk_rows = max(1, self.max_n_batches // batch_size)
+        # Row-wise chunking in evaluation: process chunk_rows rows of x per
+        # iteration. Each chunk contains chunk_rows * N pairs, bounding peak
+        # memory to max_n_batches pairs. In training the network scores the
+        # whole batch at once, as the encoders embed it
+        # (_compute_embeddings_chunked).
+        chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=y.device)
         total_kl_acc = torch.tensor(0.0, device=y.device)
         n_pair_chunks = 0
