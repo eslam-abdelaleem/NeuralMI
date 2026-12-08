@@ -862,10 +862,8 @@ def _run_flat(
         DataValidator(x_data, y_data, processor_type_x, processor_type_y).validate()
     
         # A 3-D array/tensor passed with processor_type=None is already
-        # pre-windowed (N, C, W) sequential data, not a StaticDataset -- this
-        # matches the same auto-detection ParameterSweep uses
-        # to allow an encoder that needs a time axis on pre-processed data
-        # without re-running a processor.
+        # pre-windowed (N, C, W) sequential data, so an encoder that needs a
+        # time axis may read it without a processor.
         _has_time_dim = hasattr(x_data, 'ndim') and x_data.ndim == 3
         # mode='transfer' builds its own (N, C, history_window) arrays from
         # raw 2-D (T, n_channels) input internally, by offset

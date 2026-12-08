@@ -2,7 +2,7 @@
 """Tests that random_seed actually reproduces results across separate run()
 calls, at any n_workers, as documented in run()'s own docstring.
 
-Found via a broad correctness audit: ParameterSweep._prepare_tasks (sweep.py)
+Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
 and AnalysisWorkflow._prepare_tasks (rigorous.py) built each task's run_id
 with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
 the per-task training seed by hashing that run_id -- so the effective seed

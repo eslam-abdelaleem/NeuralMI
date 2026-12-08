@@ -622,7 +622,7 @@ class _Chunker:
         if isinstance(x_data, RowPlan):
             self.plan = x_data
         elif params.get('processor_type_x') is not None and getattr(x_data, 'ndim', None) != 3:
-            self.plan = RowPlan.of_pair(x_data, y_data, params)
+            self.plan = pair_plan(x_data, y_data, params)
         else:
             self.plan = None
         raw = self.plan is not None and self.plan.route != 'rows'
@@ -714,16 +714,6 @@ class AnalysisWorkflow:
         # Copy so callers of run_rigorous_analysis() (or AnalysisWorkflow
         # directly) never see their base_params dict mutated in place.
         self.base_params = dict(base_params)
-        # Raw (2-D) data windowed inside each task has no per-window shape
-        # yet, so task.py infers the dimensions once a chunk is windowed. A
-        # spike list has no .shape at all and is left to the task as well.
-        if hasattr(x_data, 'shape') and x_data.ndim != 2:
-            self.base_params.update({
-                'input_dim_x': int(np.prod(x_data.shape[1:])),
-                'input_dim_y': int(np.prod(y_data.shape[1:])),
-                'n_channels_x': x_data.shape[1],
-                'n_channels_y': y_data.shape[1],
-            })
         self.base_params.update(kwargs)
 
     def run(self, param_grid: Optional[Dict[str, List]] = None,

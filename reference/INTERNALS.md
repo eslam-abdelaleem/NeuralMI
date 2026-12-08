@@ -43,7 +43,6 @@ moved in time.
 | `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
 | `runner.py` | `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers, and `workers_for`, the rule that gives the workers to the outermost list with more than one task. `choose_device` and `with_device` give the device a call trains on when it names none. It is chosen once per call (`one_call`) by timing the first network on the CPU and, when the call is long enough, on the GPU |
 | `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
-| `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat |
 | `quantity.py` | `QUANTITIES`, the one declaration of each quantity: its terms (`Term`), its names, its parameters and, for a quantity at chosen times, the offsets of its rows (`te_spec` among them). `Quantity` asks for a kind and `resolve_quantity` checks the request. The module also holds the functions that combine the terms: `combine_terms`, `rung`, `amplification_factor`, `warn_combination` and `directionality_index` |
 | `task.py` | `run_training_task` (one training run from parameters to a record) and a small cache of static datasets |
 | `rigorous.py` | the $\gamma$ ladder, `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics, for `mode='rigorous'` and for the rigorous difference quantities |
@@ -254,10 +253,7 @@ that were built already (`'rows'`) packs them as given.
 make up the term's X (one stream, or a pair of the rest of X and the
 conditioning set) and those that make up its Y. Every term takes its rows from
 the plan through `TermRows`. Every term of a difference therefore takes the same
-rows, the same kept windows and the same per-stream fits. `task.py` builds every
-raw dataset in this way: a term's dataset from its `TermRows` and a pair's
-dataset from `RowPlan.of_pair`. A plan that does not shift is cut once in
-`run()` (`RowPlan.materialize`), so its rows reach the tasks already built. A
+rows, the same kept windows and the same per-stream fits. Every task reads a `TermRows`, and `task.py` builds its dataset from it. `run()` builds one plan of the streams of every mode but transfer entropy, and `estimate.pair_plan` builds the plan of a pair. A plan that does not shift is cut once in `run()` (`RowPlan.materialize`), so its rows reach the tasks already built. A
 plan that shifts reaches each task raw. Its dataset carries a shifter that draws
 one offset per epoch within one step and moves every stream by it. The shifter
 moves the streams either by sample number or, on the grid in time, by windowing

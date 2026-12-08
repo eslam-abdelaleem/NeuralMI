@@ -245,8 +245,7 @@ class ParameterValidator:
             where = f"Processing({name}_params=...)"
             if proc_type in PROCESSOR_PARAMS_SCHEMA:
                 allowed = set(PROCESSOR_PARAMS_SCHEMA[proc_type])
-                # 'preprocessed' is an internal flag the engine sets.
-                unknown = set(proc_params.keys()) - allowed - {'preprocessed'}
+                unknown = set(proc_params.keys()) - allowed
                 if unknown:
                     raise ValueError(
                         f"Unknown parameters for the {proc_type} processor in {where}: "

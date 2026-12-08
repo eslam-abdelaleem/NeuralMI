@@ -7,10 +7,10 @@ joint past with X, over Y's past alone:
     TE(X→Y) = I(y_future ; x_past | y_past)
              = I(x_past, y_past ; y_future) - I(y_past ; y_future)
 
-Both component MI values are estimated with ``ParameterSweep``. The past and
-future arrays come from the raw series through the one builder of rows by
-offset (:func:`neural_mi.data.offsets.build_rows`), with the offsets of
+The histories come from the raw series through the one builder of rows by
+offset (:func:`neural_mi.data.offsets.plan_by_offsets`), with the offsets of
 :func:`neural_mi.analysis.quantity.te_spec`, set by ``history_window`` and ``prediction_horizon``.
+Both terms train with :func:`neural_mi.analysis.estimate.estimate_terms`.
 """
 import torch
 from typing import Dict, Any, Optional

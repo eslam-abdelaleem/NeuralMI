@@ -479,7 +479,8 @@ class TestTheNullMovesX:
         from neural_mi.analysis.permutation import shift_x
         x = np.arange(40, dtype=float)[:, None]
         np.random.seed(3)
-        shuffled = shift_x(x, {'processor_params_x': {'window_size': 5}}, 'block', min_shift=MIN_SHIFT)[:, 0]
+        params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 5}}
+        shuffled = shift_x(x, params, 'block', min_shift=MIN_SHIFT)[:, 0]
         blocks = shuffled.reshape(8, 5)
         assert all(np.all(np.diff(b) == 1) and b[0] % 5 == 0 for b in blocks)
         assert not np.array_equal(shuffled, x[:, 0])

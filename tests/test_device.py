@@ -13,6 +13,8 @@ import neural_mi as nmi
 from neural_mi.analysis import runner as dev
 from neural_mi.analysis.task import run_training_task
 from neural_mi.validation import ParameterValidator
+from neural_mi.analysis.estimate import pair_plan
+from neural_mi.data.plan import PAIR, TermRows
 
 
 def _tasks(n, n_epochs=100):
@@ -73,7 +75,8 @@ def test_timing_a_task_does_not_train_it():
     x = rng.standard_normal((1000, 3)).astype(np.float32)
     params = {'device': 'cpu', 'batch_size': 64, '_time_steps': True}
     ParameterValidator({'base_params': params}).apply_defaults()
-    timed = run_training_task((x, x + rng.standard_normal(x.shape).astype(np.float32), params, 'run_0'))
+    y = x + rng.standard_normal(x.shape).astype(np.float32)
+    timed = run_training_task((TermRows(pair_plan(x, y, params), PAIR), None, params, 'run_0'))
     assert set(timed) == {'seconds_per_step', 'steps_per_epoch'}
     assert timed['seconds_per_step'] > 0
     assert timed['steps_per_epoch'] == math.ceil(int(1000 * params['train_fraction']) / 64)

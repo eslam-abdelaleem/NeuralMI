@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: the forms of data that came before the row plan
+
+Every task now reads `TermRows`, the rows of its term in a row plan. `run_training_task` no longer accepts other data, and its dataset cache, which served arrays passed to the task, is gone. `ParameterSweep` and the module `analysis/sweep.py` are gone, because every sweep runs through `estimate_terms` or `estimate.grid_tasks`. `RowPlan.of_pair` and `count_rows` are gone, and `estimate.pair_plan` builds the plan of a pair. The ladder of plain MI no longer infers the sizes of its inputs, because each task reads them from its rows. The engine no longer marks the settings of a stream as `'preprocessed'`, and the check of the settings no longer allows that key. Transfer entropy marks the series that it prepares by clearing their processors. No number changes.
+
 ### Changed: `run()` builds one plan of the streams for every mode
 
 `_run_flat` built the rows of a call in five branches. It now builds one row plan of the streams for every mode but transfer entropy, which builds its histories itself. The plan holds the streams that a processor windows or the rows passed in built already. Rows that do not shift are built once in `run()`, and rows that shift stay unbuilt, so that each task builds them in its own process. The data check counts the rows of the plan. The lag analysis keeps an unbuilt plan, because it shifts the raw streams itself, and its rows are counted at its largest lag as before. The lag, pairwise and dimensionality modes read their streams from the plan. A plan that is built keeps the geometry of the plan that it came from. A conditional quantity at chosen times whose stride thins its rows and whose rows shift now keeps one row in every phase, as plain MI does. Before, every task of such a call trained on all the rows built at every step, so the stride had no effect: `mi_rate` with `stride=3` and `shift_windows=True` trained on 897 rows instead of 299 (`plan/part2/established/e05_conditional_stride_phases.py`). The numbers of such a call change. No number in the snapshot changes.

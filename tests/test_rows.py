@@ -14,6 +14,7 @@ import torch
 import neural_mi as nmi
 from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record_rows, row_geometry, row_identity,
                                  same_rows, window_rows)
+from neural_mi.analysis.estimate import pair_plan
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = nmi.Training(n_epochs=2, batch_size=32)
@@ -193,7 +194,7 @@ class TestBlockShuffle:
         (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0}, 4),
         (torch.zeros(400, 1), {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 10}}, 10),
         (torch.zeros(400, 1), {'row_step': 1.0, 'row_span': 4.0,
-                               'processor_params_x': {'window_size': 1, 'preprocessed': True}}, 4),
+                               'processor_params_x': {'window_size': 1}}, 4),
     ], ids=['offset_rows', 'strided_rows', 'unknown_rows', 'transfer_series', 'series_windowed_later',
             'transfer_series_off_a_grid'])
     def test_a_block_holds_the_rows_one_row_spans(self, x, params, rows):
@@ -299,7 +300,7 @@ class TestRowIdentity:
         x, y = _series()
         params = {'shift_windows': True, 'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
                   'processor_params_x': {'window_size': 10, 'step_size': 0.5}}
-        plan = RowPlan.of_pair(x, y, params)
+        plan = pair_plan(x, y, params)
         dataset = plan.build(PAIR)
         identity = row_identity(dataset, params)
         assert identity == plan.identity()

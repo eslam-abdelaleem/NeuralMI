@@ -621,8 +621,6 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     base_params = call.base_params
     base_params['processor_type_x'] = None
     base_params['processor_type_y'] = None
-    for key in ('processor_params_x', 'processor_params_y'):
-        base_params[key] = {**(base_params.get(key) or {}), 'preprocessed': True}
     # The kind of the rows of each series, as run() decided it before the processors were cleared above. Each
     # group of histories takes its kind from the series it reads (data.offsets.plan_by_offsets).
     kinds = {'x': stream_kind_of(call.processor_type_x, call.processor_params_x),

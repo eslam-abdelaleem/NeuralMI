@@ -16,6 +16,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.data.plan import PAIR, Roles, RowPlan, resolve_stream
+from neural_mi.analysis.estimate import pair_plan
 
 
 def _spikes(rng, start, end=120.0, rate=5.0, n=3):
@@ -84,7 +85,7 @@ class TestSettingsResolvedOnce:
         x = rng.standard_normal((2000, 2))
         params = {'processor_type_x': 'continuous', 'processor_type_y': 'categorical',
                   'processor_params_x': {'window_size': 0.2, 'sample_rate': 100.0}, 'shift_windows': True}
-        plan = RowPlan.of_pair(x, rng.integers(0, 3, (2000, 1)), params)
+        plan = pair_plan(x, rng.integers(0, 3, (2000, 1)), params)
         assert plan.streams['y'].params['sample_rate'] == 100.0
         assert plan.rows()['windows']['y'].shape[0] == len(plan)
 

@@ -903,9 +903,6 @@ removed.
 A custom encoder that cannot receive the setting keeps the bias terms in its
 layers. Accept `bias` in its `__init__` and pass it to the layers.
 
-**`No tasks to run. Your sweep_grid might be empty`**
-The grid produced no tasks.
-
 **`FFMpeg was not found and the animation is written with PillowWriter as a GIF`**
 Install ffmpeg to write MP4.
 

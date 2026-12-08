@@ -6,6 +6,8 @@ import neural_mi as nmi
 from neural_mi import Model, Training, Processing, Lag, Split
 import torch
 from unittest.mock import patch
+from neural_mi.analysis.estimate import pair_plan
+from neural_mi.data.plan import PAIR, TermRows
 
 # Window shifting disabled so the tests see fixed rows.
 MODEL_TEST = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
@@ -185,7 +187,7 @@ def test_task_parameter_routing():
         mock_train.return_value = {'train_mi': 1.0, 'test_mi': 1.0, 'test_mi_history': [1.0]}
         
         # Run the task
-        run_training_task((x_data, y_data, params, 'test_run'))
+        run_training_task((TermRows(pair_plan(x_data, y_data, params), PAIR), None, params, 'test_run'))
         
         # Verify trainer.train was called exactly once
         assert mock_train.call_count == 1

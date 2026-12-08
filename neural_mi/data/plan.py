@@ -173,20 +173,6 @@ class RowPlan:
                                  "processor_params.")
             self.step = resolve_step_size(self.window, self.step_size)
 
-    @classmethod
-    def of_pair(cls, x_data, y_data, params: Dict[str, Any]) -> 'RowPlan':
-        """The plan of an X and a Y read with the processors and settings in a task's ``params``. A Y
-        without a processor or settings of its own reads with X's."""
-        from neural_mi.defaults import setting, stream_processing
-        kind_x = params.get('processor_type_x')
-        params_x = params.get('processor_params_x') or {}
-        kind_y, params_y = stream_processing(params.get('processor_type_y'), params.get('processor_params_y'),
-                                             kind_x, params_x, y_data)
-        streams = OrderedDict(x=resolve_stream(x_data, params.get('x_time'), kind_x, params_x))
-        if y_data is not None:
-            streams['y'] = resolve_stream(y_data, params.get('y_time'), kind_y, params_y)
-        return cls(streams, shift=setting(params, 'shift_windows'))
-
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known."""
         from neural_mi.data.rows import RowGeometry
@@ -453,14 +439,6 @@ class TermRows:
 
     def dataset(self, data_device: str = 'cpu'):
         return self.plan.build(self.roles, data_device)
-
-
-def count_rows(x_data, y_data, params: Dict[str, Any]) -> int:
-    """How many rows a task builds from ``x_data`` and ``y_data`` with ``params``: the rows of their plan
-    when a processor windows them, otherwise the rows given."""
-    if params.get('processor_type_x') is not None and getattr(x_data, 'ndim', None) != 3:
-        return len(RowPlan.of_pair(x_data, y_data, params))
-    return x_data.shape[0] if hasattr(x_data, 'shape') else len(x_data)
 
 
 # ---------------------------------------------------------------------------

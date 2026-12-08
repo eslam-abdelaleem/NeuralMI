@@ -8,6 +8,15 @@ from unittest.mock import MagicMock, patch
 from neural_mi.models.embeddings import CNN2D
 from neural_mi.models import CNN2D as CNN2D_from_init
 from neural_mi.models.factory import build_critic
+from collections import OrderedDict
+
+from neural_mi.data.plan import PAIR, RowPlan, Stream, TermRows
+
+
+def _rows():
+    """The rows of a task: images of shape (10, 3, 8, 8) for X and Y, passed in built already."""
+    images = torch.zeros(10, 3, 8, 8)
+    return TermRows(RowPlan(OrderedDict(x=Stream(images), y=Stream(images.clone()))), PAIR)
 
 
 # ---------------------------------------------------------------------------
@@ -147,19 +156,9 @@ class TestBuildCriticCNN2D:
 class TestFourDInputHandling:
     """Verify input_dim computation and warnings/errors for 4-D dataset tensors."""
 
-    def _mock_dataset(self, shape_x, shape_y=None):
-        """Return a mock PairedDataset whose .x_data / .y_data have the given shape."""
-        from unittest.mock import MagicMock
-        ds = MagicMock()
-        ds.x_data = torch.zeros(shape_x)
-        ds.y_data = torch.zeros(shape_y) if shape_y else None
-        return ds
-
-    @patch('neural_mi.analysis.task.create_dataset')
     @patch('neural_mi.analysis.task.build_critic')
-    def test_4d_input_dim_computed_correctly(self, mock_bc, mock_cd):
+    def test_4d_input_dim_computed_correctly(self, mock_bc):
         """input_dim_x = C*H*W for 4-D input."""
-        mock_cd.return_value = self._mock_dataset((10, 3, 8, 8), (10, 3, 8, 8))
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
@@ -172,18 +171,16 @@ class TestFourDInputHandling:
             'verbose': False, 'show_progress': False,
         }
         try:
-            run_training_task((torch.zeros(10, 3, 8, 8), torch.zeros(10, 3, 8, 8), params, 0))
+            run_training_task((_rows(), None, params, 0))
         except Exception:
             pass  # We only care that build_critic was called with the right params
         call_kwargs = mock_bc.call_args[0][1]
         assert call_kwargs.get('input_dim_x') == 3 * 8 * 8
         assert call_kwargs.get('n_channels_x') == 3
 
-    @patch('neural_mi.analysis.task.create_dataset')
     @patch('neural_mi.analysis.task.build_critic')
-    def test_cnn1d_4d_raises(self, mock_bc, mock_cd):
+    def test_cnn1d_4d_raises(self, mock_bc):
         """embedding_model='cnn' must raise ValueError on 4-D input."""
-        mock_cd.return_value = self._mock_dataset((10, 3, 8, 8), (10, 3, 8, 8))
         mock_bc.return_value = MagicMock()
 
         from neural_mi.analysis.task import run_training_task
@@ -195,13 +192,11 @@ class TestFourDInputHandling:
             'verbose': False, 'show_progress': False,
         }
         with pytest.raises(ValueError, match="CNN1D"):
-            run_training_task((torch.zeros(10, 3, 8, 8), torch.zeros(10, 3, 8, 8), params, 0))
+            run_training_task((_rows(), None, params, 0))
 
-    @patch('neural_mi.analysis.task.create_dataset')
     @patch('neural_mi.analysis.task.build_critic')
-    def test_sequence_model_4d_warns(self, mock_bc, mock_cd):
+    def test_sequence_model_4d_warns(self, mock_bc):
         """Sequence models (gru, lstm, tcn, transformer) must emit UserWarning on 4-D."""
-        mock_cd.return_value = self._mock_dataset((10, 3, 8, 8), (10, 3, 8, 8))
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
@@ -217,7 +212,7 @@ class TestFourDInputHandling:
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 try:
-                    run_training_task((torch.zeros(10, 3, 8, 8), torch.zeros(10, 3, 8, 8),
+                    run_training_task((_rows(),  None,
                                        params, 0))
                 except Exception:
                     pass
@@ -225,11 +220,9 @@ class TestFourDInputHandling:
             assert any('4-D' in m or '4D' in m or 'spatial' in m.lower() for m in msgs), \
                 f"Expected 4-D warning for '{model}', got: {msgs}"
 
-    @patch('neural_mi.analysis.task.create_dataset')
     @patch('neural_mi.analysis.task.build_critic')
-    def test_mlp_4d_no_warning(self, mock_bc, mock_cd):
+    def test_mlp_4d_no_warning(self, mock_bc):
         """MLP + 4-D should NOT emit a UserWarning — it flattens silently."""
-        mock_cd.return_value = self._mock_dataset((10, 3, 8, 8), (10, 3, 8, 8))
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
@@ -244,7 +237,7 @@ class TestFourDInputHandling:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             try:
-                run_training_task((torch.zeros(10, 3, 8, 8), torch.zeros(10, 3, 8, 8),
+                run_training_task((_rows(),  None,
                                    params, 0))
             except Exception:
                 pass
@@ -253,11 +246,9 @@ class TestFourDInputHandling:
         assert not any('spatial' in m.lower() for m in msgs), \
             f"MLP+4D should not warn about spatial structure, got: {msgs}"
 
-    @patch('neural_mi.analysis.task.create_dataset')
     @patch('neural_mi.analysis.task.build_critic')
-    def test_cnn2d_4d_no_warning(self, mock_bc, mock_cd):
+    def test_cnn2d_4d_no_warning(self, mock_bc):
         """CNN2D + 4-D must not emit any spatial-structure UserWarning."""
-        mock_cd.return_value = self._mock_dataset((10, 3, 8, 8), (10, 3, 8, 8))
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
@@ -272,7 +263,7 @@ class TestFourDInputHandling:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             try:
-                run_training_task((torch.zeros(10, 3, 8, 8), torch.zeros(10, 3, 8, 8),
+                run_training_task((_rows(),  None,
                                    params, 0))
             except Exception:
                 pass

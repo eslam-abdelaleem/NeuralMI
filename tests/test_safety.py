@@ -10,12 +10,13 @@ import torch
 
 import neural_mi as nmi
 from neural_mi import Model, Training, Transfer, Processing, Dimensionality, Split
-from neural_mi.analysis.sweep import ParameterSweep
+from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import TrainingError
 from neural_mi.training.trainer import Trainer
+from neural_mi.analysis.estimate import pair_plan
 
-# _BASE dict is still used by the ParameterSweep/build_critic engine-level tests below.
+# _BASE dict is still used by the grid_tasks/build_critic engine-level tests below.
 _BASE = {
     'n_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 8,
     'patience': 1, 'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
@@ -190,10 +191,7 @@ def test_separable_critic_embedding_dim_sweep_does_not_raise():
         'input_dim_x': 4, 'input_dim_y': 4,
         'n_channels_x': 4, 'n_channels_y': 4,
     }
-    sweep = ParameterSweep(x, y, bp)
-    tasks = sweep._prepare_tasks(
-        {'embedding_dim': [4, 8]},
-    )
+    tasks = grid_tasks(x, y, bp, {'embedding_dim': [4, 8]})
     assert len(tasks) == 2
 
 
@@ -453,12 +451,12 @@ def test_the_rows_of_every_processor_move():
     from neural_mi.data.plan import PAIR, RowPlan
     rng = np.random.default_rng(0)
     params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'shift_windows': True}
-    dataset = RowPlan.of_pair(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
+    dataset = pair_plan(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
     assert dataset._window_shifter is not None
     params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 20},
               'shift_windows': False}
     x = rng.standard_normal((3000, 2))
-    assert getattr(RowPlan.of_pair(x, x.copy(), params).build(PAIR), '_window_shifter', None) is None
+    assert getattr(pair_plan(x, x.copy(), params).build(PAIR), '_window_shifter', None) is None
 
 
 @pytest.mark.parametrize('stream', ['y', 'w'])

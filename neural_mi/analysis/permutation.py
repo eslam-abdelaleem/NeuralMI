@@ -145,9 +145,9 @@ def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
         return RowGeometry(rows.step / phases, rows.span).rows_per_span
     params = base_params.get('processor_params_x') or {}
     window = params.get('window_size')
-    if window is None or params.get('preprocessed'):
-        # No processor windows this series later (run.py marks a series it has
-        # prepared already): its rows are built from it by offset (transfer
+    if window is None or base_params.get('processor_type_x') is None:
+        # No processor windows this series later (transfer entropy clears the
+        # processors of the series it prepares): its rows are built from it by offset (transfer
         # entropy), or they are its samples.
         return max(1, int(round(rows.span))) if rows is not None else 1
     if params.get('sample_rate'):

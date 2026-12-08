@@ -20,11 +20,10 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
                                          warn_combination)
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.arrays import _ensure_cpu
-from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows
+from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows, resolve_stream
 from neural_mi.data.rows import PHASES_KEY, row_geometry
-from neural_mi.defaults import setting
+from neural_mi.defaults import setting, stream_processing
 from neural_mi.messages import logger
-from neural_mi.models.embeddings import ENCODERS
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units
 
@@ -36,7 +35,14 @@ def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
     if isinstance(x, RowPlan):
         return x
     if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
-        return RowPlan.of_pair(x, y, params)
+        # Y without a processor or settings of its own reads with X's (defaults.stream_processing).
+        kind_x, params_x = params.get('processor_type_x'), params.get('processor_params_x') or {}
+        kind_y, params_y = stream_processing(params.get('processor_type_y'), params.get('processor_params_y'),
+                                             kind_x, params_x, y)
+        streams = OrderedDict(x=resolve_stream(x, params.get('x_time'), kind_x, params_x))
+        if y is not None:
+            streams['y'] = resolve_stream(y, params.get('y_time'), kind_y, params_y)
+        return RowPlan(streams, shift=setting(params, 'shift_windows'))
     streams = OrderedDict(x=Stream(x))
     if y is not None:
         streams['y'] = Stream(y)
@@ -47,23 +53,11 @@ def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = N
     """One training task for each point of ``grid``: the data, the point's parameters and the task's label.
 
     The seeds of a task come from its repeat (``run_id``) and its role (neural_mi/seeds.py). Its place in the
-    grid plays no part. A grid that asks for an encoder with a time axis is refused for an X that has none.
+    grid plays no part.
     """
     tasks = []
     run_id_base = str(uuid.uuid4())
-    # Rows of a plan carry their own time axis, as do rows that a processor built before the call.
-    preprocessed = isinstance(x, TermRows) or bool(
-        params.get('processor_params_x', {}) and params.get('processor_params_x', {}).get('preprocessed', False))
     for i_combo, point in enumerate(_product(grid or {})):
-        model = point.get('embedding_model', setting(params, 'embedding_model'))
-        processor = point.get('processor_type_x', params.get('processor_type_x', None))
-        if (not preprocessed and processor is None
-                and getattr(ENCODERS.get(str(model).lower()), 'needs_time_axis', False)):
-            raise ValueError(
-                f"sweep_grid contains embedding_model='{model}'. That encoder needs a time "
-                f"axis. X has no processor and so no time axis. Remove '{model}' from the "
-                f"sweep or set Processing(x=...) to a windowed processor."
-            )
         # Each network saved from a grid is named by its grid values.
         task_params = with_model_labels(merge_grid_values(params, point), **point)
         # Tensors must be on CPU before crossing the process boundary.

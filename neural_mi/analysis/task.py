@@ -3,14 +3,11 @@
 Contains the core, parallelizable training task function.
 """
 import gc as _gc
-import threading
 import warnings
-import weakref
 import torch
 import numpy as np
 from typing import Dict, Any
 
-from neural_mi.analysis.grid import _hashable
 from neural_mi.devices import get_device
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
@@ -20,77 +17,17 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, save_network
-from neural_mi.data.handler import create_dataset
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
-from neural_mi.data.plan import PAIR, RowPlan, TermRows
-from neural_mi.data.shift_windowing import try_build_row_phase_dataset
+from neural_mi.data.plan import PAIR, TermRows
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device
 
 # ---------------------------------------------------------------------------
 # Module-level dataset cache
-# ---------------------------------------------------------------------------
-# Keyed by (x_data_ptr, y_data_ptr, frozenset_of_construction_params).
-# Only *static* (PairedDataset) instances are cached because temporal datasets
-# move their windows in place during training (window shifting) and cannot be
-# shared safely across sequential tasks.
-#
-# In sequential sweeps where data and processor params are constant across
-# tasks, this means create_dataset() is called once and every subsequent task
-# reuses the pre-built object, eliminating N-1 redundant tensor copies.
-#
-# In multiprocessing (spawn) mode each worker starts with an empty cache; the
-# first task in a worker populates it and later tasks in the same worker
-# benefit automatically.
-#
-# The key is built from data_ptr()/id(), which identifies an *allocation*, not
-# a specific object: if a source array is freed and a new one happens to be
-# allocated at the same address, the key can collide. Each entry also stores a
-# weakref to the original x_data/y_data so a hit can verify true object
-# identity before being trusted; a mismatch (or a dead weakref) is treated as
-# a miss and the dataset is rebuilt.
-_DATASET_CACHE_LOCK = threading.Lock()
-_DATASET_CACHE: dict = {}       # {cache_key -> (PairedDataset, x_weakref, y_weakref)}
-_DATASET_CACHE_MAXSIZE = 4      # LRU eviction when this is exceeded
-
-
-def _safe_weakref(obj):
-    """Return a weakref to obj, or None if obj is None or not weakly referenceable."""
-    if obj is None:
-        return None
-    try:
-        return weakref.ref(obj)
-    except TypeError:
-        return None
-
-# Keys that fully determine dataset construction (anything else is a model/
-# training hyperparameter and does NOT affect the dataset).
-_DATASET_CONSTRUCTION_KEYS = frozenset([
-    'processor_type_x', 'processor_type_y',
-    'processor_params_x', 'processor_params_y',
-    'dataset_device',
-])
-
-
-def _dataset_cache_key(x_data, y_data, params: dict):
-    """Build a cache key from data identity + construction params."""
-    dp_x = x_data.data_ptr() if isinstance(x_data, torch.Tensor) else id(x_data)
-    if y_data is None:
-        dp_y = None
-    elif isinstance(y_data, torch.Tensor):
-        dp_y = y_data.data_ptr()
-    else:
-        dp_y = id(y_data)
-    construction = tuple(sorted(
-        (k, _hashable(params.get(k))) for k in _DATASET_CONSTRUCTION_KEYS
-    ))
-    return (dp_x, dp_y, construction)
-
-
 # Saved with a network: every setting build_critic reads (models.factory.ARCHITECTURE_KEYS),
 # which extract_embeddings rebuilds it from, and the decoder's settings.
 _BUILD_PARAMS_KEYS = [*ARCHITECTURE_KEYS,
@@ -173,58 +110,13 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     _raw_dd = setting(params, 'dataset_device')
     _data_device: str = str(_compute_device) if _raw_dd == 'auto' else (_raw_dd or 'cpu')
 
-    # ------------------------------------------------------------------
-    # Dataset construction, with module-level cache for static datasets.
-    # ------------------------------------------------------------------
-    _plan = None
-    dataset = None
-    if isinstance(x_data, TermRows):
-        # A term of a quantity: its streams selected from the quantity's one
-        # plan, whose rows every term shares (neural_mi/data/plan.py).
-        _plan = x_data.plan
-        dataset = x_data.dataset(data_device=_data_device)
-    else:
-        # Rows built by offset at every step, kept one in every stride: at
-        # phase 0, with the shifter that moves the phase each epoch under
-        # shift_windows.
-        dataset = try_build_row_phase_dataset(x_data, y_data, params, data_device=_data_device)
-        if dataset is None and params.get('processor_type_x') is not None:
-            # Raw streams, windowed here: the pair's plan.
-            _plan = RowPlan.of_pair(x_data, y_data, params)
-            dataset = _plan.build(PAIR, data_device=_data_device)
-    if dataset is not None:
-        _cache_key = None  # never cached: a shifter rewrites its data every
-        # epoch, and the cleanup step near the end of this function reads
-        # _cache_key back out of _DATASET_CACHE to decide whether `dataset` is
-        # safe to `del` -- None always misses, so it's always deleted.
-    else:
-        _cache_key = _dataset_cache_key(x_data, y_data,
-                                        {**params, 'dataset_device': _data_device})
-        with _DATASET_CACHE_LOCK:
-            _cache_entry = _DATASET_CACHE.get(_cache_key)
-        if _cache_entry is not None:
-            _cached_dataset, _x_ref, _y_ref = _cache_entry
-            _x_is_live = _x_ref is None or _x_ref() is x_data
-            _y_is_live = _y_ref is None or _y_ref() is y_data
-            if _x_is_live and _y_is_live:
-                dataset = _cached_dataset
-            else:
-                logger.debug("Dataset cache key collision (stale data_ptr/id), rebuilding.")
+    # A term of a quantity: its streams selected from the quantity's one plan,
+    # whose rows every term shares (neural_mi/data/plan.py).
+    _plan = x_data.plan
+    dataset = x_data.dataset(data_device=_data_device)
 
-        if dataset is None:
-            dataset = create_dataset(x_data, y_data, data_device=_data_device)
-            with _DATASET_CACHE_LOCK:
-                if len(_DATASET_CACHE) >= _DATASET_CACHE_MAXSIZE:
-                    # Evict the oldest entry (dict preserves insertion order).
-                    _DATASET_CACHE.pop(next(iter(_DATASET_CACHE)))
-                _DATASET_CACHE[_cache_key] = (dataset, _safe_weakref(x_data), _safe_weakref(y_data))
-            logger.debug("Dataset cached (key=%s).", str(_cache_key)[:80])
-        else:
-            logger.debug("Dataset cache hit, reusing pre-built dataset.")
-
-    # A dataset this task windowed itself records its rows' geometry here, as
-    # run.py records it for a dataset windowed there (neural_mi/data/rows.py).
-    if _plan is not None and _plan.geometry() is not None:
+    # The rows' geometry, which a plan that its task builds knows (neural_mi/data/rows.py).
+    if _plan.geometry() is not None:
         record_rows(params, _plan.geometry())
     # Which rows this task reads, for the terms of a difference to be checked
     # against each other once they are all trained (quantity.combine_terms).
@@ -554,21 +446,12 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # fraction of the recording to all of it. Reported here it lands beside
     # train_mi in the results frame, and it reaches the caller whether the
     # windowing happened here or in run() itself.
-    # Windowing happens either here or in run(), so read this task's own
-    # dataset first and fall back to the value run() handed down when it did
-    # the windowing itself. The shift_windows reslice path drops nothing by
-    # construction, so 1.0 is the truthful value when neither is present.
-    _retention = getattr(dataset, 'window_retention', None)
-    if _retention is not None:
-        final_result['window_retention'] = _retention
-        final_result['n_windows_built'] = getattr(dataset, 'n_windows_built', None)
-        final_result['n_windows_retained'] = getattr(dataset, 'n_windows_retained', None)
-    else:
-        final_result['window_retention'] = params.get('_window_retention', 1.0)
-        final_result['n_windows_built'] = params.get('_n_windows_built')
-        final_result['n_windows_retained'] = params.get('_n_windows_retained')
-    for _k in ('_window_retention', '_n_windows_built', '_n_windows_retained'):
-        final_result.pop(_k, None)
+    # The plan that a processor windowed carries the retention of its rows. Rows
+    # passed in built already, and the shift_windows reslice path, drop nothing,
+    # so 1.0 is the truthful value when the dataset carries none.
+    final_result['window_retention'] = getattr(dataset, 'window_retention', None) or 1.0
+    final_result['n_windows_built'] = getattr(dataset, 'n_windows_built', None)
+    final_result['n_windows_retained'] = getattr(dataset, 'n_windows_retained', None)
 
     # ------------------------------------------------------------------
     # Release device-bound objects so the backend allocator can reclaim
@@ -580,12 +463,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         del decoder_x
     if decoder_y is not None:
         del decoder_y
-    # Only delete the dataset reference if it is NOT in the shared cache —
-    # cached datasets are intentionally kept alive for reuse by future tasks.
-    _cache_entry = _DATASET_CACHE.get(_cache_key)
-    _cached_dataset = _cache_entry[0] if _cache_entry is not None else None
-    if _cached_dataset is not dataset:
-        del dataset
+    del dataset
     if scheduler is not None:
         del scheduler
 

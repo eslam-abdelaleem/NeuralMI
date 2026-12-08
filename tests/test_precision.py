@@ -10,6 +10,7 @@ from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shift_windowing import WindowShifter
 from neural_mi.training.trainer import Trainer
+from neural_mi.analysis.estimate import pair_plan
 
 
 def test_rounding_moves_values_to_bin_centres():
@@ -315,7 +316,7 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     # raw arrays -- deterministic regardless of what shift the live dataset
     # ended training at.
     from neural_mi.data.plan import RowPlan
-    windows = RowPlan.of_pair(x_data, y_data, base_params).rows()['windows']
+    windows = pair_plan(x_data, y_data, base_params).rows()['windows']
     x0, y0 = windows['x'], windows['y']
 
     torch.testing.assert_close(_captured_tau0[0], x0[train_idx])
