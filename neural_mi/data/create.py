@@ -12,6 +12,7 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+from neural_mi.data.handler import warn_low_retention
 from neural_mi.data.plan import RowPlan, Stream, resolve_streams
 from neural_mi.data.processors import regular_clock
 from neural_mi.data.arrays import storage_device
@@ -193,7 +194,9 @@ def create_dataset(x_data, y_data=None,
         inheriting=('y',) if pair_form else (),
         where=lambda name: f"processor_params_{name}" if pair_form else f"the processor_params of stream {name!r}")
     plan = RowPlan(streams, keep_every_window=not validate_windows)
-    return PreparedRows(plan, device=device, data_device=data_device)
+    prepared = PreparedRows(plan, device=device, data_device=data_device)
+    warn_low_retention(plan.rows())
+    return prepared
 
 
 def _stream_specs_from_pair(x_data, y_data, x_time, y_time,

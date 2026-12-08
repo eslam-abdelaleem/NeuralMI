@@ -298,3 +298,22 @@ def test_create_dataset_groups_its_repeats_like_run(monkeypatch):
                                processor_params_y={'window_size': 5})
     assert len(_messages(caught, 'on every call')) == 1
     assert len(_messages(caught, 'in this block', counts=True)) == 1
+
+
+@pytest.mark.parametrize('n_workers', [1, 2])
+def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_workers):
+    """A call resolves its streams once, in its own process, so the warning about a spike setting that the
+    binned form does not read comes once and with no count of repeats, with one worker or two
+    (plan/part2/established/warn_once_workers.py)."""
+    import numpy as np
+    rng = np.random.default_rng(0)
+    x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
+    params = {'window_size': 1.0, 'bin_size': 0.1, 'max_spikes_per_window': 7}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x, x[::-1], mode='sweep', sweep_grid={'run_id': [0, 1, 2, 3]},
+                processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                training=nmi.Training(n_epochs=1, patience=1),
+                n_workers=n_workers, seed=0, show_progress=False)
+    assert len([w for w in caught if 'given but not used' in str(w.message)]) == 1

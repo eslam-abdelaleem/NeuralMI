@@ -141,7 +141,7 @@ Each file covers one functional area. Run
 | `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through `nmi.run` |
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
 | `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line |
-| `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line |
+| `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line, and a warning about a setting shown once with any number of workers |
 | `test_run_config_api.py` | the config-object call surface of `run()`: the record of the call (`resolve_call`) that `run()` hands the engine, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
 | `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every mode: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |

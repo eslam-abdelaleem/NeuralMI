@@ -851,12 +851,7 @@ result = nmi.run(spikes, position, mode='conditional',
                  conditional=Conditional(w_data=direction), processing=processing)
 ```
 
-When Y and W name no processor, they use the processor of X. When they are given
-no parameters, they use the parameters of X. A stream that falls back to the
-parameters of X keeps only the keys that its own processor takes. Parameters
-given to a stream are its own and are not merged with those of X. Every setting
-is resolved once for the whole call, from these rules and the defaults
-(`defaults.stream_processing`).
+When Y and W name no processor, they use the processor of X. When they are given no parameters, they use the parameters of X. A stream that falls back to the parameters of X keeps only the keys that its own processor takes. Parameters given to a stream are its own and are not merged with those of X. Every setting is resolved once for the whole call, from these rules and the defaults (`data.plan.resolve_streams`). A setting that the processor of a stream does not take is refused there.
 
 A stream passed as rows that are already built (a 3-D array) has no raw series to process and inherits nothing. Rows built in advance cannot share a call with a windowed stream, because they have no time axis to align windows against. Every stream is therefore either processed by a processor or passed already built. When some streams need building, the row plan of the call builds the rows of every stream on one grid. Rows built in advance must also match every other stream row for row. Streams whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of X, so the library refuses a stream that asks for another window or for a step of another length. `nmi.offset_quantity` places a stream at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
 

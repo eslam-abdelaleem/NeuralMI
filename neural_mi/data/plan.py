@@ -378,11 +378,11 @@ class RowPlan:
             starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
         _attach(datasets, manager, times)
-        retention = None
+        retention, dropped = None, []
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
             kept = np.logical_and.reduce(list(valid.values()))
-            retention = report_retention(valid, kept)
+            retention, dropped = report_retention(valid, kept)
             if not kept.any():
                 raise ValueError("No valid windows after checking data coverage")
             times = times[kept]
@@ -399,7 +399,7 @@ class RowPlan:
         shifter = GridShifter(datasets, manager, times, windows, self.step) if self.shift else None
         return {'windows': windows, 'times': times, 'origin': origin,
                 'spans': {name: float(self.window) for name in datasets},
-                'retention': retention, 'shifter': shifter}
+                'retention': retention, 'dropped': dropped, 'shifter': shifter}
 
     # ------------------------------------------------------------------
     # What a task does with it

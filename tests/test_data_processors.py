@@ -5,7 +5,7 @@ import torch
 import warnings
 
 from neural_mi.data import create_dataset
-from neural_mi.data.handler import WindowManager, reset_retention_warnings
+from neural_mi.data.handler import WindowManager
 from neural_mi.data import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
@@ -824,7 +824,6 @@ def _spike_params(extra, form_key=None, form_value=None):
 
 
 def _create_with(params):
-    reset_retention_warnings()
     rng = np.random.default_rng(0)
     x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
     with warnings.catch_warnings(record=True) as caught:
@@ -880,7 +879,6 @@ def _spike_population():
 
 
 def _create_spike_x(params, x_time):
-    reset_retention_warnings()
     x = _spike_population()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')

@@ -3151,7 +3151,7 @@ contain nothing.
 - [x] W-04 One dataset class
 - [x] W-05 The windowers share their clock, their search and their encoder
 - [x] W-06 The spike processor declares its two forms
-- [ ] W-07 The settings of a stream are resolved once
+- [x] W-07 The settings of a stream are resolved once
 - [ ] W-08 One vocabulary for the kind of a stream
 - [ ] W-09 The modules of `data/` in layers
 - [ ] W-10 The augmentations read their defaults from the schema

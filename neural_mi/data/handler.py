@@ -9,24 +9,9 @@ from .shift_windowing import resolve_step_size
 from neural_mi.messages import user_stacklevel
 
 
-# Retention warnings are raised where windowing happens, which is once per
-# task. A rigorous run builds 55 gamma-chunks and a sweep one dataset per
-# combination, so an undeduplicated warning repeats until it is ignored.
-# Warned once per run: the advice does not change between tasks, and the
-# per-task numbers are carried in the results frame for anyone who wants
-# them. Per process, so a worker pool reports at most once per worker.
-_RETENTION_WARNED = set()
-
-
-def reset_retention_warnings() -> None:
-    """Clear the retention-warning dedup cache, called once per ``run()``."""
-    _RETENTION_WARNED.clear()
-
-
-
 def report_retention(per_stream_valid, kept):
-    """``(built, retained, retention)`` for windows kept where every stream is valid, warned about once
-    per run when fewer than half are kept.
+    """``(built, retained, retention)`` for windows kept where every stream is valid, and the streams that
+    dropped windows, each with the number of windows it dropped.
 
     Retention is part of the result, not just an internal detail: it says what
     fraction of the recording the estimate covers, and so whether a per-window
@@ -34,12 +19,20 @@ def report_retention(per_stream_valid, kept):
     """
     built, retained = int(kept.size), int(kept.sum())
     retention = retained / built if built else 0.0
-    if retention < 0.5 and built and 'low' not in _RETENTION_WARNED:
-        _RETENTION_WARNED.add('low')
-        # Named per stream, so a bundle of three says which of the three
-        # did the dropping instead of leaving the caller to guess.
-        dropped_by = [f"{name.upper()} ({int((~valid).sum())})"
-                      for name, valid in per_stream_valid.items() if not valid.all()]
+    # Named per stream, so a bundle of three says which of the three did the dropping.
+    dropped_by = [f"{name.upper()} ({int((~valid).sum())})"
+                  for name, valid in per_stream_valid.items() if not valid.all()]
+    return (built, retained, retention), dropped_by
+
+
+def warn_low_retention(rows) -> None:
+    """Warn when the windows that every stream is valid on are fewer than half of the windows of the grid.
+    ``rows`` are the rows of a plan (``RowPlan.rows``). A call plans its rows once and warns there."""
+    if rows.get('retention') is None:
+        return
+    built, retained, retention = rows['retention']
+    dropped_by = rows.get('dropped') or []
+    if retention < 0.5 and built:
         warnings.warn(
             f"Window coverage validation kept {retained} of "
             f"{built} windows ({retention:.1%}). "
@@ -53,7 +46,6 @@ def report_retention(per_stream_valid, kept):
             f"per-task values are in result.runs as 'window_retention'.",
             UserWarning, stacklevel=user_stacklevel()
         )
-    return built, retained, retention
 
 
 class WindowManager:

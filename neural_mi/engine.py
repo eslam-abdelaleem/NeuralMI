@@ -49,7 +49,7 @@ from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
-from neural_mi.data.handler import reset_retention_warnings as _reset_retention
+from neural_mi.data.handler import warn_low_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, resolve_streams
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
@@ -855,7 +855,6 @@ def _run(call: Call) -> Results:
     the call's seed, its repeat and its role (neural_mi/seeds.py), so which worker runs a task, and when, does not
     change what it draws.
     """
-    _reset_retention()  # dedup is per run, not per process lifetime
     previous_cudnn = (torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark)
     try:
         random.seed(call.seed)
@@ -1003,6 +1002,7 @@ def _estimate(call: Call) -> Results:
                 # Filters that remove windows later (drop_empty_windows) are not in the prediction, so those rows
                 # bound it from above.
                 at_zero = plan.rows()['windows']
+                warn_low_retention(plan.rows())
                 n_counted, unit = counted
                 n_counted = min(n_counted, next(iter(at_zero.values())).shape[0])
                 estimate._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
@@ -1013,6 +1013,7 @@ def _estimate(call: Call) -> Results:
             # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
             # process.
             n_rows = kept_rows(len(plan), settings)
+            warn_low_retention(plan.rows())
             if not shifts and plan.route != 'rows':
                 plan = plan.materialize()
             built = plan.rows()
