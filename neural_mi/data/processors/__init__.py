@@ -42,11 +42,15 @@ class Form:
     scaling: Optional[str]
     chosen_by: Optional[str] = None
 
+    def reads(self, settings: Mapping[str, Any]) -> Tuple[str, ...]:
+        """The names among ``settings`` that the form reads: the arguments of its class."""
+        arguments = inspect.signature(self.dataset).parameters
+        return tuple(name for name in settings if name in arguments)
+
     def build(self, data, time, settings: Mapping[str, Any], device=None, data_device='cpu'):
         """The dataset of a stream, built by ``dataset`` from the resolved ``settings`` of its processor."""
-        arguments = inspect.signature(self.dataset).parameters
-        given = {name: value for name, value in settings.items() if name in arguments}
-        if 'time_vector' in arguments:
+        given = {name: settings[name] for name in self.reads(settings)}
+        if 'time_vector' in inspect.signature(self.dataset).parameters:
             given['time_vector'] = time
         return self.dataset(data, device=device, data_device=data_device, **given)
 
@@ -77,13 +81,19 @@ class Processor:
         return next(form for form in self.forms
                     if form.chosen_by is None or settings.get(form.chosen_by) is not None)
 
+    def unread(self, settings: Mapping[str, Any]) -> Tuple[str, ...]:
+        """The settings that another form reads and the form chosen under ``settings`` does not, in the order
+        of the settings of the processor. The setting that chooses a form is left out."""
+        chosen = self.form(settings)
+        read = set(chosen.reads(self.settings))
+        others = {name for form in self.forms if form is not chosen for name in form.reads(self.settings)
+                  if name != form.chosen_by}
+        return tuple(name for name in self.settings if name in others and name not in read)
 
-# The spike processor has two forms, and each reads only some of its settings. A value that differs from
-# the default counts as given by the caller, because run() fills in the defaults before the data is built.
-_SPIKE_SETTINGS_OF_BINNED_FORM = ('normalize_bins',)
-_SPIKE_SETTINGS_OF_TIMES_FORM = ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
-                                 'burst_threshold_multiplier')
 
+# The spike processor has two forms, and each reads only some of its settings (Processor.unread). A value
+# that differs from the default counts as given by the caller, because run() fills in the defaults before the
+# data is built.
 # The spike warnings are given once per run. reset_retention_warnings (data/handler.py) clears this set.
 _UNUSED_SPIKE_WARNED = set()
 
@@ -91,7 +101,7 @@ _UNUSED_SPIKE_WARNED = set()
 def _warn_unused_spike_settings(s):
     """Warn once per run about the spike settings that the chosen form does not read."""
     binned = s['bin_size'] is not None
-    unread = _SPIKE_SETTINGS_OF_TIMES_FORM if binned else _SPIKE_SETTINGS_OF_BINNED_FORM
+    unread = PROCESSORS['spike'].unread(s)
     given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
     if not given:
         return

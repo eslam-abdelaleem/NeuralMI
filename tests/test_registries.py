@@ -68,3 +68,15 @@ def test_every_processor_has_a_record():
 @pytest.mark.parametrize('processor', sorted(PROCESSORS))
 def test_every_processor_passes_the_check(processor):
     ParameterValidator(make_call(streams={'x': (processor, dict(PROCESSOR_DEFAULTS[processor]))})).validate()
+
+
+def test_the_two_forms_of_the_spike_processor_read_their_own_settings():
+    """The settings of a form are the arguments of its class. A setting that only the other form reads is the
+    one that the warning about unread settings names."""
+    spike = PROCESSORS['spike']
+    binned = spike.resolve({'window_size': 1.0, 'bin_size': 0.1})
+    times = spike.resolve({'window_size': 1.0})
+    assert spike.unread(binned) == ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
+                                    'burst_threshold_multiplier')
+    assert spike.unread(times) == ('normalize_bins',)
+    assert PROCESSORS['continuous'].unread(PROCESSORS['continuous'].resolve({'window_size': 1.0})) == ()

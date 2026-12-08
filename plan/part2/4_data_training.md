@@ -262,6 +262,8 @@ Add the warning to `reference/MESSAGES.md`.
 
 **Done when.** A call with `bin_size` and `max_spikes_per_window` warns.
 
+**As executed.** Item 1 gave the lists of today. The binned form reads `n_seconds`, `bin_size`, `normalize_bins` and `drop_empty_windows`. The form of spike times reads `max_spikes_per_window`, `n_seconds`, `no_spike_value`, `exclude_bursty_neurons`, `burst_threshold_multiplier` and `drop_empty_windows`. A form declares its settings through the arguments of its class (`Form.reads`), so the record and the class cannot disagree. `Processor.unread` leaves out the setting that chooses a form, `bin_size`. The warning lists the same names in the same order as before. The pages had the entry and the marks since Part 1. No number of the snapshot changed.
+
 ### W-07 The settings of a stream are resolved once
 
 **After Part 1.** Three messages are raised where a dataset is built, so a call raises them once for

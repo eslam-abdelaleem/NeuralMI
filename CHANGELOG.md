@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the spike processor declares its two forms
+
+A form of a processor reads the settings that its class names as arguments (`Form.reads`). `Processor.unread` gives the settings that another form reads and the chosen form does not. The warning about a spike setting that the chosen form does not read takes its list from there, in place of two lists written by hand. The lists are the same, so the warning is the same. `tests/test_registries.py` checks both lists. No number of the snapshot changed.
+
 ### Changed: the processors share their clock, their search and their encoder
 
 `data/temporal.py` is gone. The package `neural_mi/data/processors/` holds the dataset of each processor in its own module (`continuous.py`, `spikes.py`, `binned.py` and `categorical.py`) on the base class of `base.py`. Its `__init__.py` holds the registry `PROCESSORS`. Four patterns are written once. `grid.sample_clock` gives the time stamps and the period of a stream to the continuous and the categorical processor, to the row plan and to `stream_period`. `spikes_in_windows` finds the spikes of each window for both spike processors. `encode_categories` encodes the labels of the windows of a categorical stream on both routes of a plan, in place of `make_categorical_encoder` and three loops of the categorical processor. `arrays.storage_device` chooses the device of the rows of every dataset. A categorical stream keeps its clock without the check of `period_tolerance`. That check stays a setting of a continuous stream. No number of the snapshot changed.
