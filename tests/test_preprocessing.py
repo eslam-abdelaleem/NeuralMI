@@ -140,14 +140,15 @@ class TestApplying:
 class TestThroughTheCalls:
 
     def test_run_applies_and_records_it(self, monkeypatch):
-        from neural_mi.analysis import modes
+        import importlib
+        run_module = importlib.import_module('neural_mi.run')
         seen = {}
 
         def capture(mode, x, y, *args, **kwargs):
             seen['x'] = x
             raise RuntimeError('captured')
 
-        monkeypatch.setattr(modes, 'produce', capture)
+        monkeypatch.setattr(run_module, 'produce', capture)
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
             nmi.run(x, x, preprocessing={'channel': 'zscore'}, show_progress=False)

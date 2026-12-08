@@ -23,6 +23,11 @@ from neural_mi.data.handler import create_dataset
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting, side_scaling
 from neural_mi.seeds import network_seed, repeat_seed
+from neural_mi.data.plan import PAIR, RowPlan, TermRows
+from neural_mi.data.shift_windowing import try_build_row_phase_dataset
+from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
+from neural_mi.models.decoders import PairDecoder, build_decoder
+from neural_mi.training.trainer import _to_device
 
 # ---------------------------------------------------------------------------
 # Module-level dataset cache
@@ -169,8 +174,6 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # ------------------------------------------------------------------
     # Dataset construction, with module-level cache for static datasets.
     # ------------------------------------------------------------------
-    from neural_mi.data.plan import PAIR, RowPlan, TermRows
-    from neural_mi.data.shift_windowing import try_build_row_phase_dataset
     _plan = None
     dataset = None
     if isinstance(x_data, TermRows):
@@ -298,7 +301,6 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # embeddings read the critic's embedding of each side. A critic without one
     # (the concat critic, or a custom critic without a get_training_embeddings
     # of its own) cannot serve them, which is said before it trains.
-    from neural_mi.models.critics import embeds_each_side
     if not embeds_each_side(critic):
         _wanted = [f"{name}={setting(params, name)!r}" for name in _READ_EMBEDDINGS if setting(params, name)]
         if _wanted:
@@ -313,9 +315,6 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     decoder_x = None
     decoder_y = None
     if setting(params, 'use_decoder'):
-        from neural_mi.models.critics import side_embedding_sizes
-        from neural_mi.models.decoders import PairDecoder, build_decoder
-        from neural_mi.training.trainer import _to_device
 
         # A decoder rebuilds each side from the critic's embedding of it, at the
         # size the critic gives, read on two rows.

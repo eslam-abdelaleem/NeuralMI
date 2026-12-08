@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the imports that sat inside functions without a reason are at the top of their modules
+
+Fifty imports of a module of the package sat inside a function, although no cycle of imports needed them there once the moves of this phase were done. They are now at the top of their modules, where a reader sees what a module depends on. The tests that patched one of these functions patch it in the module that calls it. No number changes.
+
 ### Changed: `device.py` moves next to the code that it times
 
 `neural_mi/device.py`, which chooses the device that a call trains on when it names none, is `neural_mi/analysis/device.py`. It times the training task of `analysis/`, so it no longer calls a higher layer from the top level, and it imports the task at its top. No number changes.

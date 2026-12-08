@@ -198,15 +198,15 @@ class TestDecoderOfEachSide:
 
     @staticmethod
     def _spy(monkeypatch, **model_kwargs):
-        import neural_mi.models.decoders as dec
+        import neural_mi.analysis.task as task
         calls = []
-        real = dec.build_decoder
+        real = task.build_decoder
 
         def spy(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw):
             calls.append(dict(embedding_model=embedding_model, hidden_dim=hidden_dim, n_layers=kw['n_layers']))
             return real(embedding_model, embedding_dim, hidden_dim, n_channels, window_size, **kw)
 
-        monkeypatch.setattr(dec, 'build_decoder', spy)
+        monkeypatch.setattr(task, 'build_decoder', spy)
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         y = rng.standard_normal((80, 1, 10)).astype('float32')

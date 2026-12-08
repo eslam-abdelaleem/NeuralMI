@@ -33,6 +33,7 @@ from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import PAIR, RowPlan, TermRows
 from neural_mi.data.rows import kept_rows, rows_in_time
 from neural_mi.seeds import generator as seed_generator
+from neural_mi.training.trainer import rows_to_fill_a_batch
 
 
 # ---------------------------------------------------------------------------
@@ -673,7 +674,6 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
     """
     if params.get('estimator_name') in NONPARAMETRIC:
         return
-    from neural_mi.training.trainer import rows_to_fill_a_batch
     smallest = min(kept_rows(len(c), params) for c in chunks)
     line = params.get('min_reliable_samples')
     if line is None:

@@ -60,6 +60,8 @@ from neural_mi.preprocessing import RATE_QUANTITIES, describe as describe_prepro
 from neural_mi.data.check import check_settings
 from neural_mi.data.streams import prepare
 from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
+from neural_mi.config import (Conditional, Interaction, Model, Preprocessing, Processing, Rigorous, Split, Training, Transfer, as_config)
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of, stream_kind_of, stream_scaling
 
 
 # The fit settings a Rigorous config carries into a difference quantity's own
@@ -76,7 +78,6 @@ def _is_sweep(value: Any) -> bool:
 
 def _rigorous_settings(rigorous) -> tuple:
     """``(on, config)`` from ``rigorous=True/False`` or a ``Rigorous(...)``."""
-    from neural_mi.config import Rigorous, as_config
     if rigorous is None or rigorous is False:
         return False, None
     if rigorous is True:
@@ -113,7 +114,6 @@ def _call(kind: str, a, b, c, *, run_kwargs: Dict[str, Any], rigorous, n_workers
     above 1 says the rows hold every step of their series, of which each task
     keeps one in every ``phases`` at a phase that shifts each epoch.
     """
-    from neural_mi.config import Conditional, Interaction, Transfer
     on, config = _rigorous_settings(rigorous)
     common = dict(n_workers=n_workers, show_progress=show_progress, _rows=rows,
                   _row_phases=phases if phases > 1 else None, **run_kwargs)
@@ -135,7 +135,6 @@ def _call(kind: str, a, b, c, *, run_kwargs: Dict[str, Any], rigorous, n_workers
 
 
 def _save_path(run_kwargs: Dict[str, Any]) -> Optional[str]:
-    from neural_mi.config import Training, as_config
     training = as_config(run_kwargs.get('training'), Training)
     return training.save_best_model_path if training is not None else None
 
@@ -146,7 +145,6 @@ def _with_save_path(run_kwargs: Dict[str, Any], quantity: str, **labels) -> Dict
     A directory becomes one file stem named after the quantity, shared by every
     value of an iterable parameter, and each value adds its own label.
     """
-    from neural_mi.config import Training, as_config
     training = as_config(run_kwargs.get('training'), Training)
     if training is None or not training.save_best_model_path:
         return run_kwargs
@@ -164,7 +162,6 @@ def _task(task) -> Results:
 
 def _refuse_custom_split(run_kwargs: Dict[str, Any], quantity: str) -> None:
     """Refuse custom split indices for a quantity that builds its own rows."""
-    from neural_mi.config import Split, as_config
     split = as_config(run_kwargs.get('split'), Split)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
         raise ValueError(
@@ -268,7 +265,6 @@ def _series(streams: Dict[str, Any], processing, quantity: str) -> 'OrderedDict[
 def _with_settings(run_kwargs: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
     """``run_kwargs`` with each of ``settings`` set in the config that owns it, ``Model`` or ``Training``."""
     from dataclasses import fields
-    from neural_mi.config import Model, Training, as_config
     out = dict(run_kwargs)
     for slot, cls in (('model', Model), ('training', Training)):
         names = {f.name for f in fields(cls)}
@@ -280,8 +276,6 @@ def _with_settings(run_kwargs: Dict[str, Any], settings: Dict[str, Any]) -> Dict
 
 def _shifts_windows(run_kwargs: Dict[str, Any]) -> bool:
     """Whether the call's rows shift each epoch, ``Training(shift_windows=...)`` or its default."""
-    from neural_mi.config import Training, as_config
-    from neural_mi.defaults import BASE_PARAMS_SCHEMA
     training = as_config(run_kwargs.get('training'), Training)
     value = getattr(training, 'shift_windows', None) if training is not None else None
     return bool(BASE_PARAMS_SCHEMA['shift_windows']['default'] if value is None else value)
@@ -292,7 +286,6 @@ def _prepared_series(series, processing, preprocessing, quantity: str, encoder_s
     A stream read by a spike-time or categorical processor takes no transform. ``encoder_scales`` says
     whether the encoders scale their own inputs (``Model(input_scaling=...)``), for every stream or by
     stream name."""
-    from neural_mi.config import Preprocessing, as_config
     processors = ({name: resolved[0] for name, resolved in resolve_stream_processing(processing).items()}
                   if processing is not None else {})
     return prepare(series, processors, as_config(preprocessing, Preprocessing), quantity=f"{quantity}()",
@@ -357,7 +350,6 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
     model = model if isinstance(model, dict) else vars(model) if model is not None else {}
     # How the encoders scale each stream (Model(input_scaling=...), unset meaning its default), as run()
     # decides for streams it reads itself, from the kind of rows each gives (defaults.stream_scaling).
-    from neural_mi.defaults import default_of, stream_kind_of, stream_scaling
     mode = model.get('input_scaling') or default_of('input_scaling')
     kinds = ({name: stream_kind_of(resolved[0], resolved[1])
               for name, resolved in resolve_stream_processing(processing).items()}
@@ -376,7 +368,6 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
     if preprocessing is not None:
         construction = {**construction, 'preprocessing': describe_preprocessing(preprocessing)}
         # The data check's settings still reach run(), which reports on the rows it is given.
-        from neural_mi.config import Preprocessing, as_config
         check = check_settings(as_config(preprocessing, Preprocessing))
         if check:
             run_kwargs['preprocessing'] = Preprocessing(**check)
@@ -616,7 +607,6 @@ def _processing_with_window(processing, window_size):
     everything else about how the data are read. With no ``Processing`` both
     streams are read as continuous.
     """
-    from neural_mi.config import Processing
     if processing is None:
         return Processing(x='continuous', y='continuous',
                           x_params={'window_size': window_size},

@@ -22,6 +22,7 @@ import pandas as pd
 from neural_mi.analysis.grid import _hashable, config_lookup, split_grid
 from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
+from neural_mi.results import Results
 
 # Values one trained network reports about itself. A single-network repeat
 # carries these as columns of ``runs``; a multi-network repeat keeps them per
@@ -254,7 +255,6 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
         ``mi_error``). They are computed by the mode,
         not averaged here, because they are functions of the aggregate.
     """
-    from neural_mi.results import Results
 
     runs = pd.DataFrame(runs_rows)
     # A grid value given as a list (a per-layer hidden_dim) is recorded as a
@@ -316,7 +316,6 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     mode : str, optional
         The merged result's mode. Defaults to the first part's.
     """
-    from neural_mi.results import Results
 
     config_keys, _, find = config_lookup(sweep_grid)
     runs_parts, frames, details = [], [], {}

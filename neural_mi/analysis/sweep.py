@@ -26,6 +26,7 @@ from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.defaults import PROCESSOR_PARAMS_SCHEMA, setting, stream_processing
+from neural_mi.data.plan import TermRows
 
 
 class ParameterSweep:
@@ -131,7 +132,6 @@ class ParameterSweep:
         # the sequential-model check below is not applicable, the tensor is already
         # shaped correctly for GRU/LSTM regardless of what processor_type_x says.
         # The rows of a plan carry their own time axis (neural_mi/data/plan.py).
-        from neural_mi.data.plan import TermRows
         _already_preprocessed = isinstance(self.x_data, TermRows) or bool(
             self.base_params.get('processor_params_x', {}) and
             self.base_params.get('processor_params_x', {}).get('preprocessed', False)

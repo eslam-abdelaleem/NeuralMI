@@ -44,6 +44,13 @@ from neural_mi.analysis.dimensionality import check_dimensionality_settings
 from neural_mi.analysis.lag import check_lag_settings
 from neural_mi.analysis.precision import check_precision_settings
 from neural_mi.analysis.rigorous import check_rigorous_settings
+from neural_mi.analysis.dimensionality import _best, _curve, run_dimensionality_analysis
+from neural_mi.analysis.lag import run_lag_analysis
+from neural_mi.analysis.pairwise import run_pairwise_mi
+from neural_mi.analysis.precision import run_precision_analysis
+from neural_mi.analysis.rigorous import run_rigorous_analysis, run_rigorous_scalar_analysis
+from neural_mi.analysis.transfer import te_spec
+from neural_mi.data.rows import kept_rows, record_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
@@ -99,7 +106,6 @@ def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
 
 def produce_lag(x, y, base_params, grid, *, to_bits, lag_range, n_workers=1, equalize_n=False):
     """mode='lag': one network per lag and repeat, for every configuration."""
-    from neural_mi.analysis.lag import run_lag_analysis
     results = run_lag_analysis(x, y, base_params, lag_range=lag_range, sweep_grid=grid,
                                n_workers=n_workers, equalize_n=equalize_n)
     rows, details, config_keys = single_network_rows(results, grid, to_bits, axis=('lag',))
@@ -145,7 +151,6 @@ def _ladder_rows(frame: pd.DataFrame, to_bits: bool, extra: Dict[str, Any]) -> L
 
 def produce_rigorous(x, y, base_params, grid, *, to_bits, n_workers=1, rigorous_kwargs=None):
     """mode='rigorous': the gamma ladder and one fit per configuration and repeat."""
-    from neural_mi.analysis.rigorous import run_rigorous_analysis
     out = run_rigorous_analysis(x, y, base_params, sweep_grid=grid, n_workers=n_workers,
                                 **(rigorous_kwargs or {}))
     config_keys, configs, find = config_lookup(grid)
@@ -292,7 +297,6 @@ def produce_difference(mode, x, y, w, base_params, grid, *, to_bits, ctx, n_work
 def produce_difference_rigorous(mode, x, y, base_params, grid, *, to_bits, ctx, n_workers=1):
     """conditional, interaction, transfer with rigorous=True: one extrapolation
     of the combined quantity per configuration and repeat."""
-    from neural_mi.analysis.rigorous import run_rigorous_scalar_analysis
     configs, run_ids = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     has_run_id = 'run_id' in (grid or {})
@@ -326,7 +330,6 @@ def produce_difference_rigorous(mode, x, y, base_params, grid, *, to_bits, ctx, 
 def produce_pairwise(x, y, base_params, grid, *, to_bits, n_workers=1, pairs=None,
                      channel_names_x=None, channel_names_y=None):
     """One network per channel pair and repeat, for every configuration."""
-    from neural_mi.analysis.pairwise import run_pairwise_mi
     configs, run_ids = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     repeat_grid = {'run_id': run_ids} if 'run_id' in (grid or {}) else None
@@ -372,7 +375,6 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
     the best restart (``mi_best``) and the curve (``mi_curve``), the running
     maximum of the best restarts over increasing dimension.
     """
-    from neural_mi.analysis.dimensionality import _best, _curve, run_dimensionality_analysis
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     dim_kwargs = dict(dim_kwargs or {})
@@ -415,7 +417,6 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
 
 def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
     """One baseline network, evaluated at every tau."""
-    from neural_mi.analysis.precision import run_precision_analysis
     out = run_precision_analysis(x, y, base_params, **(precision_kwargs or {}))
     rows = []
     for record in out['samples']:
@@ -551,8 +552,6 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     stream goes onto one grid of rows one step wide that tile time, which the histories index by offset:
     the one path of processing= for every quantity defined by time offsets."""
     from collections import OrderedDict
-    from neural_mi.analysis.transfer import te_spec
-    from neural_mi.data.rows import kept_rows, record_rows
     if call.history_window is None:
         raise ValueError("`history_window` must be provided for mode='transfer'.")
     history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)

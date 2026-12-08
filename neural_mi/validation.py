@@ -24,6 +24,7 @@ from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, MLP
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, _EMBEDDING_CLASSES, _accepts_kwarg, _names,
                                       critic_recipe_takes)
+from neural_mi.data.plan import rows_line_up
 
 def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
     """Raise TypeError unless `value` matches `expected_type`.
@@ -178,7 +179,6 @@ class DataValidator:
                 logger.debug(f"x_data has {len(self.x_data)} channels, y_data has {len(self.y_data)}.")
         elif not is_x_list and not is_y_list:
             if self.x_data.ndim == 3 and self.y_data.ndim == 3:
-                from neural_mi.data.plan import rows_line_up
                 rows_line_up({'x': self.x_data.shape[0], 'y': self.y_data.shape[0]})
 
 

@@ -31,6 +31,7 @@ from neural_mi.training.spectrum import (compute_cross_covariance_rotation, comp
 from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_split_leaks
 from neural_mi.training.augmentations import apply_augmentations
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
+from neural_mi.estimators import infonce_lower_bound
 
 def _ranks(sample: np.ndarray) -> List[int]:
     """Return each element's rank (position in sorted order) within `sample`."""
@@ -940,7 +941,6 @@ class Trainer:
                 _eval_y_source[_eval_test_idx, ...], max_eval_samples, all_rows=True)
             final_train_mi, _train_se = self._train_side(_train_x, _train_y, max_eval_samples)
         
-        from neural_mi.estimators import infonce_lower_bound
         _scale = nats_to_bits  # 1/ln(2) for bits, 1.0 for nats -- same scale as every other reported MI
         _units = output_units
 

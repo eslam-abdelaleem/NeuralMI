@@ -31,6 +31,9 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
+from neural_mi.data.plan import count_rows
+from neural_mi.data.rows import row_geometry
+from neural_mi.training.trainer import Trainer
 
 # How the grid of embedding dimensions is chosen and when its fits warn is set by
 # Dimensionality(...): grid_reach, refit_reach, reference_fill, grid_small,
@@ -84,7 +87,6 @@ def _n_samples_for_shared_split(x_data, y_data, analysis_params: Dict[str, Any])
     streams itself it is the count of rows their plan holds
     (:func:`~neural_mi.data.plan.count_rows`).
     """
-    from neural_mi.data.plan import count_rows
     return count_rows(x_data, y_data, analysis_params)
 
 
@@ -102,8 +104,6 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
     if existing_train is not None:
         return existing_train, analysis_params.get('test_indices')
 
-    from neural_mi.data.rows import row_geometry
-    from neural_mi.training.trainer import Trainer
     split_mode = setting(analysis_params, 'split_mode')
     train_fraction = setting(analysis_params, 'train_fraction')
     rows = row_geometry(analysis_params)

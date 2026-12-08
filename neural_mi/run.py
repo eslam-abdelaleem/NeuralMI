@@ -42,6 +42,14 @@ from .config import (
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
     Interaction, Pairwise, as_config,
 )
+from neural_mi.analysis.assemble import merge_results
+from neural_mi.analysis.modes import produce
+from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
+from neural_mi.data.handler import reset_retention_warnings as _reset_retention
+from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, rows_line_up
+from neural_mi.estimators import NONPARAMETRIC
+from neural_mi.models.critics import embeds_each_side
+from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
 
 # Each mode is declared once, in analysis/modes.py (MODES): its config, its
@@ -117,7 +125,6 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
     what a separate call with its settings computes. The parts merge into one
     result whose configurations follow the full grid.
     """
-    from .analysis.assemble import merge_results
     args = dict(call_args)
     analysis_kwargs = args.pop('analysis_kwargs')
     full_grid = dict(args['sweep_grid'])
@@ -171,7 +178,6 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
     when it is built, so none of them is judged. Each warning says how to ask for that many layers of
     one width.
     """
-    from .models.critics import embeds_each_side
     found = OrderedDict()
     for params in _grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
         if params.get('custom_critic') is not None:
@@ -438,7 +444,6 @@ def run(
     processing = as_config(processing, Processing)
     preprocessing = as_config(preprocessing, Preprocessing)
     if preprocessing is not None:
-        from .preprocessing import resolve as _resolve_preprocessing
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     if isinstance(estimator, str):
         estimator = Estimator(name=estimator)
@@ -448,7 +453,6 @@ def run(
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
     _check_grid(mode, sweep_grid, model, training, output, split, estimator)
-    from .estimators import NONPARAMETRIC
     if estimator is not None and estimator.name in NONPARAMETRIC and MODES[mode].reads_critic:
         raise ValueError(
             f"mode='{mode}' reads the embeddings of a trained critic, and estimator='{estimator.name}' "
@@ -692,7 +696,6 @@ def _run_flat(
     # run(verbose=True) logs INFO for this call and verbose=False only warnings
     # and errors. None keeps the level nmi.set_verbosity() chose.
     import logging as _logging
-    from .data.handler import reset_retention_warnings as _reset_retention
     _reset_retention()  # dedup is per run, not per process lifetime
     _prev_level = logger.level
     _prev_handler_levels = [h.level for h in logger.handlers]
@@ -900,7 +903,6 @@ def _run_flat(
         if channel_names_x is not None: run_params['channel_names_x'] = channel_names_x
         if channel_names_y is not None: run_params['channel_names_y'] = channel_names_y
         if preprocessing is not None:
-            from .preprocessing import describe as _describe_preprocessing
             run_params['preprocessing'] = _describe_preprocessing(preprocessing)
 
     
@@ -947,7 +949,6 @@ def _run_flat(
         # other call cuts them once, here. A grid over a processor parameter or
         # over shift_windows runs one preparation per value (_run_preparation_grid),
         # each with its own data check.
-        from .data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, rows_line_up
         # Every stream is read by a processor, its own or X's, or arrives as
         # rows built already, and the two cannot share a call.
         _reads_w = _spec.reads_w and not _spec.builds_own_rows and w_data is not None
@@ -1107,8 +1108,6 @@ def _run_flat(
         ctx = _spec.prepare(call) if _spec.prepare is not None else {}
         x_run, y_run, w_run = call.x_run, call.y_run, call.w_run
 
-        from .analysis.modes import produce
-        from .analysis.permutation import permutation_nulls, attach_nulls
         produced = produce(mode, x_run, y_run, w_run, base_params, grid, ctx=ctx,
                            to_bits=_to_bits, n_workers=n_workers)
         result = build_results(mode, _record, produced['rows'],

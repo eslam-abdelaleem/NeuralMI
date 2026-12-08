@@ -292,6 +292,8 @@ phases E and W remove.
 
 **Done when.** The allowlist contains only entries tagged E or W, and the optional packages.
 
+**As executed.** A script lifted the 50 imports tagged L-13 to the top of their modules, merging each with an import of the same module there and leaving any name that would collide with a name of the module. No name collided. A fresh import of the package from fourteen entry points succeeded, so no lift closed a cycle. Five test files patched a function in the module that defines it, and the import at call time had picked up the patch. They now patch the function in the module that calls it: `analysis.task` for `build_decoder` and `try_build_row_phase_dataset`, `analysis.modes` for the analyses of `rigorous` and `precision`, and `run` for `produce`. The list of imports inside functions holds 36 entries: 19 tagged W-09, 6 tagged E-11, 1 tagged E-12 and 10 tagged E-14. Optional packages need no entry, as S-03 explains.
+
 ## Phase R: registries
 
 A registry is one table that maps each name a user can pass to what implements it. Today the names

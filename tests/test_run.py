@@ -101,7 +101,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     x_data, y_data = gaussian_data
 
     # Mock run_rigorous_analysis to prevent macOS multiprocessing serialization crashes during routing tests
-    with patch('neural_mi.analysis.rigorous.run_rigorous_analysis') as mock_rigorous:
+    with patch('neural_mi.analysis.modes.run_rigorous_analysis') as mock_rigorous:
         mock_rigorous.return_value = {
             'raw_results_df': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}]),
             'corrected_results': [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05,
@@ -209,7 +209,7 @@ def test_run_with_custom_critic(gaussian_data):
     # which calculates to log(N) + 1 - (log(exp(1)*N)) = log(N) + 1 - (1 + log(N)) = 0.
     assert np.isclose(result.mi_estimate, 0.0, atol=1e-6)
 
-@patch('neural_mi.analysis.precision.run_precision_analysis')
+@patch('neural_mi.analysis.modes.run_precision_analysis')
 def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_precision, gaussian_data):
     """
     Verifies that mode='precision' routes correctly and formats the Results object.

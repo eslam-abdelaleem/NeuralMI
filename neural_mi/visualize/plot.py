@@ -526,7 +526,6 @@ def plot_embeddings(
     >>> zx, zy = nmi.extract_embeddings('model.pt', x_test, y_test)
     >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, method='pca')
     """
-    from neural_mi.messages import logger as _logger
 
     z = np.asarray(z)
     if z.ndim != 2:

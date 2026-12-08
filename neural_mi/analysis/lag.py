@@ -16,6 +16,7 @@ from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.analysis.device import with_device
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
+from neural_mi.defaults import stream_processing
 
 
 def _shift_data(x_data: Any, y_data: Any, lag: int,
@@ -210,7 +211,6 @@ def run_lag_analysis(
     """
     all_tasks = []
 
-    from neural_mi.defaults import stream_processing
     proc_type_x = base_params.get('processor_type_x')
     params_x = base_params.get('processor_params_x') or {}
     proc_type_y, params_y = stream_processing(base_params.get('processor_type_y'),

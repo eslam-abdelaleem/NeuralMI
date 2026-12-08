@@ -39,6 +39,7 @@ from typing import Optional
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.embeddings import _resolve_activation
+from neural_mi.models.embeddings import LRUBlock
 
 
 def _get_output_activation(name: str, dim: int = 1):
@@ -284,7 +285,6 @@ class LRUDecoder(BaseDecoder):
         dropout: float = default_of('dropout'),
     ):
         super().__init__()
-        from neural_mi.models.embeddings import LRUBlock
         self.n_channels = n_channels
         self.window_size = window_size
         self._act = _get_output_activation(output_activation)

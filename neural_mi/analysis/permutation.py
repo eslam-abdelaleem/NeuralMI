@@ -42,6 +42,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
 from neural_mi.parallel import worker_pool
 from neural_mi.seeds import network_seed
+from neural_mi.data.plan import RowPlan
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +169,6 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
     in time; any other X is moved along its first (time or sample) axis.
     """
     ctx = ctx or {}
-    from neural_mi.data.plan import RowPlan
     if isinstance(x_data, RowPlan):
         # X moves inside the quantity's plan, whose grid stays where it is, so
         # every term of the trial reads the same rows as every other.

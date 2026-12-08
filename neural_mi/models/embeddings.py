@@ -9,6 +9,7 @@ from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.preprocessing import constant_channels
 
 # The nonlinearities a network's hidden layers can use, by name
 # (Model(activation=...)). One set for every network the library builds, so an
@@ -1238,7 +1239,6 @@ class ChannelScaling(nn.Module):
     @torch.no_grad()
     def fit(self, x: torch.Tensor) -> None:
         """Set the statistics from the rows ``x``, shaped ``(n, n_channels, ...)``."""
-        from neural_mi.preprocessing import constant_channels
         x = x.double()
         dims = [d for d in range(x.ndim) if d != 1]
         real = (x != self.empty) if self.empty is not None else torch.ones_like(x, dtype=torch.bool)

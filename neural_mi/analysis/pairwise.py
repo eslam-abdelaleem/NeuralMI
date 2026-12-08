@@ -36,6 +36,7 @@ from neural_mi.parallel import CapturedTask, released
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.arrays import _ensure_cpu
+from neural_mi.analysis.assemble import embedding_values, network_values
 
 
 def _n_channels_of(data) -> int:
@@ -81,7 +82,6 @@ def _run_pair_task(args: tuple) -> Dict[str, Any]:
     # constant across runs.
     test_mi_mean, test_mi_std = _agg('test_mi')
     eval_size = next((r['eval_size'] for r in results if r.get('eval_size') is not None), None)
-    from neural_mi.analysis.assemble import embedding_values, network_values
     return {'ch_x': i, 'ch_y': j, 'mi_mean': mi_mean, 'mi_std': mi_std,
             'test_mi_mean': test_mi_mean, 'test_mi_std': test_mi_std,
             'eval_size': eval_size,

@@ -41,6 +41,7 @@ from scipy.spatial import cKDTree
 from scipy.special import digamma
 
 from neural_mi.messages import user_stacklevel
+from neural_mi.preprocessing import Copula, ZScore
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
 KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than a k-d tree
@@ -63,7 +64,6 @@ def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a varia
     ``gaussianize`` mapped through its ranks to a standard normal, by the transforms ``Preprocessing``
     applies to streams (:mod:`neural_mi.preprocessing`). A column whose values mostly tie warns, naming
     the variable as ``name``, when more than ``max_tied_share`` of its rows tie."""
-    from neural_mi.preprocessing import Copula, ZScore
     a = np.asarray(a, dtype=float).reshape(len(a), -1)
     share = tied_share(a) if len(a) > 1 else np.zeros(a.shape[1])
     if share.size and share.max() > max_tied_share:

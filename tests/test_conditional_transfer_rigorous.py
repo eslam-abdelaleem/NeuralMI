@@ -278,7 +278,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.rigorous.run_rigorous_scalar_analysis',
+        with patch('neural_mi.analysis.modes.run_rigorous_scalar_analysis',
                   return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='conditional', output=Output(units='bits'),
                              conditional=Conditional(w_data=w, rigorous=True, min_gamma_points=3),
@@ -302,7 +302,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.rigorous.run_rigorous_scalar_analysis',
+        with patch('neural_mi.analysis.modes.run_rigorous_scalar_analysis',
                   return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='transfer', output=Output(units='bits'),
                              transfer=Transfer(history_window=4, rigorous=True, min_gamma_points=3),
