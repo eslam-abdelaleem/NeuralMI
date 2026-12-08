@@ -34,7 +34,8 @@ LAYERS = {
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
         'data.shift_windowing', 'data.static', 'data.temporal', 'analysis.offsets'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
-        'models.embeddings', 'training', 'training.epochs', 'training.trainer', 'augmentations', 'embeddings_io'),
+        'models.embeddings', 'training', 'training.epochs', 'training.optim', 'training.spectrum', 'training.trainer',
+        'augmentations', 'embeddings_io'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.permutation', 'analysis.sweep', 'analysis.rigorous',
         'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
@@ -50,7 +51,6 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # takes the entries that no earlier step names.
 UPWARD = {
     # L-03 moves the spectrum functions to `training/`.
-    ('utils', '_whiten', 'preprocessing'): 'L-03',
     # L-04 moves the critic factory to `models/`.
     ('utils', '', 'models.critics'): 'L-04',
     ('utils', '', 'models.embeddings'): 'L-04',
@@ -173,7 +173,6 @@ INSIDE_FUNCTIONS = {
     ('run', 'run', 'preprocessing'): 'L-13',
     ('run', 'run', 'utils'): 'L-13',
     ('training.trainer', 'Trainer.train', 'estimators'): 'L-13',
-    ('utils', '_whiten', 'preprocessing'): 'L-13',
     ('validation', 'DataValidator._validate_compatibility', 'data.plan'): 'L-13',
     ('visualize.plot', 'plot_embeddings', 'logger'): 'L-13',
     # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.

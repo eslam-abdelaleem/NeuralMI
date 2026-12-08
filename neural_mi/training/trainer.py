@@ -26,9 +26,9 @@ from neural_mi.units import mi_report_units
 from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, falls_short, standard_error,
                                      stands_above_zero, top_band, warn_about_ceiling, warn_about_curve,
                                      warn_about_gap)
-from neural_mi.utils import (compute_cross_covariance_spectrum, compute_spectral_metrics,
-                             compute_cross_covariance_rotation, warn_if_blocked_split_leaks,
-                             warn_if_random_split_leaks)
+from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
+                                         compute_spectral_metrics)
+from neural_mi.utils import warn_if_blocked_split_leaks, warn_if_random_split_leaks
 from neural_mi.augmentations import apply_augmentations
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 
@@ -196,7 +196,7 @@ class Trainer:
         whitening : {'std', 'zca', None}, optional
             Normalization of the embeddings before the cross-covariance SVD behind
             both the spectral metrics and the rotated embeddings (see
-            :func:`neural_mi.utils.cross_covariance_svd`). Defaults to 'std'.
+            :func:`neural_mi.training.spectrum.cross_covariance_svd`). Defaults to 'std'.
         gradient_clip_val : float, optional
             If set, applies ``torch.nn.utils.clip_grad_norm_`` with this value as
             the maximum gradient norm after each backward pass, before the

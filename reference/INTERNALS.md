@@ -33,7 +33,7 @@ moved in time.
 | `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
 | `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`run_id`) and the role of a network or a draw in its estimate |
 | `neural_mi/embeddings_io.py` | `extract_embeddings` (reloads a saved critic) |
-| `neural_mi/utils.py` | `build_critic` and `build_optimizer_and_scheduler`, `cross_covariance_svd` (the one whitening and SVD behind the participation ratios and the rotated embeddings) and `build_offset_arrays` |
+| `neural_mi/utils.py` | `build_critic` and `build_offset_arrays` |
 
 **`neural_mi/analysis/`** contains the modes.
 
@@ -51,23 +51,7 @@ moved in time.
 
 **`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the one plan of every stream that a quantity uses. Both the rows of every task and the streams of every term come from this plan (see [The row plan](#the-row-plan) below). `handler.py` has `create_dataset` for any number of streams on one grid, `create_single_dataset` for one stream, `one_grid` (the grid's one window and step) and the stream containers (`AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have the per-processor datasets. `arrays.py` has the helpers that turn the data of a stream into a float32 tensor (`float_tensor`, `with_window_axis`, `_as_tensor` and `_ensure_cpu`). `shift_windowing.py` has the windowing by sample number that implements the moves of a plan, and the phase shifter for rows thinned by a stride.
 
-**`neural_mi/models/`** has the critics (`SeparableCritic`, `HybridCritic`,
-`ConcatCritic`), the encoders and `VariationalWrapper` in `embeddings.py`, and
-the reconstruction decoders in `decoders.py`. `BranchedEmbedding` is the X
-encoder of every term of a difference quantity. `_joint_marginal_difference`
-(`analysis/sweep.py`) marks both terms with `_difference_term` and trains the
-conditioning term first. The X of the joint term is the pair (rest of X,
-conditioning set). The plan packs this pair (`pack` in `data/plan.py`), or the
-quantity does so when it builds its rows by offset. `build_critic` then builds
-one branch per part of X from the call's encoder. Every stage that uses X takes
-the pair: `PairDecoder`, the augmentations, `ConcatCritic` and the
-nonparametric estimator. **`neural_mi/estimators/`** has
-the bounds in `bounds.py`, registered by name in `ESTIMATORS`. KSG is in
-`ksg.py` and registered in `NONPARAMETRIC`, with its conditional form in
-`NONPARAMETRIC_CONDITIONAL`. **`neural_mi/training/trainer.py`** has the
-training loop, the chunked evaluation, the epoch selection and the spectral
-metrics. **`neural_mi/visualize/`** has the plots and the training animation.
-**`neural_mi/generators/`** has the synthetic data.
+**`neural_mi/models/`** has the critics (`SeparableCritic`, `HybridCritic`, `ConcatCritic`), the encoders and `VariationalWrapper` in `embeddings.py`, and the reconstruction decoders in `decoders.py`. `BranchedEmbedding` is the X encoder of every term of a difference quantity. `_joint_marginal_difference` (`analysis/sweep.py`) marks both terms with `_difference_term` and trains the conditioning term first. The X of the joint term is the pair (rest of X, conditioning set). The plan packs this pair (`pack` in `data/plan.py`), or the quantity does so when it builds its rows by offset. `build_critic` then builds one branch per part of X from the call's encoder. Every stage that uses X takes the pair: `PairDecoder`, the augmentations, `ConcatCritic` and the nonparametric estimator. **`neural_mi/estimators/`** has the bounds in `bounds.py`, registered by name in `ESTIMATORS`. KSG is in `ksg.py` and registered in `NONPARAMETRIC`, with its conditional form in `NONPARAMETRIC_CONDITIONAL`. **`neural_mi/training/trainer.py`** has the training loop, the chunked evaluation and the epoch selection. `training/optim.py` builds the optimiser and the scheduler. `training/spectrum.py` has the spectrum of the cross-covariance between the embeddings and its metrics. **`neural_mi/visualize/`** has the plots and the training animation. **`neural_mi/generators/`** has the synthetic data.
 
 ---
 
@@ -241,22 +225,7 @@ both sides of the split. A random split suits only independent samples.
 
 ### Preprocessing and the data check
 
-`neural_mi/preprocessing.py` contains every transform of the data: the channel
-transforms, the autoregressive whitening and the interface that a transform of
-your own follows. `utils._whiten` (the embedding spectrum) and `ksg.prepare` use
-the same `ZScore`, `ZCA` and `Copula`. `preprocessing.prepare` applies a
-`Preprocessing` to the streams of a call and runs the data check on the result.
-Every path calls it once, before rows are built: `_run_flat` on the raw streams
-for every mode except transfer entropy, the transfer branch on the series that
-its histories come from (after any grid), and `quantities._by_offsets` on a
-named quantity's series, before `offsets.build_rows`. The named quantities
-remove `preprocessing` from what they pass to `run()`. `run()` then receives
-rows and skips its own check when `_rows` shows that a quantity built them. The
-part of the check that needs the rows (`run._warn_small_sample`) runs on every
-route, at the point where the route counts its rows: once in `_run_flat` for
-rows cut there or passed in, at offset 0 for rows that each task cuts, once per
-preparation of a grid (`_run_preparation_grid`) and on the histories of transfer
-entropy (`tests/test_data_check_routes.py`).
+`neural_mi/preprocessing.py` contains every transform of the data: the channel transforms, the autoregressive whitening and the interface that a transform of your own follows. `training.spectrum._whiten` (the embedding spectrum) and `ksg.prepare` use the same `ZScore`, `ZCA` and `Copula`. `preprocessing.prepare` applies a `Preprocessing` to the streams of a call and runs the data check on the result. Every path calls it once, before rows are built: `_run_flat` on the raw streams for every mode except transfer entropy, the transfer branch on the series that its histories come from (after any grid), and `quantities._by_offsets` on a named quantity's series, before `offsets.build_rows`. The named quantities remove `preprocessing` from what they pass to `run()`. `run()` then receives rows and skips its own check when `_rows` shows that a quantity built them. The part of the check that needs the rows (`run._warn_small_sample`) runs on every route, at the point where the route counts its rows: once in `_run_flat` for rows cut there or passed in, at offset 0 for rows that each task cuts, once per preparation of a grid (`_run_preparation_grid`) and on the histories of transfer entropy (`tests/test_data_check_routes.py`).
 
 ### Rows in time order
 

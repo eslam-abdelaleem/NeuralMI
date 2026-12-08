@@ -76,7 +76,7 @@ class TestTransforms:
 
     def test_the_spectrum_and_ksg_use_the_same_transforms(self):
         from neural_mi.estimators.ksg import NOISE, prepare
-        from neural_mi.utils import _whiten
+        from neural_mi.training.spectrum import _whiten
         z = np.random.default_rng(4).standard_normal((200, 3)) * [1, 2, 3]
         z = z - z.mean(axis=0)
         assert np.allclose(_whiten(z, 'std'), z / z.std(axis=0))

@@ -3,10 +3,9 @@ import pytest
 import torch
 import numpy as np
 from neural_mi.devices import get_device
-from neural_mi.utils import (
-    build_critic, build_optimizer_and_scheduler, _shift_data,
-    compute_cross_covariance_spectrum, compute_spectral_metrics,
-)
+from neural_mi.training.optim import build_optimizer_and_scheduler
+from neural_mi.training.spectrum import compute_cross_covariance_spectrum, compute_spectral_metrics
+from neural_mi.utils import build_critic, _shift_data
 from neural_mi.models.critics import SeparableCritic, ConcatCritic, HybridCritic
 
 # A list of all device types we want to test

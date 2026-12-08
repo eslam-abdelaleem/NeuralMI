@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the optimiser builder and the spectrum functions move to `training/`
+
+`build_optimizer_and_scheduler`, with the tables of the optimisers and the schedulers, is in `neural_mi/training/optim.py`. `_whiten`, `cross_covariance_svd`, `compute_cross_covariance_spectrum`, `compute_cross_covariance_rotation` and `compute_spectral_metrics` are in `neural_mi/training/spectrum.py`. Only the trainer and the task call them. `_whiten` imports the transforms of `neural_mi/preprocessing.py` at the top of its new module, so it no longer imports a higher layer from inside a function. No number changes.
+
 ### Changed: the tensor helpers and the device helper leave `utils.py`
 
 `float_tensor`, `with_window_axis`, `_as_tensor`, `_is_spike_input` and `_ensure_cpu` are in `neural_mi/data/arrays.py`. `get_device` is in `neural_mi/devices.py`. A module that used one of them imported `utils.py`, and with it every model class. No module of `neural_mi/data/` imports `utils.py` now. `reference/INTERNALS.md` lists the two new modules beside `units.py`. No number changes.
