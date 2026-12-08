@@ -72,7 +72,9 @@ class SpikeWindowDataset(TemporalWindowDataset):
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
             data holds one array of spike times for each neuron. The windower reads ``no_spike_value``,
             ``exclude_bursty_neurons``, ``burst_threshold_multiplier``, ``max_spikes_per_window``,
-            ``n_seconds`` and ``drop_empty_windows`` (``reference/PARAMETERS.md``).
+            ``n_seconds``, ``drop_empty_windows`` and ``start_pad_fraction`` (``reference/PARAMETERS.md``).
+            A slot holds the time of its spike since the start of the window plus ``start_pad_fraction``
+            of the window. A slot without a spike holds ``no_spike_value``.
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
@@ -97,6 +99,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
         self._excluded_neurons = []
         self._max_spikes_cap = settings['max_spikes_per_window']
         self._n_seconds = settings['n_seconds']
+        self.start_pad_fraction = settings['start_pad_fraction']
 
         if window_manager is not None:
             self.set_window_manager(window_manager)
@@ -196,14 +199,35 @@ class SpikeWindowDataset(TemporalWindowDataset):
         data_shape = (n_windows, len(self.data_orig), self.max_samples_per_window)
         data = np.full(data_shape, self.no_spike_value, dtype=np.float32)
         self._cached_window_inds = []
+        # The stored spikes of each window, and those of them that equal the padding value: a spike at the
+        # start of its window without a pad, which the estimate reads as no spike.
+        self._stored_per_window = np.zeros(n_windows, dtype=np.int64)
+        self._empty_per_window = np.zeros(n_windows, dtype=np.int64)
+        pad = self.start_pad_fraction * ws
 
         for i, spikes in enumerate(self.data_orig):
             window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window)
-            data[window, i, place] = since_start
+            stored = (since_start + pad).astype(np.float32)
+            data[window, i, place] = stored
+            np.add.at(self._stored_per_window, window, 1)
+            np.add.at(self._empty_per_window, window[stored == np.float32(self.no_spike_value)], 1)
             self._cached_window_inds.append(np.unique(window))
 
         # Convert to tensor on data_device.
         self.data = torch.tensor(data, device=self.data_device)
+
+    def remove_invalid_windows(self):
+        """Keep the windows that every stream is valid on, with their counts of stored spikes."""
+        if self.window_manager is not None and self.data is not None:
+            kept = self.window_manager.valid_windows
+            self._stored_per_window = self._stored_per_window[kept]
+            self._empty_per_window = self._empty_per_window[kept]
+        super().remove_invalid_windows()
+
+    def spikes_at_window_start(self):
+        """``(read as empty, stored)``: the stored spikes of the windows that equal the padding value, and
+        all stored spikes. A spike in two overlapping windows counts once for each."""
+        return int(self._empty_per_window.sum()), int(self._stored_per_window.sum())
 
     def validate_window_coverage(self):
         """Which windows contain at least one spike. Assumes window manager attached.

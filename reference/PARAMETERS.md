@@ -99,11 +99,13 @@ neuron.
 | `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. |
 | `normalize_bins` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
-| `no_spike_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. |
+| `no_spike_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike exactly at the start of its window is stored as this value too, so the estimate reads it as no spike. |
 | `n_seconds` | `None` | Recording length in seconds, when it runs past the last spike. |
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
 | `exclude_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
 | `burst_threshold_multiplier` | `5.0` | Read only without `bin_size`. The threshold for `exclude_bursty_neurons`. |
+| `start_pad_fraction` | `0.0` | Read only without `bin_size`. A slot holds the time of its spike since the start of the window plus this fraction of the window, so with a value above 0 and the default `no_spike_value` no spike is stored as the value of an empty slot. |
+| `warn_window_start_spike_fraction_above` | `0.01` | Read only without `bin_size`. The call warns when more than this share of the spikes of the stream are stored as `no_spike_value`, at the start of their window. The count reads the rows on which the estimate is measured. |
 
 **`'categorical'`** reads integer labels of shape `(n_timepoints, n_channels)`.
 Other values are mapped to consecutive integers with a warning.

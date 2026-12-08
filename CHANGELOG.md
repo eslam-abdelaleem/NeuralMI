@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: a warning and a pad for a spike at the start of a window
+
+A window of spike times stores a spike exactly at its start as 0.0, the value of an empty slot, so the estimate reads it as no spike. The windower of spike times counts the stored spikes that equal the padding value, on the rows at offset 0. The call warns once where it plans its rows, and so does `create_dataset`, when their share is above the new spike setting `warn_window_start_spike_fraction_above` (default 0.01). The new spike setting `start_pad_fraction` (default 0.0) stores every spike this fraction of the window later. The moved windows of the training get the same pad. `coding_precision` takes the pad off a stored time before it rounds or jitters it and adds it back after (`corrupt(..., offset=...)`). A default call stores its windows as before, and no number of the snapshot changed.
+
 ### Changed: the augmentations read their defaults from the schema
 
 `neural_mi.defaults.AUGMENTATION_DEFAULTS` holds the settings of every augmentation with their defaults. `apply_augmentations` reads them there, so an augmentation given as `True` takes every default and one given as a dict takes the defaults of the settings that it leaves out. `gaussian_blur` no longer reads the `kernel_size` of the convolutional encoder. Its own default is also 3. The two flips are named by what they do to an image. `random_flip_h` flips the height axis and is `random_flip_vertical`. `random_flip_v` flips the width axis and is `random_flip_horizontal`. The table of `reference/USING.md` gives every default. No number of the snapshot changed.

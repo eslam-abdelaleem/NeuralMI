@@ -90,6 +90,7 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_data_processors.py` | window construction for continuous, spike and categorical data, time shifting, every split mode, mixed-modality alignment, and the processors' checks of the time vector and the settings that set them |
+| `test_window_start_spikes.py` | a spike at the start of its window: the warning with its count, share and stream, the pad of `start_pad_fraction` in every slot with a spike, and the corruption of padded windows |
 | `test_shift_windowing.py` | windowing by sample number: step-size resolution, categorical re-encoding parity with `CategoricalWindowDataset`, streams at different sample rates moving by the same time, cross-unit warnings, and which route a row plan takes |
 | `test_plan.py` | one row plan per quantity: one grid over every stream, every term on the same rows, settings resolved once, fits made per stream, one offset per epoch for every stream, one window and one step per grid, streams of two rates that step together, and a chunk that contains the rows of its parent |
 | `test_augmentations.py` | each augmentation's effect and shape contract, the spatial-on-3-D warning, custom callables, application order, and the boolean shortcuts |

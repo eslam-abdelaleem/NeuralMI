@@ -50,7 +50,8 @@ from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.grid import refuse_mixed_streams
-from neural_mi.data.plan import RowPlan, Stream, resolve_stream, resolve_streams, warn_low_retention
+from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, warn_low_retention,
+                                 warn_spikes_at_window_start)
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
 from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
@@ -1003,6 +1004,7 @@ def _estimate(call: Call) -> Results:
                 # bound it from above.
                 at_zero = plan.rows()['windows']
                 warn_low_retention(plan.rows())
+                warn_spikes_at_window_start(plan)
                 n_counted, unit = counted
                 n_counted = min(n_counted, next(iter(at_zero.values())).shape[0])
                 estimate._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
@@ -1014,6 +1016,7 @@ def _estimate(call: Call) -> Results:
             # process.
             n_rows = kept_rows(len(plan), settings)
             warn_low_retention(plan.rows())
+            warn_spikes_at_window_start(plan)
             if not shifts and plan.route != 'rows':
                 plan = plan.materialize()
             built = plan.rows()

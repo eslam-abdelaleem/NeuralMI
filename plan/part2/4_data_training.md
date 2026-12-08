@@ -458,6 +458,8 @@ ticks it rose from 0.496 to 0.533 bits (exact 0.582). On the spikes of `generate
 
 **Done when.** The four tests pass and the snapshot of S-02 is unchanged.
 
+**As executed.** The windower of spike times counts, for each window, its stored spikes and those of them that equal the padding value. It keeps the counts of the windows that every stream is valid on. The rows of a plan carry the two totals of each stream of spike times. `warn_spikes_at_window_start` in `data/plan.py` warns from them, and the engine calls it beside the warning about a low retention, before the rows are cut once. The two settings follow the names of `names.md`. The owner has not confirmed them yet, so the report of the phase lists them. The text of the warning is the draft that the owner read, with the threshold and its value in the first sentence. The four tests are in the new file `tests/test_window_start_spikes.py`. The test of the corruption compares the slots that hold a spike in both windows, because a spike at a start is an empty slot without the pad. No number of the snapshot changed.
+
 ### W-12 A step is a distance or a fraction of the window
 
 **Decided.** The owner decided this on 3 Dec 2026, in the third answer (`README.md`, "Decisions").

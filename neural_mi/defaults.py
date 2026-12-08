@@ -310,7 +310,8 @@ PROCESSOR_DEFAULTS = {
               'n_seconds': None,
               'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
               'exclude_bursty_neurons': False, 'burst_threshold_multiplier': 5.0,
-              'drop_empty_windows': True},
+              'drop_empty_windows': True, 'warn_window_start_spike_fraction_above': 0.01,
+              'start_pad_fraction': 0.0},
     'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
                     'min_coverage_fraction': 0.2, 'encoding': 'majority_vote', 'max_encoding_width': 500},
 }

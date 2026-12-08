@@ -403,13 +403,7 @@ falls below `threshold_ratio` times the baseline
 Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the
 split on which the baseline is trained.
 
-Both methods corrupt only the entries that contain a measurement. A spike window
-stores its spike times in a fixed number of slots and fills the unused slots with
-`no_spike_value`. These unused slots, empty bins and the zeros that pad a gap in a
-continuous recording stay as they are. Neither method creates a spike or moves
-one onto the empty value. On spike data with `bin_size`, the mode degrades the
-counts in each bin and leaves the spike times alone. To measure timing
-precision, use the spike-time representation without `bin_size`.
+Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the mode degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
 `dataframe` has one row for each $\tau$, including $\tau = 0$. `mi_estimate` is
 therefore `None`, and the baseline is `get('baseline_mi')`. `runs` has one row

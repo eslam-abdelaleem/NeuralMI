@@ -77,6 +77,7 @@ def test_the_two_forms_of_the_spike_processor_read_their_own_settings():
     binned = spike.resolve({'window_size': 1.0, 'bin_size': 0.1})
     times = spike.resolve({'window_size': 1.0})
     assert spike.unread(binned) == ('max_spikes_per_window', 'no_spike_value', 'exclude_bursty_neurons',
-                                    'burst_threshold_multiplier')
+                                    'burst_threshold_multiplier', 'warn_window_start_spike_fraction_above',
+                                    'start_pad_fraction')
     assert spike.unread(times) == ('normalize_bins',)
     assert PROCESSORS['continuous'].unread(PROCESSORS['continuous'].resolve({'window_size': 1.0})) == ()

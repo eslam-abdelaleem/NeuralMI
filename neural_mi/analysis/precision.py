@@ -46,6 +46,16 @@ def _empty_value(base_params: Dict[str, Any], side: str) -> float:
         return float(params.get('no_spike_value', 0.0))
     return 0.0
 
+
+def _pad(base_params: Dict[str, Any], side: str) -> float:
+    """The pad that a window of spike times adds to every stored time on one side (``start_pad_fraction`` of
+    the window), or 0 for every other representation."""
+    proc, params = base_params.get(f'processor_type_{side}'), base_params.get(f'processor_params_{side}') or {}
+    if proc != 'spike' or params.get('bin_size') is not None:
+        return 0.0
+    window = params.get('window_size') or (base_params.get('processor_params_x') or {}).get('window_size')
+    return float(params.get('start_pad_fraction') or 0.0) * float(window or 0.0)
+
 def run_precision_analysis(
     x_data: Any, y_data: Any, base_params: Dict[str, Any], *,
     tau_grid: List[float], corrupt_target: str, corruption_method: str, n_noise_samples: int,
@@ -160,6 +170,7 @@ def run_precision_analysis(
     # Entries that hold no measurement (unused spike-time slots, empty bins,
     # zero-padded gaps) are never corrupted, so neither method invents activity.
     empty_x, empty_y = _empty_value(base_params, 'x'), _empty_value(base_params, 'y')
+    pad_x, pad_y = _pad(base_params, 'x'), _pad(base_params, 'y')
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
     # whatever state the baseline's training left behind.
@@ -171,9 +182,9 @@ def run_precision_analysis(
             # Noise is averaged over several draws; rounding is deterministic.
             mis = []
             for _ in range(n_noise_samples if noise and tau > 0 else 1):
-                x_c = (corrupt(x_train_raw, tau, corruption_method, empty_x, generator=draws)
+                x_c = (corrupt(x_train_raw, tau, corruption_method, empty_x, generator=draws, offset=pad_x)
                        if corrupt_target in ('x', 'both') else x_train_raw)
-                y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws)
+                y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws, offset=pad_y)
                        if corrupt_target in ('y', 'both') else y_train_raw)
                 mis.append(trainer._safe_eval_mi(x_c.to(device), y_c.to(device), max_eval))
                 sample = {'tau': tau, 'mi': mis[-1]}

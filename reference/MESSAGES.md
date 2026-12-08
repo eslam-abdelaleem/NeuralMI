@@ -338,6 +338,9 @@ test is inconclusive. The log shows each failure.
 
 ## Windowing and coverage
 
+**`... of the ... spikes of ... (...) are exactly at the start of their window`**
+A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`no_spike_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `start_pad_fraction=0.05` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `no_spike_value=-1.0` is the other way.
+
 **`shift_windows=True has no effect here: the rows start one step apart`**
 At `stride=1`, the rows of a quantity built by time offsets cover every step of
 the series, so a shift would only relabel them. The rows shift when a stride

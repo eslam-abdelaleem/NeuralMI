@@ -358,10 +358,14 @@ class RowPlan:
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         else:
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
+        # The spikes that each stream of spike times stores as its padding value, counted on the rows at
+        # offset 0, before any shift moves them (warn_spikes_at_window_start).
+        at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
+                               if hasattr(ds, 'spikes_at_window_start'))
         shifter = GridShifter(datasets, manager, times, windows, self.step) if self.shift else None
         return {'windows': windows, 'times': times, 'origin': origin,
                 'spans': {name: float(self.window) for name in datasets},
-                'retention': retention, 'dropped': dropped, 'shifter': shifter}
+                'retention': retention, 'dropped': dropped, 'at_start': at_start, 'shifter': shifter}
 
     # ------------------------------------------------------------------
     # What a task does with it
@@ -550,3 +554,22 @@ def warn_low_retention(rows) -> None:
             f"per-task values are in result.runs as 'window_retention'.",
             UserWarning, stacklevel=user_stacklevel()
         )
+
+
+def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
+    """Warn about each stream of spike times that stores more than ``warn_window_start_spike_fraction_above``
+    of its spikes as its padding value. Such a spike is at the start of its window, and the estimate reads it
+    as no spike. The count reads the rows at offset 0, on which the estimate is measured. A call plans its rows
+    once and warns there."""
+    for name, (empty, stored) in (plan.rows().get('at_start') or {}).items():
+        settings = plan.streams[name].params
+        threshold, padding = settings['warn_window_start_spike_fraction_above'], settings['no_spike_value']
+        share = empty / stored if stored else 0.0
+        if share > threshold:
+            warnings.warn(
+                f"{empty} of the {stored} spikes of {name} ({share:.1%}) are exactly at the start of their "
+                f"window, more than warn_window_start_spike_fraction_above={threshold:g} of them. A window "
+                f"stores such a spike as {padding:g}, the value of an empty slot, so the estimate reads it as "
+                f"no spike. start_pad_fraction=0.05 stores every spike 5% of a window later, so that no spike "
+                f"is stored as {padding:g}.",
+                UserWarning, stacklevel=user_stacklevel())

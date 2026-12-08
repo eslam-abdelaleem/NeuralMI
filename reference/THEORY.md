@@ -1148,12 +1148,7 @@ and needs one evaluation per level. Noise adds a draw from $U(-\tau/2, \tau/2)$
 and is averaged over `n_noise_samples` draws. Both set the timing resolution to
 $\tau$.
 
-The corruption changes only entries that hold a measurement. A spike window
-stores its spike times in a fixed number of slots. The unused slots carry an
-empty value (zero by default). Jittering those slots would give the frozen
-critic spikes that never happened. Rounding to bin centres never moves a spike
-onto an empty value of zero either, so under both methods the number of spikes
-stays fixed and only their timing degrades.
+The corruption changes only entries that hold a measurement. A spike window stores its spike times in a fixed number of slots. The unused slots carry an empty value (zero by default). A used slot holds the time of its spike since the start of the window, plus a pad of `start_pad_fraction` of the window when the stream sets one. The corruption degrades the time without the pad. Jittering those slots would give the frozen critic spikes that never happened. Rounding to bin centres never moves a spike onto an empty value of zero either, so under both methods the number of spikes stays fixed and only their timing degrades.
 
 The precision is the smallest $\tau$ at which the corrupted MI falls below a
 fraction $\rho$ of the baseline:

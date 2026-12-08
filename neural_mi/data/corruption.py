@@ -12,7 +12,7 @@ METHODS = ('rounding', 'noise')
 
 
 def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.0,
-            generator: Optional[torch.Generator] = None) -> torch.Tensor:
+            generator: Optional[torch.Generator] = None, offset: float = 0.0) -> torch.Tensor:
     """Degrade the entries of `data` that hold a value, at resolution `tau`.
 
     ``'rounding'`` moves every held value to the centre of its bin of width
@@ -39,6 +39,11 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
     generator : torch.Generator, optional
         A CPU generator the noise is drawn from. Without one it comes from
         PyTorch's global state, which a training task seeds.
+    offset : float, optional
+        The part of every held value that is no measurement: the pad that a
+        window of spike times adds to each stored time (``start_pad_fraction``).
+        It is taken off before the corruption and added back after it, so the
+        bins of the rounding do not move with the pad.
 
     Returns
     -------
@@ -49,10 +54,11 @@ def corrupt(data: torch.Tensor, tau: float, method: str, empty_value: float = 0.
         raise ValueError(f"Unknown corruption method: {method!r}. Use one of {list(METHODS)}.")
     if tau == 0.0:
         return data
+    measured = data - offset
     if method == 'rounding':
-        degraded = tau * (torch.floor(data / tau) + 0.5)
+        degraded = tau * (torch.floor(measured / tau) + 0.5)
     else:
         draw = (torch.rand(data.shape, generator=generator).to(device=data.device, dtype=data.dtype)
                 if generator is not None else torch.rand_like(data))
-        degraded = data + (draw - 0.5) * tau
-    return torch.where(data != empty_value, degraded, data)
+        degraded = measured + (draw - 0.5) * tau
+    return torch.where(data != empty_value, degraded + offset, data)
