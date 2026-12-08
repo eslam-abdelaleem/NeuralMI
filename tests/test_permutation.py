@@ -165,23 +165,30 @@ class TestNPermutationsDefault:
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
                     n_permutations=value, show_progress=False)
 
-    def test_permutation_rigorous_raises(self):
+    def test_the_correction_runs_with_a_permutation_test(self):
+        """A permutation test of a corrected estimate costs a ladder for every trial. The call runs it, and
+        every trial extrapolates its own ladder."""
         x, y = _pair()
-        with pytest.raises(ValueError, match="not supported for mode='rigorous'"):
-            nmi.run(x, y, mode='rigorous', model=_MODEL, training=_TRAINING,
-                    permutation_test=True, rigorous=Rigorous(gamma_range=range(2, 4)),
-                    n_workers=1)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.run(x, y, mode='rigorous', model=_MODEL, training=_TRAINING, permutation_test=True,
+                             n_permutations=2, rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
+                             n_workers=1, show_progress=False)
+        assert 'p_value' in result.dataframe.columns
 
     @pytest.mark.parametrize("mode", ['conditional', 'interaction', 'transfer'])
-    def test_rigorous_difference_quantities_refuse_a_permutation_test(self, mode):
+    def test_rigorous_difference_quantities_run_a_permutation_test(self, mode):
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((300, 1)).astype(np.float32) for _ in range(3))
-        cfg = {'conditional': {'conditional': nmi.Conditional(w_data=w, rigorous=True)},
-               'interaction': {'interaction': nmi.Interaction(w_data=w, rigorous=True)},
-               'transfer': {'transfer': nmi.Transfer(history_window=2, rigorous=True)}}[mode]
-        with pytest.raises(ValueError, match="not supported with rigorous=True"):
-            nmi.run(x, y, mode=mode, model=_MODEL, training=_TRAINING, permutation_test=True,
-                    n_permutations=2, n_workers=1, show_progress=False, **cfg)
+        ladder = dict(rigorous=True, gamma_range=range(1, 3), min_gamma_points=2)
+        cfg = {'conditional': {'conditional': nmi.Conditional(w_data=w, **ladder)},
+               'interaction': {'interaction': nmi.Interaction(w_data=w, **ladder)},
+               'transfer': {'transfer': nmi.Transfer(history_window=2, **ladder)}}[mode]
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            result = nmi.run(x, y, mode=mode, model=_MODEL, training=_TRAINING, permutation_test=True,
+                             n_permutations=2, n_workers=1, show_progress=False, **cfg)
+        assert 'p_value' in result.dataframe.columns
 
 
 class TestPermutationTestProgressBar:
@@ -391,26 +398,24 @@ class TestModesWithoutANullDistribution:
     def test_dimensionality_refuses_a_null(self, with_y):
         from neural_mi.config import Dimensionality
         y = {'y_data': self._x()} if with_y else {}
-        with pytest.raises(ValueError, match="not supported for mode='dimensionality'"):
+        with pytest.raises(ValueError, match="not available for mode='dimensionality', because its curve has no null"):
             nmi.run(x_data=self._x(), mode='dimensionality',
                     dimensionality=Dimensionality(n_restarts=1, reference_dim=2, embedding_dims=[1]),
                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                     training=Training(n_epochs=1), permutation_test=True,
                     n_permutations=3, n_workers=1, show_progress=False, **y)
 
-    @pytest.mark.parametrize("mode", ['rigorous', 'precision'])
-    def test_the_refusal_names_the_modes_that_do_test(self, mode):
+    def test_the_refusal_names_the_modes_that_do_test(self):
         from neural_mi.config import Precision
-        cfg = ({'rigorous': Rigorous(gamma_range=[1.0, 0.5])} if mode == 'rigorous'
-               else {'precision': Precision(tau_grid=[0.1])})
+        cfg = {'precision': Precision(tau_grid=[0.1])}
         with pytest.raises(ValueError) as exc:
-            nmi.run(x_data=self._x(), y_data=self._x(), mode=mode,
+            nmi.run(x_data=self._x(), y_data=self._x(), mode='precision',
                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                     training=Training(n_epochs=1), permutation_test=True,
                     n_permutations=3, n_workers=1, show_progress=False, **cfg)
         msg = str(exc.value)
-        assert 'not supported' in msg
-        assert 'dimensionality' not in msg
+        assert 'not available' in msg and 'its curve has no null distribution' in msg
+        assert "'dimensionality'" not in msg
         assert "'pairwise'" in msg
 
 

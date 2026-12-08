@@ -305,17 +305,19 @@ To add an analysis mode:
 3. Add its config dataclass to `neural_mi/config.py`, export it from
    `neural_mi/__init__.py`, and add a parameter of its name to `run()`.
 4. Declare it in `MODES`: its producer, its config, its settings with their
-   types and defaults, the axis that it adds, and what it does with repeats, a
-   configuration grid, `rigorous`, a permutation null, returned embeddings and
-   custom split indices. Give the reason for each request that it refuses. Name
+   types and defaults, the axis that it adds and its analysis. A new analysis
+   gets a row of `ANALYSES`, which says what it does with a quantity of several
+   terms, a grid, repeats, `rigorous`, a permutation null, returned embeddings,
+   a call without Y and custom split indices. Give the reason for each request
+   that it refuses. `refuse` quotes it. Name
    the function that prepares its own settings for its producer from the call
    (`prepare`), the checks of its settings (`check`), and its figure, summary
    lines and overlay (`draw`, `summarize`, `overlay`, written on the model of
    the functions in `results.py`). `run()`, the checks, the producers and the
-   results all use the declaration, but none of them names a mode. Its `table`
-   is its row of the capability table in
-   [USING.md](USING.md#what-each-mode-accepts). `tests/test_mode_registry.py`
-   checks this row. `tests/test_contract.py` runs the mode with every kind of
+   results all use the declaration, but none of them names a mode. The row of
+   its analysis is shown in
+   [USING.md](USING.md#what-each-analysis-accepts). `tests/test_mode_registry.py`
+   checks the table there against `ANALYSES`. `tests/test_contract.py` runs the mode with every kind of
    grid against the shared `Results` shape.
 5. Document its config in [PARAMETERS.md](PARAMETERS.md) and the messages that
    it prints in [MESSAGES.md](MESSAGES.md). `tests/test_docs_drift.py` checks

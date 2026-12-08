@@ -39,11 +39,15 @@ def test_param_validator_invalid_values():
     with pytest.raises(ValueError):
         ParameterValidator({"mode": "estimate", "base_params": {"n_epochs": 0}}).validate()
 
-def test_a_sweep_without_a_grid_is_refused_before_any_work():
-    """With the other grid checks in run(), before anything is prepared."""
+def test_a_sweep_without_a_grid_runs_one_estimate():
+    """A sweep needs no grid. Without one it is a single estimate."""
     import neural_mi as nmi
-    with pytest.raises(ValueError, match="'sweep_grid' required"):
-        nmi.run(np.zeros((50, 2)), np.zeros((50, 2)), mode='sweep', show_progress=False)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((200, 2)).astype(np.float32)
+    result = nmi.run(x, x + rng.standard_normal((200, 2)).astype(np.float32), mode='sweep',
+                     model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1),
+                     show_progress=False, verbose=False)
+    assert len(result.runs) == 1
 
 def test_data_validator_spike_data_errors():
     with pytest.raises(TypeError, match="must be a non-empty list"):

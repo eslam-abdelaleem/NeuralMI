@@ -97,7 +97,10 @@ class TestMiRateSweepsEitherWindow:
         assert r.params['config_keys'] == ['half_width']
         assert r.params['h'] == 2
 
-    def test_both_at_once_is_refused(self):
+    def test_both_at_once_sweeps_every_pair_of_values(self):
+        """A list for each window costs one estimate for each pair of values. The call announces the cost and
+        does not refuse it."""
         x, y = self._pair()
-        with pytest.raises(ValueError, match="iterable for h or for half_width"):
-            q.mi_rate(x, y, h=[1, 2], half_width=[3, 5], **self._cfg())
+        r = q.mi_rate(x, y, h=[1, 2], half_width=[3, 5], **self._cfg())
+        assert r.params['config_keys'] == ['h', 'half_width']
+        assert list(zip(r.dataframe['h'], r.dataframe['half_width'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]

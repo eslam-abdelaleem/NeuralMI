@@ -66,12 +66,6 @@ from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
 
 
-# The fit settings a Rigorous config carries into a difference quantity's own
-# config (Transfer, Conditional, Interaction).
-_FIT_FIELDS = ('gamma_range', 'curvature_t_threshold', 'min_gamma_points',
-               'confidence_level', 'residual_threshold', 'leverage_threshold', 'left_out_share')
-
-
 def _is_sweep(value: Any) -> bool:
     """True if *value* names several values, not one scalar."""
     import numpy as np
@@ -85,21 +79,6 @@ def _rigorous_settings(rigorous) -> tuple:
     if rigorous is True:
         return True, None
     return True, as_config(rigorous, Rigorous)
-
-
-def _difference_fit(config) -> Dict[str, Any]:
-    """A difference quantity's ``rigorous`` fields from a ``Rigorous(...)``."""
-    fields = {'rigorous': True}
-    if config is None:
-        return fields
-    if getattr(config, 'temporal_chunking', None) is not None:
-        raise ValueError(
-            "Rigorous(temporal_chunking=...) applies to single-MI quantities only. A "
-            "difference quantity chunks its data contiguously whenever the data are a "
-            "time series."
-        )
-    fields.update({k: getattr(config, k) for k in _FIT_FIELDS if getattr(config, k) is not None})
-    return fields
 
 
 def _call(kind: str, a, b, c, *, run_kwargs: Dict[str, Any], rigorous, n_workers: int,
@@ -124,15 +103,14 @@ def _call(kind: str, a, b, c, *, run_kwargs: Dict[str, Any], rigorous, n_workers
             return run(a, b, mode='rigorous', rigorous=config, **common)
         mode = 'sweep' if run_kwargs.get('sweep_grid') else 'estimate'
         return run(a, b, mode=mode, **common)
-    fit = _difference_fit(config) if on else {}
+    correction = (config or Rigorous()) if on else None
     if kind == 'transfer':
-        return run(a, b, mode='transfer', transfer=Transfer(**(transfer or {}), w_data=c, **fit),
+        return run(a, b, mode='transfer', transfer=Transfer(**(transfer or {}), w_data=c), rigorous=correction,
                    **common)
     if kind == 'conditional':
-        return run(a, b, mode='conditional',
-                   conditional=Conditional(w_data=c, **fit), **common)
+        return run(a, b, mode='conditional', conditional=Conditional(w_data=c), rigorous=correction, **common)
     if kind == 'interaction':
-        return run(a, b, mode='interaction', interaction=Interaction(w_data=c, **fit), **common)
+        return run(a, b, mode='interaction', interaction=Interaction(w_data=c), rigorous=correction, **common)
     raise ValueError(f"Unknown quantity kind {kind!r}.")
 
 
@@ -823,12 +801,12 @@ def mi_rate(
     neural_mi.results.Results
     """
     if _is_sweep(h) and _is_sweep(half_width):
-        raise ValueError(
-            "mi_rate takes an iterable for h or for half_width and refuses one for both. "
-            "Both windows change the estimate. Sweep one, fix it "
-            "past its knee and then sweep the other. A grid over both costs "
-            "len(h) * len(half_width) training runs for the same conclusion."
-        )
+        # Each value of h runs the list of half_width, and the parts merge into one result over both windows.
+        parts = [({'h': v}, mi_rate(x_data, y_data, h=v, half_width=half_width, stride=stride, rigorous=rigorous,
+                                    n_workers=n_workers, show_progress=show_progress, **run_kwargs)) for v in h]
+        params = dict(parts[0][1].params)
+        grid = {'h': list(h), 'half_width': list(half_width), **(run_kwargs.get('sweep_grid') or {})}
+        return merge_results(parts, grid, params, mode=parts[0][1].mode)
     _windows('mi_rate', h=h, half_width=half_width)
     _warn_if_unconditioned('mi_rate', 'h', h,
                            'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '

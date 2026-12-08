@@ -1,9 +1,9 @@
 # tests/test_mode_registry.py
 """Each mode is declared once, in analysis/modes.py (MODES), and everything else agrees with it.
 
-USING.md's table of what each mode accepts is checked against the
-declarations, run() takes one config per mode that has one, and run.py tests
-what a mode can do by asking its declaration, not by listing modes by name.
+USING.md's table of what each analysis accepts is checked against ANALYSES,
+run() takes one config per mode that has one, and run.py tests what a mode can
+do by asking its declaration, not by listing modes by name.
 The contract test (tests/test_contract.py) checks each producer against the
 axis its mode declares.
 """
@@ -16,27 +16,66 @@ import re
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.modes import MODES, Mode
+from neural_mi.analysis.modes import ANALYSES, MODES, Mode, refusal
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+_COLUMNS = ('several_terms', 'grid', 'repeats', 'rigorous', 'permutation', 'embeddings', 'without_y', 'custom_split')
+
+
 def _table():
-    """USING.md's rows of what each mode accepts: {mode: (repeats, grid, rigorous)}."""
+    """USING.md's rows of what each analysis accepts: {analysis: [modes, cells...]}."""
     text = (ROOT / 'reference' / 'USING.md').read_text()
-    section = text[text.index('### What each mode accepts'):]
+    lines = text[text.index('### What each analysis accepts'):].splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith('| analysis'))
     rows = {}
-    for line in section.splitlines()[4:]:
+    for line in lines[start + 2:]:
         if not line.startswith('|'):
             break
         cells = [c.strip() for c in line.strip('|').split('|')]
-        for mode in re.findall(r'`(\w+)`', cells[0]):
-            rows[mode] = tuple(cells[1:])
+        rows[cells[0]] = cells[1:]
     return rows
 
 
-def test_usings_table_of_what_each_mode_accepts_is_the_registry():
-    assert _table() == {name: mode.table for name, mode in MODES.items()}
+def _cell(value):
+    return 'yes' if value is True else f'refused: {value}'
+
+
+def test_usings_table_of_what_each_analysis_accepts_is_the_table():
+    assert _table() == {
+        name: [', '.join(f'`{m}`' for m, mode in MODES.items() if mode.analysis == name)]
+        + [_cell(getattr(accepts, column)) for column in _COLUMNS]
+        for name, accepts in ANALYSES.items()}
+
+
+@pytest.mark.parametrize('mode, request_, reason', [
+    ('dimensionality', 'several_terms', 'it reads the embeddings of one critic'),
+    ('precision', 'several_terms', 'it evaluates one frozen critic'),
+    ('dimensionality', 'rigorous', 'no ladder is defined for its curve'),
+    ('precision', 'rigorous', 'no ladder is defined for its curve'),
+    ('dimensionality', 'permutation', 'its curve has no null distribution'),
+    ('precision', 'permutation', 'its curve has no null distribution'),
+    ('precision', 'embeddings', 'it trains one baseline network and reports how its MI degrades'),
+    ('precision', 'repeats', 'it trains one baseline network for each configuration'),
+    ('dimensionality', 'repeats', 'its restarts are its repeats'),
+    ('estimate', 'without_y', 'it estimates the dependence between X and Y'),
+    ('lag', 'custom_split', 'it trains on copies of the data shifted by each lag'),
+])
+def test_every_refused_cell_gives_its_reason(mode, request_, reason):
+    assert refusal(mode, request_).startswith(reason)
+
+
+@pytest.mark.parametrize('context, request_, reason', [
+    ({'several_terms': True}, 'embeddings', 'every repeat trains one network per term of the quantity'),
+    ({'rigorous': True}, 'embeddings', 'every repeat trains a network on each chunk of the gamma ladder'),
+    ({'rigorous': True}, 'custom_split', 'it trains on chunks of the data with the rigorous correction'),
+])
+def test_a_quantity_of_several_terms_and_the_correction_refuse_in_every_analysis(context, request_, reason):
+    """In every analysis that accepts the request itself. The lag refuses custom split indices for its own reason."""
+    for mode in ('estimate', 'lag', 'pairwise'):
+        if refusal(mode, request_) is None:
+            assert refusal(mode, request_, **context).startswith(reason), mode
 
 
 def test_run_takes_one_config_per_mode_that_has_one():
@@ -45,13 +84,6 @@ def test_run_takes_one_config_per_mode_that_has_one():
         if mode.config is not None:
             assert name in parameters, name
             assert mode.config.__name__ in str(parameters[name].annotation), name
-
-
-def test_a_mode_that_trains_one_network_says_what_to_use_instead():
-    for name, mode in MODES.items():
-        if mode.one_network is not None:
-            assert mode.table[:2] == ('refused', 'refused'), name
-            assert all(mode.one_network), name
 
 
 @pytest.mark.parametrize('name', list(MODES))
@@ -100,6 +132,6 @@ def test_every_field_is_read_somewhere():
     """A declared fact that nothing reads would be a second, idle copy of the truth."""
     source = '\n'.join(path.read_text() for path in (ROOT / 'neural_mi').rglob('*.py'))
     for field in dataclasses.fields(Mode):
-        if field.name in ('produce', 'table'):
+        if field.name == 'produce':
             continue
         assert re.search(rf'\.{field.name}\b', source), field.name

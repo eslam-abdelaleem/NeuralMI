@@ -78,15 +78,20 @@ def test_a_grid_runs_when_some_configuration_reads_the_setting():
     assert len(result.dataframe) == 4
 
 
-@pytest.mark.parametrize('mode', ['estimate', 'precision'])
-def test_a_mode_that_trains_one_network_refuses_a_grid(mode):
-    kwargs = {'precision': nmi.Precision(tau_grid=[0.0, 0.01])} if mode == 'precision' else {}
-    with pytest.raises(ValueError, match="runs no sweep_grid"):
-        nmi.run(X, Y, mode=mode, sweep_grid={'run_id': [0, 1]}, **kwargs, **QUICK)
+def test_precision_refuses_repeats_and_an_estimate_runs_them():
+    """The table of what each analysis accepts (analysis/modes.py, ANALYSES) refuses with its reason."""
+    with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
+        nmi.run(X, Y, mode='precision', precision=nmi.Precision(tau_grid=[0.0, 0.01]),
+                sweep_grid={'run_id': [0, 1]}, **QUICK)
+    assert len(_quietly(X, Y, mode='estimate', sweep_grid={'run_id': [0, 1]}, **QUICK).runs) == 2
 
 
-@pytest.mark.parametrize('mode, key', [('lag', 'lag'), ('dimensionality', 'embedding_dim'),
-                                       ('dimensionality', 'run_id')])
+def test_dimensionality_takes_its_repeats_from_its_restarts():
+    with pytest.raises(ValueError, match=r"its restarts are its repeats \(Dimensionality\(n_restarts=\.\.\.\)\)"):
+        nmi.run(X, Y, mode='dimensionality', sweep_grid={'run_id': [1, 2]}, **QUICK)
+
+
+@pytest.mark.parametrize('mode, key', [('lag', 'lag'), ('dimensionality', 'embedding_dim')])
 def test_a_grid_over_a_key_the_mode_sets_itself_is_refused(mode, key):
     kwargs = {'lag': nmi.Lag(lag_range=[0, 1])} if mode == 'lag' else {}
     with pytest.raises(ValueError, match=f"sets '{key}' itself"):

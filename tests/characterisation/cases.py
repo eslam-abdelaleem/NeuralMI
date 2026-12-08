@@ -315,6 +315,14 @@ def precision():
     return nmi.run(d.x, d.y, mode='precision', precision=Precision(tau_grid=[0.0, 0.5, 1.0]), **_fast())
 
 
+@case
+def precision_grid():
+    """One baseline network for each configuration of the grid."""
+    d = _data()
+    return nmi.run(d.x, d.y, mode='precision', precision=Precision(tau_grid=[0.0, 0.5]),
+                   sweep_grid={'embedding_dim': [4, 8]}, **_fast())
+
+
 # The quantities that are a difference of terms.
 
 @case
@@ -374,6 +382,21 @@ def conditional_rigorous():
 def transfer_rigorous():
     d = _data()
     return nmi.run(d.x, d.y, mode='transfer', transfer=Transfer(history_window=3, rigorous=True, **_ladder()),
+                   **_fast())
+
+
+@case
+def lag_rigorous():
+    """Each lag has a ladder of its own."""
+    d = _data()
+    return nmi.run(d.x, d.y, mode='lag', lag=Lag(lag_range=[0, 1]), rigorous=Rigorous(**_ladder()), **_fast())
+
+
+@case
+def pairwise_rigorous():
+    """Each pair has a ladder of its own."""
+    d = _data()
+    return nmi.run(d.x, mode='pairwise', pairwise=Pairwise(pairs=[(0, 1)]), rigorous=Rigorous(**_ladder()),
                    **_fast())
 
 

@@ -658,19 +658,19 @@ estimate. If configurations that tie on held-out data report different
 estimates, the held-out data cannot determine the estimate. That spread then
 belongs in its uncertainty.
 
-### What each mode accepts
+### What each analysis accepts
 
-| mode | repeats | configuration grid | `rigorous` |
-|---|---|---|---|
-| `estimate` | refused | refused | through `mode='rigorous'` |
-| `precision` | refused | refused | refused |
-| `sweep` | yes | yes | through `mode='rigorous'` with the same grid |
-| `rigorous` | one extrapolation per repeat | yes | built in |
-| `lag` | yes | yes | refused |
-| `conditional`, `interaction`, `transfer` | yes | yes | `rigorous=True` on the mode's config |
-| `pairwise` | yes | yes | refused |
-| `dimensionality` | through `n_restarts` | one curve per configuration | refused |
-| every named quantity | yes | yes | `rigorous=True` |
+Each mode runs one analysis. The modes `estimate`, `sweep`, `rigorous`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+
+| analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
+|---|---|---|---|---|---|---|---|---|---|
+| estimate | `estimate`, `sweep`, `rigorous`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
+| lag | `lag` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | refused: it trains on copies of the data shifted by each lag |
+| pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
+| dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
+| precision | `precision` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise samples (Precision(n_noise_samples=...)) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
+
+A quantity of several terms and the rigorous correction refuse returned embeddings in every analysis, because no one network describes the result. The rigorous correction refuses custom split indices in every analysis, because its networks train on chunks of the data. Transfer entropy refuses them too, because its networks train on histories built from the data. `mode='rigorous'` is the rigorous correction of a single estimate. `rigorous=Rigorous(...)` asks for the correction in every other mode whose analysis accepts it. Each lag or pair then has a ladder of its own. `Conditional`, `Interaction` and `Transfer` also ask for it with `rigorous=True`. A call that asks for it in both places stops. Every named quantity takes `rigorous=True` or `rigorous=Rigorous(...)`.
 
 A call with `n_workers` above 1 warns when it trains only one network, because
 there is nothing to run in parallel.

@@ -66,9 +66,8 @@ REFUSED = {
     ('dimensionality', 'both'): "n_restarts",
     ('transfer', 'processor'): "one time step wide",
 }
-# A mode that trains one network runs no grid, and refuses one before any work.
-REFUSED.update({(mode, grid): "runs no sweep_grid" for mode in ('estimate', 'precision')
-                for grid in ('repeats', 'configs', 'both', 'processor')})
+# precision trains one baseline network for each configuration, and its noise samples are its repeats.
+REFUSED.update({('precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
 # Each mode's axis, as the registry declares it: the producers must return the same.
 AXIS = {name: list(spec.axis) for name, spec in DECLARED.items() if spec.axis}
 

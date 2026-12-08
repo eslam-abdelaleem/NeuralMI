@@ -280,8 +280,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 
 ### `Rigorous`
 
-These settings are for `mode='rigorous'`. The same fit settings are also fields
-of `Conditional`, `Interaction` and `Transfer`, for `rigorous=True`.
+These settings are for `mode='rigorous'`. In every other mode whose analysis accepts the correction, `rigorous=Rigorous(...)` asks for it with these settings ([USING.md](USING.md#what-each-analysis-accepts)). The fit settings are also fields of `Conditional`, `Interaction` and `Transfer`, for `rigorous=True`.
 
 | Parameter | Default | Meaning |
 |--|--|----|

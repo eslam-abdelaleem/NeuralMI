@@ -497,7 +497,7 @@ class Results:
         # a curve over the swept keys, except for a mode whose figure is drawn
         # per configuration.
         draw_grouped = (config_id is None and grouped and spec is not None and not spec.draws_per_config
-                        and (spec.needs_grid or spec.groups_by_axis or n_cfg > 1))
+                        and (spec.groups_by_axis or n_cfg > 1))
 
         own_figure = spec is not None and spec.own_figure and not draw_grouped
         if ax is None and not own_figure:

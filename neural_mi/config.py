@@ -312,7 +312,8 @@ class Preprocessing:
 
 @dataclass
 class Rigorous:
-    """Parameters for ``mode='rigorous'`` bias-corrected extrapolation."""
+    """The settings of the rigorous correction: the config of ``mode='rigorous'``, and the correction of every
+    other mode whose analysis accepts it (``analysis.modes.ANALYSES``)."""
     gamma_range: Optional[Any] = None
     curvature_t_threshold: Optional[float] = None
     min_gamma_points: Optional[int] = None

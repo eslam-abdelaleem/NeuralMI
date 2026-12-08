@@ -14,7 +14,7 @@ import math
 from collections import OrderedDict
 import warnings
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
@@ -715,9 +715,9 @@ class Mode:
     """Everything the library knows about a mode, declared once.
 
     run(), the grid and data checks, the results and the reference pages read
-    these fields, and a test checks USING.md's table of what each mode accepts
-    against them. Adding a mode takes a config class, a producer and one entry
-    in :data:`MODES`.
+    these fields. What a mode accepts is the row of its analysis in
+    :data:`ANALYSES`. Adding a mode takes a config class, a producer and one
+    entry in :data:`MODES`.
     """
     # Runs the mode: (mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers).
     produce: Callable[..., Dict[str, Any]]
@@ -727,26 +727,14 @@ class Mode:
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=lambda: dict(_WORKERS))
     # The axis its producer adds within each configuration (result.params['axis_keys']).
     axis: Tuple[str, ...] = ()
-    # Its row of USING.md's table: repeats, a configuration grid, rigorous.
-    table: Tuple[str, str, str] = ('yes', 'yes', 'refused')
-    # It runs a configuration grid and needs one.
-    needs_grid: bool = False
-    # For a mode that trains one network and so runs no grid: what it trains and what to use instead.
-    one_network: Optional[Tuple[str, str]] = None
+    # Its analysis, whose row of ANALYSES says what it accepts.
+    analysis: str = 'estimate'
     # Each repeat of each configuration is one network.
     one_network_per_repeat: bool = False
-    # Why a permutation null means nothing for it, or None when one does.
-    permutation: Optional[str] = None
-    # Why it cannot return embeddings, or None when it can.
-    embeddings: Optional[str] = None
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
-    # Why its networks train on rows other than the ones passed, which custom split indices would misread.
-    rows_differ: Optional[str] = None
     # It reads a third stream, W.
     reads_w: bool = False
-    # It needs Y.
-    needs_y: bool = True
     # The quantity it estimates when that is not plain MI: its terms, its names and the title of its
     # figure (neural_mi/analysis/quantity.py).
     quantity: Optional[QuantityKind] = None
@@ -794,58 +782,43 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
                              "network's embeddings describe it")
 
 MODES: Dict[str, Mode] = {
-    'estimate': Mode(produce_estimates, table=('refused', 'refused', "through `mode='rigorous'`"),
-                     one_network=("trains one network",
-                                  "Use mode='sweep' to repeat the estimate or to sweep a setting."),
-                     one_network_per_repeat=True, draw=_draw_training, overlay=_overlay_training),
-    'sweep': Mode(produce_estimates, table=('yes', 'yes', "through `mode='rigorous'` with the same grid"),
-                  needs_grid=True, one_network_per_repeat=True, ranks=True, draw=_draw_training,
+    'estimate': Mode(produce_estimates, one_network_per_repeat=True, draw=_draw_training, overlay=_overlay_training),
+    'sweep': Mode(produce_estimates, one_network_per_repeat=True, ranks=True, draw=_draw_training,
                   summarize=_summary_sweep),
     'rigorous': Mode(produce_estimates, config=Rigorous,
                      settings={**_WORKERS, **RIGOROUS_SETTINGS},
-                     table=('one extrapolation per repeat', 'yes', 'built in'),
-                     permutation="The extrapolation reports its own error estimate.",
-                     embeddings="every repeat trains a network on each chunk of the gamma ladder",
-                     rows_differ='trains on chunks of the data',
                      check=check_rigorous_settings, extrapolates=True, draw=_draw_extrapolation,
                      overlay=_overlay_extrapolations),
-    'lag': Mode(produce_lag, config=Lag, axis=('lag',),
+    'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
                           'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},
-                rows_differ='trains on copies of the data shifted by each lag', windows_in_task=True,
+                windows_in_task=True,
                 prepare=_prepare_lag, check=check_lag_settings, draw=_draw_axis_curve, groups_by_axis=True,
                 axis_is_networks=True),
-    'precision': Mode(produce_precision, config=Precision, axis=('tau',),
+    'precision': Mode(produce_precision, config=Precision, analysis='precision', axis=('tau',),
                       settings={**_WORKERS, 'tau_grid': {'type': list, 'required': True},
                                 # corrupt_target: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
                                 # simultaneously (useful for measuring shared spike-timing precision).
                                 'corrupt_target': {'type': str, 'default': 'x'},
                                 'corruption_method': {'type': str, 'default': 'rounding'},
                                 'n_noise_samples': {'type': int, 'default': 50},
-                                'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}}, table=('refused', 'refused', 'refused'),
-                      one_network=("trains one baseline network and evaluates it at every tau in tau_grid",
-                                   "To compare settings, run mode='precision' once per setting."),
-                      permutation="The mode reports how one trained network degrades, not an MI value to test.",
-                      embeddings=("it trains one baseline network and reports how its MI degrades, so there "
-                                  "is no repeat whose embeddings the result could hold"),
-                      reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
+                                'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
+                      one_network_per_repeat=True, reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       draw=_draw_precision, summarize=_summary_precision, draws_per_config=True),
-    'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
-                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['conditional'],
+    'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['conditional'],
                         draw=_draw_components),
-    'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
-                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['interaction'],
+    'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['interaction'],
                         draw=_draw_components),
-    'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
-                     embeddings=_TERMS_HOLD_NO_EMBEDDINGS, rows_differ='trains on histories built from the data',
+    'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS,
                      reads_w=True, quantity=QUANTITIES['transfer_entropy'], builds_own_rows=True,
                      prepare=_prepare_transfer,
                      draw=_draw_directions),
-    'pairwise': Mode(produce_pairwise, config=Pairwise, axis=('ch_x', 'ch_y'),
-                     settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, needs_y=False, prepare=_prepare_pairwise,
+    'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
+                     settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      draw=_draw_matrix, summarize=_summary_matrix, own_figure=True, draws_per_config=True,
                      axis_is_networks=True),
-    'dimensionality': Mode(_dimensionality, config=Dimensionality, axis=('split_id', 'embedding_dim'),
+    'dimensionality': Mode(_dimensionality, config=Dimensionality, analysis='dimensionality',
+                           axis=('split_id', 'embedding_dim'),
                            settings={
                                **_WORKERS,
                                # The embedding dimensions to fit. None chooses them from the reference fit.
@@ -886,18 +859,90 @@ MODES: Dict[str, Mode] = {
                                'restart_spread': {'type': float, 'min': 0.0, 'default': 0.1},
                                'held_out_gap': {'type': float, 'min': 0.0, 'default': 0.1},
                            },
-                           table=('through `n_restarts`', 'one curve per configuration', 'refused'),
-                           permutation=("The mode reports a curve over embedding dimensions and the dimension "
-                                        "at which it saturates. Neither has a null distribution."),
-                           sets_itself={'run_id': "Dimensionality(n_restarts=...)",
-                                        'embedding_dim': "Dimensionality(embedding_dims=...)"},
-                           needs_y=False, reads_critic=True, reads_embeddings=True, critic='hybrid',
+                           sets_itself={'embedding_dim': "Dimensionality(embedding_dims=...)"},
+                           reads_critic=True, reads_embeddings=True, critic='hybrid',
                            overrides=dimensionality_defaults, prepare=_prepare_dimensionality,
                            check=check_dimensionality_settings, draw=_draw_dimensionality,
                            summarize=_summary_dimensionality, own_figure=True, draws_per_config=True,
                            axis_is_networks=True),
 }
 
+
+
+
+# ---------------------------------------------------------------------------
+# What each analysis accepts
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Accepts:
+    """What an analysis accepts. A field is True when the analysis accepts the request. Otherwise it holds the
+    reason why the analysis cannot give it, which the refusal quotes (:func:`refuse`)."""
+    # A quantity of several terms, such as conditional MI.
+    several_terms: Union[bool, str] = True
+    # A grid of configurations.
+    grid: Union[bool, str] = True
+    # Repeats, the values of run_id in the grid.
+    repeats: Union[bool, str] = True
+    # The rigorous correction.
+    rigorous: Union[bool, str] = True
+    # The permutation test.
+    permutation: Union[bool, str] = True
+    # Returned embeddings.
+    embeddings: Union[bool, str] = True
+    # A call without Y.
+    without_y: Union[bool, str] = 'it estimates the dependence between X and Y'
+    # Custom split indices, which address the rows that the call passed.
+    custom_split: Union[bool, str] = True
+
+
+_NO_LADDER = 'no ladder is defined for its curve'
+_NO_NULL = 'its curve has no null distribution'
+
+# What each analysis accepts. USING.md shows the table, and tests/test_mode_registry.py checks it.
+ANALYSES: Dict[str, Accepts] = {
+    'estimate': Accepts(),
+    'lag': Accepts(custom_split='it trains on copies of the data shifted by each lag'),
+    'pairwise': Accepts(without_y=True),
+    'dimensionality': Accepts(several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
+                              permutation=_NO_NULL, without_y=True,
+                              repeats='its restarts are its repeats (Dimensionality(n_restarts=...))'),
+    'precision': Accepts(several_terms='it evaluates one frozen critic', rigorous=_NO_LADDER, permutation=_NO_NULL,
+                         repeats=('it trains one baseline network for each configuration, and its noise samples '
+                                  '(Precision(n_noise_samples=...)) give the spread of its curve'),
+                         embeddings=('it trains one baseline network and reports how its MI degrades, so there is '
+                                     'no repeat whose embeddings the result could hold')),
+}
+
+
+def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: Optional[bool] = None) -> Optional[str]:
+    """The reason why ``mode`` cannot give ``request``, a field of :class:`Accepts`, or None when it can.
+
+    The row of the mode's analysis in :data:`ANALYSES` decides first. A quantity of several terms and the rigorous
+    correction then refuse returned embeddings in every analysis, because no one network describes the result. The
+    rigorous correction and rows that the quantity builds itself also refuse custom split indices, because the
+    networks train on rows other than the ones passed.
+    """
+    reason = getattr(ANALYSES[MODES[mode].analysis], request)
+    if reason is not True:
+        return reason
+    if request == 'embeddings' and several_terms:
+        return _TERMS_HOLD_NO_EMBEDDINGS
+    if request == 'embeddings' and rigorous:
+        return 'every repeat trains a network on each chunk of the gamma ladder'
+    if request == 'custom_split' and rigorous:
+        return 'it trains on chunks of the data with the rigorous correction'
+    if request == 'custom_split' and MODES[mode].builds_own_rows:
+        return 'it trains on histories built from the data'
+    return None
+
+
+def refuse(mode: str, request: str, asked: str, advice: str = '', **context) -> None:
+    """Raise when ``mode`` cannot give ``request`` (:func:`refusal`). ``asked`` names what the call asked for, and
+    ``advice`` says what to do instead."""
+    reason = refusal(mode, request, **context)
+    if reason is not None:
+        raise ValueError(f"{asked} is not available for mode='{mode}', because {reason}." + (f" {advice}" if advice else ''))
 
 
 def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers=1):

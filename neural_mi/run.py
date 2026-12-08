@@ -45,7 +45,7 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import correction_of, produce, quantity_of
+from neural_mi.analysis.modes import correction_of, produce, quantity_of, refuse
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream
@@ -65,7 +65,7 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> d
     Raises when the grid varies a processor parameter that no stream's
     processor reads.
     """
-    if MODES[mode].one_network is not None or not sweep_grid:
+    if not sweep_grid:
         return {}
     keys = [k for k in sweep_grid if k in _PROCESSOR_KEYS]
     for key in keys:
@@ -83,7 +83,7 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> d
 
 def _trains_one_network(mode: str, n_configs: int, n_repeats: int) -> bool:
     spec = MODES[mode]
-    return spec.one_network is not None or (spec.one_network_per_repeat and n_configs * n_repeats == 1)
+    return spec.one_network_per_repeat and n_configs * n_repeats == 1
 
 
 def _announce_call(mode: str, sweep_grid: Optional[dict], permutation_test: bool,
@@ -359,10 +359,12 @@ def run(
         Setting names mapped to the values to run. A list, tuple, range or
         array gives one configuration per value and a single value fixes the
         setting. Every combination of values is one configuration and
-        ``run_id`` repeats each one. Every mode except ``'estimate'`` and
-        ``'precision'`` accepts it.
+        ``run_id`` repeats each one. What each analysis accepts is its row of
+        ``analysis.modes.ANALYSES``.
     rigorous, precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config or dict, optional
-        Mode-specific parameters; only the one matching ``mode`` is used. E.g.
+        Mode-specific parameters. Only the one matching ``mode`` is used, except
+        ``rigorous``, which asks for the rigorous correction in every other mode
+        whose analysis accepts it. E.g.
         ``rigorous=Rigorous(confidence_level=0.68)``,
         ``precision=Precision(tau_grid=[...])``,
         ``transfer=Transfer(history_window=10)`` (or ``Transfer(history_window=10, w_data=w)`` for conditional TE),
@@ -503,21 +505,31 @@ def run(
                  'transfer': transfer, 'dimensionality': dimensionality,
                  'conditional': conditional, 'interaction': interaction,
                  'pairwise': pairwise}
-    _stray = [name for name, cfg in _provided.items() if cfg is not None and name != mode]
+    _spec = MODES[mode]
+    # Rigorous(...) is the config of mode='rigorous' and the rigorous correction of every other mode.
+    _correction = as_config(rigorous, Rigorous) if rigorous is not None and not _spec.extrapolates else None
+    _stray = [name for name, cfg in _provided.items()
+              if cfg is not None and name != mode and not (name == 'rigorous' and _correction is not None)]
     if _stray:
         warnings.warn(
             f"Mode config(s) {_stray} were provided for a call with mode='{mode}' and are "
             f"ignored. Only the config of the active mode is used.",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    _spec = MODES[mode]
     mode_cfg = as_config(_provided[mode], _spec.config) if _spec.config is not None else None
     if mode_cfg is not None:
         if _spec.reads_w:
             flat.update(mode_cfg.to_w_kwargs())
         _route_analysis(mode_cfg.to_analysis_kwargs())
+    if _correction is not None:
+        if getattr(mode_cfg, 'rigorous', None):
+            raise ValueError(
+                f"The call asks for the rigorous correction twice, with rigorous=Rigorous(...) and with "
+                f"{type(mode_cfg).__name__}(rigorous=True). Give its settings in one of the two."
+            )
+        _route_analysis({**_correction.to_analysis_kwargs(), 'rigorous': True})
     _check_requests(mode, model, output, sweep_grid, y_data is not None, permutation_test,
-                    bool(getattr(mode_cfg, 'rigorous', None)))
+                    _spec.extrapolates or bool(analysis_kwargs.get('rigorous')))
 
     # Runtime / dispatch args (always forwarded).
     flat['mode'] = mode
@@ -971,8 +983,8 @@ def _run_flat(
         else:
             if _spec.reads_w and w_data is None:
                 raise ValueError(f"`w_data` must be provided for mode='{mode}'.")
-            if _spec.needs_y and y_data is None:
-                raise ValueError(f"y_data must be provided for mode '{mode}'.")
+            if y_data is None:
+                refuse(mode, 'without_y', 'A call without y_data')
             # One plan of every stream of the call (neural_mi/data/plan.py): the streams that a processor
             # windows, or the rows built already. A task keeps one of those rows in every phase when a
             # stride thins them and they shift.

@@ -534,7 +534,7 @@ class TestPermutationAndProcessingGuards:
         no statistic for a null to sit under. The request is refused before
         any work instead of being dropped."""
         x = np.random.default_rng(1).standard_normal((400, 6)).astype('float32')
-        with pytest.raises(ValueError, match="not supported for mode='dimensionality'"):
+        with pytest.raises(ValueError, match="not available for mode='dimensionality'"):
             nmi.run(x, mode='dimensionality',
                     dimensionality=Dimensionality(n_splits=2, n_restarts=1, reference_dim=2,
                                                   embedding_dims=[1]),

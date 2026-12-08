@@ -14,10 +14,12 @@ from typing import Dict, Any, List, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES
+from neural_mi.analysis.modes import MODES, refusal, refuse
 from neural_mi.config import Estimator, Model, Output, Split, Training
 from neural_mi.data.processors import INPUT_SCALINGS
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA, default_of
+from neural_mi.analysis.ladder import check_rigorous_settings
+from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
+                                RIGOROUS_SETTINGS, default_of)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
@@ -286,9 +288,13 @@ class ParameterValidator:
         return False, None
 
     def _validate_mode_kwargs(self):
-        """Validates **analysis_kwargs passed to run() for the specific mode."""
+        """Validates **analysis_kwargs passed to run() for the specific mode. The rigorous correction of a mode that
+        does not extrapolate itself brings its own settings and their checks."""
         spec = MODES.get(self.mode)
-        mode_schema = spec.settings if spec is not None else {}
+        mode_schema = dict(spec.settings) if spec is not None else {}
+        corrected = spec is not None and not spec.extrapolates and bool(self._mode_kwarg('rigorous')[1])
+        if corrected:
+            mode_schema = {**RIGOROUS_SETTINGS, **mode_schema}
         if not mode_schema:
             return
 
@@ -311,6 +317,8 @@ class ParameterValidator:
         # The mode's own checks of its settings, which its declaration names.
         if spec is not None and spec.check is not None:
             spec.check(self)
+        if corrected:
+            check_rigorous_settings(self)
 
         # The minimum a setting declares, for one the mode's own checks leave to it.
         for key, schema in mode_schema.items():
@@ -406,16 +414,11 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     """
     import dataclasses
     spec = MODES[mode]
-    if spec.needs_grid and not sweep_grid:
-        raise ValueError(f"'sweep_grid' required for mode='{mode}'.")
     if not sweep_grid:
         return
-    if spec.one_network is not None:
-        trains, instead = spec.one_network
-        raise ValueError(
-            f"mode='{mode}' {trains} and runs no sweep_grid. The grid {sorted(sweep_grid)} would "
-            f"run once with the base configuration. {instead}"
-        )
+    refuse(mode, 'grid', 'sweep_grid')
+    if 'run_id' in sweep_grid:
+        refuse(mode, 'repeats', "sweep_grid={'run_id': ...}")
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
             raise ValueError(
@@ -708,22 +711,17 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
 
 def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
                     has_y: bool, permutation_test: bool, rigorous: bool) -> None:
-    """Refuse, before any work, what the call asks of a mode or critic that cannot give it: a permutation
-    null, returned embeddings, or the embeddings of a critic that has none (analysis/modes.py, MODES)."""
+    """Refuse, before any work, what the call asks of a mode or critic that cannot give it: the rigorous
+    correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
+    analysis accepts is its row of analysis/modes.py, ANALYSES."""
     spec = MODES[mode]
+    several = spec.quantity is not None and len(spec.quantity.terms) > 1
+    if rigorous:
+        refuse(mode, 'rigorous', 'The rigorous correction')
     if permutation_test:
-        if spec.permutation is not None:
-            raise ValueError(
-                f"permutation_test=True is not supported for mode='{mode}'. {spec.permutation} "
-                f"Permutation testing is available for "
-                f"{', '.join(repr(m) for m, s in MODES.items() if s.permutation is None)}."
-            )
-        if rigorous:
-            raise ValueError(
-                "permutation_test=True is not supported with rigorous=True or with "
-                "mode='rigorous'. The extrapolation reports its own error estimate. Test "
-                "the plain estimate (rigorous=False) against its null."
-            )
+        refuse(mode, 'permutation', 'permutation_test=True',
+               advice=f"Permutation testing is available for "
+                      f"{', '.join(repr(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
                 f"permutation_test=True needs y_data for mode='{mode}'. The null moves X against Y. "
@@ -732,11 +730,9 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
             )
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
-    if flags and spec.embeddings is not None:
-        raise ValueError(
-            f"Output({flags[0]}=...) is not available for mode='{mode}': {spec.embeddings}. "
-            f"Use mode='estimate' or mode='sweep' on the pair whose embeddings you want."
-        )
+    if flags:
+        refuse(mode, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
+               advice="Use mode='estimate' or mode='sweep' on the pair whose embeddings you want.")
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
         critics = {(model.critic_type if model is not None else None) or _default_critic(mode)}
         if 'critic_type' in (sweep_grid or {}):
@@ -780,17 +776,15 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
             "Split(train_indices=...) and Split(test_indices=...) are used together. "
             "Pass both or neither."
         )
-    reason = MODES[mode].rows_differ
-    if reason is None and analysis_kwargs.get('rigorous'):
-        reason = 'trains on chunks of the data with rigorous=True'
+    reason = refusal(mode, 'custom_split', rigorous=MODES[mode].extrapolates or bool(analysis_kwargs.get('rigorous')))
     if reason is None and analysis_kwargs.get('lag'):
-        reason = 'shifts one half of the data in time by lag'
+        reason = 'it shifts one half of the data in time by lag'
     if reason is None and processed:
-        reason = 'windows the data first and trains on the windows it builds'
+        reason = 'it windows the data first and trains on the windows it builds'
     if reason is not None:
         raise ValueError(
-            f"Split(train_indices=..., test_indices=...) indexes the rows the network "
-            f"trains on. mode='{mode}' {reason}. The indices would then address rows other "
+            f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
+            f"available for mode='{mode}', because {reason}. The indices would then address rows other "
             f"than the ones you passed. Pass the prepared rows as the data or split with "
             f"Split(mode=...) and Split(train_fraction=...)."
         )
