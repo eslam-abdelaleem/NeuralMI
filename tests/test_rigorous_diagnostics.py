@@ -396,8 +396,8 @@ class TestDecoderInTraining:
         assert result.get('decoder_recon_loss') is not None
 
 
-class TestGetTrainingEmbeddings:
-    """Test that get_training_embeddings returns gradients."""
+class TestGetEmbeddings:
+    """Test that get_embeddings keeps the gradients in training."""
 
     def test_gradients_flow_through_training_embeddings(self):
         from neural_mi.models.factory import build_critic
@@ -419,7 +419,7 @@ class TestGetTrainingEmbeddings:
         critic.train()
         x = torch.randn(10, 2, 10, requires_grad=False)
         y = torch.randn(10, 2, 10, requires_grad=False)
-        z_x, z_y = critic.get_training_embeddings(x, y)
+        z_x, z_y = critic.get_embeddings(x, y)
         # Gradients should flow through the embedding network
         loss = z_x.mean() + z_y.mean()
         loss.backward()

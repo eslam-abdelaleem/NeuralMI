@@ -758,7 +758,7 @@ call does not use, and the message names it. The settings apply as follows:
   ignored. `use_variational` and `beta` still apply, because the loss of the
   trainer is the KL term that the critic returns minus `beta` times the MI term.
   `use_decoder=True` uses the embeddings that the recipe gives through
-  `get_training_embeddings`.
+  `get_embeddings`.
 - Of the `Output` settings, `return_rotated_embeddings` needs `return_embeddings`
   or `track_embeddings`, `rotated_embeddings_per_epoch` needs both
   `track_embeddings` and `return_rotated_embeddings`, and

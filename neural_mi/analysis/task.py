@@ -323,7 +323,7 @@ def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):
 
     A custom critic is the caller's recipe, built here like every other critic (build_critic). Decoders, returned
     and tracked embeddings and the spectrum of the embeddings read the critic's embedding of each side. A critic
-    without one (the concat critic, or a custom critic without a get_training_embeddings of its own) cannot serve
+    without one (the concat critic, or a custom critic without a get_embeddings of its own) cannot serve
     them, which is said before it trains.
     """
     critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_embedding_cls'))
@@ -334,7 +334,7 @@ def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):
                 f"{' and '.join(_wanted)} {'needs' if len(_wanted) == 1 else 'need'} the critic's embedding "
                 f"of each side, and this critic gives none. critic_type='concat' scores the pair without "
                 f"embedding either side, and a custom_critic gives embeddings only when it defines "
-                f"get_training_embeddings(x, y) returning (z_x, z_y). Use critic_type='separable' or 'hybrid'."
+                f"get_embeddings(x, y) returning (z_x, z_y). Use critic_type='separable' or 'hybrid'."
             )
     return critic
 

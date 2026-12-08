@@ -118,7 +118,7 @@ def test_the_variational_settings_apply_and_are_not_called_ignored():
 class WithEmbeddings(Recipe):
     """The recipe above, giving the embedding of each side that a decoder rebuilds the side from."""
 
-    def get_training_embeddings(self, x, y):
+    def get_embeddings(self, x, y):
         parts = x if isinstance(x, tuple) else (x,)
         x = torch.cat([part.reshape(part.shape[0], -1) for part in parts], dim=1)
         return self.fx(x), self.fy(y.reshape(y.shape[0], -1))

@@ -323,12 +323,8 @@ class Trainer:
                  augmentation_params_y: Optional[Dict[str, Any]] = None,
                  scheduler: Optional[Any] = None, split_seed: Optional[int] = None,
                  shift_seed: Optional[int] = None):
+        """The trainer of the critic ``model``.
 
-        # The split, the evaluation rows and their subsampling are drawn from
-        # self._rng: NumPy's global state, or a generator of its own that
-        # train() seeds with split_seed.
-        self._rng = np.random
-        """
         Parameters
         ----------
         model : nn.Module
@@ -402,7 +398,11 @@ class Trainer:
             difference. Without it they come from NumPy's global state.
         shift_seed : int, optional
             Seeds the generator that the shifts of the rows are drawn from.
-       """
+        """
+        # The split, the evaluation rows and their subsampling are drawn from
+        # self._rng: NumPy's global state, or a generator of its own that
+        # train() seeds with split_seed.
+        self._rng = np.random
         self.device, self.model = device, model.to(device)
         self.estimator_fn, self.optimizer = estimator_fn, optimizer
         # A bound that cannot exceed the log of the rows it scores, read from the record of its function.
@@ -423,7 +423,7 @@ class Trainer:
         self.aug_params_y = augmentation_params_y or {}
         self.scheduler, self.split_seed, self.shift_seed = scheduler, split_seed, shift_seed
 
-    def train(self, dataset: RowsDataset, settings: Mapping[str, Any]) -> Dict[str, Any]:
+    def train(self, dataset: RowsDataset, settings: Mapping[str, Any]) -> TrainingRun:
         """Train the critic on the rows of ``dataset`` and return the measurements of the run.
 
         ``settings`` is the resolved mapping of the task (:func:`neural_mi.defaults.base_settings`). A setting that
@@ -469,12 +469,6 @@ class Trainer:
         rows = row_geometry(settings)
         self._rng = (np.random.RandomState(int(self.split_seed) % (2 ** 31)) if self.split_seed is not None
                      else np.random)
-
-        # Move decoders to device and set to training mode
-        if self.decoder_x is not None:
-            self.decoder_x = self.decoder_x.to(self.device)
-        if self.decoder_y is not None:
-            self.decoder_y = self.decoder_y.to(self.device)
 
         # 1. The split and the rows that are evaluated (training/split.py). Both are drawn before anything else
         # draws from the generator of the run. Every epoch therefore scores the same rows, and the terms of a
@@ -749,7 +743,7 @@ class Trainer:
                 loss = -mi_estimate
             # Optional decoder reconstruction loss
             if self.decoder_x is not None or self.decoder_y is not None:
-                z_x, z_y = self.model.get_training_embeddings(x_batch, y_batch)
+                z_x, z_y = self.model.get_embeddings(x_batch, y_batch)
                 if self.decoder_x is not None:
                     recon_x = self.decoder_x(z_x)
                     loss = loss + mi_coeff * self.decoder_lambda_x * self._decoder_loss(

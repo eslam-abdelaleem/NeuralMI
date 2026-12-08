@@ -1484,7 +1484,7 @@ names it.
 
 `use_variational` and `beta` apply as they do to any critic. The loss is then the
 KL term that its `forward` returns minus `beta` times the MI term. A recipe gives
-the embedding of each side by defining a method `get_training_embeddings(x, y)`
+the embedding of each side by defining a method `get_embeddings(x, y)`
 that returns `(z_x, z_y)`. A decoder rebuilds each side from this embedding. The
 library uses these embeddings wherever it uses those of a critic (decoders,
 returned embeddings, `extract_embeddings`). An object is refused, because one
@@ -1551,7 +1551,7 @@ layer acts on the score of each pair, because there are no separate encoders.
 `Model(use_decoder=True)` adds a decoder that reconstructs each input from its
 embedding. The decoder is built for the size of the embedding that the critic
 gives. It needs a critic that gives an embedding of each side. The separable and
-hybrid critics do, and a custom critic does through `get_training_embeddings`.
+hybrid critics do, and a custom critic does through `get_embeddings`.
 `critic_type='concat'` scores the pair without embedding either side, so it
 refuses the decoder. The reconstruction loss keeps the embedding from
 collapsing. `decoder_lambda` (or `decoder_lambda_x` and `decoder_lambda_y`) sets

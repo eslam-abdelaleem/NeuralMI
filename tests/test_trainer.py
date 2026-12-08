@@ -516,3 +516,8 @@ class TestPartitionIndices:
         from neural_mi.training.trainer import _sorted_indices
         indices = _sorted_indices(np.array([], dtype=int))
         assert indices.numel() == 0 and indices.dtype == torch.long
+
+
+def test_the_trainer_documents_its_arguments():
+    """help(Trainer) shows the arguments, because the docstring of __init__ comes before its first statement."""
+    assert Trainer.__init__.__doc__ and 'split_seed : int, optional' in Trainer.__init__.__doc__

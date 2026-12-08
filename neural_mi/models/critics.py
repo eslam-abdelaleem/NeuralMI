@@ -90,10 +90,10 @@ def _slice_batch(x, start: int, end: int):
 
 
 def _gives_own_embeddings(critic: nn.Module) -> bool:
-    """Whether a critic gives its embeddings through a ``get_training_embeddings`` of its own, as a custom
-    critic can, rather than through an encoder per side."""
-    own = getattr(type(critic), 'get_training_embeddings', None)
-    return own is not None and own is not BaseCritic.get_training_embeddings
+    """Whether a critic gives its embeddings through a ``get_embeddings`` of its own, as a custom critic can,
+    rather than through an encoder per side."""
+    own = getattr(type(critic), 'get_embeddings', None)
+    return own is not None and own is not BaseCritic.get_embeddings
 
 
 def embeds_each_side(critic) -> bool:
@@ -103,8 +103,8 @@ def embeds_each_side(critic) -> bool:
     ``critic`` is a ``critic_type`` name or a built critic. The library's critics
     declare it: the separable and hybrid critics embed each side with an encoder
     of its own, and the concat critic scores the pair without embedding either
-    side. A custom critic gives its embeddings through a
-    ``get_training_embeddings`` of its own, or gives none.
+    side. A custom critic gives its embeddings through a ``get_embeddings``
+    of its own, or gives none.
     """
     if isinstance(critic, str):
         declared = CRITICS.get(critic)
@@ -119,8 +119,8 @@ def side_embedding_sizes(critic: nn.Module, x, y) -> Optional[Tuple[int, int]]:
     None when it gives none.
 
     The separable and hybrid critics embed each side with an encoder of its own,
-    and a custom critic gives its embeddings through a ``get_training_embeddings``
-    of its own. The concat critic scores the pair without embedding either side.
+    and a custom critic gives its embeddings through a ``get_embeddings`` of its
+    own. The concat critic scores the pair without embedding either side.
     The sizes are read on the rows ``x`` and ``y`` in eval mode, without gradients
     and on a forked random stream, so that asking changes nothing in the training
     that follows.
@@ -131,7 +131,7 @@ def side_embedding_sizes(critic: nn.Module, x, y) -> Optional[Tuple[int, int]]:
     critic.eval()
     try:
         with torch.no_grad(), torch.random.fork_rng(devices=[]):
-            z_x, z_y = critic.get_training_embeddings(x, y)
+            z_x, z_y = critic.get_embeddings(x, y)
     finally:
         critic.train(was_training)
     return int(z_x.shape[-1]), int(z_y.shape[-1])
@@ -249,47 +249,24 @@ class BaseCritic(nn.Module):
 
     
     def get_embeddings(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        """Public API to extract chunked embeddings from a trained critic."""
-        if hasattr(self, 'embedding_net_x'):
-            net_x, net_y = self.embedding_net_x, self.embedding_net_y
-        elif _gives_own_embeddings(self):
-            # A critic that gives its embeddings itself is read the same way
-            # wherever its embeddings are read: decoders, returned embeddings.
-            return self.get_training_embeddings(x, y)
-        else:
+        """The embedding of each side of the rows ``x`` and ``y``: ``(z_x, z_y)``, each of shape
+        ``(rows, embedding_dim)``.
+
+        A critic with an encoder per side embeds the rows with its encoders (:meth:`_compute_embeddings_chunked`).
+        The method does not wrap ``torch.no_grad()``, so the caller decides whether gradients flow back through
+        the encoders. The trainer trains the decoders through it, and evaluation reads it without gradients. A
+        custom critic gives its embeddings by defining this method. A critic that scores the pair as a whole has
+        no embedding of either side and raises.
+        """
+        if not hasattr(self, 'embedding_net_x'):
             raise ValueError(
                 f"{type(self).__name__} gives no embedding of either side: it scores the pair as a whole. "
-                f"A critic with an encoder per side, or a custom critic with a get_training_embeddings of "
+                f"A critic with an encoder per side, or a custom critic with a get_embeddings of "
                 f"its own, has embeddings to read."
             )
-            
-        max_n = getattr(self, 'max_n_batches', 512)
-        use_var = getattr(self, 'use_variational', False)
-        
-        zx, zy, _ = self._compute_embeddings_chunked(x, y, net_x, net_y, max_n, use_var)
-        return zx, zy
-
-    def get_training_embeddings(self, x: torch.Tensor, y: torch.Tensor) -> tuple:
-        """Return embeddings with gradient flow (for decoder reconstruction loss).
-
-        Neither this method nor :meth:`get_embeddings` wraps ``torch.no_grad()``,
-        so the caller decides whether gradients flow back through the encoder.
-        The trainer calls this method during training when ``use_decoder=True``.
-
-        Parameters
-        ----------
-        x, y : torch.Tensor
-            Input batch tensors.
-
-        Returns
-        -------
-        tuple of (z_x, z_y) : torch.Tensor
-            Embedding tensors, each of shape ``(batch, embedding_dim)``.
-        """
-        net_x, net_y = self.embedding_net_x, self.embedding_net_y
-        max_n = getattr(self, 'max_n_batches', 512)
-        use_var = getattr(self, 'use_variational', False)
-        zx, zy, _ = self._compute_embeddings_chunked(x, y, net_x, net_y, max_n, use_var)
+        zx, zy, _ = self._compute_embeddings_chunked(x, y, self.embedding_net_x, self.embedding_net_y,
+                                                     getattr(self, 'max_n_batches', 512),
+                                                     getattr(self, 'use_variational', False))
         return zx, zy
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
