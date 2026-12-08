@@ -7,6 +7,8 @@ import torch
 import numpy as np
 
 from neural_mi.training.trainer import Trainer
+import neural_mi.training.trainer as trainer_module
+from neural_mi.training.split import select_eval_indices
 from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
@@ -227,13 +229,13 @@ class TestEvalTrain:
         """
         trainer = self._trainer()
         seen = []
-        original = trainer._select_eval_indices
+        original = trainer_module.select_eval_indices
 
-        def spy(train_idx, n, is_temporal):
+        def spy(train_idx, n, is_temporal, rng):
             seen.append((len(train_idx), n))
-            return original(train_idx, n, is_temporal)
+            return original(train_idx, n, is_temporal, rng)
 
-        monkeypatch.setattr(trainer, '_select_eval_indices', spy)
+        monkeypatch.setattr(trainer_module, 'select_eval_indices', spy)
         trainer.train(self._dataset(), n_epochs=2, batch_size=20,
                       eval_train=value, verbose=False)
 
@@ -439,7 +441,7 @@ class TestSelectTrainEvalIndices:
     """
 
     def _select(self, train_idx, target_size, is_temporal):
-        return Trainer.__new__(Trainer)._select_eval_indices(train_idx, target_size, is_temporal)
+        return select_eval_indices(train_idx, target_size, is_temporal)
 
     def test_static_data_uses_plain_random_choice(self):
         np.random.seed(0)

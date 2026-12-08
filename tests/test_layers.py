@@ -35,7 +35,7 @@ LAYERS = {
         'visualize.plot', 'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
-        'training.spectrum', 'training.trainer', 'models.factory', 'models.io', 'results'),
+        'training.spectrum', 'training.split', 'training.trainer', 'models.factory', 'models.io', 'results'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
         'analysis.ladder', 'analysis.runner', 'analysis.quantity', 'analysis.estimate'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',

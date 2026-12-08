@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.training.trainer import Trainer, held_out_rows, too_few_held_out
+from neural_mi.training.split import create_blocked_split, create_random_split, held_out_rows, too_few_held_out
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 
@@ -35,8 +35,8 @@ class TestTheCount:
     @pytest.mark.parametrize('n', [300, 301, 1000, 1999, 57])
     def test_both_splits_hold_out_the_count(self, n):
         expected = held_out_rows(n, 0.9)
-        _, random_test = Trainer._create_random_split(None, n, 0.9)
-        _, blocked_test = Trainer._create_blocked_split(None, n, 0.9, 5)
+        _, random_test = create_random_split(n, 0.9)
+        _, blocked_test = create_blocked_split(n, 0.9, 5)
         assert len(random_test) == len(blocked_test) == expected
 
     def test_a_tenth_of_a_round_count_is_exact(self):

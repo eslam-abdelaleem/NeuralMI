@@ -3163,7 +3163,7 @@ contain nothing.
 - [x] W-16 One message about the windows that a call dropped
 
 **T. Trainer and task**
-- [ ] T-01 The split helpers become functions
+- [x] T-01 The split helpers become functions
 - [ ] T-02 `train()` takes the settings as one object
 - [ ] T-03 Evaluation in blocks is one function
 - [ ] T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`

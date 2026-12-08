@@ -28,7 +28,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import make_task
 from neural_mi.seeds import generator as seed_generator
-from neural_mi.training.trainer import rows_to_fill_a_batch
+from neural_mi.training.split import rows_to_fill_a_batch
 
 
 # ---------------------------------------------------------------------------
@@ -685,7 +685,7 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
     smallest = min(kept_rows(len(c), params) for c in chunks)
     line = params.get('min_reliable_samples')
     if line is None:
-        # The line the call's held-out check draws (trainer.too_few_held_out).
+        # The line the call's held-out check draws (split.too_few_held_out).
         line = rows_to_fill_a_batch(setting(params, 'batch_size'), float(setting(params, 'train_fraction')))
     if smallest < line:
         warnings.warn(

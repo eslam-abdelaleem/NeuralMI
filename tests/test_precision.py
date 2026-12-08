@@ -16,6 +16,7 @@ def run_precision_analysis(x, y, params, **given):
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shifters import WindowShifter
 from neural_mi.training.trainer import Trainer
+import neural_mi.training.trainer as trainer_module
 from neural_mi.analysis.estimate import pair_plan
 
 
@@ -285,13 +286,13 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     monkeypatch.setattr(WindowShifter, 'random_shift', lambda self, generator=None: window_size - 1)
 
     _captured_split = {}
-    _real_create_blocked_split = Trainer._create_blocked_split
+    _real_create_blocked_split = trainer_module.create_blocked_split
 
-    def _capture_split(self, *args, **kwargs):
-        result = _real_create_blocked_split(self, *args, **kwargs)
+    def _capture_split(*args, **kwargs):
+        result = _real_create_blocked_split(*args, **kwargs)
         _captured_split['train_idx'], _captured_split['test_idx'] = result
         return result
-    monkeypatch.setattr(Trainer, '_create_blocked_split', _capture_split)
+    monkeypatch.setattr(trainer_module, 'create_blocked_split', _capture_split)
 
     _captured_tau0 = []
     _real_corrupt = precision_module.corrupt

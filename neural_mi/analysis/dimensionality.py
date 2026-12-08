@@ -16,7 +16,6 @@ judged against. See ``THEORY.md``.
 """
 import math
 import warnings
-from types import SimpleNamespace
 from dataclasses import replace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -39,7 +38,7 @@ from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
-from neural_mi.training.trainer import Trainer
+from neural_mi.training.split import create_blocked_split, create_random_split
 
 # How the grid of embedding dimensions is chosen and when its fits warn is set by
 # Dimensionality(...): grid_reach, refit_reach, reference_fill, grid_small,
@@ -110,18 +109,17 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
     split_mode = setting(analysis_params, 'split_mode')
     train_fraction = setting(analysis_params, 'train_fraction')
     rows = row_geometry(analysis_params)
-    # The splitting code draws from its caller's generator (trainer._rng_of).
-    drawer = SimpleNamespace(_rng=np.random.RandomState(
-        network_seed(setting(analysis_params, 'random_seed'), 0, 'held-out rows')))
+    # The split draws from a generator of the call's seed, as the trainer draws from its own (training/split.py).
+    rng = np.random.RandomState(network_seed(setting(analysis_params, 'random_seed'), 0, 'held-out rows'))
     if split_mode == 'random':
         if rows is not None and rows.overlapping:
             warn_if_random_split_leaks(rows)
-        return Trainer._create_random_split(drawer, n_samples, train_fraction)
+        return create_random_split(n_samples, train_fraction, rng)
     n_test_blocks = setting(analysis_params, 'n_test_blocks')
     gap_fraction = setting(analysis_params, 'split_gap_fraction')
     geometry = {'span': rows.span, 'step': rows.step} if rows is not None else {}
-    return Trainer._create_blocked_split(drawer, n_samples, train_fraction, n_test_blocks, gap_fraction,
-                                         **geometry)
+    return create_blocked_split(n_samples, train_fraction, n_test_blocks, rng, gap_fraction=gap_fraction,
+                                **geometry)
 
 
 def _distinct_orders(n_channels: int, n_splits: int, seed, splits_chosen: bool) -> List[np.ndarray]:

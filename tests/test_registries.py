@@ -15,7 +15,7 @@ from neural_mi.estimators import ESTIMATORS
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, NORM_LAYERS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
-from neural_mi.training.trainer import SPLIT_MODES
+from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.validation import ALLOWED_VALUES, ParameterValidator
 from tests.call_factory import make_call

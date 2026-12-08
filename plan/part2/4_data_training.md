@@ -954,6 +954,8 @@ generator. `_rng_of` (trainer.py:57) exists for that call.
 
 **Done when.** `grep -n "SimpleNamespace" neural_mi/analysis/dimensionality.py` shows nothing.
 
+**As executed.** The three methods are the functions `create_random_split`, `create_blocked_split` and `select_eval_indices`, each with the generator as an argument. `_ranks` and `_sample_with_minimum_distance` moved with them. `SPLIT_MODES` moved too, because it names the ways in which the rows are split. The call of the rigorous ladder that the step names is in `analysis/ladder.py` now (E-02). The tests that spied on the methods now replace the functions in the module of the trainer.
+
 ### T-02 `train()` takes the settings as one object
 
 **Why.** `train()` has 44 keyword arguments with literal defaults, and `task.py:406-472`

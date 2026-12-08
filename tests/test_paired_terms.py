@@ -13,6 +13,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.training.trainer import Trainer
+import neural_mi.training.trainer as trainer_module
 from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
@@ -34,20 +35,20 @@ def _data(n=1200, seed=0):
 def rows(monkeypatch):
     """Every split and every set of evaluation rows the trainer draws, in order."""
     seen = {'split': [], 'eval': []}
-    split, select = Trainer._create_blocked_split, Trainer._select_eval_indices
+    split, select = trainer_module.create_blocked_split, trainer_module.select_eval_indices
 
-    def spy_split(self, *args, **kwargs):
-        out = split(self, *args, **kwargs)
+    def spy_split(*args, **kwargs):
+        out = split(*args, **kwargs)
         seen['split'].append((out[0].copy(), out[1].copy()))
         return out
 
-    def spy_select(self, *args, **kwargs):
-        out = select(self, *args, **kwargs)
+    def spy_select(*args, **kwargs):
+        out = select(*args, **kwargs)
         seen['eval'].append(out.copy())
         return out
 
-    monkeypatch.setattr(Trainer, '_create_blocked_split', spy_split)
-    monkeypatch.setattr(Trainer, '_select_eval_indices', spy_select)
+    monkeypatch.setattr(trainer_module, 'create_blocked_split', spy_split)
+    monkeypatch.setattr(trainer_module, 'select_eval_indices', spy_select)
     return seen
 
 

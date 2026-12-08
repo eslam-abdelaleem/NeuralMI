@@ -19,7 +19,8 @@ from neural_mi.data import RowsDataset
 from neural_mi.estimators import infonce_lower_bound
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
-from neural_mi.training.trainer import Trainer, held_out_rows
+from neural_mi.training.trainer import Trainer
+from neural_mi.training.split import held_out_rows
 
 
 def _trainer():

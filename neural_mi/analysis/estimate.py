@@ -46,7 +46,7 @@ from neural_mi.models.factory import _encoders_scale, encoders_scale
 from neural_mi.preprocessing import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
-from neural_mi.training.trainer import held_out_rows, too_few_held_out
+from neural_mi.training.split import held_out_rows, too_few_held_out
 from neural_mi.units import NATS_TO_BITS, mi_report_units
 
 
@@ -666,7 +666,7 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
 
 def _held_out_count(n_rows: int, base_params: dict) -> int:
     """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
-    ``train_fraction`` leaves (``trainer.held_out_rows``, the count the split itself takes)."""
+    ``train_fraction`` leaves (``split.held_out_rows``, the count the split itself takes)."""
     test_indices = base_params.get('test_indices')
     if test_indices is not None:
         return len(test_indices)

@@ -28,81 +28,17 @@ from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, fa
                                      warn_about_gap)
 from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
                                          compute_spectral_metrics)
-from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_split_leaks
+from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.training.augmentations import apply_augmentations
+from neural_mi.training.split import (create_blocked_split, create_random_split, select_eval_indices,
+                                      too_few_held_out)
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
-
-# How the trainer holds out rows (Split(mode=...)). 'blocked' holds out contiguous blocks of rows.
-# 'random' holds out rows drawn at random.
-SPLIT_MODES = ('blocked', 'random')
-
-
-def _ranks(sample: np.ndarray) -> List[int]:
-    """Return each element's rank (position in sorted order) within `sample`."""
-    indices = sorted(range(len(sample)), key=lambda i: sample[i])
-    return sorted(indices, key=lambda i: indices[i])
-
-def _sample_with_minimum_distance(n: int, k: int, d: int, rng=np.random) -> np.ndarray:
-    """Sample k block start positions in [0, n) with pairwise distance >= d, drawn from rng.
-
-    Draws k values from a compressed range of size n - (k-1)*(d-1), then
-    spreads them out by each value's rank so consecutive picks are always
-    at least d apart. This is what keeps the blocked test-split's blocks
-    from overlapping or sitting adjacent to each other.
-    """
-    sample = rng.choice(n - (k - 1) * (d - 1), k, replace=False)
-    return np.array([s + (d - 1) * r for s, r in zip(sample, _ranks(sample))])
-
 
 def _blocks_of(n_rows: int, max_rows: int) -> Tuple[int, int]:
     """Blocks of at most max_rows that n_rows are evaluated in, and the rows of the largest."""
     n_blocks = -(-n_rows // max_rows)
     return n_blocks, -(-n_rows // n_blocks)
-
-
-def _rng_of(trainer):
-    """The generator a trainer draws its split and evaluation rows from.
-
-    Some callers use the split helpers on a bare instance or as plain functions
-    (``Trainer._create_blocked_split(None, ...)``); they get NumPy's global state.
-    """
-    return getattr(trainer, '_rng', np.random)
-
-
-def held_out_rows(n_rows: int, train_fraction: float) -> int:
-    """How many of ``n_rows`` a split holds out: what ``train_fraction`` leaves.
-
-    Counted here once, for the random and the blocked split and for every check
-    that reads the count. The small tolerance keeps a fraction such as 0.9 from
-    losing a row to floating point (300 * 0.9 is 270, not 269.99...).
-    """
-    return int(n_rows) - int(np.floor(n_rows * train_fraction + 1e-9))
-
-
-def rows_to_fill_a_batch(batch_size: int, train_fraction: float) -> int:
-    """The fewest rows whose held-out part (:func:`held_out_rows`) fills one training batch: the line below
-    which :func:`too_few_held_out` holds."""
-    lo, hi = int(batch_size), int(np.ceil(batch_size / max(1.0 - train_fraction, 1e-6))) + 1
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if held_out_rows(mid, train_fraction) >= batch_size:
-            hi = mid
-        else:
-            lo = mid + 1
-    return lo
-
-
-def too_few_held_out(n_held_out: int, batch_size: int) -> bool:
-    """Whether a held-out set is smaller than one training batch.
-
-    The epoch at which the estimate is taken comes from the held-out curve,
-    and so does the verdict on whether it is resolved. Its rows are each other's negatives, so its ceiling
-    is ``log(n_held_out)``, below the ``log(batch_size)`` of the objective it
-    follows, and its noise grows as the rows shrink. The rigorous ladder draws
-    the same line for its chunks.
-    """
-    return 0 < n_held_out < batch_size
 
 
 def _to_device(x, device):
@@ -514,7 +450,7 @@ class Trainer:
         elif split_mode == 'random':
             if rows is not None and rows.overlapping:
                 warn_if_random_split_leaks(rows)
-            train_idx, test_idx = self._create_random_split(len(dataset), train_fraction)
+            train_idx, test_idx = create_random_split(len(dataset), train_fraction, self._rng)
         else:
             # The rows' geometry is recorded where they were built: a processor
             # (the engine, or this task for windowing done here), an offset builder
@@ -530,8 +466,8 @@ class Trainer:
                 # shifter's to say: the step is in the rows' own unit, seconds
                 # or samples.
                 _leak_kwargs = {**_leak_kwargs, 'span': _leak_kwargs['span'] + rows.step}
-            train_idx, test_idx = self._create_blocked_split(len(dataset), train_fraction, n_test_blocks,
-                                                             gap_fraction=split_gap_fraction, **_leak_kwargs)
+            train_idx, test_idx = create_blocked_split(len(dataset), train_fraction, n_test_blocks, self._rng,
+                                                       gap_fraction=split_gap_fraction, **_leak_kwargs)
         # Kept for callers that evaluate the trained network again afterwards,
         # as mode='precision' does on corrupted copies of the training rows.
         self.last_train_indices = train_idx
@@ -561,7 +497,7 @@ class Trainer:
 
         # Evaluation subsets follow the split on both sides: one contiguous
         # stretch per segment for a blocked split, random rows for a random one.
-        # Rows in time order always take stretches (see _select_eval_indices).
+        # Rows in time order always take stretches (see split.select_eval_indices).
         _contiguous = rows is not None or split_mode != 'random'
 
         # Lock in the held-out rows every evaluation scores. Drawn once, before
@@ -583,7 +519,7 @@ class Trainer:
                 stacklevel=user_stacklevel(),
             )
         actual_test_subset_size = min(test_subset_size or max_eval_samples, len(test_idx))
-        test_eval_idx = self._select_eval_indices(test_idx, actual_test_subset_size, _contiguous)
+        test_eval_idx = select_eval_indices(test_idx, actual_test_subset_size, _contiguous, self._rng)
         test_eval_indices = _sorted_indices(test_eval_idx)
         if actual_test_subset_size > max_eval_samples:
             _blocks, _per_block = _blocks_of(actual_test_subset_size, max_eval_samples)
@@ -620,7 +556,7 @@ class Trainer:
             )
         # Clamp to available training samples to avoid ValueError from np.random.choice
         actual_train_subset_size = min(actual_train_subset_size, len(train_idx))
-        train_eval_idx = self._select_eval_indices(train_idx, actual_train_subset_size, _contiguous)
+        train_eval_idx = select_eval_indices(train_idx, actual_train_subset_size, _contiguous, self._rng)
         train_eval_indices = _sorted_indices(train_eval_idx)
 
         # Determine the subset for per-epoch train MI tracking (eval_train parameter)
@@ -649,7 +585,7 @@ class Trainer:
                     f"for that many samples."
                 )
             if _do_epoch_train_eval:
-                epoch_train_eval_idx = self._select_eval_indices(train_idx, epoch_train_n, _contiguous)
+                epoch_train_eval_idx = select_eval_indices(train_idx, epoch_train_n, _contiguous, self._rng)
                 epoch_train_eval_indices = _sorted_indices(epoch_train_eval_idx)
         else:
             _do_epoch_train_eval = False
@@ -1389,7 +1325,7 @@ class Trainer:
         elif n_samples <= max_samples:
             result = self._eval_mi(x, y)
         else:
-            idx_t = torch.from_numpy(_rng_of(self).choice(n_samples, max_samples, replace=False))
+            idx_t = torch.from_numpy(self._rng.choice(n_samples, max_samples, replace=False))
             result = self._eval_mi(_index_batch(x, idx_t), y[idx_t])
 
         if np.isnan(result):
@@ -1483,113 +1419,3 @@ class Trainer:
         hist[nan_mask] = np.nan
         return hist
         
-    def _create_random_split(self, n: int, frac: float) -> Tuple[np.ndarray, np.ndarray]:
-        indices = _rng_of(self).permutation(n)
-        n_train = n - held_out_rows(n, frac)
-        return indices[:n_train], indices[n_train:]
-
-    def _create_blocked_split(self, n: int, frac: float, k: int, gap_fraction: float = 0.0,
-                              span: Optional[float] = None, step: Optional[float] = None,
-                              leak_check_label: str = "") -> Tuple[np.ndarray, np.ndarray]:
-        n_test = held_out_rows(n, frac)
-        if n_test == 0:
-            return np.arange(n), np.array([])
-        if n_test < k:
-            k = n_test
-        block, rem = divmod(n_test, k) if k > 0 else (0, 0)
-        if n - block < k:
-            warnings.warn(
-                "Blocked split parameters produced an invalid configuration. "
-                "Falling back to random split. Consider reducing n_test_blocks or "
-                "increasing your dataset size.",
-                UserWarning, stacklevel=user_stacklevel()
-            )
-            indices = _rng_of(self).permutation(n)
-            return indices[n_test:], indices[:n_test]
-        starts = _sample_with_minimum_distance(n - block, k, block + 1, _rng_of(self))
-        test_idx = np.concatenate([
-            np.arange(s, s + block + (1 if i < rem else 0))
-            for i, s in enumerate(starts)
-        ])
-
-        gap_size = int(round(gap_fraction * block)) if block > 0 else 0
-        if span is not None and step is not None:
-            warn_if_blocked_split_leaks(gap_size, block, step, span, gap_fraction,
-                                        path_label=leak_check_label)
-        if gap_size > 0:
-            gap_idx = set()
-            for i, s in enumerate(starts):
-                blk_len = block + (1 if i < rem else 0)
-                # Buffer before and after each test block
-                for g in range(1, gap_size + 1):
-                    if s - g >= 0:
-                        gap_idx.add(s - g)
-                    if s + blk_len + g - 1 < n:
-                        gap_idx.add(s + blk_len + g - 1)
-            excluded = np.array(sorted(gap_idx), dtype=int)
-            train_idx = np.setdiff1d(np.arange(n), np.union1d(test_idx, excluded))
-            logger.debug(
-                f"Blocked split gap: excluded {len(excluded)} samples "
-                f"({gap_size} samples per block boundary) from training set."
-            )
-        else:
-            train_idx = np.setdiff1d(np.arange(n), test_idx)
-
-        return train_idx, test_idx
-
-    def _select_eval_indices(self, idx: np.ndarray, target_size: int, contiguous: bool) -> np.ndarray:
-        """Select a fixed, representative subset of ``idx`` for evaluation:
-        the training rows behind the reported estimate and the per-epoch
-        training curve (``eval_train``), or the held-out rows scored every epoch.
-
-        ``contiguous`` takes one contiguous stretch per segment of ``idx``
-        instead of random rows: for a blocked split, like the split itself, and
-        always for rows in time order, whose neighbours share samples. Under a
-        random split of rows in no order a plain random subsample is fine.
-
-        Each segment of ``idx`` (what ``_create_blocked_split`` leaves between
-        its test blocks and gaps) gets one contiguous sub-chunk, sized in
-        proportion to the segment's length, so the evaluated rows cover every
-        part of the recording instead of sampling from one segment only. On a
-        non-stationary recording one segment would otherwise bias the
-        evaluated MI, the reasoning behind the contiguous chunks of
-        `analysis/ladder.py`.
-        """
-        if target_size >= len(idx):
-            return idx.copy()
-        if not contiguous:
-            return _rng_of(self).choice(idx, target_size, replace=False)
-
-        sorted_idx = np.sort(idx)
-        breaks = np.where(np.diff(sorted_idx) > 1)[0]
-        seg_starts = np.concatenate([[0], breaks + 1])
-        seg_ends = np.concatenate([breaks + 1, [len(sorted_idx)]])  # exclusive
-        seg_lens = seg_ends - seg_starts
-
-        raw_alloc = seg_lens / seg_lens.sum() * target_size
-        alloc = np.floor(raw_alloc).astype(int)
-        remainder = target_size - int(alloc.sum())
-        if remainder > 0:
-            # Give the extra samples to the segments with the largest
-            # fractional remainder first, so the total matches target_size
-            # exactly without a per-segment allocation bias.
-            order = np.argsort(-(raw_alloc - alloc))
-            for i in order[:remainder]:
-                alloc[i] += 1
-        alloc = np.minimum(alloc, seg_lens)
-
-        chosen = []
-        for start, end, n_take in zip(seg_starts, seg_ends, alloc):
-            if n_take <= 0:
-                continue
-            seg = sorted_idx[start:end]
-            if n_take >= len(seg):
-                chosen.append(seg)
-                continue
-            # A random contiguous window within the segment (not always its
-            # own start), so repeated runs don't all sample the same edge.
-            offset = _rng_of(self).randint(0, len(seg) - n_take + 1)
-            chosen.append(seg[offset:offset + n_take])
-        return np.concatenate(chosen) if chosen else np.array([], dtype=idx.dtype)
-
-

@@ -184,7 +184,7 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
     """Warn when the diagnosis is not 'ok'. The texts differ between networks only in their numbers, so the
     library shows each kind once per call and counts the rest.
     ``held_out`` is the count of held-out rows the curve scores, given when it is smaller than one training
-    batch (``trainer.too_few_held_out``), and each message then names it. ``values`` are the reported
+    batch (``split.too_few_held_out``), and each message then names it. ``values`` are the reported
     estimate, the measured one and the held-out value of the network at the chosen epoch, in ``units``. The
     'not resolved' and 'flat top' messages state them. ``band`` is the band's first and last epoch and the estimate
     at each, in ``units`` (:func:`top_band`). ``ran_to_limit`` is whether training ran to ``n_epochs``. More
