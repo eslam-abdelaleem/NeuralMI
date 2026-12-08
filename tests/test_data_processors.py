@@ -5,9 +5,9 @@ import torch
 import warnings
 
 from neural_mi.data import create_dataset
-from neural_mi.data.handler import WindowManager, PairedDataset, reset_retention_warnings
+from neural_mi.data.handler import WindowManager, reset_retention_warnings
+from neural_mi.data import RowsDataset
 from neural_mi.data.temporal import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
-from neural_mi.data.static import StaticDataset
 
 # Fixtures for data generation
 @pytest.fixture
@@ -258,27 +258,19 @@ def test_large_time_jumps(continuous_data):
 
     assert not np.any(valid_mask[jump_windows])
 
-# StaticDataset Tests
-def test_static_dataset():
-    """Test StaticDataset with various input shapes."""
+def test_rows_passed_in_built_get_a_window_axis():
+    """Rows of shape (n, channels) passed in built get a last axis of size 1. Rows with a window axis keep
+    their shape."""
     data_2d = np.random.randn(100, 2).astype(np.float32)
-    dataset_2d = StaticDataset(data_2d)
-    assert dataset_2d.data.shape == (100, 2, 1)
-    
+    assert create_dataset(data_2d).x_data.shape == (100, 2, 1)
     data_3d = np.random.randn(100, 2, 5).astype(np.float32)
-    dataset_3d = StaticDataset(data_3d)
-    assert dataset_3d.data.shape == (100, 2, 5)
+    assert create_dataset(data_3d).x_data.shape == (100, 2, 5)
 
-# PairedDataset Tests
-def test_paired_static_dataset():
-    """Test PairedDataset for static data."""
-    x_data = np.random.randn(100, 2).astype(np.float32)
-    y_data = np.random.randn(100, 3).astype(np.float32)
-    
-    x_dataset = StaticDataset(x_data)
-    y_dataset = StaticDataset(y_data)
-    
-    paired_dataset = PairedDataset(x_dataset, y_dataset)
+
+def test_a_rows_dataset_gives_one_row_of_each_side():
+    x_data = torch.randn(100, 2, 1)
+    y_data = torch.randn(100, 3, 1)
+    paired_dataset = RowsDataset(x_data, y_data)
     assert len(paired_dataset) == 100
     
     x_sample, y_sample = paired_dataset[0]
@@ -414,7 +406,7 @@ def test_window_size_falls_back_to_y_when_only_y_specifies_it():
 
 def test_static_x_with_windowed_y_raises_clear_error():
     """Pairing a genuinely pre-processed (Static) X with a windowed Y can never
-    work -- StaticDataset has no temporal extent to align windows against.
+    work -- rows passed in built have no temporal extent to align windows against.
     Must raise an actionable ValueError, not an internal AttributeError from
     the windowing code expecting get_temporal_extent() on both sides.
     (The reverse direction -- Y forced static while X is windowed -- isn't
@@ -437,26 +429,17 @@ def test_static_x_with_windowed_y_raises_clear_error():
 class TestDatasetDevice:
     """Verify the dataset_device parameter correctly controls tensor placement."""
 
-    def test_static_dataset_defaults_to_cpu(self):
-        """StaticDataset should store data on CPU by default."""
-        data = np.random.randn(50, 4)
-        ds = StaticDataset(data)
-        assert ds.data.device.type == 'cpu'
-        assert ds.data_device == torch.device('cpu')
-
-    def test_static_dataset_explicit_cpu(self):
-        """Explicit data_device='cpu' keeps data on CPU."""
-        data = np.random.randn(50, 4)
-        ds = StaticDataset(data, data_device='cpu')
-        assert ds.data.device.type == 'cpu'
-
-    def test_static_dataset_auto_uses_compute_device(self):
-        """data_device='auto' should place data on the compute device."""
+    @pytest.mark.parametrize('data_device', ['cpu', 'auto'])
+    def test_the_dataset_of_a_task_stores_its_rows_on_the_data_device(self, data_device):
+        """A task builds its dataset from the plan on the CPU by default, and on the compute device with
+        data_device='auto'."""
+        from collections import OrderedDict
+        from neural_mi.data.plan import RowPlan, Stream
         from neural_mi.devices import get_device
-        compute_dev = get_device()
-        data = np.random.randn(50, 4)
-        ds = StaticDataset(data, data_device='auto')
-        assert ds.data.device.type == compute_dev.type
+        plan = RowPlan(OrderedDict(x=Stream(np.random.randn(50, 4)), y=Stream(np.random.randn(50, 4))))
+        dataset = plan.build(data_device=data_device)
+        expected = get_device().type if data_device == 'auto' else 'cpu'
+        assert dataset.x_data.device.type == expected and dataset.y_data.device.type == expected
 
     def test_create_dataset_cpu_default(self):
         """create_dataset default keeps both x and y data on CPU."""
@@ -536,21 +519,21 @@ class TestDatasetDevice:
 class TestPipelineInvariants:
     """Correctness invariants across the data pipeline."""
 
-    # --- PairedDataset._align_datasets: effective truncation ---
+    # --- RowsDataset: the rows of X and Y line up ---
 
-    def test_align_datasets_refuses_rows_that_do_not_line_up(self):
+    def test_rows_that_do_not_line_up_are_refused(self):
         """Rows built already come one per row of the other stream, as in every call: mismatched X/Y
         lengths are refused rather than cut to the shorter."""
         x_data = np.random.randn(100, 3).astype(np.float32)
         y_data = np.random.randn(80, 3).astype(np.float32)
         with pytest.raises(ValueError, match="rows do not line up"):
-            PairedDataset(StaticDataset(x_data), StaticDataset(y_data))
+            RowsDataset(x_data, y_data)
 
-    def test_align_datasets_no_op_when_equal(self):
-        """Equal-length datasets are unchanged by _align_datasets."""
+    def test_rows_that_line_up_are_kept(self):
+        """X and Y of equal length are kept as they are."""
         x_data = np.random.randn(100, 3).astype(np.float32)
         y_data = np.random.randn(100, 3).astype(np.float32)
-        paired = PairedDataset(StaticDataset(x_data), StaticDataset(y_data))
+        paired = RowsDataset(x_data, y_data)
         assert len(paired) == 100
 
     # --- CategoricalWindowDataset: 1-D input (mirrors ContinuousWindowDataset) ---

@@ -2,13 +2,10 @@
 import warnings
 
 import numpy as np
-from collections import OrderedDict
 from typing import Optional
 
 from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED
-from .static import StaticDataset
 from .shift_windowing import resolve_step_size
-from torch.utils.data import Dataset
 from neural_mi.messages import user_stacklevel
 
 
@@ -94,32 +91,6 @@ class WindowManager:
         return self.n_windows
 
 
-class PairedDataset(Dataset):
-    """The rows of X and Y that a task trains on, one row of each for every index. Each side is a dataset of
-    rows built already (``StaticDataset``) or a tensor of rows. ``RowPlan.build`` builds it. X and Y whose rows
-    do not line up one for one are refused, as every call refuses them (``data.plan.rows_line_up``)."""
-
-    def __init__(self, x_dataset, y_dataset=None):
-        from neural_mi.data.plan import rows_line_up
-        self.x_dataset, self.y_dataset = x_dataset, y_dataset
-        if y_dataset is not None:
-            rows_line_up(OrderedDict((('x', len(x_dataset)), ('y', len(y_dataset)))))
-
-    @property
-    def x_data(self):
-        return self.x_dataset.data
-
-    @property
-    def y_data(self):
-        return self.y_dataset.data if self.y_dataset is not None else None
-
-    def __len__(self):
-        return len(self.x_dataset)
-
-    def __getitem__(self, idx):
-        return self.x_dataset[idx], (self.y_dataset[idx] if self.y_dataset is not None else None)
-
-
 def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
     """Create a dataset for a single variable.
 
@@ -130,9 +101,8 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     time : array-like or None
         Time vector of a continuous or categorical stream. A spike stream reads none,
         because its values are the spike times, and a vector given for it is reported.
-    proc_type : str or None
-        Processor type: ``'continuous'``, ``'spike'``, ``'categorical'``, or
-        ``None`` for pre-processed static data.
+    proc_type : str
+        Processor type: ``'continuous'``, ``'spike'`` or ``'categorical'``.
     proc_params : dict or None
         Processor-specific parameters extracted from ``processor_params_x/y``.
     device : str, optional
@@ -142,9 +112,6 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
         ``'auto'`` to co-locate data with the compute device (useful for
         precision analysis where the same dataset is evaluated many times).
     """
-    if proc_type is None:
-        return StaticDataset(data, device=device, data_device=data_device)
-
     processor = PROCESSORS.get(proc_type)
     if processor is None:
         raise ValueError(f"Unknown processor type: '{proc_type}'.")

@@ -204,6 +204,8 @@ rows for an epoch. Delete `PairedDataset`, `StaticDataset` and `BaseStaticDatase
 
 **Done when.** No module sets an attribute of a dataset from outside its class.
 
+**As executed.** The fields that hold the rows keep the names `x_data` and `y_data`, the names that the trainer, the task and `PreparedRows` read for the rows of X and Y. `RowsDataset` takes the rows as they are given. `RowPlan.build` hands it tensors with a window axis on the data device (`placed` and `storage_device`). `storage_device` moved to `dataset.py` from `static.py`. The trainer indexes the dataset for a batch, so the pair (rest of X, conditioning set) of a joint term needs no wrapper. `try_build_row_phase_dataset` had no caller, so it went. `create_single_dataset` takes a processor only, because rows passed in built take the route of rows given (`RowPlan._rows_given`). The tests of `StaticDataset` now test the window axis of rows passed in built through `create_dataset` and the data device through `RowPlan.build`. No number of the snapshot changed.
+
 ### W-05 The windowers share their clock, their search and their encoder
 
 **Why.** `data/temporal.py` (1,172 lines) contains four windowers that repeat each other. The clock

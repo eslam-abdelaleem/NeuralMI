@@ -46,7 +46,7 @@ class TestOneGridForEveryStream:
         joint = plan.build(Roles(x=('x', 'w')))
         conditioning = plan.build(Roles(x=('w',)))
         alone = plan.build(Roles(x=('x',)))
-        assert joint._row_identity == conditioning._row_identity == alone._row_identity
+        assert joint.identity == conditioning.identity == alone.identity
         assert len(joint) == len(conditioning) == len(alone) == len(plan)
 
     def test_a_silent_window_of_any_stream_drops_the_row_of_every_term(self):
@@ -71,9 +71,9 @@ class TestOneGridForEveryStream:
             g1, g2 = torch.Generator(), torch.Generator()
             g1.manual_seed(seed)
             g2.manual_seed(seed)
-            (_, w_joint), y_joint = joint._window_shifter.windows_at(joint._window_shifter.random_shift(g1))
-            w_alone, y_alone = conditioning._window_shifter.windows_at(
-                conditioning._window_shifter.random_shift(g2))
+            (_, w_joint), y_joint = joint.shifter.windows_at(joint.shifter.random_shift(g1))
+            w_alone, y_alone = conditioning.shifter.windows_at(
+                conditioning.shifter.random_shift(g2))
             assert torch.equal(w_joint, w_alone) and torch.equal(y_joint, y_alone)
 
 
@@ -148,7 +148,7 @@ class TestMovingRows:
                                    y=resolve_stream(x.copy(), None, 'continuous', {})), shift=True)
         dataset = plan.build(PAIR)
         for shift in (0, 11, 29):
-            xs, ys = dataset._window_shifter.windows_at(shift)
+            xs, ys = dataset.shifter.windows_at(shift)
             assert torch.equal(xs, ys)
 
     def test_a_row_whose_moved_window_fails_keeps_its_unmoved_windows(self):

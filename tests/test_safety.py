@@ -118,8 +118,7 @@ def test_nan_streak_raises_training_error(streak):
     *evaluation* path always reports NaN MI — triggering the streak counter.
     """
     from unittest.mock import patch
-    from neural_mi.data.handler import PairedDataset
-    from neural_mi.data.static import StaticDataset
+    from neural_mi.data import RowsDataset
     from neural_mi.estimators import infonce_lower_bound
     from neural_mi.models.factory import build_critic
 
@@ -137,7 +136,7 @@ def test_nan_streak_raises_training_error(streak):
 
     x_t = torch.randn(200, 2, 1)
     y_t = torch.randn(200, 2, 1)
-    ds = PairedDataset(StaticDataset(x_t), StaticDataset(y_t))
+    ds = RowsDataset(x_t, y_t)
 
     limit = streak or default_of('nan_streak')
     settings = {} if streak is None else {'nan_streak': streak}
@@ -452,11 +451,11 @@ def test_the_rows_of_every_processor_move():
     rng = np.random.default_rng(0)
     params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'shift_windows': True}
     dataset = pair_plan(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
-    assert dataset._window_shifter is not None
+    assert dataset.shifter is not None
     params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 20},
               'shift_windows': False}
     x = rng.standard_normal((3000, 2))
-    assert getattr(pair_plan(x, x.copy(), params).build(PAIR), '_window_shifter', None) is None
+    assert pair_plan(x, x.copy(), params).build(PAIR).shifter is None
 
 
 @pytest.mark.parametrize('stream', ['y', 'w'])

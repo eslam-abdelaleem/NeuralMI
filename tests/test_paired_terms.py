@@ -13,7 +13,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.training.trainer import Trainer
-from neural_mi.data import PairedDataset
+from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
 
@@ -100,7 +100,7 @@ def test_split_seed_isolates_the_split_from_other_draws():
         net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
         trainer = Trainer(SeparableCritic(embedding_net_x=net), lambda s, **k: s.mean(),
                           torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'))
-        data = PairedDataset(torch.randn(300, 3), torch.randn(300, 3))
+        data = RowsDataset(torch.randn(300, 3), torch.randn(300, 3))
         trainer.train(data, n_epochs=1, batch_size=32, split_seed=11, verbose=False, show_progress=False)
         return trainer.last_train_indices
 

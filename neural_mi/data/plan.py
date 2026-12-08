@@ -40,6 +40,7 @@ import numpy as np
 import torch
 
 from neural_mi.data.arrays import float_tensor, with_window_axis
+from neural_mi.data.dataset import RowsDataset, placed, storage_device
 from neural_mi.data.grid import samples_in
 from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.data.shift_windowing import RowPhaseShifter
@@ -358,24 +359,17 @@ class RowPlan:
         """The dataset a term trains on: its roles' rows at offset 0, with a shifter attached when the
         plan shifts. Rows built at every step keep one in every ``phases``, with the shifter that moves
         the phase. The dataset carries the rows' identity and retention."""
-        from neural_mi.data.handler import PairedDataset
-        from neural_mi.data.static import StaticDataset
         rows = self.rows()
         x, y = pack(rows['windows'], roles)
-        phase_shifter = None
+        shifter = None
         if self.phases > 1:
-            phase_shifter = RowPhaseShifter(x, y, self.phases)
-            x, y = phase_shifter.windows_at(0)
-        dataset = PairedDataset(StaticDataset(x, data_device=data_device),
-                                StaticDataset(y, data_device=data_device))
-        if phase_shifter is not None:
-            dataset._window_shifter = phase_shifter
+            shifter = RowPhaseShifter(x, y, self.phases)
+            x, y = shifter.windows_at(0)
         elif rows['shifter'] is not None:
-            dataset._window_shifter = RoleShifter(rows['shifter'], roles)
-        dataset._row_identity = self.identity()
-        if rows['retention'] is not None:
-            dataset.n_windows_built, dataset.n_windows_retained, dataset.window_retention = rows['retention']
-        return dataset
+            shifter = RoleShifter(rows['shifter'], roles)
+        device = storage_device(None, data_device)
+        return RowsDataset(placed(x, device), placed(y, device), shifter=shifter, identity=self.identity(),
+                           retention=rows['retention'])
 
     def materialize(self) -> 'RowPlan':
         """The same rows, built once: a plan whose streams hold their rows at offset 0."""

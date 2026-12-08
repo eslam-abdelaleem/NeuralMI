@@ -202,23 +202,6 @@ class RowPhaseShifter:
         return self.phases > 1
 
 
-def try_build_row_phase_dataset(x_data, y_data, params: dict, data_device: str = 'cpu'):
-    """The dataset of rows built at every step and kept one in every ``_row_phases``
-    (:mod:`neural_mi.data.rows`), at phase 0 with a :class:`RowPhaseShifter` attached for
-    ``shift_windows``, or ``None`` for rows built any other way."""
-    from neural_mi.data.static import StaticDataset
-    from neural_mi.data.handler import PairedDataset
-    phases = int(params.get(PHASES_KEY) or 1)
-    if phases <= 1:
-        return None
-    shifter = RowPhaseShifter(x_data, y_data, phases)
-    x_rows, y_rows = shifter.windows_at(0)
-    dataset = PairedDataset(StaticDataset(x_rows, data_device=data_device),
-                            StaticDataset(y_rows, data_device=data_device))
-    dataset._window_shifter = shifter
-    return dataset
-
-
 def stream_spec(raw, window_size, step_size, encoder=None, period=1.0):
     """One stream's entry for :class:`BundleShifter`.
 

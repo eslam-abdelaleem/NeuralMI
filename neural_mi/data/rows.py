@@ -102,13 +102,13 @@ def row_identity(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
     offset and kept from phase 0 also know their ``origin``. Rows built before the task, passed in or
     windowed once by :func:`neural_mi.run`, are known by their count and the recorded geometry, and
     every task of a call receives the same ones."""
-    given = getattr(dataset, '_row_identity', None)
+    given = dataset.identity
     if given is not None:
         return dict(given)
     geometry = row_geometry(params)
     identity = {'count': len(dataset), 'origin': None, 'step': geometry.step if geometry else None,
                 'spans': None, 'kept': None}
-    if getattr(dataset, '_window_shifter', None) is not None:
+    if dataset.shifter is not None:
         # Rows built by offset, kept from phase 0.
         identity['origin'] = 0.0
     return identity

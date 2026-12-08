@@ -252,8 +252,8 @@ def run_training_task(task: Task) -> Dict[str, Any]:
         # size the critic gives, read on two rows.
         _probe = torch.arange(min(2, len(dataset)))
         _on = next(critic.parameters()).device
-        _size_x, _size_y = side_embedding_sizes(critic, _to_device(dataset.x_dataset[_probe, ...], _on),
-                                                _to_device(dataset.y_dataset[_probe, ...], _on))
+        _probe_x, _probe_y = dataset[_probe]
+        _size_x, _size_y = side_embedding_sizes(critic, _to_device(_probe_x, _on), _to_device(_probe_y, _on))
 
         for _key in ('hidden_dim', 'hidden_dim_y'):
             if isinstance(params.get(_key), list):
@@ -486,9 +486,10 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     # The plan that a processor windowed carries the retention of its rows. Rows
     # passed in built already, and the shift_windows reslice path, drop nothing,
     # so 1.0 is the truthful value when the dataset carries none.
-    final_result['window_retention'] = getattr(dataset, 'window_retention', None) or 1.0
-    final_result['n_windows_built'] = getattr(dataset, 'n_windows_built', None)
-    final_result['n_windows_retained'] = getattr(dataset, 'n_windows_retained', None)
+    built, retained, share = dataset.retention or (None, None, None)
+    final_result['window_retention'] = share or 1.0
+    final_result['n_windows_built'] = built
+    final_result['n_windows_retained'] = retained
 
     # ------------------------------------------------------------------
     # Release device-bound objects so the backend allocator can reclaim

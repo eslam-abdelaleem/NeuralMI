@@ -16,7 +16,7 @@ import copy
 import contextlib
 import time
 
-from neural_mi.data import PairedDataset
+from neural_mi.data import RowsDataset
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of
 from neural_mi.models.critics import _batch_size_of
@@ -253,7 +253,7 @@ class Trainer:
         self.aug_params_x = augmentation_params_x or {}
         self.aug_params_y = augmentation_params_y or {}
 
-    def train(self, dataset: PairedDataset, n_epochs: int, batch_size: int,
+    def train(self, dataset: RowsDataset, n_epochs: int, batch_size: int,
               train_fraction: float = default_of('train_fraction'), n_test_blocks: int = default_of('n_test_blocks'),
               shift_windows: bool = default_of('shift_windows'),
               shift_seed: Optional[int] = None,
@@ -315,7 +315,7 @@ class Trainer:
             drawn within one row step, the same for every stream, so training
             does not see one fixed set of window boundaries. The rows stay the
             same rows: evaluation uses them unshifted. Takes effect when
-            `dataset` carries a `_window_shifter` (the rows of a
+            `dataset` carries a `shifter` (the rows of a
             :class:`~neural_mi.data.plan.RowPlan`, or rows a stride thins);
             a no-op otherwise.
         shift_seed : int, optional
@@ -522,7 +522,7 @@ class Trainer:
             _leak_kwargs = {}
             if rows is not None:
                 _leak_kwargs = {'span': rows.span, 'step': rows.step}
-            _shifter = getattr(dataset, '_window_shifter', None)
+            _shifter = dataset.shifter
             if (shift_windows and _shifter is not None and getattr(_shifter, 'moves', True)
                     and 'span' in _leak_kwargs):
                 # A shift moves a training row by less than one row step, so a
@@ -707,7 +707,7 @@ class Trainer:
         # Shifting is a training-time augmentation only: evaluation always
         # reads a frozen, pre-shift snapshot of the data instead of whatever
         # the dataset currently holds. Training batches read the live,
-        # currently-shifted `dataset.x_dataset`/`.y_dataset` below.
+        # currently-shifted rows of `dataset` below.
         # Per-epoch shifts are drawn from their own generator, seeded from the
         # run's base seed instead of the per-task one. Quantities built as a
         # difference of estimates (conditional MI, interaction information) train
@@ -722,18 +722,18 @@ class Trainer:
         if shift_seed is not None:
             _shift_generator = torch.Generator()
             _shift_generator.manual_seed(int(shift_seed) % (2 ** 31))
-        _window_shifter = getattr(dataset, '_window_shifter', None)
+        _window_shifter = dataset.shifter
         _shifting_active = shift_windows and _window_shifter is not None
         if _shifting_active:
-            _eval_x_source = _detach_clone(dataset.x_dataset.data)
-            _eval_y_source = dataset.y_dataset.data.detach().clone()
+            _eval_x_source = _detach_clone(dataset.x_data)
+            _eval_y_source = dataset.y_data.detach().clone()
             _eval_test_idx = torch.as_tensor(test_eval_idx, dtype=torch.long)
             _eval_train_eval_idx = torch.as_tensor(train_eval_idx, dtype=torch.long)
             if _do_epoch_train_eval:
                 _eval_epoch_train_eval_idx = torch.as_tensor(epoch_train_eval_idx, dtype=torch.long)
         else:
-            _eval_x_source = dataset.x_dataset
-            _eval_y_source = dataset.y_dataset
+            _eval_x_source = dataset.x_data
+            _eval_y_source = dataset.y_data
             _eval_test_idx = test_eval_indices
             _eval_train_eval_idx = train_eval_indices
             if _do_epoch_train_eval:
@@ -887,9 +887,7 @@ class Trainer:
             # built with a shifter.
             if shift_windows and _window_shifter is not None:
                 _shift = _window_shifter.random_shift(_shift_generator)
-                _x_shifted, _y_shifted = _window_shifter.windows_at(_shift)
-                dataset.x_dataset.data = _x_shifted
-                dataset.y_dataset.data = _y_shifted
+                dataset.replace_rows(*_window_shifter.windows_at(_shift))
 
             if display_progress:
                 epoch_iterator.set_description(f"Training | MI: {mi_nats * nats_to_bits:.3f}")
@@ -1138,7 +1136,7 @@ class Trainer:
             # Any post-training read of the dataset (e.g. task.py's
             # return_embeddings extraction) must use this frozen, pre-shift
             # snapshot instead of dataset.x_data/y_data directly -- those
-            # properties reflect whatever shift was last applied during
+            # rows reflect whatever shift was last applied during
             # training, not the canonical view best_model_state was scored
             # against.
             results['_frozen_eval_x'] = _eval_x_source
@@ -1256,8 +1254,8 @@ class Trainer:
     def _step(self, dataset, batch_idx: torch.Tensor, scaler) -> None:
         """One optimisation step on the rows ``batch_idx``, with :meth:`_amp_scaler`'s scaler."""
         self.optimizer.zero_grad()
-        x_batch = _to_device(dataset.x_dataset[batch_idx, ...], self.device)
-        y_batch = dataset.y_dataset[batch_idx, ...].to(self.device)
+        x_batch, y_batch = dataset[batch_idx]
+        x_batch, y_batch = _to_device(x_batch, self.device), y_batch.to(self.device)
         if self.aug_params_x:
             x_batch = apply_augmentations(x_batch, self.aug_params_x)
         if self.aug_params_y:

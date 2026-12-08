@@ -7,7 +7,7 @@ import torch
 import numpy as np
 
 from neural_mi.training.trainer import Trainer
-from neural_mi.data import PairedDataset
+from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
 
@@ -18,7 +18,7 @@ def dummy_data():
     """Provides a tiny paired dataset."""
     x = torch.randn(100, 5)
     y = torch.randn(100, 5)
-    return PairedDataset(x, y)
+    return RowsDataset(x, y)
 
 @pytest.fixture
 def dummy_model():
@@ -168,7 +168,7 @@ class TestEvalTrain:
     def _dataset(self, n=200):
         x = torch.randn(n, 4)
         y = torch.randn(n, 4)
-        return PairedDataset(x, y)
+        return RowsDataset(x, y)
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
@@ -246,7 +246,7 @@ class TestTrackEmbeddings:
     """track_embeddings accepts the same value forms as eval_train."""
 
     def _dataset(self, n=200):
-        return PairedDataset(torch.randn(n, 4), torch.randn(n, 4))
+        return RowsDataset(torch.randn(n, 4), torch.randn(n, 4))
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
@@ -282,7 +282,7 @@ class TestPeakFraction:
     def _dataset(self, n=200):
         x = torch.randn(n, 4)
         y = torch.randn(n, 4)
-        return PairedDataset(x, y)
+        return RowsDataset(x, y)
 
     def _trainer(self):
         net_x = MLP(input_dim=4, hidden_dim=8, embedding_dim=4, n_layers=1)
@@ -486,7 +486,7 @@ class TestShiftEvaluationConsistency:
         from neural_mi.data.plan import PAIR
         from neural_mi.estimators import infonce_lower_bound
         dataset = plan.build(PAIR)
-        assert dataset._window_shifter is not None
+        assert dataset.shifter is not None
         x0, y0 = dataset.x_data.clone(), dataset.y_data.clone()
         n = len(dataset)
         train_idx, test_idx = np.arange(int(n * 0.8)), np.arange(int(n * 0.8), n)

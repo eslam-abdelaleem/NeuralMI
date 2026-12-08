@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one dataset class
+
+`neural_mi/data/dataset.py` holds `RowsDataset`, the rows of X and Y that one task trains on. Its declared fields are `x_data`, `y_data`, `shifter`, `identity` and `retention`, and `replace_rows` puts the rows of an epoch in place. `RowPlan.build` fills every field, so no module sets an attribute of a dataset from outside the class. The trainer reads the fields and calls `replace_rows` when the windows shift. `PairedDataset`, `StaticDataset`, `BaseStaticDataset`, `data/static.py` and `try_build_row_phase_dataset` are gone. `neural_mi.data` exports `RowsDataset` in place of `PairedDataset`. No number of the snapshot changed.
+
 ### Removed: the second builder of windows
 
 `AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `AlignedStaticStreams` and their two base classes are gone, because `create_dataset` builds its rows through the row plan. `WindowManager` no longer keeps observers and has no `update_parameters`. `PairedDataset` holds the rows of X and Y that a task trains on, with the parts of the deleted base classes that it used, until W-04 replaces it. The tests of the processor warnings that went through `PairedTemporalDataset` go through `create_dataset`. No number of the snapshot changed.

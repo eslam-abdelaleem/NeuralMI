@@ -28,9 +28,9 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
-    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.grid',
-        'data.handler', 'data.plan', 'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing',
-        'data.static', 'data.streams', 'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot',
+    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.dataset',
+        'data.grid', 'data.handler', 'data.plan', 'data.rows', 'data.offsets', 'data.processors',
+        'data.shift_windowing', 'data.streams', 'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot',
         'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
@@ -56,19 +56,15 @@ UPWARD = {
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
     # W-09 puts the modules of `data/` in layers and moves every import in `data/` to the top.
-    ('data.handler', 'PairedDataset.__init__', 'data.plan'): 'W-09',
+    ('data.dataset', 'RowsDataset.__post_init__', 'data.plan'): 'W-09',
     ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._rows_unfold', 'data.shift_windowing'): 'W-09',
-    ('data.plan', 'RowPlan.build', 'data.handler'): 'W-09',
-    ('data.plan', 'RowPlan.build', 'data.static'): 'W-09',
     ('data.plan', 'RowPlan.geometry', 'data.rows'): 'W-09',
     ('data.plan', 'RowPlan.route', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'rows_line_up', 'exceptions'): 'W-09',
     ('data.shift_windowing', '_prep_shift_side', 'data.temporal'): 'W-09',
-    ('data.shift_windowing', 'try_build_row_phase_dataset', 'data.handler'): 'W-09',
-    ('data.shift_windowing', 'try_build_row_phase_dataset', 'data.static'): 'W-09',
 }
 
 

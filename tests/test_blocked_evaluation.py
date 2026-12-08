@@ -15,7 +15,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
-from neural_mi.data import PairedDataset
+from neural_mi.data import RowsDataset
 from neural_mi.estimators import infonce_lower_bound
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
@@ -64,7 +64,7 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(PairedDataset(x, y), n_epochs=2, batch_size=32, split_mode='random',
+        return _trainer().train(RowsDataset(x, y), n_epochs=2, batch_size=32, split_mode='random',
                                 output_units='nats', verbose=False, show_progress=False, **kwargs)
 
     def test_default_is_unchanged(self):
@@ -95,7 +95,7 @@ class TestHeldOutRows:
 
     def _data(self):
         x = torch.randn(self.N, 3)
-        return PairedDataset(x, torch.stack([torch.arange(self.N, dtype=torch.float32) / self.N, x[:, 0]], 1))
+        return RowsDataset(x, torch.stack([torch.arange(self.N, dtype=torch.float32) / self.N, x[:, 0]], 1))
 
     def _held_out_rows(self, monkeypatch, n_held_out_eval, **kwargs):
         """Train once and return the rows of every evaluation of n_held_out_eval rows (the held-out

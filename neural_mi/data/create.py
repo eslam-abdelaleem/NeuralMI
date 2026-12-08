@@ -14,7 +14,7 @@ import numpy as np
 
 from neural_mi.data.plan import RowPlan, Stream, resolve_stream
 from neural_mi.data.processors import regular_clock
-from neural_mi.data.static import storage_device
+from neural_mi.data.dataset import storage_device
 from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
 from neural_mi.repeats import groups_repeats
@@ -171,9 +171,9 @@ def create_dataset(x_data, y_data=None,
     # A string is never valid data, and there is one way it reliably gets there:
     # create_dataset's second positional argument is y_data, so the
     # natural-looking create_dataset(x, 'continuous', {...}) passes the processor
-    # type as data. Caught here, where the stream's name is known, instead of in
-    # StaticDataset._prepare_one, which sees an anonymous array and can name
-    # neither the argument nor the mistake.
+    # type as data. Caught here, where the stream's name is known. Further down
+    # the code sees an anonymous array and can name neither the argument nor
+    # the mistake.
     for name, spec in specs.items():
         if isinstance(spec.get('data'), str):
             hint = ("create_dataset's second positional argument is y_data, so "

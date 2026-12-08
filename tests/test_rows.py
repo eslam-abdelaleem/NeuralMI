@@ -308,9 +308,8 @@ class TestRowIdentity:
         assert identity['spans'] == {'x': 10.0, 'y': 10.0}
 
     def test_rows_built_before_the_task_are_known_by_their_count_and_record(self):
-        from neural_mi.data.handler import PairedDataset
-        from neural_mi.data.static import StaticDataset
-        dataset = PairedDataset(StaticDataset(torch.zeros(7, 1, 3)), StaticDataset(torch.zeros(7, 1, 3)))
+        from neural_mi.data import RowsDataset
+        dataset = RowsDataset(torch.zeros(7, 1, 3), torch.zeros(7, 1, 3))
         assert row_identity(dataset, {}) == {'count': 7, 'origin': None, 'step': None, 'spans': None,
                                              'kept': None}
         params = {}

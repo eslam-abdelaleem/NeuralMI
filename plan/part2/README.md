@@ -3148,7 +3148,7 @@ contain nothing.
 - [x] W-01 One rule converts a duration to samples
 - [x] W-02 `create_dataset` reads the row plan
 - [x] W-03 Delete the second builder of windows
-- [ ] W-04 One dataset class
+- [x] W-04 One dataset class
 - [ ] W-05 The windowers share their clock, their search and their encoder
 - [ ] W-06 The spike processor declares its two forms
 - [ ] W-07 The settings of a stream are resolved once
