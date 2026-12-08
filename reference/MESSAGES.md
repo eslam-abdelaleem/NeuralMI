@@ -906,10 +906,6 @@ The grid produced no tasks.
 **`FFMpeg was not found and the animation is written with PillowWriter as a GIF`**
 Install ffmpeg to write MP4.
 
-**`No significant MI contour found at threshold ...`**
-`analyze_mi_heatmap` found no region above its threshold. Lower
-`absolute_mi_threshold`.
-
 ---
 
 ## Informational messages

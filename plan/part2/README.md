@@ -3100,7 +3100,7 @@ contain nothing.
 - [x] X-05 Delete the functions and tables that nothing calls (`Estimator.to_base_params` and `utils._names` stay)
 - [x] X-06 Delete the second way to save a network and the loader of its format
 - [x] X-07 Delete the unreachable branches in the models
-- [ ] X-08 Delete the two plots that nothing calls
+- [x] X-08 Delete the two plots that nothing calls
 - [ ] X-09 One switch for messages, and a warning for what needs attention
 - [x] X-10 Correct the comments that name things that are gone
 - [ ] X-11 Replace seaborn by matplotlib

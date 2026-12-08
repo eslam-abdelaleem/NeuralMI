@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: two plots that nothing called
+
+`plot_cross_correlation` and `analyze_mi_heatmap` are gone from `neural_mi.visualize`. Nothing in the library, the tutorials or the README called them. `analyze_mi_heatmap` chose a configuration of a sweep by a rule that the library no longer supports. `Results.best` ranks the configurations of a sweep. The reference pages no longer list the two functions or the message of `analyze_mi_heatmap`. No number changes.
+
 ### Tests: no signature below the public ones repeats a default
 
 `tests/test_schema_defaults.py` has a new test. Below the public signatures, a parameter named after a setting of the schema or of a mode must default to `None` or to `default_of()`. A literal in a signature is a second home of the default, free to drift from the schema. The test reads every signature of the package with `ast`. It leaves out `run()`, the named quantities and the generators. Their signatures write the defaults for the person who calls them. Today 73 parameters in 24 signatures repeat a default, 22 of them in `_run_flat`. A list in the test names each of them with the step that removes it. The test fails on a parameter that the list does not name. It also fails on a listed parameter that no signature repeats any more. The test checks the settings of the modes as well, so it replaces the half of the older test that checked the defaults of parameters. No number of the library changes.

@@ -1723,8 +1723,6 @@ refused with an error that names the keys to pass.
 | `plot_bias_correction_fit(trainings, fit)` | a rigorous ladder, its fit and the extrapolated point |
 | `plot_dimensionality_curve(runs, details)` | MI against `embedding_dim` with the threshold and the reading |
 | `plot_embeddings(z, color=...)` | embeddings in 2-D or 3-D, by PCA, t-SNE or UMAP |
-| `plot_cross_correlation(x, y, true_lag)` | the linear cross-correlation against lag |
-| `analyze_mi_heatmap(df)` | the region of a lag by window-size heatmap where MI rises |
 | `animate_training(result, ...)` | the animation behind `result.animate()` |
 | `set_publication_style()` | a matplotlib style for figures in papers |
 
