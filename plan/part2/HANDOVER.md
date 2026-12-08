@@ -364,3 +364,17 @@ At the end of the phase the whole suite gives 2893 passed and 2 skipped tests. T
 One point waits for a decision by E-14 at the latest. The data check of `data/check.py` (layer 1) reads the grid of `analysis/grid.py` (layer 3), the split rule of the trainer and the table `NONPARAMETRIC` of the estimators (layer 2). The layer table puts `data/` below all three. L-08, **As executed**, has the details. The same holds for the four upward imports of `Results` and `permutation._trial` that S-03, **As executed**, records.
 
 No question blocks the next phase. Phase R follows.
+
+### 8 Dec 2026: phase R
+
+Phase R is done. The six steps are committed, from R-01 (`aba2ac1`) to R-06 (`95a1ab1`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 2958 passed and 2 skipped tests. The fast part gives 2936 passed and 2 skipped tests. No number changed, and the characterisation check passes.
+
+Each kind of name has one table: `ENCODERS` and `DECODERS`, `CRITICS`, the optimisers and schedulers of `training/optim.py`, `ACTIVATIONS`, `ESTIMATORS` and `PROCESSORS`. `PROCESSORS` sits in the new module `data/processors.py`. `ALLOWED_VALUES` is built from the tables and from four constants beside their code. `tests/test_registries.py` checks that the two agree. R-03 added the TUBA and NWJ bounds, `estimator='tuba'` and `estimator='nwj'`, as the plan of the step asks.
+
+Two choices of the phase depart from the text of their step. Their **As executed** paragraphs give the reasons. R-04 keeps the defaults of the processors in `PROCESSOR_DEFAULTS`, and the record reads them there. It moves `stream_kind_of` and the helpers that scale a stream to `data/processors.py`. R-01 gives `hidden_dim_list` three values, so that every encoder keeps its behaviour.
+
+The point of phase L on the layers of `data/check.py` still waits for E-14. Its import of the estimators now reads `trains_network`, because R-03 replaced `NONPARAMETRIC` with `ESTIMATORS`.
+
+No question blocks the next phase. Phase E follows.
