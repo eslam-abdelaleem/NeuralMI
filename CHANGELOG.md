@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the engine hands the producer to the permutation test
+
+`permutation_nulls` takes the function that runs the producer of a mode as its first argument, and the engine passes `modes.produce`. A trial runs that function, so `analysis/permutation.py` no longer imports the registry of the modes, which sits a layer above it. The two entries of this import leave the lists of `tests/test_layers.py`.
+
 ### Changed: modes.py keeps the declaration only
 
 `analysis/modes.py` holds the declaration of the modes (`MODES`), the table of what each analysis accepts (`ANALYSES`), `mode_settings`, `view_of`, `networks_of`, `refusal`, `refuse` and `produce`. The producers and the hooks live in the modules of their procedures. `estimate.py` holds `estimates`, the producer of a single estimate and `prepare_offsets`. `lag.py`, `pairwise.py`, `dimensionality.py` and `precision.py` hold the producer and the hooks of their modes. `combine_results` and `rung_of` moved to `quantity.py` beside the other functions that combine the terms, so `ladder.py` and `estimate.py` import each other in one direction only. The engine names the call for the messages of `prepare_offsets`.

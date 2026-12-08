@@ -1041,7 +1041,7 @@ def _estimate(call: Call) -> Results:
     if call.permutation is not None:
         # resolve_call refused a null the mode cannot give (_check_requests).
         trials = permutation_nulls(
-            call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits,
+            produce, call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits,
             n_permutations=call.permutation['n_permutations'], n_workers=call.n_workers,
             permutation_shuffle=call.permutation['shuffle'], permutation_min_shift=call.permutation['min_shift'])
         attach_nulls(result, trials, produced['axis_keys'])

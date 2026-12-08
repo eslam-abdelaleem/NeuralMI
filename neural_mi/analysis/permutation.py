@@ -25,7 +25,7 @@ Two shuffles are available through ``permutation_shuffle``:
 """
 import math
 import warnings
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -229,9 +229,9 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
 
 
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
-    """One permutation trial. Module-level so it can run in a worker process."""
-    from neural_mi.analysis.modes import produce
-    mode, x, y, w, base_params, grid, ctx, to_bits, seed, permutation_shuffle, min_shift = args
+    """One permutation trial: the producer of the mode on the data with X moved. Module-level, so that it can run
+    in a worker process."""
+    produce, mode, x, y, w, base_params, grid, ctx, to_bits, seed, permutation_shuffle, min_shift = args
     np.random.seed(seed)
     x_null = shift_x(x, base_params, permutation_shuffle, ctx, min_shift=min_shift)
     try:
@@ -253,10 +253,12 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
 # The null of every row
 # ---------------------------------------------------------------------------
 
-def permutation_nulls(mode: str, x, y, w, base_params: Dict[str, Any], grid, *, ctx: Dict[str, Any],
-                      to_bits: bool, n_permutations: int, n_workers: int, permutation_shuffle: str,
+def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w, base_params: Dict[str, Any],
+                      grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
+                      permutation_shuffle: str,
                       permutation_min_shift: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
-    """Run `n_permutations` trials, in parallel across `n_workers`.
+    """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
+    runs the producer of a mode (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
 
     Returns one entry per trial: its ``{row key: (mi, mi_raw)}``, or ``None``
     when the trial failed.
@@ -273,8 +275,8 @@ def permutation_nulls(mode: str, x, y, w, base_params: Dict[str, Any], grid, *, 
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'bidirectional': False, 'reverse': None}
-    args = [(mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, permutation_shuffle, permutation_min_shift)
-            for seed in seeds]
+    args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, permutation_shuffle,
+             permutation_min_shift) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials for mode='{mode}' across "
                 f"{n_workers} worker(s).")

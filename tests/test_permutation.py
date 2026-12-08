@@ -96,23 +96,23 @@ class TestPermutationTest:
 
     def test_the_conditional_transfer_entropy_null_keeps_w(self):
         """Every trial of TE(X->Y|W) conditions on W, as the observed value does."""
-        from neural_mi.analysis import modes
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((400, 1)).astype(np.float32) for _ in range(3))
+        import neural_mi.engine as engine
         seen = []
-        original = modes.produce
+        original = engine.produce
 
         def spy(mode, x, *args, **kwargs):
             seen.append('w' in x.streams)
             return original(mode, x, *args, **kwargs)
 
-        # A trial reaches the producer of its mode when it runs, and the observed call holds its own.
-        with patch.object(modes, 'produce', side_effect=spy):
+        # The engine hands its producer to the trials, so the observed call and each trial reach it.
+        with patch.object(engine, 'produce', side_effect=spy):
             nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, w_data=w),
                     model=_MODEL, training=_TRAINING, permutation_test=True, n_permutations=2,
                     n_workers=1, show_progress=False)
         # Each trial moves X in the plan of X, W and Y, which keeps W.
-        assert len(seen) == 2 and all(seen)
+        assert len(seen) == 3 and all(seen)
 
 
 class TestNPermutationsDefault:
@@ -437,8 +437,7 @@ class TestTheNullMovesX:
             return {'rows': [{'config_id': 0, 'run_id': 0, 'mi': 0.0, 'raw_train_mi': 0.0}],
                     'details': {}, 'axis_keys': []}
 
-        with patch('neural_mi.analysis.modes.produce', side_effect=fake_produce):
-            permutation._trial(('estimate', x, y, w, {}, None, {}, True, 1, 'circular', MIN_SHIFT))
+        permutation._trial((fake_produce, 'estimate', x, y, w, {}, None, {}, True, 1, 'circular', MIN_SHIFT))
         assert not torch.equal(seen['x'], x)
         assert torch.equal(seen['y'], y) and torch.equal(seen['w'], w)
 
@@ -517,7 +516,7 @@ def test_a_trial_raises_no_warnings_of_its_own():
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        with patch('neural_mi.analysis.modes.produce', side_effect=noisy_produce):
-            values = permutation._trial(('estimate', x, x, None, {}, None, {}, True, 1, 'circular', MIN_SHIFT))
+        values = permutation._trial((noisy_produce, 'estimate', x, x, None, {}, None, {}, True, 1, 'circular',
+                                     MIN_SHIFT))
     assert caught == []
     assert values == {(0,): (0.0, -0.01)}
