@@ -98,6 +98,49 @@ def _detach_clone(x):
     return x.detach().clone()
 
 
+class _Checkpoints:
+    """Copies of the network at every epoch that can still turn out to be one that is evaluated: the peak of the
+    held-out curve smoothed after training, the first epoch to reach a threshold below it (epoch_rule
+    'plateau_start', peak_fraction < 1, the band's first epoch), and the band's last epoch (epochs.top_band).
+
+    An epoch's smoothed value depends on up to ``reach`` epochs after it. Once it is final, the epoch is kept if it
+    beats every earlier final epoch (the first epoch to reach any threshold always does). Otherwise it is kept, in
+    place of the epoch kept before it on the same grounds, if it lies within ``top_se`` standard errors of the top
+    so far. The band's last epoch comes at or after the top, where the top no longer moves, so it is the last epoch
+    kept on these grounds. A new top drops the copy. A custom smoothing function has no known reach
+    (``reach=None``), so every epoch is kept.
+    """
+
+    def __init__(self, smooth: Callable[[List[float]], np.ndarray], reach: Optional[int], median_window: int,
+                 n_rows: int, top_se: float):
+        self.smooth, self.reach, self.median_window = smooth, reach, median_window
+        self.n_rows, self.top_se = n_rows, top_se
+        self.states: Dict[int, Any] = {}
+        self._record, self._band_ep = -np.inf, None
+
+    def keep(self, epoch: int, state: Dict[str, Any], history: List[float]) -> None:
+        """Keep a copy of ``state``, the network after ``epoch``, and drop the copy of the epoch that just became
+        final when it can no longer be evaluated. ``history`` is the held-out curve up to ``epoch``."""
+        self.states[epoch] = copy.deepcopy(state)
+        final = epoch - self.reach if self.reach is not None else -1
+        if (final >= 0 and len(history) >= self.median_window
+                and not np.isnan(history[max(0, final - self.reach):]).any()):
+            value = self.smooth(history)[final]
+            if value >= band_floor(self._record, self.n_rows, self.top_se):
+                # A new top, or the latest epoch within top_se standard errors of the top so far.
+                if self._band_ep is not None:
+                    del self.states[self._band_ep]
+                if value > self._record:
+                    self._record, self._band_ep = value, None
+                else:
+                    self._band_ep = final
+            else:
+                del self.states[final]
+
+    def __getitem__(self, epoch: int) -> Dict[str, Any]:
+        return self.states[epoch]
+
+
 class Trainer:
     """Manages the training loop for a critic model.
 
@@ -509,22 +552,10 @@ class Trainer:
         _rotation_singular_values_history: list = []
         _rotation_history_x: list = []
         _rotation_history_y: list = []
-        # Copies of the network at every epoch that can still turn out to be one
-        # that is evaluated: the peak of the held-out curve smoothed after
-        # training, the first epoch to reach a threshold below it (epoch_rule
-        # 'plateau_start', peak_fraction < 1, the band's first epoch), and the
-        # band's last epoch (epochs.top_band). An epoch's smoothed value depends on
-        # up to _reach epochs after it. Once it is final, the epoch is kept if it
-        # beats every earlier final epoch (the first epoch to reach any threshold
-        # always does). Otherwise it is kept, in place of the epoch kept before
-        # it on the same grounds, if it lies within top_se standard errors of the
-        # top so far. The band's last epoch comes at or after the top, where the
-        # top no longer moves, so it is the last epoch kept on these grounds. A
-        # new top drops the copy. A custom smoothing function has no known reach,
-        # so every epoch is kept.
-        _states: Dict[int, Any] = {}
+        # Copies of the network at every epoch that can still turn out to be one that is evaluated (_Checkpoints).
         _reach = None if self.custom_smoothing_fn else self._smoothing_reach(smoothing_sigma, median_window)
-        _record, _band_ep = -np.inf, None
+        _states = _Checkpoints(lambda h: self._smooth(h, smoothing_sigma, median_window), _reach, median_window,
+                               actual_test_subset_size, top_se)
         nan_count = 0
         
         display_progress = show_progress if show_progress is not None else verbose
@@ -617,21 +648,7 @@ class Trainer:
             else:
                 nan_count = 0
             history.append(mi_nats)
-            _states[epoch] = copy.deepcopy(self.model.state_dict())
-            _final_ep = epoch - _reach if _reach is not None else -1
-            if (_final_ep >= 0 and len(history) >= median_window
-                    and not np.isnan(history[max(0, _final_ep - _reach):]).any()):
-                _value = self._smooth(history, smoothing_sigma, median_window)[_final_ep]
-                if _value >= band_floor(_record, actual_test_subset_size, top_se):
-                    # A new top, or the latest epoch within top_se standard errors of the top so far.
-                    if _band_ep is not None:
-                        del _states[_band_ep]
-                    if _value > _record:
-                        _record, _band_ep = _value, None
-                    else:
-                        _band_ep = _final_ep
-                else:
-                    del _states[_final_ep]
+            _states.keep(epoch, self.model.state_dict(), history)
 
             # Smoothing (Custom or Default)
             if self.custom_smoothing_fn:
