@@ -34,6 +34,7 @@ import torch
 from tqdm.auto import tqdm
 
 from neural_mi.analysis.task import run_training_task
+from neural_mi.data.plan import TermRows
 from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
@@ -136,13 +137,7 @@ def _warn_memory(tasks: List[tuple], n_workers: int) -> None:
     where = setting(tasks[0][2], 'dataset_device')
     if n_workers > 1 or len(tasks) <= 20 or str(where).lower() in ('cpu', 'none'):
         return
-    size = 0
-    for data in tasks[0][:2]:
-        for part in (data if isinstance(data, tuple) else (data,)):
-            if isinstance(part, torch.Tensor):
-                size += part.element_size() * part.nelement()
-            elif hasattr(part, 'nbytes'):
-                size += part.nbytes
+    size = sum(_nbytes(data) for data in tasks[0][:2])
     if size > 0:
         warnings.warn(
             f"Running {len(tasks)} sequential tasks with "
@@ -154,6 +149,17 @@ def _warn_memory(tasks: List[tuple], n_workers: int) -> None:
             UserWarning,
             stacklevel=user_stacklevel(),
         )
+
+
+def _nbytes(data) -> int:
+    """The bytes that a task's data holds: a tensor, an array, a pair of them, or the streams of a plan."""
+    if isinstance(data, TermRows):
+        return sum(_nbytes(stream.data) for stream in data.plan.streams.values())
+    if isinstance(data, (tuple, list)):
+        return sum(_nbytes(part) for part in data)
+    if isinstance(data, torch.Tensor):
+        return data.element_size() * data.nelement()
+    return int(getattr(data, 'nbytes', 0) or 0)
 
 
 def accelerator() -> Optional[str]:

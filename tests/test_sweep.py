@@ -60,22 +60,22 @@ class TestSweepMechanics:
         # dataset_device should be absent (resolved inside task.py) or 'cpu'
         assert params.get('dataset_device', 'cpu') in ('cpu', None)
 
-    def test_dataset_cache_reuse_across_tasks(self):
-        """Sequential tasks with identical data/params should reuse the cached dataset."""
+    def test_the_tasks_of_a_sweep_build_their_rows_once(self, monkeypatch):
+        """Sequential tasks on the same rows read one plan, which builds its rows once in the process."""
         import neural_mi as nmi
         from neural_mi import Model, Training
-        from neural_mi.analysis.task import _DATASET_CACHE
-        _DATASET_CACHE.clear()
+        from neural_mi.data.plan import RowPlan
+        built = []
+        real = RowPlan._rows_given
+        monkeypatch.setattr(RowPlan, '_rows_given', lambda self: built.append(1) or real(self))
 
         x = np.random.randn(60, 4, 1)
         y = np.random.randn(60, 4, 1)
-        # Run a small sweep — all tasks share the same data so the cache should be hit
         nmi.run(x, y, mode='sweep',
                 model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
                 training=Training(n_epochs=1, batch_size=32, patience=1),
                 sweep_grid={'embedding_dim': [4, 8]}, n_workers=1)
-        # Cache should have at least one entry for this static dataset
-        assert len(_DATASET_CACHE) >= 1
+        assert len(built) == 1
 
     def test_dataset_cache_rejects_stale_data_ptr_collision(self):
         """A cache entry keyed by data_ptr()/id() alone would be served to any

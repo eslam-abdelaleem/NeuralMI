@@ -11,6 +11,7 @@ Producers are module-level functions so a permutation trial can be sent to a
 worker process.
 """
 import math
+from collections import OrderedDict
 import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
@@ -31,7 +32,6 @@ from neural_mi.data.offsets import one_step_series, spec_geometry, validate_wind
 from neural_mi.data.streams import prepare
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, directionality_index,
                                          te_spec)
-from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
@@ -51,7 +51,8 @@ from neural_mi.analysis.lag import run_lag_analysis
 from neural_mi.analysis.pairwise import run_pairwise_mi
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.analysis.rigorous import run_rigorous_analysis, run_rigorous_scalar_analysis
-from neural_mi.data.rows import kept_rows, record_rows
+from neural_mi.data.plan import RowPlan, Stream
+from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
@@ -96,9 +97,23 @@ def _repeat_params(params: Dict[str, Any], run_id: Any, has_run_id: bool) -> Dic
 # Modes whose repeat is one network
 # ---------------------------------------------------------------------------
 
+def _pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
+    """The plan of the pair that a producer receives: a plan as it is, raw streams that each task windows
+    with the processors in ``params``, or rows built already, of which a task keeps one in every phase
+    when a stride thins them and they shift (``_row_phases``)."""
+    if isinstance(x, RowPlan):
+        return x
+    if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
+        return RowPlan.of_pair(x, y, params)
+    streams = OrderedDict(x=Stream(x))
+    if y is not None:
+        streams['y'] = Stream(y)
+    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1))
+
+
 def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
-    """estimate and sweep: one network per repeat."""
-    results = ParameterSweep(x, y, base_params).run(grid, n_workers=n_workers)
+    """estimate and sweep: one network per repeat, the one term of plain MI on the rows of the pair."""
+    results = estimate_terms(_pair_plan(x, y, base_params), 'mi', base_params, grid, n_workers)['mi']
     rows, details, config_keys = single_network_rows(results, grid, to_bits)
     return _produced(rows, details, config_keys)
 
@@ -563,7 +578,6 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     """Transfer entropy builds its histories from the rows of a (T, C) series. With processors, every
     stream goes onto one grid of rows one step wide that tile time, which the histories index by offset:
     the one path of processing= for every quantity defined by time offsets."""
-    from collections import OrderedDict
     if call.history_window is None:
         raise ValueError("`history_window` must be provided for mode='transfer'.")
     history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)

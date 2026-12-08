@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the estimate and the sweep train from the plan of their pair
+
+`mode='estimate'` and `mode='sweep'` hand their repeats and their grid to `estimate_terms` with the kind `mi`, whose one term reads the plan of X and Y. The plan holds the rows built already, or the raw streams that each task windows, and a task keeps one row in every phase when a stride thins the rows and they shift. The tasks of a call share the plan, which builds its rows once in a process. The memory warning of a long run in sequence reads the size of the data from the streams of the plan. No number changes.
+
 ### Changed: transfer entropy trains from a row plan
 
 Transfer entropy built its histories as arrays and handed them to a difference helper of its own, with the streams behind each part of a term in a private setting. It now builds one row plan of the three groups of its offsets (`plan_by_offsets` in `neural_mi/data/offsets.py`) and trains its terms with `estimate_terms`, as conditional MI does. The other direction reads a second plan with the roles of X and Y swapped. A row plan of rows built already carries their geometry, the phases of rows that a stride thins and shifts, and the kind of the rows of each stream. `RowPlan.build` keeps one row in every phase with the shifter that moves the phase, and a task scales each part as the kinds of its plan ask. The producer reports the combination of both directions. `_joint_marginal_difference`, `_term_streams` and the branch of `ParameterSweep` for a pair X are gone. No number changes: a conditioning group that mixes kinds was left unscaled before and is left unscaled now (`plan/part2/established/e04_mixed_conditioning.py`).

@@ -244,17 +244,17 @@ class TestShiftingRowsAStrideThins:
         dense = WindowShifter(torch.zeros(200, 1), window_size=10, step_size=1)
         assert {dense.random_shift(generator) for _ in range(20)} == {0}
 
-    @pytest.mark.parametrize('stride, shift, phases', [(3, True, 3), (3, False, None), (1, True, None)],
+    @pytest.mark.parametrize('stride, shift, phases', [(3, True, 3), (3, False, 1), (1, True, 1)],
                              ids=['strided_and_shifting', 'not_shifting', 'every_step'])
     def test_offset_rows_shift_only_where_a_stride_thins_them(self, monkeypatch, stride, shift, phases):
-        from neural_mi.analysis import task
+        from neural_mi.data.plan import RowPlan
         seen = []
-        real = task.try_build_row_phase_dataset
+        real = RowPlan.build
 
-        def spy(x_data, y_data, params, data_device='cpu'):
-            seen.append(params.get('_row_phases'))
-            return real(x_data, y_data, params, data_device)
-        monkeypatch.setattr(task, 'try_build_row_phase_dataset', spy)
+        def spy(self, *args, **kwargs):
+            seen.append(self.phases)        # a task keeps one row in every phase of its plan
+            return real(self, *args, **kwargs)
+        monkeypatch.setattr(RowPlan, 'build', spy)
         x, _ = _series(900)
         training = nmi.Training(n_epochs=2, batch_size=32, shift_windows=shift)
         result, _ = _quiet(nmi.active_information_storage, x, k=4, stride=stride, training=training)
