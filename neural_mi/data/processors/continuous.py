@@ -115,7 +115,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         holds ``window_size / period`` slots and consecutive windows at
         ``step_size = window_size`` tile the recording without sharing a
         sample. This matches the spike and categorical processors beside it and
-        the shift-based builder in ``data/shift_windowing.py``, which windows
+        the shift-based builder in ``data/shifters.py``, which windows
         via ``unfold`` and has always been half-open.
 
         Assumes a fixed sample rate outside large jumps, for efficiency.

@@ -36,7 +36,8 @@ from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
-from neural_mi.data.plan import PAIR, TermRows
+from neural_mi.data.plan import TermRows
+from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
 from neural_mi.training.trainer import Trainer
 

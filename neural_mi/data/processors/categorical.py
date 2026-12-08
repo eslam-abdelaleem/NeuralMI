@@ -14,7 +14,7 @@ def relabel_categorical_data(data) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
     Shared by :class:`CategoricalWindowDataset` and the reslice-based
-    ``shift_windows`` path (``neural_mi/data/shift_windowing.py``) so
+    ``shift_windows`` path (``neural_mi/data/shifters.py``) so
     both apply the exact same auto-relabeling/validation to categorical
     input, regardless of which windowing mechanism ends up used.
 

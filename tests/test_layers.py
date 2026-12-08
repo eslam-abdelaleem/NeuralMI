@@ -29,10 +29,10 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.dataset',
-        'data.grid', 'data.handler', 'data.plan', 'data.rows', 'data.offsets', 'data.processors',
-        'data.processors.base', 'data.processors.binned', 'data.processors.categorical',
-        'data.processors.continuous', 'data.processors.spikes', 'data.shift_windowing', 'data.streams',
-        'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate'),
+        'data.grid', 'data.plan', 'data.rows', 'data.offsets', 'data.processors', 'data.processors.base',
+        'data.processors.binned', 'data.processors.categorical', 'data.processors.continuous',
+        'data.processors.spikes', 'data.shifters', 'data.streams', 'visualize', 'visualize.figures',
+        'visualize.plot', 'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io', 'results'),
@@ -56,15 +56,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # W-09 puts the modules of `data/` in layers and moves every import in `data/` to the top.
-    ('data.dataset', 'RowsDataset.__post_init__', 'data.plan'): 'W-09',
-    ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
-    ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
-    ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',
-    ('data.plan', 'RowPlan._rows_unfold', 'data.shift_windowing'): 'W-09',
-    ('data.plan', 'RowPlan.geometry', 'data.rows'): 'W-09',
-    ('data.plan', 'RowPlan.route', 'data.shift_windowing'): 'W-09',
-    ('data.plan', 'rows_line_up', 'exceptions'): 'W-09',
 }
 
 

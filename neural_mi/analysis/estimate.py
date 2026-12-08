@@ -31,12 +31,13 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.arrays import _as_tensor, _ensure_cpu
-from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows, resolve_stream
+from neural_mi.data.plan import RowPlan, Stream, TermRows, resolve_stream
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
 from neural_mi.data.grid import samples_in
-from neural_mi.data.shift_windowing import resolve_step_size, safe_n_windows
+from neural_mi.data.grid import resolve_step_size
+from neural_mi.data.shifters import safe_n_windows
 from neural_mi.data.processors import stream_kind_of, stream_scaling
-from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
+from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import prepare
 from neural_mi.defaults import default_of, norm_layer_of, setting
 from neural_mi.estimators import trains_network

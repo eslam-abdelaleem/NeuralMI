@@ -80,7 +80,7 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
     embeddings from the canonical (shift=0) view -- the same view the reported
     test_mi/train_mi are already scored against -- not whatever shift was left
     over in the dataset after the last training epoch."""
-    from neural_mi.data.shift_windowing import WindowShifter, safe_n_windows
+    from neural_mi.data.shifters import WindowShifter, safe_n_windows
 
     np.random.seed(0)
     torch.manual_seed(0)

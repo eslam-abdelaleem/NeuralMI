@@ -22,7 +22,8 @@ from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_ide
 from neural_mi.data.processors import scaled_streams, side_scaling
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
-from neural_mi.data.plan import PAIR, TermRows
+from neural_mi.data.plan import TermRows
+from neural_mi.data.rows import PAIR
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device

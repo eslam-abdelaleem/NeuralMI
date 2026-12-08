@@ -203,3 +203,10 @@ def side_scaling(params: Dict[str, Any], x_streams=('x',), y_stream: str = 'y'
         modes = {decided.get(name, decided.get('x')) for name in ((names,) if isinstance(names, str) else names)}
         return modes.pop() if len(modes) == 1 else None
     return tuple(scaling(names) for names in x_streams), scaling(y_stream)
+
+
+def create_single_dataset(stream, device=None, data_device='cpu'):
+    """The windower of one stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`),
+    from the form of its processor that its settings choose. ``data_device='auto'`` stores the windows on the
+    compute device ``device``."""
+    return PROCESSORS[stream.processor].form(stream.params).build(stream, device=device, data_device=data_device)

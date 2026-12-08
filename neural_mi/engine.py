@@ -49,8 +49,8 @@ from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
-from neural_mi.data.handler import warn_low_retention
-from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, resolve_streams
+from neural_mi.data.grid import refuse_mixed_streams
+from neural_mi.data.plan import RowPlan, Stream, resolve_stream, resolve_streams, warn_low_retention
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
 from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing

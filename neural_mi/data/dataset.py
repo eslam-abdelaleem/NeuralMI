@@ -10,6 +10,8 @@ from typing import Any, Dict, Optional, Tuple
 
 from torch.utils.data import Dataset
 
+from neural_mi.data.grid import rows_line_up
+
 
 
 def _take(rows, idx):
@@ -41,7 +43,6 @@ class RowsDataset(Dataset):
 
     def __post_init__(self):
         if self.y_data is not None:
-            from neural_mi.data.plan import rows_line_up
             rows_line_up({'x': _count(self.x_data), 'y': _count(self.y_data)})
 
     def replace_rows(self, x_data, y_data) -> None:

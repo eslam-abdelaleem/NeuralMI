@@ -1,4 +1,4 @@
-# neural_mi/data/shift_windowing.py
+# neural_mi/data/shifters.py
 """The windowing behind a row plan's moves, and the rows a stride thins.
 
 A :class:`~neural_mi.data.plan.RowPlan` of streams on a regular clock windows
@@ -19,10 +19,15 @@ every ``stride`` from a phase drawn each epoch. At ``stride=1`` they hold every
 step already, and a shift by ``s`` would only relabel row ``i`` as row
 ``s + i``.
 
+The rows of a plan on a grid in time move by `GridShifter`, which windows
+every stream again at the starts of the rows plus the shift. `RoleShifter`
+packs the moved rows into the roles of a term.
+
 Evaluation never sees a shift. The Trainer measures `test_mi` and `train_mi`,
 and everything derived from them, against a snapshot of the rows taken before
 any shift.
 """
+import warnings
 from collections import OrderedDict
 from functools import partial
 from typing import Callable, Optional
@@ -30,32 +35,9 @@ from typing import Callable, Optional
 import numpy as np
 import torch
 
-from neural_mi.data.grid import sample_clock, samples_in
+from neural_mi.data.grid import samples_in
 from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
-from neural_mi.data.rows import PHASES_KEY, kept_rows
-
-
-def resolve_step_size(window_size: float, step_size: Optional[float] = None,
-                      step_fraction: Optional[float] = None) -> float:
-    """The step between the starts of two windows, in the unit of ``window_size``.
-
-    ``step_size`` is that distance, for every value above 0. ``step_fraction`` writes the step as a fraction
-    of ``window_size``, so ``step_fraction=0.25`` is an overlap of 75 % at every window size. A fraction above
-    1 leaves samples between two windows unread. When neither is set, the step is one window and the windows
-    tile the recording. Both settings write the same step, so a call that sets both is refused.
-    """
-    if step_size is not None and step_fraction is not None:
-        raise ValueError(f"step_size={step_size:g} and step_fraction={step_fraction:g} both write the step "
-                         f"between two windows. Pass one of them.")
-    if step_fraction is not None:
-        if step_fraction <= 0:
-            raise ValueError(f"step_fraction must be > 0, got {step_fraction}")
-        return float(step_fraction) * float(window_size)
-    if step_size is None:
-        return float(window_size)
-    if step_size <= 0:
-        raise ValueError(f"step_size must be > 0, got {step_size}")
-    return float(step_size)
+from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, pack
 
 
 def build_shifted_windows(raw: torch.Tensor, window_size: int, step_size: int,
@@ -260,25 +242,75 @@ def _prep_shift_side(data, proc_type, proc_params):
     return raw, None
 
 
-def stream_period(proc_params, time_vector):
-    """Seconds per sample for one stream, or ``None`` if the reslice route
-    cannot serve it.
+class RoleShifter:
+    """A plan's shifter, packed into a term's roles for the trainer."""
 
-    ``sample_rate`` states the period outright. A time vector states it too,
-    as long as the clock is regular: this route indexes a raw array by sample
-    number and converts a window size into a sample count once, up front, so a
-    clock with a gap in it has no single period that holds across the
-    recording. Such a stream belongs on the eager route, where each window's
-    coverage is checked against the timestamps themselves and the ones that
-    straddle a gap are dropped. A stream with neither is already in raw sample
-    units, period 1.
-    """
-    rate = (proc_params or {}).get('sample_rate')
-    stamps = None if time_vector is None else np.asarray(time_vector, dtype=float).ravel()
-    stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, rate)
-    if rate or len(stamps) < 2:
-        return period
-    steps = np.diff(stamps)
-    if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
-        return None
-    return period
+    def __init__(self, shifter, roles: Roles):
+        self.shifter, self.roles = shifter, roles
+
+    def random_shift(self, generator: Optional[torch.Generator] = None):
+        return self.shifter.random_shift(generator)
+
+    @property
+    def moves(self) -> bool:
+        return self.shifter.moves
+
+    def windows_at(self, shift):
+        return pack(self.shifter.windows_at(shift), self.roles)
+
+
+class GridShifter:
+    """Moves the rows of a plan on a grid in time: every stream windowed again at the rows' starts plus
+    one offset. A row whose moved window fails a stream's rule keeps its unmoved windows in every
+    stream."""
+
+    def __init__(self, datasets, manager, times, base, step):
+        self.datasets, self.manager, self.times, self.base, self.step = datasets, manager, times, base, step
+
+    def random_shift(self, generator: Optional[torch.Generator] = None) -> float:
+        draw = (float(torch.rand(1, generator=generator).item()) if generator is not None
+                else float(np.random.uniform()))
+        return draw * self.step
+
+    @property
+    def moves(self) -> bool:
+        """Whether a shift can move the rows. On a grid in time it can always, by up to one step: rows
+        one sample apart move by part of a sample, their streams read between samples."""
+        return self.step > 0
+
+    def windows_at(self, shift: float):
+        if not shift:
+            return OrderedDict((name, window.clone()) for name, window in self.base.items())
+        # What windowing the rows reports was reported at offset 0.
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            _attach(self.datasets, self.manager, self.times + shift, refit=False)
+        valid = np.ones(len(self.times), dtype=bool)
+        moved = OrderedDict()
+        for name, ds in self.datasets.items():
+            moved[name] = ds.data
+            ok = ds.validate_window_coverage()
+            if ok is not None:
+                valid &= np.asarray(ok, dtype=bool)
+        if not valid.all():
+            stay = torch.as_tensor(~valid)
+            for name in moved:
+                moved[name] = moved[name].clone()
+                moved[name][stay] = self.base[name][stay]
+        return moved
+
+
+def _attach(datasets, manager, times, refit: bool = True) -> None:
+    """Put every dataset on the windows starting at ``times`` and window it."""
+    manager.window_times = np.asarray(times, dtype=float)
+    manager.n_windows = len(manager.window_times)
+    manager.valid_windows = np.ones(manager.n_windows, dtype=bool)
+    # The span the windows cover, which a processor may read to select its
+    # samples (CategoricalWindowDataset).
+    if manager.n_windows:
+        manager.t_start = float(manager.window_times[0])
+        manager.t_end = float(manager.window_times[-1]) + manager.resolve_step()
+    for ds in datasets.values():
+        if refit:
+            ds.set_window_manager(manager)
+        ds.move_data_to_windows()

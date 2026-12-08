@@ -1,5 +1,5 @@
 # tests/test_shift_windowing.py
-"""Tests for neural_mi/data/shift_windowing.py: the sample-rate-aware unit
+"""Tests for neural_mi/data/shifters.py: the sample-rate-aware unit
 conversion, the categorical reslice+encode path, the bundle that keeps streams
 in step, the vectorized spike windowing it sits alongside (data/processors/),
 and which route a row plan takes (data/plan.py)."""
@@ -10,14 +10,11 @@ import numpy as np
 import torch
 import pytest
 
-from neural_mi.data.grid import samples_in
-from neural_mi.data.shift_windowing import (
-    BundleShifter, resolve_step_size, WindowShifter,
-)
+from neural_mi.data.grid import WindowManager, resolve_step_size, samples_in
+from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
 from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
-from neural_mi.data.handler import WindowManager
-from neural_mi.data.plan import resolve_stream
+from neural_mi.data.shifters import BundleShifter, WindowShifter
 
 
 def test_samples_in():
@@ -38,7 +35,7 @@ def test_a_window_takes_every_sample_stamped_inside_it(value, period, expected):
 
 def test_a_bundle_keeps_every_sample_stamped_inside_the_shortest_stream():
     """The first stream lasts 0.5 s. The second, at 25 Hz, has 13 samples stamped inside that time."""
-    from neural_mi.data.shift_windowing import stream_spec
+    from neural_mi.data.shifters import stream_spec
     bundle = BundleShifter(OrderedDict(a=stream_spec(torch.zeros(100, 1), 1, 1, None, 0.005),
                                        b=stream_spec(torch.zeros(1000, 1), 1, 1, None, 0.04)))
     assert bundle.shifters['b'].raw.shape[0] == 13
@@ -164,7 +161,7 @@ class TestCategoricalEncoderMatchesCategoricalWindowDataset:
 class TestBundleShifterDifferentSampleRates:
     def test_shapes_stay_fixed_across_shifts(self):
         from collections import OrderedDict
-        from neural_mi.data.shift_windowing import BundleShifter, stream_spec
+        from neural_mi.data.shifters import BundleShifter, stream_spec
         raw_x = torch.randn(10000, 2)  # 1000 Hz, 10 sec
         raw_y = torch.randn(5000, 2)   # 500 Hz, 10 sec
         period_x, period_y = 1.0 / 1000.0, 1.0 / 500.0
@@ -182,7 +179,7 @@ class TestBundleShifterDifferentSampleRates:
         """With a step of 30 samples and windows of 10, a shift reaches 29 samples. Every stream moves by
         all of it, where a shift clamped to one window would leave Y behind X."""
         from collections import OrderedDict
-        from neural_mi.data.shift_windowing import BundleShifter, stream_spec
+        from neural_mi.data.shifters import BundleShifter, stream_spec
         ramp = torch.arange(3000, dtype=torch.float32)[:, None]
         slow = torch.arange(0, 3000, 2, dtype=torch.float32)[:, None]
         shifter = BundleShifter(OrderedDict(x=stream_spec(ramp, 10, 30, period=1.0),
@@ -296,7 +293,7 @@ class TestBundleShifter:
 
     def _bundle(self, n_streams, window=10, step=10):
         from collections import OrderedDict
-        from neural_mi.data.shift_windowing import BundleShifter
+        from neural_mi.data.shifters import BundleShifter
         return BundleShifter(OrderedDict(
             (chr(ord('a') + i), dict(raw=self._ramp(400), window_size=window,
                                      step_size=step, period=1.0))
@@ -320,7 +317,7 @@ class TestBundleShifter:
     def test_a_slower_stream_shifts_by_the_same_real_time(self):
         """Half the sample rate means half the samples for the same duration."""
         from collections import OrderedDict
-        from neural_mi.data.shift_windowing import BundleShifter
+        from neural_mi.data.shifters import BundleShifter
         bundle = BundleShifter(OrderedDict((
             ('fast', dict(raw=self._ramp(400), window_size=20, step_size=20, period=1.0)),
             ('slow', dict(raw=self._ramp(200), window_size=10, step_size=10, period=2.0)),
@@ -411,11 +408,11 @@ class TestTheTwoRoutesReadTheSameClock:
         assert windows['y'].shape[2] == eager.y_data.shape[2] == 25
 
     def test_sample_rate_still_wins_over_the_timestamps(self):
-        from neural_mi.data.shift_windowing import stream_period
+        from neural_mi.data.grid import stream_period
         assert stream_period({'sample_rate': 50}, np.arange(0, 10, 1 / 100.0)) == 1 / 50.0
 
     def test_no_time_vector_stays_in_raw_samples(self):
-        from neural_mi.data.shift_windowing import stream_period
+        from neural_mi.data.grid import stream_period
         assert stream_period({}, None) == 1.0
         assert stream_period(None, None) == 1.0
 

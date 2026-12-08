@@ -344,6 +344,8 @@ to `shifters.py`. Move every import in `data/` to the top of its module.
 
 **Done when.** The allowlists of S-03 hold no entry for `data/`.
 
+**As executed.** The order of the change puts `shifters` below `rows`. `RowPhaseShifter` counts the rows that a phase keeps (`rows.kept_rows`), and `RoleShifter` packs rows into the roles of a term. `rows.py` therefore sits below `shifters.py`, and `Roles`, `PAIR` and `pack` moved to `rows.py`. `handler.py` is gone. `one_grid` and `WindowManager` moved to `grid.py`. `create_single_dataset` moved to `processors/__init__.py`, and the report on the retention of the windows moved to `plan.py`. `shift_windowing.py` became `shifters.py`, with `GridShifter`, `RoleShifter` and `_attach` from `plan.py`. `resolve_step_size` and `stream_period` moved to `grid.py`. Both lists of the layer test are empty. No number of the snapshot changed.
+
 ### W-10 The augmentations read their defaults from the schema
 
 **After Part 1.** Item 2 is established. `random_flip_h` flips the height axis of a 4-D batch (dim

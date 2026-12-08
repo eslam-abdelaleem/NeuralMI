@@ -21,7 +21,8 @@ from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.analysis.runner import with_device
-from neural_mi.data.plan import PAIR, TermRows
+from neural_mi.data.plan import TermRows
+from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings

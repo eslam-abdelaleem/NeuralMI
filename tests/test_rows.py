@@ -225,7 +225,7 @@ class TestShiftingRowsAStrideThins:
     sample apart never move."""
 
     def test_the_phase_shifter_keeps_one_row_in_every_stride_at_every_phase(self):
-        from neural_mi.data.shift_windowing import RowPhaseShifter
+        from neural_mi.data.shifters import RowPhaseShifter
         x = torch.arange(10, dtype=torch.float32).reshape(10, 1, 1)
         shifter = RowPhaseShifter((x, x + 100), x + 1000, 3)
         assert shifter.n_windows == 3
@@ -238,7 +238,7 @@ class TestShiftingRowsAStrideThins:
         assert draws == {0, 1, 2}
 
     def test_a_window_shift_stays_within_one_step(self):
-        from neural_mi.data.shift_windowing import WindowShifter
+        from neural_mi.data.shifters import WindowShifter
         generator = torch.Generator().manual_seed(0)
         tiled = WindowShifter(torch.zeros(200, 1), window_size=10, step_size=4)
         assert {tiled.random_shift(generator) for _ in range(60)} == {0, 1, 2, 3}

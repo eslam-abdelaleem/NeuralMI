@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the modules of data/ in layers
+
+The modules of `neural_mi/data/` sit in layers from the bottom up: `arrays`, `grid`, `processors/`, `rows`, `shifters`, `dataset`, `plan`, `offsets`, `check`, `streams` and `create`. Every import of `data/` is at the top of its module. `handler.py` is gone. `one_grid`, `WindowManager`, `resolve_step_size`, `stream_period`, `refuse_mixed_streams` and `rows_line_up` are in `grid.py`. `create_single_dataset` is in `processors/__init__.py`, and the report on the retention of the windows is in `plan.py`. `shift_windowing.py` became `shifters.py`. It also holds `GridShifter` and `RoleShifter`. `Roles`, `PAIR` and `pack` moved to `rows.py`. The layer test lists no import inside a function any more. No number of the snapshot changed.
+
 ### Changed: one vocabulary for the kind of a stream
 
 `preprocessing.stream_kind` is gone. The kind of a stream is the kind of the form of its processor (`stream_kind_of`): continuous, spike counts, spike times or categorical. The preprocessing and the data check leave a stream as it is when its processor gives rows that are not continuous. They tell a series from rows built already by the number of dimensions of the data. Spike times passed without a processor still count as a spike stream. No message and no number of the snapshot changed.

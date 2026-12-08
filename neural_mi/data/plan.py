@@ -41,36 +41,15 @@ import torch
 
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import sample_clock, samples_in
-from neural_mi.data.processors import PROCESSORS, regular_clock
-from neural_mi.data.shift_windowing import RowPhaseShifter
+from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, rows_line_up, sample_clock,
+                                 samples_in, stream_period)
+from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
+from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
+from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
+                                     _prep_shift_side, stream_spec)
 from neural_mi.defaults import stream_processing
-from neural_mi.messages import logger
-
-def refuse_mixed_streams(built, windowed) -> None:
-    """Refuse streams given as rows built already beside streams a processor windows, the one rule for
-    every stream in run(), create_dataset and the row plan."""
-    if built and windowed:
-        built, windowed = sorted(built), sorted(windowed)
-        raise ValueError(
-            f"A stream given as rows built already (no processor) cannot share a call with a windowed one. "
-            f"{built} {'is' if len(built) == 1 else 'are'} built already and {windowed} "
-            f"{'is' if len(windowed) == 1 else 'are'} windowed. Rows built already have no time axis to align "
-            f"windows against. Give every stream a processor, or build every stream's rows (create_dataset "
-            f"builds them on one grid) and pass them all without one."
-        )
-
-
-def rows_line_up(counts: Dict[str, int]) -> int:
-    """The one count of the rows of streams built already, or a refusal when their counts differ."""
-    if len(set(counts.values())) > 1:
-        from neural_mi.exceptions import DataShapeError
-        raise DataShapeError(
-            f"The streams' rows do not line up: {dict(counts)}. Rows built before the call must come one per row "
-            f"of every other stream. Pass the streams raw, with a processor, to put them on one grid."
-        )
-    return next(iter(counts.values()))
+from neural_mi.messages import logger, user_stacklevel
 
 
 @dataclass(frozen=True)
@@ -157,17 +136,6 @@ def resolve_streams(entries, inheriting=('y', 'w'), where=None) -> 'OrderedDict[
     return streams
 
 
-@dataclass(frozen=True)
-class Roles:
-    """Which of a plan's streams a term reads as X and as Y. Two X streams travel as the pair
-    ``(rest of X, conditioning set)``, the joint term's X of a difference."""
-    x: Tuple[str, ...] = ('x',)
-    y: str = 'y'
-
-
-PAIR = Roles()
-
-
 class RowPlan:
     """The rows of one quantity: every stream it reads, on one grid.
 
@@ -175,7 +143,7 @@ class RowPlan:
     ----------
     streams : mapping of str to Stream
         The streams in order, X first. The grid's window and step are those
-        the streams name (:func:`neural_mi.data.handler.one_grid`), and a stream
+        the streams name (:func:`neural_mi.data.grid.one_grid`), and a stream
         asking for others is refused.
     shift : bool, optional
         Whether the rows move each epoch. The grid then leaves one step at its
@@ -193,7 +161,7 @@ class RowPlan:
     phases : int, optional
         For rows built already at every step of their series: a term keeps one
         row in every ``phases``, from a phase drawn each epoch
-        (:class:`~neural_mi.data.shift_windowing.RowPhaseShifter`). One keeps every row.
+        (:class:`~neural_mi.data.shifters.RowPhaseShifter`). One keeps every row.
     kinds : mapping of str to str, optional
         The kind of the rows of each stream, which decides how its encoder
         scales it (:func:`neural_mi.data.processors.stream_scaling`). A task
@@ -206,7 +174,6 @@ class RowPlan:
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False):
-        from neural_mi.data.handler import one_grid
         self.streams = OrderedDict(streams)
         if not self.streams:
             raise ValueError("A row plan needs at least one stream.")
@@ -231,7 +198,6 @@ class RowPlan:
 
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known."""
-        from neural_mi.data.rows import RowGeometry
         if self.row_geometry is not None:
             return self.row_geometry
         if self.window is not None:
@@ -250,7 +216,6 @@ class RowPlan:
         """``'rows'`` for rows built already, ``'unfold'`` for streams on a regular clock that start
         together and step together, ``'grid'`` for everything else. A chunk keeps the route of the
         plan it was cut from, which its ``periods`` or its ``times`` record."""
-        from neural_mi.data.shift_windowing import stream_period
         kinds = {s.processor for s in self.streams.values()}
         if kinds == {None}:
             return 'rows'
@@ -279,7 +244,6 @@ class RowPlan:
 
     def _period(self, name: str) -> float:
         """Seconds per sample of one stream on the unfold route: its parent's for a chunk."""
-        from neural_mi.data.shift_windowing import stream_period
         if self._periods is not None:
             return self._periods[name]
         s = self.streams[name]
@@ -328,7 +292,6 @@ class RowPlan:
                 'retention': self._retention, 'shifter': None}
 
     def _rows_unfold(self) -> Dict[str, Any]:
-        from neural_mi.data.shift_windowing import BundleShifter, _prep_shift_side, stream_spec
         specs = OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
@@ -354,7 +317,6 @@ class RowPlan:
                 'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None}
 
     def _rows_grid(self) -> Dict[str, Any]:
-        from neural_mi.data.handler import WindowManager, create_single_dataset, report_retention
         datasets = OrderedDict((name, create_single_dataset(s))
                                for name, s in self.streams.items())
         for name, ds in datasets.items():
@@ -480,7 +442,6 @@ class RowPlan:
                        phases=self.phases, kinds=self.kinds)
 
 
-
 def _say_samples(name: str, window: float, step: float, period: float, step_samples: Optional[int] = None):
     """Log that a window or a step is not a whole number of the samples of stream ``name``, with the samples
     that each window takes. On the unfold route the windows step by ``step_samples`` samples. On the grid
@@ -507,85 +468,6 @@ class TermRows:
 # ---------------------------------------------------------------------------
 # Packing and moving
 # ---------------------------------------------------------------------------
-
-def pack(windows, roles: Roles):
-    """A term's ``(x, y)`` from the rows by stream name: one X stream as it is, two as a pair."""
-    parts = tuple(windows[name] for name in roles.x)
-    return (parts[0] if len(parts) == 1 else parts), windows[roles.y]
-
-
-class RoleShifter:
-    """A plan's shifter, packed into a term's roles for the trainer."""
-
-    def __init__(self, shifter, roles: Roles):
-        self.shifter, self.roles = shifter, roles
-
-    def random_shift(self, generator: Optional[torch.Generator] = None):
-        return self.shifter.random_shift(generator)
-
-    @property
-    def moves(self) -> bool:
-        return self.shifter.moves
-
-    def windows_at(self, shift):
-        return pack(self.shifter.windows_at(shift), self.roles)
-
-
-class GridShifter:
-    """Moves the rows of a plan on a grid in time: every stream windowed again at the rows' starts plus
-    one offset. A row whose moved window fails a stream's rule keeps its unmoved windows in every
-    stream."""
-
-    def __init__(self, datasets, manager, times, base, step):
-        self.datasets, self.manager, self.times, self.base, self.step = datasets, manager, times, base, step
-
-    def random_shift(self, generator: Optional[torch.Generator] = None) -> float:
-        draw = (float(torch.rand(1, generator=generator).item()) if generator is not None
-                else float(np.random.uniform()))
-        return draw * self.step
-
-    @property
-    def moves(self) -> bool:
-        """Whether a shift can move the rows. On a grid in time it can always, by up to one step: rows
-        one sample apart move by part of a sample, their streams read between samples."""
-        return self.step > 0
-
-    def windows_at(self, shift: float):
-        if not shift:
-            return OrderedDict((name, window.clone()) for name, window in self.base.items())
-        # What windowing the rows reports was reported at offset 0.
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            _attach(self.datasets, self.manager, self.times + shift, refit=False)
-        valid = np.ones(len(self.times), dtype=bool)
-        moved = OrderedDict()
-        for name, ds in self.datasets.items():
-            moved[name] = ds.data
-            ok = ds.validate_window_coverage()
-            if ok is not None:
-                valid &= np.asarray(ok, dtype=bool)
-        if not valid.all():
-            stay = torch.as_tensor(~valid)
-            for name in moved:
-                moved[name] = moved[name].clone()
-                moved[name][stay] = self.base[name][stay]
-        return moved
-
-
-def _attach(datasets, manager, times, refit: bool = True) -> None:
-    """Put every dataset on the windows starting at ``times`` and window it."""
-    manager.window_times = np.asarray(times, dtype=float)
-    manager.n_windows = len(manager.window_times)
-    manager.valid_windows = np.ones(manager.n_windows, dtype=bool)
-    # The span the windows cover, which a processor may read to select its
-    # samples (CategoricalWindowDataset).
-    if manager.n_windows:
-        manager.t_start = float(manager.window_times[0])
-        manager.t_end = float(manager.window_times[-1]) + manager.resolve_step()
-    for ds in datasets.values():
-        if refit:
-            ds.set_window_manager(manager)
-        ds.move_data_to_windows()
 
 
 def _take_rows(data, rows):
@@ -629,3 +511,42 @@ def _samples_around(time: np.ndarray, start: float, end: float) -> Tuple[int, in
 def _clock(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
+
+
+def report_retention(per_stream_valid, kept):
+    """``(built, retained, retention)`` for windows kept where every stream is valid, and the streams that
+    dropped windows, each with the number of windows it dropped.
+
+    Retention is part of the result, not just an internal detail: it says what
+    fraction of the recording the estimate covers, and so whether a per-window
+    figure is per window or per kept window.
+    """
+    built, retained = int(kept.size), int(kept.sum())
+    retention = retained / built if built else 0.0
+    # Named per stream, so a bundle of three says which of the three did the dropping.
+    dropped_by = [f"{name.upper()} ({int((~valid).sum())})"
+                  for name, valid in per_stream_valid.items() if not valid.all()]
+    return (built, retained, retention), dropped_by
+
+
+def warn_low_retention(rows) -> None:
+    """Warn when the windows that every stream is valid on are fewer than half of the windows of the grid.
+    ``rows`` are the rows of a plan (``RowPlan.rows``). A call plans its rows once and warns there."""
+    if rows.get('retention') is None:
+        return
+    built, retained, retention = rows['retention']
+    dropped_by = rows.get('dropped') or []
+    if retention < 0.5 and built:
+        warnings.warn(
+            f"Window coverage validation kept {retained} of "
+            f"{built} windows ({retention:.1%}). "
+            f"Dropped per stream: {' and '.join(dropped_by) or 'coverage rules'}. "
+            f"The estimate describes the retained windows only. A per-window "
+            f"figure is per retained window. For spike data, "
+            f"{{'drop_empty_windows': False}} in the stream's processor "
+            f"parameters keeps silent windows and estimates the unrestricted "
+            f"quantity. Retention falls quickly as more variables are required "
+            f"to be simultaneously valid. This is reported once per run. The "
+            f"per-task values are in result.runs as 'window_retention'.",
+            UserWarning, stacklevel=user_stacklevel()
+        )

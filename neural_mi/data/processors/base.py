@@ -89,7 +89,7 @@ class TemporalWindowDataset(Dataset, ABC):
 class _SampledStream:
     """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of
     time, one period each, and a window of it lies within that stretch. The row plan's unfold route
-    (data.shift_windowing.safe_n_windows) cuts the same windows, so every route cuts the same rows from
+    (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from
     the same samples. min_coverage_fraction then judges gaps inside the stretch."""
 
     def get_temporal_extent(self):

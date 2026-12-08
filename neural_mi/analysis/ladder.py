@@ -18,7 +18,8 @@ import statsmodels.api as sm
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind, rung_of
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.plan import Roles, RowPlan, TermRows
+from neural_mi.data.plan import RowPlan, TermRows
+from neural_mi.data.rows import Roles
 from neural_mi.data.rows import kept_rows, rows_in_time
 from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import trains_network

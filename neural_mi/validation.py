@@ -28,7 +28,7 @@ from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_k
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.training.trainer import SPLIT_MODES
 from neural_mi.units import UNITS
-from neural_mi.data.plan import rows_line_up
+from neural_mi.data.grid import rows_line_up
 
 def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
     """Raise TypeError unless `value` matches `expected_type`.

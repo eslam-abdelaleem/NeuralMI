@@ -14,7 +14,7 @@ def run_precision_analysis(x, y, params, **given):
     """The analysis with its settings resolved from ``params`` and ``given``, as a call resolves them."""
     return precision_module.run_precision_analysis(x, y, base_settings(params), **mode_settings('precision', given))
 from neural_mi.data.corruption import corrupt
-from neural_mi.data.shift_windowing import WindowShifter
+from neural_mi.data.shifters import WindowShifter
 from neural_mi.training.trainer import Trainer
 from neural_mi.analysis.estimate import pair_plan
 

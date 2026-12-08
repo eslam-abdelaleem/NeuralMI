@@ -279,14 +279,14 @@ def test_set_verbosity_refuses_an_unknown_level_and_lists_the_levels():
 def test_create_dataset_groups_its_repeats_like_run(monkeypatch):
     """A loop of create_dataset calls in one block shows each warning once."""
     import numpy as np
-    from neural_mi.data import create_dataset, handler
-    original = handler.resolve_step_size
+    from neural_mi.data import create_dataset, grid
+    original = grid.resolve_step_size
 
     def warning_step(*args, **kwargs):
         warnings.warn("A data warning raised on every call.", UserWarning)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(handler, 'resolve_step_size', warning_step)
+    monkeypatch.setattr(grid, 'resolve_step_size', warning_step)
     rng = np.random.default_rng(0)
     x, y = rng.standard_normal((400, 2)), rng.standard_normal((400, 2))
     with warnings.catch_warnings(record=True) as caught:

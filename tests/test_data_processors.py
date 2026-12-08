@@ -5,7 +5,7 @@ import torch
 import warnings
 
 from neural_mi.data import create_dataset
-from neural_mi.data.handler import WindowManager
+from neural_mi.data.grid import WindowManager
 from neural_mi.data import RowsDataset
 from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
@@ -155,7 +155,7 @@ class TestTheChecksAreProcessorSettings:
         assert 'max_encoding_width=20' in messages[0]
 
     def test_the_processor_passes_them_on(self):
-        from neural_mi.data.handler import create_single_dataset
+        from neural_mi.data.processors import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
         x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_multiple=7.0,
                                                bridged_share=0.6, period_tolerance=0.2, padded_share=0.4))

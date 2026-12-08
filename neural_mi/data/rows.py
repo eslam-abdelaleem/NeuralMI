@@ -21,7 +21,7 @@ have read the same rows (:func:`neural_mi.analysis.quantity.combine_terms`).
 """
 import warnings
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from neural_mi.data.grid import samples_in
 from neural_mi.messages import user_stacklevel
@@ -196,3 +196,20 @@ def warn_if_random_split_leaks(rows) -> None:
         f"contiguous blocks with a gap around each.",
         UserWarning, stacklevel=user_stacklevel()
     )
+
+
+@dataclass(frozen=True)
+class Roles:
+    """Which of a plan's streams a term reads as X and as Y. Two X streams travel as the pair
+    ``(rest of X, conditioning set)``, the joint term's X of a difference."""
+    x: Tuple[str, ...] = ('x',)
+    y: str = 'y'
+
+
+PAIR = Roles()
+
+
+def pack(windows, roles: Roles):
+    """A term's ``(x, y)`` from the rows by stream name: one X stream as it is, two as a pair."""
+    parts = tuple(windows[name] for name in roles.x)
+    return (parts[0] if len(parts) == 1 else parts), windows[roles.y]

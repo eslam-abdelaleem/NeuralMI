@@ -3153,7 +3153,7 @@ contain nothing.
 - [x] W-06 The spike processor declares its two forms
 - [x] W-07 The settings of a stream are resolved once
 - [x] W-08 One vocabulary for the kind of a stream
-- [ ] W-09 The modules of `data/` in layers
+- [x] W-09 The modules of `data/` in layers
 - [ ] W-10 The augmentations read their defaults from the schema
 - [ ] W-11 A spike at the start of a window gets a warning and a pad
 - [x] W-12 A step is a distance or a fraction of the window

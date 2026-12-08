@@ -841,7 +841,7 @@ class TestLegsShareOneShift:
                 rng.standard_normal((T, 2)).astype(np.float32))
 
     def test_both_legs_draw_the_same_shift_sequence(self):
-        import neural_mi.data.shift_windowing as shift_mod
+        import neural_mi.data.shifters as shift_mod
         x, y, w = self._data()
         draws = []
         real = shift_mod.WindowShifter.random_shift
@@ -874,7 +874,7 @@ class TestLegsShareOneShift:
 
     def test_the_sequence_is_reproducible_from_the_seed(self):
         """Same seed, same shifts; a different seed moves them."""
-        from neural_mi.data.shift_windowing import WindowShifter
+        from neural_mi.data.shifters import WindowShifter
         raw = torch.arange(400, dtype=torch.float32).reshape(400, 1)
         shifter = WindowShifter(raw, 10, 10)
 
