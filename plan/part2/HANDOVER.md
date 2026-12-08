@@ -416,3 +416,21 @@ Three notes are for later steps.
 3. `bridged_share` and `gap_multiple` keep their names until N-02 renames them (`warn_bridged_fraction_above` and `gap_factor`).
 
 No question blocks the next phase. Phase T follows.
+
+### 8 Dec 2026: phase T
+
+Phase T is done. The eight steps are committed, from T-01 (`2f5b941`) to T-08 (`6c88c0f`). T-04 ran in four commits (h1 to h4) and T-07 in three. Two commits of fixes follow T-06, T-06 h2 (`779cb18`) and T-06 h3 (`419a368`). Two commits of the phase belong to phase W. W-14 h2 (`e85fd14`) carries the decision of the owner on the strided rows next to a hole, and W-16 h3 (`038baf8`) repairs the count of the rows that `'linear'` keeps. This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 3125 passed and 2 skipped tests. The fast part gives 3103 passed and 2 skipped tests. The characterisation check passes. No commit of the phase changed the snapshot.
+
+`train()` is the epoch loop with calls to its parts, in 210 lines. It returns a record of the run (`TrainingRun`), and `mode='precision'` uses only public parts of the trainer. `run_training_task` has 22 lines. A network that fails to train is recorded as failed, and the call warns once for each failed network and goes on, as the owner decided on 8 Dec 2026. A network of the critic reads the whole batch at once in training, and `max_n_batches` bounds only evaluation. GRU and LSTM are one recurrent encoder, and the built-in encoders refuse a setting that they do not take.
+
+Two sonnet agents reviewed the steps that changed behaviour (T-06, T-07 h2 and W-14 h2) before the push. They only read and ran scripts. They confirmed four defects of the failed networks, and T-06 h3 repairs them. They also found the count for `'linear'` (W-16 h3) and an overstated bound of `max_n_batches` (T-07 h3). Each fix has a test that fails on the code before it.
+
+Three notes are for later steps.
+
+1. The owner answered two points of phase W on 8 Dec 2026. The period of a clock stays the mean of the intervals of one period (W-13), and a strided row next to a hole stays unmoved (W-14 h2).
+2. The sweep of `mode='precision'` scores each tau on a random subset of its own when the training rows exceed `max_eval_samples` (`established/precision_subsets.py`). A transfer entropy with `bidirectional=True` names a failed reverse term in `failed_term`, but `n_failed` counts only the forward value. The phase report asks the owner about both.
+3. `max_n_batches` keeps its name until phase N renames it `max_rows_at_once`.
+
+No question blocks the next phase. Phase A follows.
