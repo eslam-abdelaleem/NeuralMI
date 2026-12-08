@@ -396,3 +396,23 @@ Three notes are for later steps.
 3. The settings of a call keep two keys that start with an underscore: `_row_phases` and `_scaled_streams` (E-13, **As executed**).
 
 No question blocks the next phase. Phase W follows.
+
+### 8 Dec 2026: phase W
+
+Phase W is done. The sixteen steps are committed, from W-01 (`8797ddd`) to W-16 (`c735a99`), and three commits of fixes follow them, W-13 h2 to W-16 h2 (`5933f87`, `84df5ef` and `f980d42`). W-12 ran after W-01, as the order of the steps of the phase says. This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 3096 passed and 2 skipped tests. The fast part gives 3074 passed and 2 skipped tests. The characterisation check passes. Three commits changed the snapshot, as the fields **Numbers** of their steps allow. W-13 changed the cases `estimate_late_y_stream` and `estimate_spikes_x_continuous_y`. W-16 added the columns of the kept share to four KSG cases, and W-16 h2 added them to seven rigorous cases. Neither changed an estimate.
+
+The data layer is in the modules of W-09, from `arrays` to `create`. The list of imports inside functions of `tests/test_layers.py` is empty. A window of a continuous stream holds recorded samples. A row of a quantity over time holds a recorded sample as well. `interpolation_method` asks for values between samples. A call counts its dropped windows once and says so in one message.
+
+Eight sonnet agents reviewed W-13 to W-16 before the push. They only read and ran scripts. They confirmed 15 defects, and the review also showed that KSG failed with an `IndexError` on too few rows. The commits W-13 h2 to W-16 h2 repair all of them. Each fix has a test that fails on the code before it, and every script of the review shows the correct behaviour on the final code. The paragraphs **After the review** of W-13, W-15 and W-16 describe the fixes. The owner decided on 8 Dec 2026 that such a review runs after steps that change behaviour or numbers, or when there is a real need, and not at the end of every phase. A full-scale check of the whole work comes later.
+
+Each step that went another way than its text has a paragraph **As executed**. Most of these are details of the author. The phase report lists the ones that change what a user sees.
+
+Three notes are for later steps.
+
+1. A training error still stops the call until T-06 implements the decision of the owner.
+2. Tutorial 04 was edited for W-13 and not run (rule 7). Its section 10 sweeps the window size in place of `min_coverage_fraction`. P-13 runs it.
+3. `bridged_share` and `gap_multiple` keep their names until N-02 renames them (`warn_bridged_fraction_above` and `gap_factor`).
+
+No question blocks the next phase. Phase T follows.
