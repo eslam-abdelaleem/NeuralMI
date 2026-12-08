@@ -1,10 +1,10 @@
 # tests/test_augmentations.py
-"""Tests for neural_mi/augmentations.py."""
+"""Tests for neural_mi/training/augmentations.py."""
 import warnings
 import pytest
 import torch
 
-from neural_mi.augmentations import apply_augmentations
+from neural_mi.training.augmentations import apply_augmentations
 
 
 # ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-# neural_mi/augmentations.py
+# neural_mi/training/augmentations.py
 """
 Online data augmentations applied per-batch during training.
 

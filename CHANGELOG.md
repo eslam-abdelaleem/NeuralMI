@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `augmentations.py` moves to `training/`
+
+Only the trainer applies the augmentations, so the module is `neural_mi/training/augmentations.py`. No number changes.
+
 ### Removed: `utils.py`, its last code moved to the layers that use it
 
 `neural_mi/data/offsets.py` is the one builder of rows by offset. It holds `build_offset_arrays`, `validate_stride` and `validate_window`, which sat in `utils.py`, and the whole of `analysis/offsets.py`, which is gone. `_shift_data` is in `analysis/lag.py`, its only caller. The warnings about a split that leaks rows are in `data/rows.py`. `_configure_multiprocessing` is in `parallel.py`, its only caller. `utils.py` is deleted, and `nmi.utils` is no longer a name of the package. No number changes.

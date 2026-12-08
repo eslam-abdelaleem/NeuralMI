@@ -23,17 +23,16 @@ import neural_mi
 PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
-# the layer of the place that it moves to. `logger` becomes `messages` (L-10). `augmentations` moves to `training/`
-# (L-06). `device` moves into `analysis/` (L-12). `sweep`, `conditional`, `interaction`, `transfer` and `rigorous`
-# become the modules of estimation of phase E. `run` becomes `engine.py` (E-14). The package itself holds the public
-# names and sits above every layer.
+# the layer of the place that it moves to. `logger` becomes `messages` (L-10). `device` moves into `analysis/`
+# (L-12). `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become the modules of estimation of phase
+# E. `run` becomes `engine.py` (E-14). The package itself holds the public names and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
         'data.offsets', 'data.shift_windowing', 'data.static', 'data.temporal'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
-        'models.embeddings', 'training', 'training.epochs', 'training.optim', 'training.spectrum', 'training.trainer',
-        'models.factory', 'models.io', 'augmentations'),
+        'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim', 'training.spectrum',
+        'training.trainer', 'models.factory', 'models.io'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.permutation', 'analysis.sweep', 'analysis.rigorous',
         'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
