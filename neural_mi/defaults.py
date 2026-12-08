@@ -304,6 +304,31 @@ PROCESSOR_DEFAULTS = {
 PROCESSOR_PARAMS_SCHEMA = {processor: list(defaults) for processor, defaults in PROCESSOR_DEFAULTS.items()}
 
 
+# The settings of the rigorous correction: the gamma ladder and its fit (analysis/rigorous.py, fit_ladder).
+# mode='rigorous' and a difference quantity run with rigorous=True read the same settings.
+RIGOROUS_SETTINGS = {
+    # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own.
+    'gamma_range': {'type': (range, list, type(None)), 'default': range(1, 11)},
+    # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
+    # True or False overrides that choice.
+    'temporal_chunking': {'type': (bool, type(None)), 'default': None},
+    'curvature_t_threshold': {'type': float, 'default': 2.0},
+    'min_gamma_points': {'type': int, 'default': 5},
+    'confidence_level': {'type': float, 'default': 0.68},
+    'residual_threshold': {'type': float, 'default': 2.5},
+    'leverage_threshold': {'type': float, 'default': 0.20},
+    'left_out_share': {'type': float, 'min': 0.0, 'default': 0.5},
+}
+
+
+def rigorous_settings(given: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Every setting of the rigorous correction (:data:`RIGOROUS_SETTINGS`): the value in ``given`` that is
+    not None, or else its default."""
+    given = given or {}
+    return {name: (given[name] if given.get(name) is not None else copy.copy(schema['default']))
+            for name, schema in RIGOROUS_SETTINGS.items()}
+
+
 def stream_processing(processor: Optional[str], params: Optional[Dict[str, Any]], x_processor: Optional[str],
                       x_params: Optional[Dict[str, Any]], data: Any = None
                       ) -> Tuple[Optional[str], Optional[Dict[str, Any]]]:

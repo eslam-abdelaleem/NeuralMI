@@ -91,10 +91,6 @@ def test_every_documented_default_matches_the_code(cls):
             continue
         if cls.__name__ in MODE_OF:
             actual = mode_schema.get(name, {}).get('default', _MISSING)
-            if actual is _MISSING and name == 'gamma_range':
-                actual = inspect.signature(
-                    __import__('neural_mi.analysis.rigorous', fromlist=['x'])
-                    .run_rigorous_analysis).parameters['gamma_range'].default
         else:
             actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
         if actual is _MISSING:

@@ -123,9 +123,8 @@ class TestWorkflowInternals:
             'param': ['a'] * 5 + ['b'] * 5
         })
 
+        from neural_mi.defaults import rigorous_settings
         results = _post_process_and_correct(
-            df, sweep_grid={'param': ['a', 'b']}, curvature_t_threshold=2.0,
-            min_gamma_points=3, confidence_level=0.95
-        )
+            df, {'param': ['a', 'b']}, rigorous_settings({'min_gamma_points': 3, 'confidence_level': 0.95}))
         assert len(results) == 2
         assert results[0]['mi_corrected'] is not None

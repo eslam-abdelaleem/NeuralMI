@@ -5,6 +5,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import torch
+from neural_mi.defaults import rigorous_settings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -125,32 +126,34 @@ class TestDiagnosticsInCorrectedResults:
                 mi = 1.5 + 0.1 * gamma + np.random.normal(0, 0.02)
                 rows.append({'gamma': gamma, 'train_mi': mi})
         df = pd.DataFrame(rows)
-        results = _post_process_and_correct(
-            df, sweep_grid=None,
-            curvature_t_threshold=2.0, min_gamma_points=5,
-            confidence_level=0.68,
-        )
+        results = _post_process_and_correct(df, None, rigorous_settings())
         assert len(results) > 0
         r = results[0]
         for key in ('fit_quality_warning', 'leverage_warning', 'r_squared',
                     'max_abs_residual', 'loo_intercept_shift', 'is_reliable'):
             assert key in r, f"Key '{key}' missing from corrected result: {r.keys()}"
 
-    def test_a_fit_without_two_rungs_after_pruning_warns_and_is_left_out(self, monkeypatch):
-        """A configuration whose line has fewer than two rungs after pruning has no extrapolated value. The
-        result leaves it out and a warning says so, whatever the level of the logger."""
+    def test_a_fit_without_two_rungs_after_pruning_falls_back_to_every_gamma(self, monkeypatch):
+        """A configuration whose line has fewer than two rungs after pruning is fitted on every value of
+        gamma, marked unreliable, and a warning says so."""
         from neural_mi.analysis import rigorous
         from neural_mi.exceptions import InsufficientDataError
+        real = rigorous._extrapolate_mi
+        calls = []
 
-        def too_few(*args, **kwargs):
-            raise InsufficientDataError("Not enough points for a reliable linear fit after pruning.")
+        def too_few_once(*args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise InsufficientDataError("Not enough points for a reliable linear fit after pruning.")
+            return real(*args, **kwargs)
 
-        monkeypatch.setattr(rigorous, '_extrapolate_mi', too_few)
+        monkeypatch.setattr(rigorous, '_extrapolate_mi', too_few_once)
         df = pd.DataFrame([{'gamma': g, 'train_mi': 1.5 + 0.1 * g} for g in range(1, 8) for _ in range(3)])
-        with pytest.warns(UserWarning, match='left out of the result, because fewer than two rungs remain'):
-            results = rigorous._post_process_and_correct(df, sweep_grid=None, curvature_t_threshold=2.0,
-                                                         min_gamma_points=5, confidence_level=0.68)
-        assert results == []
+        with pytest.warns(UserWarning, match='the linear region is too small after pruning'):
+            results = rigorous._post_process_and_correct(df, None, rigorous_settings())
+        [fit] = results
+        assert fit['gammas_used'] == list(range(1, 8))
+        assert fit['is_reliable'] is False and fit['linear_region_found'] is False
 
     def test_gamma1_outlier_sets_is_reliable_false(self):
         """When gamma=1 is a strong outlier, is_reliable should be False."""
@@ -163,10 +166,8 @@ class TestDiagnosticsInCorrectedResults:
         rows[0]['train_mi'] = 20.0
         df = pd.DataFrame(rows)
         results = _post_process_and_correct(
-            df, sweep_grid=None,
-            curvature_t_threshold=2.0, min_gamma_points=4,
-            confidence_level=0.68,
-            leverage_threshold=0.05,  # tight threshold
+            df, None, rigorous_settings({'min_gamma_points': 4,
+                                         'leverage_threshold': 0.05}),  # tight threshold
         )
         # is_reliable should be False due to leverage warning
         if results:
@@ -586,9 +587,8 @@ def _fit(ladder, **kwargs):
     from neural_mi.analysis.rigorous import _post_process_and_correct
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        fit = _post_process_and_correct(ladder, sweep_grid={}, curvature_t_threshold=2.0,
-                                        min_gamma_points=kwargs.get('min_gamma_points', 5),
-                                        confidence_level=0.68)[0]
+        fit = _post_process_and_correct(ladder, {}, rigorous_settings(
+            {'min_gamma_points': kwargs.get('min_gamma_points', 5)}))[0]
     return fit, [str(w.message) for w in caught]
 
 
@@ -709,9 +709,10 @@ def _short_ladder_messages(gamma_range):
 @pytest.mark.parametrize('gamma_range', [[1, 2, 3], [1, 2]])
 def test_both_ladders_warn_alike_for_fewer_gammas_than_min_gamma_points(gamma_range):
     main_fit, main, scalar_fit, scalar = _short_ladder_messages(gamma_range)
-    text = "Fit for this call is unreliable (final gamma points < 5)."
-    assert text in main
-    assert text in scalar
+    # One text, which each ladder begins with the fit that it is about.
+    text = f"the fit is unreliable, because it uses fewer values of gamma than min_gamma_points=5 ({gamma_range})."
+    assert f"Fit for this call: {text}" in main
+    assert f"Rigorous fit (rigorous=True): {text}" in scalar
     for fit in (main_fit, scalar_fit):
         assert fit['enough_gamma_points'] is False and fit['is_reliable'] is False
         assert fit['gammas_used'] == gamma_range

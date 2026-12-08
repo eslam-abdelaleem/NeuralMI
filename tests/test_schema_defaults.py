@@ -102,15 +102,8 @@ _REPEATED_DEFAULTS = {
     ('analysis/permutation.py', 'permutation_nulls'): ('E-12', ('n_workers',)),
     ('analysis/precision.py', 'run_precision_analysis'): ('E-12', (
         'corrupt_target', 'corruption_method', 'n_noise_samples', 'threshold_ratio')),
-    ('analysis/rigorous.py', 'AnalysisWorkflow.run'): ('E-12', ('gamma_range',)),
     ('analysis/rigorous.py', '_compute_fit_diagnostics'): ('E-12', ('residual_threshold', 'leverage_threshold')),
     ('analysis/rigorous.py', '_drop_rungs'): ('E-12', ('left_out_share', 'min_gamma_points')),
-    ('analysis/rigorous.py', '_post_process_and_correct'): ('E-12', (
-        'residual_threshold', 'leverage_threshold', 'left_out_share')),
-    ('analysis/rigorous.py', 'run_rigorous_analysis'): ('E-12', ('gamma_range',)),
-    ('analysis/rigorous.py', 'run_rigorous_scalar_analysis'): ('E-12', (
-        'gamma_range', 'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'residual_threshold',
-        'leverage_threshold', 'left_out_share')),
     ('run.py', '_run_flat'): ('E-12', (
         'output_units', 'show_progress', 'split_mode', 'train_fraction', 'n_test_blocks', 'split_gap_fraction',
         'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'max_eval_samples', 'track_spectral_history',

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.data.processors import stream_kind_of
-from neural_mi.defaults import default_of
+from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, default_of
 from neural_mi.analysis.assemble import (convert_record, embedding_values, network_values, single_network_rows,
                                          NETWORK_KEYS)
 from neural_mi.analysis.grid import config_lookup, merge_grid_values, split_grid
@@ -129,6 +129,19 @@ def produce_lag(x, y, base_params, grid, *, to_bits, lag_range, n_workers=1, equ
 # Rigorous: one extrapolation per configuration and repeat
 # ---------------------------------------------------------------------------
 
+# The diagnostics of each value of gamma that a fit gives (rigorous.fit_ladder), which details[config_id] keeps
+# for each repeat: the spread of the chunks and the mean ceiling, in the reported units, and the mean saturation.
+_PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gamma_saturation')
+
+
+def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]]:
+    """The diagnostics of each value of gamma of one fit, by key and value of gamma."""
+    scale = NATS_TO_BITS if to_bits else 1.0
+    return {key: {int(g): float(v) * (1.0 if key == 'per_gamma_saturation' else scale)
+                  for g, v in (fit.get(key) or {}).items()}
+            for key in _PER_GAMMA_KEYS}
+
+
 def _fit_row(fit: Dict[str, Any], to_bits: bool, quantity: str = 'rigorous') -> Dict[str, Any]:
     """One fit as a row. An extrapolated value of a quantity that cannot be
     negative is reported as 0 when it comes out below zero, with the
@@ -175,6 +188,8 @@ def produce_rigorous(x, y, base_params, grid, *, to_bits, n_workers=1, rigorous_
         rid = fit.get('run_id', 0) if has_run_id else 0
         rows.append({'config_id': cid, **{k: fit.get(k) for k in config_keys}, 'run_id': rid,
                      **_fit_row(fit, to_bits)})
+        for key, values in _per_gamma(fit, to_bits).items():
+            details[cid].setdefault(key, {})[rid] = values
     if raw is not None and len(raw):
         ladders = {i: [] for i in range(len(configs))}
         for record in raw.to_dict(orient='records'):
@@ -328,23 +343,25 @@ def produce_difference_rigorous(mode, x, y, base_params, grid, *, to_bits, ctx, 
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(base_params, cfg)
-        ladders = []
+        ladders, per_gamma = [], {}
         for rid in run_ids:
             rep_params = _repeat_params(params, rid, has_run_id)
             fit = run_rigorous_scalar_analysis(
                 scalar_fn=ctx['scalar_fn'], x_data=x, y_data=y, base_params=rep_params,
                 extra_data=ctx.get('extra_data'),
                 extra_kwargs=ctx.get('extra_kwargs'), n_workers=n_workers,
-                **(ctx.get('temporal_kwargs') or {}), **ctx['rigorous_kwargs'])
+                **ctx['rigorous_kwargs'])
             rows.append({'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'run_id': rid,
                          **_fit_row(fit, to_bits, quantity=mode)})
+            for key, values in _per_gamma(fit, to_bits).items():
+                per_gamma.setdefault(key, {})[rid] = values
             ladder = fit.get('raw_results_df')
             if ladder is not None and len(ladder):
                 frame = ladder.copy()
                 frame['run_id'] = rid
                 frame['component'] = 'combined'
                 ladders.extend(_ladder_rows(frame, to_bits, {}))
-        details[cid] = {'trainings': pd.DataFrame(ladders)}
+        details[cid] = {'trainings': pd.DataFrame(ladders), **per_gamma}
     return _rigorous_produced(rows, details, config_keys)
 
 
@@ -478,9 +495,6 @@ def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
 # Rigorous(...) settings that run_rigorous_analysis takes as keywords, beside the
 # three that _run_flat names (curvature_t_threshold, min_gamma_points,
 # confidence_level).
-_RIGOROUS_FIT_KEYS = ('gamma_range', 'residual_threshold', 'leverage_threshold',
-                      'temporal_chunking', 'left_out_share')
-
 
 def _to_2d(t):
     """``(T, C, 1)`` back to ``(T, C)``, the shape transfer entropy builds its histories from."""
@@ -492,30 +506,15 @@ def _to_2d(t):
 # The settings a mode's config gives run(), each with its type, bounds and default.
 _WORKERS = {'n_workers': {'type': int, 'default': 1}}
 # The fit of a rigorous ladder, in mode='rigorous' and in a difference quantity run with rigorous=True.
-_FIT = {
-    'curvature_t_threshold': {'type': float, 'default': 2.0},
-    'min_gamma_points': {'type': int, 'default': 5},
-    'confidence_level': {'type': float, 'default': 0.68},
-    'residual_threshold': {'type': float, 'default': 2.5},
-    'leverage_threshold': {'type': float, 'default': 0.20},
-    'left_out_share': {'type': float, 'min': 0.0, 'default': 0.5},
-}
+_FIT = {name: schema for name, schema in RIGOROUS_SETTINGS.items() if name not in ('gamma_range', 'temporal_chunking')}
 _DIFFERENCE_SETTINGS = {**_WORKERS, 'rigorous': {'type': bool, 'default': False},
-                        'gamma_range': {'type': (range, list, type(None)), 'default': None}, **_FIT}
+                        'gamma_range': RIGOROUS_SETTINGS['gamma_range'], **_FIT}
 
 
-def _scalar_rigorous_kwargs(analysis_kwargs: dict, curvature_t_threshold: float,
-                            min_gamma_points: int, confidence_level: float) -> dict:
-    """The fit settings of a difference quantity run with ``rigorous=True``."""
-    return {
-        'gamma_range': analysis_kwargs.get('gamma_range') or range(1, 11),
-        'curvature_t_threshold': analysis_kwargs.get('curvature_t_threshold', curvature_t_threshold),
-        'min_gamma_points': analysis_kwargs.get('min_gamma_points', min_gamma_points),
-        'confidence_level': analysis_kwargs.get('confidence_level', confidence_level),
-        'residual_threshold': analysis_kwargs.get('residual_threshold', _FIT['residual_threshold']['default']),
-        'leverage_threshold': analysis_kwargs.get('leverage_threshold', _FIT['leverage_threshold']['default']),
-        'left_out_share': analysis_kwargs.get('left_out_share', _FIT['left_out_share']['default']),
-    }
+def _correction_settings(call) -> Dict[str, Any]:
+    """The resolved settings of the rigorous correction of a call (defaults.rigorous_settings)."""
+    return rigorous_settings({**call.analysis_kwargs, 'curvature_t_threshold': call.curvature_t_threshold,
+                              'min_gamma_points': call.min_gamma_points, 'confidence_level': call.confidence_level})
 
 
 def _prepare_lag(call) -> Dict[str, Any]:
@@ -542,10 +541,7 @@ def _prepare_precision(call) -> Dict[str, Any]:
 
 
 def _prepare_rigorous(call) -> Dict[str, Any]:
-    fit = {k: v for k, v in call.analysis_kwargs.items() if k in _RIGOROUS_FIT_KEYS}
-    fit.update(curvature_t_threshold=call.curvature_t_threshold, min_gamma_points=call.min_gamma_points,
-               confidence_level=call.confidence_level)
-    return {'rigorous_kwargs': fit}
+    return {'rigorous_kwargs': _correction_settings(call)}
 
 
 def _prepare_dimensionality(call) -> Dict[str, Any]:
@@ -564,8 +560,7 @@ def _rigorous_terms(call, **more) -> Dict[str, Any]:
     settings, and whatever the quantity adds."""
     call.record['rigorous'] = True
     return dict(rigorous=True, scalar_fn=MODES[call.mode].rigorous_scalar,
-                rigorous_kwargs=_scalar_rigorous_kwargs(call.analysis_kwargs, call.curvature_t_threshold,
-                                                        call.min_gamma_points, call.confidence_level),
+                rigorous_kwargs=_correction_settings(call),
                 **more)
 
 
@@ -797,10 +792,7 @@ MODES: Dict[str, Mode] = {
                   needs_grid=True, one_network_per_repeat=True, ranks=True, draw=_draw_training,
                   summarize=_summary_sweep),
     'rigorous': Mode(_rigorous, config=Rigorous,
-                     settings={**_WORKERS, **_FIT,
-                               # None: contiguous chunks for rows recorded in time order
-                               # (neural_mi/data/rows.py), permuted otherwise; True/False overrides.
-                               'temporal_chunking': {'type': (bool, type(None)), 'default': None}},
+                     settings={**_WORKERS, **RIGOROUS_SETTINGS},
                      table=('one extrapolation per repeat', 'yes', 'built in'),
                      permutation="The extrapolation reports its own error estimate.",
                      embeddings="every repeat trains a network on each chunk of the gamma ladder",

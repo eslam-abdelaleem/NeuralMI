@@ -80,7 +80,7 @@ the ceiling as much as the bias. Raise `max_eval_samples`, or narrow
 `gamma_range` to leave out the deep end while keeping at least
 `min_gamma_points` values.
 
-**`Fit for ... marked unreliable: gamma=... used in the fit are ceiling-saturated`**
+**`...the fit is unreliable: gamma=... used in the fit are ceiling-saturated`**
 The fit reports the same condition afterwards and sets `is_reliable` to `False`.
 
 **`Dimensionality: the reference fits' MI (...) is near its evaluation ceiling`**
@@ -463,23 +463,19 @@ $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller
 contain no dependence at all. `permutation_test=True` on a single estimate tests
 this.
 
-**`Fit for ... is left out of the result, because fewer than two rungs remain for the linear fit after pruning`**
-The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the configuration has no extrapolated value. The result has no row for it. Use a smaller `gamma_range` or more data.
+Every message of a fit begins with the fit that it is about. In `mode='rigorous'` that is `Fit for` and the values of the grid, or `Fit for this call`. In a difference quantity with `rigorous=True`, the named quantities among them, it is `Rigorous fit (rigorous=True)`, and the fit uses the combined values.
 
-**`Fit for ... is unreliable (final gamma points < ...)`**
-`is_reliable` is `False` because the fit has fewer values of gamma than
-`min_gamma_points`. `mode='rigorous'` and a difference quantity with
-`rigorous=True` give the same message. Widen `gamma_range`, or lower
-`min_gamma_points` and accept a weaker fit.
+**`...the linear region is too small after pruning`**
+The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the fit uses every value of gamma that is left, and `is_reliable` is `False`. Use a smaller `gamma_range` or more data.
 
-**`Fit for ... is unreliable. No linear region was found`**
-Enough rungs remain, but they never met the curvature criterion. The fit uses them
-without the linearity that it assumes, so its intercept cannot be trusted.
+**`...the fit is unreliable, because it uses fewer values of gamma than min_gamma_points=...`**
+`is_reliable` is `False` because the fit has fewer values of gamma than `min_gamma_points`. Widen `gamma_range`, or lower `min_gamma_points` and accept a weaker fit.
 
-**`Fit diagnostics triggered for ...: leverage_warning=...`**
-Leaving out the rungs at $\gamma = 1$ moves the intercept by more than
-`leverage_threshold`, because the extrapolation depends heavily on the point from
-the full data. `is_reliable` is `False`.
+**`...the fit is unreliable. No linear region was found`**
+Enough rungs remain, but they never met the curvature criterion. The fit uses them without the linearity that it assumes, so its intercept cannot be trusted.
+
+**`...fit diagnostics triggered: leverage_warning=...`**
+Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `leverage_threshold`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
 
 **`Transfer entropy with rigorous=True and bidirectional=True corrects the direction from X to Y only`**
 The gamma ladder of transfer entropy trains the networks of one direction. The
@@ -490,11 +486,6 @@ the two signals swapped.
 **`Rigorous analysis expected ... tasks`**
 The ladder has fewer trainings than requested. The missing rungs are not a random
 subset, so find out why before you trust the extrapolation.
-
-**`Rigorous fit (rigorous=True): the linear region is too small after pruning`**, **`Rigorous fit (rigorous=True): no linear region was found`**, **`Rigorous fit (rigorous=True): fit diagnostics triggered`**
-These messages report the same conditions for `rigorous=True` on `Conditional`,
-`Interaction`, `Transfer` and the named quantities. In these cases the fit uses
-the combined values.
 
 **`Rigorous fit (rigorous=True): the estimate for one chunk failed`**
 The estimate of one chunk raised the error that the message gives. The fit goes

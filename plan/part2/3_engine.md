@@ -336,6 +336,8 @@ returns an unreliable fit in every case.
 
 **Done when.** `_extrapolate_mi` is called from one function.
 
+**As executed.** `fit_ladder` takes the resolved settings and the beginning of its messages, `where`. `mode='rigorous'` passes `Fit for` and the values of the grid, and the ladder of a difference passes `Rigorous fit (rigorous=True)`, so the two ladders give one text after that beginning. The fit turns the values of gamma that it uses into plain integers. `RIGOROUS_SETTINGS` holds eight settings: the six of `modes._FIT`, `gamma_range` with its default `range(1, 11)` and `temporal_chunking`. The schema of the mode `rigorous` reads all eight, and the drift test reads the default of `gamma_range` there. `_post_process_and_correct` stays as the loop over the configurations of the ladder of plain MI until E-07 deletes it. `_drop_rungs` and `_compute_fit_diagnostics` keep their default arguments. The list of S-05 tags them E-12. `fit_ladder` passes them every value. `details[config_id]` keeps the diagnostics of each value of gamma by repeat, with the spread and the ceiling in the units of the call. The snapshot was written again. The cases `rigorous`, `rigorous_windows`, `conditional_rigorous`, `transfer_rigorous` and `named_transfer_entropy_rigorous` gained the column `saturated_gammas` of `runs`, an empty list in each. Every other number of every case is the same. The test that a short ladder warns alike in both ladders compares the text after the beginning.
+
 ### E-07 One ladder for every quantity
 
 **Why.** `AnalysisWorkflow` (analysis/rigorous.py:694-871) builds one flat list of tasks for

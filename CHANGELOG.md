@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one fit of the gamma ladder
+
+The fit that extrapolates a gamma ladder was written twice, once for `mode='rigorous'` and once inline for a difference quantity with `rigorous=True`, and the two copies differed in four ways. `fit_ladder` in `neural_mi/analysis/rigorous.py` is now the one fit. It computes the diagnostics of each value of gamma in every case. When pruning leaves fewer than two rungs for the line, it fits every value of gamma that is left and marks the fit unreliable, where `mode='rigorous'` left the configuration out of the result. It raises `InsufficientDataError` only when no rung has a value, where `mode='rigorous'` raised `TrainingError`. Its warnings have one text, which begins with the fit that it is about. The settings of the correction are one schema, `RIGOROUS_SETTINGS` in `neural_mi/defaults.py`, which both ladders resolve (`rigorous_settings`). The diagnostics of each value of gamma (`per_gamma_train_mi_spread`, `per_gamma_ceiling_mi` and `per_gamma_saturation`) are kept under `details[config_id]` for each repeat, in the units of the call. `runs` has the column `saturated_gammas` for every fit. No other number changes.
+
 ### Removed: the forms of data that came before the row plan
 
 Every task now reads `TermRows`, the rows of its term in a row plan. `run_training_task` no longer accepts other data, and its dataset cache, which served arrays passed to the task, is gone. `ParameterSweep` and the module `analysis/sweep.py` are gone, because every sweep runs through `estimate_terms` or `estimate.grid_tasks`. `RowPlan.of_pair` and `count_rows` are gone, and `estimate.pair_plan` builds the plan of a pair. The ladder of plain MI no longer infers the sizes of its inputs, because each task reads them from its rows. The engine no longer marks the settings of a stream as `'preprocessed'`, and the check of the settings no longer allows that key. Transfer entropy marks the series that it prepares by clearing their processors. No number changes.

@@ -16,8 +16,9 @@ import numpy as np
 import pandas as pd
 import uuid
 import statsmodels.api as sm
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from neural_mi.defaults import rigorous_settings
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.defaults import default_of, setting
 from neural_mi.analysis.grid import _product, merge_grid_values
@@ -25,7 +26,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.estimators import trains_network
 from neural_mi.models.io import with_model_labels
-from neural_mi.exceptions import CombinationWarning, InsufficientDataError, TrainingError
+from neural_mi.exceptions import CombinationWarning, InsufficientDataError
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import PAIR, RowPlan, TermRows
 from neural_mi.data.rows import kept_rows, rows_in_time
@@ -175,12 +176,6 @@ def _fit_target(param_dict: Dict[str, Any]) -> str:
     """What a message calls one fit's configuration: its grid values, or this call."""
     shown = {k: v for k, v in param_dict.items() if k != 'dummy_group'}
     return str(shown) if shown else "this call"
-
-
-def _warn_few_gamma_points(param_dict: Dict[str, Any], min_gamma_points: int) -> None:
-    """The warning of a fit with fewer values of gamma than ``min_gamma_points``, which both ladders give."""
-    warnings.warn(f"Fit for {_fit_target(param_dict)} is unreliable (final gamma points < {min_gamma_points}).",
-                  UserWarning, stacklevel=user_stacklevel())
 
 
 def _fit_label(param_dict: Dict[str, Any]) -> str:
@@ -459,132 +454,102 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
     return out
 
 
-def _post_process_and_correct(df: pd.DataFrame, sweep_grid: Dict[str, Any],
-                               curvature_t_threshold: float, min_gamma_points: int,
-                               confidence_level: float,
-                               residual_threshold: float = 2.5,
-                               leverage_threshold: float = 0.20,
-                               chunking_mode: str = 'permuted',
-                               n_tasks_created: int = 0,
-                               left_out_share: float = 0.5) -> List[Dict[str, Any]]:
-    """Groups results and performs bias correction for each group."""
+def fit_ladder(ladder: pd.DataFrame, settings: Mapping[str, Any], where: str) -> Dict[str, Any]:
+    """Fit the rungs of one configuration and repeat, and return the fit with its diagnostics.
+
+    ``ladder`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
+    networks where the rungs carry them. ``settings`` are the resolved settings of the correction
+    (:func:`neural_mi.defaults.rigorous_settings`). ``where`` begins every message about the fit and names
+    the call, such as ``"Fit for this call: "``.
+
+    The fit leaves out the rungs that produced nothing or did not resolve (:func:`_drop_rungs`). A ladder with
+    fewer than two values of gamma left cannot be extrapolated (:func:`_unfittable_ladder`). Otherwise the fit
+    finds the linear region of the ladder and extrapolates it to infinite data. When pruning leaves too few
+    rungs for the line, the fit uses every value of gamma and is unreliable. The diagnostics of the fit and of
+    each value of gamma come in every case.
+    """
+    n_rungs = len(ladder)
+    kept, zero_rungs, unresolved_rungs = _drop_rungs(ladder, where, settings['left_out_share'],
+                                                     settings['min_gamma_points'])
+    counts = {'zero_rungs': zero_rungs, 'unresolved_rungs': unresolved_rungs}
+    unfittable = _unfittable_ladder(kept, where, zero_rungs == n_rungs)
+    if unfittable is not None:
+        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [])}
+    min_gamma_points = settings['min_gamma_points']
+    gammas_used, linear_region_found, curvature_stats = _find_linear_region(
+        kept, settings['curvature_t_threshold'], min_gamma_points)
+    gammas_used = [int(g) for g in gammas_used]
+    try:
+        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
+    except InsufficientDataError:
+        # Pruning left too few rungs for the line: the fit uses every value of gamma and is unreliable.
+        gammas_used = sorted(int(g) for g in kept['gamma'].unique())
+        linear_region_found = False
+        warnings.warn(
+            f"{where}the linear region is too small after pruning. The fit falls back to all "
+            f"{len(gammas_used)} gamma values and is_reliable is False.",
+            UserWarning, stacklevel=user_stacklevel())
+        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
+    diagnostics = _compute_fit_diagnostics(kept, gammas_used, settings['residual_threshold'],
+                                           settings['leverage_threshold'])
+    per_gamma = _compute_per_gamma_diagnostics(kept, gammas_used)
+
+    enough_gamma_points = len(gammas_used) >= min_gamma_points
+    is_reliable = enough_gamma_points and linear_region_found
+    if not enough_gamma_points:
+        warnings.warn(f"{where}the fit is unreliable, because it uses fewer values of gamma than "
+                      f"min_gamma_points={min_gamma_points} ({gammas_used}).",
+                      UserWarning, stacklevel=user_stacklevel())
+    elif not linear_region_found:
+        warnings.warn(
+            f"{where}the fit is unreliable. No linear region was found down to "
+            f"min_gamma_points={min_gamma_points}. The fit uses gamma={gammas_used} without having "
+            f"satisfied the curvature criterion.",
+            UserWarning, stacklevel=user_stacklevel())
+    if diagnostics['leverage_warning']:
+        is_reliable = False
+        warnings.warn(f"{where}fit diagnostics triggered: leverage_warning={diagnostics['leverage_warning']}.",
+                      UserWarning, stacklevel=user_stacklevel())
+    # fit_quality_warning is informational only; does not affect is_reliable
+    if diagnostics['fit_quality_warning']:
+        logger.debug(f"{where}fit_quality_warning=True (large studentized residuals from heteroscedastic WLS "
+                     f"noise, informational only).")
+    # Saturation is smooth in gamma, the blind spot of the curvature check and of
+    # leverage_warning. A fit anchored on saturated rungs is unreliable.
+    if per_gamma['saturated_gammas']:
+        is_reliable = False
+        warnings.warn(f"{where}the fit is unreliable: gamma={per_gamma['saturated_gammas']} used in the fit "
+                      f"are ceiling-saturated.", UserWarning, stacklevel=user_stacklevel())
+    return {'mi_corrected': mi_corrected, 'mi_error': mi_error, 'mi_error_pred': mi_error_pred, 'slope': slope,
+            'is_reliable': is_reliable, 'linear_region_found': linear_region_found,
+            'enough_gamma_points': enough_gamma_points, **curvature_stats, 'gammas_used': gammas_used,
+            **counts, **diagnostics, **per_gamma}
+
+
+def _post_process_and_correct(df: pd.DataFrame, sweep_grid: Optional[Dict[str, Any]], settings: Mapping[str, Any],
+                              chunking_mode: str = 'permuted', n_tasks_created: int = 0) -> List[Dict[str, Any]]:
+    """One fit (:func:`fit_ladder`) for every configuration and repeat of the rungs of ``df``."""
     valid_df = df.dropna(subset=['gamma', 'train_mi'])
     if valid_df.empty:
-        raise TrainingError("Rigorous analysis failed: all training runs produced NaN MI values.")
-
+        raise InsufficientDataError("The rigorous fit has no rung with a value, because every training of the "
+                                    "ladder failed. It has nothing to extrapolate.")
     group_keys = list(sweep_grid.keys()) if sweep_grid else []
-
-    corrected_results = []
-
     # If there are no sweep parameters, group the whole dataframe as one.
     if not group_keys:
         group_keys.append('dummy_group')
         valid_df = valid_df.copy()
         valid_df['dummy_group'] = 0
-
-    # Group on a scalar when there is exactly one key. Passing a length-1 list
-    # yields a scalar key today and a length-1 tuple in a future pandas, and
-    # warns about the change on every call; the scalar form is stable across
-    # both. The key is normalised to a tuple either way, so param_dict is
-    # formed identically for single and multiple keys.
+    # Group on a scalar when there is exactly one key. A length-1 list yields a scalar key today and a
+    # length-1 tuple in a future pandas. The key is normalised to a tuple either way.
     grouper = group_keys[0] if len(group_keys) == 1 else group_keys
-
+    corrected_results = []
     for params, group in valid_df.groupby(grouper):
         param_values = params if isinstance(params, tuple) else (params,)
         param_dict = dict(zip(group_keys, param_values))
-        n_rungs = len(group)
-        group, zero_rungs, unresolved_rungs = _drop_rungs(group, _fit_label(param_dict), left_out_share,
-                                                          min_gamma_points)
-        unfittable = _unfittable_ladder(group, _fit_label(param_dict), zero_rungs == n_rungs)
-        if unfittable is not None:
-            param_dict.update(unfittable, chunking_mode=chunking_mode,
-                              n_tasks_created=n_tasks_created, zero_rungs=zero_rungs,
-                              unresolved_rungs=unresolved_rungs)
-            param_dict.pop('dummy_group', None)
-            corrected_results.append(param_dict)
-            continue
-
-        try:
-            gammas_used, linear_region_found, curvature_stats = _find_linear_region(
-                group, curvature_t_threshold, min_gamma_points)
-            enough_gamma_points = len(gammas_used) >= min_gamma_points
-            is_reliable = enough_gamma_points and linear_region_found
-            if not enough_gamma_points:
-                _warn_few_gamma_points(param_dict, min_gamma_points)
-            elif not linear_region_found:
-                warnings.warn(
-                    f"Fit for {_fit_target(param_dict)} is unreliable. No linear region was found down to "
-                    f"min_gamma_points={min_gamma_points}. The fit uses gamma={gammas_used} "
-                    f"without having satisfied the curvature criterion.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
-
-            mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(
-                group, gammas_used, confidence_level
-            )
-
-            diagnostics = _compute_fit_diagnostics(
-                group, gammas_used, residual_threshold, leverage_threshold
-            )
-            per_gamma_diagnostics = _compute_per_gamma_diagnostics(group, gammas_used)
-
-            if diagnostics['leverage_warning']:
-                is_reliable = False
-                warnings.warn(
-                    f"Fit diagnostics triggered for {_fit_target(param_dict)}: "
-                    f"leverage_warning={diagnostics['leverage_warning']}.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
-            # fit_quality_warning is informational only; does not affect is_reliable
-            if diagnostics['fit_quality_warning']:
-                logger.debug(
-                    f"fit_quality_warning=True for {param_dict} "
-                    f"(large studentized residuals from heteroscedastic WLS noise, "
-                    f"informational only)."
-                )
-            # Saturation is smooth in gamma -- the same blind spot
-            # _find_linear_region's curvature check and leverage_warning both
-            # have, confirmed empirically (w=50 acceptance run: 8/10 gammas
-            # saturated, curvature and leverage checks both passed anyway).
-            # Gate is_reliable the same way leverage_warning already does,
-            # instead of leaving this purely informational -- a fit anchored
-            # on saturated rungs is exactly the kind of unreliable this flag
-            # exists to catch.
-            if per_gamma_diagnostics['saturated_gammas']:
-                is_reliable = False
-                warnings.warn(
-                    f"Fit for {_fit_target(param_dict)} marked unreliable: gamma="
-                    f"{per_gamma_diagnostics['saturated_gammas']} used in the fit are ceiling-saturated.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
-
-            param_dict.update({
-                'mi_corrected': mi_corrected,
-                'mi_error': mi_error,
-                'mi_error_pred': mi_error_pred,
-                'slope': slope,
-                'is_reliable': is_reliable,
-                'linear_region_found': linear_region_found,
-                'enough_gamma_points': enough_gamma_points,
-                **curvature_stats,
-                'gammas_used': gammas_used,
-                'chunking_mode': chunking_mode,
-                'n_tasks_created': n_tasks_created,
-                'zero_rungs': zero_rungs,
-                'unresolved_rungs': unresolved_rungs,
-            })
-            param_dict.update(diagnostics)
-            param_dict.update(per_gamma_diagnostics)
-            param_dict.pop('dummy_group', None)
-            corrected_results.append(param_dict)
-        except InsufficientDataError:
-            # Fewer than two rungs are left for the line once the fit has pruned the curved end of the ladder.
-            warnings.warn(
-                f"Fit for {_fit_target(param_dict)} is left out of the result, because fewer than two rungs remain "
-                f"for the linear fit after pruning. Use a smaller gamma_range or more data.",
-                UserWarning, stacklevel=user_stacklevel()
-            )
-
+        param_dict.update(fit_ladder(group, settings, _fit_label(param_dict)),
+                          chunking_mode=chunking_mode, n_tasks_created=n_tasks_created)
+        param_dict.pop('dummy_group', None)
+        corrected_results.append(param_dict)
     return corrected_results
 
 
@@ -716,10 +681,8 @@ class AnalysisWorkflow:
         self.base_params = dict(base_params)
         self.base_params.update(kwargs)
 
-    def run(self, param_grid: Optional[Dict[str, List]] = None,
-            gamma_range=range(1, 11),
-            n_workers: Optional[int] = None,
-            temporal_chunking: Optional[bool] = None, **kwargs) -> Dict[str, Any]:
+    def run(self, param_grid: Optional[Dict[str, List]] = None, n_workers: Optional[int] = None,
+            **given) -> Dict[str, Any]:
         """Executes the full rigorous analysis workflow.
 
         This involves preparing tasks for different data subsets (controlled by
@@ -758,9 +721,11 @@ class AnalysisWorkflow:
               row per training run.  Key columns: ``gamma``, ``train_mi``.
         """
         n_workers = n_workers if n_workers is not None else 1
+        settings = rigorous_settings(given)
+        gamma_range = settings['gamma_range']
         show_progress = setting(self.base_params, 'show_progress')
         logger.info(f"Starting rigorous analysis with {n_workers} workers...")
-        tasks = self._prepare_tasks(param_grid, gamma_range, temporal_chunking=temporal_chunking)
+        tasks = self._prepare_tasks(param_grid, gamma_range, temporal_chunking=settings['temporal_chunking'])
         if not tasks:
             return {"corrected_results": [], "raw_results_df": pd.DataFrame()}
 
@@ -784,19 +749,9 @@ class AnalysisWorkflow:
         logger.info("All training tasks finished. Performing bias correction...")
         raw_results_df = pd.DataFrame(raw_results)
 
-        correction_kwargs = {
-            'sweep_grid': param_grid,
-            'curvature_t_threshold': kwargs.pop('curvature_t_threshold', 2.0),
-            'min_gamma_points': kwargs.pop('min_gamma_points', 5),
-            'confidence_level': kwargs.pop('confidence_level', 0.68),
-            'residual_threshold': kwargs.pop('residual_threshold', 2.5),
-            'leverage_threshold': kwargs.pop('leverage_threshold', 0.20),
-            'left_out_share': kwargs.pop('left_out_share', 0.5),
-        }
-
-        corrected_results = _post_process_and_correct(
-            raw_results_df, chunking_mode=self.resolved_chunking_mode,
-            n_tasks_created=len(tasks), **correction_kwargs)
+        corrected_results = _post_process_and_correct(raw_results_df, param_grid, settings,
+                                                       chunking_mode=self.resolved_chunking_mode,
+                                                       n_tasks_created=len(tasks))
         return {"corrected_results": corrected_results, "raw_results_df": raw_results_df}
 
     def _prepare_tasks(self, param_grid: Optional[Dict[str, List]], gamma_range,
@@ -856,9 +811,8 @@ def run_rigorous_analysis(
     y_data,
     base_params: Dict[str, Any],
     sweep_grid: Optional[Dict[str, List]] = None,
-    gamma_range=range(1, 11),
     n_workers: Optional[int] = None,
-    **kwargs,
+    **settings,
 ) -> Dict[str, Any]:
     """Estimate MI via rigorous, bias-corrected finite-data extrapolation.
 
@@ -896,12 +850,7 @@ def run_rigorous_analysis(
         - ``'raw_results_df'`` (pd.DataFrame): raw sweep results.
     """
     workflow = AnalysisWorkflow(x_data, y_data, base_params)
-    return workflow.run(
-        param_grid=sweep_grid or {},
-        gamma_range=gamma_range,
-        n_workers=n_workers,
-        **kwargs,
-    )
+    return workflow.run(param_grid=sweep_grid or {}, n_workers=n_workers, **settings)
 
 
 def _run_scalar_fn_task(args: tuple) -> Dict[str, Any]:
@@ -939,15 +888,8 @@ def run_rigorous_scalar_analysis(
     base_params: Dict[str, Any],
     extra_data: Optional[Dict[str, Any]] = None,
     extra_kwargs: Optional[Dict[str, Any]] = None,
-    gamma_range=range(1, 11),
     n_workers: Optional[int] = None,
-    curvature_t_threshold: float = 2.0,
-    min_gamma_points: int = 5,
-    confidence_level: float = 0.68,
-    residual_threshold: float = 2.5,
-    leverage_threshold: float = 0.20,
-    temporal_chunking: Optional[bool] = None,
-    left_out_share: float = 0.5,
+    **given,
 ) -> Dict[str, Any]:
     """Bias-corrected estimation of a compound scalar quantity via rigorous extrapolation.
 
@@ -990,31 +932,15 @@ def run_rigorous_scalar_analysis(
     extra_kwargs : dict, optional
         Fixed keyword arguments forwarded verbatim to every ``scalar_fn`` call
         (not subsampled).
-    gamma_range : range or sequence of int, optional
-        Values of *gamma* to sweep over.  Defaults to ``range(1, 11)``.
     n_workers : int or None, optional
         Number of parallel worker processes for the gamma-chunk tasks.
         ``None`` or ``<= 1`` runs sequentially.  Defaults to ``None``.
-    curvature_t_threshold : float, optional
-        Curvature t-statistic threshold for ``_find_linear_region``: the
-        linear region ends where ``|a2| / SE(a2)`` first falls below this.
-        Defaults to ``2.0`` (roughly the 5% two-sided significance level).
-    min_gamma_points : int, optional
-        Minimum number of distinct gamma values required for a reliable fit.
-        Defaults to ``5``.
-    confidence_level : float, optional
-        Confidence level for the extrapolation error interval.  Defaults to
-        ``0.68`` (roughly ±1 σ).
-    residual_threshold : float, optional
-        Passed to ``_compute_fit_diagnostics``.  Defaults to ``2.5``.
-    leverage_threshold : float, optional
-        Passed to ``_compute_fit_diagnostics``.  Defaults to ``0.20``.
-    temporal_chunking : bool, optional
-        Contiguous (``True``) or permuted (``False``) chunks, overriding the
-        choice :class:`_Chunker` makes from the rows' recorded geometry.
-    left_out_share : float, optional
-        A value of gamma whose rungs left out reach this share of its rungs
-        drops out of the fit (:func:`_drop_rungs`). Defaults to ``0.5``.
+    **given
+        The settings of the correction, each left unset for its default
+        (:data:`neural_mi.defaults.RIGOROUS_SETTINGS`): ``gamma_range``,
+        ``temporal_chunking``, ``curvature_t_threshold``, ``min_gamma_points``,
+        ``confidence_level``, ``residual_threshold``, ``leverage_threshold``
+        and ``left_out_share``.
     Returns
     -------
     Dict[str, Any]
@@ -1057,11 +983,12 @@ def run_rigorous_scalar_analysis(
     # A plan (conditional MI, interaction information) is cut into the plans of
     # its chunks. mode='transfer' passes raw 2-D series, which its histories
     # are built from by offset and which no processor windows.
-    chunker = _Chunker(x_data, y_data, base_params, temporal_chunking=temporal_chunking)
+    settings = rigorous_settings(given)
+    chunker = _Chunker(x_data, y_data, base_params, temporal_chunking=settings['temporal_chunking'])
     resolved_chunking_mode = chunker.mode
 
     tasks = []
-    for gamma in gamma_range:
+    for gamma in settings['gamma_range']:
         chunks = chunker.chunks(gamma)
         _warn_if_chunks_small(gamma, chunks, base_params)
         for chunk, chunk_idx in enumerate(chunks):
@@ -1098,88 +1025,8 @@ def run_rigorous_scalar_analysis(
                              if any(key in r for r in rows)])
     # The fit uses the rungs that produced a value and resolved. The ladder
     # reported in raw_results_df keeps every rung.
-    df, zero_rungs, unresolved_rungs = _drop_rungs(ladder, "Rigorous fit (rigorous=True): ", left_out_share,
-                                                   min_gamma_points)
-    unfittable = _unfittable_ladder(df, "Rigorous fit (rigorous=True): ", zero_rungs == len(ladder))
-    if unfittable is not None:
-        return {**unfittable, 'raw_results_df': ladder, 'chunking_mode': resolved_chunking_mode,
-                'n_tasks_created': len(tasks), 'zero_rungs': zero_rungs,
-                'unresolved_rungs': unresolved_rungs, 'per_gamma_train_mi_spread': {}}
-
-    gammas_used, linear_region_found, curvature_stats = _find_linear_region(
-        df, curvature_t_threshold, min_gamma_points)
-    try:
-        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(
-            df, gammas_used, confidence_level
-        )
-    except InsufficientDataError:
-        # Pruning left too few points, fall back to all available gammas and mark
-        # the result as unreliable so callers are warned.
-        gammas_used = sorted(df['gamma'].unique().tolist())
-        linear_region_found = False
-        warnings.warn(
-            f"Rigorous fit (rigorous=True): the linear region is too small after "
-            f"pruning. The fit falls back to all {len(gammas_used)} gamma values and is_reliable is False.",
-            UserWarning, stacklevel=user_stacklevel()
-        )
-        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(
-            df, gammas_used, confidence_level
-        )
-    # Note: diagnostics uses the same gamma-based regression as _extrapolate_mi
-    diagnostics = _compute_fit_diagnostics(df, gammas_used, residual_threshold, leverage_threshold)
-
-    enough_gamma_points = len(gammas_used) >= min_gamma_points
-    is_reliable = enough_gamma_points and linear_region_found
-    if not enough_gamma_points:
-        _warn_few_gamma_points({}, min_gamma_points)
-    elif not linear_region_found:
-        warnings.warn(
-            f"Rigorous fit (rigorous=True): no linear region was found down to "
-            f"min_gamma_points={min_gamma_points}. The fit uses gamma={gammas_used} without having "
-            f"satisfied the curvature criterion.",
-            UserWarning, stacklevel=user_stacklevel()
-        )
-    if diagnostics['leverage_warning']:
-        is_reliable = False
-        warnings.warn(
-            f"Rigorous fit (rigorous=True): fit diagnostics triggered: "
-            f"leverage_warning={diagnostics['leverage_warning']}.",
-            UserWarning, stacklevel=user_stacklevel()
-        )
-    # fit_quality_warning is informational only; does not affect is_reliable
-    if diagnostics['fit_quality_warning']:
-        logger.debug(
-            "run_rigorous_scalar_analysis: fit_quality_warning=True "
-            "(large studentized residuals from heteroscedastic WLS noise, "
-            "informational only)."
-        )
-
-    # The spread across chunks is reported as in the main workflow. The
-    # per-gamma ceiling and saturation are not: scalar_fn returns one float
-    # per chunk, without the per-network diagnostics they are computed from.
-    per_gamma_spread = {
-        int(gamma): (float(sub['train_mi'].std()) if len(sub) > 1 else 0.0)
-        for gamma, sub in df.groupby('gamma')
-    }
-
-    return {
-        'mi_corrected': mi_corrected,
-        'mi_error': mi_error,
-        'mi_error_pred': mi_error_pred,
-        'slope': slope,
-        'is_reliable': is_reliable,
-        'linear_region_found': linear_region_found,
-        'enough_gamma_points': enough_gamma_points,
-        **curvature_stats,
-        'gammas_used': gammas_used,
-        'raw_results_df': ladder,
-        'chunking_mode': resolved_chunking_mode,
-        'n_tasks_created': len(tasks),
-        'per_gamma_train_mi_spread': per_gamma_spread,
-        'zero_rungs': zero_rungs,
-        'unresolved_rungs': unresolved_rungs,
-        **diagnostics,
-    }
+    fit = fit_ladder(ladder, settings, "Rigorous fit (rigorous=True): ")
+    return {**fit, 'raw_results_df': ladder, 'chunking_mode': resolved_chunking_mode, 'n_tasks_created': len(tasks)}
 
 
 def check_rigorous_settings(validator) -> None:
