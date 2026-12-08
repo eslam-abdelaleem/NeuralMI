@@ -16,7 +16,7 @@ _OPTIMIZERS = {
     'rmsprop': optim.RMSprop,
     'adagrad': optim.Adagrad,
 }
-_SCHEDULER_NAMES = {'cosine', 'step', 'plateau', 'cosine_warmup'}
+_SCHEDULER_NAMES = ('cosine', 'step', 'plateau', 'cosine_warmup')
 
 
 def build_optimizer_and_scheduler(

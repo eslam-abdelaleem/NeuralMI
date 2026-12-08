@@ -3122,7 +3122,7 @@ contain nothing.
 
 **R. Registries**
 - [x] R-01 Encoders
-- [ ] R-02 Critics, optimisers, schedulers and activations
+- [x] R-02 Critics, optimisers, schedulers and activations
 - [ ] R-03 Estimators
 - [ ] R-04 Processors
 - [ ] R-05 The small sets of names

@@ -23,6 +23,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
+from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.data.plan import rows_line_up
 
 def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
@@ -51,13 +52,13 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 
 
 ALLOWED_VALUES = {
-    'critic_type': ['separable', 'concat', 'hybrid'],
+    'critic_type': list(CRITICS),
     'embedding_model': list(ENCODERS),
     'split_mode': ['blocked', 'random'],
     'output_units': ['bits', 'nats'],
     'estimator_name': [*ESTIMATORS, *NONPARAMETRIC],  # 'infonce', 'smile', 'ksg'
-    'optimizer': ['adam', 'adamw', 'sgd', 'rmsprop', 'adagrad'],
-    'scheduler': [None, 'cosine', 'step', 'plateau', 'cosine_warmup'],
+    'optimizer': list(_OPTIMIZERS),
+    'scheduler': [None, *_SCHEDULER_NAMES],
     'norm_layer': [None, 'auto', 'none', 'batch', 'layer'],
     'input_scaling': [None, 'auto', 'none'],
     'activation': [None, *ACTIVATIONS],

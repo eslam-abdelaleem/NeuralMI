@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the allowed critics, optimisers and schedulers come from their tables
+
+The check of the settings read the names of the critics, the optimisers and the schedulers from lists of its own. It now reads them from `CRITICS` of `models/critics.py` and from the tables of `training/optim.py`, so a name added to a table is accepted at once. The names of the schedulers are a tuple, so the message that lists them keeps one order. No number changes.
+
 ### Changed: one table of encoders
 
 `ENCODERS` in `neural_mi/models/embeddings.py` maps each name of `embedding_model` to its class. The names were written in about eight places. The class attributes `image_input`, `needs_time_axis`, `hidden_dim_list` and `needs_rectangular_input` replace the lists that named encoders for a special case. `DECODERS` in `neural_mi/models/decoders.py` maps an encoder to its decoder, and each decoder says which settings it reads. The allowed values of `embedding_model` and the list of model settings follow from the tables. A call that names a sequential encoder in a grid without a time axis names that encoder in its message. No number changes.
