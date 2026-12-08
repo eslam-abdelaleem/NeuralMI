@@ -342,3 +342,13 @@ Three notes are for later steps. The paragraphs **As executed** of S-02 to S-05 
 3. Four upward imports have no step that removes them: those in `Results.plot`, `Results.animate`, `Results.best` and `permutation._trial`. They are tagged E-14. The **Done when** of E-14 empties both lists of S-03. Moving them to the top of their modules does not end them, so E-14 needs a decision for them.
 
 No question blocks the next phase. The next phase is X, the code that nothing reaches (X-08, X-09 and X-11).
+
+### 8 Dec 2026: phase X
+
+Phase X is done. Its three steps are committed, from X-08 (`dae2b69`) to X-11 (`921f158`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 2892 passed and 2 skipped tests. The fast part gives 2870 passed and 2 skipped tests. No number changed, and the characterisation check passes.
+
+Two notes are for later steps. `set_verbosity` keeps reading levels in capitals and the integers 0 to 4 beside the lower-case levels (X-09, **As executed**). `results._heatmap` is a drawing function that L-07 moves to `visualize/figures.py` with the others (X-11, **As executed**).
+
+No question blocks the next phase. Item 1 of P-07 runs before phase L, as the table of phases says. Phase L follows.
