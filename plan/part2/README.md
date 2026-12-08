@@ -3113,7 +3113,7 @@ contain nothing.
 - [x] L-05 Rows by offset move to `data/offsets.py`, and `utils.py` is deleted
 - [x] L-06 `augmentations.py` moves to `training/`
 - [x] L-07 The figures leave `results.py`
-- [ ] L-08 The setting checks and the data reports leave `run.py`
+- [x] L-08 The setting checks and the data reports leave `run.py`
 - [ ] L-09 The data check leaves `preprocessing.py`
 - [ ] L-10 `logger.py` becomes `messages.py`, and its three jobs separate
 - [ ] L-11 One module for grids

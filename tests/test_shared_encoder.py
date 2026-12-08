@@ -68,7 +68,7 @@ def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
     settings warning says so before any work, and the critic builds as without it."""
     from neural_mi import Model
     from neural_mi.models.critics import ConcatCritic
-    from neural_mi.run import _warn_ineffective_settings
+    from neural_mi.validation import _warn_ineffective_settings
     with pytest.warns(UserWarning, match="shared_encoder.*builds no encoder"):
         _warn_ineffective_settings('estimate', Model(critic_type='concat', shared_encoder=True), None)
     assert isinstance(build_critic('concat', {**_BUILD, 'shared_encoder': True}), ConcatCritic)

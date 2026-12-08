@@ -14,7 +14,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.run import _warn_ineffective_settings
+from neural_mi.validation import _warn_ineffective_settings
 
 RNG = np.random.default_rng(0)
 X = RNG.standard_normal((400, 2)).astype(np.float32)

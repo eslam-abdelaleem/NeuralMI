@@ -24,7 +24,9 @@ from neural_mi.analysis.assemble import (
     split_grid, NETWORK_KEYS,
 )
 from neural_mi.units import NATS_TO_BITS
+from neural_mi.data import check as data_check
 from neural_mi.data.arrays import float_tensor, with_window_axis
+from neural_mi.models.factory import _encoders_scale
 from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
 from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
                                       merge_grid_values)
@@ -39,8 +41,10 @@ from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary
 from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
                                          _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
                                          _draw_training, _overlay_extrapolations, _overlay_training)
-from neural_mi.validation import (check_dimensionality_settings, check_lag_settings,
-                                  check_precision_settings, check_rigorous_settings)
+from neural_mi.analysis.dimensionality import check_dimensionality_settings
+from neural_mi.analysis.lag import check_lag_settings
+from neural_mi.analysis.precision import check_precision_settings
+from neural_mi.analysis.rigorous import check_rigorous_settings
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
@@ -551,7 +555,6 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     from neural_mi.analysis.transfer import te_spec
     from neural_mi.data.rows import kept_rows, record_rows
     from neural_mi.preprocessing import prepare
-    from neural_mi.run import _encoders_scale, _warn_small_sample
     if call.history_window is None:
         raise ValueError("`history_window` must be provided for mode='transfer'.")
     history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)
@@ -607,10 +610,11 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     # trains on, counted from the series' length, and the scale of the series
     # they are cut from.
     n_histories = max(0, int((call.x_run.shape[0] - histories.span) // call.stride) + 1)
-    _warn_small_sample(kept_rows(n_histories, base_params), 'samples', base_params, call.mode,
-                       rows={name: s for name, s in (('x', call.x_run), ('y', call.y_run), ('w', call.w_run))
-                             if s is not None},
-                       processors=call.processor_of, sweep_grid=call.sweep_grid)
+    data_check._warn_small_sample(kept_rows(n_histories, base_params), 'samples', base_params, call.mode,
+                                  rows={name: s for name, s in (('x', call.x_run), ('y', call.y_run), ('w', call.w_run))
+                                        if s is not None},
+                                  processors=call.processor_of, sweep_grid=call.sweep_grid,
+                                  encoder_scales=_encoders_scale(base_params, call.processor_of))
     if call.rigorous and call.bidirectional:
         warnings.warn(
             "Transfer entropy with rigorous=True and bidirectional=True corrects the direction from "

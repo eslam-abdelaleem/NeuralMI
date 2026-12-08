@@ -20,7 +20,6 @@ from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings
 from neural_mi.logger import logger, user_stacklevel
-from neural_mi.validation import ParameterValidator
 
 
 def _empty_value(base_params: Dict[str, Any], side: str) -> float:
@@ -113,6 +112,7 @@ def run_precision_analysis(
     # A direct caller can pass a partial base_params; fill it from the schema as
     # run() does, so a direct call trains exactly what run() would.
     params = dict(base_params)
+    from neural_mi.validation import ParameterValidator
     ParameterValidator({'base_params': params}).apply_defaults()
     [task] = with_device([(x_data, y_data, {**params, '_keep_trained': True}, 'precision')], 1)
     baseline_results = run_training_task(task)
@@ -252,3 +252,16 @@ def run_precision_analysis(
             **({'model_path': model_path} if model_path else {}),
         }
     }
+
+
+def check_precision_settings(validator) -> None:
+    """threshold_ratio lies in (0, 1]."""
+    tr = validator.params.get('threshold_ratio')
+    if tr is not None:
+        ratios = tr if isinstance(tr, (list, tuple)) else [tr]
+        for r in ratios:
+            if not isinstance(r, (int, float)) or not (0 < r <= 1):
+                raise ValueError(
+                    f"threshold_ratio must be a float in (0, 1] "
+                    f"(or a list of such floats), got {r!r}."
+                )

@@ -11,25 +11,26 @@ import time
 import warnings
 import numpy as np
 import torch
-from typing import Union, Optional, Dict, Any, List, Tuple
+from typing import Union, Optional, Dict, Any, List
 import random
 from types import SimpleNamespace
 
 from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
 from collections import OrderedDict
-from dataclasses import fields
 
-from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows, row_geometry
+from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows
 from .data.arrays import float_tensor, with_window_axis
 from .results import Results
-from .validation import ParameterValidator, DataValidator
+from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
+                         _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
+                         _warn_ineffective_settings)
+from .data import check as data_check
+from .data.check import _deferred_window_count, _grid_settings, _warn_if_shift_windows_dead
 from .logger import call_verbosity, collect_repeats, logger, user_stacklevel
-from .models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, _EMBEDDING_CLASSES, _LIST_ENCODERS, _accepts_kwarg,
-                             _names, check_custom_critic, critic_recipe_takes, encoders_scale)
+from .models.factory import _LIST_ENCODERS, _encoders_scale, check_custom_critic
 from .models.io import model_file, resolve_model_path, announce_saving_several
-from .defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PROCESSOR_PARAMS_SCHEMA, default_of, norm_layer_of,
-                       scaled_streams, setting, stream_kind_of, stream_processing)
+from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, scaled_streams, setting, stream_kind_of, stream_processing
 from .analysis.modes import MODES
 import inspect as _inspect
 from .config import (
@@ -38,462 +39,9 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 
-# Settings the data check reads once per call, before any configuration or network: a nonparametric
-# estimate keeps them, and a sweep_grid cannot vary them.
-_CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'small_sample')
 
 # Each mode is declared once, in analysis/modes.py (MODES): its config, its
 # producer, what it accepts and the settings it sets itself.
-
-_PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
-
-
-def _stream_processors(mode, processor_type_x, processor_type_y, w_processor_type, w_data) -> dict:
-    """Each stream's parameter slot, mapped to the processor that reads it, Y's and W's as _run_flat
-    resolved them."""
-    streams = {'processor_params_x': processor_type_x, 'processor_params_y': processor_type_y}
-    if MODES[mode].reads_w and w_data is not None:
-        streams['w_processor_params'] = w_processor_type
-    return streams
-
-
-# Config fields that the parameter schema, and so a sweep_grid, knows by another name.
-_GRID_NAMES = {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction',
-               'name': 'estimator_name', 'params': 'estimator_params'}
-
-
-def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
-    """Every value of `sweep_grid` as a list of the values to run.
-
-    An iterable (list, tuple, range, array, generator) gives one configuration
-    per item and is read once, here. A string, a dict or a scalar is one fixed
-    value; iterating it would split 'mlp' into letters or a dict into its keys.
-    """
-    if sweep_grid is None:
-        return None
-    if not isinstance(sweep_grid, dict):
-        raise TypeError(
-            f"sweep_grid must be a dict of setting names to values, got "
-            f"{type(sweep_grid).__name__}."
-        )
-    grid = {}
-    for key, values in sweep_grid.items():
-        if isinstance(values, (str, bytes, dict)) or not hasattr(values, '__iter__'):
-            grid[key] = [values]
-        elif hasattr(values, 'tolist'):
-            grid[key] = list(values.tolist()) if getattr(values, 'ndim', 1) else [values.tolist()]
-        else:
-            grid[key] = list(values)
-        if not grid[key]:
-            raise ValueError(
-                f"sweep_grid['{key}'] holds no values and leaves the grid no configuration "
-                f"to run. Give it at least one value or remove the key."
-            )
-    return grid
-
-
-def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
-                training: Optional[Training] = None, output: Optional[Output] = None,
-                split: Optional[Split] = None, estimator: Optional[Estimator] = None) -> None:
-    """Refuse a sweep_grid that would run configurations that do not differ, before any work.
-
-    A grid varies the settings of Model, Training, Split, Estimator and the
-    processors. A mode that trains one network runs no grid. A mode's own
-    settings are read once from its config, so a grid over one of them, or over
-    a name no setting has, would run identical configurations and label them as
-    different. So would a grid over a setting that nothing in the call reads
-    (:func:`_unread_settings`), in every configuration of the grid.
-    """
-    import dataclasses
-    spec = MODES[mode]
-    if spec.needs_grid and not sweep_grid:
-        raise ValueError(f"'sweep_grid' required for mode='{mode}'.")
-    if not sweep_grid:
-        return
-    if spec.one_network is not None:
-        trains, instead = spec.one_network
-        raise ValueError(
-            f"mode='{mode}' {trains} and runs no sweep_grid. The grid {sorted(sweep_grid)} would "
-            f"run once with the base configuration. {instead}"
-        )
-    for key, through in spec.sets_itself.items():
-        if key in sweep_grid:
-            raise ValueError(
-                f"mode='{mode}' sets '{key}' itself, through {through}. A sweep_grid over it would "
-                f"be overridden in every configuration. Remove '{key}' from sweep_grid."
-            )
-    mode_keys = set(spec.settings) - {'n_workers'}
-    if spec.config is not None:
-        mode_keys |= {f.name for f in dataclasses.fields(spec.config)}
-    for key in sweep_grid or {}:
-        if key == 'run_id' or key in _PROCESSOR_KEYS:
-            continue
-        if key in _CALL_LEVEL_CHECKS:
-            raise ValueError(
-                f"'{key}' sets the data check, which runs once per call before any configuration. A "
-                f"sweep_grid over it would check every configuration the same way. Run one call per value."
-            )
-        # A network setting wins over a mode setting of the same name, such as
-        # Model(bidirectional=...) for a recurrent encoder in mode='transfer'.
-        if key in BASE_PARAMS_SCHEMA and key != 'output_units':
-            continue
-        if key in mode_keys:
-            raise ValueError(
-                f"mode='{mode}' reads '{key}' once from its config. A sweep_grid over it "
-                f"would run every configuration with the same value. Run one call per value "
-                f"or use a named quantity whose own parameter takes a list (such as "
-                f"transfer_entropy(history_window=[...]))."
-            )
-        if key == 'output_units':
-            raise ValueError(
-                "sweep_grid varies 'output_units'. That setting fixes the units of the whole "
-                "result. Set Output(units=...) and leave it out of the grid."
-            )
-        hint = (f" That config field is swept under the name '{_GRID_NAMES[key]}'."
-                if key in _GRID_NAMES else "")
-        raise ValueError(
-            f"NeuralMI reads no setting named '{key}'. A sweep_grid over it would run the "
-            f"same call in every configuration.{hint} PARAMETERS.md lists the settings a "
-            f"grid can vary."
-        )
-    # A setting that nothing reads in any configuration of the grid, asked the
-    # way the settings warning asks about a fixed one.
-    configs = {Model: model or Model(), Training: training or Training(), Output: output or Output()}
-    names = {cls: {f.name for f in fields(cls)} for cls in configs}
-    judged = [key for key in sweep_grid if any(key in owned for owned in names.values())]
-    if not judged:
-        return
-    import itertools
-    read, why = set(), {}
-    for values in itertools.islice(itertools.product(*(sweep_grid[k] for k in judged)), 1024):
-        point = dict(zip(judged, values))
-        at = {cls: dataclasses.replace(cfg, **{k: v for k, v in point.items() if k in names[cls]})
-              for cls, cfg in configs.items()}
-        unread = set()
-        for group, text in _unread_settings(mode, at[Model], at[Training], at[Output], split, estimator,
-                                            chosen=set(judged)):
-            unread |= set(group)
-            why.update({name: text for name in group})
-        read |= set(judged) - unread
-    for key in judged:
-        if key not in read:
-            raise ValueError(
-                f"sweep_grid varies '{key}', which nothing in this call reads: {why[key]}. Every "
-                f"configuration would train the same networks. Remove '{key}' from the grid."
-            )
-
-
-# Settings that only take effect with particular encoders, read the way
-# models.factory.build_critic routes them to each side's model.
-_HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
-# What a critic without an encoder per side (the concat critic) does not
-# build: it scores the raw pair with one MLP.
-_ENCODER_ONLY = ('embedding_model', 'embedding_dim', 'custom_embedding_cls', 'embedding_model_y',
-                 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_embedding_cls_y', 'shared_encoder')
-
-
-def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[List[str], str]]:
-    """The Model settings in ``chosen`` that no network this call builds reads, each with where it applies.
-
-    Each built-in encoder declares the settings it reads
-    (``BaseEmbedding.settings``), a custom one reads those its ``__init__``
-    names, and the MLPs built around the encoders (the hybrid critic's head,
-    the concat critic's network, the head of a difference term's branched
-    encoder) read the MLP settings. What a network reads can depend on its
-    number of layers (``BaseEmbedding.reads``), so each network is asked at
-    the depth that the call builds it with.
-    """
-    from .models.critics import CRITICS, embeds_each_side
-    from .models.embeddings import MLP
-    critic = model.critic_type or _default_critic(mode)
-    n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
-
-    def depth(hidden_dim, n_layers):
-        # A list hidden_dim gives one layer per width, so an empty list gives none. Otherwise n_layers
-        # gives the number.
-        if isinstance(hidden_dim, list):
-            return len(hidden_dim)
-        return n_layers if n_layers is not None else n_default
-
-    def encoder(custom, name):
-        return custom if custom is not None else _EMBEDDING_CLASSES.get((name or 'mlp').lower())
-
-    x_cls = encoder(model.custom_embedding_cls, model.embedding_model)
-    if model.custom_embedding_cls_y is not None or model.embedding_model_y is not None:
-        y_cls = encoder(model.custom_embedding_cls_y, model.embedding_model_y)
-    else:
-        y_cls = x_cls
-    # Y takes X's width and depth where its own are unset, as models.factory.build_critic builds it.
-    x_depth = depth(model.hidden_dim, model.n_layers)
-    y_depth = depth(model.hidden_dim_y if model.hidden_dim_y is not None else model.hidden_dim,
-                    model.n_layers_y if model.n_layers_y is not None else model.n_layers)
-    sides = [(x_cls, x_depth), (y_cls, y_depth)] if embeds_each_side(critic) else []
-    # The MLPs around the encoders. The concat critic's network is built at the depth of the call. The
-    # hybrid critic's head and the head of a difference term's branched encoder
-    # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
-    if not embeds_each_side(critic):
-        head_depth = x_depth
-    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None:
-        head_depth = 1
-    else:
-        head_depth = None
-
-    def reads(cls, name, n_layers):
-        if cls is None:          # an unknown embedding_model, which the build refuses
-            return True
-        if cls in _EMBEDDING_CLASSES.values():
-            return cls.reads(name, n_layers)
-        return _names(cls, name) or (name == 'bias' and _accepts_kwarg(cls, 'bias'))
-
-    def head_reads(name):
-        return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
-
-    # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
-    of_x = 'hidden_dim=[]' if model.hidden_dim == [] else 'n_layers=0'
-    linear = [of_x] if (x_cls is MLP and x_depth == 0 and sides) or head_depth == 0 else []
-    if sides and y_cls is MLP and y_depth == 0:
-        linear.append('hidden_dim_y=[]' if model.hidden_dim_y == [] else
-                      of_x if model.hidden_dim_y is None and model.hidden_dim == [] else
-                      'n_layers_y=0' if model.n_layers_y == 0 else 'n_layers=0')
-    linear = ' and '.join(dict.fromkeys(linear))
-
-    ignored = []
-    for name in MODEL_SETTINGS:
-        if name not in chosen:
-            continue
-        if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
-            continue
-        where = [f"'{key}'" for key, cls in _EMBEDDING_CLASSES.items() if name in cls.settings]
-        text = f"embedding_model {', '.join(where)}" if where else ""
-        if name in MLP.head_settings:
-            text += (" and to the MLP heads of critic_type='hybrid' or 'concat' and of a difference "
-                     "quantity")
-        if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
-            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only bias"
-        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and cls is not MLP
-                                     and 'dropout' in cls.settings for cls, _ in sides):
-            text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
-        ignored.append(([name], f"{name} (applies to {text.strip()})"))
-    if not embeds_each_side(critic):
-        unbuilt = [name for name in _ENCODER_ONLY if name in chosen]
-        if unbuilt:
-            ignored.append((unbuilt, f"{', '.join(unbuilt)} (critic_type='{critic}' scores the raw pair with "
-                                     f"one MLP and builds no encoder)"))
-    return ignored
-_DECODER_SETTINGS = ('decoder_lambda', 'decoder_lambda_x', 'decoder_lambda_y',
-                     'decoder_output_activation_x', 'decoder_output_activation_y')
-
-
-def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] = None) -> List[Tuple[List[str], str]]:
-    """The rotation settings in ``output`` that nothing in this call reads.
-
-    The final embeddings are rotated when they are returned, and the per-epoch
-    history when it is tracked.
-    """
-    if output is None:
-        return []
-    returned, tracked = bool(output.return_embeddings), bool(output.track_embeddings)
-    rotated = bool(output.return_rotated_embeddings)
-    asked = (lambda name: name in chosen) if chosen is not None else (lambda name: bool(getattr(output, name)))
-    ignored = []
-    if asked('return_rotated_embeddings') and not (returned or tracked):
-        ignored.append((['return_rotated_embeddings'],
-                        "return_rotated_embeddings (needs return_embeddings or track_embeddings)"))
-    if asked('rotated_embeddings_per_epoch') and not (rotated and tracked):
-        ignored.append((['rotated_embeddings_per_epoch'], "rotated_embeddings_per_epoch (needs track_embeddings "
-                                                          "and return_rotated_embeddings)"))
-    if asked('return_rotation_matrices') and not rotated:
-        ignored.append((['return_rotation_matrices'], "return_rotation_matrices (needs return_rotated_embeddings)"))
-    return ignored
-
-
-def _default_critic(mode: str) -> str:
-    """The critic a call of ``mode`` builds when it names none: the mode's own, or the schema's default."""
-    return MODES[mode].critic or default_of('critic_type')
-
-
-def _unread_settings(mode: str, model: Optional[Model], training: Optional[Training],
-                     output: Optional[Output] = None, split: Optional[Split] = None,
-                     estimator: Optional[Estimator] = None,
-                     chosen: Optional[set] = None) -> List[Tuple[List[str], str]]:
-    """The Model, Training, Output and Split settings that nothing this call builds or runs reads.
-
-    Each group is the settings' names and the text that says why. ``chosen``
-    names the settings asked about. By default they are the ones the caller set
-    away from their default, so a setting spelled out at its default goes
-    unremarked. The settings warning and the grid check both ask here: a
-    setting nothing reads is ignored with a warning, and a grid over one is
-    refused (:func:`_check_grid`).
-    """
-    from .estimators import NONPARAMETRIC
-
-    def set_away(cfg, name):
-        if cfg is None or not hasattr(cfg, name):
-            return False
-        if chosen is not None:
-            return name in chosen
-        value = getattr(cfg, name)
-        if value is None or not np.isscalar(value):
-            return value is not None
-        return value != BASE_PARAMS_SCHEMA.get(name, {}).get('default')
-
-    groups = []
-    if estimator is not None and estimator.name in NONPARAMETRIC:
-        # Nothing is trained: every Model, Training and Split setting goes unread.
-        unread = sorted(f.name for cfg in (model, training, split) if cfg is not None
-                        for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS)
-        if unread:
-            groups.append((unread, f"{', '.join(unread)} (estimator='{estimator.name}' trains no network "
-                                   f"and estimates on every row)"))
-        return groups
-
-    model_set = {f.name for f in fields(model) if set_away(model, f.name)} if model is not None else set()
-    if model is not None and model.custom_critic is not None:
-        takes = critic_recipe_takes(model.custom_critic)
-        taken = set(CRITIC_SETTINGS) if takes is None else takes
-        # The trainer reads use_variational and beta whatever builds the critic:
-        # the loss is the KL term the critic returns minus beta times the MI term.
-        others = sorted(model_set - {'custom_critic', 'use_variational', 'beta'} - taken)
-        if others:
-            groups.append((others, f"{', '.join(others)} (custom_critic builds the critic and takes only the "
-                                   f"settings it names)"))
-        if 'beta' in model_set and not (model.use_variational or False):
-            groups.append((['beta'], "beta (use_variational=True only)"))
-    else:
-        if model is not None:
-            groups += _unread_model_settings(mode, model, model_set)
-        critic = (model.critic_type if model is not None else None) or _default_critic(mode)
-        head = [n for n in _HEAD_SETTINGS if n in model_set]
-        if set_away(training, 'lr_head_multiplier'):
-            head.append('lr_head_multiplier')
-        if head and critic != 'hybrid':
-            groups.append((head, f"{', '.join(head)} (critic_type='hybrid' only)"))
-        if 'beta' in model_set and not (model.use_variational or False):
-            groups.append((['beta'], "beta (use_variational=True only)"))
-        decoder = [n for n in _DECODER_SETTINGS if n in model_set]
-        if decoder and not (model.use_decoder or False):
-            groups.append((decoder, f"{', '.join(decoder)} (use_decoder=True only)"))
-    for key, through in MODES[mode].sets_itself.items():
-        if key in model_set:
-            groups.append(([key], f"{key} (mode='{mode}' sets it from {through})"))
-    groups += _rotation_settings_ignored(output, chosen)
-    if split is not None and (split.train_indices is not None or split.test_indices is not None):
-        keys = {'mode': 'split_mode', 'train_fraction': 'train_fraction', 'n_test_blocks': 'n_test_blocks',
-                'gap_fraction': 'split_gap_fraction'}
-        replaced = [name for name, key in keys.items()
-                    if getattr(split, name) not in (None, BASE_PARAMS_SCHEMA[key]['default'])]
-        if replaced:
-            groups.append(([keys[name] for name in replaced],
-                           f"Split {', '.join(replaced)} (train_indices and test_indices replace the split)"))
-    return groups
-
-
-def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Optional[Training],
-                               output: Optional[Output] = None, split: Optional[Split] = None,
-                               estimator: Optional[Estimator] = None) -> None:
-    """Warn about Model, Training, Output and Split settings that this call would ignore.
-
-    Only values the caller set away from their default count, so a setting
-    that is spelled out at its default does not warn.
-    """
-    groups = _unread_settings(mode, model, training, output, split, estimator)
-    if groups:
-        warnings.warn(
-            f"These settings have no effect in this call and are ignored: "
-            f"{'; '.join(text for _, text in groups)}.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
-
-
-def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
-                    has_y: bool, permutation_test: bool, rigorous: bool) -> None:
-    """Refuse, before any work, what the call asks of a mode or critic that cannot give it: a permutation
-    null, returned embeddings, or the embeddings of a critic that has none (analysis/modes.py, MODES)."""
-    from .models.critics import embeds_each_side
-    spec = MODES[mode]
-    if permutation_test:
-        if spec.permutation is not None:
-            raise ValueError(
-                f"permutation_test=True is not supported for mode='{mode}'. {spec.permutation} "
-                f"Permutation testing is available for "
-                f"{', '.join(repr(m) for m, s in MODES.items() if s.permutation is None)}."
-            )
-        if rigorous:
-            raise ValueError(
-                "permutation_test=True is not supported with rigorous=True or with "
-                "mode='rigorous'. The extrapolation reports its own error estimate. Test "
-                "the plain estimate (rigorous=False) against its null."
-            )
-        if not has_y:
-            raise ValueError(
-                f"permutation_test=True needs y_data for mode='{mode}'. The null moves X against Y. "
-                f"Without Y every pair is two channels of X, which move together and leave no null "
-                f"to compute."
-            )
-    flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
-                         'return_rotation_matrices') if output is not None and getattr(output, k)]
-    if flags and spec.embeddings is not None:
-        raise ValueError(
-            f"Output({flags[0]}=...) is not available for mode='{mode}': {spec.embeddings}. "
-            f"Use mode='estimate' or mode='sweep' on the pair whose embeddings you want."
-        )
-    if spec.reads_embeddings and (model is None or model.custom_critic is None):
-        critics = {(model.critic_type if model is not None else None) or _default_critic(mode)}
-        if 'critic_type' in (sweep_grid or {}):
-            critics |= set(sweep_grid['critic_type'])
-        cannot = sorted(c for c in critics if not embeds_each_side(c))
-        if cannot:
-            raise ValueError(
-                f"mode='{mode}' reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
-                f"gives none: it scores X and Y jointly. Use the default '{_default_critic(mode)}' or "
-                f"'separable'."
-            )
-
-
-def _check_estimator_params(estimator: Optional[Estimator]) -> None:
-    """Refuse estimator parameters the chosen estimator does not take, before any work."""
-    from .estimators import ESTIMATORS, NONPARAMETRIC
-    if estimator is None or not estimator.params:
-        return
-    name = estimator.name or BASE_PARAMS_SCHEMA['estimator_name']['default']
-    bound = ESTIMATORS.get(name) or NONPARAMETRIC.get(name)
-    if bound is None:
-        return  # an unknown name is refused with the other settings
-    takes = [p for p in _inspect.signature(bound).parameters if p not in ('scores', 'x', 'y', 'seed')]
-    unknown = sorted(set(estimator.params) - set(takes))
-    if unknown:
-        allowed = ', '.join(repr(p) for p in takes) or 'no parameters'
-        raise ValueError(
-            f"Estimator(params=...) names {unknown}. The '{name}' estimator takes {allowed}."
-        )
-
-
-def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
-                        analysis_kwargs: dict) -> None:
-    """Refuse custom split indices wherever they would index the wrong rows.
-
-    The indices address the rows the network trains on. They mean what the
-    caller intends only when those rows are the ones the caller passed.
-    """
-    if (train_indices is None) != (test_indices is None):
-        raise ValueError(
-            "Split(train_indices=...) and Split(test_indices=...) are used together. "
-            "Pass both or neither."
-        )
-    reason = MODES[mode].rows_differ
-    if reason is None and analysis_kwargs.get('rigorous'):
-        reason = 'trains on chunks of the data with rigorous=True'
-    if reason is None and analysis_kwargs.get('lag'):
-        reason = 'shifts one half of the data in time by lag'
-    if reason is None and processed:
-        reason = 'windows the data first and trains on the windows it builds'
-    if reason is not None:
-        raise ValueError(
-            f"Split(train_indices=..., test_indices=...) indexes the rows the network "
-            f"trains on. mode='{mode}' {reason}. The indices would then address rows other "
-            f"than the ones you passed. Pass the prepared rows as the data or split with "
-            f"Split(mode=...) and Split(train_fraction=...)."
-        )
 
 
 def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> dict:
@@ -601,22 +149,6 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
 def _accepted(values: dict, processor: Optional[str]) -> dict:
     accepted = PROCESSOR_PARAMS_SCHEMA.get(processor, ())
     return {k: v for k, v in values.items() if k in accepted}
-
-
-def _grid_settings(base_params: dict, sweep_grid: Optional[dict], names) -> List[dict]:
-    """The params of every configuration of `sweep_grid` that differs in the settings ``names``:
-    `base_params` with the grid's values of those settings in place. A check or a message made once per
-    call reads its settings through this, so that it judges every configuration of a grid rather than the
-    base configuration alone."""
-    from .analysis.assemble import split_grid
-    varied = {k: v for k, v in (sweep_grid or {}).items() if k in names}
-    return [{**base_params, **combo} for combo in split_grid(varied)[0]]
-
-
-def _listed(values) -> str:
-    """The distinct values, in order, as a phrase: '64', '16 and 64', '16, 32 and 64'."""
-    distinct = list(dict.fromkeys(str(v) for v in values))
-    return distinct[0] if len(distinct) == 1 else f"{', '.join(distinct[:-1])} and {distinct[-1]}"
 
 
 # The settings that say which network takes a list of widths and which depth stands beside the list.
@@ -1456,10 +988,11 @@ def _run_flat(
                 base_params['_n_windows_retained'] = _rows_built['retention'][1]
             if _plan.geometry() is not None:
                 record_rows(base_params, _plan.geometry())
-            _warn_small_sample(_n_rows, 'windows' if _windowed else 'samples', base_params, mode,
-                               rows=dict(_rows_built['windows']),
-                               processors={name: s.processor for name, s in _streams.items()},
-                               sweep_grid=sweep_grid)
+            _processors = {name: s.processor for name, s in _streams.items()}
+            data_check._warn_small_sample(_n_rows, 'windows' if _windowed else 'samples', base_params, mode,
+                                          rows=dict(_rows_built['windows']), processors=_processors,
+                                          sweep_grid=sweep_grid,
+                                          encoder_scales=_encoders_scale(base_params, _processors))
             x_run_data, y_run_data = _plan, None
         elif _spec.windows_in_task or _shifts:
             logger.info("Windowing inside each training task.")
@@ -1480,10 +1013,11 @@ def _run_flat(
                     # Filters that remove windows later (drop_empty_windows) are not in the
                     # prediction, so the rows built at offset 0 bound it from above.
                     _n_counted = min(_n_counted, next(iter(_at_zero.values())).shape[0])
-                _warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
-                                   rows=None if _at_zero is None else dict(_at_zero),
-                                   processors={name: s.processor for name, s in _streams.items()},
-                                   sweep_grid=sweep_grid)
+                _processors = {name: s.processor for name, s in _streams.items()}
+                data_check._warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
+                                              rows=None if _at_zero is None else dict(_at_zero),
+                                              processors=_processors, sweep_grid=sweep_grid,
+                                              encoder_scales=_encoders_scale(base_params, _processors))
                 del _at_zero
         elif processor_type_x is None and processor_type_y is None:
             # Fast path: data is already pre-processed. Convert to tensors inline and skip
@@ -1500,8 +1034,9 @@ def _run_flat(
                 base_params['processor_params_y'] = {}
             base_params['processor_params_x']['preprocessed'] = True
             base_params['processor_params_y']['preprocessed'] = True
-            _warn_small_sample(kept_rows(x_run_data.shape[0], base_params), 'samples', base_params, mode,
-                               rows={'x': x_run_data, 'y': y_run_data}, sweep_grid=sweep_grid)
+            data_check._warn_small_sample(kept_rows(x_run_data.shape[0], base_params), 'samples', base_params, mode,
+                                          rows={'x': x_run_data, 'y': y_run_data}, sweep_grid=sweep_grid,
+                                          encoder_scales=_encoders_scale(base_params))
             if _spec.needs_y and y_run_data is None:
                 raise ValueError(f"y_data must be provided for mode '{mode}'.")
         else:
@@ -1532,10 +1067,11 @@ def _run_flat(
             if _rows_built['retention'] is not None:
                 base_params['_n_windows_built'], base_params['_n_windows_retained'], \
                     base_params['_window_retention'] = _rows_built['retention']
-            _warn_small_sample(len(_plan), 'windows', base_params, mode,
-                               rows={'x': x_run_data, 'y': y_run_data},
-                               processors={'x': processor_type_x, 'y': _effective_processor_type_y},
-                               sweep_grid=sweep_grid)
+            _processors = {'x': processor_type_x, 'y': _effective_processor_type_y}
+            data_check._warn_small_sample(len(_plan), 'windows', base_params, mode,
+                                          rows={'x': x_run_data, 'y': y_run_data}, processors=_processors,
+                                          sweep_grid=sweep_grid,
+                                          encoder_scales=_encoders_scale(base_params, _processors))
 
         _warn_if_shift_windows_dead(base_params, mode, _shifts or (_spec.builds_own_rows and stride > 1),
                                     user_set_keys=_pre_default_keys, offsets=_spec.builds_own_rows)
@@ -1606,186 +1142,3 @@ _ENGINE_PARAMS = frozenset(
 ) - {'x_data', 'y_data'}
 
 
-
-
-def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
-    """``(count, unit)`` of the rows X yields once the tasks have windowed it,
-    or None when X's shape does not say.
-
-    A spike population is counted from its time span, a regular stream from its
-    length, both in the stream's own units (seconds with a clock or a
-    ``sample_rate``, samples otherwise). ``largest_lag`` is taken off the extent,
-    since a lag shortens the stretch where X and Y overlap.
-    """
-    from .analysis.permutation import _spike_population_extent
-    from .data.shift_windowing import resolve_step_size, seconds_to_samples, safe_n_windows
-    wp = base_params.get('processor_params_x') or {}
-    window = wp.get('window_size')
-    if isinstance(x_data, list):
-        if window is None:
-            return None
-        t_start, t_end = _spike_population_extent(x_data, base_params, 'x')
-        step = resolve_step_size(window, wp.get('step_size'))
-        # A plan that shifts leaves one step at its end (neural_mi/data/plan.py).
-        span = t_end - t_start - largest_lag - (step if base_params.get('shift_windows') else 0.0)
-        return max(0, int((span - window) // step) + 1), 'windows'
-    if getattr(x_data, 'ndim', None) is None:
-        return None
-    if window is None:
-        return max(0, x_data.shape[0] - int(round(largest_lag))), 'samples'
-    if getattr(x_data, 'ndim', None) != 2:
-        return None
-    period = 1.0 / wp['sample_rate'] if wp.get('sample_rate') else 1.0
-    step = seconds_to_samples(resolve_step_size(window, wp.get('step_size')), period)
-    n_rows = x_data.shape[0] - int(round(largest_lag / period))
-    return safe_n_windows(max(n_rows, 0), seconds_to_samples(window, period), step,
-                          step - 1 if base_params.get('shift_windows') else 0), 'windows'
-
-
-def _held_out_count(n_rows: int, base_params: dict) -> int:
-    """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
-    ``train_fraction`` leaves (``trainer.held_out_rows``, the count the split itself takes)."""
-    from .training.trainer import held_out_rows
-    test_indices = base_params.get('test_indices')
-    if test_indices is not None:
-        return len(test_indices)
-    return held_out_rows(n_rows, setting(base_params, 'train_fraction'))
-
-
-def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dict[str, bool]:
-    """Whether the encoders this call builds scale the input from each stream: as run() decided for the
-    stream, or else as the kind of its processor in ``processors`` gives, when the setting reaches the
-    encoders (models.factory.encoders_scale)."""
-    reaches = encoders_scale(setting(base_params, 'input_scaling'), base_params.get('custom_critic'))
-    decided = base_params.get('_scaled_streams') or scaled_streams(
-        base_params, {name: stream_kind_of(kind, base_params.get(f'processor_params_{name}'))
-                      for name, kind in (processors or {}).items()})
-    return {name: reaches and mode is not None for name, mode in decided.items()}
-
-
-def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dict],
-                 processors: Optional[dict], sweep_grid: Optional[dict] = None) -> None:
-    """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
-    and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
-    processor built far from unit scale warn when the encoders leave them as they are; a continuous
-    stream's scale was checked before its rows were built (neural_mi/preprocessing.py). A categorical
-    processor's rows are one-hot or probabilities, with no unit to remove."""
-    from .estimators import NONPARAMETRIC
-    from .training.trainer import too_few_held_out
-    scale_band, sample_rows = setting(base_params, 'scale_band'), setting(base_params, 'sample_rows')
-    trained = [p for p in _grid_settings(base_params, sweep_grid, ('estimator_name', 'train_fraction',
-                                                                   'batch_size'))
-               if p.get('estimator_name') not in NONPARAMETRIC]
-    counts = sorted({_held_out_count(n_samples, p) for p in trained})
-    if not trained:
-        held = "a nonparametric estimate holds none out"
-    elif len(counts) == 1:
-        held = f"{counts[0]} of them held out"
-    else:
-        held = f"{counts[0]} to {counts[-1]} of them held out, as train_fraction varies"
-    short = sorted((_held_out_count(n_samples, p), setting(p, 'batch_size')) for p in trained
-                   if too_few_held_out(_held_out_count(n_samples, p), setting(p, 'batch_size')))
-    if short:
-        # Not a warning: the curve warnings name the count when it matters.
-        n_held_out, batch = short[0]
-        held += (f", fewer than one training batch (batch_size={batch})"
-                 + (" in some configurations of the grid" if len(short) < len(trained) else "")
-                 + f", so the held-out curve's noise is large and its ceiling of log({n_held_out}) low")
-    scales = []
-    for name, data in (rows or {}).items():
-        if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
-            continue
-        # The first rows tell the scale; reading every row would copy a large dataset.
-        sample = data[:sample_rows]
-        scale = float(np.std(sample.detach().cpu().numpy() if torch.is_tensor(sample) else sample))
-        scales.append(f"{name} {scale:.3g}")
-        kind = (processors or {}).get(name)
-        if (kind == 'spike' and not 1.0 / scale_band <= scale <= scale_band
-                and not _encoders_scale(base_params, processors).get(name, False)):
-            side = base_params.get(f'processor_params_{name}') or {}
-            if side.get('bin_size') is not None:
-                held_in = ("They hold spike counts per bin, divided by the bin width when normalize_bins is "
-                           "set, which makes them rates. normalize_bins=False keeps the counts.")
-            else:
-                held_in = "They hold spike times within each window, in the stream's time unit."
-            warnings.warn(
-                f"The rows {name}'s spike processor builds have a typical scale of {scale:.3g}, more than "
-                f"a factor of Preprocessing(scale_band={scale_band:g}) from unit scale, where the networks start. "
-                f"{held_in} Model(input_scaling='auto'), the default, divides them by one number for the whole "
-                f"stream. That removes the unit and keeps the neurons' relative scales.",
-                UserWarning, stacklevel=user_stacklevel(),
-            )
-    logger.info(f"Data check: {n_samples} {unit} reach the estimator, {held}"
-                + (f"; their scale is {', '.join(scales)}" if scales else "") + ".")
-
-
-def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
-                       mode: str = 'estimate', rows: Optional[dict] = None,
-                       processors: Optional[dict] = None, sweep_grid: Optional[dict] = None) -> None:
-    """The warning for a small dataset, whether the caller passed arrays or the
-    library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
-    in all. The rows' part of the data check (:func:`_report_rows`) is reported
-    here, where their count is known. It says when fewer rows are held out than
-    one training batch, which is not a warning of its own: it costs the curve
-    only where the curve then cannot be read, and every warning about the curve
-    names the count (:func:`neural_mi.training.epochs.warn_about_curve`). The
-    advice reads the settings of every configuration of `sweep_grid`."""
-    _report_rows(n_samples, unit, base_params, rows, processors, sweep_grid)
-    small_sample = setting(base_params, 'small_sample')
-    if not 0 < n_samples < small_sample:
-        return
-    configs = _grid_settings(base_params, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
-                                                       'optimizer', 'optimizer_params'))
-    tips = []
-    if any(setting(p, 'dropout') == 0.0 for p in configs):
-        tips.append("a dropout above 0")
-    if any(norm_layer_of(p) is None for p in configs):
-        tips.append("norm_layer='layer'")
-    hidden = _listed(setting(p, 'hidden_dim') for p in configs)
-    embed = _listed(setting(p, 'embedding_dim') for p in configs)
-    tips.append(f"a smaller hidden_dim (now {hidden}) and embedding_dim (now {embed})")
-    if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
-        tips.append("optimizer='adamw' with a weight_decay in optimizer_params")
-    warnings.warn(
-        f"Only {n_samples} {unit} reach the estimator, which is fewer than Training(small_sample="
-        f"{small_sample}). "
-        f"The samples an estimate needs grow "
-        f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "
-        f"dimensions that carry the shared information and I is the information itself. "
-        f"Neither is known before estimating. A few latent dimensions that carry several bits need "
-        f"few samples. Many dimensions or little information need far more. "
-        f"mode='rigorous' tests whether the estimate still moves with the sample size. At "
-        f"this size regularisation also helps: {'; '.join(tips)}.",
-        UserWarning, stacklevel=user_stacklevel(),
-    )
-
-
-def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
-                                user_set_keys: Optional[set] = None, offsets: bool = False) -> None:
-    """Warn when an explicit shift_windows=True cannot take effect on this call.
-
-    Rows a processor cuts from raw streams move in every mode but transfer
-    entropy, and rows built by offset move when a stride above one thins them.
-    ``shifts`` says whether this call's rows move. Only an explicit setting
-    warns (a key in `user_set_keys`, the keys present before defaults were
-    applied); the schema default stays silent.
-    """
-    if user_set_keys is not None and 'shift_windows' not in user_set_keys:
-        return
-    if base_params.get('shift_windows') is not True or shifts or base_params.get(PHASES_KEY):
-        return
-    if row_geometry(base_params) is not None or offsets:
-        # Rows built by offset at every step of their series (stride=1).
-        warnings.warn(
-            "shift_windows=True has no effect here: the rows start one step apart, so a shift "
-            "would only relabel them. The rows of a quantity built by time offsets shift when a "
-            "stride above one thins them. Set Training(shift_windows=False) to silence this warning.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
-        return
-    warnings.warn(
-        f"shift_windows=True has no effect for mode='{mode}' here: no processor windows the streams, so "
-        "there are no windows to move. "
-        f"Set Training(shift_windows=False) to silence this warning.",
-        UserWarning, stacklevel=user_stacklevel(),
-    )

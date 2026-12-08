@@ -28,7 +28,8 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # E. `run` becomes `engine.py` (E-14). The package itself holds the public names and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
-    1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
+    1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
+        'data.rows',
         'data.offsets', 'data.shift_windowing', 'data.static', 'data.temporal'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim', 'training.spectrum',
@@ -49,16 +50,17 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # takes the entries that no earlier step names.
 UPWARD = {
     # L-03 moves the spectrum functions to `training/`.
-    # L-08 moves the checks out of `run.py` and the check of each mode into the module of its procedure.
-    ('analysis.modes', '', 'validation'): 'L-08',
-    ('analysis.modes', '_prepare_transfer', 'run'): 'L-08',
     # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
     ('analysis.modes', '', 'visualize.figures'): 'E-11',
     ('results', 'Results._spec', 'analysis.modes'): 'E-11',
     ('results', 'Results.best', 'analysis.modes'): 'E-11',
     # E-12 gives each analysis function its resolved settings.
-    ('analysis.precision', '', 'validation'): 'E-12',
+    ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
+    ('data.check', '_grid_settings', 'analysis.assemble'): 'E-14',
+    ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
+    ('data.check', '_report_rows', 'estimators'): 'E-14',
+    ('data.check', '_report_rows', 'training.trainer'): 'E-14',
     ('results', 'Results.compare', 'visualize.figures'): 'E-14',
     ('results', 'Results.plot', 'visualize.figures'): 'E-14',
     ('analysis.permutation', '_trial', 'analysis.modes'): 'E-14',
@@ -71,9 +73,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # L-08 moves the checks out of `run.py` and the check of each mode into the module of its procedure.
-    ('analysis.modes', '_prepare_transfer', 'run'): 'L-08',
-    ('validation', 'ParameterValidator._validate_mode_kwargs', 'analysis.modes'): 'L-08',
     # L-12 moves `device.py` next to the code that it times.
     ('device', '_time', 'analysis.task'): 'L-12',
     # L-13 moves these imports to the top of their modules. They avoid no cycle today.
@@ -120,24 +119,13 @@ INSIDE_FUNCTIONS = {
     ('quantities', '_with_save_path', 'config'): 'L-13',
     ('quantities', '_with_settings', 'config'): 'L-13',
     ('run', '_announce_call', 'analysis.assemble'): 'L-13',
-    ('run', '_check_estimator_params', 'estimators'): 'L-13',
-    ('run', '_check_requests', 'models.critics'): 'L-13',
-    ('run', '_deferred_window_count', 'analysis.permutation'): 'L-13',
-    ('run', '_deferred_window_count', 'data.shift_windowing'): 'L-13',
-    ('run', '_grid_settings', 'analysis.assemble'): 'L-13',
-    ('run', '_held_out_count', 'training.trainer'): 'L-13',
     ('run', '_preparation_grid', 'analysis.assemble'): 'L-13',
-    ('run', '_report_rows', 'estimators'): 'L-13',
-    ('run', '_report_rows', 'training.trainer'): 'L-13',
     ('run', '_run_flat', 'analysis.modes'): 'L-13',
     ('run', '_run_flat', 'analysis.permutation'): 'L-13',
     ('run', '_run_flat', 'data.handler'): 'L-13',
     ('run', '_run_flat', 'data.plan'): 'L-13',
     ('run', '_run_flat', 'preprocessing'): 'L-13',
     ('run', '_run_preparation_grid', 'analysis.assemble'): 'L-13',
-    ('run', '_unread_model_settings', 'models.critics'): 'L-13',
-    ('run', '_unread_model_settings', 'models.embeddings'): 'L-13',
-    ('run', '_unread_settings', 'estimators'): 'L-13',
     ('run', '_warn_depths_beside_a_list', 'models.critics'): 'L-13',
     ('run', 'run', 'estimators'): 'L-13',
     ('run', 'run', 'preprocessing'): 'L-13',
@@ -151,7 +139,13 @@ INSIDE_FUNCTIONS = {
     ('visualize.figures', '_draw_components', 'analysis.modes'): 'E-11',
     ('visualize.figures', '_draw_directions', 'analysis.modes'): 'E-11',
     ('visualize.plot', 'plot_bias_correction_fit', 'analysis.rigorous'): 'E-11',
+    # E-12 gives each analysis function its resolved settings.
+    ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
+    ('data.check', '_grid_settings', 'analysis.assemble'): 'E-14',
+    ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
+    ('data.check', '_report_rows', 'estimators'): 'E-14',
+    ('data.check', '_report_rows', 'training.trainer'): 'E-14',
     ('results', 'Results.compare', 'visualize.figures'): 'E-14',
     ('results', 'Results.plot', 'visualize.figures'): 'E-14',
     ('analysis.permutation', '_trial', 'analysis.modes'): 'E-14',

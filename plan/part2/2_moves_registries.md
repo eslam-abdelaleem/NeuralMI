@@ -199,6 +199,8 @@ reports on the data (1613-1794). `analysis/modes.py:552` imports `_warn_small_sa
 **Done when.** `modes.py` has no import of `neural_mi.run`, and `validation.py` imports `MODES`
 at module level.
 
+**As executed.** `_grid_settings` and `_listed` move to `data/check.py` with the reports that use them. `run.py` imports them from there. `_encoders_scale` is in `models/factory.py` beside `encoders_scale`, because it reads the model settings and both `run.py` and `modes.py` call it. Each caller passes its value to `_warn_small_sample` as `encoder_scales`. `_spike_population_extent` of item 3 is in `data/check.py`. `run.py` and `modes.py` call the data check through the module, so `tests/test_data_check_routes.py` spies on `neural_mi.data.check`. `precision.py` imports `ParameterValidator` inside `run_precision_analysis`, because `validation.py` imports `MODES` at its top and the import at the top of `precision.py` would close a cycle. E-12 removes that import. The data check reads the grid (`split_grid` of `analysis/assemble.py`), the split (`held_out_rows` and `too_few_held_out` of the trainer) and the table `NONPARAMETRIC` of the estimators. All three are in higher layers than `data/`. The reports import them inside their functions, as `run.py` did, and four new entries of `tests/test_layers.py` carry the tag E-14. T-01 and R-03 move these names but leave the dependency, so E-14 needs a decision for them. Sixteen entries leave the lists of S-03, among them every entry tagged L-08.
+
 ### L-09 The data check leaves `preprocessing.py`
 
 **After Part 1.** `apply_preprocessing` (preprocessing.py:367) calls `stream_kind` at line 401. Once

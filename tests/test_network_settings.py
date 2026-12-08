@@ -237,7 +237,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert 'dropout' not in self.messages(critic_type='concat', n_layers=1, dropout=0.2)[0]
 
     def test_the_head_of_a_difference_term_reads_the_settings_of_a_head(self):
-        from neural_mi.run import _unread_settings
+        from neural_mi.validation import _unread_settings
         params = _params(n_layers=0, _difference_term=True, dropout=0.3)
         assert _modules(build_critic('separable', params).embedding_net_x.head, nn.Dropout)
         assert _unread_settings('conditional', nmi.Model(n_layers=0, dropout=0.3), None) == []
@@ -285,7 +285,7 @@ class TestADepthOfZeroForYIsAValue:
             build_critic('separable', _params(embedding_model='gru', n_layers=0))
 
     def test_the_settings_warning_names_the_depth_of_y(self):
-        from neural_mi.run import _unread_settings
+        from neural_mi.validation import _unread_settings
         # The CNN reads no dropout, and the linear encoder of Y has no hidden layer for it.
         model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', n_layers_y=0, dropout=0.2)
         (names, text), = _unread_settings('estimate', model, None)
@@ -355,7 +355,7 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
             build_critic('hybrid', _params(hidden_dim_head=[]))
 
     def test_the_settings_warning_names_the_list(self):
-        from neural_mi.run import _unread_settings
+        from neural_mi.validation import _unread_settings
         (names, text), = _unread_settings('estimate', nmi.Model(hidden_dim=[], dropout=0.2), None)
         assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim=[])' in text
         model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', hidden_dim_y=[], dropout=0.2)

@@ -271,3 +271,19 @@ def run_lag_analysis(
     sweep_runner = ParameterSweep(x_data=x_data, y_data=y_data, base_params=base_params)
     # Every lag's task windows its data and reports the windows it trained on.
     return sweep_runner._run_parallel(with_device(all_tasks, n_workers or 1), n_workers=n_workers)
+
+
+def check_lag_settings(validator) -> None:
+    """lag_range entries must be numeric (int for sample lags, float for time lags)."""
+    _, lr = validator._mode_kwarg('lag_range')
+    if lr is not None:
+        items = list(lr)
+        non_numeric = [x for x in items
+                       if not isinstance(x, (int, float, np.integer, np.floating))]
+        if non_numeric:
+            raise ValueError(
+                f"lag_range entries must all be numeric. Non-numeric "
+                f"values: {non_numeric[:5]}{'...' if len(non_numeric) > 5 else ''}. "
+                f"Use range(-10, 11), a list of integers or np.arange(...) for "
+                f"time-based lags (for example spike trains)."
+            )

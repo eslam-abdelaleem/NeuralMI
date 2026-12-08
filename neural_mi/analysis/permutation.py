@@ -34,6 +34,7 @@ from tqdm.auto import tqdm
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.assemble import _hashable, aggregate
+from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.shift_windowing import seconds_to_samples
 from neural_mi.logger import CapturedTask, logger, released, user_stacklevel
@@ -47,24 +48,6 @@ from neural_mi.seeds import network_seed
 
 def _is_spike_list(data: Any) -> bool:
     return isinstance(data, list) and bool(data) and not np.isscalar(data[0])
-
-
-def _spike_population_extent(spikes: list, base_params: dict, side: str = 'x') -> Tuple[float, float]:
-    """``(t_start, t_end)`` of a raw spike-time population.
-
-    Follows ``SpikeDataset.get_temporal_extent()``: ``t_start`` is the earliest
-    spike across neurons, and ``t_end`` is ``processor_params_<side>['n_seconds']``
-    when the caller set it (a recording can extend past its last spike),
-    otherwise the latest spike across neurons.
-    """
-    valid = [np.asarray(st) for st in spikes if len(st) > 0]
-    t_start = min((st[0] for st in valid), default=0.0)
-    n_seconds = (base_params.get(f'processor_params_{side}') or {}).get('n_seconds')
-    if n_seconds is not None:
-        t_end = float(n_seconds)
-    else:
-        t_end = max((st[-1] for st in valid), default=0.0)
-    return float(t_start), float(t_end)
 
 
 def _circular_offset(length: float, integer: bool, min_shift: float) -> float:

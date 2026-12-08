@@ -297,12 +297,15 @@ class TestTheCheckSettings:
         assert 'own past predicts up to' in caplog.text and "Preprocessing(time='ar')" not in caplog.text
 
     def test_sample_rows(self):
-        from neural_mi.run import _report_rows
+        from neural_mi.data.check import _report_rows
+        from neural_mi.models.factory import _encoders_scale
         # The first ten rows are a thousand times smaller than the rest.
         rows = {'x': torch.cat([torch.rand(10, 3, 5) * 1e-3, torch.rand(990, 3, 5)])}
         unscaled = {'input_scaling': 'none'}
-        _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, {'x': 'spike'})
-        _, first = _caught(_report_rows, 1000, 'windows', {'sample_rows': 10, **unscaled}, rows, {'x': 'spike'})
+        scales = _encoders_scale(unscaled, {'x': 'spike'})
+        _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, {'x': 'spike'}, encoder_scales=scales)
+        _, first = _caught(_report_rows, 1000, 'windows', {'sample_rows': 10, **unscaled}, rows, {'x': 'spike'},
+                           encoder_scales=scales)
         assert not any('typical scale' in m for m in every)
         assert any('typical scale' in m and 'Preprocessing(scale_band=10)' in m for m in first)
 
@@ -405,10 +408,14 @@ class TestEncodersThatScaleTheirInputs:
         assert not any('typical scale' in m for m in messages)
 
     def test_the_rows_check_leaves_the_scale_to_them(self):
-        from neural_mi.run import _report_rows
+        from neural_mi.data.check import _report_rows
+        from neural_mi.models.factory import _encoders_scale
         rows = {'x': torch.rand(100, 3, 5) * 1e-3}
-        _, plain = _caught(_report_rows, 100, 'windows', {'input_scaling': 'none'}, rows, {'x': 'spike'})
-        _, scaled = _caught(_report_rows, 100, 'windows', {}, rows, {'x': 'spike'})
+        none = {'input_scaling': 'none'}
+        _, plain = _caught(_report_rows, 100, 'windows', none, rows, {'x': 'spike'},
+                           encoder_scales=_encoders_scale(none, {'x': 'spike'}))
+        _, scaled = _caught(_report_rows, 100, 'windows', {}, rows, {'x': 'spike'},
+                            encoder_scales=_encoders_scale({}, {'x': 'spike'}))
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in scaled)
 
     def test_a_named_quantity_passes_it_to_its_check(self):

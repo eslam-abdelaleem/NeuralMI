@@ -748,3 +748,44 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_s
                 UserWarning, stacklevel=user_stacklevel(),
             )
             break
+
+
+def check_dimensionality_settings(validator) -> None:
+    """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
+    for key in ('n_splits', 'n_restarts'):
+        _, n = validator._mode_kwarg(key)
+        if n is not None and (not isinstance(n, (int, np.integer))
+                              or isinstance(n, bool) or n < 1):
+            raise ValueError(f"{key} must be a whole number of 1 or more, got {n!r}.")
+    _, ratio = validator._mode_kwarg('saturation_ratio')
+    if ratio is not None and not (0 < ratio <= 1):
+        raise ValueError(f"saturation_ratio must lie in (0, 1], got {ratio!r}.")
+    _, ref = validator._mode_kwarg('reference_dim')
+    if ref is not None and (not isinstance(ref, (int, np.integer))
+                            or isinstance(ref, bool) or ref < 2):
+        raise ValueError(f"reference_dim must be a whole number of 2 or more, got {ref!r}.")
+    _, dims = validator._mode_kwarg('embedding_dims')
+    if dims is not None:
+        dims = list(dims)
+        bad = [k for k in dims if not isinstance(k, (int, np.integer))
+               or isinstance(k, bool) or k < 1]
+        if not dims or bad:
+            raise ValueError(
+                f"embedding_dims must hold whole numbers of 1 or more, got {dims!r}."
+            )
+
+    # The two sides of this mode are two halves of one recording. An
+    # encoder that differs between them is allowed and reported, because
+    # it is usually unintended.
+    _bp = validator.params.get('base_params') or {}
+    _y_side = [k for k in ('embedding_model_y', 'custom_embedding_cls_y',
+                           'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
+               if _bp.get(k) is not None]
+    if _y_side:
+        warnings.warn(
+            f"{_y_side[0]} was set for mode='dimensionality'. The mode's two "
+            f"sides are two halves of the same recording. An encoder that differs "
+            f"between the halves makes the curve hard to interpret. Leave the Y "
+            f"overrides unset unless you mean the halves to be encoded differently.",
+            UserWarning, stacklevel=user_stacklevel()
+        )

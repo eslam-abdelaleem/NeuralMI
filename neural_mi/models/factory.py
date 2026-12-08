@@ -10,7 +10,8 @@ from typing import Any, Dict, Optional, Tuple
 
 import torch.nn as nn
 
-from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
+from neural_mi.defaults import (default_of, norm_layer_of, processor_setting, scaled_streams, setting,
+                               stream_kind_of)
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import (
@@ -533,3 +534,14 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
     else:
         raise ValueError(f"Unknown critic_type: {critic_type}")
+
+
+def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dict[str, bool]:
+    """Whether the encoders this call builds scale the input from each stream: as run() decided for the
+    stream, or else as the kind of its processor in ``processors`` gives, when the setting reaches the
+    encoders (models.factory.encoders_scale)."""
+    reaches = encoders_scale(setting(base_params, 'input_scaling'), base_params.get('custom_critic'))
+    decided = base_params.get('_scaled_streams') or scaled_streams(
+        base_params, {name: stream_kind_of(kind, base_params.get(f'processor_params_{name}'))
+                      for name, kind in (processors or {}).items()})
+    return {name: reaches and mode is not None for name, mode in decided.items()}

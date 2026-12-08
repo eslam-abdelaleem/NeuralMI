@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the setting checks and the data reports leave `run.py`
+
+The checks of the settings that `run()` runs before any work are in `neural_mi/validation.py`. The data check, which reports the rows that reach the estimator and warns when they are few, is in `neural_mi/data/check.py`. Each mode's own check of its settings is in the module of its procedure. `validation.py` therefore reads the declarations of the modes at its top, and `analysis/modes.py` no longer imports `run.py`. No number changes.
+
 ### Changed: the figures of a result leave `results.py`
 
 The thirteen functions that draw the figures of `Results.plot` and `Results.compare` are in `neural_mi/visualize/figures.py`. `results.py` keeps the `Results` class and the functions that write its summary. The figure of one rigorous result and the overlay of several share one helper that reads the ladder and the fit of a repeat. The overlay of rigorous results of a quantity of several terms, such as conditional MI with `rigorous=True`, drew the rungs of every term and averaged them. It now draws the rungs of the combined value, as the figure of one result does. No number changes.
