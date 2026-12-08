@@ -37,7 +37,7 @@ import warnings
 from typing import Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 from neural_mi.models.embeddings import _resolve_activation
 
 

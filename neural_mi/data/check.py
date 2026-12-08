@@ -16,7 +16,7 @@ import torch
 from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.data.shift_windowing import resolve_step_size, safe_n_windows, seconds_to_samples
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, norm_layer_of, setting
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.preprocessing import ARWhitening, constant_channels, describe, stream_kind
 
 

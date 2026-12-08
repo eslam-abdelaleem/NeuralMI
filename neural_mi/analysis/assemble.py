@@ -20,7 +20,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
 
 # Values one trained network reports about itself. A single-network repeat

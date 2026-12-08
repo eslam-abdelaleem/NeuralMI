@@ -12,7 +12,8 @@ from .static import StaticDataset
 from .shift_windowing import resolve_step_size
 from torch.utils.data import Dataset
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
-from neural_mi.logger import groups_repeats, logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.repeats import groups_repeats
 
 _REGULAR_GRID_TYPES = ('continuous', 'categorical')
 

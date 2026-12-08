@@ -19,7 +19,7 @@ from neural_mi.analysis.sweep import (combined_spread, combine_terms, rung, Para
                                       _joint_marginal_difference, warn_combination,
                                       amplification_factor)
 from neural_mi.data.plan import Roles, RowPlan, TermRows
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units
 

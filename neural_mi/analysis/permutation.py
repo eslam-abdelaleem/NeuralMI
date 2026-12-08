@@ -37,7 +37,8 @@ from neural_mi.analysis.assemble import _hashable, aggregate
 from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.shift_windowing import seconds_to_samples
-from neural_mi.logger import CapturedTask, logger, released, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.parallel import CapturedTask, released
 from neural_mi.parallel import worker_pool
 from neural_mi.seeds import network_seed
 

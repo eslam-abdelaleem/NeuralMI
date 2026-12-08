@@ -104,8 +104,8 @@ Logging
 
 These functions set the library's logging level and group repeated warnings.
 
-.. autofunction:: neural_mi.logger.set_verbosity
-.. autofunction:: neural_mi.logger.grouped_warnings
+.. autofunction:: neural_mi.messages.set_verbosity
+.. autofunction:: neural_mi.repeats.grouped_warnings
 
 Exceptions
 ----------

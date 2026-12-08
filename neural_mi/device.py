@@ -24,7 +24,7 @@ from typing import List, Optional
 import torch
 
 from neural_mi.estimators import NONPARAMETRIC
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 from neural_mi.parallel import threads_per_worker
 
 GPU_WORTH_SECONDS = 120.0   # expected CPU training time below which a GPU is not timed

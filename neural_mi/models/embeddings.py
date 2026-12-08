@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 
 # The nonlinearities a network's hidden layers can use, by name
 # (Model(activation=...)). One set for every network the library builds, so an

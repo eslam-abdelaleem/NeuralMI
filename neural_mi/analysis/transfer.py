@@ -21,7 +21,7 @@ from neural_mi.analysis.sweep import (combined_spread, rung, _joint_marginal_dif
                                       amplification_factor)
 from neural_mi.data.offsets import build_rows, spec_geometry, validate_stride
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 
 
 def te_spec(history_window: int, prediction_horizon: int = 1, *, source: str = 'x',

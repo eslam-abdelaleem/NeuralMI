@@ -40,7 +40,7 @@ import torch.nn.functional as F
 from typing import Any, Dict
 
 from neural_mi.defaults import setting
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({

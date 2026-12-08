@@ -1,0 +1,175 @@
+# neural_mi/messages.py
+"""The library's messages: its logger, its warnings and the rule that separates them.
+
+The library reports through two channels. What the library is doing is a log message of the logger
+``neural_mi``. One switch sets how much of it is shown: :func:`set_verbosity` for the session, or ``verbose=``
+for one call. Anything that may change how a result should be read is a Python warning, whatever the level of
+the logger, so that a filter of the ``warnings`` module can silence it or turn it into an error. A call that
+cannot proceed raises an exception that gives the reason.
+
+A message is written for a person who uses the library for the first time. It says what the call received and
+what the library needs, in the names of the library. It names no earlier form of the library.
+"""
+import concurrent.futures
+import importlib.util
+import logging
+import multiprocessing
+import os
+import sys
+from contextlib import contextmanager as _contextmanager
+from typing import Optional, Union
+
+def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.Logger:
+    """Sets up and configures a logger instance.
+
+    This function creates a logger with a specified name and level, and attaches
+    a console handler to it. It ensures that handlers are not duplicated if
+    the logger has already been configured.
+
+    Parameters
+    ----------
+    name : str, optional
+        The name for the logger. Defaults to 'neural_mi'.
+    level : int, optional
+        The logging level, as defined in the `logging` module (e.g.,
+        `logging.INFO`, `logging.DEBUG`). Defaults to `logging.INFO`.
+
+    Returns
+    -------
+    logging.Logger
+        A configured logger instance.
+    """
+    logger = logging.getLogger(name)
+
+    # Avoid adding multiple handlers if the logger is already configured
+    if logger.handlers:
+        return logger
+
+    logger.setLevel(level)
+
+    # Use stderr so library output does not pollute stdout (e.g. when stdout is piped)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setLevel(level)
+
+    # Create a formatter and set it for the handler
+    formatter = logging.Formatter(
+        '%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+        datefmt='%Y-%m-%d %H:%M:%S'
+    )
+    handler.setFormatter(formatter)
+
+    # Add the handler to the logger
+    logger.addHandler(handler)
+
+    return logger
+
+# The library's logger. It shows warnings and errors until nmi.set_verbosity() asks for more.
+logger = setup_logger(level=logging.WARNING)
+
+_PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
+# torch calls back into the library (a network's forward runs under
+# torch.nn.Module.__call__), so its frames are passed through as well.
+_TORCH_DIR = os.path.abspath(importlib.util.find_spec('torch').submodule_search_locations[0]) + os.sep
+_PASS_THROUGH = (_PACKAGE_DIR, _TORCH_DIR)
+# The standard-library code that runs a task inside a worker process.
+_WORKER_RUNNERS = tuple(os.path.dirname(os.path.abspath(m.__file__)) + os.sep
+                        for m in (multiprocessing, concurrent.futures))
+
+
+def _file(frame) -> str:
+    return os.path.abspath(frame.f_code.co_filename)
+
+
+def user_stacklevel() -> int:
+    """The `stacklevel` that points a warning at the first frame outside neural_mi.
+
+    Pass it inside the call, as ``warnings.warn(message, category,
+    stacklevel=user_stacklevel())``, so that level 1 is the function issuing the
+    warning. The warning then names the line of the caller's own code that led
+    to it, however deep in the library it was raised, and through any torch
+    code the library runs under, such as a network's forward. A worker process has no
+    caller's code above the library, only the machinery that runs its task, so
+    there the warning names the library's entry point for that task.
+    """
+    frame = sys._getframe(1)
+    level = 1
+    last_library = None
+    while frame is not None and _file(frame).startswith(_PASS_THROUGH):
+        if _file(frame).startswith(_PACKAGE_DIR):
+            last_library = level
+        frame = frame.f_back
+        level += 1
+    if frame is not None and last_library is not None and _file(frame).startswith(_WORKER_RUNNERS):
+        return last_library
+    return level
+
+_VALID_VERBOSITY_LEVELS = {
+    0: logging.CRITICAL, 1: logging.ERROR, 2: logging.WARNING,
+    3: logging.INFO, 4: logging.DEBUG,
+    'critical': logging.CRITICAL, 'error': logging.ERROR,
+    'warning': logging.WARNING, 'info': logging.INFO, 'debug': logging.DEBUG
+}
+
+def set_verbosity(level: Union[int, str]):
+    """Sets the global verbosity level for the library's logger.
+
+    This function provides a simple way to control the logging output of the
+    entire library.
+
+    Parameters
+    ----------
+    level : int or str
+        The desired verbosity level: ``'critical'``, ``'error'``, ``'warning'``,
+        ``'info'`` or ``'debug'``, or an integer from 0 (``'critical'``) to 4
+        (``'debug'``). A level in capitals reads the same.
+
+    Raises
+    ------
+    ValueError
+        If `level` is not a recognised verbosity level.
+    """
+    key = level.lower() if isinstance(level, str) else level
+    if key not in _VALID_VERBOSITY_LEVELS:
+        raise ValueError(
+            f"Invalid verbosity level: {level!r}. "
+            f"Expected an integer from 0 to 4 or one of "
+            f"{list(k for k in _VALID_VERBOSITY_LEVELS if isinstance(k, str))}."
+        )
+    log_level = _VALID_VERBOSITY_LEVELS[key]
+    logger.setLevel(log_level)
+    for handler in logger.handlers:
+        handler.setLevel(log_level)
+
+
+def _worker_log_init(level: int) -> None:
+    """Give a worker process the parent's logging level.
+
+    A ``spawn`` worker imports this module fresh and starts at the library's
+    default level. Without this, a level the parent chose would not reach the
+    workers, and a parent at INFO or ERROR would get the workers' output at
+    WARNING. Runs once per worker process, from :func:`neural_mi.parallel.worker_pool`.
+    """
+    logger.setLevel(level)
+    for handler in logger.handlers:
+        handler.setLevel(level)
+
+
+@_contextmanager
+def call_verbosity(verbose: Optional[bool]):
+    """The log level of one call: INFO for True, WARNING for False, unchanged for None."""
+    if verbose is None:
+        yield
+        return
+    level = logging.INFO if verbose else logging.WARNING
+    previous, handlers = logger.level, [h.level for h in logger.handlers]
+    logger.setLevel(level)
+    for handler in logger.handlers:
+        handler.setLevel(level)
+    try:
+        yield
+    finally:
+        logger.setLevel(previous)
+        for handler, handler_level in zip(logger.handlers, handlers):
+            handler.setLevel(handler_level)
+
+

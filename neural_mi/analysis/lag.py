@@ -13,7 +13,7 @@ import torch
 
 from neural_mi.analysis.sweep import ParameterSweep, _product_dict, merge_grid_values
 from neural_mi.device import with_device
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
 
 

@@ -19,7 +19,7 @@ from neural_mi.config import Estimator, Model, Output, Split, Training
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PROCESSOR_PARAMS_SCHEMA, default_of
 from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC
 from neural_mi.exceptions import DataShapeError
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, MLP
 from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, _EMBEDDING_CLASSES, _accepts_kwarg, _names,

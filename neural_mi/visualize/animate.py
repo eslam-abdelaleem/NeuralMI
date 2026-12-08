@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import matplotlib.animation as manim
 
 from neural_mi.defaults import setting
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 
 
 # ---------------------------------------------------------------------------

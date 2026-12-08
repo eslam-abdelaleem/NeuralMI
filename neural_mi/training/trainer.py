@@ -20,7 +20,7 @@ from neural_mi.data import PairedDataset
 from neural_mi.data.rows import RowGeometry
 from neural_mi.defaults import default_of
 from neural_mi.models.critics import _batch_size_of
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
 from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, falls_short, standard_error,

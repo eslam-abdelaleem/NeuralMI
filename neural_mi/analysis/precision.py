@@ -19,7 +19,7 @@ from neural_mi.device import with_device
 from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 
 
 def _empty_value(base_params: Dict[str, Any], side: str) -> float:

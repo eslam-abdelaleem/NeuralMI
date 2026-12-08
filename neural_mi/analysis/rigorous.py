@@ -23,7 +23,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from neural_mi.defaults import default_of, setting
 from neural_mi.analysis.sweep import merge_grid_values
 from neural_mi.analysis.task import run_training_task
-from neural_mi.logger import CapturedTask, logger, released, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.parallel import CapturedTask, released
 from neural_mi.device import with_device
 from neural_mi.estimators import NONPARAMETRIC
 from neural_mi.parallel import worker_pool

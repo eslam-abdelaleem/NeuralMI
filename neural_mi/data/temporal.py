@@ -5,7 +5,7 @@ from torch.utils.data import Dataset
 from abc import ABC, abstractmethod
 from neural_mi.devices import get_device
 import warnings
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.defaults import PROCESSOR_DEFAULTS
 
 _CONTINUOUS = PROCESSOR_DEFAULTS['continuous']

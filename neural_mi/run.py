@@ -29,7 +29,8 @@ from .data import check as data_check
 from .data.check import _deferred_window_count, _grid_settings, _warn_if_shift_windows_dead
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
-from .logger import call_verbosity, collect_repeats, logger, user_stacklevel
+from neural_mi.messages import call_verbosity, logger, user_stacklevel
+from neural_mi.repeats import collect_repeats
 from .models.factory import _LIST_ENCODERS, _encoders_scale, check_custom_critic
 from .models.io import model_file, resolve_model_path, announce_saving_several
 from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, scaled_streams, setting, stream_kind_of, stream_processing

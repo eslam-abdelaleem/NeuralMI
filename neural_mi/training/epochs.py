@@ -38,7 +38,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 EPOCH_RULES = ('plateau_start', 'peak')
 

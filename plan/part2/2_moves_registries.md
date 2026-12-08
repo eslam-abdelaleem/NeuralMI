@@ -256,6 +256,8 @@ does three jobs and needs torch and tqdm to be imported (logger.py:67, 467).
 **Done when.** `import neural_mi.messages` returns a module and `neural_mi/logger.py` does not
 exist.
 
+**As executed.** `repeats.py` holds the whole grouping of repeated messages: `_kind` and the other private helpers, `groups_repeats`, `collect_repeats`, `grouped_warnings` and the hooks of a notebook cell. It calls `_group_repeats_by_cell()` at its end. `parallel.py` holds `CapturedTask` and `released` with their helpers (`_ListHandler`, `_Captured`, `_category` and `_caller_location`). The flag `_in_worker` belongs to the grouping and stays in `repeats.py`. `CapturedTask` sets it through `repeats._enter_worker()`. 38 files of the package and the tests import from the new modules. The one entry of `tests/test_layers.py` that named `logger` names `messages`.
+
 ### L-11 One module for grids
 
 **Why.** The product of a grid is written four times (`sweep._product_dict` at sweep.py:29,

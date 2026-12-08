@@ -12,7 +12,7 @@ import torch.nn as nn
 
 from neural_mi.defaults import (default_of, norm_layer_of, processor_setting, scaled_streams, setting,
                                stream_kind_of)
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
 from neural_mi.models.embeddings import (
     DeepSets,

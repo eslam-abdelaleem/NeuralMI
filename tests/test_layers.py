@@ -23,11 +23,11 @@ import neural_mi
 PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
-# the layer of the place that it moves to. `logger` becomes `messages` (L-10). `device` moves into `analysis/`
-# (L-12). `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become the modules of estimation of phase
-# E. `run` becomes `engine.py` (E-14). The package itself holds the public names and sits above every layer.
+# the layer of the place that it moves to. `device` moves into `analysis/` (L-12). `sweep`, `conditional`,
+# `interaction`, `transfer` and `rigorous` become the modules of estimation of phase E. `run` becomes `engine.py`
+# (E-14). The package itself holds the public names and sits above every layer.
 LAYERS = {
-    0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
+    0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
         'data.rows',
         'data.offsets', 'data.shift_windowing', 'data.static', 'data.streams', 'data.temporal'),
@@ -128,7 +128,7 @@ INSIDE_FUNCTIONS = {
     ('run', 'run', 'preprocessing'): 'L-13',
     ('training.trainer', 'Trainer.train', 'estimators'): 'L-13',
     ('validation', 'DataValidator._validate_compatibility', 'data.plan'): 'L-13',
-    ('visualize.plot', 'plot_embeddings', 'logger'): 'L-13',
+    ('visualize.plot', 'plot_embeddings', 'messages'): 'L-13',
     # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
     ('results', 'Results._spec', 'analysis.modes'): 'E-11',
     ('results', 'Results.best', 'analysis.modes'): 'E-11',

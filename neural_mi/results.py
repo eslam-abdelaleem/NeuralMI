@@ -20,7 +20,7 @@ from types import SimpleNamespace
 import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 from neural_mi.units import LN2
 
 

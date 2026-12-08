@@ -40,7 +40,7 @@ import torch
 from scipy.spatial import cKDTree
 from scipy.special import digamma
 
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
 KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than a k-d tree

@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `logger.py` becomes `messages.py`, and its three jobs separate
+
+The module of the logger is `neural_mi/messages.py`. It keeps the logger, `set_verbosity`, `call_verbosity` and `user_stacklevel`. The grouping of repeated messages, with `grouped_warnings`, is in `neural_mi/repeats.py`. The capture of the warnings of a worker, `CapturedTask` and `released`, is in `neural_mi/parallel.py`. The name `nmi.logger` is the logger itself and no longer hides a module of the same name. `nmi.grouped_warnings` and `nmi.set_verbosity` stay as they are. No number changes.
+
 ### Changed: the data check leaves `preprocessing.py`
 
 The check of the streams, `check_streams` with its helpers and `check_settings`, is in `neural_mi/data/check.py` beside the check of the rows. `prepare`, which applies the transforms of a call and then runs the check, is in `neural_mi/data/streams.py`. `neural_mi/preprocessing.py` keeps the transforms and the functions that apply them, and it imports nothing from `data/`. No number changes.

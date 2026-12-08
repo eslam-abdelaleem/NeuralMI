@@ -41,7 +41,7 @@ import torch
 
 from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 
 REGULAR = ('continuous', 'categorical')
 

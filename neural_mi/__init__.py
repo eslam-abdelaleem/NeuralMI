@@ -14,8 +14,8 @@ from .config import (
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
     Interaction, Pairwise,
 )
-from .logger import logger, set_verbosity, grouped_warnings
-from .logger import _group_repeats_by_cell
+from neural_mi.messages import logger, set_verbosity
+from neural_mi.repeats import grouped_warnings
 from .results import Results
 from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, TrainingError,
                          CombinationWarning)
@@ -36,10 +36,6 @@ from . import results
 from . import validation
 from . import visualize
 
-# In IPython and Jupyter a warning that several NeuralMI calls in one cell raise
-# is shown once, and the cell ends with one line giving the count. Outside a
-# notebook, nmi.grouped_warnings() does the same over a block of calls.
-_group_repeats_by_cell()
 
 __all__ = [
     'run',

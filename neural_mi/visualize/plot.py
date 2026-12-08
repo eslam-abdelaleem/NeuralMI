@@ -12,7 +12,7 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any
 from matplotlib.lines import Line2D
-from neural_mi.logger import logger as _logger
+from neural_mi.messages import logger as _logger
 
 
 def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
@@ -526,7 +526,7 @@ def plot_embeddings(
     >>> zx, zy = nmi.extract_embeddings('model.pt', x_test, y_test)
     >>> ax = nmi.visualize.plot_embeddings(zx, color=labels, method='pca')
     """
-    from neural_mi.logger import logger as _logger
+    from neural_mi.messages import logger as _logger
 
     z = np.asarray(z)
     if z.ndim != 2:

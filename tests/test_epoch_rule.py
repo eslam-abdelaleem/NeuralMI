@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pytest
 
-from neural_mi.logger import _kind
+from neural_mi.repeats import _kind
 from neural_mi.training.epochs import choose_epoch, curve_noise, standard_error, top_band, warn_about_curve
 from neural_mi.training.trainer import Trainer
 

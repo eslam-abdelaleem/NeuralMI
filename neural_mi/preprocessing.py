@@ -30,7 +30,7 @@ import torch
 from scipy.signal import lfilter
 from scipy.stats import norm
 
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 # The rate quantities: their value is unchanged when each process is filtered invertibly by its own past.
 RATE_QUANTITIES = ('mi_rate', 'transfer_entropy', 'conditional_transfer_entropy',

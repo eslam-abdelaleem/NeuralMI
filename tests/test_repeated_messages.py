@@ -9,7 +9,8 @@ import warnings
 import pytest
 
 import neural_mi as nmi
-from neural_mi.logger import collect_repeats, logger
+from neural_mi.messages import logger
+from neural_mi.repeats import collect_repeats
 
 CAPPED = 'training samples available'
 COUNTED = 'shown once'
@@ -189,7 +190,7 @@ class _Shell:
 
 
 def test_a_notebook_cell_shows_a_warning_repeated_across_calls_once():
-    from neural_mi.logger import _group_repeats_by_cell
+    from neural_mi.repeats import _group_repeats_by_cell
     shell = _Shell()
     assert _group_repeats_by_cell(shell)
     assert not _group_repeats_by_cell(shell)          # registered once
@@ -204,7 +205,7 @@ def test_a_notebook_cell_shows_a_warning_repeated_across_calls_once():
 
 
 def test_a_cell_leaves_warnings_outside_neural_mi_calls_alone():
-    from neural_mi.logger import _group_repeats_by_cell
+    from neural_mi.repeats import _group_repeats_by_cell
     shell = _Shell()
     _group_repeats_by_cell(shell)
 
@@ -223,7 +224,7 @@ def test_a_cell_leaves_warnings_outside_neural_mi_calls_alone():
 # ---------------------------------------------------------------------------
 
 def _logged_during_a_call(verbose):
-    from neural_mi.logger import call_verbosity
+    from neural_mi.messages import call_verbosity
     records = []
 
     class Keep(logging.Handler):

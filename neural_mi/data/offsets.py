@@ -21,7 +21,7 @@ from neural_mi.config import Processing
 from neural_mi.data.handler import create_dataset
 from neural_mi.data.rows import RowGeometry, offset_rows, window_rows
 from neural_mi.defaults import stream_processing
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 
 def validate_stride(stride: Any, quantity: str = "this quantity") -> int:

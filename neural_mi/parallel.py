@@ -6,10 +6,14 @@ channels, the terms and values of the named quantities) opens its pool with
 :func:`worker_pool`, so every worker starts the same way: with the parent's
 logging level, and with its share of the CPU threads.
 """
+import importlib
+import logging
 import multiprocessing
 import os
 import platform
+import sys
 import tempfile
+import warnings as _warnings
 from typing import Any, Callable, List
 
 import torch
@@ -17,7 +21,8 @@ import torch.multiprocessing as mp
 from tqdm.auto import tqdm
 
 from neural_mi.defaults import default_of
-from neural_mi.logger import CapturedTask, _worker_log_init, logger, released
+from neural_mi.messages import _PASS_THROUGH, _file, _worker_log_init, logger
+from neural_mi.repeats import _enter_worker
 
 
 _mp_configured = False
@@ -126,3 +131,92 @@ def dispatch_tasks(
         return list(tqdm(
             released(pool.imap(CapturedTask(fn), tasks)), total=n_tasks, desc=desc, disable=not show_progress
         ))
+
+
+# ---------------------------------------------------------------------------
+# A worker keeps the warnings and the log messages of its task and hands them back with its result.
+# ---------------------------------------------------------------------------
+
+class _ListHandler(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.records = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append((record.levelno, record.getMessage()))
+
+
+class _Captured:
+    """A worker's result with the warnings and log messages its task raised."""
+
+    def __init__(self, result, caught, records):
+        self.result = result
+        self.caught = caught
+        self.records = records
+
+
+class CapturedTask:
+    """Run a task function in a worker and keep what it warned or logged.
+
+    Wrap the function handed to ``Pool.imap`` and pass the results through
+    :func:`released`. The function itself must stay importable at module level
+    so the wrapper pickles across a ``spawn`` boundary.
+    """
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __call__(self, task):
+        _enter_worker()
+        handler = _ListHandler()
+        handlers = logger.handlers[:]
+        logger.handlers = [handler]
+        try:
+            with _warnings.catch_warnings(record=True) as caught:
+                _warnings.simplefilter('always')
+                result = self.fn(task)
+        finally:
+            logger.handlers = handlers
+        kept = [(w.category.__module__, w.category.__qualname__, str(w.message)) for w in caught]
+        return _Captured(result, kept, handler.records)
+
+
+def _category(module: str, qualname: str) -> type:
+    try:
+        obj = importlib.import_module(module)
+        for part in qualname.split('.'):
+            obj = getattr(obj, part)
+        if isinstance(obj, type) and issubclass(obj, Warning):
+            return obj
+    except Exception:
+        pass
+    return UserWarning
+
+
+# A worker's results are read inside a progress bar's loop, so tqdm's frames sit
+# between the library and the caller too.
+_TQDM_DIR = os.path.abspath(importlib.util.find_spec('tqdm').submodule_search_locations[0]) + os.sep
+
+
+def _caller_location():
+    """File, line and module of the first frame outside neural_mi, torch and tqdm."""
+    frame = sys._getframe(1)
+    while frame is not None and _file(frame).startswith(_PASS_THROUGH + (_TQDM_DIR,)):
+        frame = frame.f_back
+    if frame is None:
+        return __file__, 1, __name__
+    return frame.f_code.co_filename, frame.f_lineno, frame.f_globals.get('__name__', '__main__')
+
+
+def released(results):
+    """Yield worker results in order, raising each one's warnings and log messages here."""
+    for item in results:
+        if isinstance(item, _Captured):
+            filename, lineno, module = _caller_location()
+            for mod, qualname, text in item.caught:
+                _warnings.warn_explicit(text, _category(mod, qualname), filename, lineno, module=module)
+            for level, text in item.records:
+                logger.log(level, text)
+            yield item.result
+        else:
+            yield item

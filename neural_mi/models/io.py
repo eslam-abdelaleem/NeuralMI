@@ -27,7 +27,7 @@ import torch
 from typing import Dict, Any, Optional, Tuple
 
 from neural_mi.defaults import setting
-from neural_mi.logger import logger
+from neural_mi.messages import logger
 from neural_mi.data.arrays import float_tensor
 from neural_mi.devices import get_device
 from neural_mi.models.factory import build_critic

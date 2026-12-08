@@ -330,15 +330,14 @@ def test_warnings_point_at_the_callers_line(raw_gaussian_data):
 
 def test_a_warning_in_a_worker_names_the_task_entry_point():
     """A worker has no caller's code above the library, so its task's entry point is named."""
-    import importlib
     import multiprocessing
     import os
-    nmi_logger = importlib.import_module('neural_mi.logger')
-    package_file = os.path.join(os.path.dirname(nmi_logger.__file__), 'worker_entry.py')
+    import neural_mi.messages as nmi_messages
+    package_file = os.path.join(os.path.dirname(nmi_messages.__file__), 'worker_entry.py')
     runner_file = os.path.join(os.path.dirname(multiprocessing.__file__), 'pool.py')
     entry, runner = {}, {}
     exec(compile("def entry():\n    return user_stacklevel()\n", package_file, 'exec'),
-         {'user_stacklevel': nmi_logger.user_stacklevel}, entry)
+         {'user_stacklevel': nmi_messages.user_stacklevel}, entry)
     exec(compile("def run(fn):\n    return fn()\n", runner_file, 'exec'), {}, runner)
     # Called from a worker's task runner, the warning stays on the library's entry point.
     assert runner['run'](entry['entry']) == 1

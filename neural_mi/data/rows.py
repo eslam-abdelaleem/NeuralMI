@@ -24,7 +24,7 @@ import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 STEP_KEY = 'row_step'
 SPAN_KEY = 'row_span'

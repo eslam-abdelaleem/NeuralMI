@@ -31,7 +31,7 @@ from neural_mi.data.offsets import one_step_series, spec_geometry, validate_wind
 from neural_mi.data.streams import prepare
 from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
                                       merge_grid_values)
-from neural_mi.logger import user_stacklevel
+from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
                               Rigorous, Transfer)

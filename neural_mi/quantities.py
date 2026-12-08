@@ -47,7 +47,8 @@ from typing import Any, Dict, Optional, Union
 
 from neural_mi.run import run
 from neural_mi.results import Results
-from neural_mi.logger import call_verbosity, collect_repeats, user_stacklevel
+from neural_mi.messages import call_verbosity, user_stacklevel
+from neural_mi.repeats import collect_repeats
 from neural_mi.parallel import dispatch_tasks
 from neural_mi.analysis.assemble import merge_results, split_grid, split_preparation
 from neural_mi.data.offsets import (build_rows, one_step_series, resolve_stream_processing,
