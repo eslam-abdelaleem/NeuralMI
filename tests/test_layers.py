@@ -23,9 +23,9 @@ import neural_mi
 PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
-# the layer of the place that it moves to. `device` moves into `analysis/` (L-12). `sweep`, `conditional`,
-# `interaction`, `transfer` and `rigorous` become the modules of estimation of phase E. `run` becomes `engine.py`
-# (E-14). The package itself holds the public names and sits above every layer.
+# the layer of the place that it moves to. `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become
+# the modules of estimation of phase E. `run` becomes `engine.py` (E-14). The package itself holds the public names
+# and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
@@ -34,7 +34,8 @@ LAYERS = {
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation', 'analysis.sweep',
-        'analysis.rigorous', 'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
+        'analysis.rigorous', 'analysis.conditional', 'analysis.interaction', 'analysis.transfer',
+        'analysis.device'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'run'),
@@ -72,8 +73,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # L-12 moves `device.py` next to the code that it times.
-    ('device', '_time', 'analysis.task'): 'L-12',
     # L-13 moves these imports to the top of their modules. They avoid no cycle today.
     ('analysis.assemble', 'build_results', 'results'): 'L-13',
     ('analysis.assemble', 'merge_results', 'results'): 'L-13',

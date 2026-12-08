@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `device.py` moves next to the code that it times
+
+`neural_mi/device.py`, which chooses the device that a call trains on when it names none, is `neural_mi/analysis/device.py`. It times the training task of `analysis/`, so it no longer calls a higher layer from the top level, and it imports the task at its top. No number changes.
+
 ### Changed: one module for grids
 
 `neural_mi/analysis/grid.py` holds `split_grid`, `config_lookup`, `split_preparation` and `merge_grid_values`, with one function for the product of a grid and one for the hashing of a grid value. The product was written four times, in `sweep.py`, `assemble.py` and twice in `rigorous.py`. The hashing was written twice. The one hashing turns an array into a tuple, which the copy of the training task did not do. No number changes.

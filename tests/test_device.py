@@ -1,5 +1,5 @@
 # tests/test_device.py
-"""The device a call trains on when it names none (neural_mi/device.py).
+"""The device a call trains on when it names none (neural_mi/analysis/device.py).
 
 The decision is tested with injected step times, so it does not depend on the
 machine; one end-to-end call checks the timing path and the recorded device.
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi import device as dev
+from neural_mi.analysis import device as dev
 from neural_mi.analysis.task import run_training_task
 from neural_mi.validation import ParameterValidator
 

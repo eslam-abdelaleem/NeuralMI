@@ -3117,7 +3117,7 @@ contain nothing.
 - [x] L-09 The data check leaves `preprocessing.py`
 - [x] L-10 `logger.py` becomes `messages.py`, and its three jobs separate
 - [x] L-11 One module for grids
-- [ ] L-12 `device.py` moves next to the code that it times
+- [x] L-12 `device.py` moves next to the code that it times
 - [ ] L-13 Remove the imports inside functions that only avoided a cycle
 
 **R. Registries**

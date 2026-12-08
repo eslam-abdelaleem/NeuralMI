@@ -18,7 +18,7 @@ from neural_mi.exceptions import CombinationWarning
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
-from neural_mi.device import with_device
+from neural_mi.analysis.device import with_device
 from neural_mi.estimators import NONPARAMETRIC_CONDITIONAL
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import saved_paths, with_model_labels

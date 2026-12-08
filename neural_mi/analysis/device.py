@@ -1,4 +1,4 @@
-# neural_mi/device.py
+# neural_mi/analysis/device.py
 """The device a call trains on when it names none.
 
 The CPU is the default. A GPU is used only when it is clearly faster for the
@@ -23,6 +23,7 @@ from typing import List, Optional
 
 import torch
 
+from neural_mi.analysis.task import run_training_task
 from neural_mi.estimators import NONPARAMETRIC
 from neural_mi.messages import logger
 from neural_mi.parallel import threads_per_worker
@@ -72,7 +73,6 @@ def choose_device(tasks: List[tuple], n_workers: int) -> str:
 
 def _time(task: tuple, device: str, threads: Optional[int]):
     """Seconds per training step of the task's network on ``device`` and its steps per epoch."""
-    from neural_mi.analysis.task import run_training_task
     x, y, params, run_id = task
     previous = torch.get_num_threads()
     if threads is not None:

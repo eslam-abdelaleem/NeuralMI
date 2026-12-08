@@ -420,7 +420,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     )
 
     if params.get('_time_steps'):
-        # neural_mi.device.choose_device times this network's training steps instead of training it.
+        # neural_mi.analysis.device.choose_device times this network's training steps instead of training it.
         n_train = int(len(dataset) * setting(params, 'train_fraction'))
         return {'seconds_per_step': trainer.seconds_per_step(dataset, params['batch_size']),
                 'steps_per_epoch': -(-n_train // params['batch_size'])}

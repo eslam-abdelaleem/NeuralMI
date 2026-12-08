@@ -1721,21 +1721,7 @@ refused with an error that names the keys to pass.
 
 ## Speed, memory and logging
 
-A call that names no device trains on the CPU unless a GPU is clearly faster for
-it. A GPU pays a fixed cost for every operation, so on the small networks and
-batches that are typical of neural data the CPU can be several times faster.
-Parallel workers that share one GPU also wait for each other, whereas each worker
-gets its own share of the CPU. Before the trainings start, NeuralMI times a few
-training steps of the first network on the CPU, with the number of threads that
-each worker will get. If all the trainings would take less than
-`GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the
-same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU
-beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set
-in `neural_mi/device.py`. The decision is logged at the info level. `runs` or the
-trainings table records the `device` of each network. A worker process started by
-`n_workers` trains on the CPU unless the call names a device. `device='cpu'`,
-`'cuda'` or `'mps'` skips all of this. `Training(use_amp='auto')` uses mixed
-precision on CUDA.
+A call that names no device trains on the CPU unless a GPU is clearly faster for it. A GPU pays a fixed cost for every operation, so on the small networks and batches that are typical of neural data the CPU can be several times faster. Parallel workers that share one GPU also wait for each other, whereas each worker gets its own share of the CPU. Before the trainings start, NeuralMI times a few training steps of the first network on the CPU, with the number of threads that each worker will get. If all the trainings would take less than `GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set in `neural_mi/analysis/device.py`. The decision is logged at the info level. `runs` or the trainings table records the `device` of each network. A worker process started by `n_workers` trains on the CPU unless the call names a device. `device='cpu'`, `'cuda'` or `'mps'` skips all of this. `Training(use_amp='auto')` uses mixed precision on CUDA.
 
 `Training(max_eval_samples=...)` limits memory by capping the number of samples
 that any one evaluation uses. `Model(max_n_batches=...)` limits it by capping the
