@@ -367,8 +367,9 @@ class HybridCritic(BaseCritic):
         #    so the full (N², 2d) pair tensor is never materialized at once.
         if _is_plain_mlp(self.decision_head):
             return _score_pairs(self.decision_head, x_embedded, y_embedded), total_kl_loss
-        # In evaluation a chunk holds at most max_n_batches pairs. In training the head scores the whole batch
-        # at once, as the encoders embed it (_compute_embeddings_chunked).
+        # In evaluation a chunk holds the pairs of at least one row of x: at most max_n_batches pairs while the
+        # rows do not outnumber max_n_batches, else the N pairs of one row. In training the head scores the whole
+        # batch at once, as the encoders embed it (_compute_embeddings_chunked).
         chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=x_embedded.device)
         y_exp = y_embedded.unsqueeze(0)  # (1, N, d), shared view, no copy
@@ -435,10 +436,10 @@ class ConcatCritic(BaseCritic):
                     torch.tensor(0.0, device=y.device))
 
         # Row-wise chunking in evaluation: process chunk_rows rows of x per
-        # iteration. Each chunk contains chunk_rows * N pairs, bounding peak
-        # memory to max_n_batches pairs. In training the network scores the
-        # whole batch at once, as the encoders embed it
-        # (_compute_embeddings_chunked).
+        # iteration. Each chunk contains chunk_rows * N pairs: at most
+        # max_n_batches pairs while N does not exceed max_n_batches, else the
+        # N pairs of one row. In training the network scores the whole batch
+        # at once, as the encoders embed it (_compute_embeddings_chunked).
         chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=y.device)
         total_kl_acc = torch.tensor(0.0, device=y.device)
