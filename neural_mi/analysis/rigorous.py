@@ -16,16 +16,13 @@ import numpy as np
 import pandas as pd
 import uuid
 import statsmodels.api as sm
-from tqdm.auto import tqdm
 from typing import Any, Dict, List, Optional, Tuple
 
 from neural_mi.defaults import default_of, setting
 from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.parallel import CapturedTask, released
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.estimators import trains_network
-from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels
 from neural_mi.exceptions import CombinationWarning, InsufficientDataError, TrainingError
 from neural_mi.data.arrays import _ensure_cpu
@@ -1085,25 +1082,8 @@ def run_rigorous_scalar_analysis(
             tasks.append((scalar_fn, cut['x'], cut['y'], {**base_params, '_role': f"gamma{gamma}chunk{chunk}"},
                          extra_sub, extra_kwargs, gamma, chunk, len(chunk_idx)))
 
-    show_progress = setting(base_params, 'show_progress')
-    effective_workers = n_workers if n_workers is not None else 1
-
-    if effective_workers <= 1 or len(tasks) <= 1:
-        raw_rows = [
-            _run_scalar_fn_task(task)
-            for task in tqdm(tasks, desc="Rigorous scalar analysis", unit="task",
-                             disable=not show_progress)
-        ]
-    else:
-        logger.info(
-            f"Parallelising {len(tasks)} rigorous scalar-analysis tasks across "
-            f"{effective_workers} workers..."
-        )
-        with worker_pool(effective_workers) as pool:
-            raw_rows = list(tqdm(
-                released(pool.imap(CapturedTask(_run_scalar_fn_task), tasks)), total=len(tasks),
-                desc="Rigorous scalar analysis", unit="task", disable=not show_progress
-            ))
+    raw_rows = run_tasks(tasks, _run_scalar_fn_task, n_workers=n_workers, desc="Rigorous scalar analysis",
+                         show_progress=setting(base_params, 'show_progress'))
 
     rows = []
     for r in raw_rows:

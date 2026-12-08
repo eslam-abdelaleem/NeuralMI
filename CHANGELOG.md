@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the ladder of a difference runs on the runner
+
+`run_rigorous_scalar_analysis` hands the chunks of every gamma to `run_tasks` instead of its own loop. The terms of a chunk train in sequence inside its task, as before. No number changes.
+
 ### Changed: the ladder of plain MI runs on the runner
 
 `AnalysisWorkflow.run` hands the tasks of every gamma and chunk to `run_tasks` instead of its own loop. No number changes.
