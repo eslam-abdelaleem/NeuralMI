@@ -300,7 +300,7 @@ def attach_nulls(result, trials, axis_keys) -> None:
     ``(1 + #{null >= observed}) / (1 + n)`` over the trials that succeeded.
     """
     frame = result.dataframe
-    p_values = []
+    p_values, without = [], set()
     for _, row in frame.iterrows():
         cid = int(row['config_id'])
         axis = tuple(_hashable(row[k]) for k in axis_keys)
@@ -316,9 +316,21 @@ def attach_nulls(result, trials, axis_keys) -> None:
             entry['null_distribution'] = null
             entry['null_distribution_raw'] = null_raw
         valid = [v for v in null if not math.isnan(v)]
+        without |= {i for i, t in enumerate(trials) if t is not None and key in t and math.isnan(t[key][0])}
         observed = row['mi_mean']
         if valid and observed is not None and not math.isnan(observed):
             p_values.append((1 + sum(v >= observed for v in valid)) / (1 + len(valid)))
         else:
             p_values.append(math.nan)
     frame['p_value'] = p_values
+    if without:
+        # A trial's networks train with their warnings off (_trial), so a network of a trial that failed to train,
+        # or a term of a difference that failed, says nothing there. Its value is NaN, and the p_value of its row
+        # leaves it out.
+        warnings.warn(
+            f"Permutation test: {len(without)} of the {sum(t is not None for t in trials)} trials gave no value "
+            f"for at least one row of the result, so the p_value of such a row uses the other trials. A trial "
+            f"gives no value when a network of it failed to train or a term of a difference failed. The null "
+            f"distribution in details keeps such a trial as NaN.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )

@@ -23,6 +23,7 @@ names
   Split (dataclass)
   Training (dataclass)
   TrainingError (class)
+  TrainingFailedWarning (class)
   Transfer (dataclass)
   active_information_storage (function)
   block_mi (function)

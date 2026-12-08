@@ -308,7 +308,7 @@ enters as 0.
 An epoch whose evaluation produced NaN is skipped for early stopping. `Training(nan_streak=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
 
 **`... failed to train. ... Its result records train_mi as NaN`**
-The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
+The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
 
 **`MI evaluation returned NaN`**, **`Score matrix contains NaN values during evaluation`**
 The critic became numerically unstable. Check `learning_rate`, `batch_size` and
@@ -336,6 +336,9 @@ below `min_permutations`. The message also states what the test costs.
 **`Permutation trial failed`**, **`All ... permutation trials for mode='...' failed and left no null distribution`**
 One trial or every trial raised an exception. Without a null distribution, the
 test is inconclusive. The log shows each failure.
+
+**`Permutation test: ... of the ... trials gave no value for at least one row of the result`**
+A trial trains its networks with their warnings off. A network of a trial that failed to train, or a term of a difference that failed, leaves the trial without a value for its row. The null distribution in `details` keeps such a trial as NaN, and the `p_value` of the row uses the other trials.
 
 ---
 
@@ -637,6 +640,9 @@ dimension equals the reference and bounds nothing below it. Training may have
 stopped short (raise `n_epochs`), the dimension may lie between the last grid
 value and the reference (pass `embedding_dims` closer to it), or the reference
 may be too small (pass a larger `reference_dim`).
+
+**`Dimensionality: every network of split(s) ... failed to train`**
+Every fit of the split stopped with `TrainingError`. The split has no curve and no reported dimension, and the grid of the split is not stopped early.
 
 **`Dimensionality: the views of split(s) ... share no information the estimator can find`**
 Every fit of the split ended at 0. With a plateau of 0, the split has no dimension

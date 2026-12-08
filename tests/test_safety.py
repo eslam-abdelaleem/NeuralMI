@@ -629,3 +629,46 @@ def test_custom_split_still_applies_where_rows_are_the_ones_passed(call):
         result = nmi.instantaneous_mi(x, y, split=_CUSTOM_SPLIT, model=_MODEL, training=_TRAINING,
                                       show_progress=False)
     assert np.isfinite(result.mi_estimate)
+
+
+def test_every_failed_network_of_a_call_is_named(monkeypatch):
+    """Each network that fails to train gets a warning of its own (nmi.TrainingFailedWarning), also when two
+    networks differ only in the numbers of their labels. The grouping of repeated warnings would count two such
+    messages as one kind."""
+    real = Trainer.train
+
+    def train(self, dataset, settings):
+        if settings['hidden_dim'] in (8, 32):
+            raise TrainingError("Training aborted: the test stops this network.")
+        return real(self, dataset, settings)
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [8, 16, 32]},
+                model=Model(embedding_dim=4, n_layers=1), training=_TRAINING, n_workers=1, show_progress=False)
+    failed = [str(w.message) for w in caught if issubclass(w.category, nmi.TrainingFailedWarning)]
+    assert len(failed) == 2
+    assert 'hidden_dim=8' in failed[0] and 'hidden_dim=32' in failed[1]
+
+
+def test_a_failed_network_is_named_by_the_values_of_a_preparation_grid(monkeypatch):
+    """A value of the grid that changes the rows (here lag) is a label of every network of its part, so the
+    warning about a network that failed to train names it."""
+    real, calls = Trainer.train, []
+
+    def train(self, dataset, settings):
+        calls.append(1)
+        if len(calls) == 2:
+            raise TrainingError("Training aborted: the test stops this network.")
+        return real(self, dataset, settings)
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.run(x, y, mode='sweep', sweep_grid={'lag': [0, 1, 2]}, model=_MODEL, training=_TRAINING, n_workers=1,
+                show_progress=False)
+    failed = [str(w.message) for w in caught if issubclass(w.category, nmi.TrainingFailedWarning)]
+    assert len(failed) == 1 and 'lag=1' in failed[0]

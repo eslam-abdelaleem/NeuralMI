@@ -32,6 +32,18 @@ class TrainingError(NeuralMIError):
     pass
 
 
+class TrainingFailedWarning(UserWarning):
+    """A network of the call failed to train, and the call went on with its other networks.
+
+    The result records the network as failed: its ``train_mi`` is NaN and ``training_error`` gives the message of
+    the error. Each warning names one network by the labels that tell it apart within the call. Every such warning
+    is therefore shown, also when two differ only in the numbers of their labels (neural_mi/repeats.py). Filter it
+    with ``warnings.filterwarnings('ignore', category=nmi.TrainingFailedWarning)``.
+    """
+    # The grouping of repeated warnings shows every warning of this category (neural_mi/repeats.py).
+    each_shown = True
+
+
 class CombinationWarning(UserWarning):
     """A quantity combined from several MI estimates cannot be read as it stands.
 

@@ -28,10 +28,14 @@ _session = None          # counts shared by the calls of a cell or a block, or N
 _in_worker = False       # set once a process has run a captured task
 
 
-def _kind(source: str, text: str) -> tuple:
+def _kind(source: str, text: str, each_shown: bool = False) -> tuple:
     """A message's kind: its first sentence with the numbers taken out, as its count line quotes it. Two
     messages that differ only further on, such as a curve warning with and without the note on its
-    held-out rows, are one kind, so no two count lines quote the same words."""
+    held-out rows, are one kind, so no two count lines quote the same words. A warning of a category that
+    shows each of its warnings (``each_shown``, as :class:`neural_mi.exceptions.TrainingFailedWarning` does)
+    is its own kind: it names one network, and two networks can differ only in the numbers of their labels."""
+    if each_shown:
+        return source, text
     return source, _snippet(_NUMBER.sub('#', text))
 
 
@@ -115,7 +119,8 @@ def collect_repeats():
 
     def show(message, category, filename, lineno, file=None, line=None):
         text = str(message)
-        if repeats.first(_kind(category.__name__, text), text, category, (filename, lineno)):
+        if repeats.first(_kind(category.__name__, text, getattr(category, 'each_shown', False)), text, category,
+                         (filename, lineno)):
             _pass_on(previous, message, category, filename, lineno, file, line)
 
     log_filter = _RepeatFilter(repeats)

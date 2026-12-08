@@ -33,7 +33,7 @@ from neural_mi.messages import call_verbosity, logger, user_stacklevel
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
-from .models.io import resolve_model_path, announce_saving_several
+from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from .data.processors import scaled_streams, stream_kind_of
 from .defaults import PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS, default_of, setting
 from .analysis.modes import MODES
@@ -166,9 +166,9 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     for fixed in split_grid(prep_grid)[0]:
         settings = dict(call.settings)
         streams = OrderedDict(call.streams)
-        if settings.get('save_best_model_path'):
-            # Each saved network is named by the values of the part, through the labels that every task adds to.
-            settings['_model_labels'] = {**(settings.get('_model_labels') or {}), **fixed}
+        # The values of the part are labels of each network of the part (models.io.with_model_labels). They name a
+        # saved network and a network that fails to train.
+        settings[MODEL_LABELS] = {**(settings.get(MODEL_LABELS) or {}), **fixed}
         if 'lag' in fixed:
             for name, data in lagged[fixed['lag']].items():
                 streams[name] = replace(streams[name], data=data)

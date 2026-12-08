@@ -18,7 +18,7 @@ from neural_mi.messages import logger, set_verbosity
 from neural_mi.repeats import grouped_warnings
 from .results import Results
 from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, TrainingError,
-                         CombinationWarning)
+                         TrainingFailedWarning, CombinationWarning)
 from .models.io import extract_embeddings
 from .quantities import (
     active_information_storage, predictive_information, instantaneous_mi,
@@ -50,6 +50,7 @@ __all__ = [
     'DataShapeError',
     'InsufficientDataError',
     'TrainingError',
+    'TrainingFailedWarning',
     'CombinationWarning',
     'extract_embeddings',
     'active_information_storage', 'predictive_information', 'instantaneous_mi',

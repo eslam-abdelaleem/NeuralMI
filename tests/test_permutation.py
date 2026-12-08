@@ -520,3 +520,30 @@ def test_a_trial_raises_no_warnings_of_its_own():
                                      MIN_SHIFT))
     assert caught == []
     assert values == {(0,): (0.0, -0.01)}
+
+
+def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeypatch):
+    """A trial's networks train with their warnings off. A trial whose network fails to train gives NaN, the
+    p_value leaves it out, and the call says how many trials gave no value."""
+    from neural_mi.exceptions import TrainingError
+    from neural_mi.training.trainer import Trainer
+    real, calls = Trainer.train, []
+
+    def train(self, dataset, settings):
+        calls.append(1)
+        if len(calls) == 2:
+            # The first call trains the observed network, the second the network of the first trial.
+            raise TrainingError("Training aborted: the test stops this network.")
+        return real(self, dataset, settings)
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='estimate', permutation_test=True,
+                         n_permutations=3, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False,
+                         seed=0)
+    assert any('Permutation test: 1 of the 3 trials gave no value' in str(w.message) for w in caught)
+    assert sum(math.isnan(v) for v in result.details[0]['null_distribution']) == 1

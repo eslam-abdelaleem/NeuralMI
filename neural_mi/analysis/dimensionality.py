@@ -318,10 +318,11 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
 
 
 def _best(fits: List[Dict[str, Any]], split_id: int) -> Dict[int, float]:
-    """The best restart's training-side MI at each k of one split, in nats."""
+    """The best restart's training-side MI at each k of one split, in nats. A restart that failed to train has
+    no value (NaN), so a k whose restarts all failed has no entry."""
     best: Dict[int, float] = {}
     for f in fits:
-        if f['split_id'] == split_id and f.get('train_mi') is not None:
+        if f['split_id'] == split_id and f.get('train_mi') is not None and not math.isnan(f['train_mi']):
             k = int(f['embedding_dim'])
             best[k] = max(best.get(k, -math.inf), float(f['train_mi']))
     return best
@@ -375,7 +376,9 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
             split_id = view[0]
             done[split_id] += wave
             best = _best(seen, split_id)
-            if _confirmed(best, done[split_id], ratio * max(best.values()), confirm_steps) is None:
+            # A split whose networks have all failed so far has no plateau, so nothing confirms a value yet.
+            threshold = ratio * max(best.values()) if best else math.inf
+            if _confirmed(best, done[split_id], threshold, confirm_steps) is None:
                 still.append(view)
             elif len(done[split_id]) < len(grid):
                 stops[split_id] = done[split_id][-1]
@@ -631,7 +634,14 @@ def run_dimensionality_analysis(
     for s in split_ids:
         readings[s], plateaus[s] = _reading(_best(fits, s), saturation_ratio)
     reached = [k for k in readings.values() if k is not None]
-    empty = [s for s, k in readings.items() if k is None]
+    failed = [s for s in split_ids if not _best(fits, s)]
+    if failed:
+        warnings.warn(
+            f"Dimensionality: every network of split(s) {failed} failed to train, so they have no reported "
+            f"dimension.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+    empty = [s for s, k in readings.items() if k is None and s not in failed]
     if empty:
         warnings.warn(
             f"Dimensionality: the views of split(s) {empty} share no information the estimator "
@@ -690,7 +700,8 @@ def _warn_if_unconfirmed(fits, fitted: Dict[int, List[int]], readings, plateaus,
             continue
         best = _best(fits, s)
         after = [q for q in sorted(fitted[s]) if q >= k][:confirm_steps]
-        if any(best.get(q, -math.inf) < ratio * plateaus[s] for q in after):
+        # A value whose restarts all failed to train has no value, so it neither confirms nor falls.
+        if any(q in best and best[q] < ratio * plateaus[s] for q in after):
             falls.append(s)
         elif len(after) < confirm_steps:
             short.append(s)
@@ -828,7 +839,9 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
             rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
                          'split_id': s, 'embedding_dim': k, 'run_id': r,
                          'mi': 0.0 if f.get('all_mi_negative') else values.get('train_mi'), **values,
-                         'mi_best': best[s][k] * scale, 'mi_curve': curves[s][k] * scale})
+                         # A k whose restarts all failed to train has no value on the curve.
+                         'mi_best': best[s].get(k, math.nan) * scale,
+                         'mi_curve': curves[s].get(k, math.nan) * scale})
             found = embedding_values(f)
             if found:
                 embeddings[(s, k, r)] = found

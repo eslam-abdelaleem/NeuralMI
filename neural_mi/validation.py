@@ -25,6 +25,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
+from neural_mi.models.io import MODEL_LABELS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
@@ -201,7 +202,9 @@ class ParameterValidator:
         self._validate_mode_settings()
 
     def _validate_base(self):
-        bp = self.call.settings
+        # The labels of a network (models.io.MODEL_LABELS) are the library's own key. A part of a preparation grid
+        # carries the values of the part in it (engine._run_preparation_grid).
+        bp = {key: value for key, value in self.call.settings.items() if key != MODEL_LABELS}
         # Check for unknown parameters in the settings
         unknown_keys = set(bp.keys()) - set(BASE_PARAMS_SCHEMA.keys())
         if unknown_keys:

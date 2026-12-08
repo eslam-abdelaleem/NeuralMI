@@ -518,3 +518,28 @@ def test_the_grid_cannot_vary_what_the_mode_varies(grid, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):
         nmi.run(x, y, mode='dimensionality', sweep_grid=grid, **SMALL)
+
+
+def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatch):
+    """A fit that failed to train has no value. A split whose fits all failed has no plateau, so nothing stops
+    its grid early and it has no reported dimension. The warning says that its networks failed, not that its
+    views share no information."""
+    from neural_mi.exceptions import TrainingError
+    from neural_mi.training.trainer import Trainer
+
+    def train(self, dataset, settings):
+        raise TrainingError("Training aborted: the test stops this network.")
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    rng = np.random.default_rng(0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.run(rng.standard_normal((400, 4)), mode='dimensionality',
+                         dimensionality=nmi.Dimensionality(reference_dim=8, n_splits=1, n_restarts=1),
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False,
+                         seed=0)
+    messages = [str(w.message) for w in caught]
+    assert any('every network of split(s) [0] failed to train' in m for m in messages)
+    assert not any('share no information' in m for m in messages)
+    assert not result.get('stopped_early') and math.isnan(result.get('plateau')[0])

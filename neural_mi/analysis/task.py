@@ -11,7 +11,7 @@ import numpy as np
 from typing import Dict, Any
 
 from neural_mi.devices import get_device
-from neural_mi.exceptions import TrainingError
+from neural_mi.exceptions import TrainingError, TrainingFailedWarning
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
@@ -450,15 +450,16 @@ def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
     """The result of a network whose training stopped with ``error``: NaN as its ``train_mi``, with the message of
     the error as ``training_error``.
 
-    A warning names the network by the labels that tell it apart within its call (``Task.labels``) and gives the
-    cause. A summary over repeats counts the network as failed, and a ladder leaves its rung out.
+    A warning (:class:`neural_mi.exceptions.TrainingFailedWarning`) names the network by the labels that tell it
+    apart within its call (``Task.labels``) and gives the cause. A summary over repeats counts the network as
+    failed, and a ladder leaves its rung out.
     """
     labels = ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
     named = f"The network of {labels}" if labels else "The network"
     warnings.warn(
         f"{named} failed to train. {error} Its result records train_mi as NaN and the message as "
         f"training_error. The call goes on with its other networks.",
-        UserWarning, stacklevel=user_stacklevel(),
+        TrainingFailedWarning, stacklevel=user_stacklevel(),
     )
     return {**_reported(task.settings), 'train_mi': float('nan'), 'training_error': str(error), IDENTITY_KEY: rows,
             **_retention(dataset)}
