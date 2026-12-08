@@ -228,7 +228,7 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
                   config_keys: Sequence[str] = (), axis_keys: Sequence[str] = (),
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
                   details: Optional[Dict[int, Dict[str, Any]]] = None,
-                  row_scalars: Optional[Dict[int, Dict[str, Any]]] = None):
+                  row_scalars: Optional[Dict[Any, Dict[str, Any]]] = None):
     """Assemble repeat rows into a :class:`Results`.
 
     Parameters
@@ -255,6 +255,8 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
         ``dataframe`` row of a configuration (``amplification_factor``,
         ``mi_error``). They are computed by the mode,
         not averaged here, because they are functions of the aggregate.
+        A key ``(*axis values, config_id)`` puts them on the row of one
+        value of the axis, such as the fit of one lag.
     """
 
     runs = pd.DataFrame(runs_rows)
@@ -276,8 +278,11 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
 
     group_cols = [c for c in ordered if c in runs.columns]
     dataframe = aggregate(runs, group_cols, mean_cols=mean_cols, first_cols=first_cols)
-    for cid, scalars in (row_scalars or {}).items():
+    for key, scalars in (row_scalars or {}).items():
+        *axis_values, cid = key if isinstance(key, tuple) else (key,)
         mask = dataframe['config_id'] == cid
+        for col, value in zip(axis_keys, axis_values):
+            mask &= dataframe[col] == value
         for col, value in scalars.items():
             if col not in dataframe.columns:
                 dataframe[col] = math.nan if not isinstance(value, (bool, np.bool_)) else None

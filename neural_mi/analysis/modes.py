@@ -49,8 +49,9 @@ from neural_mi.analysis.precision import check_precision_settings
 from neural_mi.analysis.ladder import (check_rigorous_settings, fit_ladders, ladder_tables, ladder_tasks,
                                        refuse_valueless)
 from neural_mi.analysis.dimensionality import _best, _curve, run_dimensionality_analysis
-from neural_mi.analysis.lag import run_lag_analysis
-from neural_mi.analysis.pairwise import run_pairwise_mi
+from neural_mi.analysis.lag import lag_plans
+from neural_mi.analysis.pairwise import pair_plans
+from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.data.plan import RowPlan
 from neural_mi.data.rows import kept_rows, record_rows
@@ -381,12 +382,17 @@ def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worke
     every configuration and repeat, plain or with the rigorous correction (:func:`estimates`)."""
     spec = MODES[mode]
     part = _part(spec, x, y, w, base_params, ctx)
-    produced = estimates([part], spec.quantity or QUANTITIES['mi'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
     if spec.builds_own_rows and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
         for entry in produced['details'].values():
             entry['n_samples'] = kept_rows(len(part.plan), part.params)
     return produced
+
+
+def quantity_of(call) -> QuantityKind:
+    """The quantity of a call: the quantity of its mode, or plain MI."""
+    return MODES[call.mode].quantity or QUANTITIES['mi']
 
 
 def correction_of(call) -> Optional[Dict[str, Any]]:
@@ -414,57 +420,65 @@ def _streams_of(x, y):
     return x.streams['x'].data, (x.streams['y'].data if 'y' in x.streams else None)
 
 
-def produce_lag(x, y, base_params, grid, *, to_bits, lag_range, n_workers=1, equalize_n=False):
-    """mode='lag': one network per lag and repeat, for every configuration."""
-    x, y = _streams_of(x, y)
-    results = run_lag_analysis(x, y, base_params, lag_range=lag_range, sweep_grid=grid,
-                               n_workers=n_workers, equalize_n=equalize_n)
-    rows, details, config_keys = single_network_rows(results, grid, to_bits, axis=('lag',))
-    return _produced(rows, details, config_keys, first_cols=('n_windows_built',))
+def _plan_of(x, y, params) -> RowPlan:
+    """The plan of the streams of a call: ``x`` itself when it is a plan, or the plan of the pair."""
+    return x if isinstance(x, RowPlan) else pair_plan(x, y, params)
+
+
+def produce_lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """mode='lag': the estimate of the call's quantity at every lag of ``lag_range``, plain or with the rigorous
+    correction, for every configuration and repeat (:func:`estimates`). X moves against the other streams
+    (:func:`neural_mi.analysis.lag.lag_plans`)."""
+    kind = ctx['quantity']
+    parts = [Part(plan, with_model_labels({**base_params, 'lag': lag}, lag=lag), {'lag': lag})
+             for lag, plan in lag_plans(_plan_of(x, y, base_params), base_params, ctx['lag_range'],
+                                        bool(ctx.get('equalize_n')))]
+    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    if ctx.get('rigorous') is None and len(kind.terms) == 1:
+        produced['first_cols'] = ['n_windows_built']
+    return produced
 
 
 # ---------------------------------------------------------------------------
 # Pairwise, dimensionality, precision
 # ---------------------------------------------------------------------------
 
-def produce_pairwise(x, y, base_params, grid, *, to_bits, n_workers=1, pairs=None,
-                     channel_names_x=None, channel_names_y=None):
-    """One network per channel pair and repeat, for every configuration."""
-    x, y = _streams_of(x, y)
-    configs, run_ids = split_grid(grid)
-    config_keys = [k for k in (grid or {}) if k != 'run_id']
-    repeat_grid = {'run_id': run_ids} if 'run_id' in (grid or {}) else None
-    rows, details = [], {}
-    for cid, cfg in enumerate(configs):
-        params = merge_grid_values(base_params, cfg)
-        raw = run_pairwise_mi(x, params, y_data=y, sweep_grid=repeat_grid, n_workers=n_workers, pairs=pairs)
-        embeddings = {}
-        for record in raw['records']:
-            for i, run in enumerate(record['runs']):
-                values = convert_record(run, to_bits)
-                rid = run_ids[i] if i < len(run_ids) else i
-                rows.append({'config_id': cid, **{k: cfg.get(k) for k in config_keys},
-                             'ch_x': record['ch_x'], 'ch_y': record['ch_y'],
-                             'run_id': rid, 'mi': values.get('train_mi'), **values})
-                emb = (record.get('embeddings') or [{}] * (i + 1))[i]
-                if emb:
-                    # A pairwise repeat is one channel pair and one run.
-                    embeddings[(record['ch_x'], record['ch_y'], rid)] = emb
-        matrix = raw['mi_matrix'] * (NATS_TO_BITS if to_bits else 1.0)
-        entry = {'mi_matrix': matrix, 'n_channels': raw['n_channels']}
-        n_ch = raw['n_channels']
-        if isinstance(n_ch, tuple):
-            if channel_names_x is not None:
-                entry['variable_names_y'] = list(channel_names_x)[:n_ch[0]]
-            if channel_names_y is not None:
-                entry['variable_names_x'] = list(channel_names_y)[:n_ch[1]]
-        elif channel_names_x is not None:
-            entry['variable_names_x'] = list(channel_names_x)[:n_ch]
-            entry['variable_names_y'] = list(channel_names_x)[:n_ch]
-        if embeddings:
-            entry['embeddings'] = embeddings
-        details[cid] = entry
-    return _produced(rows, details, config_keys, first_cols=('eval_size',))
+def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """mode='pairwise': the estimate of the call's quantity for every channel pair, plain or with the rigorous
+    correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every pair.
+
+    ``details[config_id]['mi_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
+    quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
+    transfer entropy, is estimated from the channel with the smaller index to the other one and is not mirrored.
+    """
+    kind = ctx['quantity']
+    x_data, y_data = _streams_of(x, y)
+    plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
+                                     w=x.streams.get('w') if isinstance(x, RowPlan) else None)
+    parts = [Part(plan, with_model_labels(base_params, ch_x=i, ch_y=j), {'ch_x': i, 'ch_y': j})
+             for i, j, plan in plans]
+    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')
+    for cid, entry in produced['details'].items():
+        matrix = np.zeros(shape)
+        for i, j, _ in plans:
+            values = [row['mi'] for row in produced['rows']
+                      if row['config_id'] == cid and row['ch_x'] == i and row['ch_y'] == j and row['mi'] is not None]
+            matrix[i, j] = float(np.mean(values)) if values else float('nan')
+            if not cross and kind.reverse is None:
+                matrix[j, i] = matrix[i, j]
+        entry.update(mi_matrix=matrix, n_channels=shape if cross else shape[0])
+        if cross:
+            if names_x is not None:
+                entry['variable_names_y'] = list(names_x)[:shape[0]]
+            if names_y is not None:
+                entry['variable_names_x'] = list(names_y)[:shape[1]]
+        elif names_x is not None:
+            entry['variable_names_x'] = list(names_x)[:shape[0]]
+            entry['variable_names_y'] = list(names_x)[:shape[0]]
+    if ctx.get('rigorous') is None and len(kind.terms) == 1:
+        produced['first_cols'] = ['eval_size']
+    return produced
 
 
 def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim_kwargs=None,
@@ -517,13 +531,25 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
                      first_cols=('mi_best', 'mi_curve'))
 
 
-def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
-    """One baseline network, evaluated at every tau."""
-    out = run_precision_analysis(x, y, base_params, **(precision_kwargs or {}))
+def produce_precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """One baseline network for each configuration of the grid, evaluated at every tau."""
+    configs, _ = split_grid(grid)
+    config_keys = [k for k in (grid or {}) if k != 'run_id']
+    rows, details = [], {}
+    for cid, cfg in enumerate(configs):
+        params = with_model_labels(merge_grid_values(base_params, cfg), **cfg)
+        out = run_precision_analysis(x, y, params, **(ctx.get('precision_kwargs') or {}))
+        rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
+        details[cid] = _precision_details(out, to_bits)
+    return _produced(rows, details, config_keys, mean_cols=())
+
+
+def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
+    """The rows of one baseline network: its MI at every tau and noise sample."""
     rows = []
     for record in out['samples']:
         value = convert_record({'mi': record['mi']}, to_bits)['mi']
-        row = {'config_id': 0, 'tau': record['tau'], 'mi': value}
+        row = {'config_id': cid, **values, 'tau': record['tau'], 'mi': value}
         # Past the point where the curve crosses zero the frozen critic's bound
         # has broken. Those values are reported as 0, measured ones kept, and
         # precision.py's warning says so. The threshold is read off the
@@ -533,6 +559,11 @@ def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
         if 'noise_sample' in record:
             row['noise_sample'] = record['noise_sample']
         rows.append(row)
+    return rows
+
+
+def _precision_details(out, to_bits) -> Dict[str, Any]:
+    """The details of one baseline network: its MI and its thresholds, in the reported units."""
     info = dict(out['details'])
     scale = NATS_TO_BITS if to_bits else 1.0
     for key in ('baseline_mi', 'threshold_value'):
@@ -541,7 +572,7 @@ def produce_precision(x, y, base_params, *, to_bits, precision_kwargs=None):
     for entry in (info.get('precision_thresholds') or {}).values():
         if entry.get('threshold_value') is not None:
             entry['threshold_value'] = entry['threshold_value'] * scale
-    return _produced(rows, {0: info}, (), mean_cols=())
+    return info
 
 
 # ---------------------------------------------------------------------------
@@ -754,24 +785,9 @@ class Mode:
     axis_is_networks: bool = False
 
 
-def _lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_lag(x, y, base_params, grid, to_bits=to_bits, lag_range=ctx['lag_range'],
-                       n_workers=n_workers, equalize_n=ctx.get('equalize_n', False))
-
-
-def _pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_pairwise(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers,
-                            pairs=ctx.get('pairs'), channel_names_x=ctx.get('channel_names_x'),
-                            channel_names_y=ctx.get('channel_names_y'))
-
-
 def _dimensionality(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     return produce_dimensionality(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers,
                                   dim_kwargs=ctx.get('dim_kwargs'), user_set_keys=ctx.get('user_set_keys'))
-
-
-def _precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    return produce_precision(x, y, base_params, to_bits=to_bits, precision_kwargs=ctx.get('precision_kwargs'))
 
 
 _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the quantity, and no one "
@@ -793,13 +809,13 @@ MODES: Dict[str, Mode] = {
                      rows_differ='trains on chunks of the data',
                      check=check_rigorous_settings, extrapolates=True, draw=_draw_extrapolation,
                      overlay=_overlay_extrapolations),
-    'lag': Mode(_lag, config=Lag, axis=('lag',),
+    'lag': Mode(produce_lag, config=Lag, axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
                           'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},
                 rows_differ='trains on copies of the data shifted by each lag', windows_in_task=True,
                 prepare=_prepare_lag, check=check_lag_settings, draw=_draw_axis_curve, groups_by_axis=True,
                 axis_is_networks=True),
-    'precision': Mode(_precision, config=Precision, axis=('tau',),
+    'precision': Mode(produce_precision, config=Precision, axis=('tau',),
                       settings={**_WORKERS, 'tau_grid': {'type': list, 'required': True},
                                 # corrupt_target: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
                                 # simultaneously (useful for measuring shared spike-timing precision).
@@ -825,7 +841,7 @@ MODES: Dict[str, Mode] = {
                      reads_w=True, quantity=QUANTITIES['transfer_entropy'], builds_own_rows=True,
                      prepare=_prepare_transfer,
                      draw=_draw_directions),
-    'pairwise': Mode(_pairwise, config=Pairwise, axis=('ch_x', 'ch_y'),
+    'pairwise': Mode(produce_pairwise, config=Pairwise, axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, needs_y=False, prepare=_prepare_pairwise,
                      draw=_draw_matrix, summarize=_summary_matrix, own_figure=True, draws_per_config=True,
                      axis_is_networks=True),

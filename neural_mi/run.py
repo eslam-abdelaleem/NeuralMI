@@ -45,7 +45,7 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import correction_of, produce
+from neural_mi.analysis.modes import correction_of, produce, quantity_of
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream
@@ -1051,7 +1051,8 @@ def _run_flat(
             channel_names_y=channel_names_y, user_set_keys=_pre_default_keys, sweep_grid=sweep_grid,
             rigorous=bool(analysis_kwargs.get('rigorous', False)))
         # The settings of the rigorous correction, resolved once for every analysis (modes.correction_of).
-        ctx = {'rigorous': correction_of(call), **(_spec.prepare(call) if _spec.prepare is not None else {})}
+        ctx = {'rigorous': correction_of(call), 'quantity': quantity_of(call),
+               **(_spec.prepare(call) if _spec.prepare is not None else {})}
         x_run, y_run, w_run = call.x_run, call.y_run, call.w_run
 
         produced = produce(mode, x_run, y_run, w_run, base_params, grid, ctx=ctx,

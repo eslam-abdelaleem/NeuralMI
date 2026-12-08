@@ -12,8 +12,8 @@ is not estimated.
 *x_data* and every channel of *y_data*, producing a full ``(n_ch_x × n_ch_y)``
 matrix.
 
-Results are returned as a :class:`pandas.DataFrame` with columns
-``ch_x``, ``ch_y``, ``mi_mean``, ``mi_std``.
+Each pair is one estimate of the quantity of the call (neural_mi/analysis/modes.py, ``estimates``), plain or
+with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
 
 .. note::
    Each channel pair here trains a full neural MI estimator. For
@@ -24,19 +24,11 @@ Results are returned as a :class:`pandas.DataFrame` with columns
    if you know your channels are single-time-bin and need speed.
 """
 from collections import OrderedDict
-from typing import Dict, Any, Optional, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
-import pandas as pd
-import torch
-
-from neural_mi.defaults import setting
-from neural_mi.analysis.estimate import grid_tasks, pair_plan
-from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.plan import PAIR, RowPlan, TermRows, select_channels
+from neural_mi.analysis.estimate import pair_plan
+from neural_mi.data.plan import RowPlan, Stream, select_channels
 from neural_mi.messages import logger
-from neural_mi.models.io import with_model_labels
-from neural_mi.analysis.assemble import embedding_values, network_values
 
 
 def _n_channels_of(data) -> int:
@@ -44,104 +36,28 @@ def _n_channels_of(data) -> int:
     return len(data) if isinstance(data, list) else data.shape[1]
 
 
-def _pair_record(i: int, j: int, results: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """The summary row of one channel pair from the task results of its repeats."""
-    def _agg(field):
-        """mean/std over this pair's runs, NaN when the field is never present
-        and the std NaN when there is only one run."""
-        v = [r[field] for r in results if r.get(field) is not None]
-        if not v:
-            return float('nan'), float('nan')
-        return float(np.mean(v)), (float(np.std(v, ddof=1)) if len(v) > 1 else float('nan'))
+def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
+               w: Optional[Stream] = None) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
+    """The plan of every channel pair: one channel of X and one channel of Y, with the stream ``w`` whole.
 
-    mi_mean, mi_std = _agg('train_mi')
-    # test_mi and eval_size are carried through so mode='pairwise' can check
-    # the InfoNCE ceiling. eval_size is a property of the split, so it is
-    # constant across runs.
-    test_mi_mean, test_mi_std = _agg('test_mi')
-    eval_size = next((r['eval_size'] for r in results if r.get('eval_size') is not None), None)
-    return {'ch_x': i, 'ch_y': j, 'mi_mean': mi_mean, 'mi_std': mi_std,
-            'test_mi_mean': test_mi_mean, 'test_mi_std': test_mi_std,
-            'eval_size': eval_size,
-            'runs': [network_values(r) for r in results],
-            'embeddings': [embedding_values(r) for r in results]}
-
-
-def run_pairwise_mi(
-    x_data: torch.Tensor,
-    base_params: Dict[str, Any],
-    y_data: Optional[torch.Tensor] = None,
-    sweep_grid: Optional[Dict[str, Any]] = None,
-    n_workers: int = 1,
-    pairs: Optional[List[Tuple[int, int]]] = None,
-) -> Dict[str, Any]:
-    """Estimates MI between channel pairs.
-
-    **Self-pairwise** (y_data=None): MI between every unique pair ``(i, j)``
-    with ``i < j`` from *x_data*.  Returns ``C(n_channels, 2)`` rows.
-
-    **Cross-pairwise** (y_data provided): MI between every channel of *x_data*
-    and every channel of *y_data*.  Returns ``n_ch_x × n_ch_y`` rows.
-
-    Parameters
-    ----------
-    x_data : torch.Tensor
-        Multi-channel data, shape ``(n_samples, n_channels_x, window_size)``.
-    base_params : Dict[str, Any]
-        Fixed parameters for the MI estimator.
-    y_data : torch.Tensor, optional
-        Second multi-channel dataset for cross-pairwise mode,
-        shape ``(n_samples, n_channels_y, window_size)``.  When *None* the
-        function falls back to self-pairwise mode on *x_data*.
-    sweep_grid : Dict[str, List], optional
-        Optional hyperparameter grid (e.g. ``{'run_id': range(5)}``).
-    n_workers : int, optional
-        Number of parallel workers. Channel pairs are independent, so with
-        more than one pair this parallelises *across pairs* (one pair per
-        worker); a single pair instead forwards ``n_workers`` into its own
-        inner sweep (e.g. a ``run_id`` sweep_grid). Defaults to 1.
-    pairs : list of (int, int), optional
-        Explicit list of ``(ch_x, ch_y)`` index pairs to estimate.  In
-        self-pairwise mode the indices refer to channels of *x_data*.  In
-        cross-pairwise mode ``ch_x`` indexes *x_data* and ``ch_y`` indexes
-        *y_data*.  If *None*, all relevant pairs are generated automatically.
-
-    Returns
-    -------
-    Dict[str, Any]
-        Dictionary with keys:
-
-        - ``'mi_matrix'`` (np.ndarray): MI matrix.
-          Shape ``(n_ch_x, n_ch_x)`` for self-pairwise (symmetric, diagonal 0),
-          or ``(n_ch_x, n_ch_y)`` for cross-pairwise.
-        - ``'dataframe'`` : pd.DataFrame with columns ``ch_x``, ``ch_y``,
-          ``mi_mean``, ``mi_std``.
-        - ``'n_channels'`` (int or (int, int)): number of channels.
+    Without Y the pairs are channels of X, each unique pair ``(i, j)`` with ``i < j`` once. With Y they are every
+    channel of X with every channel of Y. ``pairs`` lists the pairs to estimate instead, in its order. The data
+    of X and Y are raw ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels,
+    window_size)`` or lists of spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of
+    the matrix and whether X and Y are two signals.
     """
-    # A list means raw spike data (one spike-time array per neuron), windowed
-    # by each pair's task, whose rows move under shift_windows. A 2-D
-    # array/tensor means raw (T, n_channels) continuous/categorical data,
-    # windowed the same way. A
-    # 3-D array/tensor means already-windowed (n_samples, n_channels,
-    # window_size) data, the ordinary eager-windowing path. Either way each
-    # channel pair is windowed/resliced independently by its own worker once
-    # deferred. Accepts numpy arrays as well as tensors -- the deferred path
-    # forwards whatever the caller originally passed, unconverted.
     if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
         raise ValueError(
-            "run_pairwise_mi expects x_data of shape (n_samples, n_channels, window_size), "
+            "mode='pairwise' expects x_data of shape (n_samples, n_channels, window_size), "
             "raw (n_samples, n_channels) or a list of per-neuron spike-time arrays. "
             f"Got {type(x_data).__name__}"
             + (f" with shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
         )
-
-    cross_mode = y_data is not None
-    if cross_mode:
-        _same_kind = (isinstance(x_data, list) and isinstance(y_data, list)) or (
-            hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim')
-            and x_data.ndim == y_data.ndim
-        )
-        if not _same_kind:
+    cross = y_data is not None
+    if cross:
+        same_kind = (isinstance(x_data, list) and isinstance(y_data, list)) or (
+            hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim') and x_data.ndim == y_data.ndim)
+        if not same_kind:
             raise ValueError(
                 "x_data and y_data must both be raw (n_samples, n_channels), both "
                 "already-windowed (n_samples, n_channels, window_size) or both a "
@@ -161,36 +77,13 @@ def run_pairwise_mi(
         if pairs is None:
             pairs = [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)]
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_channels} channels...")
-
-    # One plan of the whole pair. Each channel pair reads the plan of its two channels, and the tasks of
-    # every pair and repeat go to the runner in one list.
-    whole = pair_plan(x_data, y_data if cross_mode else x_data, base_params)
-    tasks, owner = [], []
+    # One plan of the whole pair. Each channel pair reads the plan of its two channels.
+    whole = pair_plan(x_data, y_data if cross else x_data, params)
+    plans = []
     for i, j in pairs:
-        pair = RowPlan(OrderedDict(x=select_channels(whole.streams['x'], [i]),
-                                   y=select_channels(whole.streams['y'], [j])),
-                       shift=whole.shift, phases=whole.phases)
-        pair_tasks = grid_tasks(TermRows(pair, PAIR), None, with_model_labels(base_params, ch_x=i, ch_y=j),
-                                sweep_grid)
-        tasks.extend(pair_tasks)
-        owner.extend([(i, j)] * len(pair_tasks))
-    results = run_tasks(tasks, n_workers=n_workers, desc="Pairwise MI",
-                        show_progress=setting(base_params, 'show_progress'))
-    by_pair = {pair: [] for pair in pairs}
-    for pair, result in zip(owner, results):
-        by_pair[pair].append(result)
-    records = [_pair_record(i, j, by_pair[(i, j)]) for i, j in pairs]
-
-    mi_matrix = np.zeros(shape)
-    for rec in records:
-        mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
-        if not cross_mode:
-            mi_matrix[rec['ch_y'], rec['ch_x']] = rec['mi_mean']  # symmetric
-    df = pd.DataFrame([{k: v for k, v in r.items() if k not in ('runs', 'embeddings')} for r in records])
-    logger.info(f"Pairwise MI ({'cross' if cross_mode else 'self'}) estimation complete.")
-    return {
-        'mi_matrix': mi_matrix,
-        'dataframe': df,
-        'records': records,
-        'n_channels': shape if cross_mode else shape[0],
-    }
+        streams = OrderedDict(x=select_channels(whole.streams['x'], [i]))
+        if w is not None:
+            streams['w'] = w
+        streams['y'] = select_channels(whole.streams['y'], [j])
+        plans.append((i, j, RowPlan(streams, shift=whole.shift, phases=whole.phases)))
+    return plans, shape, cross

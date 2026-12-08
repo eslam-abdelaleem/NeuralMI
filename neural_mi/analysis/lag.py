@@ -1,279 +1,158 @@
 # neural_mi/analysis/lag.py
-"""Implements the 'lag' analysis workflow for finding time-delayed relationships.
+"""The lag analysis: the estimate of a quantity with X moved in time against the other streams.
 
-This module contains the `run_lag_analysis` function, which orchestrates the
-process of estimating mutual information between two variables, X and Y, across
-a range of specified time lags using the nonlinear cross-correlation method.
+:func:`lag_plans` gives the plan of every lag of a range. Each lag is then one estimate of the quantity
+(neural_mi/analysis/modes.py, ``estimates``), plain or with the rigorous correction.
 """
 import warnings
-from typing import List, Dict, Any, Optional
+from collections import OrderedDict
+from dataclasses import replace
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
 
-from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.analysis.estimate import pair_plan
-from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.plan import PAIR, TermRows
+from neural_mi.data.plan import RowPlan
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.io import with_model_labels
-from neural_mi.defaults import setting, stream_processing
 
 
 def _shift_data(x_data: Any, y_data: Any, lag: int,
                 x_processor_type: Optional[str], y_processor_type: str,
                 sample_rate: Optional[float] = None) -> tuple:
-    """Shifts data to apply a time lag between X and Y.
+    """X and Y with X moved against Y by ``lag`` (:func:`_shift_streams`)."""
+    shifted = _shift_streams({'x': x_data, 'y': y_data}, {'x': x_processor_type, 'y': y_processor_type}, lag,
+                             sample_rate=sample_rate)
+    return shifted['x'], shifted['y']
 
-    Sign convention (shared by every branch below): for ``lag > 0``, Y is
-    compared against its own future relative to X (X's early samples are
-    paired with Y's later samples).
 
-    Parameters
-    ----------
-    x_data : array-like
-        Data for variable X.
-    y_data : array-like
-        Data for variable Y.
-    lag : int or float
-        The lag value. For 'spike' data, always seconds. For 'continuous'/
-        'categorical' data, seconds if `sample_rate` is given, otherwise a raw
-        sample-index offset. For pre-processed data (``y_processor_type`` is
-        ``None``) always an index offset along axis 0, whose unit follows the
-        array's shape: timepoints for 1-D/2-D input, **windows** for 3-D
-        pre-windowed input. The 3-D case warns, since ``lag`` there means
-        ``lag * step_size`` timepoints.
+def _as_array(data):
+    if torch.is_tensor(data):
+        return data.detach().cpu().numpy()
+    return data if isinstance(data, np.ndarray) else np.array(data)
 
-        Any lag assumes axis 0 is in time order. ``None`` means "already
-        prepared, do not window", not "IID", so that assumption usually holds
-        for a pre-processed recording and is the reason lagging static data is
-        meaningful at all. It cannot be verified here; on genuinely unordered
-        rows a shift simply breaks the pairing, giving full MI at lag 0 and
-        roughly zero elsewhere.
-    x_processor_type : str, optional
-        X's processor type: one of 'continuous', 'categorical', 'spike', or
-        None. Only consulted to detect the mixed-modality case (spike paired
-        with non-spike); when both sides are non-spike, only
-        `y_processor_type` determines how the shift is applied (both arrays
-        get the same array-index treatment regardless of which specific
-        non-spike type each one is).
-    y_processor_type : str or None
-        Y's processor type: one of 'continuous', 'categorical', 'spike', or
-        ``None`` for pre-processed static data. Any other value raises instead of
-        returning the data unshifted. A lag analysis that silently applied no
-        lag would report a flat profile that looks like a real negative result.
 
-    Raises
-    ------
-    ValueError
-        If ``y_processor_type`` is not one of the recognised values.
-    sample_rate : float, optional
-        Samples per second for continuous/categorical data. If provided, lag is
-        interpreted as seconds and converted to samples. If None, lag is treated
-        as a raw sample-index offset and a warning is emitted, since the unit is
-        then ambiguous relative to spike data (always seconds).
+def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float]) -> int:
+    """The lag as an index offset along axis 0 of an array stream of ``kind``.
+
+    Pre-processed data (``kind`` None) has no sample rate, so the lag is an index offset whose unit follows the
+    array's shape: timepoints for 1-D and 2-D input, windows for 3-D input. The 3-D case warns, since the lag
+    there means ``lag * step_size`` timepoints. A continuous or categorical stream reads the lag in seconds when
+    ``sample_rate`` is given and as samples otherwise, and the second case warns.
     """
-    x_is_spike = x_processor_type == 'spike'
-    y_is_spike = y_processor_type == 'spike'
-
-    if x_is_spike and not y_is_spike:
-        # Mixed modality: spike-X, non-spike-Y. Shift X's spike times forward
-        # by `lag` (instead of shifting Y, which isn't spike data and has no
-        # per-event timestamps to offset) -- this keeps the lag>0="Y is in
-        # the future" convention: advancing X's clock by `lag` is equivalent
-        # to comparing X's past against Y's present.
-        logger.info(
-            f"Mixed-modality lag with X 'spike' and Y '{y_processor_type}'. X's spike "
-            f"times are shifted by +{lag}s and Y stays at its original times."
-        )
-        x_shifted = [spikes + lag for spikes in x_data]
-        return x_shifted, y_data
-
-    if y_is_spike:
-        # Y is spike (X may be spike too, or non-spike -- either way only Y's
-        # spike times need shifting; X is unaffected in both sub-cases).
-        if not x_is_spike:
-            logger.info(
-                f"Mixed-modality lag with Y 'spike' and X '{x_processor_type}'. Y's spike "
-                f"times are shifted by -{lag}s and X stays at its original times."
-            )
-        y_shifted = [spikes - lag for spikes in y_data]
-        return x_data, y_shifted
-
-    if y_processor_type in ('continuous', 'categorical') or y_processor_type is None:
-        # `None` means pre-processed static data (create_single_dataset's
-        # convention). It shifts along the same axis as the windowed types,
-        # but the *unit* of that axis depends on what the caller supplied,
-        # so it is resolved from ndim below instead of assumed.
-        # Convert to numpy if needed
-        if torch.is_tensor(x_data):
-            x_data = x_data.detach().cpu().numpy()
-        elif not isinstance(x_data, np.ndarray):
-            x_data = np.array(x_data)
-
-        if torch.is_tensor(y_data):
-            y_data = y_data.detach().cpu().numpy()
-        elif not isinstance(y_data, np.ndarray):
-            y_data = np.array(y_data)
-
-        if y_processor_type is None:
-            # Static (pre-processed) data. There is no sample_rate to convert
-            # with, so the lag is an index offset by construction. What that
-            # index *means* depends on the array's shape, and the two cases
-            # carry different units -- so name the unit instead of guess
-            # silently. This mirrors how the sample_rate ambiguity above is
-            # handled: pick the documented reading and say so.
-            if x_data.ndim >= 3:
-                warnings.warn(
-                    f"Lag on pre-processed data with shape {x_data.shape}. Axis 0 counts "
-                    f"windows. lag={lag} shifts by {lag} windows ({lag} x step_size "
-                    f"timepoints). Pass unwindowed data with "
-                    f"processing=Processing(x='continuous', ...) for a lag in timepoints.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
-            else:
-                logger.info(
-                    f"Lag on pre-processed data with shape {x_data.shape}. Axis 0 counts "
-                    f"timepoints and lag={lag} shifts by {lag} samples."
-                )
-            lag_samples = int(lag)
-        elif sample_rate is not None:
-            # Lag provided in seconds, convert to samples
-            lag_samples = int(round(lag * sample_rate))
-        else:
-            # No sample_rate given: treat lag as a raw sample-index offset, but warn
+    if kind is None:
+        if len(shape) >= 3:
             warnings.warn(
-                f"Lag units for '{y_processor_type}' data are ambiguous without a sample_rate. "
-                f"Treating lag={lag} as samples (index offset). "
-                f"To specify lag in seconds, set 'sample_rate' in Processing(x_params=...). "
-                f"Spike data always use seconds. Mixing processor types without "
-                f"sample_rate gives inconsistent lag scales.",
+                f"Lag on pre-processed data with shape {tuple(shape)}. Axis 0 counts "
+                f"windows. lag={lag} shifts by {lag} windows ({lag} x step_size "
+                f"timepoints). Pass unwindowed data with "
+                f"processing=Processing(x='continuous', ...) for a lag in timepoints.",
                 UserWarning, stacklevel=user_stacklevel()
             )
-            lag_samples = int(lag)
-
-        # Slice axis 0 only, so 1-D (which StaticDataset accepts), 2-D and 3-D
-        # data are all handled.
-        if lag_samples == 0:
-            return x_data, y_data
-        elif lag_samples > 0:
-            # y is in the future of x
-            return x_data[:-lag_samples], y_data[lag_samples:]
         else:
-            # y is in the past of x
-            return x_data[-lag_samples:], y_data[:lag_samples]
-
-    raise ValueError(
-        f"_shift_data cannot apply a lag to y_processor_type={y_processor_type!r}. "
-        f"Expected 'spike', 'continuous', 'categorical' or None (pre-processed). "
-        f"Returning the data unshifted would report a lag analysis that never "
-        f"applied a lag."
+            logger.info(
+                f"Lag on pre-processed data with shape {tuple(shape)}. Axis 0 counts "
+                f"timepoints and lag={lag} shifts by {lag} samples."
+            )
+        return int(lag)
+    if kind not in ('continuous', 'categorical'):
+        raise ValueError(
+            f"_shift_data cannot apply a lag to y_processor_type={kind!r}. "
+            f"Expected 'spike', 'continuous', 'categorical' or None (pre-processed). "
+            f"Returning the data unshifted would report a lag analysis that never "
+            f"applied a lag."
+        )
+    if sample_rate is not None:
+        return int(round(lag * sample_rate))
+    warnings.warn(
+        f"Lag units for '{kind}' data are ambiguous without a sample_rate. "
+        f"Treating lag={lag} as samples (index offset). "
+        f"To specify lag in seconds, set 'sample_rate' in Processing(x_params=...). "
+        f"Spike data always use seconds. Mixing processor types without "
+        f"sample_rate gives inconsistent lag scales.",
+        UserWarning, stacklevel=user_stacklevel()
     )
+    return int(lag)
 
 
-def run_lag_analysis(
-    x_data: Any,
-    y_data: Any,
-    base_params: Dict[str, Any],
-    lag_range: range,
-    sweep_grid: Optional[Dict[str, Any]] = None,
-    n_workers: int = 1,
-    equalize_n: bool = False,
-) -> List[Dict[str, Any]]:
+def _shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag,
+                   sample_rate: Optional[float] = None) -> Dict[str, Any]:
+    """The streams with X moved against every other stream by ``lag``.
+
+    For ``lag > 0`` X at time t is paired with the other streams at time t + lag, so Y is compared against its
+    own future relative to X. ``kinds`` gives each stream's processor: ``'spike'``, ``'continuous'``,
+    ``'categorical'`` or None for rows built already. A lag is in seconds for spike streams. For the other
+    streams it is in seconds when ``sample_rate`` is given and an index offset otherwise (:func:`_lag_in_samples`).
+
+    A spike X beside a stream that holds no spike times moves its own spike times forward by ``lag``, and the
+    other streams stay as they are. Otherwise X stays where it is in time. The spike times of the other streams
+    move back by ``lag``. The array streams are cut so that their sample i + lag meets sample i of X, and X loses
+    its last samples (or its first samples for a negative lag). An array cut at its start moves the origin of
+    X, so with a negative lag the spike streams beside array streams keep their times.
+
+    Any lag assumes axis 0 is in time order. It cannot be verified here. On rows in no order a shift breaks the
+    pairing, which gives the full MI at lag 0 and roughly zero elsewhere.
     """
-    Estimates MI across a range of lags via nonlinear cross-correlation.
+    others = [name for name in streams if name != 'x']
+    out = dict(streams)
+    if kinds['x'] == 'spike' and any(kinds[name] != 'spike' for name in others):
+        named = ', '.join(f"{name.upper()} '{kinds[name]}'" for name in others)
+        logger.info(f"Mixed-modality lag with X 'spike' and {named}. X's spike times are shifted by +{lag}s and "
+                    f"the other streams stay at their original times.")
+        out['x'] = [spikes + lag for spikes in streams['x']]
+        return out
+    spiking = [name for name in others if kinds[name] == 'spike']
+    arrays = [name for name in others if kinds[name] != 'spike']
+    if kinds['x'] != 'spike' and spiking:
+        logger.info(f"Mixed-modality lag with {', '.join(name.upper() for name in spiking)} 'spike' and X "
+                    f"'{kinds['x']}'. The spike times are shifted by -{lag}s and X stays at its original times.")
+    samples = (_lag_in_samples(lag, kinds[arrays[0]], np.shape(streams['x']), sample_rate) if arrays else 0)
+    for name in spiking:
+        if not (arrays and samples < 0):
+            out[name] = [spikes - lag for spikes in streams[name]]
+    if not arrays or samples == 0:
+        return out
+    out['x'] = _as_array(streams['x'])[:-samples] if samples > 0 else _as_array(streams['x'])[-samples:]
+    for name in arrays:
+        data = _as_array(streams[name])
+        out[name] = data[samples:] if samples > 0 else data[:samples]
+    return out
 
-    This function iterates through each specified lag, manually shifts the y_data
-    relative to x_data, and then runs a full, independent MI estimation for that
-    specific lag. This process is parallelized across `n_workers`.
 
-    Parameters
-    ----------
-    x_data : Any
-        The raw data for variable X.
-    y_data : Any
-        The raw data for variable Y.
-    base_params : Dict[str, Any]
-        A dictionary of fixed parameters for the MI estimator's trainer.
-    lag_range : range
-        A range of integer lags to test.
-    sweep_grid : dict, optional
-        An optional dictionary of other hyperparameters to sweep over, such as
-        `{'run_id': range(5)}`.
-    n_workers : int, optional
-        The number of parallel processes to use for the analysis.
-    equalize_n : bool, optional
-        If True, will equalize the number of samples in each task by truncating according to the smallest.
+def _n_items(data) -> int:
+    """The number of samples, windows or spike trains of a stream."""
+    return data.shape[0] if hasattr(data, 'shape') else len(data)
 
-    Returns
-    -------
-    List[Dict[str, Any]]
-        A list of result dictionaries from all the runs in the sweep.
+
+def lag_plans(plan: RowPlan, params: Dict[str, Any], lag_range, equalize_n: bool) -> List[Tuple[Any, RowPlan]]:
+    """The plan of every lag of ``lag_range``, in its order: the streams of ``plan`` with X moved against every
+    other stream (:func:`_shift_streams`).
+
+    With ``equalize_n`` every lag keeps the first items of each stream, as many as the lag with the fewest has.
+    The plan of a lag keeps the processors, the shift and the row geometry of ``plan``.
     """
-    all_tasks = []
-
-    proc_type_x = base_params.get('processor_type_x')
-    params_x = base_params.get('processor_params_x') or {}
-    proc_type_y, params_y = stream_processing(base_params.get('processor_type_y'),
-                                              base_params.get('processor_params_y'), proc_type_x, params_x, y_data)
-
-    # Infer sample_rate from processor_params to resolve unit ambiguity
-    sample_rate = params_x.get('sample_rate', None)
-    if sample_rate is None:
-        sample_rate = (params_y or {}).get('sample_rate', None)
-
-    # run() refuses a grid over 'lag', which the mode sets itself.
-    other_sweep_grid = sweep_grid.copy() if sweep_grid is not None else {}
-
-    param_combinations = _product(other_sweep_grid or {})
-
-    logger.info(f"Preparing {len(lag_range) * len(param_combinations)} tasks for lag analysis.")
+    kinds = {name: stream.processor for name, stream in plan.streams.items()}
+    params_x = params.get('processor_params_x') or {}
+    sample_rate = params_x.get('sample_rate', (params.get('processor_params_y') or {}).get('sample_rate'))
     if sample_rate is not None:
         logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). "
                     f"Lag range [{min(lag_range)}, {max(lag_range)}]s = "
                     f"[{int(round(min(lag_range)*sample_rate))}, "
                     f"{int(round(max(lag_range)*sample_rate))}] samples.")
-    elif proc_type_x == 'spike' and proc_type_y == 'spike':
+    elif all(kind == 'spike' for kind in kinds.values()):
         logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
-
-    # Pre-compute shifted arrays for all lags to measure n_windows per lag,
-    # then optionally equalize to the minimum across lags.
-    shifted_pairs = {}
-    for lag in lag_range:
-        x_sh, y_sh = _shift_data(x_data, y_data, lag, proc_type_x, proc_type_y, sample_rate=sample_rate)
-        shifted_pairs[lag] = (x_sh, y_sh)
-
-    def _n_items(data):
-        """Return the number of samples/trials, supporting both arrays and lists."""
-        return data.shape[0] if hasattr(data, 'shape') else len(data)
-
+    data = {name: stream.data for name, stream in plan.streams.items()}
+    shifted = {lag: _shift_streams(data, kinds, lag, sample_rate=sample_rate) for lag in lag_range}
     if equalize_n:
-        # Determine minimum number of samples/windows across all lags
-        min_n = min(_n_items(x_sh) for x_sh, _ in shifted_pairs.values())
-        logger.info(
-            f"equalize_n=True: truncating all lags to {min_n} samples "
-            f"(limited by the largest lag in the range)."
-        )
-        equalized = {}
-        for lag, (x_sh, y_sh) in shifted_pairs.items():
-            equalized[lag] = (x_sh[:min_n], y_sh[:min_n])
-        shifted_pairs = equalized
-
-    for lag in lag_range:
-        x_shifted, y_shifted = shifted_pairs[lag]
-        # One plan of the lag's shifted streams, whose rows each task cuts in its own process.
-        rows = TermRows(pair_plan(x_shifted, y_shifted, base_params), PAIR)
-        for i, other_params in enumerate(param_combinations):
-            task_params = merge_grid_values(base_params, other_params)
-            task_params.update({'lag': lag})
-            task_params = with_model_labels(task_params, **other_params, lag=lag)
-            run_id = other_params.get('run_id', f"lag{lag}_combo{i}")
-            all_tasks.append((rows, None, task_params, run_id))
-
-    # Every lag's task windows its data and reports the windows it trained on.
-    return run_tasks(all_tasks, n_workers=n_workers, desc="Lag", show_progress=setting(base_params, 'show_progress'))
+        least = min(_n_items(streams['x']) for streams in shifted.values())
+        logger.info(f"equalize_n=True: truncating all lags to {least} samples "
+                    f"(limited by the largest lag in the range).")
+        shifted = {lag: {name: values[:least] for name, values in streams.items()} for lag, streams in shifted.items()}
+    return [(lag, RowPlan(OrderedDict((name, replace(stream, data=shifted[lag][name]))
+                                      for name, stream in plan.streams.items()),
+                          shift=plan.shift, row_geometry=plan.row_geometry, phases=plan.phases, kinds=plan.kinds))
+            for lag in lag_range]
 
 
 def check_lag_settings(validator) -> None:

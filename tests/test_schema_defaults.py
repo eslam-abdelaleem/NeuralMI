@@ -89,12 +89,8 @@ _REPEATED_DEFAULTS = {
         'n_restarts', 'saturation_ratio', 'split_method', 'ceiling_mi_fraction', 'grid_reach', 'refit_reach',
         'reference_fill', 'grid_small', 'grid_medium', 'grid_points', 'confirm_steps', 'restart_spread', 'held_out_gap',
         'n_workers')),
-    ('analysis/lag.py', 'run_lag_analysis'): ('E-12', ('n_workers', 'equalize_n')),
     ('analysis/modes.py', 'produce'): ('E-12', ('n_workers',)),
     ('analysis/modes.py', 'produce_dimensionality'): ('E-12', ('n_workers',)),
-    ('analysis/modes.py', 'produce_lag'): ('E-12', ('n_workers', 'equalize_n')),
-    ('analysis/modes.py', 'produce_pairwise'): ('E-12', ('n_workers',)),
-    ('analysis/pairwise.py', 'run_pairwise_mi'): ('E-12', ('n_workers',)),
     ('analysis/permutation.py', 'permutation_nulls'): ('E-12', ('n_workers',)),
     ('analysis/precision.py', 'run_precision_analysis'): ('E-12', (
         'corrupt_target', 'corruption_method', 'n_noise_samples', 'threshold_ratio')),
