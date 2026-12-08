@@ -1,17 +1,76 @@
 # neural_mi/data/processors/continuous.py
-"""The processor of a continuous stream: windows of the recorded samples of a signal on a regular clock."""
+"""The processor of a continuous stream: windows of the recorded samples of a signal on a regular clock, or of
+the values that an interpolation reads between them."""
 import warnings
 
 import numpy as np
 import torch
 
-from neural_mi.data.grid import nearest_samples, owned_samples, sample_clock, samples_in, stretches
+from neural_mi.data.grid import (_PAUSE_TOLERANCE, _fitted_clock, nearest_samples, owned_samples, sample_clock,
+                                 samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import user_stacklevel
 
 # One missing sample makes a pause of two periods. A window that gap_multiple lets reach across a pause longer
 # than this many periods takes a later sample in place of the missing one.
 _ONE_MISSING = 1.5
+
+# The sinc kernel reaches this many periods to each side of a value.
+SINC_HALF_WIDTH = 16
+
+
+def linear(timestamps, values, target_times):
+    """The value on the line between the two samples around each target time."""
+    if len(timestamps) < 2:
+        return np.repeat(values[:1], len(target_times), axis=0)
+    j = np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 2)
+    f = ((target_times - timestamps[j]) / (timestamps[j + 1] - timestamps[j]))[:, None]
+    return (1.0 - f) * values[j] + f * values[j + 1]
+
+
+def previous(timestamps, values, target_times):
+    """The last sample at or before each target time."""
+    return values[np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 1)]
+
+
+def sinc(timestamps, values, target_times, half_width: int = SINC_HALF_WIDTH):
+    """A weighted sum of the ``2 * half_width`` samples around each target time. The weights are a sinc
+    function under a Lanczos window that reaches ``half_width`` periods to each side, on the clock of the
+    median interval of ``timestamps``, so the stamps must lie on a regular clock."""
+    period = float(np.median(np.diff(timestamps)))
+    first = np.searchsorted(timestamps, target_times, side='right') - half_width
+    if first.min() < 0 or first.max() + 2 * half_width > len(timestamps):
+        raise ValueError(f"The sinc kernel needs {half_width} samples on each side of every target time.")
+    total, weight_sum = 0.0, 0.0
+    for step in range(2 * half_width):
+        d = (target_times - timestamps[first + step]) / period
+        w = np.where(np.abs(d) < half_width, np.sinc(d) * np.sinc(d / half_width), 0.0)[:, None]
+        total, weight_sum = total + w * values[first + step], weight_sum + w
+    return total / weight_sum
+
+
+# The kinds of interpolation that the library offers by name, and how far each reaches beyond the slots of a
+# window, in periods: the samples that it reads before the first slot and after the last one.
+KINDS = {'linear': linear, 'previous': previous, 'sinc': sinc}
+REACH = {'linear': 1.0, 'previous': 1.0, 'sinc': 2.0 * SINC_HALF_WIDTH}
+
+
+def interpolation_kind(method):
+    """The function of ``interpolation_method``: ``None`` for the default reading, a kind of the library by
+    its name, or the user's own function ``f(timestamps, values, target_times)``."""
+    if method is None or callable(method):
+        return method
+    if isinstance(method, str) and method in KINDS:
+        return KINDS[method]
+    raise ValueError(
+        f"interpolation_method must be None, one of {', '.join(repr(k) for k in KINDS)} or a function "
+        f"f(timestamps, values, target_times), got {method!r}.")
+
+
+def interpolation_reach(method, period: float) -> float:
+    """How far a window of a stream read with ``method`` reaches beyond its slots, in the unit of ``period``. The
+    library cannot know the reach of a function of the user's own and counts none."""
+    return REACH.get(method, 0.0) * period if isinstance(method, str) else 0.0
 
 
 class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
@@ -25,6 +84,13 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     recording. No value of a window is created. A plan that keeps every window of its grid, as the rows of a
     quantity over time need, keeps the invalid windows as missing. ``missing`` marks them, and their values
     are NaN.
+
+    With ``interpolation_method`` the n values of a window are read at the times of its slots, one period
+    apart from its start, between the samples of one stretch (:func:`interpolation_kind`). A window with a slot
+    in a hole, before the first sample or after the last one is invalid. ``'sinc'`` also needs
+    ``SINC_HALF_WIDTH`` samples of the stretch on each side of a value. ``created_values`` counts the values of
+    each window that are no recorded sample, and ``filled_values`` those that lie in a pause longer than 1.5
+    periods.
     """
 
     def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
@@ -36,8 +102,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data has the shape ``(n_timepoints, n_channels)``. Arrays with additional trailing dimensions are
             flattened to ``(n_timepoints, n_channels * ...)``. Its time vector holds the stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
-            ``sample_rate``, ``period_tolerance``, ``gap_multiple`` and ``bridged_share``
-            (``reference/PARAMETERS.md``).
+            ``sample_rate``, ``period_tolerance``, ``gap_multiple``, ``bridged_share`` and
+            ``interpolation_method`` (``reference/PARAMETERS.md``).
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
@@ -82,9 +148,29 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"time_vector length ({len(self.time_vector)}) must match the number of "
                 f"data time points ({self.data_orig.shape[0]})."
             )
+        self.interpolation_method = settings['interpolation_method']
+        self._kind = interpolation_kind(self.interpolation_method)
+        if self.interpolation_method == 'sinc' and self.gap_multiple >= 2:
+            raise ValueError(
+                f"interpolation_method='sinc' cannot read around a missing sample, because its kernel weighs "
+                f"{SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
+                f"gap_multiple={self.gap_multiple:g} lets a value lie in a pause of {self.gap_multiple:g} periods. "
+                f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_multiple below 2.")
         self._stretch = stretches(self.time_vector, self.period, self.gap_multiple)
+        if self.interpolation_method == 'sinc' and len(self.time_vector) > 1:
+            off = float(np.max(np.abs(self.time_vector - _fitted_clock(self.time_vector, self._stretch,
+                                                                         self.period)))) / self.period
+            if off > 0.1:
+                warnings.warn(
+                    f"interpolation_method='sinc' reads a stream whose time stamps lie up to {off:.2g} periods off a "
+                    f"regular clock. The kernel weighs the samples as samples of a regular clock. Up to a tenth of a "
+                    f"period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error "
+                    f"of a value is up to 1.5 times that of a recorded sample. interpolation_method='linear' "
+                    f"tolerates a clock with jitter.",
+                    UserWarning, stacklevel=user_stacklevel())
         self._valid = None
         self.missing = None
+        self.created_values = self.filled_values = None
         self.start_distance, self.slipped_windows = 0.0, 0
 
         if window_manager is not None:
@@ -100,10 +186,13 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def window_starts_end(self, window_size: float) -> float:
         """A window starts no later than half a period after the sample from which the stream still holds a full
-        window of samples. On a regular clock this is one window before the end of the extent."""
+        window of samples. On a regular clock this is one window before the end of the extent. With an
+        interpolation the last slot of a window lies on the last sample at the latest."""
         n = samples_in(window_size, self.period)
         if n > len(self.time_vector):
             return -np.inf
+        if self._kind is not None:
+            return float(self.time_vector[-1] - (n - 1) * self.period) + _PAUSE_TOLERANCE * self.period
         return float(self.time_vector[len(self.time_vector) - n]) + 0.5 * self.period
 
     def move_data_to_windows(self):
@@ -118,6 +207,9 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         if self.window_manager is None:
             raise RuntimeError("Cannot move data to windows: Window manager not initialized")
         starts = np.asarray(self.window_manager.window_times, dtype=float)
+        if self._kind is not None:
+            self._move_with_kind(starts)
+            return
         n, size = self.max_samples_per_window, len(self.time_vector)
         first, found = nearest_samples(self.time_vector, starts, self.period, self._stretch)
         last = first + n - 1
@@ -144,6 +236,53 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             self.slipped_windows = int(np.sum(valid & (count[last_at] > count[first_at])))
         else:
             self.slipped_windows = 0
+
+    def _move_with_kind(self, starts: np.ndarray):
+        """The windows read with the kind of ``interpolation_method`` at the times of their slots. The kind is
+        called once for each stretch, with the slots of the valid windows of that stretch. A slot that lies on a
+        sample, within the tolerance of the stretches, reads at the time of that sample."""
+        stamps, period, n = self.time_vector, self.period, self.max_samples_per_window
+        n_windows, channels, last = len(starts), self.data_orig.shape[1], len(stamps) - 1
+        slots = (starts[:, None] + np.arange(n)[None, :] * period).ravel()
+        tolerance = _PAUSE_TOLERANCE * period
+        left = np.searchsorted(stamps, slots + tolerance, side='right') - 1
+        left_at, right_at = np.clip(left, 0, last), np.clip(left + 1, 0, last)
+        on_sample = (left >= 0) & (np.abs(slots - stamps[left_at]) <= tolerance)
+        between = (left >= 0) & (left < last) & (self._stretch[left_at] == self._stretch[right_at])
+        inside = on_sample | between
+        stretch = self._stretch[left_at]
+        if self.interpolation_method == 'sinc':
+            # The kernel reads SINC_HALF_WIDTH samples of the stretch on each side of a value.
+            begins = np.searchsorted(self._stretch, np.arange(self._stretch[-1] + 1), side='left')
+            ends = np.searchsorted(self._stretch, np.arange(self._stretch[-1] + 1), side='right') - 1
+            inside &= ((left_at - (SINC_HALF_WIDTH - 1) >= begins[stretch])
+                       & (left_at + SINC_HALF_WIDTH <= ends[stretch]))
+        inside, stretch = inside.reshape(n_windows, n), stretch.reshape(n_windows, n)
+        valid = inside.all(axis=1) & (stretch == stretch[:, :1]).all(axis=1)
+        times = np.where(on_sample, stamps[left_at], slots).reshape(n_windows, n)
+        data = np.full((n_windows, channels, n), np.nan, dtype=np.float32)
+        for s in np.unique(stretch[valid, 0]):
+            rows = np.flatnonzero(valid & (stretch[:, 0] == s))
+            members = np.flatnonzero(self._stretch == s)
+            targets = times[rows].ravel()
+            values = np.asarray(self._kind(stamps[members], self.data_orig[members].astype(float), targets),
+                                dtype=float)
+            if values.shape != (len(targets), channels):
+                raise ValueError(
+                    f"interpolation_method={self.interpolation_method!r} returned an array of shape "
+                    f"{values.shape}. The windower needs one row for each target time and one column for each "
+                    f"channel, {(len(targets), channels)}.")
+            data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
+        pause = stamps[right_at] - stamps[left_at]
+        self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)
+        self.filled_values = (~on_sample & (pause > (_ONE_MISSING + _PAUSE_TOLERANCE) * period)).reshape(
+            n_windows, n).sum(axis=1)
+        if getattr(self.window_manager, 'keep_every_window', False):
+            self.missing, self._valid = ~valid, np.ones(n_windows, dtype=bool)
+        else:
+            self.missing, self._valid = None, valid
+        self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
+        self.start_distance, self.slipped_windows = 0.0, 0
 
     def validate_window_coverage(self):
         """Which windows their stretch fills, from a start within half a period of a sample."""

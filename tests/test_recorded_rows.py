@@ -36,7 +36,7 @@ def test_a_recording_on_one_clock_gives_its_samples_up_to_the_last_one():
     t = np.arange(2000) / 100.0
     y = rng.standard_normal((2000, 1))
     spikes = [np.sort(rng.uniform(0.0, 25.0, 400)) for _ in range(3)]
-    series, missing = one_step_series(OrderedDict(
+    series, missing, _ = one_step_series(OrderedDict(
         x=dict(data=spikes, processor_type='spike', processor_params={'window_size': 0.01, 'bin_size': 0.01}),
         y=_continuous(y, t, 0.01)), 'test')
     rows = series['y'].numpy().ravel()
@@ -50,7 +50,7 @@ def test_the_rows_of_a_hole_are_missing_and_no_row_of_the_quantity_reads_them():
     x = np.arange(2000, dtype=float)[:, None]
     t = np.arange(2000) / 100.0
     t[800:] += 0.4                                    # 40 samples are missing after sample 800
-    series, missing = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
     hole = np.flatnonzero(missing.rows['x'])
     np.testing.assert_array_equal(hole, np.arange(800, 840))
     assert np.isnan(series['x'][hole].numpy()).all()
@@ -86,7 +86,7 @@ def test_a_stream_half_a_period_late_gives_one_sample_to_each_row():
     t = np.arange(3000) / 100.0
     late = t + 0.005 + rng.uniform(-0.0005, 0.0005, 3000)
     y = np.arange(3000, dtype=float)[:, None]
-    series, missing = one_step_series(OrderedDict(x=_continuous(rng.standard_normal((3000, 1)), t, 0.01),
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(rng.standard_normal((3000, 1)), t, 0.01),
                                                   y=_continuous(y, late, 0.01)), 'test')
     rows = series['y'].numpy().ravel()
     marks = np.zeros(len(rows), dtype=bool) if missing is None else missing.rows.get('y', np.zeros(len(rows), bool))
@@ -113,7 +113,7 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
     whose row of X has a sample are kept, and each reads its own sample of X."""
     rng = np.random.default_rng(5)
     x = np.arange(1000, dtype=float)[:, None]
-    series, missing = one_step_series(OrderedDict(x=_continuous(x, np.arange(1000) / 50.0, 0.01),
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, np.arange(1000) / 50.0, 0.01),
                                                   y=_continuous(rng.standard_normal((2000, 1)),
                                                                 np.arange(2000) / 100.0, 0.01)), 'test')
     spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
@@ -149,7 +149,7 @@ def test_strided_rows_that_shift_keep_whole_groups():
     x = np.arange(600, dtype=float)[:, None]
     t = np.arange(600) / 100.0
     t[300:] += 0.05                                   # 5 samples are missing after sample 300
-    series, missing = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
+    series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
     spec = {'A': [('x', -1)], 'B': [('x', 0)]}
     plan = plan_by_offsets(series, spec, stride=3, shift=True, missing=missing)
     dataset = plan.build()

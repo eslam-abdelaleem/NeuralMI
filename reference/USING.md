@@ -856,6 +856,30 @@ A window of a continuous stream holds recorded samples. Its n values are n sampl
 
 A categorical window lies within the samples of its stream, from the first sample to the end of the sample period of the last one. It is kept only when at least `min_coverage_fraction` of it contains samples. `details` and `runs` report the fraction of windows kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. When retention falls below 50%, the library warns and names the responsible stream.
 
+### Interpolation of a continuous stream
+
+By default a window of a continuous stream holds recorded samples ([One grid for every stream](#one-grid-for-every-stream)). `interpolation_method` in the settings of a stream asks for values between its samples instead. Each value is then read at the time of its slot. The slots of a window lie one period apart, from the start of the window on. A window is dropped when one of its slots lies in a hole, before the first sample or after the last one. `gap_multiple` says how long a pause an interpolation may cross. At the default of 1.5 it fills no missing sample.
+
+```python
+processing = Processing(x='continuous', x_time=t_lfp, x_params={'window_size': 0.5},
+                        y='continuous', y_time=t_speed,
+                        y_params={'window_size': 0.5, 'interpolation_method': 'linear', 'gap_multiple': 2.5})
+```
+
+The library offers three kinds by name. The numbers come from a model of a smooth signal with noise. Every reading has an exact value in that model.
+
+| kind | its use | what to watch |
+|---|---|---|
+| `'linear'` | Filling missing samples. Between samples it also tolerates a clock with jitter, where `'sinc'` fails. | Between two samples it removes up to half of the noise of a sample. Rows of one value then read up to 25 % too high. They read up to 61 % too high when both streams are read between samples. Storage rises. A filled value contains the next recorded sample. Across a pause of two or more samples that sample is later than the row after the filled one. |
+| `'previous'` | A signal that keeps its value between two samples, such as a level that is logged when it changes. It is the one kind that uses no later sample. | For any other signal a value is old. Rows of one value read 0.4 to 33 % too low for a smooth signal that changes over 2 to 10 periods. In a quantity over time a filled row repeats the row before it. |
+| `'sinc'` | Reading a regularly sampled stream between its samples, such as two streams on two clocks, when the signal changes within a few sample periods. The default then reads 2 to 15 % too low, and `'sinc'` reads at most 1.2 % too high. | It fills no missing sample, so a call with a `gap_multiple` of 2 or more stops. It needs a regular clock. The call warns when the time stamps lie more than a tenth of a period off one. A value uses 16 samples on each side, so a window nearer than that to a hole or to an end of the recording is dropped. |
+
+A function `f(timestamps, values, target_times)` is a kind of your own. `values` has one row for each sample and one column for each channel. The result has one row for each target time. The library calls the function once for each stretch between two holes, with the target times inside that stretch.
+
+A kind that reads samples outside a window makes neighbouring windows share samples. `'sinc'` does so for every window, by 16 periods on each side. `'linear'` and `'previous'` do so by one sample. The span of a row that the checks of the split read includes this reach. The library cannot know how far a function of your own reads, so the span includes no reach for it.
+
+A line of the log gives the number of the values of the kept windows that are no recorded sample. A value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than `bridged_share` of the values of a kept window are filled. The rows of a quantity over time are read at their times inside a stretch. A row in a hole is missing. A plan that cuts every stream by its sample numbers puts every slot on a sample, so each kind reads the sample itself there.
+
 ### Silent spike windows
 
 `drop_empty_windows=True` is the one default that changes the data. It drops

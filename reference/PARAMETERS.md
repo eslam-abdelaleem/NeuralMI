@@ -83,8 +83,9 @@ n_channels)`.
 | `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
 | `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
 | `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
-| `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. The samples of a window never reach across a hole. One missing sample makes a pause of two periods, so it is a hole at the default. With `2.5` a window reaches across one missing sample. Its later values are then one slot early. |
-| `bridged_share` | `0.3` | The windows of a call hold recorded samples, so no warning reads this setting. |
+| `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
+| `bridged_share` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
+| `interpolation_method` | `None` | How a value of a window is read. `None` reads the recorded samples. `'linear'`, `'previous'` and `'sinc'` read each value at the time of its slot, between the samples of one stretch. A function `f(timestamps, values, target_times)` is a kind of your own ([USING.md](USING.md#interpolation-of-a-continuous-stream)). `'sinc'` with a `gap_multiple` of 2 or more stops the call. |
 
 **`'spike'`** reads a list with one array of spike times (in seconds) per
 neuron.

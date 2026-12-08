@@ -3159,7 +3159,7 @@ contain nothing.
 - [x] W-12 A step is a distance or a fraction of the window
 - [x] W-13 A window of a continuous stream contains recorded samples
 - [x] W-14 A quantity over time reads recorded samples
-- [ ] W-15 A user can ask for an interpolation
+- [x] W-15 A user can ask for an interpolation
 - [ ] W-16 One message about the windows that a call dropped
 
 **T. Trainer and task**

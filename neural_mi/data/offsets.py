@@ -83,7 +83,8 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
             fix = (f"Stream '{name}' has one sample every {period:g}. The grid steps by {missing.step:g}, so only "
                    f"some of its rows have a sample of their own. A step of {period:g} gives every row of stream "
                    f"'{name}' a sample. It needs a window_size of {period:g} for every stream and a bin_size of "
-                   f"{period:g} for a spike stream.")
+                   f"{period:g} for a spike stream. interpolation_method='linear' in the settings of stream "
+                   f"'{name}' reads a value for each row between its samples instead.")
         else:
             fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
                    f"holes is that long.")
@@ -295,15 +296,17 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     return out['A'], out['B'], out['C'], n_valid
 
 
-def spec_geometry(spec: Dict[str, Any], stride: int = 1) -> RowGeometry:
+def spec_geometry(spec: Dict[str, Any], stride: int = 1, reach: int = 0) -> RowGeometry:
     """The geometry of the rows a spec builds: each row covers the steps from the earliest offset of any
-    group to the latest, and consecutive rows start ``stride`` steps apart."""
+    group to the latest, and consecutive rows start ``stride`` steps apart. ``reach`` adds the steps that
+    an interpolation reads beyond them (:func:`one_step_series`)."""
     offsets = [o for group in ('A', 'B', 'C') for (_, o) in (spec.get(group) or [])]
-    return offset_rows(max(offsets) - min(offsets) + 1, stride)
+    return offset_rows(max(offsets) - min(offsets) + 1 + int(reach), stride)
 
 
 def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, shift: bool = False,
-                    kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None) -> RowPlan:
+                    kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None,
+                    reach: int = 0) -> RowPlan:
     """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
     (:func:`build_rows`) as the streams ``x``, ``y`` and ``w`` of one plan.
 
@@ -311,7 +314,8 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     every step, and a term keeps one in every ``stride`` (the plan's ``phases``). ``kinds`` gives the
     kind of the rows of each series. A group of series of one kind has that kind, and a group that
     mixes kinds is ``'mixed'``. ``missing`` marks the rows of the series without a sample of their own, and
-    a row that reads one of them is dropped (:func:`build_offset_arrays`).
+    a row that reads one of them is dropped (:func:`build_offset_arrays`). ``reach`` adds the steps that an
+    interpolation reads beyond a row to its geometry.
     """
     phases = stride if stride > 1 and shift else 1
     a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
@@ -325,7 +329,7 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
             return found.pop() if len(found) == 1 else 'mixed'
         group_kinds = {name: kind_of(group) for name, group in (('x', 'A'), ('y', 'B'), ('w', 'C'))
                        if name in streams}
-    return RowPlan(streams, row_geometry=spec_geometry(spec, stride), phases=phases, kinds=group_kinds)
+    return RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
 
 
 def build_rows(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
@@ -369,10 +373,11 @@ def grid_rows(specs):
     Returns
     -------
     tuple
-        ``(rows, geometry, missing)``: the rows by stream name, the geometry of
-        the grid's windows (:mod:`neural_mi.data.rows`) in the grid's own unit,
-        and the rows without a sample of their own (:class:`MissingRows`), or
-        ``None`` when every row has its sample.
+        ``(rows, geometry, missing, reach)``: the rows by stream name, the
+        geometry of the grid's windows (:mod:`neural_mi.data.rows`) in the grid's
+        own unit, the rows without a sample of their own (:class:`MissingRows`)
+        or ``None`` when every row has its sample, and how far an interpolation
+        reads beyond a window, in the grid's unit (``RowPlan.reach``).
     """
     specs = OrderedDict((n, s) for n, s in specs.items() if s.get('data') is not None)
     for name, spec in specs.items():
@@ -390,13 +395,16 @@ def grid_rows(specs):
     marks = plan_rows.get('missing') or {}
     missing = MissingRows(OrderedDict(marks), OrderedDict(plan_rows['periods']), float(built.plan.step)) \
         if marks else None
-    return rows, built.plan.geometry(), missing
+    plan = built.plan
+    geometry = RowGeometry(float(plan.step), float(plan.window)) if plan.window is not None else plan.geometry()
+    return rows, geometry, missing, plan.reach()
 
 
-def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows]]:
+def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows], int]:
     """Every stream on one grid of rows one step wide that tile time, as ``(T, C)`` series, with the rows
-    that have no sample of their own (:class:`MissingRows`): the one way ``processing=`` reaches a quantity
-    defined by time offsets.
+    that have no sample of their own (:class:`MissingRows`) and the rows that an interpolation reads beyond a
+    row (its reach, :func:`spec_geometry`): the one way ``processing=`` reaches a quantity defined by time
+    offsets.
 
     An offset counts rows, so a row has to be one time step, and the rows have
     to tile time. With rows wider than one step an offset of one row would skip
@@ -407,7 +415,7 @@ def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Option
     categories, which cannot be flattened without changing what a lag means, so
     it is refused.
     """
-    rows, grid, missing = grid_rows(specs)
+    rows, grid, missing, reach = grid_rows(specs)
     wide = {n: r.shape[-1] for n, r in rows.items() if r.shape[-1] != 1}
     if wide:
         raise ValueError(
@@ -424,4 +432,5 @@ def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Option
             f"reaches back into the row before. Leave step_size and step_fraction unset, so that the "
             f"rows step by one window."
         )
-    return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing
+    reach_rows = int(np.ceil(reach / grid.step - 1e-9)) if grid is not None and reach else 0
+    return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing, reach_rows

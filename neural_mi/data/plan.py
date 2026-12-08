@@ -45,6 +45,7 @@ from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, 
                                  samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
+from neural_mi.data.processors.continuous import SINC_HALF_WIDTH, interpolation_reach
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
                                      _prep_shift_side, stream_spec)
@@ -198,15 +199,30 @@ class RowPlan:
                                  "processor_params.")
 
     def geometry(self):
-        """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known."""
+        """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known. The span of a
+        row is its window and the reach of an interpolation beyond it (:meth:`reach`)."""
         if self.row_geometry is not None:
             return self.row_geometry
         if self.window is not None:
-            return RowGeometry(float(self.step), float(self.window))
+            return RowGeometry(float(self.step), float(self.window) + self.reach())
         identity = self._identity or {}
         if identity.get('step') is not None and identity.get('spans'):
             return RowGeometry(float(identity['step']), float(max(identity['spans'].values())))
         return None
+
+    def reach(self) -> float:
+        """How far the windows of a grid in time read beyond their slots, in the unit of the window: the
+        longest reach of the interpolation of a continuous stream (:func:`interpolation_reach`), or 0. A plan
+        cut by sample number reads every value at a sample and reaches nowhere."""
+        if self.window is None or self.route != 'grid':
+            return 0.0
+        reach = 0.0
+        for s in self.streams.values():
+            method = s.params.get('interpolation_method') if s.processor == 'continuous' else None
+            if isinstance(method, str):
+                reach = max(reach, interpolation_reach(method, sample_clock(len(s.data), s.time,
+                                                                            s.params.get('sample_rate'))[1]))
+        return reach
 
     # ------------------------------------------------------------------
     # What the plan is
@@ -362,6 +378,7 @@ class RowPlan:
             retention, dropped = report_retention(valid, kept)
             if not kept.any():
                 raise ValueError("No valid windows after checking data coverage")
+            _say_interpolated(datasets, kept)
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
@@ -372,6 +389,8 @@ class RowPlan:
             manager.valid_windows = np.ones(len(times), dtype=bool)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         else:
+            if self._times is None:
+                _say_interpolated(datasets)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         # The spikes that each stream of spike times stores as its padding value, counted on the rows at
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
@@ -525,8 +544,8 @@ def _take_rows(data, rows):
 
 
 def _cut_in_time(stream: Stream, start: float, end: float):
-    """A raw stream's data in ``[start, end)``, in its own time. A sampled stream keeps one sample
-    on each side as well (:func:`_samples_around`)."""
+    """A raw stream's data in ``[start, end)``, in its own time. A sampled stream keeps the samples
+    around it as well (:func:`_samples_around`)."""
     if stream.processor == 'spike':
         out = []
         for neuron in stream.data:
@@ -534,7 +553,7 @@ def _cut_in_time(stream: Stream, start: float, end: float):
             out.append(neuron[np.searchsorted(neuron, start, side='left'):
                               np.searchsorted(neuron, end, side='left')])
         return out
-    a, b = _samples_around(_clock(stream), start, end)
+    a, b = _samples_around(_clock(stream), start, end, _margin(stream))
     return stream.data[a:b]
 
 
@@ -542,16 +561,52 @@ def _cut_time(stream: Stream, start: float, end: float):
     if stream.processor == 'spike':
         return stream.time
     time = _clock(stream)
-    a, b = _samples_around(time, start, end)
+    a, b = _samples_around(time, start, end, _margin(stream))
     return time[a:b]
 
 
-def _samples_around(time: np.ndarray, start: float, end: float) -> Tuple[int, int]:
-    """The samples stamped in ``[start, end)`` and one on each side. A continuous window starts with the
-    sample nearest to its start, which can lie before the start, so the window at an edge of a chunk needs
-    the sample outside it to hold what it held in the whole recording."""
+def _margin(stream: Stream) -> int:
+    """The samples that a chunk keeps on each side of its stretch of a sampled stream: one, and the samples
+    that the sinc kernel reads beyond a value."""
+    return SINC_HALF_WIDTH + 1 if stream.params.get('interpolation_method') == 'sinc' else 1
+
+
+def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1) -> Tuple[int, int]:
+    """The samples stamped in ``[start, end)`` and ``margin`` on each side. A continuous window starts with
+    the sample nearest to its start. That sample can lie before the start. An interpolation reads samples
+    around its slots. The window at an edge of a chunk needs those samples to hold what it held in the whole
+    recording."""
     a, b = np.searchsorted(time, start, side='left'), np.searchsorted(time, end, side='left')
-    return max(0, int(a) - 1), min(len(time), int(b) + 1)
+    return max(0, int(a) - margin), min(len(time), int(b) + margin)
+
+
+def _say_interpolated(datasets, kept: Optional[np.ndarray] = None) -> None:
+    """For each stream read with an interpolation: log how many values of the kept windows are no recorded
+    sample, and warn when more than ``bridged_share`` of the values of a kept window are filled. A value is
+    filled when it lies in a pause longer than 1.5 periods. ``kept`` marks the windows that every stream keeps.
+    A plan that keeps every window counts the windows that are not missing."""
+    for name, ds in datasets.items():
+        created = getattr(ds, 'created_values', None)
+        if created is None:
+            continue
+        rows = kept if kept is not None else (np.ones(len(created), dtype=bool) if ds.missing is None
+                                              else ~ds.missing)
+        n_rows, n = int(rows.sum()), ds.max_samples_per_window
+        if not n_rows:
+            continue
+        logger.info(f"{int(created[rows].sum())} of the {n_rows * n} values that stream '{name}' gives to the kept "
+                    f"windows are no recorded sample. interpolation_method={ds.interpolation_method!r} reads them "
+                    f"between samples.")
+        bridged = int(np.sum(ds.filled_values[rows] > ds.bridged_share * n))
+        if bridged:
+            warnings.warn(
+                f"{bridged} of the {n_rows} kept windows of stream '{name}' have more than "
+                f"bridged_share={ds.bridged_share:g} of their values filled across a pause longer than 1.5 periods. "
+                f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
+                f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
+                f"gap_multiple={ds.gap_multiple:g} periods. A gap_multiple that is shorter than a window keeps "
+                f"windows that consist of filled values out.",
+                UserWarning, stacklevel=user_stacklevel())
 
 
 def _clock(stream: Stream) -> np.ndarray:

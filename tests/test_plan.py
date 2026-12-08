@@ -209,7 +209,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     assert grid.route == 'grid' and len(grid) == int((1200 - window - 0.6) // stride) + 1
     if window == 1:
         stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
-        series, missing = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
+        series, missing, _ = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
         assert len(series['x']) == 1200 and missing is None
 
 

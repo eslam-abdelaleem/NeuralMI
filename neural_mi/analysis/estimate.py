@@ -82,7 +82,8 @@ def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = Fa
 
 
 def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[str, Any], params: Dict[str, Any],
-                 kinds: Optional[Dict[str, str]] = None, missing=None) -> Tuple[RowPlan, Dict[str, Any]]:
+                 kinds: Optional[Dict[str, str]] = None, missing=None,
+                 reach: int = 0) -> Tuple[RowPlan, Dict[str, Any]]:
     """The plan of the rows that ``kind`` defines by time offsets on the ``series`` of its streams, and the
     parameters that its tasks read: the second case of the plan of a call, beside :func:`pair_plan`.
 
@@ -92,14 +93,15 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     under ``shift_windows`` are built at every step. Each task keeps one of them in every ``stride`` at a phase
     drawn each epoch, and the parameters then record these phases as well. ``missing`` marks the rows of
     the series without a sample of their own (:class:`neural_mi.data.offsets.MissingRows`), and a row of the
-    quantity that reads one of them is dropped.
+    quantity that reads one of them is dropped. ``reach`` is the number of rows that an interpolation reads beyond
+    a row, and the geometry of the rows counts them.
     """
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
     shift = bool(params.get('shift_windows'))
     spec = offsets_of(kind, parameters, 'w' in series)
-    plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing)
-    record_rows(params, spec_geometry(spec, stride))
+    plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach)
+    record_rows(params, spec_geometry(spec, stride, reach))
     if stride > 1 and shift:
         params[PHASES_KEY] = stride
     return plan, params
@@ -565,9 +567,9 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     kind, parameters = call.quantity, call.quantity_parameters
     streams = call.streams
     processors = {name: stream.processor for name, stream in streams.items()}
-    missing = None
+    missing, reach = None, 0
     if any(processor is not None for processor in processors.values()):
-        series, missing = one_step_series(OrderedDict(
+        series, missing, reach = one_step_series(OrderedDict(
             (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
                         processor_params=stream.params)) for name, stream in streams.items()), where)
     else:
@@ -596,11 +598,11 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
             warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
                           f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
         ctx['quantity'] = QUANTITIES['mi']
-    plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing)
+    plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach)
     params.update(built)
     if ctx['bidirectional']:
         ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
-                                      missing=missing)[0]
+                                      missing=missing, reach=reach)[0]
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
     logger.info(f"{kind.label}: {n_rows} valid samples.")

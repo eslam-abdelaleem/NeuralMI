@@ -356,6 +356,12 @@ $I(X_{-L..L}; Y_0)$ with $L$ = `half_width`. At `half_width=0` this is
 `instantaneous_mi`. In a sweep that starts at 0, the first point is this
 quantity. It is the baseline against which the conditioned values are compared.
 
+**`interpolation_method='sinc' reads a stream whose time stamps lie up to ... periods off a regular clock`**
+The sinc kernel weighs the samples around a value as samples of a regular clock. Up to a tenth of a period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error of a value is up to 1.5 times that of a recorded sample. `interpolation_method='linear'` tolerates a clock with jitter ([USING.md](USING.md#interpolation-of-a-continuous-stream)).
+
+**`... of the ... kept windows of stream '...' have more than bridged_share=... of their values filled across a pause longer than 1.5 periods`**
+With `interpolation_method` and a `gap_multiple` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_multiple` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `bridged_share` of their values filled and the number of the kept windows that hold no recorded value. A `gap_multiple` that is shorter than a window keeps the windows that consist of filled values out.
+
 **`Window coverage validation kept ... of ... windows`**
 Windows were dropped because the stream that the message names could not fill
 them. A continuous stream cannot fill a window whose samples would reach across a
@@ -915,6 +921,9 @@ A window contains every sample whose time stamp falls inside it. A window that i
 
 **`... windows of stream '...' reach across a missing sample, because gap_multiple=... lets them`**
 With `gap_multiple` above 1.5 a pause of two periods is no hole, so a window can reach across one missing sample. The later values of such a window are then one slot early. The line gives the number of such windows among the windows that the call keeps.
+
+**`... of the ... values that stream '...' gives to the kept windows are no recorded sample`**
+With `interpolation_method` each value is read at the time of its slot. A value whose slot lies on a sample is that sample. The line counts the other values of the windows that the call keeps. On a grid between the samples of a stream, none of its values is a recorded sample.
 
 **`... of ... rows of the quantity read a row of the grid that has no sample of its own in ...`**
 A quantity defined by time offsets reads its streams on a grid with one row for each step ([USING.md](USING.md#calling-them)). A row of the grid is missing when it has no sample of its own. Such rows lie inside a hole of the recording and between the samples of a stream that is slower than the grid. A row of the quantity that reads a missing row at one of its offsets is dropped. The line gives the number of the dropped rows and names the streams with missing rows. The estimate describes the rows that are kept.

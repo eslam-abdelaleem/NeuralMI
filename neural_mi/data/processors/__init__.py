@@ -122,7 +122,7 @@ def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
               forms=(Form(ContinuousWindowDataset, ('sample_rate', 'period_tolerance', 'gap_multiple',
-                                                    'bridged_share'),
+                                                    'bridged_share', 'interpolation_method'),
                           kind='continuous', scaling='channel'),)),
     Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
               forms=(Form(BinnedSpikeDataset, ('n_seconds', 'bin_size', 'normalize_bins', 'drop_empty_windows'),
