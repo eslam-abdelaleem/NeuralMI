@@ -104,6 +104,8 @@ the imports sit inside functions (35 of them in `analysis/`). Without a test the
 
 **Done when.** The test passes, and renaming one argument of `run` makes it fail.
 
+**As executed.** Neither `tests/test_contract.py` nor `tests/test_run_config_api.py` pins a part of the surface as a list. The record therefore has a test file of its own, `tests/test_public_surface.py`. The file lists the parameters of all 17 public functions: `run`, the twelve named functions, `set_verbosity`, `set_verbose`, `grouped_warnings` and `extract_embeddings`. It lists the fields of all 16 public dataclasses: the 15 config classes and `Results`. A parameter is written with its name, its kind and its default, without its annotation, because a user passes names and values. Two steps outside phase A change the surface as well. L-05 removes `utils` from `__all__`. X-09 deletes `set_verbose`. Each of them writes the file again with `python -m tests.test_public_surface`. Renaming `seed` of `run` to `random_seed` made the test fail, with that one line in its message.
+
 ### S-05 Add a test that no signature repeats a default
 
 **Why.** `reference/INTERNALS.md` says that a default has one home, but the signatures of

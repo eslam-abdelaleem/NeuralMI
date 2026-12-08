@@ -1,0 +1,437 @@
+# The public surface of neural_mi, one parameter or field per line. tests/test_public_surface.py builds this
+# text from the package and compares it with this file. Write the file again with
+# `python -m tests.test_public_surface`.
+
+names
+  CombinationWarning (class)
+  Conditional (dataclass)
+  DataShapeError (class)
+  Dimensionality (dataclass)
+  Estimator (dataclass)
+  InsufficientDataError (class)
+  Interaction (dataclass)
+  Lag (dataclass)
+  Model (dataclass)
+  NeuralMIError (class)
+  Output (dataclass)
+  Pairwise (dataclass)
+  Precision (dataclass)
+  Preprocessing (dataclass)
+  Processing (dataclass)
+  Results (dataclass)
+  Rigorous (dataclass)
+  Split (dataclass)
+  Training (dataclass)
+  TrainingError (class)
+  Transfer (dataclass)
+  active_information_storage (function)
+  block_mi (function)
+  conditional_transfer_entropy (function)
+  cross_predictive_information (function)
+  data (module)
+  directed_information_rate (function)
+  estimators (module)
+  extract_embeddings (function)
+  generators (module)
+  grouped_warnings (function)
+  instantaneous_exchange (function)
+  instantaneous_mi (function)
+  interaction_information (function)
+  logger (Logger)
+  mi_rate (function)
+  models (module)
+  offset_quantity (function)
+  predictive_information (function)
+  preprocessing (module)
+  results (module)
+  run (function)
+  set_verbose (function)
+  set_verbosity (function)
+  transfer_entropy (function)
+  utils (module)
+  validation (module)
+  visualize (module)
+
+functions
+  active_information_storage(
+    x_data
+    k
+    future_k=1
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  block_mi(
+    x_data
+    y_data
+    window_size
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  conditional_transfer_entropy(
+    x_data
+    y_data
+    w_data
+    history_window
+    stride=1
+    bidirectional=False
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    *
+    prediction_horizon=1
+    **run_kwargs
+  )
+  cross_predictive_information(
+    x_data
+    y_data
+    k
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  directed_information_rate(
+    x_data
+    y_data
+    k
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  extract_embeddings(
+    model_path
+    x_data
+    y_data
+    base_params=None
+    device=None
+  )
+  grouped_warnings(
+  )
+  instantaneous_exchange(
+    x_data
+    y_data
+    k
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  instantaneous_mi(
+    x_data
+    y_data
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  interaction_information(
+    x_data
+    y_data
+    w_data
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  mi_rate(
+    x_data
+    y_data
+    h
+    half_width
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  offset_quantity(
+    data
+    spec
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  predictive_information(
+    x_data
+    k
+    stride=1
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    **run_kwargs
+  )
+  run(
+    x_data
+    y_data=None
+    *
+    mode='estimate'
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    rigorous=None
+    precision=None
+    lag=None
+    transfer=None
+    dimensionality=None
+    conditional=None
+    interaction=None
+    pairwise=None
+    n_workers=1
+    seed=None
+    verbose=None
+    show_progress=True
+    device=None
+    permutation_test=False
+    n_permutations=10
+    permutation_shuffle='circular'
+    permutation_min_shift=0.1
+    min_permutations=100
+    _rows=None
+    _row_phases=None
+    _stream_kinds=None
+  )
+  set_verbose(
+    verbose
+  )
+  set_verbosity(
+    level
+  )
+  transfer_entropy(
+    x_data
+    y_data
+    history_window
+    stride=1
+    bidirectional=False
+    rigorous=False
+    n_workers=1
+    show_progress=True
+    *
+    prediction_horizon=1
+    **run_kwargs
+  )
+
+dataclasses
+  Conditional
+    w_data=None
+    rigorous=None
+    gamma_range=None
+    curvature_t_threshold=None
+    min_gamma_points=None
+    confidence_level=None
+    residual_threshold=None
+    leverage_threshold=None
+    left_out_share=None
+  Dimensionality
+    embedding_dims=None
+    n_restarts=None
+    saturation_ratio=None
+    reference_dim=None
+    split_method=None
+    n_splits=None
+    lag=None
+    channel_indices_x=None
+    ceiling_mi_fraction=None
+    grid_reach=None
+    grid_small=None
+    grid_medium=None
+    grid_points=None
+    reference_fill=None
+    refit_reach=None
+    confirm_steps=None
+    restart_spread=None
+    held_out_gap=None
+  Estimator
+    name=None
+    params=None
+  Interaction
+    w_data=None
+    rigorous=None
+    gamma_range=None
+    curvature_t_threshold=None
+    min_gamma_points=None
+    confidence_level=None
+    residual_threshold=None
+    leverage_threshold=None
+    left_out_share=None
+  Lag
+    lag_range=None
+    equalize_n=None
+  Model
+    embedding_model=None
+    embedding_dim=None
+    hidden_dim=None
+    n_layers=None
+    embedding_model_y=None
+    embedding_dim_y=None
+    hidden_dim_y=None
+    n_layers_y=None
+    n_layers_head=None
+    hidden_dim_head=None
+    critic_type=None
+    kernel_size=None
+    cnn_pooling=None
+    bidirectional=None
+    nhead=None
+    dropout=None
+    norm_layer=None
+    use_spectral_norm=None
+    input_scaling=None
+    zero_start=None
+    linear_path=None
+    activation=None
+    large_first_layer=None
+    bias=None
+    shared_encoder=None
+    max_n_batches=None
+    custom_critic=None
+    custom_embedding_cls=None
+    custom_embedding_cls_y=None
+    pytorch_predefined=None
+    pretrained=None
+    use_variational=None
+    beta=None
+    use_decoder=None
+    decoder_lambda=None
+    decoder_lambda_x=None
+    decoder_lambda_y=None
+    decoder_output_activation_x=None
+    decoder_output_activation_y=None
+  Output
+    units=None
+    track_spectral_history=None
+    return_embeddings=None
+    track_embeddings=None
+    return_rotated_embeddings=None
+    whitening=None
+    rotated_embeddings_per_epoch=None
+    return_rotation_matrices=None
+    channel_names_x=None
+    channel_names_y=None
+  Pairwise
+    pairs=None
+  Precision
+    tau_grid=None
+    corrupt_target=None
+    corruption_method=None
+    n_noise_samples=None
+    threshold_ratio=None
+  Preprocessing
+    channel=None
+    time=None
+    scale_band=None
+    predicted_share=None
+    check_rows=None
+    sample_rows=None
+    spread_band=None
+    offset_band=None
+    tail_band=None
+    tie_share=None
+  Processing
+    x=None
+    x_params=None
+    y=None
+    y_params=None
+    w=None
+    w_params=None
+    x_time=None
+    y_time=None
+    w_time=None
+  Results
+    mode
+    params=dict()
+    mi_estimate=None
+    dataframe=None
+    runs=None
+    details=dict()
+  Rigorous
+    gamma_range=None
+    curvature_t_threshold=None
+    min_gamma_points=None
+    confidence_level=None
+    residual_threshold=None
+    leverage_threshold=None
+    left_out_share=None
+    temporal_chunking=None
+  Split
+    mode=None
+    train_fraction=None
+    n_test_blocks=None
+    gap_fraction=None
+    train_indices=None
+    test_indices=None
+  Training
+    n_epochs=None
+    learning_rate=None
+    batch_size=None
+    patience=None
+    optimizer=None
+    optimizer_params=None
+    scheduler=None
+    scheduler_params=None
+    gradient_clip_val=None
+    use_amp=None
+    eval_train=None
+    peak_fraction=None
+    epoch_rule=None
+    smoothing_sigma=None
+    median_window=None
+    min_improvement=None
+    max_eval_samples=None
+    train_subset_size=None
+    test_subset_size=None
+    lr_head_multiplier=None
+    save_best_model_path=None
+    shift_windows=None
+    augmentation_params=None
+    augmentation_params_x=None
+    augmentation_params_y=None
+    dataset_device=None
+    min_reliable_samples=None
+    level_noise=None
+    start_noise=None
+    resolved_noise=None
+    fast_epochs=None
+    fall_noise=None
+    top_se=None
+    band_share=None
+    clear_se=None
+    rising_epochs=None
+    rising_noise=None
+    ceiling_fraction=None
+    saturation_fraction=None
+    saturated_epoch_fraction=None
+    gap_share=None
+    amplification_threshold=None
+    small_sample=None
+    nan_streak=None
+  Transfer
+    history_window=None
+    prediction_horizon=None
+    stride=None
+    bidirectional=None
+    w_data=None
+    rigorous=None
+    gamma_range=None
+    curvature_t_threshold=None
+    min_gamma_points=None
+    confidence_level=None
+    residual_threshold=None
+    leverage_threshold=None
+    left_out_share=None

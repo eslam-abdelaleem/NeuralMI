@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: a record of the public surface
+
+`tests/test_public_surface.py` is new. It writes the public surface of the package as text and compares it with `tests/public_surface.txt`. The surface is the names in `neural_mi.__all__`, the parameters of each public function with their defaults, and the fields of each public dataclass with their defaults. A renamed argument of `run` makes the test fail, and its message shows the changed line. A change of the surface that is meant writes the file again with `python -m tests.test_public_surface`. No number of the library changes.
+
 ### Tests: the import layers of the package
 
 `tests/test_layers.py` is new. It reads every module of the package and checks two rules. The first rule says that a module imports only from its own layer and from the layers below it. The second says that no module of the package is imported inside a function, because such an import hides a cycle. The test holds the seven layers of the package, from the foundations to the public functions, with today's names of the modules. Today 20 imports point to a higher layer. 120 imports of a module of the package sit inside a function. Two lists name each of these places with the step that removes it. An entry that no import matches fails the test, so the lists can only shrink. No number of the library changes.
