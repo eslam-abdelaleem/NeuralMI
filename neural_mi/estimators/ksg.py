@@ -172,6 +172,17 @@ def _candidates(n: int, exclude: int) -> np.ndarray:
     return n - 1 - (np.minimum(rows, exclude) + np.minimum(n - 1 - rows, exclude))
 
 
+def _check_rows(n: int, k: int, exclude: int) -> None:
+    """Refuse rows too few for the search: every row needs ``k`` neighbours among the rows more than
+    ``exclude`` rows away from it in time."""
+    fewest = int(_candidates(n, exclude).min()) if n else 0
+    if fewest < k:
+        raise ValueError(
+            f"KSG needs k={k} neighbours for each row among the rows more than exclude={exclude} rows away in time. "
+            f"{n} rows leave as few as {fewest} such rows. Give the call more rows, or a smaller k or exclude in "
+            f"Estimator(params={{...}}).")
+
+
 def ksg_mi(x, y, k: int = 4, gaussianize: bool = True, exclude: Union[int, str] = 'auto',
            seed: Optional[int] = 0, max_tied_share: float = 0.5) -> float:
     """KSG estimate of ``I(X; Y)`` in nats, one row per observation.
@@ -183,6 +194,7 @@ def ksg_mi(x, y, k: int = 4, gaussianize: bool = True, exclude: Union[int, str] 
     """
     rng = np.random.default_rng(seed)
     w = _resolve_exclude(exclude, (x, y))
+    _check_rows(len(x), k, w)
     x, y = prepare(x, gaussianize, rng, 'X', max_tied_share), prepare(y, gaussianize, rng, 'Y', max_tied_share)
     eps, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], k, w)
     return float(digamma(k) + digamma(_candidates(len(x), w) + 1).mean()
@@ -199,6 +211,7 @@ def ksg_cmi(x, y, z, k: int = 4, gaussianize: bool = True, exclude: Union[int, s
     """
     rng = np.random.default_rng(seed)
     w = _resolve_exclude(exclude, (x, y, z))
+    _check_rows(len(x), k, w)
     x, y, z = (prepare(a, gaussianize, rng, name, max_tied_share) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))
     eps, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], k, w)
     return float(digamma(k) - (digamma(n_xz + 1) + digamma(n_yz + 1) - digamma(n_z + 1)).mean())

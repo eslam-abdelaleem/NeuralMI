@@ -373,6 +373,11 @@ class RowPlan:
             # for the shifts.
             starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
+            if not len(times):
+                raise ValueError(
+                    f"The streams hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
+                    f"time that every stream covers, from {origin:.6g}, is shorter than one window"
+                    + (" and the step that the shift of the rows leaves at its end." if self.shift else "."))
         _attach(datasets, manager, times)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
         for name, ds in datasets.items():
@@ -645,7 +650,8 @@ class StreamDrop:
     frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_multiple`` with which
     ``'linear'`` fills the most frequent hole, and ``rescued`` the windows that the call keeps with it.
     ``slipped`` counts the kept windows that reach across a missing sample, and ``created`` the values of the
-    kept windows that are no recorded sample.
+    kept windows that are no recorded sample. ``about`` marks a count of ``rescued`` that a time transform of
+    ``Preprocessing`` makes an estimate.
     """
     name: str
     hole: int = 0
@@ -665,6 +671,7 @@ class StreamDrop:
     gap_multiple: Optional[float] = None
     interpolation: Any = None
     min_coverage: Optional[float] = None
+    about: bool = False
 
     @property
     def any(self) -> bool:
@@ -701,57 +708,78 @@ def _drops(datasets, valid, kept) -> list:
     return out
 
 
-def _settings_text(name: str, settings: str) -> str:
-    """How a call writes settings of stream ``name``: the parameters of a stream of a call, or of a stream of a
-    mapping of ``create_dataset``."""
-    return f"{name}_params={settings}" if name in ('x', 'y', 'w') else f"processor_params={settings} of stream '{name}'"
+def _settings_text(name: str, settings: str, written: str = 'call') -> str:
+    """How the caller writes settings of stream ``name``. ``written`` is ``'call'`` for the streams of
+    ``nmi.run`` and of a named quantity (``x_params=...``), ``'pair'`` for ``create_dataset(x, y, ...)``
+    (``processor_params_x=...``) and ``'mapping'`` for a mapping of named streams of ``create_dataset``."""
+    if written == 'pair':
+        return f"processor_params_{name}={settings}"
+    if written == 'mapping' or name not in ('x', 'y', 'w'):
+        return f"processor_params={settings} of stream '{name}'"
+    return f"{name}_params={settings}"
 
 
-def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
+def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False, written: str = 'call') -> str:
     """The message about the windows (or rows) that a call dropped: how many, and the details of
     :func:`drop_details`."""
     built, retained, share = retention
+    if not built:
+        return "The grid holds no window."
     head = (f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%})." if retained < built
             else f"The call keeps all {built} {unit}.")
-    return f"{head} {drop_details(retention, drops, unit, over_time)}".strip()
+    return f"{head} {drop_details(retention, drops, unit, over_time, written)}".strip()
 
 
-def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
+def _remedies(d: 'StreamDrop', built: int, unit: str, written: str) -> list:
+    """The settings that bring back the windows (or rows) that stream ``d`` dropped, one sentence for each
+    cause that has one. A window outside the recording has none."""
+    out = []
+    if d.hole and d.rescued is not None:
+        settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
+        out.append(f"An interpolation fills the most frequent of them. {_settings_text(d.name, settings, written)} "
+                   f"keeps {'about ' if d.about else ''}{d.rescued} of the {built} {unit}.")
+    if d.between:
+        out.append(f"A step of {d.period:g} gives every row a sample.")
+        if d.linear_keeps is not None:
+            out.append(f"{_settings_text(d.name, repr({'interpolation_method': 'linear'}), written)} reads a value "
+                       f"for each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")
+    if d.empty:
+        out.append(f"{_settings_text(d.name, repr({'drop_empty_windows': False}), written)} keeps silent {unit} "
+                   f"and estimates the unrestricted quantity.")
+    if d.labels:
+        out.append(f"A lower min_coverage_fraction in the settings of stream '{d.name}' keeps them.")
+    return out
+
+
+def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False, written: str = 'call') -> str:
     """For each stream, the number of the dropped windows (or rows) with its cause and the setting that brings
-    them back. The details also give the kept windows that reach across a missing sample and the values that
-    an interpolation read. For a quantity over time they add that a filled row changes the quantity."""
+    them back (:func:`_remedies`). The details also give the kept windows that reach across a missing sample and
+    the values that an interpolation read. For a quantity over time they add that a filled row changes the
+    quantity."""
     built = retention[0]
     parts, fills = [], False
     for d in drops:
+        remedies = _remedies(d, built, unit, written)
         if d.hole:
             parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_multiple:g} sample periods "
                          f"(gap_multiple) inside {d.hole} of them.")
             if d.common is not None:
                 parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
                              f"{d.longest:.3g} periods.")
-            if d.rescued is not None:
-                settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
-                parts.append(f"An interpolation fills the most frequent of them. "
-                             f"{_settings_text(d.name, settings)} keeps {d.rescued} of the {built} {unit}.")
-                fills = True
+            fills = fills or d.rescued is not None
         if d.between:
             parts.append(f"Stream '{d.name}' has one sample every {d.period:g}, where the grid steps by "
                          f"{d.step:g}. {d.between} of them read a row of the grid between its samples. Such a row has "
-                         f"no sample of its own. A step of {d.period:g} gives every row a sample.")
-            if d.linear_keeps is not None:
-                parts.append(f"{_settings_text(d.name, repr({'interpolation_method': 'linear'}))} reads a value for "
-                             f"each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")
-                fills = True
-        if d.outside:
-            parts.append(f"{d.outside} of them reach outside the recording of stream '{d.name}'.")
+                         f"no sample of its own.")
+            fills = fills or d.linear_keeps is not None
         if d.empty:
-            parts.append(f"Stream '{d.name}' has no spike in {d.empty} of them. "
-                         f"{_settings_text(d.name, repr({'drop_empty_windows': False}))} keeps silent {unit} and "
-                         f"estimates the unrestricted quantity.")
+            parts.append(f"Stream '{d.name}' has no spike in {d.empty} of them.")
         if d.labels:
             parts.append(f"Stream '{d.name}' has labels in less than min_coverage_fraction={d.min_coverage:g} of "
-                         f"{d.labels} of them. A lower min_coverage_fraction in the settings of stream "
-                         f"'{d.name}' keeps them.")
+                         f"{d.labels} of them.")
+        parts.extend(remedies)
+        if d.outside:
+            parts.append(f"{d.outside} of them reach outside the recording of stream '{d.name}'.")
         if d.slipped:
             parts.append(f"{d.slipped} kept {unit} of stream '{d.name}' reach across a missing sample, because "
                          f"gap_multiple={d.gap_multiple:g} lets them. Their later values are one slot early.")
@@ -765,25 +793,25 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     return ' '.join(parts)
 
 
-def drop_note(rows, unit: str = 'windows') -> Optional[str]:
+def drop_note(rows, unit: str = 'windows', written: str = 'call') -> Optional[str]:
     """The sentence about the dropped windows that the small-sample warning adds, or ``None`` when no window
-    was dropped. It names the interpolation that fills the most frequent hole."""
+    was dropped. It names the setting that brings back the windows of each cause (:func:`_remedies`)."""
     retention = rows.get('retention')
     if retention is None or retention[1] >= retention[0]:
         return None
-    note = f"{retention[0] - retention[1]} {unit} were dropped before they reached the estimator."
+    sentences = [f"{retention[0] - retention[1]} {unit} were dropped before they reached the estimator."]
     for d in rows.get('drop') or []:
-        if d.rescued is not None:
-            settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
-            note += f" {_settings_text(d.name, settings)} keeps {d.rescued} of the {retention[0]} {unit}."
-    return note
+        sentences.extend(_remedies(d, retention[0], unit, written))
+    return ' '.join(sentences)
 
 
-def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False) -> None:
+def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False,
+                   written: str = 'call') -> None:
     """Say once for a call which windows (or rows) it dropped (:func:`drop_message`). ``rows`` are the rows of a
     plan (``RowPlan.rows``). The message is a line of the log, and a warning when the share of the kept
-    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). A call plans its
-    rows once and reports there."""
+    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). ``written`` says
+    how the caller writes the settings of a stream (:func:`_settings_text`). A call plans its rows once and
+    reports there."""
     retention = rows.get('retention')
     if retention is None:
         return
@@ -794,11 +822,11 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
     threshold = 0.5 if threshold is None else threshold
     if built and share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
-                      f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this warning with "
-                      f"Training(warn_retained_window_fraction_below=...).", UserWarning,
+                      f"{drop_details(retention, drops, unit, over_time, written)} Change the threshold of this "
+                      f"warning with Training(warn_retained_window_fraction_below=...).", UserWarning,
                       stacklevel=user_stacklevel())
     else:
-        logger.info(f"{drop_message(retention, drops, unit, over_time)}")
+        logger.info(f"{drop_message(retention, drops, unit, over_time, written)}")
 
 
 def _clock(stream: Stream) -> np.ndarray:

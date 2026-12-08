@@ -191,3 +191,13 @@ class TestThroughRun:
             nmi.run(x[:, None], y[:, None], mode='estimate', estimator='ksg', training=nmi.Training(n_epochs=5),
                     **QUIET)
         assert any('n_epochs' in str(w.message) and 'trains no network' in str(w.message) for w in caught)
+
+
+def test_too_few_rows_for_the_neighbours_are_refused_with_the_reason():
+    """Each row needs k neighbours more than exclude rows away in time. Fewer rows stop the estimate with a
+    message, where the search failed with an IndexError (found by the review of phase W)."""
+    x = np.random.default_rng(0).standard_normal((4, 1))
+    with pytest.raises(ValueError, match=r"KSG needs k=4 neighbours for each row .* 4 rows leave as few as 3"):
+        ksg_mi(x, x, k=4, exclude=0)
+    with pytest.raises(ValueError, match=r"KSG needs k=2 neighbours"):
+        ksg_cmi(x, x, x, k=2, exclude=1)

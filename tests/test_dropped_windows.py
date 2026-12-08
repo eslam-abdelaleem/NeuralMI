@@ -101,7 +101,7 @@ def test_a_spike_stream_with_empty_windows_gets_the_remedy_drop_empty_windows():
         warnings.simplefilter('always')
         create_dataset(x_data=spikes, processor_type_x='spike', processor_params_x={'window_size': 0.2})
     message = next(str(w.message) for w in caught if 'were dropped' in str(w.message))
-    assert "Stream 'x' has no spike in" in message and "x_params={'drop_empty_windows': False}" in message
+    assert "Stream 'x' has no spike in" in message and "processor_params_x={'drop_empty_windows': False}" in message
 
 
 def test_a_window_that_reaches_outside_the_recording_is_counted_apart():
@@ -168,3 +168,87 @@ def test_a_ksg_result_reports_the_share_of_the_kept_windows():
     x, t_x, y, t_y = _pair(broken=(0,))
     result, _, _ = _run(x, t_x, y, t_y)
     assert {'window_retention', 'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)
+
+
+# The review of phase W (W-16 h2) --------------------------------------------------------------------------------
+
+def _logged_message(call, needle):
+    """The first line of the log or warning of ``call`` that contains ``needle``."""
+    logger = logging.getLogger('neural_mi')
+    records = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    logger.addHandler(handler)
+    level = logger.level
+    logger.setLevel(logging.INFO)
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            call()
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+    found = [r.getMessage() for r in records] + [str(w.message) for w in caught]
+    return next(text for text in found if needle in text)
+
+
+def test_a_time_filter_makes_the_count_of_the_remedy_of_a_quantity_over_time_an_estimate():
+    n = 4000
+    t = np.arange(n) / RATE
+    keep = np.random.default_rng(8).random(n) >= 0.03
+    keep[[0, -1]] = True
+    noise = np.random.default_rng(9).standard_normal(n)
+    x = np.zeros((n, 1))
+    for i in range(1, n):                             # an AR(1) process, so the AR filter of Preprocessing has an order
+        x[i, 0] = 0.8 * x[i - 1, 0] + noise[i]
+    message = _logged_message(lambda: nmi.active_information_storage(
+        x[keep], k=3, processing=nmi.Processing(x='continuous', x_time=t[keep], x_params={'window_size': 0.01}),
+        preprocessing=nmi.Preprocessing(time='ar'), estimator='ksg', seed=0, show_progress=False),
+        'rows were dropped (')
+    assert "x_params={'interpolation_method': 'linear', 'gap_multiple': 2.5} keeps about" in message
+
+
+def test_the_small_sample_warning_names_the_remedy_of_every_cause():
+    rng = np.random.default_rng(10)
+    spikes_x = [np.sort(rng.uniform(0, 40.0, 60))]
+    spikes_y = [np.sort(rng.uniform(0, 40.0, 200))]
+    message = _logged_message(lambda: nmi.run(
+        spikes_x, spikes_y, processing=nmi.Processing(x='spike', x_params={'window_size': 0.2},
+                                                      y='spike', y_params={'window_size': 0.2}),
+        estimator='ksg', seed=0, show_progress=False), 'fewer than Training(small_sample')
+    assert "windows were dropped before they reached the estimator. x_params={'drop_empty_windows': False}" in message
+
+
+def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
+    x, t_x, y, t_y = _pair(n_windows=2000, broken=(0, 1, 2))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.run(x, y, mode='rigorous', processing=_processing(t_x, t_y), estimator='ksg', seed=0,
+                         show_progress=False)
+    assert result.runs['window_retention'].iloc[0] == pytest.approx(0.4, abs=0.01)
+    assert {'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)
+
+
+def test_streams_that_hold_no_window_say_so():
+    t = np.arange(12) / RATE
+    t[3:] += 0.05
+    with pytest.raises(ValueError, match=r"The streams hold no window of 0.1 with a step of 0.1"):
+        nmi.run(np.zeros((12, 1)), np.zeros((12, 1)), processing=_processing(t, t), estimator='ksg',
+                show_progress=False)
+
+
+def test_create_dataset_writes_the_remedy_with_its_own_arguments():
+    spikes = [np.sort(np.random.default_rng(3).uniform(0, 60.0, 12))]
+    pair = _logged_message(lambda: create_dataset(x_data=spikes, processor_type_x='spike',
+                                                  processor_params_x={'window_size': 0.2}), 'were dropped (')
+    assert "processor_params_x={'drop_empty_windows': False}" in pair
+    mapping = _logged_message(lambda: create_dataset(OrderedDict(
+        neurons=dict(data=spikes, processor_type='spike', processor_params={'window_size': 0.2}))), 'were dropped (')
+    assert "processor_params={'drop_empty_windows': False} of stream 'neurons'" in mapping
+
+
+def test_a_threshold_above_one_is_refused():
+    x, t_x, y, t_y = _pair()
+    with pytest.raises(ValueError, match=r"'warn_retained_window_fraction_below' must be <= 1.0"):
+        nmi.run(x, y, processing=_processing(t_x, t_y), estimator='ksg', show_progress=False,
+                training=nmi.Training(warn_retained_window_fraction_below=1.5))

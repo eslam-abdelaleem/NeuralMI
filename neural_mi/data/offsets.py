@@ -52,10 +52,35 @@ class MissingRows:
     gaps: Dict[str, float] = dataclasses.field(default_factory=dict)
     between: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     methods: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    approximate: frozenset = frozenset()
 
     def with_rows(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
-        """The same grid with other marks, such as the marks after a preprocessing."""
+        """The same grid with other marks."""
         return dataclasses.replace(self, rows=rows)
+
+    def after_preprocessing(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
+        """The same grid with the marks ``rows`` after a preprocessing
+        (:func:`neural_mi.data.streams.missing_after`). A time transform marks the rows that its filter computes
+        from a missing row, up to its order after each missing row. The rows that the remedy of such a stream
+        keeps lose the same reach after each row that the remedy leaves missing. The filter that the remedy
+        would fit can have another order, so the count of the remedy becomes an estimate (``approximate``)."""
+        remedy, approximate = dict(self.remedy), set(self.approximate)
+        for name, after in rows.items():
+            before = np.asarray(self.rows.get(name, np.zeros(len(after), dtype=bool)), dtype=bool)
+            added = np.asarray(after, dtype=bool) & ~before
+            if name not in remedy or not added.any():
+                continue
+            index = np.arange(len(before))
+            last = np.maximum.accumulate(np.where(before, index, -1))
+            reach = int(np.max((index - last)[added & (last >= 0)], initial=0))
+            gap, kept = remedy[name]
+            missing = ~np.asarray(kept, dtype=bool)
+            reached = missing.copy()
+            for shift in range(1, reach + 1):
+                reached[shift:] |= missing[:-shift]
+            remedy[name] = (gap, ~reached)
+            approximate.add(name)
+        return dataclasses.replace(self, rows=rows, remedy=remedy, approximate=frozenset(approximate))
 
 
 def _named(names) -> str:
@@ -114,7 +139,7 @@ def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', 
     drops = []
     for name in read:
         drop = StreamDrop(name, created=int(missing.created.get(name, 0)), gap_multiple=missing.gaps.get(name),
-                          interpolation=missing.methods.get(name))
+                          interpolation=missing.methods.get(name), about=name in missing.approximate)
         if name in marks:
             none = np.zeros(total_rows, dtype=bool)
             outside = np.asarray(missing.outside.get(name, none), dtype=bool)

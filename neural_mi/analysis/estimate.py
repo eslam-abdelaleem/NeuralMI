@@ -314,6 +314,14 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
     return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars)
 
 
+def _retention_of(plan) -> Dict[str, Any]:
+    """The share of the windows of the grid that the rows of ``plan`` keep, with the counts behind it, as the
+    result of a task reports it (``analysis.task._retention``). A rigorous result reports the rows of the whole
+    plan, which its chunks divide."""
+    built, retained, share = plan.rows().get('retention') or (None, None, None)
+    return {'window_retention': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+
+
 def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str, Any]:
     """The rows of the fits of the gamma ladders: one fit per configuration and repeat of each part and
     direction. ``details[config_id]['trainings']`` holds one row for each rung. For plain MI it is the network of
@@ -332,7 +340,7 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
         for i, fit in enumerate(fits[0]):
             cid, rid = find(fit), fit.get('run_id', 0)
             row = {'config_id': cid, **{k: fit.get(k) for k in config_keys}, **part.axis, 'run_id': rid,
-                   **_fit_row(fit, to_bits, kind)}
+                   **_fit_row(fit, to_bits, kind), **_retention_of(part.plan)}
             directions = [(fit, '', {'component': 'combined'} if several else {})]
             if len(fits) > 1:
                 back = fits[1][i]
@@ -584,7 +592,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
                                                                         kinds[name]) is not None for name in series},
                        missing=None if missing is None else missing.rows)
     if missing is not None:
-        missing = missing.with_rows(missing_after(series, prepared, missing.rows))
+        missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
     series = prepared
     # The rows are built here, so the training tasks read them as given.
     params['processor_type_x'] = None

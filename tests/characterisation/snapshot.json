@@ -249,11 +249,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -390,6 +393,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -404,6 +413,9 @@
     ],
     "runs.unresolved_rungs": [
      5
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      1
@@ -9025,11 +9037,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -9712,6 +9727,14 @@
      6,
      6
     ],
+    "runs.n_windows_built": [
+     null,
+     null
+    ],
+    "runs.n_windows_retained": [
+     null,
+     null
+    ],
     "runs.r_squared": [
      NaN,
      NaN
@@ -9731,6 +9754,10 @@
     "runs.unresolved_rungs": [
      6,
      4
+    ],
+    "runs.window_retention": [
+     1.0,
+     1.0
     ],
     "runs.zero_rungs": [
      0,
@@ -12917,11 +12944,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -13058,6 +13088,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -13072,6 +13108,9 @@
     ],
     "runs.unresolved_rungs": [
      4
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      2
@@ -13678,11 +13717,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -14113,6 +14155,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -14127,6 +14175,9 @@
     ],
     "runs.unresolved_rungs": [
      5
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      1
@@ -14851,11 +14902,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -15246,6 +15300,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -15260,6 +15320,9 @@
     ],
     "runs.unresolved_rungs": [
      6
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      0
@@ -15295,11 +15358,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -15706,6 +15772,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     224
+    ],
+    "runs.n_windows_retained": [
+     224
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -15720,6 +15792,9 @@
     ],
     "runs.unresolved_rungs": [
      6
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      0
@@ -17059,11 +17134,14 @@
      "mi_error_pred",
      "mi_raw",
      "n_tasks_created",
+     "n_windows_built",
+     "n_windows_retained",
      "r_squared",
      "run_id",
      "saturated_gammas",
      "slope",
      "unresolved_rungs",
+     "window_retention",
      "zero_rungs"
     ]
    },
@@ -17200,6 +17278,12 @@
     "runs.n_tasks_created": [
      6
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.r_squared": [
      NaN
     ],
@@ -17214,6 +17298,9 @@
     ],
     "runs.unresolved_rungs": [
      4
+    ],
+    "runs.window_retention": [
+     1.0
     ],
     "runs.zero_rungs": [
      2

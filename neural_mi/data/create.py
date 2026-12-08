@@ -196,7 +196,7 @@ def create_dataset(x_data, y_data=None,
         where=lambda name: f"processor_params_{name}" if pair_form else f"the processor_params of stream {name!r}")
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
-    report_dropped(plan.rows())
+    report_dropped(plan.rows(), written='pair' if pair_form else 'mapping')
     warn_spikes_at_window_start(plan)
     return prepared
 
