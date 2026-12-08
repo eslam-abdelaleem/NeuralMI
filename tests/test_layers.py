@@ -23,15 +23,14 @@ import neural_mi
 PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
-# the layer of the place that it moves to. `logger` becomes `messages` (L-10). `analysis.offsets` becomes
-# `data/offsets.py` (L-05). `augmentations` moves to `training/` (L-06). `device` moves into `analysis/` (L-12).
-# `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become the modules of estimation of phase E.
-# `run` becomes `engine.py` (E-14). The code of `utils` goes to layers 0 to 4 (L-01 to L-05), so `utils` sits in
-# layer 0 until L-05 deletes it. The package itself holds the public names and sits above every layer.
+# the layer of the place that it moves to. `logger` becomes `messages` (L-10). `augmentations` moves to `training/`
+# (L-06). `device` moves into `analysis/` (L-12). `sweep`, `conditional`, `interaction`, `transfer` and `rigorous`
+# become the modules of estimation of phase E. `run` becomes `engine.py` (E-14). The package itself holds the public
+# names and sits above every layer.
 LAYERS = {
-    0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel', 'utils'),
+    0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
-        'data.shift_windowing', 'data.static', 'data.temporal', 'analysis.offsets'),
+        'data.offsets', 'data.shift_windowing', 'data.static', 'data.temporal'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.optim', 'training.spectrum', 'training.trainer',
         'models.factory', 'models.io', 'augmentations'),
@@ -89,24 +88,17 @@ INSIDE_FUNCTIONS = {
     ('analysis.assemble', 'split_preparation', 'defaults'): 'L-13',
     ('analysis.dimensionality', '_get_or_create_shared_split', 'data.rows'): 'L-13',
     ('analysis.dimensionality', '_get_or_create_shared_split', 'training.trainer'): 'L-13',
-    ('analysis.dimensionality', '_get_or_create_shared_split', 'utils'): 'L-13',
     ('analysis.dimensionality', '_n_samples_for_shared_split', 'data.plan'): 'L-13',
     ('analysis.lag', 'run_lag_analysis', 'defaults'): 'L-13',
-    ('analysis.modes', '_prepare_transfer', 'analysis.offsets'): 'L-13',
     ('analysis.modes', '_prepare_transfer', 'analysis.transfer'): 'L-13',
     ('analysis.modes', '_prepare_transfer', 'data.rows'): 'L-13',
     ('analysis.modes', '_prepare_transfer', 'preprocessing'): 'L-13',
-    ('analysis.modes', '_prepare_transfer', 'utils'): 'L-13',
     ('analysis.modes', 'produce_difference_rigorous', 'analysis.rigorous'): 'L-13',
     ('analysis.modes', 'produce_dimensionality', 'analysis.dimensionality'): 'L-13',
     ('analysis.modes', 'produce_lag', 'analysis.lag'): 'L-13',
     ('analysis.modes', 'produce_pairwise', 'analysis.pairwise'): 'L-13',
     ('analysis.modes', 'produce_precision', 'analysis.precision'): 'L-13',
     ('analysis.modes', 'produce_rigorous', 'analysis.rigorous'): 'L-13',
-    ('analysis.offsets', 'grid_rows', 'data.handler'): 'L-13',
-    ('analysis.offsets', 'grid_rows', 'data.rows'): 'L-13',
-    ('analysis.offsets', 'resolve_stream_processing', 'config'): 'L-13',
-    ('analysis.offsets', 'resolve_stream_processing', 'defaults'): 'L-13',
     ('analysis.pairwise', '_run_pair_task', 'analysis.assemble'): 'L-13',
     ('analysis.permutation', 'shift_x', 'data.plan'): 'L-13',
     ('analysis.rigorous', '_warn_if_chunks_small', 'training.trainer'): 'L-13',

@@ -6,7 +6,10 @@ channels, the terms and values of the named quantities) opens its pool with
 :func:`worker_pool`, so every worker starts the same way: with the parent's
 logging level, and with its share of the CPU threads.
 """
+import multiprocessing
 import os
+import platform
+import tempfile
 from typing import Any, Callable, List
 
 import torch
@@ -14,8 +17,33 @@ import torch.multiprocessing as mp
 from tqdm.auto import tqdm
 
 from neural_mi.defaults import default_of
-from neural_mi.utils import _configure_multiprocessing
 from neural_mi.logger import CapturedTask, _worker_log_init, logger, released
+
+
+_mp_configured = False
+
+def _configure_multiprocessing() -> None:
+    """Lazily configure multiprocessing for parallel pool creation.
+
+    Called once, lazily, just before any Pool is created. Guarded by
+    _mp_configured so it is idempotent even if several pools are opened
+    in the same process (``parallel.worker_pool`` calls it before each one).
+    """
+    global _mp_configured
+    if _mp_configured:
+        return
+    try:
+        multiprocessing.set_start_method("spawn", force=True)
+    except RuntimeError:
+        # Already set, e.g. user called set_start_method themselves; respect it.
+        logger.debug("Multiprocessing start method already set; skipping.")
+    if platform.system() == "Darwin":
+        # macOS spawn workers inherit the parent's TMPDIR which may point to an
+        # app sandbox directory not accessible to child processes.
+        custom_temp = tempfile.mkdtemp()
+        os.environ["TMPDIR"] = custom_temp
+        logger.debug(f"macOS: set TMPDIR={custom_temp} for spawn workers.")
+    _mp_configured = True
 
 
 def threads_per_worker(n_processes: int) -> int:

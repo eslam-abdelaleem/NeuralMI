@@ -33,7 +33,6 @@ from . import preprocessing
 from . import estimators
 from . import models
 from . import results
-from . import utils
 from . import validation
 from . import visualize
 
@@ -68,7 +67,6 @@ __all__ = [
     'estimators',
     'models',
     'results',
-    'utils',
     'validation',
     'visualize',
 ]

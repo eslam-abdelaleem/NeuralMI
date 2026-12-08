@@ -47,7 +47,6 @@ names
   run (function)
   set_verbosity (function)
   transfer_entropy (function)
-  utils (module)
   validation (module)
   visualize (module)
 

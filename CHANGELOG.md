@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: `utils.py`, its last code moved to the layers that use it
+
+`neural_mi/data/offsets.py` is the one builder of rows by offset. It holds `build_offset_arrays`, `validate_stride` and `validate_window`, which sat in `utils.py`, and the whole of `analysis/offsets.py`, which is gone. `_shift_data` is in `analysis/lag.py`, its only caller. The warnings about a split that leaks rows are in `data/rows.py`. `_configure_multiprocessing` is in `parallel.py`, its only caller. `utils.py` is deleted, and `nmi.utils` is no longer a name of the package. No number changes.
+
 ### Changed: the critic factory and the saved networks move to `models/`
 
 `build_critic`, the table of encoders, the lists of model settings and the helpers that build a custom critic are in `neural_mi/models/factory.py`. They sat in `utils.py`, outside the package that holds the classes they build. `embeddings_io.py` is `neural_mi/models/io.py`, and `nmi.extract_embeddings` is exported as before. The two imports of `models/critics.py` that sat inside functions avoided no cycle and are now at its top. `run.py` imports the factory at its top as well. No number changes.

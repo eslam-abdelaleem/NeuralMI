@@ -28,7 +28,7 @@ from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, fa
                                      warn_about_gap)
 from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
                                          compute_spectral_metrics)
-from neural_mi.utils import warn_if_blocked_split_leaks, warn_if_random_split_leaks
+from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_split_leaks
 from neural_mi.augmentations import apply_augmentations
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 

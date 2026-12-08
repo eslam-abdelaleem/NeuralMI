@@ -5,7 +5,7 @@ import numpy as np
 import torch
 import neural_mi as nmi
 from neural_mi import Model, Training, Transfer, Output
-from neural_mi.analysis.offsets import build_rows
+from neural_mi.data.offsets import build_rows
 from neural_mi.analysis.transfer import te_spec
 
 

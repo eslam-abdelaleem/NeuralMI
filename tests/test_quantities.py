@@ -13,7 +13,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi import Model, Training
-from neural_mi.analysis.offsets import build_rows
+from neural_mi.data.offsets import build_rows
 from neural_mi import quantities as _q
 
 

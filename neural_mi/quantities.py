@@ -2,7 +2,7 @@
 """Named functions for the information-quantities taxonomy.
 
 Every quantity here builds the arrays its offset pattern needs (via
-``analysis/offsets.py``, or the library's own windowed ``Processing`` for
+``data/offsets.py``, or the library's own windowed ``Processing`` for
 ``block_mi``) and calls :func:`neural_mi.run`, returning its
 :class:`~neural_mi.results.Results`. None adds estimation logic of its own.
 
@@ -50,11 +50,10 @@ from neural_mi.results import Results
 from neural_mi.logger import call_verbosity, collect_repeats, user_stacklevel
 from neural_mi.parallel import dispatch_tasks
 from neural_mi.analysis.assemble import merge_results, split_grid, split_preparation
-from neural_mi.analysis.offsets import (build_rows, one_step_series, resolve_stream_processing,
-                                        spec_geometry)
+from neural_mi.data.offsets import (build_rows, one_step_series, resolve_stream_processing,
+                                     spec_geometry, validate_stride, validate_window)
 from neural_mi.data.arrays import _as_tensor
 from neural_mi.models.factory import encoders_scale
-from neural_mi.utils import validate_stride, validate_window
 from neural_mi.preprocessing import describe as describe_preprocessing
 from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
 
@@ -237,7 +236,7 @@ def _series(streams: Dict[str, Any], processing, quantity: str) -> 'OrderedDict[
     Without ``processing`` each stream is a regularly sampled series already,
     ``(T, n_channels)`` or one-dimensional. With ``processing=`` every stream
     goes onto one grid of rows one step wide that tile time
-    (:func:`neural_mi.analysis.offsets.one_step_series`), each read with its own
+    (:func:`neural_mi.data.offsets.one_step_series`), each read with its own
     processor from ``processing``: ``x``, ``y`` and ``w``, with Y and W falling
     back to X's.
     """
@@ -304,7 +303,7 @@ def _steps(name: str, first: int, last: int) -> list:
 
 def _windows(quantity: str, **windows) -> None:
     """Check every window parameter of a quantity, each ``name=(value, minimum)``: a whole number of
-    steps, or an iterable of them (:func:`neural_mi.utils.validate_window`)."""
+    steps, or an iterable of them (:func:`neural_mi.data.offsets.validate_window`)."""
     for name, (value, minimum) in windows.items():
         for v in (value if _is_sweep(value) else [value]):
             validate_window(v, name, f"{quantity}()", minimum)
@@ -327,7 +326,7 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
     its rows through the one builder, which gives their geometry too.
 
     ``spec_of(v)`` is the quantity's spec at value ``v`` of its own parameter
-    (:func:`neural_mi.utils.build_offset_arrays`). A spec with a C group is a
+    (:func:`neural_mi.data.offsets.build_offset_arrays`). A spec with a C group is a
     conditional quantity, a difference of two networks, and one without is one
     MI estimate.
     """
@@ -990,7 +989,7 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
 
     Every named quantity defined by time offsets is such a spec. This runs any
     other the way they run: the rows come from
-    :func:`neural_mi.utils.build_offset_arrays`, and their geometry reaches the
+    :func:`neural_mi.data.offsets.build_offset_arrays`, and their geometry reaches the
     split's leak checks, the rigorous chunks and the permutation blocks, which
     rows built by hand and passed to :func:`neural_mi.run` do not carry. A spec
     with a C group runs ``mode='conditional'``, a difference of two networks
@@ -1006,7 +1005,7 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
     spec : dict
         ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of
         ``(stream, offset)`` pairs, offsets counting steps with the past
-        negative. C is optional. See :func:`neural_mi.utils.build_offset_arrays`.
+        negative. C is optional. See :func:`neural_mi.data.offsets.build_offset_arrays`.
     stride, rigorous, n_workers, show_progress, **run_kwargs
         See :func:`active_information_storage`. ``result.params['spec']``
         records the spec.

@@ -9,7 +9,7 @@ joint past with X, over Y's past alone:
 
 Both component MI values are estimated with ``ParameterSweep``. The past and
 future arrays come from the raw series through the one builder of rows by
-offset (:func:`neural_mi.analysis.offsets.build_rows`), with the offsets of
+offset (:func:`neural_mi.data.offsets.build_rows`), with the offsets of
 :func:`te_spec`, set by ``history_window`` and ``prediction_horizon``.
 """
 import math
@@ -19,16 +19,15 @@ from typing import Dict, Any, Optional
 from neural_mi.defaults import default_of
 from neural_mi.analysis.sweep import (combined_spread, rung, _joint_marginal_difference,
                                       amplification_factor)
-from neural_mi.analysis.offsets import build_rows, spec_geometry
+from neural_mi.data.offsets import build_rows, spec_geometry, validate_stride
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
 from neural_mi.logger import logger
-from neural_mi.utils import validate_stride
 
 
 def te_spec(history_window: int, prediction_horizon: int = 1, *, source: str = 'x',
             target: str = 'y', conditioned_on_w: bool = False) -> Dict[str, Any]:
     """The offsets of transfer entropy from ``source`` to ``target``, as a spec for
-    :func:`neural_mi.analysis.offsets.build_rows`.
+    :func:`neural_mi.data.offsets.build_rows`.
 
     A is the source's ``history_window`` steps, the rest of the joint term's X.
     B is the target's next ``prediction_horizon`` steps. C is the conditioning

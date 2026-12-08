@@ -15,7 +15,7 @@ import torch
 from neural_mi.generators import LatentGaussian, generate_shared_latent_gaussian
 import neural_mi as nmi
 from neural_mi import quantities
-from neural_mi.utils import build_offset_arrays
+from neural_mi.data.offsets import build_offset_arrays
 
 K = 25
 

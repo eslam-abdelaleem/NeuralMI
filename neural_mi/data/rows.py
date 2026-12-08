@@ -20,8 +20,11 @@ that the terms of a difference, trained in separate tasks, can be checked to
 have read the same rows (:func:`neural_mi.analysis.sweep.combine_terms`).
 """
 import math
+import warnings
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
+
+from neural_mi.logger import user_stacklevel
 
 STEP_KEY = 'row_step'
 SPAN_KEY = 'row_span'
@@ -140,3 +143,56 @@ def describe_rows(identity: Dict[str, Any]) -> str:
     if span is not None:
         text += f", Y over {span:.6g}"
     return text
+
+
+def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
+                                 span: float, gap_fraction: float,
+                                 path_label: str = "") -> bool:
+    """Warn if a blocked train/test split's gap doesn't fully separate rows in time.
+
+    ``gap_size`` (a count of *rows* excluded on each side of a test block,
+    already computed by the caller) buys a stretch of time ``gap_size * step``,
+    where ``step`` is the distance between the starts of consecutive rows and
+    ``span`` the stretch one row covers (:mod:`neural_mi.data.rows`). When rows
+    overlap and the buffer is shorter than a row, a training row and a held-out
+    row can share samples although their indices do not.
+
+    Returns True if a leak was detected (and a warning raised), else False.
+    """
+    if step <= 0 or span <= 0:
+        return False
+    buffer = gap_size * step
+    if buffer >= span:
+        return False
+    min_gap_fraction = (span / (block * step)) if (block > 0 and step > 0) else float('inf')
+    _where = f" ({path_label})" if path_label else ""
+    warnings.warn(
+        f"Blocked split may leak raw samples between train and test{_where}. A gap of "
+        f"{gap_size} rows, whose starts are {step:.3g} apart, buys {buffer:.3g} of separation "
+        f"against the {span:.3g} one row covers, so a training row and a held-out row can share "
+        f"up to {span - buffer:.3g} of it. Increase Split(gap_fraction=...) to at least "
+        f"{min_gap_fraction:.4f} (currently {gap_fraction}) to eliminate this.",
+        UserWarning, stacklevel=user_stacklevel()
+    )
+    return True
+
+
+def warn_if_random_split_leaks(rows) -> None:
+    """Warn that a random split of rows that share samples leaves each held-out row among training rows
+    that nearly copy it (``rows`` is a :class:`neural_mi.data.rows.RowGeometry`).
+
+    Whether the copies give the held-out rows away depends on the encoder. On the windows of tutorial 04,
+    a recurrent encoder and a CNN that averages over positions gave estimates far above the exact value
+    under a random split. The default MLP gave about the same estimate as under a blocked split."""
+    warnings.warn(
+        f"Random split of rows that share samples: consecutive rows start {rows.step:.3g} apart and "
+        f"each covers {rows.span:.3g}, so a held-out row shares samples with up to "
+        f"{2 * (rows.rows_per_span - 1)} rows around it, most of them in training. An encoder that "
+        f"responds to a pattern wherever it occurs in a row, such as a recurrent one or a CNN that "
+        f"averages over positions, treats those rows as copies of the held-out one. Its held-out curve "
+        f"then follows the training rows and keeps rising as the network overfits, so the library "
+        f"chooses a late epoch with a value that is too high. An encoder that weights each position "
+        f"separately, such as the default MLP, is less exposed. Split(mode='blocked') holds out "
+        f"contiguous blocks with a gap around each.",
+        UserWarning, stacklevel=user_stacklevel()
+    )

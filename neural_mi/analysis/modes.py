@@ -25,6 +25,7 @@ from neural_mi.analysis.assemble import (
 )
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.data.arrays import float_tensor, with_window_axis
+from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
 from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
                                       merge_grid_values)
 from neural_mi.logger import user_stacklevel
@@ -547,12 +548,10 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     stream goes onto one grid of rows one step wide that tile time, which the histories index by offset:
     the one path of processing= for every quantity defined by time offsets."""
     from collections import OrderedDict
-    from neural_mi.analysis.offsets import one_step_series, spec_geometry
     from neural_mi.analysis.transfer import te_spec
     from neural_mi.data.rows import kept_rows, record_rows
     from neural_mi.preprocessing import prepare
     from neural_mi.run import _encoders_scale, _warn_small_sample
-    from neural_mi.utils import validate_window
     if call.history_window is None:
         raise ValueError("`history_window` must be provided for mode='transfer'.")
     history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)

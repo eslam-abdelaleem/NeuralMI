@@ -131,6 +131,8 @@ Point them to `neural_mi.data.offsets.build_offset_arrays`.
 **Done when.** `neural_mi/utils.py` does not exist and `grep -rn "neural_mi.utils\|nmi.utils"`
 over the repository shows nothing.
 
+**As executed.** The search of **Done when** leaves out `CHANGELOG.md` and the files of `plan/`, because both record the history. `data/offsets.py` imports `config`, `defaults`, `data.handler` and `data.rows` at its top, because none of them imports it back. `modes.py` and `dimensionality.py` import their helpers at their tops as well. Seven entries leave the list of imports inside functions of `tests/test_layers.py`. `_configure_multiprocessing` calls the `multiprocessing` of the standard library under that name, because `parallel.py` binds `mp` to `torch.multiprocessing`. `tests/public_surface.txt` loses `utils`.
+
 ### L-06 `augmentations.py` moves to `training/`
 
 **Why.** Only the trainer applies augmentations, in `Trainer._step`.

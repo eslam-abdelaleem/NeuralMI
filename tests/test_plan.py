@@ -184,7 +184,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     plan's unfold and grid routes, create_dataset, and the one-step grid of a quantity defined by
     offsets. A one-sample window on the last sample is cut, and a window that would run past the last
     sample is not, whatever min_coverage_fraction allows inside the recording."""
-    from neural_mi.analysis.offsets import one_step_series
+    from neural_mi.data.offsets import one_step_series
     from neural_mi.data.handler import create_dataset
     x = np.arange(1200, dtype='float32')[:, None]
     params = {'window_size': window} if step is None else {'window_size': window, 'step_size': step}

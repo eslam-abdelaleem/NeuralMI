@@ -28,6 +28,7 @@ from neural_mi.device import with_device
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.logger import logger, user_stacklevel
+from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 
@@ -103,7 +104,6 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
 
     from neural_mi.data.rows import row_geometry
     from neural_mi.training.trainer import Trainer
-    from neural_mi.utils import warn_if_random_split_leaks
     split_mode = setting(analysis_params, 'split_mode')
     train_fraction = setting(analysis_params, 'train_fraction')
     rows = row_geometry(analysis_params)
