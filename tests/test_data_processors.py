@@ -5,7 +5,7 @@ import torch
 import warnings
 
 from neural_mi.data import create_dataset
-from neural_mi.data.handler import WindowManager, PairedTemporalDataset, PairedDataset, reset_retention_warnings
+from neural_mi.data.handler import WindowManager, PairedDataset, reset_retention_warnings
 from neural_mi.data.temporal import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
 from neural_mi.data.static import StaticDataset
 
@@ -51,26 +51,28 @@ def test_continuous_window_warns_on_heavily_gap_interpolated_retained_window(cap
     bridging a large internal gap. A window can pass coverage on the
     strength of a few real timestamps near its start while most of its span
     sits deep inside an empty gap -- that must be surfaced, not silent.
-    (remove_invalid_windows(), where this is checked, only runs via the full
-    PairedTemporalDataset orchestration -- not from a bare
-    ContinuousWindowDataset -- so exercise it through that path.)"""
+    (remove_invalid_windows(), where this is checked, runs when a row plan
+    keeps its windows on the grid in time, so exercise it through
+    create_dataset.)"""
     t = np.concatenate([np.arange(0, 10, 1.0), np.arange(90, 100, 1.0)])
     data = np.random.randn(len(t), 1)
-    x_dataset = ContinuousWindowDataset(data, time_vector=t, min_coverage_fraction=0.2)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        PairedTemporalDataset(x_dataset, window_size=20.0, t_start=0.0, t_end=80.0)
+        create_dataset(data, x_time=t, processor_type_x='continuous',
+                       processor_params_x={'window_size': 20.0, 'min_coverage_fraction': 0.2})
     assert any('bridged by interpolation' in str(w.message) for w in caught)
 
 
 def test_continuous_window_no_gap_warning_for_clean_data(caplog):
-    """A dataset with no large internal gaps must not trigger the gap-interpolation warning."""
-    t = np.arange(0, 100, 1.0)
+    """A dataset with no large internal gaps must not trigger the gap-interpolation warning. A jitter
+    of the clock puts the stream on the grid in time, where the warning is checked."""
+    t = np.arange(0, 100, 1.0) + np.random.default_rng(0).uniform(0, 0.01, 100)
     data = np.random.randn(len(t), 1)
-    x_dataset = ContinuousWindowDataset(data, time_vector=t)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        PairedTemporalDataset(x_dataset, window_size=10.0, t_start=0.0, t_end=90.0)
+        built = create_dataset(data, x_time=t, processor_type_x='continuous',
+                               processor_params_x={'window_size': 10.0})
+    assert built.plan.route == 'grid'
     assert not any('bridged by interpolation' in str(w.message) for w in caught)
 
 
@@ -81,11 +83,11 @@ class TestTheChecksAreProcessorSettings:
     @staticmethod
     def _gappy(**settings):
         t = np.concatenate([np.arange(0, 10, 1.0), np.arange(90, 100, 1.0)])
-        x = ContinuousWindowDataset(np.random.default_rng(0).standard_normal((len(t), 1)), time_vector=t,
-                                    min_coverage_fraction=0.2, **settings)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            PairedTemporalDataset(x, window_size=20.0, t_start=0.0, t_end=80.0)
+            create_dataset(np.random.default_rng(0).standard_normal((len(t), 1)), x_time=t,
+                           processor_type_x='continuous',
+                           processor_params_x={'window_size': 20.0, 'min_coverage_fraction': 0.2, **settings})
         return [str(w.message) for w in caught if 'bridged by interpolation' in str(w.message)]
 
     def test_bridged_share_and_gap_multiple(self):
@@ -237,26 +239,6 @@ def test_categorical_window_dataset_integer_labels_no_relabel_warning(caplog):
         CategoricalWindowDataset(data, time)
     assert not any('relabeled to consecutive integer category codes' in r.message
                   for r in caplog.records)
-
-# PairedTemporalDataset Tests
-def test_paired_temporal_dataset(continuous_data, spike_data):
-    """Test PairedTemporalDataset alignment and windowing."""
-    c_data, c_time = continuous_data
-    s_data = spike_data
-
-    # Initialize datasets without window manager first
-    x_dataset = ContinuousWindowDataset(c_data, c_time)
-    y_dataset = SpikeWindowDataset(s_data)
-    
-    paired_dataset = PairedTemporalDataset(x_dataset, y_dataset, window_size=1.0)
-    
-    assert paired_dataset.window_manager.n_windows > 0
-    assert len(paired_dataset) == paired_dataset.window_manager.n_windows
-    
-    # Test __getitem__
-    x_sample, y_sample = paired_dataset[0]
-    assert isinstance(x_sample, torch.Tensor)
-    assert isinstance(y_sample, torch.Tensor)
 
 def test_large_time_jumps(continuous_data):
     """Test handling of large time jumps in temporal data."""
@@ -434,7 +416,7 @@ def test_static_x_with_windowed_y_raises_clear_error():
     """Pairing a genuinely pre-processed (Static) X with a windowed Y can never
     work -- StaticDataset has no temporal extent to align windows against.
     Must raise an actionable ValueError, not an internal AttributeError from
-    PairedTemporalDataset expecting get_temporal_extent() on both sides.
+    the windowing code expecting get_temporal_extent() on both sides.
     (The reverse direction -- Y forced static while X is windowed -- isn't
     reachable via the public API: an unset processor_type_y always inherits
     processor_type_x rather than defaulting to None/static.)"""

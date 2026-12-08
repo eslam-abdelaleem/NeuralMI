@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: the second builder of windows
+
+`AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `AlignedStaticStreams` and their two base classes are gone, because `create_dataset` builds its rows through the row plan. `WindowManager` no longer keeps observers and has no `update_parameters`. `PairedDataset` holds the rows of X and Y that a task trains on, with the parts of the deleted base classes that it used, until W-04 replaces it. The tests of the processor warnings that went through `PairedTemporalDataset` go through `create_dataset`. No number of the snapshot changed.
+
 ### Changed: create_dataset reads the row plan
 
 `create_dataset` lives in `neural_mi/data/create.py`, and `neural_mi.data` exports it. It builds the row plan of its streams, the plan that `run()` trains on, and returns its rows as `PreparedRows`. Streams on a regular clock that start together are therefore cut by sample number, as `run()` cuts them. The result gives `stream(name).data`, `stream_names`, `x_data`, `y_data`, `x_window_width`, `y_window_width`, `window_times`, `n_windows_built`, `n_windows_retained`, `window_retention`, its length and the plan itself. `window_times` takes the place of `window_manager.window_times`. `RowPlan(keep_every_window=True)` keeps every window of the grid. `create_dataset(validate_windows=False)` and the grid of the quantities defined by time offsets (`grid_rows`) use it. A categorical stream that the plan cuts by sample number now warns when `encoding='full_trajectory'` makes a window wider than `max_encoding_width`, as a stream on the grid in time does. No number of the snapshot changed, and tutorial 04 prints the numbers that it stores.

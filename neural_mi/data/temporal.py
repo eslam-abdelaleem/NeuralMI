@@ -148,21 +148,8 @@ class TemporalWindowDataset(Dataset, ABC):
     def set_window_manager(self, window_manager):
         """Attach window manager and compute max samples/spikes per window."""
         self.window_manager = window_manager
-        self.window_manager.register_observer(self)
         self._compute_max_samples_per_window()
 
-    def _on_window_manager_updated(self):
-        """Called when window manager parameters (window size, t_start, t_end) change.
-
-        Only recomputes sizing here. Actually moving data to windows is left
-        to the caller: PairedTemporalDataset._build_windows() always calls
-        move_data_to_windows() itself right after update_parameters() (in
-        __init__ and set_window_size()), and does so in the
-        correct order relative to window-coverage validation. Calling it here
-        too would just redo that work a second time.
-        """
-        self._compute_max_samples_per_window()
-    
     def _compute_max_samples_per_window(self):
         """Compute maximum samples that fit in a window."""
         pass

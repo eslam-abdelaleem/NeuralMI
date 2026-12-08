@@ -185,6 +185,8 @@ Delete the tests that exercise only them, and keep the tests of the documented b
 **Done when.** `grep -rn "AlignedStreams\|StreamBundle\|PairedTemporalDataset" neural_mi/` shows
 nothing.
 
+**As executed.** `PairedDataset` inherited from `_PairAccessors` and `AlignedStaticStreams`, and the trainer trains on it. It now stands on its own with what it used of them: the two sides, their rows, its length, one row of each side for an index and the refusal of rows that do not line up. W-04 replaces it with `RowsDataset`. `set_window_size` went with `AlignedStreams`. `_truncate_leading` had no caller, so it went too. The datasets of the processors no longer register with their window manager, so `_on_window_manager_updated` is gone. Three tests of the warnings of a continuous processor built a `PairedTemporalDataset`. They call `create_dataset` now. A clean clock with a small jitter keeps one of them on the grid in time, where the warning is checked. `test_paired_temporal_dataset` tested only the deleted class, so it went. No number of the snapshot changed.
+
 ### W-04 One dataset class
 
 **Why.** The trainer sees a `PairedDataset` of two `StaticDataset` objects, and other modules

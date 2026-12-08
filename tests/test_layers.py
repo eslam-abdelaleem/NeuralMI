@@ -56,7 +56,7 @@ UPWARD = {
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
     # W-09 puts the modules of `data/` in layers and moves every import in `data/` to the top.
-    ('data.handler', 'AlignedStaticStreams._align_datasets', 'data.plan'): 'W-09',
+    ('data.handler', 'PairedDataset.__init__', 'data.plan'): 'W-09',
     ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',
