@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a network that fails to train does not stop the call
+
+A `TrainingError` of one network stopped the whole call, so a sweep of twenty configurations lost every configuration when one of them failed. The owner decided on 8 Dec 2026 that the call goes on. `run_training_task` catches the `TrainingError` of its network and records the network as failed. Its `train_mi` is NaN. The column `training_error` of `runs` gives the message of the error. The call warns once for each failed network, with the labels that tell the network apart within the call and the cause. A summary over repeats counts the network in `n_failed`. A ladder leaves its rung out and counts it in `zero_rungs`. A difference whose term failed is NaN in that repeat and names the term in `failed_term`. Any other exception still stops the call. The labels of every network (`with_model_labels`) are now kept also when the network is not saved, so that the warning can name the configuration. `run_training_task` is now a function of 22 lines. It calls one function for each part: the seeds, the rows, the sizes of the inputs, the network with its decoders and its trainer, the training, the embeddings and the result.
+
 ### Changed: precision mode uses public hooks of the trainer
 
 `mode='precision'` evaluates its trained network again on corrupted copies of its training rows. It read the private method `_safe_eval_mi` and the attribute `last_train_indices` of the trainer. It took the trainer, the dataset and the frozen evaluation rows out of the result of the task under four private keys. The trainer now has the public method `evaluate(x, y, max_rows, all_rows=False)`. `train()` returns a record (`TrainingRun`) with the results, the training rows of the split and the rows that evaluation read. A task that keeps its network returns this record with the trainer under one key (`TRAINED_KEY`). The embeddings of `return_embeddings` read the same rows. No number of the snapshot changed.

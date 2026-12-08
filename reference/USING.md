@@ -104,18 +104,7 @@ the whole procedure on the same data. Each repeat has its own `run_id`.
 `params['config_keys']` and `params['axis_keys']` name the columns that index
 `dataframe`.
 
-`dataframe` always has the columns `config_id`, the grid and axis keys,
-`mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode
-follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)).
-How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a
-difference quantity or a rigorous fit, they use the measured value of every
-repeat, negative values included. `mi_mean` is then reported as 0 when it is
-negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value
-(NaN) is counted in `n_failed` and left out
-([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a
-term of a difference failed. For a single network, `mi_mean` and `mi_std` use the
-repeats that produced a value. A repeat reported as 0 produced nothing and is
-counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
+`dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(nan_streak=...)` epochs in a row. The call then warns and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
 `mi_std` is the spread over repeats of the procedure on the same data (NaN with
 fewer than two repeats). It measures how much the estimate changes when the
@@ -139,6 +128,7 @@ diagnostics of the network behind it:
 | `train_saturation`, `test_saturation` | how close the training and the held-out values came to their ceilings |
 | `window_retention` and the window counts | for windowed data |
 | `test_mi_history` | the held-out MI at every epoch |
+| `training_error` | the message of the error when the network failed to train (its `train_mi` is then NaN) |
 
 A repeat that trains several networks (the difference quantities and the
 rigorous ladder) keeps the diagnostics of each network in

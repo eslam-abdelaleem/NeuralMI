@@ -2,7 +2,8 @@
 """
 Contains the core, parallelizable training task function.
 """
-import gc as _gc
+import gc
+import random
 import warnings
 from dataclasses import dataclass, field
 import torch
@@ -10,6 +11,7 @@ import numpy as np
 from typing import Dict, Any
 
 from neural_mi.devices import get_device
+from neural_mi.exceptions import TrainingError
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
@@ -42,7 +44,8 @@ class Task:
 
     ``rows`` are the streams of a plan that the network reads (``TermRows``). ``settings`` are the resolved
     settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``run_id``
-    give the seed of its network (neural_mi/seeds.py). ``labels`` name the file of its saved network.
+    give the seed of its network (neural_mi/seeds.py). ``labels`` tell its network apart from the other networks
+    of the call. They name the file of a saved network and a network that fails to train.
     ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
     ``keep_trained`` returns the record of the training run with the trainer under ``TRAINED_KEY``, for
     ``mode='precision'``.
@@ -135,45 +138,67 @@ _READ_EMBEDDINGS = ('use_decoder', 'return_embeddings', 'track_embeddings', 'tra
 
 def run_training_task(task: Task) -> Dict[str, Any]:
     """Train the network of one task and return its measurements with its settings. A top-level function, so
-    that a pool of workers can pickle it."""
-    import random as _random
-    x_data, params = task.rows, task.settings
+    that a pool of workers can pickle it.
 
-    # The task's seeds come from the call's seed, its repeat and its role
-    # (neural_mi/seeds.py), so which worker runs it, and when, and where it sits
-    # in a grid change nothing.
+    The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
+    result (:func:`_train`). A nonparametric estimator (``estimator_name='ksg'``) trains no network and returns
+    after the sizes. A network whose training stops with a ``TrainingError`` is recorded as failed
+    (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
+    """
+    params = task.settings
+    task_seed, shift_seed = _seed_generators(task)
+    device = get_device(params.get('device'))
+    dataset, rows = _dataset(task, device)
+    sizes = _input_sizes(dataset, params)
+    if not trains_network(params.get('estimator_name')):
+        return {**_reported(params), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
+    result = _train(task, dataset, rows, sizes, device, task_seed, shift_seed)
+    # The network, its optimiser and its decoders were local to _train, so their memory can be reclaimed now.
+    _free_memory(device)
+    return result
+
+
+def _seed_generators(task: Task):
+    """Seed Python, NumPy and PyTorch with the seed of the task's network, and return it with the seed of its
+    repeat (:func:`_seeds`).
+
+    The seeds come from the call's seed, the repeat and the role of the network (neural_mi/seeds.py), so which
+    worker runs the task, and when, and where it sits in a grid change nothing.
+    """
     task_seed, shift_seed = _seeds(task)
     if task_seed is not None:
-        _random.seed(task_seed)
+        random.seed(task_seed)
         np.random.seed(task_seed)
         torch.manual_seed(task_seed)
         logger.debug(f"Task {task.role or 'network'} of repeat {task.run_id} seeded with {task_seed}.")
+    return task_seed, shift_seed
 
-    # ------------------------------------------------------------------
-    # Resolve dataset_device: 'auto' → use the compute device; anything
-    # else is forwarded verbatim ('cpu', 'cuda', 'mps', …).
-    # ------------------------------------------------------------------
-    _compute_device = get_device(params.get('device'))
-    _raw_dd = setting(params, 'dataset_device')
-    _data_device: str = str(_compute_device) if _raw_dd == 'auto' else (_raw_dd or 'cpu')
 
-    # A term of a quantity: its streams selected from the quantity's one plan,
-    # whose rows every term shares (neural_mi/data/plan.py).
-    _plan = x_data.plan
-    dataset = x_data.dataset(data_device=_data_device)
+def _dataset(task: Task, device):
+    """The rows of the task as a dataset, and their identity.
 
-    # The rows' geometry, which a plan that its task builds knows (neural_mi/data/rows.py).
-    if _plan.geometry() is not None:
-        record_rows(params, _plan.geometry())
-    # Which rows this task reads, for the terms of a difference to be checked
-    # against each other once they are all trained (quantity.combine_terms).
-    _rows = row_identity(dataset, params)
+    ``dataset_device='auto'`` keeps the data on the compute device ``device``. Any other value names the device of
+    the data. A term of a quantity selects its streams from the one plan of the quantity, whose rows every term
+    shares (neural_mi/data/plan.py). The geometry of the rows goes into the settings (neural_mi/data/rows.py). The
+    identity says which rows the task read, so that the terms of a difference can be checked against each other
+    once they are all trained (quantity.combine_terms).
+    """
+    params = task.settings
+    data_device = setting(params, 'dataset_device')
+    dataset = task.rows.dataset(data_device=str(device) if data_device == 'auto' else (data_device or 'cpu'))
+    if task.rows.plan.geometry() is not None:
+        record_rows(params, task.rows.plan.geometry())
+    return dataset, row_identity(dataset, params)
 
-    # An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a
-    # rectangle of known axes (needs_rectangular_input) and no image cannot guess them, so it refuses the input.
-    # Any other encoder expects 3-D input and warns, because it fails at its first batch.
-    # The sizes of the inputs are the task's own values. The critic and its saved file read them beside the
-    # settings.
+
+def _input_sizes(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
+    """The sizes of the inputs of the network: the channels and the flat size of each side, and the height and the
+    width of an image. The critic and its saved file read them beside the settings.
+
+    An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a rectangle
+    of known axes (needs_rectangular_input) and no image cannot guess them, so it refuses the input. Any other
+    encoder expects 3-D input and warns, because it fails at its first batch.
+    """
     sizes: Dict[str, Any] = {}
     if isinstance(dataset.x_data, tuple):
         # Compound "X-role" data (BranchedEmbedding's two-tensor input,
@@ -222,32 +247,86 @@ def run_training_task(task: Task) -> Dict[str, Any]:
             sizes['input_width_y'] = _y.shape[3]
         else:
             sizes['input_dim_y'] = _y.shape[1] * _y.shape[2]
+    return sizes
 
-    if not trains_network(params.get('estimator_name')):
-        return {**_reported(params), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: _rows}
 
-    # Which inputs the encoders scale (Model(input_scaling=...)): each part of X
-    # and Y as the stream behind it decides, recorded with the network so that
-    # it rebuilds the same way (data.processors.side_scaling).
-    if isinstance(x_data, TermRows):
-        _x_streams, _y_stream = x_data.roles.x, x_data.roles.y
-        if x_data.plan.kinds is not None:
-            # Rows built from several series, such as the histories of transfer entropy, scale as the
-            # kinds of their groups ask, which the plan carries.
-            params['_scaled_streams'] = scaled_streams(params, x_data.plan.kinds)
-    else:
-        _x_streams, _y_stream = PAIR.x, PAIR.y
-    params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, _x_streams, _y_stream)
+def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, shift_seed) -> Dict[str, Any]:
+    """Build the network of the task with its trainer, train it and return its result.
+
+    ``Task.time_steps`` times training steps instead of training. The result holds the settings of the task, the
+    measurements of the run (:meth:`neural_mi.training.trainer.Trainer.train`), the identity of its rows and their
+    retention. A task that keeps its network (``Task.keep_trained``) adds the record of its training run with the
+    trainer under ``TRAINED_KEY``.
+    """
+    params = task.settings
+    _scale_inputs(task)
     # What builds the network: the settings, the sizes of the inputs and whether the task is a term of a quantity of
     # several terms. A saved network keeps the same (models.io.save_network).
     architecture = {**params, **sizes, 'difference_term': task.term}
-    # A custom critic is the caller's recipe, built here under this task's seed
-    # like every other critic (build_critic).
+    critic = _critic(params, architecture)
+    decoder_x, decoder_y = (_decoders(critic, dataset, params, sizes) if setting(params, 'use_decoder')
+                            else (None, None))
+    trainer = _trainer(critic, decoder_x, decoder_y, params, device, task_seed, shift_seed)
+    if task.time_steps:
+        # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it.
+        n_train = int(len(dataset) * setting(params, 'train_fraction'))
+        return {'seconds_per_step': trainer.seconds_per_step(dataset, params['batch_size']),
+                'steps_per_epoch': -(-n_train // params['batch_size'])}
+    try:
+        # The trainer reads every setting of the task from its settings, with the defaults of the schema.
+        run = trainer.train(dataset, params)
+    except TrainingError as error:
+        return _failed(task, error, dataset, rows)
+    results = run.results
+    results['device'] = str(device)
+    # Save the best epoch's network with what rebuilding it needs, under a name
+    # that carries the labels identifying this network within the call.
+    if params.get('save_best_model_path'):
+        results['model_path'] = save_network(trainer.model, architecture, _BUILD_PARAMS_KEYS, task.labels)
+    if setting(params, 'return_embeddings'):
+        results.update(_embeddings(trainer.model, run, params, device))
+    result = {**_reported(params), **results, IDENTITY_KEY: rows}
+    if task.keep_trained:
+        # mode='precision' evaluates this network again on corrupted copies of
+        # its training rows, so it needs the trainer, the training rows and the
+        # rows that the network was scored on.
+        run.trainer = trainer
+        result[TRAINED_KEY] = run
+    # Window retention belongs with the per-task numbers instead of on the run
+    # as a whole: it varies per task, systematically so across a window_size
+    # sweep on spike data, where the retained subensemble can go from a small
+    # fraction of the recording to all of it. Reported here it lands beside
+    # train_mi in the results frame, and it reaches the caller whether the
+    # windowing happened here or in run() itself.
+    result.update(_retention(dataset))
+    return result
+
+
+def _scale_inputs(task: Task) -> None:
+    """Record in the settings which inputs the encoders scale (Model(input_scaling=...)): each part of X and Y as
+    the stream behind it decides. The record goes with the network, so that it rebuilds the same way
+    (data.processors.side_scaling)."""
+    params, rows = task.settings, task.rows
+    if isinstance(rows, TermRows):
+        x_streams, y_stream = rows.roles.x, rows.roles.y
+        if rows.plan.kinds is not None:
+            # Rows built from several series, such as the histories of transfer entropy, scale as the
+            # kinds of their groups ask, which the plan carries.
+            params['_scaled_streams'] = scaled_streams(params, rows.plan.kinds)
+    else:
+        x_streams, y_stream = PAIR.x, PAIR.y
+    params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, x_streams, y_stream)
+
+
+def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):
+    """The critic that ``critic_type`` names, built from ``architecture`` under the seed of the task.
+
+    A custom critic is the caller's recipe, built here like every other critic (build_critic). Decoders, returned
+    and tracked embeddings and the spectrum of the embeddings read the critic's embedding of each side. A critic
+    without one (the concat critic, or a custom critic without a get_training_embeddings of its own) cannot serve
+    them, which is said before it trains.
+    """
     critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_embedding_cls'))
-    # Decoders, returned and tracked embeddings and the spectrum of the
-    # embeddings read the critic's embedding of each side. A critic without one
-    # (the concat critic, or a custom critic without a get_training_embeddings
-    # of its own) cannot serve them, which is said before it trains.
     if not embeds_each_side(critic):
         _wanted = [f"{name}={setting(params, name)!r}" for name in _READ_EMBEDDINGS if setting(params, name)]
         if _wanted:
@@ -257,93 +336,91 @@ def run_training_task(task: Task) -> Dict[str, Any]:
                 f"embedding either side, and a custom_critic gives embeddings only when it defines "
                 f"get_training_embeddings(x, y) returning (z_x, z_y). Use critic_type='separable' or 'hybrid'."
             )
+    return critic
 
-    # Build decoders if use_decoder is enabled
-    decoder_x = None
-    decoder_y = None
-    if setting(params, 'use_decoder'):
 
-        # A decoder rebuilds each side from the critic's embedding of it, at the
-        # size the critic gives, read on two rows.
-        _probe = torch.arange(min(2, len(dataset)))
-        _on = next(critic.parameters()).device
-        _probe_x, _probe_y = dataset[_probe]
-        _size_x, _size_y = side_embedding_sizes(critic, _to_device(_probe_x, _on), _to_device(_probe_y, _on))
+def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
+    """The decoders of ``use_decoder=True``, one for each side.
 
-        for _key in ('hidden_dim', 'hidden_dim_y'):
-            if isinstance(params.get(_key), list):
-                raise ValueError(
-                    f"use_decoder=True needs one hidden width, because a decoder takes one width, "
-                    f"and {_key} is the list {params[_key]}. Pass an int."
-                )
+    A decoder rebuilds each side from the critic's embedding of it, at the size that the critic gives, read on two
+    rows. Each decoder follows the encoder of its side. Y takes the setting of X where its own is unset, as the
+    encoders do (models/factory.py, build_critic).
+    """
+    _probe = torch.arange(min(2, len(dataset)))
+    _on = next(critic.parameters()).device
+    _probe_x, _probe_y = dataset[_probe]
+    _size_x, _size_y = side_embedding_sizes(critic, _to_device(_probe_x, _on), _to_device(_probe_y, _on))
 
-        # Each decoder follows the encoder of its side. Y takes X's setting where its own is unset, as the
-        # encoders do (models/factory.py, build_critic).
-        _y_model = params.get('embedding_model_y')
-        _x_custom = params.get('custom_embedding_cls')
-        _y_custom = params.get('custom_embedding_cls_y') or (None if _y_model else _x_custom)
-        _side = {
-            'x': (setting(params, 'embedding_model'), _x_custom, setting(params, 'hidden_dim'),
-                  setting(params, 'n_layers')),
-            'y': (_y_model or setting(params, 'embedding_model'), _y_custom,
-                  params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
-                  setting(params, 'n_layers') if params.get('n_layers_y') is None else params['n_layers_y']),
-        }
-
-        def _decoder(side, n_channels, input_dim, activation, embedding_dim, height=None, width=None):
-            _model, _custom, _hidden, _layers = _side[side]
-            return build_decoder(
-                # A custom encoder has no decoder of its own, and a name that no decoder is built for says so.
-                embedding_model=f'custom class {_custom.__name__}' if _custom is not None else _model,
-                embedding_dim=embedding_dim,
-                hidden_dim=_hidden,
-                n_channels=n_channels,
-                window_size=max(1, input_dim // n_channels),
-                n_layers=_layers,
-                output_activation=activation,
-                kernel_size=setting(params, 'kernel_size'),
-                nhead=setting(params, 'nhead'),
-                height=height,
-                width=width,
-                dropout=setting(params, 'dropout'),
-                activation=setting(params, 'activation'),
+    for _key in ('hidden_dim', 'hidden_dim_y'):
+        if isinstance(params.get(_key), list):
+            raise ValueError(
+                f"use_decoder=True needs one hidden width, because a decoder takes one width, "
+                f"and {_key} is the list {params[_key]}. Pass an int."
             )
 
-        # A pair X (the joint term of a difference) is reconstructed part by
-        # part, each by a decoder of its own shape.
-        _act_x = setting(params, 'decoder_output_activation_x')
-        if isinstance(sizes['n_channels_x'], tuple):
-            decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x)
-                                     for c, d in zip(sizes['n_channels_x'], sizes['input_dim_x'])])
-        else:
-            decoder_x = _decoder('x', sizes['n_channels_x'], sizes['input_dim_x'], _act_x, _size_x,
-                                 sizes.get('input_height_x'), sizes.get('input_width_x'))
-        # Always build a dedicated decoder_y -- X and Y may differ in n_channels/
-        # window_size/activation even when shared_encoder=True.
-        decoder_y = _decoder('y', sizes['n_channels_y'], sizes['input_dim_y'],
-                             setting(params, 'decoder_output_activation_y'), _size_y,
-                             sizes.get('input_height_y'), sizes.get('input_width_y'))
-        logger.debug(
-            f"Built decoder_x ({type(decoder_x).__name__}) and decoder_y ({type(decoder_y).__name__}) "
-            f"for use_decoder=True."
+    _y_model = params.get('embedding_model_y')
+    _x_custom = params.get('custom_embedding_cls')
+    _y_custom = params.get('custom_embedding_cls_y') or (None if _y_model else _x_custom)
+    _side = {
+        'x': (setting(params, 'embedding_model'), _x_custom, setting(params, 'hidden_dim'),
+              setting(params, 'n_layers')),
+        'y': (_y_model or setting(params, 'embedding_model'), _y_custom,
+              params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
+              setting(params, 'n_layers') if params.get('n_layers_y') is None else params['n_layers_y']),
+    }
+
+    def _decoder(side, n_channels, input_dim, activation, embedding_dim, height=None, width=None):
+        _model, _custom, _hidden, _layers = _side[side]
+        return build_decoder(
+            # A custom encoder has no decoder of its own, and a name that no decoder is built for says so.
+            embedding_model=f'custom class {_custom.__name__}' if _custom is not None else _model,
+            embedding_dim=embedding_dim,
+            hidden_dim=_hidden,
+            n_channels=n_channels,
+            window_size=max(1, input_dim // n_channels),
+            n_layers=_layers,
+            output_activation=activation,
+            kernel_size=setting(params, 'kernel_size'),
+            nhead=setting(params, 'nhead'),
+            height=height,
+            width=width,
+            dropout=setting(params, 'dropout'),
+            activation=setting(params, 'activation'),
         )
 
-    optimizer, scheduler = build_optimizer_and_scheduler(
-        params, critic, decoder_x=decoder_x, decoder_y=decoder_y,
+    # A pair X (the joint term of a difference) is reconstructed part by
+    # part, each by a decoder of its own shape.
+    _act_x = setting(params, 'decoder_output_activation_x')
+    if isinstance(sizes['n_channels_x'], tuple):
+        decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x)
+                                 for c, d in zip(sizes['n_channels_x'], sizes['input_dim_x'])])
+    else:
+        decoder_x = _decoder('x', sizes['n_channels_x'], sizes['input_dim_x'], _act_x, _size_x,
+                             sizes.get('input_height_x'), sizes.get('input_width_x'))
+    # Always build a dedicated decoder_y -- X and Y may differ in n_channels/
+    # window_size/activation even when shared_encoder=True.
+    decoder_y = _decoder('y', sizes['n_channels_y'], sizes['input_dim_y'],
+                         setting(params, 'decoder_output_activation_y'), _size_y,
+                         sizes.get('input_height_y'), sizes.get('input_width_y'))
+    logger.debug(
+        f"Built decoder_x ({type(decoder_x).__name__}) and decoder_y ({type(decoder_y).__name__}) "
+        f"for use_decoder=True."
     )
+    return decoder_x, decoder_y
 
-    device = _compute_device  # already resolved above
 
-    # Resolve augmentation params: shared baseline, per-variable override.
-    # None means "fall back to shared"; {} means "explicitly no augmentation".
+def _trainer(critic, decoder_x, decoder_y, params: Dict[str, Any], device, task_seed, shift_seed) -> Trainer:
+    """The trainer of the critic and its decoders, with the optimiser and the scheduler that the settings ask for.
+
+    The trainer draws the split and the evaluated rows from ``task_seed`` and the shifts of the rows from
+    ``shift_seed``. Each side augments its rows with its own augmentation settings, or with the shared ones where
+    its own are None. ``{}`` asks for no augmentation.
+    """
+    optimizer, scheduler = build_optimizer_and_scheduler(params, critic, decoder_x=decoder_x, decoder_y=decoder_y)
     _aug_shared = setting(params, 'augmentation_params')
     _aug_x = params.get('augmentation_params_x')
     _aug_y = params.get('augmentation_params_y')
-    aug_x = _aug_x if _aug_x is not None else _aug_shared
-    aug_y = _aug_y if _aug_y is not None else _aug_shared
-
-    # Inject custom smoothing into Trainer init
-    trainer = Trainer(
+    return Trainer(
         model=critic.to(device),
         estimator_fn=ESTIMATORS[params['estimator_name']].fn,
         optimizer=optimizer,
@@ -361,133 +438,90 @@ def run_training_task(task: Task) -> Dict[str, Any]:
         decoder_output_activation_x=setting(params, 'decoder_output_activation_x'),
         decoder_output_activation_y=setting(params, 'decoder_output_activation_y'),
         use_amp=setting(params, 'use_amp'),
-        augmentation_params_x=aug_x,
-        augmentation_params_y=aug_y,
+        augmentation_params_x=_aug_x if _aug_x is not None else _aug_shared,
+        augmentation_params_y=_aug_y if _aug_y is not None else _aug_shared,
         scheduler=scheduler,
         split_seed=task_seed,
         shift_seed=shift_seed,
     )
 
-    if task.time_steps:
-        # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it.
-        n_train = int(len(dataset) * setting(params, 'train_fraction'))
-        return {'seconds_per_step': trainer.seconds_per_step(dataset, params['batch_size']),
-                'steps_per_epoch': -(-n_train // params['batch_size'])}
 
-    # Intercept save_best_model_path to use the extended format
-    # which includes build_params alongside state_dict for later extract_embeddings()
-    _save_path = params.get('save_best_model_path')
+def _failed(task: Task, error: TrainingError, dataset, rows) -> Dict[str, Any]:
+    """The result of a network whose training stopped with ``error``: NaN as its ``train_mi``, with the message of
+    the error as ``training_error``.
 
-    # The trainer reads every setting of the task from its settings, with the defaults of the schema.
-    run = trainer.train(dataset, params)
-    results = run.results
-    results['device'] = str(device)
+    A warning names the network by the labels that tell it apart within its call (``Task.labels``) and gives the
+    cause. A summary over repeats counts the network as failed, and a ladder leaves its rung out.
+    """
+    labels = ', '.join(f"{name}={value!r}" for name, value in task.labels.items())
+    named = f"The network of {labels}" if labels else "The network"
+    warnings.warn(
+        f"{named} failed to train. {error} Its result records train_mi as NaN and the message as "
+        f"training_error. The call goes on with its other networks.",
+        UserWarning, stacklevel=user_stacklevel(),
+    )
+    return {**_reported(task.settings), 'train_mi': float('nan'), 'training_error': str(error), IDENTITY_KEY: rows,
+            **_retention(dataset)}
 
-    # Save the best epoch's network with what rebuilding it needs, under a name
-    # that carries the labels identifying this network within the call.
-    if _save_path:
-        results['model_path'] = save_network(trainer.model, architecture, _BUILD_PARAMS_KEYS, task.labels)
 
-    # Optionally extract embeddings from the trained model.
-    # Uses the full dataset in original sample order, no capping, no shuffling —
-    # so the returned arrays align index-for-index with the caller's raw data.
-    # Reads the rows that evaluation read (TrainingRun): after a shift, the rows
-    # of the dataset hold the windows of the last shift drawn, not the rows
-    # that the network was scored on.
-    if setting(params, 'return_embeddings'):
-        _all_x, _all_y = run.x, run.y
-        if _all_y is None:
-            # Unreachable through run(). Only 'dimensionality' and 'pairwise'
-            # accept y_data=None, and both build their own second side before
-            # any training happens; the model scores pairs, so a task that
-            # trained at all has two of them.
-            raise ValueError(
-                "Embedding extraction reached a trained task with no Y side. Both "
-                "sides exist by construction for every mode. This is a broken "
-                "internal invariant and a bug in NeuralMI."
-            )
-        else:
-            trainer.model.eval()
-            # _all_x may be a plain tensor or a tuple (BranchedEmbedding's
-            # pair, the joint term of a difference).
-            _is_tuple_x = isinstance(_all_x, tuple)
-            _n = (_all_x[0] if _is_tuple_x else _all_x).shape[0]
-            _zx_parts, _zy_parts = [], []
-            with torch.no_grad():
-                for _start in range(0, _n, _EMBEDDING_BATCH):
-                    _end = min(_start + _EMBEDDING_BATCH, _n)
-                    _x_batch = (tuple(t[_start:_end].to(device) for t in _all_x)
-                                if _is_tuple_x else _all_x[_start:_end].to(device))
-                    _bzx, _bzy = trainer.model.get_embeddings(
-                        _x_batch,
-                        _all_y[_start:_end].to(device),
-                    )
-                    _zx_parts.append(_bzx.detach().cpu())
-                    _zy_parts.append(_bzy.detach().cpu())
-            results['embeddings_x'] = torch.cat(_zx_parts, dim=0).numpy()
-            results['embeddings_y'] = torch.cat(_zy_parts, dim=0).numpy()
-            logger.debug(
-                f"Extracted embeddings for all {_n} samples in original order "
-                f"(shape: {results['embeddings_x'].shape})."
-            )
+def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
+    """The embeddings of every row by the trained network (``return_embeddings``), rotated when asked.
 
-            if setting(params, 'return_rotated_embeddings'):
-                _whitening = setting(params, 'whitening')
-                _rot = compute_cross_covariance_rotation(
-                    results['embeddings_x'], results['embeddings_y'],
-                    whitening=_whitening,
-                )
-                results['embeddings_x_rotated'] = _rot['zx_rotated']
-                results['embeddings_y_rotated'] = _rot['zy_rotated']
-                results['embeddings_rotation_singular_values'] = _rot['singular_values']
-                if setting(params, 'return_rotation_matrices'):
-                    results['embeddings_rotation_x'] = _rot['rotation_x']
-                    results['embeddings_rotation_y'] = _rot['rotation_y']
-                logger.debug("Computed rotated embeddings (whitening=%r).", _whitening)
+    The rows are those of the whole dataset in their order, with no cap and no shuffle, so that the arrays align
+    row for row with the caller's data. They are the rows that evaluation read (TrainingRun): after a shift the
+    rows of the dataset hold the windows of the last shift drawn, not the rows that the network was scored on.
+    """
+    all_x, all_y = run.x, run.y
+    if all_y is None:
+        # Unreachable through run(). Only 'dimensionality' and 'pairwise'
+        # accept y_data=None, and both build their own second side before
+        # any training happens; the model scores pairs, so a task that
+        # trained at all has two of them.
+        raise ValueError(
+            "Embedding extraction reached a trained task with no Y side. Both "
+            "sides exist by construction for every mode. This is a broken "
+            "internal invariant and a bug in NeuralMI."
+        )
+    model.eval()
+    # all_x may be a plain tensor or a tuple (BranchedEmbedding's
+    # pair, the joint term of a difference).
+    is_tuple = isinstance(all_x, tuple)
+    n = (all_x[0] if is_tuple else all_x).shape[0]
+    zx_parts, zy_parts = [], []
+    with torch.no_grad():
+        for start in range(0, n, _EMBEDDING_BATCH):
+            end = min(start + _EMBEDDING_BATCH, n)
+            x_batch = (tuple(t[start:end].to(device) for t in all_x) if is_tuple
+                       else all_x[start:end].to(device))
+            zx, zy = model.get_embeddings(x_batch, all_y[start:end].to(device))
+            zx_parts.append(zx.detach().cpu())
+            zy_parts.append(zy.detach().cpu())
+    out = {'embeddings_x': torch.cat(zx_parts, dim=0).numpy(), 'embeddings_y': torch.cat(zy_parts, dim=0).numpy()}
+    logger.debug(f"Extracted embeddings for all {n} samples in original order "
+                 f"(shape: {out['embeddings_x'].shape}).")
+    if setting(params, 'return_rotated_embeddings'):
+        whitening = setting(params, 'whitening')
+        rotation = compute_cross_covariance_rotation(out['embeddings_x'], out['embeddings_y'], whitening=whitening)
+        out['embeddings_x_rotated'] = rotation['zx_rotated']
+        out['embeddings_y_rotated'] = rotation['zy_rotated']
+        out['embeddings_rotation_singular_values'] = rotation['singular_values']
+        if setting(params, 'return_rotation_matrices'):
+            out['embeddings_rotation_x'] = rotation['rotation_x']
+            out['embeddings_rotation_y'] = rotation['rotation_y']
+        logger.debug("Computed rotated embeddings (whitening=%r).", whitening)
+    return out
 
-    final_result = {**_reported(params), **results, IDENTITY_KEY: _rows}
-    if task.keep_trained:
-        # mode='precision' evaluates this network again on corrupted copies of
-        # its training rows, so it needs the trainer, the training rows and the
-        # rows that the network was scored on.
-        run.trainer = trainer
-        final_result[TRAINED_KEY] = run
 
-    # Window retention belongs with the per-task numbers instead of on the run
-    # as a whole: it varies per task, systematically so across a window_size
-    # sweep on spike data, where the retained subensemble can go from a small
-    # fraction of the recording to all of it. Reported here it lands beside
-    # train_mi in the results frame, and it reaches the caller whether the
-    # windowing happened here or in run() itself.
-    # The plan that a processor windowed carries the retention of its rows. Rows
-    # passed in built already, and the shift_windows reslice path, drop nothing,
-    # so 1.0 is the truthful value when the dataset carries none.
-    final_result.update(_retention(dataset))
-
-    # ------------------------------------------------------------------
-    # Release device-bound objects so the backend allocator can reclaim
-    # memory.  Model + optimizer are always on the compute device; dataset
-    # tensors are on data_device (usually CPU, so this is a no-op for them).
-    # ------------------------------------------------------------------
-    del trainer, critic, optimizer
-    if decoder_x is not None:
-        del decoder_x
-    if decoder_y is not None:
-        del decoder_y
-    del dataset
-    if scheduler is not None:
-        del scheduler
-
-    _device_type = getattr(device, 'type', 'cpu')
-    if _device_type == 'cuda':
+def _free_memory(device) -> None:
+    """Return the cached memory of a GPU (cuda or mps) to its allocator and collect garbage, once the objects of a
+    task's network are gone. The data of a task sits on its data device, usually the CPU."""
+    device_type = getattr(device, 'type', 'cpu')
+    if device_type == 'cuda':
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
-    elif _device_type == 'mps':
+    elif device_type == 'mps':
         if hasattr(torch, 'mps') and hasattr(torch.mps, 'synchronize'):
             torch.mps.synchronize()
         if hasattr(torch, 'mps') and hasattr(torch.mps, 'empty_cache'):
             torch.mps.empty_cache()
-    _gc.collect()
-
-
-    return final_result
+    gc.collect()

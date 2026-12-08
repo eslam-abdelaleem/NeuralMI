@@ -167,6 +167,33 @@ def test_single_nan_epoch_does_not_raise():
             pytest.fail("Unexpected consecutive-NaN TrainingError on valid data.")
 
 
+def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatch):
+    """A network whose training stops with TrainingError is recorded as failed, and the call goes on. The sweep
+    returns the other configurations and warns once, with the configuration and the cause of the failure."""
+    real = Trainer.train
+
+    def train(self, dataset, settings):
+        if settings['hidden_dim'] == 16:
+            raise TrainingError("Training aborted: the test stops this network.")
+        return real(self, dataset, settings)
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [8, 16, 32]},
+                         model=Model(embedding_dim=4, n_layers=1), training=_TRAINING, n_workers=1,
+                         show_progress=False)
+    failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
+    assert len(failed) == 1
+    assert 'hidden_dim=16' in failed[0] and 'Training aborted: the test stops this network.' in failed[0]
+    summary = result.dataframe.set_index('hidden_dim')
+    assert np.isnan(summary.loc[16, 'mi_mean']) and summary.loc[16, 'n_failed'] == 1
+    assert summary.loc[[8, 32], 'mi_mean'].notna().all()
+    runs = result.runs.set_index('hidden_dim')
+    assert runs.loc[16, 'training_error'] == "Training aborted: the test stops this network."
+
+
 # ---------------------------------------------------------------------------
 # ValueError for ConcatCritic + embedding_dim in sweep
 # ---------------------------------------------------------------------------

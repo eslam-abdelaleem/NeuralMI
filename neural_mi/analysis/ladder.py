@@ -236,8 +236,9 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
     many did not resolve.
 
     A rung produced nothing when it is 0, because the networks behind it learned
-    nothing that generalises, or NaN, because a term of a difference failed
-    (:func:`neural_mi.analysis.quantity.combine_terms`). A rung did not resolve when
+    nothing that generalises, or NaN, because a network behind it failed to train
+    (:func:`neural_mi.analysis.task.run_training_task`) or a term of a difference
+    failed (:func:`neural_mi.analysis.quantity.combine_terms`). A rung did not resolve when
     the held-out curve of its network, or of the joint term of a difference
     (:func:`neural_mi.analysis.quantity.rung`), does not rise clearly above its own
     noise (``curve_diagnosis`` is ``'not resolved'``,
@@ -257,7 +258,8 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
             f"{where}{int(zero.sum())} of {len(group)} rungs of the gamma ladder produced "
             f"nothing and are left out of the fit ({_per_gamma(group, zero)}). A rung produces "
             f"nothing when the networks behind it learned nothing that generalises (it is reported "
-            f"as 0), or when a term of a difference failed on its chunk (NaN). runs counts them in "
+            f"as 0), or when a network behind it failed to train or a term of a difference failed on its "
+            f"chunk (NaN). runs counts them in "
             f"zero_rungs.",
             UserWarning, stacklevel=user_stacklevel()
         )

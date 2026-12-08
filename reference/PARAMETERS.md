@@ -222,7 +222,7 @@ after any transform, whether or not it asks for one.
 | `amplification_threshold` | `10.0` | The call warns when a quantity combined from several terms has an error-amplification factor of this or more. |
 | `small_sample` | `200` | The call warns that the dataset is small when fewer rows than this reach the estimator. |
 | `warn_retained_window_fraction_below` | `0.5` | The call warns about the windows that it dropped when it keeps a smaller share of them than this. Above it, the call says so in a line of the log. |
-| `nan_streak` | `3` | Training stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping. |
+| `nan_streak` | `3` | The training of a network stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping. The result then records the network as failed. The call goes on with its other networks. |
 | `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
 | `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |
 | `scheduler` | `None` | `'cosine'`, `'cosine_warmup'`, `'step'`, `'plateau'`, or a `torch.optim.lr_scheduler` class. The named schedules are sized on `n_epochs` (the cap), so a run that `patience` stops ends before they do. `'plateau'` follows the held-out curve instead. |

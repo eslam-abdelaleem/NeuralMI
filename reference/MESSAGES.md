@@ -305,9 +305,10 @@ kept as `raw_train_mi`. In a quantity combined from several networks, the term
 enters as 0.
 
 **`NaN MI detected at epoch ... (consecutive NaN streak: ... of Training(nan_streak=...))`**
-An epoch whose evaluation produced NaN is skipped for early stopping.
-`Training(nan_streak=...)` such epochs in a row raise `TrainingError`. The usual
-causes are a learning rate that is too high or a degenerate batch.
+An epoch whose evaluation produced NaN is skipped for early stopping. `Training(nan_streak=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
+
+**`... failed to train. ... Its result records train_mi as NaN`**
+The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
 
 **`MI evaluation returned NaN`**, **`Score matrix contains NaN values during evaluation`**
 The critic became numerically unstable. Check `learning_rate`, `batch_size` and
@@ -414,12 +415,7 @@ straight. Use a smaller `gamma_range` or more data.
 `Training(min_reliable_samples=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
-Either the networks behind those rungs learned nothing that generalises (the rung
-is 0), or a term of a difference failed on its chunk (the rung is NaN, as in the
-[Amplification](#amplification) entry on repeats left out). Otherwise a rung of a
-difference quantity keeps its signed measured value, even a negative one. The fit
-leaves these rungs out like failed chunks and counts them in the `zero_rungs`
-column of `runs`. The message gives the count at each $\gamma$.
+Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `runs`. The message gives the count at each $\gamma$.
 
 **`... of ... rungs of the gamma ladder did not resolve`**
 The held-out curves of the networks behind those rungs do not rise clearly above

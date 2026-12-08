@@ -58,18 +58,15 @@ def resolve_model_path(path: Optional[str], mode: str) -> Optional[str]:
     return path if ext else root + MODEL_EXTENSION
 
 
-# The key under which a producer gathers the labels of a network's file in its params, until the task of the
-# network takes them (analysis.task.make_task).
+# The key under which a producer gathers the labels of a network in its params, until the task of the network
+# takes them (analysis.task.make_task).
 MODEL_LABELS = '_model_labels'
 
 
 def with_model_labels(params: Dict[str, Any], **labels) -> Dict[str, Any]:
-    """A copy of `params` whose saved network is also named by `labels`.
-
-    Returns `params` itself when nothing is being saved.
-    """
-    if not params.get('save_best_model_path'):
-        return params
+    """A copy of `params` with `labels` added to the labels of its network. The labels tell the network apart from
+    the other networks of its call. They name the file of a saved network and a network that fails to train
+    (analysis.task)."""
     out = dict(params)
     out[MODEL_LABELS] = {**(params.get(MODEL_LABELS) or {}), **labels}
     return out
