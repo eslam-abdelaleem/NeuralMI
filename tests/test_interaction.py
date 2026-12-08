@@ -17,7 +17,7 @@ from neural_mi import Model, Training, Interaction, Output
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 _TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
-# Full base_params (dict kept for the engine-level run_interaction_information tests
+# Full base_params (dict kept for the engine-level estimate_terms tests
 # that actually train a model, unlike the error-path-only tests elsewhere in this
 # file, which never reach build_critic and so can get away with a handful of keys).
 from neural_mi.defaults import BASE_PARAMS_SCHEMA as _SCHEMA
@@ -147,18 +147,19 @@ class TestInteractionInformationPlumbing:
         """Rows built before the call come one per row of every other stream:
                 a W with one row fewer than X and Y is refused, not trimmed.
         """
-        from neural_mi.analysis.interaction import run_interaction_information
+        from neural_mi.analysis.estimate import estimate_terms
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(49, 1, 4))
         with pytest.raises(ValueError, match="rows do not line up"):
-            run_interaction_information(plan, _PARAMS, n_workers=1)
+            estimate_terms(plan, 'interaction', _PARAMS)
 
     def test_a_w_of_one_value_per_row_runs(self):
         """A W with a collapsed (size-1) window axis, such as a per-window
         categorical summary, keeps it as its part of the pair."""
-        from neural_mi.analysis.interaction import run_interaction_information
+        from neural_mi.analysis.estimate import combine_results, estimate_terms
+        from neural_mi.analysis.quantity import QUANTITIES
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(50, 1, 1))
-        raw = run_interaction_information(plan, _PARAMS, n_workers=1)
-        assert np.isfinite(raw['interaction_info'])
+        combined = combine_results(QUANTITIES['interaction'], estimate_terms(plan, 'interaction', _PARAMS))
+        assert np.isfinite(combined['value'])
 
     def test_summary_runs(self, capsys):
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)

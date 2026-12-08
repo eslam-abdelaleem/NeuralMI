@@ -28,15 +28,14 @@ from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.models.factory import _encoders_scale
 from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
 from neural_mi.data.streams import prepare
-from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_terms,
-                                         directionality_index, te_spec)
+from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, directionality_index,
+                                         te_spec)
 from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
                               Rigorous, Transfer)
-from neural_mi.analysis.conditional import _cmi_rigorous_scalar, run_conditional_mi
-from neural_mi.analysis.interaction import _ii_rigorous_scalar, run_interaction_information
+from neural_mi.analysis.estimate import combine_results, estimate_terms, report_combination, terms_rung
 from neural_mi.analysis.transfer import _te_rigorous_scalar, run_transfer_entropy
 from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
 from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
@@ -62,8 +61,6 @@ _FIT_KEYS = (
     'n_tasks_created', 'saturated_gammas', 'zero_rungs', 'unresolved_rungs',
 )
 
-# The terms of the other direction of transfer entropy: (column, raw-results key, sign).
-_TRANSFER_REVERSE = [(term.key, term.raw, term.sign) for term in QUANTITIES['transfer_entropy_reverse'].terms]
 
 
 def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
@@ -195,31 +192,38 @@ def _rigorous_produced(rows, details, config_keys):
 # Difference quantities: conditional, transfer, interaction
 # ---------------------------------------------------------------------------
 
-def _combined(spec, raw, n_repeats, scale):
+def _combined(kind, raw, n_repeats, scale, report=None):
     """One direction of a difference quantity, combined by the rule every combined quantity follows
-    (:func:`neural_mi.analysis.quantity.combine_terms`), padded to ``n_repeats`` and in the reported units."""
-    combined = combine_terms([(col, col, raw.get(key) or [], sign) for col, key, sign in spec])
+    (:func:`neural_mi.analysis.estimate.combine_results`), padded to ``n_repeats`` and in the reported units.
+    ``raw`` holds the task results of each term under its ``raw`` key. ``report``, the parameters of the
+    configuration, asks for the log line and the warnings of the combination (``report_combination``)."""
+    combined = combine_results(kind, {term.key: raw.get(term.raw) for term in kind.terms}, warn=report is not None)
+    if report is not None:
+        report_combination(kind, combined, report)
 
     def padded(values):
         return [v * scale for v in values] + [math.nan] * (n_repeats - len(values))
 
-    failed = combined['failed'] + [[col for col, _, _ in spec]] * (n_repeats - len(combined['failed']))
+    failed = combined['failed'] + [[term.key for term in kind.terms]] * (n_repeats - len(combined['failed']))
     return (padded(combined['per_repeat']),
-            {col: padded(combined['components'][col]) for col, _, _ in spec}, failed)
+            {term.key: padded(combined['components'][term.key]) for term in kind.terms}, failed)
 
 
-def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirectional=default_of('bidirectional')):
+def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirectional=default_of('bidirectional'),
+                     report=None):
     """Pair the components' repeats by position and combine each pair.
 
     A repeat in which a term failed has no value: its combination and its terms
-    are NaN, and ``failed_term`` names the terms that failed.
+    are NaN, and ``failed_term`` names the terms that failed. ``report``, the
+    parameters of the configuration, asks for the log line and the warnings of
+    the combination.
     """
-    spec = _DIFFERENCES[mode]
+    kind = MODES[mode].quantity
     scale = NATS_TO_BITS if to_bits else 1.0
     n = len(run_ids)
-    values, components, failed = _combined(spec, raw, n, scale)
+    values, components, failed = _combined(kind, raw, n, scale, report=report)
     if bidirectional:
-        back_values, back_components, back_failed = _combined(_TRANSFER_REVERSE, raw, n, scale)
+        back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale)
     rows, trainings = [], []
     for i, rid in enumerate(run_ids):
         comp = {col: vals[i] for col, vals in components.items()}
@@ -236,10 +240,10 @@ def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
             row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
-    for col, key, _ in spec + (_TRANSFER_REVERSE if bidirectional else []):
-        for i, result in enumerate(raw.get(key) or []):
+    for term in kind.terms + (QUANTITIES[kind.reverse].terms if bidirectional else ()):
+        for i, result in enumerate(raw.get(term.raw) or []):
             rid = run_ids[i] if i < len(run_ids) else i
-            trainings.append({'run_id': rid, 'component': col,
+            trainings.append({'run_id': rid, 'component': term.key,
                               **convert_record(network_values(result), to_bits)})
     return rows, trainings
 
@@ -255,24 +259,21 @@ def _difference_scalars(mode, rows, bidirectional=default_of('bidirectional')) -
 
     It uses the measured combination, since a value reported as 0 would make
     the factor infinite. Repeats without a value are left out of every mean."""
-    spec = _DIFFERENCES[mode]
-    means = [_mean_with_value([r[col] for r in rows]) for col, _, _ in spec]
+    kind = MODES[mode].quantity
+    means = [_mean_with_value([r[term.key] for r in rows]) for term in kind.terms]
     result = _mean_with_value([r.get('mi_raw', r['mi']) for r in rows])
     scalars = {'amplification_factor': amplification_factor(means, result)}
     if bidirectional:
-        back = [_mean_with_value([r[col] for r in rows]) for col, _, _ in _TRANSFER_REVERSE]
+        back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]
         te_yx = _mean_with_value([r.get('te_yx_raw', r['te_yx']) for r in rows])
         scalars['amplification_factor_yx'] = amplification_factor(back, te_yx)
     return scalars
 
 
-def _call_difference(mode, x, y, w, params, repeat_grid, ctx, n_workers):
-    """One configuration's call into the mode's analysis function, which its declaration names."""
-    return MODES[mode].run_terms(x, y, w, params, repeat_grid, ctx, n_workers)
-
-
 def produce_difference(mode, x, y, w, base_params, grid, *, to_bits, ctx, n_workers=1):
     """conditional, interaction, transfer: every configuration's repeats, paired."""
+    spec = MODES[mode]
+    kind = spec.quantity
     configs, run_ids = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     repeat_grid = {'run_id': run_ids} if 'run_id' in (grid or {}) else None
@@ -281,17 +282,23 @@ def produce_difference(mode, x, y, w, base_params, grid, *, to_bits, ctx, n_work
     rows, details, scalars = [], {}, {}
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(base_params, cfg)
-        raw = _call_difference(mode, x, y, w, params, repeat_grid, ctx, n_workers)
+        if spec.run_terms is not None:
+            # Transfer entropy builds the rows of its terms itself and reports their combination.
+            raw, report = spec.run_terms(x, y, w, params, repeat_grid, ctx, n_workers), None
+        else:
+            # x is the plan of X, W and Y, whose rows every term reads (neural_mi/data/plan.py).
+            results = estimate_terms(x, kind, params, repeat_grid, n_workers)
+            raw, report = {term.raw: results[term.key] for term in kind.terms}, params
         cfg_rows, trainings = _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits,
-                                               bidirectional=bidirectional)
+                                               bidirectional=bidirectional, report=report)
         rows.extend(cfg_rows)
         details[cid] = {'trainings': pd.DataFrame(trainings)}
         if raw.get('n_samples') is not None:
             details[cid]['n_samples'] = raw.get('n_samples')
         scalars[cid] = _difference_scalars(mode, cfg_rows, bidirectional=bidirectional)
-    mean_cols = [col for col, _, _ in _DIFFERENCES[mode]]
+    mean_cols = [term.key for term in kind.terms]
     if bidirectional:
-        mean_cols += [col for col, _, _ in _TRANSFER_REVERSE] + ['te_yx', 'directionality_index']
+        mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['te_yx', 'directionality_index']
     return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars)
 
 
@@ -544,8 +551,9 @@ def _rigorous_terms(call, **more) -> Dict[str, Any]:
 
 
 def _prepare_terms(call) -> Dict[str, Any]:
-    """conditional and interaction: call.x_run is the plan of X, W and Y, whose rows every term shares."""
-    return _rigorous_terms(call) if call.rigorous else {}
+    """conditional and interaction: call.x_run is the plan of X, W and Y, whose rows every term shares. A rung
+    of the ladder trains the terms of the mode's quantity (estimate.terms_rung)."""
+    return _rigorous_terms(call, extra_kwargs={'quantity': MODES[call.mode].quantity.name}) if call.rigorous else {}
 
 
 def _prepare_transfer(call) -> Dict[str, Any]:
@@ -629,15 +637,6 @@ def _prepare_transfer(call) -> Dict[str, Any]:
 
 # Each difference quantity's terms on one configuration.
 
-def _conditional_terms(x, y, w, params, repeat_grid, ctx, n_workers):
-    # x is the plan of X, W and Y (neural_mi/data/plan.py).
-    return run_conditional_mi(x, params, sweep_grid=repeat_grid, n_workers=n_workers)
-
-
-def _interaction_terms(x, y, w, params, repeat_grid, ctx, n_workers):
-    return run_interaction_information(x, params, sweep_grid=repeat_grid, n_workers=n_workers)
-
-
 def _transfer_terms(x, y, w, params, repeat_grid, ctx, n_workers):
     return run_transfer_entropy(x, y, params, history_window=ctx['history_window'],
                                 prediction_horizon=ctx.get('prediction_horizon', 1),
@@ -706,7 +705,8 @@ class Mode:
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
     # Checks its own settings (validation.ParameterValidator).
     check: Optional[Callable[[Any], None]] = None
-    # A difference quantity's terms on one configuration, and the scalar its rigorous ladder fits.
+    # The terms of transfer entropy on one configuration, which it trains on rows it builds itself, and the
+    # scalar that the rigorous ladder of a difference quantity fits.
     run_terms: Optional[Callable[..., Dict[str, Any]]] = None
     rigorous_scalar: Optional[Callable[..., Dict[str, Any]]] = None
     # Its result is an extrapolation.
@@ -809,12 +809,10 @@ MODES: Dict[str, Mode] = {
                       draw=_draw_precision, summarize=_summary_precision, draws_per_config=True),
     'conditional': Mode(_difference, config=Conditional, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
                         embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['conditional'],
-                        prepare=_prepare_terms, run_terms=_conditional_terms,
-                        rigorous_scalar=_cmi_rigorous_scalar, draw=_draw_components),
+                        prepare=_prepare_terms, rigorous_scalar=terms_rung, draw=_draw_components),
     'interaction': Mode(_difference, config=Interaction, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
                         embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['interaction'],
-                        prepare=_prepare_terms, run_terms=_interaction_terms, rigorous_scalar=_ii_rigorous_scalar,
-                        draw=_draw_components),
+                        prepare=_prepare_terms, rigorous_scalar=terms_rung, draw=_draw_components),
     'transfer': Mode(_difference, config=Transfer, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
                      embeddings=_TERMS_HOLD_NO_EMBEDDINGS, rows_differ='trains on histories built from the data',
                      reads_w=True, quantity=QUANTITIES['transfer_entropy'], builds_own_rows=True,
@@ -877,9 +875,6 @@ MODES: Dict[str, Mode] = {
                            axis_is_networks=True),
 }
 
-# The terms of the difference quantities, read by the producers above: (column, raw-results key, sign).
-_DIFFERENCES = {name: [(term.key, term.raw, term.sign) for term in mode.quantity.terms]
-                for name, mode in MODES.items() if mode.quantity is not None}
 _SIGNED = tuple(name for name, mode in MODES.items() if mode.quantity is not None and mode.quantity.signed)
 # The name of each mode's quantity in messages. A mode without a quantity of its own estimates plain MI.
 _QUANTITY_NAMES = {name: (mode.quantity or QUANTITIES['mi']).label for name, mode in MODES.items()}

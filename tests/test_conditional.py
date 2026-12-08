@@ -14,7 +14,7 @@ def _components(result):
     return {c[:-len('_mean')]: row[c] for c in row.index if c.endswith('_mean')}
 
 
-# Minimal training params (dict kept for the engine-level run_conditional_mi test).
+# Minimal training params (dict kept for the engine-level estimate_terms test).
 _PARAMS = {
     'n_epochs': 3, 'learning_rate': 1e-3, 'batch_size': 64,
     'patience': 2, 'embedding_dim': 4, 'hidden_dim': 16, 'n_layers': 1,
@@ -122,15 +122,16 @@ class TestConditionalMI:
         """Rows of X and W with different window lengths reach the joint term as the pair (X, W), each part
         on a branch of its own, so the parts need share only their rows."""
         from collections import OrderedDict
-        from neural_mi.analysis.conditional import run_conditional_mi
+        from neural_mi.analysis.estimate import combine_results, estimate_terms
+        from neural_mi.analysis.quantity import QUANTITIES
         from neural_mi.data.plan import RowPlan, Stream
         from neural_mi.defaults import BASE_PARAMS_SCHEMA
 
         plan = RowPlan(OrderedDict(x=Stream(torch.randn(N, 2, 5)), w=Stream(torch.randn(N, 2, 3)),
                                    y=Stream(torch.randn(N, 2, 5))))
         params = {**{k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}, **_PARAMS}
-        raw = run_conditional_mi(plan, base_params=params, n_workers=1)
-        assert np.isfinite(raw['cmi_estimate'])
+        combined = combine_results(QUANTITIES['conditional'], estimate_terms(plan, 'conditional', params))
+        assert np.isfinite(combined['value'])
 
 
 class TestConditionalMICategoricalW:

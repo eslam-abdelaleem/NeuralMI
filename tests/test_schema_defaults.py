@@ -85,12 +85,10 @@ _MODE_SETTINGS = {name for mode in MODES.values() for name in mode.settings}
 # (parameter, ...))}. E-12 gives each analysis function its resolved settings and removes every default that this
 # list holds, so each entry names E-12. A step before E-12 that deletes one of these functions deletes its entry.
 _REPEATED_DEFAULTS = {
-    ('analysis/conditional.py', 'run_conditional_mi'): ('E-12', ('n_workers',)),
     ('analysis/dimensionality.py', 'run_dimensionality_analysis'): ('E-12', (
         'n_restarts', 'saturation_ratio', 'split_method', 'ceiling_mi_fraction', 'grid_reach', 'refit_reach',
         'reference_fill', 'grid_small', 'grid_medium', 'grid_points', 'confirm_steps', 'restart_spread', 'held_out_gap',
         'n_workers')),
-    ('analysis/interaction.py', 'run_interaction_information'): ('E-12', ('n_workers',)),
     ('analysis/lag.py', 'run_lag_analysis'): ('E-12', ('n_workers', 'equalize_n')),
     ('analysis/modes.py', 'produce'): ('E-12', ('n_workers',)),
     ('analysis/modes.py', 'produce_difference'): ('E-12', ('n_workers',)),

@@ -69,7 +69,8 @@ def test_every_term_of_a_difference_builds_its_own():
     w = x[:, :1].copy()
     result, _ = _run(x, y, mode='conditional', conditional=nmi.Conditional(w_data=w),
                      model=nmi.Model(custom_critic=Recipe, embedding_dim=4), seed=0, device='cpu')
-    assert Recipe.built == [(1, 2, 4), ((2, 1), 2, 4)]        # the conditioning term, then the pair (X, W)
+    # The terms build in the order of their kind: the pair (X, W), then the conditioning term.
+    assert Recipe.built == [((2, 1), 2, 4), (1, 2, 4)]
     assert result.runs is not None and len(result.runs) == 1
 
 

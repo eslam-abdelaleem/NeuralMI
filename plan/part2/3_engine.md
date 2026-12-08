@@ -175,6 +175,8 @@ confirms it.
 `grep -rn "_joint_marginal_difference\|run_conditional_mi\|run_interaction_information" neural_mi/`
 shows nothing.
 
+**As executed.** Transfer entropy passes arrays to `_joint_marginal_difference`. It reaches a row plan only in E-04. The step therefore covers conditional MI and interaction information. `_joint_marginal_difference`, the field `Mode.run_terms` and `_transfer_terms` stay for transfer entropy until E-04 deletes them, so the search of **Done when** finds `_joint_marginal_difference` until then. `estimate.py` holds `grid_tasks`, the grid handling of `ParameterSweep._prepare_tasks`. The sweep now calls it. The producer and the rung share its `combine_results` and `report_combination`. The rung of the ladder is `terms_rung`, and the ladder passes it the name of the quantity in `extra_kwargs`. The terms train in the order of their kind, the joint term first. `tests/test_custom_critic.py` records the order in which the critics are built, so its expected order changed. The log line of a combination has one form for every quantity. The tests of the deleted functions call `estimate_terms` and `combine_results` instead, and the test of the null of conditional transfer entropy watches `run_transfer_entropy`.
+
 ### E-04 Transfer entropy trains from a row plan
 
 **After Part 1.** `run_transfer_entropy` has two callers, `modes._transfer_terms` (modes.py:639) and

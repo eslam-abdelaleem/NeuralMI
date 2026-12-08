@@ -187,23 +187,20 @@ class TestDifferenceOfTwoNetworks:
 class TestInteractionInformation:
 
     def test_a_failed_term_fails_the_repeat(self, monkeypatch):
-        from neural_mi.analysis import sweep as sweep_module
-        from neural_mi.analysis.interaction import run_interaction_information
-        # Training order: I(X;Y), then I(X,W;Y), then I(W;Y). The joint term reads X's channel count off
-        # the I(X;Y) results.
-        canned = [[{**_net(0.1), 'n_channels_x': 1}, {**_net(0.1), 'n_channels_x': 1}],
-                  [_net(0.9), _net(0.8)], [CONTRADICTING, _net(0.2)]]
-
-        def fake_run(self, sweep_grid=None, n_workers=1, **kwargs):
-            return canned.pop(0)
-
-        monkeypatch.setattr(sweep_module.ParameterSweep, 'run', fake_run)
+        from neural_mi.analysis import estimate
+        from neural_mi.analysis.quantity import QUANTITIES, combined_spread
+        # The tasks of the terms in the order of the kind: I(X,W;Y), I(X;Y), I(W;Y), two repeats each.
+        canned = [_net(0.9), _net(0.8), _net(0.1), _net(0.1), CONTRADICTING, _net(0.2)]
+        monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: canned[:len(tasks)])
         from collections import OrderedDict
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
-        out, caught = _caught(run_interaction_information, plan, {'output_units': 'nats'})
-        assert out['interaction_info'] == pytest.approx(0.8 - 0.1 - 0.2)
-        assert out['mi_estimate_std'] is None or math.isnan(out['mi_estimate_std'])
+        kind = QUANTITIES['interaction']
+        results = estimate.estimate_terms(plan, kind, {'output_units': 'nats'}, {'run_id': [0, 1]})
+        out, caught = _caught(estimate.combine_results, kind, results, warn=True)
+        assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
+        spread = combined_spread(out['per_run'], tuple(term.sign for term in kind.terms))
+        assert spread is None or math.isnan(spread)
         assert any('1 of 2 repeats are left out' in str(c.message) and 'I(W;Y) in 1' in str(c.message)
                    for c in caught)
 
@@ -212,10 +209,12 @@ class TestRepeatRows:
 
     @staticmethod
     def _rows(mode, terms, back=None):
-        from neural_mi.analysis.modes import _DIFFERENCES, _TRANSFER_REVERSE, _difference_rows
-        raw = {key: results for (_, key, _), results in zip(_DIFFERENCES[mode], terms)}
+        from neural_mi.analysis.modes import MODES, _difference_rows
+        from neural_mi.analysis.quantity import QUANTITIES
+        kind = MODES[mode].quantity
+        raw = {term.raw: results for term, results in zip(kind.terms, terms)}
         if back is not None:
-            raw.update({key: results for (_, key, _), results in zip(_TRANSFER_REVERSE, back)})
+            raw.update({term.raw: results for term, results in zip(QUANTITIES[kind.reverse].terms, back)})
         n = len(terms[0])
         rows, _ = _difference_rows(mode, raw, 0, {}, [], list(range(n)), False,
                                    bidirectional=back is not None)

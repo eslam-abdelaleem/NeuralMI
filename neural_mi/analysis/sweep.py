@@ -7,19 +7,15 @@ parallel across a grid of hyperparameters.
 import math
 import warnings
 import torch
-import uuid
 from typing import List, Dict, Any, Optional
 
 from neural_mi.analysis.quantity import amplification_factor, combine_terms, warn_combination
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.models.io import with_model_labels
-from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.models.embeddings import ENCODERS
 from neural_mi.units import mi_report_units
-from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.defaults import setting
-from neural_mi.data.plan import TermRows
 
 
 class ParameterSweep:
@@ -73,47 +69,8 @@ class ParameterSweep:
                          show_progress=setting(self.base_params, 'show_progress'))
 
     def _prepare_tasks(self, sweep_grid: Dict[str, List]) -> List[tuple]:
-        """One task per point of the grid: the data, the point's parameters and the task's label."""
-        tasks = []
-        run_id_base = str(uuid.uuid4())
-        sweep_grid = sweep_grid or {}
-        param_combinations = _product(sweep_grid or {})
-
-        # When data has already been pre-processed (processor ran upstream in run()),
-        # the sequential-model check below is not applicable, the tensor is already
-        # shaped correctly for GRU/LSTM regardless of what processor_type_x says.
-        # The rows of a plan carry their own time axis (neural_mi/data/plan.py).
-        _already_preprocessed = isinstance(self.x_data, TermRows) or bool(
-            self.base_params.get('processor_params_x', {}) and
-            self.base_params.get('processor_params_x', {}).get('preprocessed', False)
-        )
-        for i_combo, params in enumerate(param_combinations):
-            _emb = params.get('embedding_model', setting(self.base_params, 'embedding_model'))
-            _proc = params.get('processor_type_x', self.base_params.get('processor_type_x', None))
-            if (not _already_preprocessed and _proc is None
-                    and getattr(ENCODERS.get(str(_emb).lower()), 'needs_time_axis', False)):
-                raise ValueError(
-                    f"sweep_grid contains embedding_model='{_emb}'. That encoder needs a time "
-                    f"axis. X has no processor and so no time axis. Remove '{_emb}' from the "
-                    f"sweep or set Processing(x=...) to a windowed processor."
-                )
-
-            current_params = merge_grid_values(self.base_params, params)
-
-            # Each network saved from a grid is named by its grid values.
-            current_params = with_model_labels(current_params, **params)
-
-            # Tensors must be on CPU before crossing the process boundary.
-            task_data_x = _ensure_cpu(self.x_data)
-            task_data_y = _ensure_cpu(self.y_data)
-
-            # The task's label. Its seeds come from its repeat (run_id) and its
-            # role (neural_mi/seeds.py). Its place in the grid plays no part.
-            task_run_id = f"{run_id_base}_c{i_combo}"
-            tasks.append((task_data_x, task_data_y, current_params.copy(), task_run_id))
-        
-        logger.debug(f"Created {len(tasks)} tasks for the sweep.")
-        return tasks
+        """One task per point of the grid (neural_mi/analysis/estimate.py, grid_tasks)."""
+        return grid_tasks(self.x_data, self.y_data, self.base_params, sweep_grid)
 
     def run(self, sweep_grid: Dict[str, List], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
         """Executes the hyperparameter sweep in parallel."""

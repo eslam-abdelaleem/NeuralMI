@@ -43,12 +43,13 @@ moved in time.
 | `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
 | `runner.py` | `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers, and `workers_for`, the rule that gives the workers to the outermost list with more than one task. `choose_device` and `with_device` give the device a call trains on when it names none. It is chosen once per call (`one_call`) by timing the first network on the CPU and, when the call is long enough, on the GPU |
 | `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
-| `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat, and `_joint_marginal_difference`, the training of the two terms of a difference |
+| `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat, and `_joint_marginal_difference`, the training of the two terms of transfer entropy |
 | `quantity.py` | `QUANTITIES`, the one declaration of each quantity: its terms (`Term`), its names, its parameters and, for a quantity at chosen times, the offsets of its rows (`te_spec` among them). `Quantity` asks for a kind and `resolve_quantity` checks the request. The module also holds the functions that combine the terms: `combine_terms`, `rung`, `amplification_factor`, `warn_combination` and `directionality_index` |
 | `task.py` | `run_training_task` (one training run from parameters to a record) and a small cache of static datasets |
 | `rigorous.py` | the $\gamma$ ladder, `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics, for `mode='rigorous'` and for the rigorous difference quantities |
 | `lag.py`, `precision.py`, `pairwise.py`, `dimensionality.py` | the mode-specific procedures the producers call |
-| `conditional.py`, `interaction.py`, `transfer.py` | the component trainings of the difference quantities |
+| `estimate.py` | `estimate_terms`, the one function that trains the terms of a quantity on the rows of a plan, `combine_results` and `report_combination` for the combination of the terms and its report, and `terms_rung`, one rung of the ladder of a quantity of several terms |
+| `transfer.py` | the trainings of the two terms of transfer entropy in each direction, on rows built from the series |
 
 **`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the one plan of every stream that a quantity uses. Both the rows of every task and the streams of every term come from this plan (see [The row plan](#the-row-plan) below). `handler.py` has `create_dataset` for any number of streams on one grid, `create_single_dataset` for one stream, `one_grid` (the grid's one window and step) and the stream containers (`AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have the per-processor datasets. `processors.py` declares what each processor is in `PROCESSORS`: the settings that it takes, whether its samples sit on a regular clock and the forms in which it builds its rows. It also holds how `input_scaling='auto'` scales each kind of rows (`SCALING_OF_KIND`, `stream_kind_of` and `side_scaling`). `arrays.py` has the helpers that turn the data of a stream into a float32 tensor (`float_tensor`, `with_window_axis`, `_as_tensor` and `_ensure_cpu`). `shift_windowing.py` has the windowing by sample number that implements the moves of a plan, and the phase shifter for rows thinned by a stride. `offsets.py` holds the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of `processing=`) and `grid_rows`. `check.py` has the data check (`_warn_small_sample`). It reports how many rows reach the estimator, how many each configuration holds out and their scale, and it warns when the rows are few.
 
@@ -113,10 +114,7 @@ that loses `left_out_share` or more of its rungs for these reasons. Interaction
 information is signed and stays as measured.
 
 Every quantity combined from separately trained networks goes through
-`quantity.combine_terms`. Its callers are `_joint_marginal_difference` (conditional
-MI, transfer entropy and the quantities built on them), interaction information
-and the `runs` rows of `modes._difference_rows`. The rungs of their rigorous
-ladders call the same functions on each chunk. `quantity.term_values` classifies
+`quantity.combine_terms`. Its callers are `estimate.combine_results` (every quantity that `estimate_terms` trains), `_joint_marginal_difference` (transfer entropy) and the `runs` rows of `modes._difference_rows`. The rungs of their rigorous ladders call the same functions on each chunk. `quantity.term_values` classifies
 each network as measured, as having learned nothing (it enters as 0) or as
 failed (its repeat is NaN). The line between the last two is
 `epochs.stands_above_zero`. The trainer uses the same test to word its warning

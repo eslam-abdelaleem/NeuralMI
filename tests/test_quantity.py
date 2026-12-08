@@ -6,7 +6,7 @@ registry, so their terms, their names and their figures follow from it.
 """
 import pytest
 
-from neural_mi.analysis.modes import MODES, _DIFFERENCES, _TRANSFER_REVERSE
+from neural_mi.analysis.modes import MODES
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, resolve_quantity
 
 # The offsets that the named functions built before the registry held them: (kind, arguments, offsets).
@@ -41,13 +41,15 @@ def test_conditional_transfer_entropy_folds_the_past_of_w_into_the_conditioning_
 
 def test_the_terms_keep_their_keys_signs_and_order():
     """The columns of a result come from the keys, so they are the ones the modes declared before."""
-    assert _DIFFERENCES == {
+    def terms(kind):
+        return [(term.key, term.raw, term.sign) for term in kind.terms]
+    assert {name: terms(mode.quantity) for name, mode in MODES.items() if mode.quantity} == {
         'conditional': [('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)],
         'interaction': [('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)],
         'transfer': [('i_xypast_yfuture', 'raw_xypast_yfuture', 1), ('i_ypast_yfuture', 'raw_ypast_yfuture', -1)],
     }
-    assert _TRANSFER_REVERSE == [('i_yxpast_xfuture', 'raw_yxpast_xfuture', 1),
-                                 ('i_xpast_xfuture', 'raw_xpast_xfuture', -1)]
+    assert terms(QUANTITIES['transfer_entropy_reverse']) == [('i_yxpast_xfuture', 'raw_yxpast_xfuture', 1),
+                                                             ('i_xpast_xfuture', 'raw_xpast_xfuture', -1)]
     # The joint term reads the pair in the order of its difference: the conditioning set comes second.
     assert QUANTITIES['conditional'].joint_term.x == ('x', 'w')
     assert QUANTITIES['interaction'].joint_term.x == ('w', 'x')

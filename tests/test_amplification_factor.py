@@ -173,10 +173,10 @@ class TestCombinationWarnings:
     def test_interaction_warns_about_its_own_value(self, monkeypatch):
         """The two-term piece I(X,W;Y) - I(X;Y) is I(W;Y|X), and a warning
         about it would be mislabelled. Only the three-term value is checked."""
-        from neural_mi.analysis import interaction
+        from neural_mi.analysis import estimate
         calls = []
-        real = interaction.warn_combination
-        monkeypatch.setattr(interaction, 'warn_combination',
+        real = estimate.warn_combination
+        monkeypatch.setattr(estimate, 'warn_combination',
                             lambda *a, **k: (calls.append((a, k)), real(*a, **k))[1])
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((300, 2)).astype(np.float32) for _ in range(3))
@@ -198,15 +198,18 @@ class TestQuantitiesThatCannotBeNegative:
 
     @staticmethod
     def _rows(mode, joint, marginal, bidirectional=False, back=None):
-        from neural_mi.analysis.modes import _difference_rows, _DIFFERENCES, _TRANSFER_REVERSE
-        spec = _DIFFERENCES[mode]
-        raw = {spec[0][1]: [{'train_mi': v} for v in joint],
-               spec[1][1]: [{'train_mi': v} for v in marginal]}
+        from neural_mi.analysis.modes import MODES, _difference_rows
+        from neural_mi.analysis.quantity import QUANTITIES
+        kind = MODES[mode].quantity
+        terms = kind.terms
+        raw = {terms[0].raw: [{'train_mi': v} for v in joint],
+               terms[1].raw: [{'train_mi': v} for v in marginal]}
         if mode == 'interaction':
-            raw[spec[2][1]] = [{'train_mi': 0.0} for _ in joint]
+            raw[terms[2].raw] = [{'train_mi': 0.0} for _ in joint]
         if bidirectional:
-            raw[_TRANSFER_REVERSE[0][1]] = [{'train_mi': v} for v in back[0]]
-            raw[_TRANSFER_REVERSE[1][1]] = [{'train_mi': v} for v in back[1]]
+            back_terms = QUANTITIES[kind.reverse].terms
+            raw[back_terms[0].raw] = [{'train_mi': v} for v in back[0]]
+            raw[back_terms[1].raw] = [{'train_mi': v} for v in back[1]]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             rows, _ = _difference_rows(mode, raw, 0, {}, [], list(range(len(joint))), False,
