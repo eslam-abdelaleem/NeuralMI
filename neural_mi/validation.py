@@ -21,9 +21,8 @@ from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.models.embeddings import ACTIVATIONS, MLP
-from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, _EMBEDDING_CLASSES, _accepts_kwarg, _names,
-                                      critic_recipe_takes)
+from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP
+from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
 from neural_mi.data.plan import rows_line_up
 
 def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
@@ -53,8 +52,7 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 
 ALLOWED_VALUES = {
     'critic_type': ['separable', 'concat', 'hybrid'],
-    'embedding_model': ['mlp', 'cnn', 'cnn2d', 'gru', 'lstm', 'tcn', 'transformer',
-                        'pretrained_backbone', 'lru', 'deepsets'],
+    'embedding_model': list(ENCODERS),
     'split_mode': ['blocked', 'random'],
     'output_units': ['bits', 'nats'],
     'estimator_name': [*ESTIMATORS, *NONPARAMETRIC],  # 'infonce', 'smile', 'ksg'
@@ -515,7 +513,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
         return n_layers if n_layers is not None else n_default
 
     def encoder(custom, name):
-        return custom if custom is not None else _EMBEDDING_CLASSES.get((name or 'mlp').lower())
+        return custom if custom is not None else ENCODERS.get((name or 'mlp').lower())
 
     x_cls = encoder(model.custom_embedding_cls, model.embedding_model)
     if model.custom_embedding_cls_y is not None or model.embedding_model_y is not None:
@@ -540,7 +538,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     def reads(cls, name, n_layers):
         if cls is None:          # an unknown embedding_model, which the build refuses
             return True
-        if cls in _EMBEDDING_CLASSES.values():
+        if cls in ENCODERS.values():
             return cls.reads(name, n_layers)
         return _names(cls, name) or (name == 'bias' and _accepts_kwarg(cls, 'bias'))
 
@@ -562,14 +560,14 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
             continue
         if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
-        where = [f"'{key}'" for key, cls in _EMBEDDING_CLASSES.items() if name in cls.settings]
+        where = [f"'{key}'" for key, cls in ENCODERS.items() if name in cls.settings]
         text = f"embedding_model {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
             text += (" and to the MLP heads of critic_type='hybrid' or 'concat' and of a difference "
                      "quantity")
         if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
             text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only bias"
-        if name == 'dropout' and any(cls in _EMBEDDING_CLASSES.values() and cls is not MLP
+        if name == 'dropout' and any(cls in ENCODERS.values() and cls is not MLP
                                      and 'dropout' in cls.settings for cls, _ in sides):
             text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
         ignored.append(([name], f"{name} (applies to {text.strip()})"))

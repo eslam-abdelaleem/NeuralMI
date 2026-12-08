@@ -3121,7 +3121,7 @@ contain nothing.
 - [x] L-13 Remove the imports inside functions that only avoided a cycle
 
 **R. Registries**
-- [ ] R-01 Encoders
+- [x] R-01 Encoders
 - [ ] R-02 Critics, optimisers, schedulers and activations
 - [ ] R-03 Estimators
 - [ ] R-04 Processors

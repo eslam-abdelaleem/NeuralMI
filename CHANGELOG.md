@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one table of encoders
+
+`ENCODERS` in `neural_mi/models/embeddings.py` maps each name of `embedding_model` to its class. The names were written in about eight places. The class attributes `image_input`, `needs_time_axis`, `hidden_dim_list` and `needs_rectangular_input` replace the lists that named encoders for a special case. `DECODERS` in `neural_mi/models/decoders.py` maps an encoder to its decoder, and each decoder says which settings it reads. The allowed values of `embedding_model` and the list of model settings follow from the tables. A call that names a sequential encoder in a grid without a time axis names that encoder in its message. No number changes.
+
 ### Changed: the imports that sat inside functions without a reason are at the top of their modules
 
 Fifty imports of a module of the package sat inside a function, although no cycle of imports needed them there once the moves of this phase were done. They are now at the top of their modules, where a reader sees what a module depends on. The tests that patched one of these functions patch it in the module that calls it. No number changes.

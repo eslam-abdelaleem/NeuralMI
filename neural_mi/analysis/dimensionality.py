@@ -29,6 +29,7 @@ from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.data.rows import warn_if_random_split_leaks
+from neural_mi.models.embeddings import ENCODERS
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import count_rows
@@ -240,7 +241,7 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], split_method: str,
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
         embedding_model = setting(params, 'embedding_model')
-        if embedding_model in ('cnn2d', 'cnn'):
+        if getattr(ENCODERS.get(str(embedding_model).lower()), 'needs_rectangular_input', False):
             raise ValueError(
                 f"split_method='{split_method}' produces irregularly-shaped triangular "
                 f"pixel subsets that cannot be represented as rectangular (N, C, H, W) "

@@ -31,7 +31,7 @@ moved in time.
 | `neural_mi/units.py` | `NATS_TO_BITS`, `LN2` and `mi_report_units`: the one conversion between nats and bits |
 | `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
 | `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`run_id`) and the role of a network or a draw in its estimate |
-| `neural_mi/models/factory.py` | `build_critic` (the critic that the settings of a call name), `_EMBEDDING_CLASSES`, `MODEL_SETTINGS` and `ARCHITECTURE_KEYS` (every setting that the build reads) |
+| `neural_mi/models/factory.py` | `build_critic` (the critic that the settings of a call name), `MODEL_SETTINGS` and `ARCHITECTURE_KEYS` (every setting that the build reads) |
 | `neural_mi/models/io.py` | `extract_embeddings` (reloads a saved critic) and `save_network` |
 
 **`neural_mi/analysis/`** contains the modes.
@@ -326,7 +326,7 @@ in `neural_mi/defaults.py`. Document the parameters in
 [PARAMETERS.md](PARAMETERS.md) so that `tests/test_docs_drift.py` can check them
 against the schema.
 
-To add an encoder, subclass `BaseEmbedding` and declare the `Model` settings that it uses in its `settings`. Register it in `_EMBEDDING_CLASSES` in `neural_mi/models/factory.py`, and add its name to the allowed values of `embedding_model` in `neural_mi/validation.py`. Add any new settings to `BASE_PARAMS_SCHEMA` and to `MODEL_SETTINGS` in `neural_mi/models/factory.py`, and give them `default_of` defaults.
+To add an encoder, subclass `BaseEmbedding`. Declare in its `settings` the `Model` settings that it reads, and set the class attributes that describe it: `image_input`, `needs_time_axis`, `hidden_dim_list` and `needs_rectangular_input`. Register the class under its name in `ENCODERS` at the end of `neural_mi/models/embeddings.py`. If it has a decoder, register that in `DECODERS` at the end of `neural_mi/models/decoders.py`, and give the decoder the settings it reads in `reads`. The allowed values of `embedding_model` and `MODEL_SETTINGS` follow from the tables. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
 
 To add an analysis mode:
 

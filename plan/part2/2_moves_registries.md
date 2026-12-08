@@ -341,6 +341,8 @@ hand. Rewrite it for the table.
 
 **Done when.** `grep -rn "'lstm'" neural_mi/ --include=*.py` shows the table and the class only.
 
+**As executed.** `ENCODERS` sits at the end of `models/embeddings.py`, beside the classes. The list at `dimensionality.py:241` asks whether an encoder reads its input as a rectangle of known axes, so that it cannot take the triangular sets of pixels of a diagonal split. The same fact makes the task refuse an image for `'cnn'` and only warn for a sequential encoder, so one attribute, `needs_rectangular_input`, serves both. It is true for the CNN and the CNN2D. `hidden_dim_list` has three values, so that every encoder keeps its behaviour. It is `True` for the four encoders that take a list, `False` for the four of one width that the factory refuses a list for, and `None` for `deepsets` and `pretrained_backbone`, which read `hidden_dim` themselves. The head of `pretrained_backbone` is an MLP that takes a list, so a refusal would break principle 2. `MODEL_SETTINGS` is the sorted union of the settings of the encoders, the same twelve names in alphabetical order. The search of **Done when** finds `'lstm'` in the two tables, `ENCODERS` and the `DECODERS` of item 3. The test of item 3 is in `tests/test_decoders.py`.
+
 ### R-02 Critics, optimisers, schedulers and activations
 
 **Why.** `validation.py:45` repeats `critics.CRITICS` (models/critics.py:493), and

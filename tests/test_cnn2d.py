@@ -249,7 +249,7 @@ class TestFourDInputHandling:
             except Exception:
                 pass
         msgs = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
-        # MLP is in _4D_NATIVE — it flattens silently, no UserWarning expected.
+        # The MLP reads an image (image_input) and flattens it silently, so no UserWarning is expected.
         assert not any('spatial' in m.lower() for m in msgs), \
             f"MLP+4D should not warn about spatial structure, got: {msgs}"
 

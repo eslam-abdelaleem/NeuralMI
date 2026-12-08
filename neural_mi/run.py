@@ -32,7 +32,8 @@ from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, user_stacklevel
 from neural_mi.repeats import collect_repeats
-from .models.factory import _LIST_ENCODERS, _encoders_scale, check_custom_critic
+from .models.embeddings import ENCODERS
+from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
 from .models.io import model_file, resolve_model_path, announce_saving_several
 from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, scaled_streams, setting, stream_kind_of, stream_processing
 from .analysis.modes import MODES
@@ -190,8 +191,8 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
         model_x = str(setting(params, 'embedding_model')).lower()
         custom_x = params.get('custom_embedding_cls')
         custom_y = params.get('custom_embedding_cls_y') or (None if params.get('embedding_model_y') else custom_x)
-        takes_x = custom_x is None and model_x in _LIST_ENCODERS
-        takes_y = custom_y is None and str(params.get('embedding_model_y') or model_x).lower() in _LIST_ENCODERS
+        takes_x = custom_x is None and takes_width_list(model_x)
+        takes_y = custom_y is None and takes_width_list(params.get('embedding_model_y') or model_x)
 
         pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
         if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
@@ -862,8 +863,8 @@ def _run_flat(
         # A 3-D array/tensor passed with processor_type=None is already
         # pre-windowed (N, C, W) sequential data, not a StaticDataset -- this
         # matches the same auto-detection ParameterSweep uses
-        # to allow 'gru'/'lstm' on pre-processed data without re-running a
-        # processor.
+        # to allow an encoder that needs a time axis on pre-processed data
+        # without re-running a processor.
         _has_time_dim = hasattr(x_data, 'ndim') and x_data.ndim == 3
         # mode='transfer' builds its own (N, C, history_window) arrays from
         # raw 2-D (T, n_channels) input internally, by offset
@@ -884,7 +885,7 @@ def _run_flat(
         for _name, _emb, _proc_key, _side_data in _sides:
             _side_proc = base_params.get(_proc_key, None)
             _side_time_dim = hasattr(_side_data, 'ndim') and _side_data.ndim == 3
-            if (_side_proc is None and str(_emb).lower() in ('gru', 'lstm')
+            if (_side_proc is None and getattr(ENCODERS.get(str(_emb).lower()), 'needs_time_axis', False)
                     and not _side_time_dim and not _mode_builds_own_windows):
                 _stream = _proc_key[-1]
                 raise ValueError(

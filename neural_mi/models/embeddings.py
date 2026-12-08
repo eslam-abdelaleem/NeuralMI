@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 import math
 import numpy as np
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of
@@ -120,14 +120,29 @@ class BaseEmbedding(nn.Module):
     is asked of them.
 
     Class attribute ``settings`` declares the ``Model`` settings the class
-    reads, each mapped to the keyword its ``__init__`` takes it as.
+    reads, each under its own name as a keyword of ``__init__``.
     ``build_critic`` passes a built-in class exactly these, and ``run()`` warns
     about a setting that no network of the call reads (``reads``). A custom
     class receives every ``Model`` setting its ``__init__`` names.
+
+    Four more class attributes say what the library may assume about the class.
+    ``image_input`` is true for a class that reads an image ``(N, C, H, W)``.
+    ``needs_time_axis`` is true for a class that reads its input as a sequence
+    in time, so it needs a processor that cuts windows. ``hidden_dim_list`` is
+    true for a class that takes a list in ``hidden_dim``, one width for each
+    hidden layer, and false for one that builds every layer at one width, so
+    that a list is refused. ``None`` means that the class reads ``hidden_dim``
+    itself. ``needs_rectangular_input`` is true for a class that reads its input
+    as a rectangle of known axes, so it cannot take a set of pixels cut out of
+    an image or an image whose axes it would have to guess.
     """
     input_style: str = 'flattened'
     zero_preserving: bool = True
-    settings: Dict[str, str] = {}
+    settings: FrozenSet[str] = frozenset()
+    image_input: bool = False
+    needs_time_axis: bool = False
+    hidden_dim_list: Optional[bool] = None
+    needs_rectangular_input: bool = False
 
     def __init__(self):
         super().__init__()
@@ -186,11 +201,12 @@ class MLP(_BaseMLP):
     output_layer : nn.Linear
         The final linear layer that maps to the embedding dimension.
     """
-    settings = {'use_spectral_norm': 'use_spectral_norm', 'dropout': 'dropout', 'norm_layer': 'norm_layer',
-                'bias': 'bias', 'activation': 'activation', 'linear_path': 'linear_path'}
+    settings = frozenset({'use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'activation', 'linear_path'})
+    image_input = True
+    hidden_dim_list = True
     # A head (the hybrid critic's, the concat critic's network, a branched encoder's) scores or joins
     # embeddings rather than encoding an input, so it reads every setting but the linear path.
-    head_settings = {key: value for key, value in settings.items() if key != 'linear_path'}
+    head_settings = settings - {'linear_path'}
 
     @classmethod
     def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
@@ -310,8 +326,9 @@ class CNN1D(BaseEmbedding):
         The number of feature channels after the CNN layers.
     """
     input_style = 'channels'
-    settings = {'kernel_size': 'kernel_size', 'cnn_pooling': 'cnn_pooling', 'norm_layer': 'norm_layer',
-                'bias': 'bias', 'activation': 'activation'}
+    settings = frozenset({'kernel_size', 'cnn_pooling', 'norm_layer', 'bias', 'activation'})
+    hidden_dim_list = True
+    needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
@@ -410,7 +427,9 @@ def _recurrent_reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
 class GRU(BaseEmbedding):
     """A Gated Recurrent Unit (GRU) embedding network for sequential data."""
     input_style = 'channels'
-    settings = {'bidirectional': 'bidirectional', 'dropout': 'dropout', 'norm_layer': 'norm_layer', 'bias': 'bias'}
+    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
+    needs_time_axis = True
+    hidden_dim_list = False
     reads = classmethod(_recurrent_reads)
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
@@ -462,7 +481,9 @@ class GRU(BaseEmbedding):
 class LSTM(BaseEmbedding):
     """An LSTM (Long Short-Term Memory) embedding network for sequential data."""
     input_style = 'channels'
-    settings = {'bidirectional': 'bidirectional', 'dropout': 'dropout', 'norm_layer': 'norm_layer', 'bias': 'bias'}
+    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
+    needs_time_axis = True
+    hidden_dim_list = False
     reads = classmethod(_recurrent_reads)
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
@@ -591,7 +612,8 @@ class LRUEmbedding(BaseEmbedding):
     comparable parameter count.
     """
     input_style = 'channels'
-    settings = {'dropout': 'dropout', 'norm_layer': 'norm_layer', 'bias': 'bias'}
+    settings = frozenset({'dropout', 'norm_layer', 'bias'})
+    hidden_dim_list = False
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int = default_of('n_layers'),
                  dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
@@ -637,8 +659,8 @@ class LRUEmbedding(BaseEmbedding):
 class TCN(BaseEmbedding):
     """A Temporal Convolutional Network (TCN) for sequential data."""
     input_style = 'channels'
-    settings = {'kernel_size': 'kernel_size', 'dropout': 'dropout', 'norm_layer': 'norm_layer', 'bias': 'bias',
-                'activation': 'activation'}
+    settings = frozenset({'kernel_size', 'dropout', 'norm_layer', 'bias', 'activation'})
+    hidden_dim_list = True
 
     # Inner class for a Chomp layer to remove padding
     class Chomp1d(nn.Module):
@@ -730,8 +752,8 @@ class Transformer(BaseEmbedding):
     """A Transformer Encoder model for sequential data."""
     zero_preserving = False   # the positional encoding is an additive, input-independent term
     input_style = 'channels'
-    settings = {'nhead': 'nhead', 'dropout': 'dropout', 'norm_layer': 'norm_layer', 'bias': 'bias',
-                'activation': 'activation'}
+    settings = frozenset({'nhead', 'dropout', 'norm_layer', 'bias', 'activation'})
+    hidden_dim_list = False
 
     class PositionalEncoding(nn.Module):
         def __init__(self, d_model, max_len=5000):
@@ -866,7 +888,7 @@ class DeepSets(BaseEmbedding):
         processor used. Defaults to 0.0.
     """
     input_style = 'channels'
-    settings = {'norm_layer': 'norm_layer', 'bias': 'bias', 'activation': 'activation'}
+    settings = frozenset({'norm_layer', 'bias', 'activation'})
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int,
                  n_layers: int = default_of('n_layers'), bias: bool = default_of('bias'),
@@ -922,7 +944,10 @@ class CNN2D(BaseEmbedding):
     hidden_dim : int
     """
     input_style = 'channels'
-    settings = {'kernel_size': 'kernel_size', 'norm_layer': 'norm_layer', 'bias': 'bias', 'activation': 'activation'}
+    settings = frozenset({'kernel_size', 'norm_layer', 'bias', 'activation'})
+    image_input = True
+    hidden_dim_list = True
+    needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
@@ -1052,9 +1077,9 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
     """
     zero_preserving = False   # a frozen pretrained backbone has biases baked into its weights
     input_style = 'channels'
-    settings = {'pytorch_predefined': 'pytorch_predefined', 'pretrained': 'pretrained',
-                'use_spectral_norm': 'use_spectral_norm', 'dropout': 'dropout', 'norm_layer': 'norm_layer',
-                'bias': 'bias', 'activation': 'activation'}
+    settings = frozenset({'pytorch_predefined', 'pretrained', 'use_spectral_norm', 'dropout', 'norm_layer', 'bias',
+                          'activation'})
+    image_input = True
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
                  pytorch_predefined: Optional[str] = None,
@@ -1451,3 +1476,19 @@ class BranchedEmbedding(BaseEmbedding):
     def forward(self, x) -> torch.Tensor:
         parts = x if isinstance(x, (tuple, list)) else (x,)
         return self.head(torch.cat([branch(part) for branch, part in zip(self.branches, parts)], dim=-1))
+
+
+# Every built-in encoder by the name that `embedding_model` takes. The allowed values of `embedding_model`
+# and MODEL_SETTINGS follow from this table.
+ENCODERS = {
+    'mlp': MLP,
+    'cnn': CNN1D,
+    'cnn2d': CNN2D,
+    'gru': GRU,
+    'lstm': LSTM,
+    'tcn': TCN,
+    'transformer': Transformer,
+    'pretrained_backbone': PretrainedBackboneEmbedding,
+    'lru': LRUEmbedding,
+    'deepsets': DeepSets,
+}

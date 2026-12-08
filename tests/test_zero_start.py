@@ -9,7 +9,8 @@ import pytest
 import torch
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA
-from neural_mi.models.factory import _EMBEDDING_CLASSES, build_critic
+from neural_mi.models.embeddings import MLP
+from neural_mi.models.factory import build_critic
 
 ENCODERS = ('mlp', 'cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets')
 
@@ -88,8 +89,8 @@ def test_a_custom_critic_starts_as_its_recipe_builds_it():
     from neural_mi.models.critics import SeparableCritic
 
     def recipe(input_dim_x, input_dim_y, embedding_dim):
-        net = _EMBEDDING_CLASSES['mlp'](input_dim_x, 16, embedding_dim, 2)
-        return SeparableCritic(embedding_net_x=net, embedding_net_y=_EMBEDDING_CLASSES['mlp'](input_dim_y, 16,
+        net = MLP(input_dim_x, 16, embedding_dim, 2)
+        return SeparableCritic(embedding_net_x=net, embedding_net_y=MLP(input_dim_y, 16,
                                                                                             embedding_dim, 2))
     critic = build_critic('separable', _params(custom_critic=recipe))
     assert torch.count_nonzero(_scores(critic)) > 0

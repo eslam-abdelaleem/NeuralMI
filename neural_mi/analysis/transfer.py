@@ -69,7 +69,7 @@ def run_transfer_entropy(
         Raw time-series data for Y, shape ``(T, n_channels_y)``.
     base_params : Dict[str, Any]
         Fixed parameters for the MI estimator. ``embedding_model`` should be
-        compatible with temporal data (e.g. 'cnn', 'gru', 'lstm', 'tcn').
+        compatible with temporal data, such as ``'tcn'``.
     history_window : int
         Number of past samples to use as the history context.
     prediction_horizon : int, optional

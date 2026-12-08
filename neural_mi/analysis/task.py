@@ -12,6 +12,7 @@ from typing import Dict, Any
 
 from neural_mi.analysis.grid import _hashable
 from neural_mi.devices import get_device
+from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
@@ -228,15 +229,9 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # against each other once they are all trained (sweep.combine_terms).
     _rows = row_identity(dataset, params)
 
-    # Models that natively support 4-D input (N, C, H, W):
-    #   'cnn2d', Conv2d + AdaptiveAvgPool2d; spatial structure preserved.
-    #   'mlp', flattens C*H*W into a feature vector; spatial structure ignored.
-    # Models that require 3-D input (N, C, W):
-    #   'cnn', raises ValueError for 4-D (ambiguous channel/spatial axes).
-    #   sequence models (gru, lstm, tcn, transformer), emit UserWarning; their
-    #                   forward() methods expect 3-D and will fail at the first batch
-    #                   if the user proceeds.  Use 'cnn2d' or 'mlp' instead.
-    _4D_NATIVE = {'cnn2d', 'mlp', 'pretrained_backbone'}
+    # An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a
+    # rectangle of known axes (needs_rectangular_input) and no image cannot guess them, so it refuses the input.
+    # Any other encoder expects 3-D input and warns, because it fails at its first batch.
 
     if isinstance(dataset.x_data, tuple):
         # Compound "X-role" data (BranchedEmbedding's two-tensor input,
@@ -256,14 +251,15 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
             params['input_height_x'] = _x.shape[2]
             params['input_width_x'] = _x.shape[3]
             _emb = setting(params, 'embedding_model')
-            if _emb == 'cnn':
+            _cls = ENCODERS.get(str(_emb).lower())
+            if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
                 raise ValueError(
-                    f"embedding_model='cnn' (CNN1D) does not support 4-D input "
+                    f"embedding_model='{_emb}' ({_cls.__name__}) does not support 4-D input "
                     f"(shape {tuple(_x.shape)}). "
                     "Use embedding_model='cnn2d' to preserve spatial structure "
                     "or embedding_model='mlp' to process flattened C×H×W features."
                 )
-            elif _emb not in _4D_NATIVE:
+            elif _cls is None or not _cls.image_input:
                 warnings.warn(
                     f"embedding_model='{_emb}' received 4-D input "
                     f"(shape {tuple(_x.shape)}). "

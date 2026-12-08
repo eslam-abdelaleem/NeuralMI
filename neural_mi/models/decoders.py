@@ -106,6 +106,7 @@ class MLPDecoder(BaseDecoder):
     Maps ``embedding_dim → hidden_dim → ... → n_channels * window_size``,
     then reshapes to ``(batch, n_channels, window_size)``.
     """
+    reads = ('window_size', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -143,6 +144,7 @@ class CNN1DDecoder(BaseDecoder):
     uses ``nn.Upsample`` + ``nn.Conv1d`` blocks to reach the target
     ``window_size``.  A final ``Conv1d`` maps to ``n_channels`` outputs.
     """
+    reads = ('window_size', 'kernel_size', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -199,6 +201,7 @@ class GRUDecoder(BaseDecoder):
     Projects the embedding to a hidden dimension, repeats it as an initial
     sequence, then runs a GRU to produce outputs at each time step.
     """
+    reads = ('window_size',)
     def __init__(
         self,
         embedding_dim: int,
@@ -234,6 +237,7 @@ class GRUDecoder(BaseDecoder):
 
 class LSTMDecoder(BaseDecoder):
     """Sequence decoder for the :class:`~neural_mi.models.embeddings.LSTM` encoder."""
+    reads = ('window_size',)
     def __init__(
         self,
         embedding_dim: int,
@@ -274,6 +278,7 @@ class LRUDecoder(BaseDecoder):
     :class:`~neural_mi.models.embeddings.LRUBlock` stack the encoder uses,
     instead of an ``nn.GRU``.
     """
+    reads = ('window_size', 'dropout')
     def __init__(
         self,
         embedding_dim: int,
@@ -312,6 +317,7 @@ class TCNDecoder(BaseDecoder):
     structure, to reconstruct the input.  Upsampling is handled by
     ``nn.Upsample`` before the first convolutional block.
     """
+    reads = ('window_size', 'kernel_size', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -387,6 +393,7 @@ class TransformerDecoder(BaseDecoder):
     ``nn.TransformerDecoder`` with learned positional queries to regenerate a
     sequence of length ``window_size``.
     """
+    reads = ('window_size', 'nhead', 'dropout', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -442,6 +449,7 @@ class CNN2DDecoder(BaseDecoder):
     then uses bilinear upsampling + ``nn.Conv2d`` blocks to reach the target
     ``(height, width)``.  A final ``Conv2d`` maps to ``n_channels`` outputs.
     """
+    reads = ('height', 'width', 'kernel_size', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -519,7 +527,7 @@ def build_decoder(
     Parameters
     ----------
     embedding_model : str
-        Name of the encoder (e.g. ``'mlp'``, ``'cnn'``, ``'gru'``, …).
+        Name of the encoder, a key of :data:`DECODERS`.
     embedding_dim : int
         Embedding dimensionality (output size of the encoder).
     hidden_dim : int
@@ -557,30 +565,8 @@ def build_decoder(
         n_layers=n_layers,
         output_activation=output_activation,
     )
-    name = embedding_model.lower()
-    if name == 'mlp':
-        return MLPDecoder(**common, window_size=window_size, activation=activation)
-    elif name == 'cnn':
-        return CNN1DDecoder(**common, window_size=window_size, kernel_size=kernel_size, activation=activation)
-    elif name == 'cnn2d':
-        if height is None or width is None:
-            # Caller doesn't know the true (height, width) split -- fall back
-            # to a square spatial layout inferred from window_size (= H*W).
-            side = max(1, int(round(math.sqrt(window_size))))
-            height, width = height or side, width or side
-        return CNN2DDecoder(**common, height=height, width=width, kernel_size=kernel_size, activation=activation)
-    elif name == 'gru':
-        return GRUDecoder(**common, window_size=window_size)
-    elif name == 'lstm':
-        return LSTMDecoder(**common, window_size=window_size)
-    elif name == 'lru':
-        return LRUDecoder(**common, window_size=window_size, dropout=dropout)
-    elif name == 'tcn':
-        return TCNDecoder(**common, window_size=window_size, kernel_size=kernel_size, activation=activation)
-    elif name == 'transformer':
-        return TransformerDecoder(**common, window_size=window_size, nhead=nhead, dropout=dropout,
-                                  activation=activation)
-    else:
+    decoder = DECODERS.get(embedding_model.lower())
+    if decoder is None:
         # Custom or unknown encoder (e.g. 'pretrained_backbone') has no
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
@@ -590,4 +576,26 @@ def build_decoder(
             f"MLPDecoder is used for the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )
-        return MLPDecoder(**common, window_size=window_size, activation=activation)
+        decoder = MLPDecoder
+    if 'height' in decoder.reads and (height is None or width is None):
+        # Caller doesn't know the true (height, width) split -- fall back
+        # to a square spatial layout inferred from window_size (= H*W).
+        side = max(1, int(round(math.sqrt(window_size))))
+        height, width = height or side, width or side
+    given = dict(window_size=window_size, kernel_size=kernel_size, nhead=nhead, dropout=dropout,
+                 activation=activation, height=height, width=width)
+    return decoder(**common, **{name: given[name] for name in decoder.reads})
+
+
+# The decoder of each built-in encoder, by the name that `embedding_model` takes. An encoder without an entry is
+# decoded by MLPDecoder, with a warning.
+DECODERS = {
+    'mlp': MLPDecoder,
+    'cnn': CNN1DDecoder,
+    'cnn2d': CNN2DDecoder,
+    'gru': GRUDecoder,
+    'lstm': LSTMDecoder,
+    'lru': LRUDecoder,
+    'tcn': TCNDecoder,
+    'transformer': TransformerDecoder,
+}

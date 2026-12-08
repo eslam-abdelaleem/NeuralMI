@@ -1,7 +1,7 @@
 """The critic factory: the network that the settings of a call name.
 
 `build_critic` builds the critic of a call from its settings. It is a library critic of encoders that
-`_EMBEDDING_CLASSES` names, or a custom critic from a recipe of the user. `ARCHITECTURE_KEYS` lists every setting
+`ENCODERS` names, or a custom critic from a recipe of the user. `ARCHITECTURE_KEYS` lists every setting
 that the build reads, so that a saved network is rebuilt as it was trained.
 """
 import inspect
@@ -14,26 +14,8 @@ from neural_mi.defaults import (default_of, norm_layer_of, processor_setting, sc
                                stream_kind_of)
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
-from neural_mi.models.embeddings import (
-    DeepSets,
-    MLP, VariationalWrapper, InputScaling,
-    CNN1D, CNN2D, GRU, LSTM, TCN, Transformer,
-    PretrainedBackboneEmbedding, LRUEmbedding, BranchedEmbedding,
-)
+from neural_mi.models.embeddings import ENCODERS, MLP, VariationalWrapper, InputScaling, BranchedEmbedding
 
-# Every built-in embedding_model string -> class.
-_EMBEDDING_CLASSES = {
-    'mlp': MLP,
-    'cnn': CNN1D,
-    'cnn2d': CNN2D,
-    'gru': GRU,
-    'lstm': LSTM,
-    'tcn': TCN,
-    'transformer': Transformer,
-    'pretrained_backbone': PretrainedBackboneEmbedding,
-    'lru': LRUEmbedding,
-    'deepsets': DeepSets,
-}
 
 
 def _accepts_kwarg(cls: type, name: str) -> bool:
@@ -47,16 +29,20 @@ def _accepts_kwarg(cls: type, name: str) -> bool:
     return any(prm.kind is inspect.Parameter.VAR_KEYWORD for prm in params.values())
 
 
-# The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
-# DeepSets is one of them and refuses a list in its own constructor.
-_ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')
-# The encoders that take a list for hidden_dim, one width for each layer.
-_LIST_ENCODERS = ('mlp', 'cnn', 'cnn2d', 'tcn')
+# The Model settings an encoder or a head can read beyond its sizes: the union of the settings that the
+# built-in encoders declare (BaseEmbedding.settings).
+MODEL_SETTINGS = tuple(sorted(set().union(*(cls.settings for cls in ENCODERS.values()))))
 
-# The Model settings an encoder or a head can read beyond its sizes. Each
-# built-in encoder declares the ones it reads (BaseEmbedding.settings).
-MODEL_SETTINGS = ('use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'kernel_size', 'cnn_pooling',
-                  'bidirectional', 'nhead', 'pytorch_predefined', 'pretrained', 'linear_path', 'activation')
+
+def takes_width_list(name: str) -> bool:
+    """Whether the built-in encoder `name` takes a list in `hidden_dim`, one width for each hidden layer."""
+    return getattr(ENCODERS.get(str(name).lower()), 'hidden_dim_list', None) is True
+
+
+def _width_list_names() -> str:
+    """The built-in encoders that take a list in `hidden_dim`, as a message names them."""
+    names = [f"'{name}'" for name, cls in ENCODERS.items() if cls.hidden_dim_list is True]
+    return ', '.join(names[:-1]) + f" and {names[-1]}"
 
 
 # Every setting build_critic reads, and so the list a saved network carries for
@@ -340,7 +326,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         linear = empty or (spec['n_layers'] == 0 and not isinstance(spec['hidden_dim'], list))
         # An encoder that takes one width refuses every list below or in its constructor.
         if (linear and not spec['custom_cls'] and spec['model_type'] != 'mlp'
-                and not (empty and spec['model_type'] not in _LIST_ENCODERS)):
+                and not (empty and not takes_width_list(spec['model_type']))):
             raise ValueError(
                 f"{asked} builds a linear encoder, which only the MLP can be. "
                 f"{'embedding_model_y' if side == 'y' and _y_model else 'embedding_model'}="
@@ -348,19 +334,19 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             )
         if spec['custom_cls']:
             EmbeddingModel = spec['custom_cls']
-        elif spec['model_type'] in _EMBEDDING_CLASSES:
-            EmbeddingModel = _EMBEDDING_CLASSES[spec['model_type']]
+        elif spec['model_type'] in ENCODERS:
+            EmbeddingModel = ENCODERS[spec['model_type']]
         else:
             raise ValueError(
                 f"Unknown embedding_model: {spec['model_type']!r}. Built-in options: "
-                f"{sorted(_EMBEDDING_CLASSES)}. Pass a class via custom_embedding_cls "
+                f"{sorted(ENCODERS)}. Pass a class via custom_embedding_cls "
                 f"for anything else."
             )
-        if (not spec['custom_cls'] and spec['model_type'] in _ONE_WIDTH_ENCODERS
+        if (not spec['custom_cls'] and EmbeddingModel.hidden_dim_list is False
                 and isinstance(spec['hidden_dim'], list)):
             raise ValueError(
                 f"embedding_model={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
-                f"{spec['hidden_dim']}. Pass an int. Only 'mlp', 'cnn', 'cnn2d' and 'tcn' take a list."
+                f"{spec['hidden_dim']}. Pass an int. Only {_width_list_names()} take a list."
             )
         model_kwargs = {
             'hidden_dim': spec['hidden_dim'],
@@ -373,8 +359,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             if _accepts_kwarg(EmbeddingModel, 'bias'):
                 model_kwargs['bias'] = values['bias']
         else:
-            model_kwargs.update({keyword: values[name]
-                                 for name, keyword in EmbeddingModel.settings.items()})
+            model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
         # A class's own `input_style` (see BaseEmbedding) decides the input_dim
         # convention it's built with -- 'channels' (raw channel count, the
         # window/sequence axis handled internally by the class) or 'flattened'

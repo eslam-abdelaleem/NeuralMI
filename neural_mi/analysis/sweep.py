@@ -23,6 +23,7 @@ from neural_mi.estimators import NONPARAMETRIC_CONDITIONAL
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import saved_paths, with_model_labels
 from neural_mi.analysis.grid import _product, merge_grid_values
+from neural_mi.models.embeddings import ENCODERS
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.defaults import PROCESSOR_PARAMS_SCHEMA, setting, stream_processing
@@ -139,10 +140,11 @@ class ParameterSweep:
         for i_combo, params in enumerate(param_combinations):
             _emb = params.get('embedding_model', setting(self.base_params, 'embedding_model'))
             _proc = params.get('processor_type_x', self.base_params.get('processor_type_x', None))
-            if not _already_preprocessed and _proc is None and str(_emb).lower() in ('gru', 'lstm'):
+            if (not _already_preprocessed and _proc is None
+                    and getattr(ENCODERS.get(str(_emb).lower()), 'needs_time_axis', False)):
                 raise ValueError(
                     f"sweep_grid contains embedding_model='{_emb}'. That encoder needs a time "
-                    f"axis. X has no processor and so no time axis. Remove 'gru'/'lstm' from the "
+                    f"axis. X has no processor and so no time axis. Remove '{_emb}' from the "
                     f"sweep or set Processing(x=...) to a windowed processor."
                 )
 

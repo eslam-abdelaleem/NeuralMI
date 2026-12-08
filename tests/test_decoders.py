@@ -270,3 +270,10 @@ class TestTransformerDecoderHeads:
     def test_a_width_that_the_heads_divide_is_kept(self):
         d = TransformerDecoder(embedding_dim=8, hidden_dim=32, n_channels=2, window_size=5, nhead=4)
         assert d.memory_proj.out_features == 32
+
+
+def test_every_decoder_belongs_to_a_built_in_encoder():
+    """DECODERS maps the name of a built-in encoder to its decoder, so each of its keys is a key of ENCODERS."""
+    from neural_mi.models.decoders import DECODERS
+    from neural_mi.models.embeddings import ENCODERS
+    assert set(DECODERS) <= set(ENCODERS)
