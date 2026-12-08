@@ -22,7 +22,7 @@ def _sweep(held, top_se=1.0, units='bits', eval_size=100):
     runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
     # A call records Training(top_se=...) among its settings.
     params = {'config_keys': ['hidden_dim'], 'output_units': units, 'base_params': {'top_se': top_se}}
-    return Results(mode='sweep', params=params, dataframe=dataframe, runs=runs, view=view_of('sweep'))
+    return Results(mode='estimate', params=params, dataframe=dataframe, runs=runs, view=view_of('estimate'))
 
 
 def test_the_best_comes_first_and_those_within_top_se_follow():
@@ -50,16 +50,16 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
     assert 'hidden_dim=32 (0.9000 bits held out)' in out and 'hidden_dim=8 ' not in out
 
 
-def test_only_a_sweep_has_a_best():
-    with pytest.raises(ValueError, match="mode='sweep'"):
-        Results(mode='estimate', params={}, view=view_of('estimate')).best
+def test_only_an_estimate_has_a_best():
+    with pytest.raises(ValueError, match="mode='estimate'"):
+        Results(mode='lag', params={}, view=view_of('lag')).best
 
 
 def test_a_sweep_through_run_ranks_its_configurations():
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [4, 32], 'run_id': range(2)},
+        result = nmi.run(x, y, sweep_grid={'hidden_dim': [4, 32], 'run_id': range(2)},
                          split=nmi.Split(mode='random'), training=nmi.Training(n_epochs=10), seed=0,
                          show_progress=False)
     best = result.best
@@ -73,6 +73,6 @@ def test_best_reads_the_top_se_of_the_call():
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [4, 8, 32]},
+        result = nmi.run(x, y, sweep_grid={'hidden_dim': [4, 8, 32]},
                          training=nmi.Training(n_epochs=3, top_se=0.0), show_progress=False, seed=0, verbose=False)
     assert len(result.best) == 1

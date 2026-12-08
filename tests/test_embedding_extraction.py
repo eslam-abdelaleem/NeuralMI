@@ -309,7 +309,7 @@ def test_every_network_of_a_grid_is_saved_under_its_labels(tmp_path, caplog):
     import neural_mi as nmi
     path = tmp_path / 'best.pt'
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        result = _save_call(tmp_path, mode='sweep', sweep_grid={'embedding_dim': [4, 8], 'run_id': [0, 1]},
+        result = _save_call(tmp_path, sweep_grid={'embedding_dim': [4, 8], 'run_id': [0, 1]},
                             training=nmi.Training(n_epochs=1, batch_size=64,
                                                   save_best_model_path=str(path)))
     assert 'saves every one' in caplog.text

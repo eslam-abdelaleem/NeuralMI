@@ -10516,7 +10516,7 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "sweep",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -15848,7 +15848,7 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "sweep",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -16104,7 +16104,7 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "sweep",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -16335,7 +16335,7 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "sweep",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,

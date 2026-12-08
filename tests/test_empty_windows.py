@@ -207,8 +207,7 @@ class TestRetentionReporting:
         import neural_mi as nmi
         spikes_x = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=1)
         spikes_y = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=2)
-        r = nmi.run(spikes_x, spikes_y, mode='sweep',
-                    sweep_grid={'window_size': [0.05, 0.5]},
+        r = nmi.run(spikes_x, spikes_y, sweep_grid={'window_size': [0.05, 0.5]},
                     processing=nmi.Processing(x='spike', x_params={}, y='spike', y_params={}),
                     model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                     training=nmi.Training(n_epochs=1, patience=1),

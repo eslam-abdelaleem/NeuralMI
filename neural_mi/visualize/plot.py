@@ -177,7 +177,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     summary_df : pd.DataFrame
         Must contain ``param_x``, ``param_y``, and ``mean_col`` columns, with
         one row per ``(param_x, param_y)`` combination (as produced by
-        ``mode='sweep'`` / ``mode='lag'`` with two swept parameters).
+        an estimate or ``mode='lag'`` with two swept parameters).
     param_x, param_y : str
         Column names for the two swept parameters. ``param_x`` becomes the
         heatmap's columns (horizontal axis), ``param_y`` its rows (vertical

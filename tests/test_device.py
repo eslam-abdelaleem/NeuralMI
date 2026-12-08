@@ -134,7 +134,7 @@ def _memory_warnings(**run_kwargs):
 
 
 def test_a_lag_call_gives_the_memory_warning_a_sweep_gives():
-    sweep = _memory_warnings(mode='sweep', sweep_grid={'run_id': list(range(22))})
+    sweep = _memory_warnings(sweep_grid={'run_id': list(range(22))})
     lag = _memory_warnings(mode='lag', lag=nmi.Lag(lag_range=range(-11, 11)))
     assert len(sweep) == 1
     assert len(lag) == 1

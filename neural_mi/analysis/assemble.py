@@ -234,6 +234,16 @@ def _warn_zero_repeats(zero_groups: List[Tuple[int, int]]) -> None:
         )
 
 
+def shown_as(view: Dict[str, Any], dataframe: Optional[pd.DataFrame]) -> Dict[str, Any]:
+    """The view of a result as its shape asks. In ``compare()`` a result of one configuration overlays its
+    training curve, or its extrapolation with the rigorous correction. A result of several configurations
+    overlays its MI over the swept key instead (``'curves'``)."""
+    view = dict(view)
+    if view.get('overlay') in ('training', 'extrapolations') and dataframe is not None and len(dataframe) > 1:
+        view['overlay'] = None
+    return view
+
+
 def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
                   config_keys: Sequence[str] = (), axis_keys: Sequence[str] = (),
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
@@ -315,7 +325,7 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
         mi_estimate = None
     return Results(mode=mode, params=params, mi_estimate=mi_estimate,
                    dataframe=dataframe, runs=runs.reset_index(drop=True),
-                   details={int(k): v for k, v in (details or {}).items()}, view=dict(view or {}))
+                   details={int(k): v for k, v in (details or {}).items()}, view=shown_as(view or {}, dataframe))
 
 
 def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any],
@@ -378,4 +388,4 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
     view = dict(parts[0][1].view) if parts else {}
     return Results(mode=mode, params=merged_params, mi_estimate=mi_estimate,
-                   dataframe=dataframe, runs=runs, details=details, view=view)
+                   dataframe=dataframe, runs=runs, details=details, view=shown_as(view, dataframe))

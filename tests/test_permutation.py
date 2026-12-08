@@ -56,7 +56,7 @@ class TestPermutationTest:
     def test_every_configuration_gets_its_own_null(self):
         x, y = _pair(0.5)
         with pytest.warns(UserWarning, match="with all 2 configurations of sweep_grid"):
-            result = nmi.run(x, y, mode='sweep', model=_MODEL, training=_TRAINING,
+            result = nmi.run(x, y, model=_MODEL, training=_TRAINING,
                              sweep_grid={'embedding_dim': [4, 8]}, permutation=nmi.Permutation(n_permutations=2),
                              n_workers=1, show_progress=False)
         for cid in (0, 1):

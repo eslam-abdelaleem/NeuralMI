@@ -2,7 +2,7 @@
 """Every route through run() runs the data check on the rows that reach the estimator.
 
 The report on the rows (analysis.estimate._warn_small_sample) says how many rows reach
-the estimator and warns when they are few. It used to skip a processor grid in mode='sweep', which windowed
+the estimator and warns when they are few. It used to skip a processor grid in a sweep, which windowed
 inside each task, and transfer entropy on every route. Each route now reaches
 it, and a processor grid reaches it once per setting, with that setting's rows.
 """
@@ -43,7 +43,7 @@ def _quietly(call):
         return call()
 
 
-@pytest.mark.parametrize('mode, config', [('sweep', {}), ('lag', {'lag': nmi.Lag(lag_range=[0, 2])}),
+@pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': nmi.Lag(lag_range=[0, 2])}),
                                           ('conditional', {'conditional': nmi.Conditional(w_data=W)})])
 def test_a_processor_grid_checks_the_rows_of_each_setting(checked, mode, config):
     processing = nmi.Processing(x='continuous', x_params={'window_size': 5})

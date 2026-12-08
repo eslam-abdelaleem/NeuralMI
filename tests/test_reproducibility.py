@@ -57,7 +57,7 @@ class TestSweepModeReproducibility:
         x, y = _make_data()
 
         def run_once():
-            result = nmi.run(x, y, mode='sweep', sweep_grid={'run_id': list(range(3))},
+            result = nmi.run(x, y, sweep_grid={'run_id': list(range(3))},
                              model=_MODEL, training=_TRAINING, split=_SPLIT,
                              seed=7, n_workers=1, show_progress=False)
             return result.runs['train_mi'].tolist()
@@ -69,7 +69,7 @@ class TestSweepModeReproducibility:
         the same task_seed (that would defeat the point of averaging over
         repeats to estimate variance)."""
         x, y = _make_data()
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'run_id': list(range(3))},
+        result = nmi.run(x, y, sweep_grid={'run_id': list(range(3))},
                          model=_MODEL, training=_TRAINING, split=_SPLIT,
                          seed=7, n_workers=1, show_progress=False)
         train_mis = result.runs['train_mi'].tolist()
@@ -77,7 +77,7 @@ class TestSweepModeReproducibility:
 
     def test_role_does_not_leak_into_dataframe(self):
         x, y = _make_data()
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'run_id': list(range(2))},
+        result = nmi.run(x, y, sweep_grid={'run_id': list(range(2))},
                          model=_MODEL, training=_TRAINING, split=_SPLIT,
                          seed=7, n_workers=1, show_progress=False)
         assert '_role' not in result.runs.columns
@@ -127,7 +127,7 @@ class TestReproducibilityUnderParallelism:
     def test_repeats_match_between_serial_and_parallel(self):
         x, y = _make_data()
         # Two repeats, so n_workers=2 has two networks to run side by side.
-        kw = dict(mode='sweep', model=_MODEL, training=_TRAINING,
+        kw = dict(model=_MODEL, training=_TRAINING,
                   split=_SPLIT, seed=42, show_progress=False,
                   sweep_grid={'run_id': [0, 1]})
         serial = nmi.run(x, y, n_workers=1, **kw).runs['mi'].to_numpy()
@@ -139,7 +139,7 @@ class TestReproducibilityUnderParallelism:
         x, y = _make_data()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, mode='sweep', model=_MODEL, training=_TRAINING,
+            nmi.run(x, y, model=_MODEL, training=_TRAINING,
                     split=_SPLIT, seed=42, n_workers=2, sweep_grid={'run_id': [0, 1]},
                     show_progress=False)
         assert not any('eproducibility' in str(w.message) for w in caught)

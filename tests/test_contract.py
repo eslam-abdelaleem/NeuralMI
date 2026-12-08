@@ -38,7 +38,6 @@ def _mode_kwargs(mode, w, rigorous=False):
     correction = {'rigorous': nmi.Rigorous(**_RIGOROUS_FIT)} if rigorous else {}
     return correction | {
         'estimate': {},
-        'sweep': {},
         'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
         'precision': {'precision': nmi.Precision(tau_grid=[0.0, 0.5])},
         'conditional': {'conditional': nmi.Conditional(w_data=w)},
@@ -90,8 +89,6 @@ def _run(mode, grid_name, rigorous=False):
     if grid_name == 'processor' or mode == 'transfer' and grid_name == 'processor':
         kwargs['processing'] = nmi.Processing(x='continuous', x_params={'window_size': 1},
                                               y='continuous')
-    if mode == 'sweep' and grid is None:
-        kwargs['sweep_grid'] = {'run_id': [0]}
     y_arg = y[:, :1] if mode == 'pairwise' else y
     x_arg = x[:, :1] if mode == 'pairwise' else x
     with warnings.catch_warnings():
@@ -187,7 +184,7 @@ def test_rigorous_repeats_are_separate_extrapolations():
     assert math.isnan(result.dataframe['mi_error'].iloc[0])
 
 
-@pytest.mark.parametrize('mode, rigorous', [('estimate', True), ('conditional', False), ('sweep', False),
+@pytest.mark.parametrize('mode, rigorous', [('estimate', True), ('conditional', False), ('estimate', False),
                                             ('lag', False), ('pairwise', False), ('dimensionality', False)])
 def test_a_processor_grid_windows_each_setting(mode, rigorous):
     """Each processor setting windows the data its own way: at window_size=2 the
@@ -209,7 +206,7 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
 def test_a_processor_key_without_a_processor_is_refused():
     x, y, _ = _data()
     with pytest.raises(ValueError, match="No stream in this call has a processor"):
-        nmi.run(x, y, mode='sweep', sweep_grid={'window_size': [1, 2]}, **_COMMON)
+        nmi.run(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
 
 
 def test_rigorous_difference_quantities_refuse_embeddings():
@@ -220,11 +217,12 @@ def test_rigorous_difference_quantities_refuse_embeddings():
                     **_COMMON, **_mode_kwargs(mode, w, rigorous))
 
 
-@pytest.mark.parametrize('mode', ['estimate', 'sweep', 'lag', 'dimensionality'])
-def test_single_network_modes_keep_embeddings_per_repeat(mode):
+@pytest.mark.parametrize('mode, grid', [('estimate', None), ('estimate', {'run_id': [0, 1]}), ('lag', None),
+                                        ('dimensionality', None)])
+def test_single_network_modes_keep_embeddings_per_repeat(mode, grid):
     x, y, w = _data()
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w))
-    kwargs['sweep_grid'] = None if mode in ('estimate', 'lag', 'dimensionality') else {'run_id': [0, 1]}
+    kwargs['sweep_grid'] = grid
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.run(x, y, mode=mode, output=nmi.Output(return_embeddings=True), **kwargs)
@@ -251,12 +249,12 @@ def test_n_workers_on_a_single_network_warns():
 
 
 @pytest.mark.parametrize('grid, mode, extra, match', [
-    ({'banana': [1, 2]}, 'sweep', {}, "reads no setting named 'banana'"),
-    ({'mode': ['random']}, 'sweep', {}, "swept under the name 'split_mode'"),
+    ({'banana': [1, 2]}, 'estimate', {}, "reads no setting named 'banana'"),
+    ({'mode': ['random']}, 'estimate', {}, "swept under the name 'split_mode'"),
     ({'history_window': [1, 3]}, 'transfer', {'transfer': nmi.Transfer(history_window=1)},
      "mode='transfer' reads"),
     ({'n_splits': [2, 3]}, 'dimensionality', {}, "mode='dimensionality' reads"),
-    ({'output_units': ['nats']}, 'sweep', {}, "units of the whole result"),
+    ({'output_units': ['nats']}, 'estimate', {}, "units of the whole result"),
 ])
 def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, match):
     x, y, _ = _data()
@@ -268,6 +266,6 @@ def test_renamed_config_fields_are_swept_under_their_schema_names():
     x, y, _ = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'split_mode': ['blocked', 'random']},
+        result = nmi.run(x, y, sweep_grid={'split_mode': ['blocked', 'random']},
                          **{**_COMMON, 'split': None})
     assert result.dataframe['split_mode'].tolist() == ['blocked', 'random']

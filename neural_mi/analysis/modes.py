@@ -98,8 +98,9 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
                              "network's embeddings describe it")
 
 MODES: Dict[str, Mode] = {
-    'estimate': Mode(produce_estimates, figure='training', overlay='training'),
-    'sweep': Mode(produce_estimates, ranks=True, figure='training', summary='sweep'),
+    # One configuration shows the training curve of each repeat. Several configurations show the best of them in
+    # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
+    'estimate': Mode(produce_estimates, ranks=True, figure='training', overlay='training', summary='sweep'),
     'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
                           'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},

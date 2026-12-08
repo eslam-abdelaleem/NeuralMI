@@ -113,7 +113,7 @@ def te_result(short):
 # ------------------------------------------------------------------ A: two routes give one number
 
 def test_estimate_equals_sweep_with_one_repeat(short, estimate):
-    r = nmi.run(short[0], short[1], mode='sweep', sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.run(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
     same(val(estimate), val(r))
 
 
@@ -132,7 +132,7 @@ def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
 
 def test_grid_over_window_size_equals_separate_calls(short, window4):
     xs, ys, _ = short
-    g = nmi.run(xs, ys, mode='sweep', sweep_grid={'window_size': [2, 4]}, processing=WIN(2), **FAST)
+    g = nmi.run(xs, ys, sweep_grid={'window_size': [2, 4]}, processing=WIN(2), **FAST)
     same(val(g, where={'window_size': 2}), val(nmi.run(xs, ys, processing=WIN(2), **FAST)))
     same(val(g, where={'window_size': 4}), window4)
 
@@ -188,7 +188,7 @@ def test_named_function_with_a_list_equals_separate_calls(short):
 
 
 def test_save_and_load_keep_the_dataframe(short, tmp_path):
-    r = nmi.run(short[0], short[1], mode='sweep', sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.run(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
     path = r.save(os.path.join(str(tmp_path), 'r'))
     back = nmi.Results.load(path)
     assert back.dataframe.equals(r.dataframe)

@@ -38,8 +38,7 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 2)).astype(np.float32)
-    result = nmi.run(x, x + rng.standard_normal((200, 2)).astype(np.float32), mode='sweep',
-                     model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1),
+    result = nmi.run(x, x + rng.standard_normal((200, 2)).astype(np.float32), model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1),
                      show_progress=False, verbose=False)
     assert len(result.runs) == 1
 
@@ -203,7 +202,7 @@ def test_run_validates_the_settings_of_the_correction(small_data):
 def test_run_refuses_a_config_it_does_not_take(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match="sweep"):
-        nmi.run(x, y, mode='sweep', sweep_grid={'embedding_dim': [4, 8]},
+        nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]},
                 sweep={'max_samples_per_task': 10},
                 training=Training(n_epochs=1), n_workers=1)
 

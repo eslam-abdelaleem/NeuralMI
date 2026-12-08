@@ -118,7 +118,7 @@ def _run(key, value, context, grid=None):
     data = (XS, YS, WINDOWED) if context.get('windowed') else (X, Y, {})
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(data[0], data[1], mode='sweep' if grid else 'estimate', sweep_grid=grid, n_workers=1,
+        return nmi.run(data[0], data[1], mode='estimate', sweep_grid=grid, n_workers=1,
                        seed=0, show_progress=False, **_configs(key, value, context), **data[2])
 
 
@@ -162,7 +162,7 @@ def _with(base, **settings):
     return out
 
 
-# The paths besides mode='sweep' that a setting of the preparation reaches: a mode that trains a difference
+# The paths besides a plain estimate with a grid that a setting of the preparation reaches: a mode that trains a difference
 # of two networks, a named quantity whose rows run() builds, one that builds its rows itself, and transfer
 # entropy, whose rows its own mode builds.
 PATHS = {

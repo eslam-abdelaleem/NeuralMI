@@ -56,13 +56,12 @@ def test_run_estimate_mode_returns_results_with_float(gaussian_data):
 
 def test_run_sweep_mode_returns_results_with_dataframe(gaussian_data):
     """
-    Verifies that mode='sweep' returns a Results object with a DataFrame.
+    Verifies that a grid returns a Results object with a DataFrame.
     """
     x_data, y_data = gaussian_data
     sweep_grid = {'embedding_dim': [4, 8]}
     result = nmi.run(
         x_data, y_data,
-        mode='sweep',
         model=MODEL, training=TRAINING,
         sweep_grid=sweep_grid,
         output=NATS,
@@ -82,7 +81,6 @@ def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
     sweep_grid = {'hidden_dim': [[8, 8], [16]]}
     result = nmi.run(
         x_data, y_data,
-        mode='sweep',
         model=MODEL, training=TRAINING,
         sweep_grid=sweep_grid,
         output=NATS,
@@ -268,8 +266,7 @@ def test_run_sweep_mode_processor_param(raw_gaussian_data):
     """Tests a sweep over a processor parameter (window_size), distinct from model param sweeps."""
     x, y = raw_gaussian_data
     results = nmi.run(
-        x, y, mode='sweep',
-        processing=Processing(x='continuous', x_params={}),
+        x, y, processing=Processing(x='continuous', x_params={}),
         model=MODEL_INTEGRATION, training=TRAINING_INTEGRATION,
         sweep_grid={'window_size': [5, 10]},
         seed=42, n_workers=1

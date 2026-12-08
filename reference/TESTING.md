@@ -153,7 +153,7 @@ Each file covers one functional area. Run
 | `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts and `run()`'s signature against it, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
-| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `shift_windows`) in `mode='sweep'`, a conditional mode and the named quantities |
+| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `shift_windows`) in an estimate over a grid, a conditional mode and the named quantities |
 | `test_stream_inheritance.py` | Y and W processed with X's processor and settings when they have none of their own, by one rule on every path, so that each network gets the same rows whether the settings are inherited or spelled out |
 
 ### Named quantities

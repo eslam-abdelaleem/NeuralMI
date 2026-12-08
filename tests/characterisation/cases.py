@@ -255,19 +255,19 @@ def estimate_permutation_test_on_windows():
 @case
 def sweep_repeats():
     d = _data()
-    return nmi.run(d.x, d.y, mode='sweep', sweep_grid={'run_id': [0, 1, 2]}, **_fast())
+    return nmi.run(d.x, d.y, sweep_grid={'run_id': [0, 1, 2]}, **_fast())
 
 
 @case
 def sweep_window_sizes():
     d = _data()
-    return nmi.run(d.x, d.y, mode='sweep', processing=_windows(4), sweep_grid={'window_size': [4, 8]}, **_fast())
+    return nmi.run(d.x, d.y, processing=_windows(4), sweep_grid={'window_size': [4, 8]}, **_fast())
 
 
 @case
 def sweep_two_workers():
     d = _data()
-    return nmi.run(d.x, d.y, mode='sweep', sweep_grid={'embedding_dim': [2, 4]}, n_workers=2, **_fast())
+    return nmi.run(d.x, d.y, sweep_grid={'embedding_dim': [2, 4]}, n_workers=2, **_fast())
 
 
 # The analyses.

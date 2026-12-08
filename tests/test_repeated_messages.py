@@ -310,7 +310,7 @@ def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_worke
     params = {'window_size': 1.0, 'bin_size': 0.1, 'max_spikes_per_window': 7}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x[::-1], mode='sweep', sweep_grid={'run_id': [0, 1, 2, 3]},
+        nmi.run(x, x[::-1], sweep_grid={'run_id': [0, 1, 2, 3]},
                 processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
                 model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                 training=nmi.Training(n_epochs=1, patience=1),

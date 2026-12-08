@@ -63,10 +63,9 @@ class TestAMP:
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_sweep_mode(self):
-        """use_amp='auto' works with mode='sweep'."""
+        """use_amp='auto' works with a grid."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='sweep',
-                    sweep_grid={'embedding_dim': [4, 8]},
+        r = nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]},
                     model=_MODEL, training=_training(use_amp='auto'), n_workers=1)
         assert r.dataframe is not None
 

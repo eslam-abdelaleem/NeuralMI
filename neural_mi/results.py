@@ -293,7 +293,8 @@ class Results:
         for later analyses come from running the chosen configuration again.
         """
         if not self.view.get('ranks'):
-            raise ValueError(f"best ranks the configurations of mode='sweep', and this result is mode='{self.mode}'.")
+            raise ValueError(f"best ranks the configurations of an estimate (mode='estimate'). This result is "
+                             f"mode='{self.mode}'.")
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
             raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "

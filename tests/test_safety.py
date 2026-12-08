@@ -182,7 +182,7 @@ def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatc
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [8, 16, 32]},
+        result = nmi.run(x, y, sweep_grid={'hidden_dim': [8, 16, 32]},
                          model=Model(embedding_dim=4, n_layers=1), training=_TRAINING, n_workers=1,
                          show_progress=False)
     failed = [str(w.message) for w in caught if 'failed to train' in str(w.message)]
@@ -205,7 +205,7 @@ def test_concat_critic_embedding_dim_sweep_raises(rigorous):
     every configuration. run() refuses it before any work, with the correction as without it."""
     x, y = np.random.randn(80, 4), np.random.randn(80, 4)
     with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', which nothing in this call reads"):
-        nmi.run(x, y, mode='sweep', sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous,
+        nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous,
                 model=Model(critic_type='concat'), show_progress=False)
 
 
@@ -446,7 +446,7 @@ def test_shift_windows_silent_unless_requested(shift):
     assert not _shift_messages(x_data=x, y_data=x.copy(), mode='estimate', training=training)
 
 
-@pytest.mark.parametrize('mode', ['estimate', 'sweep', 'lag', 'pairwise'])
+@pytest.mark.parametrize('mode', ['estimate', 'lag', 'pairwise'])
 @pytest.mark.parametrize('kind', ['continuous', 'categorical', 'spike', 'mixed'])
 def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
     """One plan per call cuts the rows of every processor, and its rows move in every mode that windows
@@ -465,8 +465,7 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         x = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
         y = x.copy()
         proc = nmi.Processing(x=kind, x_params={'window_size': 20})
-    extra = ({'lag': nmi.Lag(lag_range=[0, 1])} if mode == 'lag'
-             else {'sweep_grid': {'run_id': [0]}} if mode == 'sweep' else {})
+    extra = {'lag': nmi.Lag(lag_range=[0, 1])} if mode == 'lag' else {}
     msgs = _shift_messages(x_data=x, y_data=y, mode=mode, processing=proc,
                            training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
                            **extra)
@@ -644,7 +643,7 @@ def test_every_failed_network_of_a_call_is_named(monkeypatch):
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [8, 16, 32]},
+        nmi.run(x, y, sweep_grid={'hidden_dim': [8, 16, 32]},
                 model=Model(embedding_dim=4, n_layers=1), training=_TRAINING, n_workers=1, show_progress=False)
     failed = [str(w.message) for w in caught if issubclass(w.category, nmi.TrainingFailedWarning)]
     assert len(failed) == 2
@@ -666,7 +665,7 @@ def test_a_failed_network_is_named_by_the_values_of_a_preparation_grid(monkeypat
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=300, dim=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, y, mode='sweep', sweep_grid={'lag': [0, 1, 2]}, model=_MODEL, training=_TRAINING, n_workers=1,
+        nmi.run(x, y, sweep_grid={'lag': [0, 1, 2]}, model=_MODEL, training=_TRAINING, n_workers=1,
                 show_progress=False)
     failed = [str(w.message) for w in caught if issubclass(w.category, nmi.TrainingFailedWarning)]
     assert len(failed) == 1 and 'lag=1' in failed[0]

@@ -210,8 +210,8 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
     the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid.
     When ``mode`` names a single estimate of plain MI, the quantity sets it. A quantity of several terms runs the mode of
-    its terms, and a quantity of one term runs ``'sweep'`` with a grid and ``'estimate'`` otherwise. A mode that
-    names its own quantity refuses another one.
+    its terms, and a quantity of one term runs ``'estimate'``, with a grid or without one. A mode that names its own
+    quantity refuses another one.
     Returns ``(x_data, y_data, w_data, streams, quantity, mode, sweep_grid)``.
     """
     streams = None
@@ -244,7 +244,7 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
             mode = next(name for name, spec in MODES.items() if spec.quantity is not None
                         and spec.quantity.terms == kind.terms)
         else:
-            mode = 'sweep' if sweep_grid else 'estimate'
+            mode = 'estimate'
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         mode, sweep_grid
 
@@ -479,7 +479,7 @@ def run(
         that consecutive rows are consecutive steps, so their chunks are contiguous and the
         leak checks of the split apply. On the same arrays and seed the two can therefore
         differ with a random split and an evaluation subset.
-    mode : {'estimate', 'sweep', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
+    mode : {'estimate', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
     processing : Processing or dict, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.

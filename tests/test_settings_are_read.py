@@ -154,7 +154,7 @@ def test_a_grid_over_a_data_check_setting_is_refused():
     x, y = _pair()
     for key in ('scale_band', 'small_sample'):
         with pytest.raises(ValueError, match=f"'{key}' sets the data check"):
-            neural_mi.run(x, y, mode='sweep', sweep_grid={key: [5, 50]}, show_progress=False)
+            neural_mi.run(x, y, sweep_grid={key: [5, 50]}, show_progress=False)
 
 
 def test_a_data_check_setting_is_validated_where_it_is_first_read():

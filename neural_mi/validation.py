@@ -668,7 +668,7 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
     if flags:
         refuse(mode, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
-               advice="Use mode='estimate' or mode='sweep' on the pair whose embeddings you want.")
+               advice="Use mode='estimate' on the pair whose embeddings you want.")
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
         critics = {(model.critic_type if model is not None else None) or _default_critic(mode)}
         if 'critic_type' in (sweep_grid or {}):

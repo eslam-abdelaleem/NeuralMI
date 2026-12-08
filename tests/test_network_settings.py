@@ -251,10 +251,10 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
         quick = dict(training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
         with pytest.raises(ValueError, match="sweep_grid varies 'dropout', which nothing in this call reads"):
-            nmi.run(x, y, mode='sweep', model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
+            nmi.run(x, y, model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = nmi.run(x, y, mode='sweep', model=nmi.Model(hidden_dim=8, embedding_dim=4),
+            result = nmi.run(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
                              sweep_grid={'dropout': [0.1, 0.3], 'n_layers': [0, 1]}, **quick)
         assert len(result.dataframe) == 4
 
@@ -390,7 +390,7 @@ class TestADepthBesideAListOfWidthsWarns:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(200, 3)).astype(np.float32)
         y = (x + rng.normal(size=(200, 3))).astype(np.float32)
-        sweep = dict(mode='sweep', sweep_grid=grid) if grid else {}
+        sweep = dict(sweep_grid=grid) if grid else {}
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.run(x, y, model=nmi.Model(**{'embedding_dim': 4, **model}),

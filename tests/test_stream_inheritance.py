@@ -90,14 +90,14 @@ class TestEveryPathReadsTheSameSettings:
         assert inherited.params['processor_params_y']['sample_rate'] == _RATE
 
     def test_a_window_sweep_gives_every_task_xs_other_settings(self):
-        """mode='sweep' windows inside each task: each task's Y reads the grid's window and keeps X's
+        """An estimate over a grid of windows windows inside each task: each task's Y reads the grid's window and keeps X's
         sample_rate."""
         x, y, _ = _streams()
         grid = {'window_size': [0.05, 0.1]}
         training = nmi.Training(n_epochs=2, batch_size=32)
-        inherited = _run(x, y, mode='sweep', sweep_grid=grid, training=training,
+        inherited = _run(x, y, sweep_grid=grid, training=training,
                          processing=nmi.Processing(x='continuous', x_params=_X_PARAMS))
-        explicit = _run(x, y, mode='sweep', sweep_grid=grid, training=training,
+        explicit = _run(x, y, sweep_grid=grid, training=training,
                         processing=nmi.Processing(x='continuous', x_params=_X_PARAMS, y='continuous',
                                                   y_params=_X_PARAMS))
         _same(inherited, explicit)

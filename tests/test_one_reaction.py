@@ -20,7 +20,9 @@ RNG = np.random.default_rng(0)
 X = RNG.standard_normal((400, 2)).astype(np.float32)
 Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
 QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
-MODE_CONFIGS = {'sweep': {}, 'estimate': {'rigorous': True}, 'lag': {'lag': nmi.Lag(lag_range=[0, 1])}, 'pairwise': {}}
+# Each analysis that takes a grid, and plain MI with the correction.
+MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
+                'pairwise': {}}
 
 
 def _quietly(*args, **kwargs):
@@ -64,16 +66,17 @@ def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
 def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_mode(mode):
     """beta applies only with use_variational=True. A fixed beta is warned of, and a grid over it,
     which would train the same networks in every configuration, is refused the same way in every mode."""
+    analysis = 'estimate' if mode == 'rigorous' else mode
     with pytest.warns(UserWarning, match=r"beta \(use_variational=True only\)"):
-        _warn_ineffective_settings(mode, nmi.Model(beta=0.5), None)
+        _warn_ineffective_settings(analysis, nmi.Model(beta=0.5), None)
     with pytest.raises(ValueError, match="sweep_grid varies 'beta', which nothing in this call reads"):
-        nmi.run(X, None if mode == 'pairwise' else Y, mode=mode, sweep_grid={'beta': [0.5, 1.0]},
+        nmi.run(X, None if mode == 'pairwise' else Y, mode=analysis, sweep_grid={'beta': [0.5, 1.0]},
                 **MODE_CONFIGS[mode], **QUICK)
 
 
 def test_a_grid_runs_when_some_configuration_reads_the_setting():
     """The separable critic reads embedding_dim and the concat critic does not."""
-    result = _quietly(X, Y, mode='sweep', sweep_grid={'critic_type': ['separable', 'concat'],
+    result = _quietly(X, Y, sweep_grid={'critic_type': ['separable', 'concat'],
                                                       'embedding_dim': [4, 8]}, **QUICK)
     assert len(result.dataframe) == 4
 

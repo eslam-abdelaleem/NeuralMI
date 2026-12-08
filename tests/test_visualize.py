@@ -177,7 +177,7 @@ class TestEstimatePlotConservativeEpoch:
     def test_several_repeats_draw_one_curve_each(self, mock_show):
         rows = [{'config_id': 0, 'run_id': rid, 'mi': 0.4, 'test_mi_history': [0.1, 0.3, 0.4]}
                 for rid in range(3)]
-        ax = rf.make_results('sweep', rows).plot(show=False)
+        ax = rf.make_results('estimate', rows).plot(show=False)
         labels = {t.get_text() for t in ax.get_legend().get_texts()}
         assert {'run 0', 'run 1', 'run 2'} <= labels
         plt.close('all')
@@ -673,7 +673,7 @@ class TestResultsPlotSweepKindDispatch:
     def _result(frame, keys):
         rows = [{'config_id': i, **{k: rec[k] for k in keys}, 'run_id': 0, 'mi': rec['mi_mean']}
                 for i, rec in enumerate(frame.to_dict(orient='records'))]
-        return rf.make_results('sweep', rows, config_keys=keys)
+        return rf.make_results('estimate', rows, config_keys=keys)
 
     def test_single_param_defaults_to_line(self, sweep_df_2param):
         df = sweep_df_2param[sweep_df_2param['hidden_dim'] == 16]

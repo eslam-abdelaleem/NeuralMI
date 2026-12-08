@@ -316,7 +316,7 @@ def block_mi(
     processing = _processing_with_window(run_kwargs.pop('processing', None), values[0])
     if _is_sweep(window_size):
         grid = {'window_size': values, **grid}
-    result = run(x_data, y_data, mode='sweep' if grid else 'estimate', processing=processing,
+    result = run(x_data, y_data, mode='estimate', processing=processing,
                  sweep_grid=grid or None, rigorous=rigorous, permutation=permutation, n_workers=n_workers,
                  show_progress=show_progress,
                  **run_kwargs)

@@ -42,7 +42,7 @@ class TestResults:
     def test_plot_draws_two_keys_as_a_heatmap(self, mock_heatmap, mock_show):
         rows = [{'config_id': 2 * i + j, 'a': a, 'b': b, 'run_id': 0, 'mi': a + b}
                 for i, a in enumerate((1, 2)) for j, b in enumerate((10, 20))]
-        rf.make_results('sweep', rows, config_keys=('a', 'b')).plot(show=False)
+        rf.make_results('estimate', rows, config_keys=('a', 'b')).plot(show=False)
         mock_heatmap.assert_called_once()
 
     @patch('matplotlib.pyplot.show')
@@ -86,7 +86,7 @@ class TestResults:
     def test_summary_of_several_rows_points_to_the_dataframe(self, capsys):
         rf.sweep().summary()
         captured = capsys.readouterr().out
-        assert "mode = 'sweep'" in captured
+        assert "mode = 'estimate'" in captured
         assert "4 rows over 4 configuration(s)" in captured
 
     def test_summary_rigorous_reliable(self, capsys):

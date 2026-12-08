@@ -241,7 +241,7 @@ class TestConditionalTransferEntropy:
         assert np.isfinite(amp) and amp > 0
 
     def test_history_window_sweep_returns_results(self):
-        """The iterable path, which shares the Results shape with mode='sweep'."""
+        """The iterable path, which shares the Results shape with an estimate over a grid."""
         rng = np.random.default_rng(1)
         T = 600
         w = rng.standard_normal((T, 1)).astype('float32')
@@ -257,7 +257,7 @@ class TestConditionalTransferEntropy:
 
 class TestConvenienceFunctionsSweep:
     """An iterable construction parameter must dispatch a sweep and return a
-    Results shaped like mode='sweep''s, so every entry point reads the same way."""
+    Results shaped like an estimate over a grid, so every entry point reads the same way."""
 
     @pytest.mark.slow
     def test_active_information_storage_sweep_returns_results(self):
@@ -265,7 +265,7 @@ class TestConvenienceFunctionsSweep:
         r = nmi.active_information_storage(x, k=[2, 3, 4], model=_MODEL, training=_TRAINING,
                                              n_workers=2, show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.mode == 'sweep'
+        assert r.mode == 'estimate'
         assert r.mi_estimate is None          # a sweep is a curve, not one number
         df = r.dataframe
         assert list(df['k']) == [2, 3, 4]

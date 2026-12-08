@@ -180,7 +180,7 @@ embeddings of the best restart at the dimension that the split reports, in
 0 has the most variance shared between X and Y. `Output(track_embeddings=True)`
 keeps the embeddings at every epoch for `result.animate()`.
 
-Embeddings are available in the modes in which a repeat trains one network: `estimate`, `sweep`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
+Embeddings are available in the modes in which a repeat trains one network: `estimate`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
 ### Saving the trained networks
 
@@ -196,7 +196,7 @@ its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, `lag`,
 channel pair or `split_id` where the call has them.
 
 ```python
-result = nmi.run(x, y, mode='sweep',
+result = nmi.run(x, y,
                  sweep_grid={'embedding_dim': [16, 32], 'run_id': range(2)},
                  training=Training(save_best_model_path='models/best.pt'))
 # models/best_embedding_dim-16_run_id-0.pt, ..., models/best_embedding_dim-32_run_id-1.pt
@@ -221,8 +221,7 @@ Each mode reports one kind of quantity:
 
 | mode | reports | headline |
 |---|---|---|
-| `'estimate'` | $I(X;Y)$ from one trained network | `mi_estimate` |
-| `'sweep'` | $I(X;Y)$ for every configuration of `sweep_grid` | `dataframe` |
+| `'estimate'` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
 | `'lag'` | $I(X;Y)$ with Y shifted by each lag | `dataframe` over `lag` |
 | `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
 | `'conditional'` | $I(X;Y \mid W)$ | `mi_estimate` |
@@ -242,25 +241,19 @@ result.mi_estimate
 result.plot()          # held-out MI against epoch, with the chosen epoch marked
 ```
 
-`dataframe` also gives the held-out MI at the chosen epoch as `test_mi_mean`.
-`mode='estimate'` runs one configuration once and refuses a `sweep_grid`. Use
-`mode='sweep'` to run a grid.
+`dataframe` also gives the held-out MI at the chosen epoch as `test_mi_mean`. Without a `sweep_grid` the call runs one configuration once. For one configuration, `result.plot()` draws the training curve of each repeat. For several configurations, it draws the MI against the swept keys. `result.summary()` then names the best configurations (`result.best`, below).
 
-### `sweep`
+### `sweep_grid`
 
 ```python
-result = nmi.run(x, y, mode='sweep',
+result = nmi.run(x, y,
                  sweep_grid={'embedding_dim': [16, 32, 64], 'run_id': range(3)},
                  n_workers=4)
 result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Any setting of `Model`, `Training`, `Split` or `Estimator` and any processor
-parameter can be a key of `sweep_grid`. The key `run_id` adds repeats. In a grid,
-`Split(mode=...)` becomes `split_mode` and `Split(gap_fraction=...)` becomes
-`split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become
-`estimator_name` and `estimator_params`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: a parameter of a processor, such as `window_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(mode=...)` becomes `split_mode` and `Split(gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
 
 The grid refuses four kinds of key, because each would run the same call under
 different labels:
@@ -561,7 +554,7 @@ curve's own plateau.
 `run_id` in `sweep_grid` repeats every configuration on the same data:
 
 ```python
-result = nmi.run(x, y, mode='sweep',
+result = nmi.run(x, y,
                  sweep_grid={'hidden_dim': [64, 256], 'run_id': range(5)},
                  n_workers=8, seed=0)
 ```
@@ -595,12 +588,7 @@ falls below `Training(gap_share=...)` of the estimate by more than noise
 of the held-out values of its terms (`details[config_id]['trainings']`, one row
 per term).
 
-`result.best` makes this comparison for `mode='sweep'`. Its first row is the
-configuration with the highest held-out MI, averaged over the repeats of the
-configuration (`test_mi_mean` in `dataframe`). The rows after it are the
-configurations whose held-out MI lies within `Training(top_se=...)` standard
-errors of that value, so the held-out rows cannot tell them apart from the best
-one. `result.summary()` names them.
+`result.best` makes this comparison for an estimate over a grid. Its first row is the configuration with the highest held-out MI, averaged over the repeats of the configuration (`test_mi_mean` in `dataframe`). The rows after it are the configurations whose held-out MI lies within `Training(top_se=...)` standard errors of that value, so the held-out rows cannot tell them apart from the best one. `result.summary()` names them.
 
 The best value is the highest of several values measured on the same held-out
 rows, so it is optimistic. Report the value of the chosen configuration from a
@@ -611,11 +599,11 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The modes `estimate`, `sweep`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The modes `estimate`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
 | analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
-| estimate | `estimate`, `sweep`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
+| estimate | `estimate`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
 | lag | `lag` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | refused: it trains on copies of the data shifted by each lag |
 | pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
 | dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
@@ -704,7 +692,7 @@ workers start by re-importing the module that launched them, so a top-level
 
 ```python
 if __name__ == '__main__':
-    result = nmi.run(x, y, mode='sweep', sweep_grid=grid, n_workers=4)
+    result = nmi.run(x, y, sweep_grid=grid, n_workers=4)
 ```
 
 A notebook needs no guard because its kernel is never re-imported.
