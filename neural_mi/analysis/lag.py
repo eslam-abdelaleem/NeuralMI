@@ -12,11 +12,10 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.analysis.sweep import ParameterSweep
-from neural_mi.analysis.runner import with_device
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
-from neural_mi.defaults import stream_processing
+from neural_mi.defaults import setting, stream_processing
 
 
 def _shift_data(x_data: Any, y_data: Any, lag: int,
@@ -269,9 +268,8 @@ def run_lag_analysis(
             run_id = other_params.get('run_id', f"lag{lag}_combo{i}")
             all_tasks.append((x_shifted, y_shifted, task_params, run_id))
 
-    sweep_runner = ParameterSweep(x_data=x_data, y_data=y_data, base_params=base_params)
     # Every lag's task windows its data and reports the windows it trained on.
-    return sweep_runner._run_parallel(with_device(all_tasks, n_workers or 1), n_workers=n_workers)
+    return run_tasks(all_tasks, n_workers=n_workers, desc="Lag", show_progress=setting(base_params, 'show_progress'))
 
 
 def check_lag_settings(validator) -> None:

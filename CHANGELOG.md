@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the lag analysis runs on the runner
+
+`run_lag_analysis` hands the tasks of every lag to `run_tasks` instead of borrowing the private loop of `ParameterSweep`. The memory warning now reads the size of the data from the tasks, which hold the shifted data of the first lag. No number changes.
+
 ### Changed: one runner for every list of tasks, and the sweep runs on it
 
 `neural_mi/analysis/runner.py` holds `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers. Only the outermost list with more than one task gets the workers (`workers_for`). A list inside one of its tasks runs in sequence and shows no progress bar of its own. The module also holds the choice of the device, so `analysis/device.py` is gone. A call now chooses its device once and trains every network on the choice (`one_call`). Before, a conditional call timed the device once for each of its two terms. `ParameterSweep` runs its tasks with `run_tasks`, and the memory warning of a long run in sequence moved into the runner with its text unchanged. The other loops follow in the next commits. No number changes.
