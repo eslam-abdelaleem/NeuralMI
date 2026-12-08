@@ -378,3 +378,21 @@ Two choices of the phase depart from the text of their step. Their **As executed
 The point of phase L on the layers of `data/check.py` still waits for E-14. Its import of the estimators now reads `trains_network`, because R-03 replaced `NONPARAMETRIC` with `ESTIMATORS`.
 
 No question blocks the next phase. Phase E follows.
+
+### 8 Dec 2026: phase E
+
+Phase E is done. The fourteen steps are committed, from E-01 (`e3025e8`) to E-14 (`29ecac0`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 3006 passed and 2 skipped tests. The fast part gives 2984 passed and 2 skipped tests. The characterisation check passes. Only E-07 changed numbers of the snapshot, as its field **Numbers** says. It changed the rungs of the cases `transfer_rigorous` and `named_transfer_entropy_rigorous`. E-06 added the column `saturated_gammas`. E-11 added the column `left_out`. E-08 added the cases `lag_rigorous`, `pairwise_rigorous` and `precision_grid`. E-09 added the cases `lag_conditional` and `pairwise_conditional`.
+
+`run.py` became `engine.py`. The list of upward imports of `tests/test_layers.py` is empty. The list of imports inside functions holds only the entries tagged W-09.
+
+The owner answered three points on 8 Dec 2026. First, the owner confirmed eight choices that the session had made on its own. The paragraphs **As executed** of X-09, R-01, R-04, E-09, E-11 and E-12 give them. Second, the owner decided that a network whose training fails does not stop the call. E-07 had made such a failure stop the call in every mode. T-06 implements the decision (**Decided**). Third, the owner chose the two designs of E-14 (choices 1a and 2a, E-14 **As executed**).
+
+Three notes are for later steps.
+
+1. A training error stops the call until T-06 implements the decision of the owner.
+2. `block_mi` keeps building its rows through the processors until A-15 (E-09, item 8).
+3. The settings of a call keep two keys that start with an underscore: `_row_phases` and `_scaled_streams` (E-13, **As executed**).
+
+No question blocks the next phase. Phase W follows.
