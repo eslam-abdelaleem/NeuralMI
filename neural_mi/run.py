@@ -11,7 +11,7 @@ import time
 import warnings
 import numpy as np
 import torch
-from typing import Union, Optional, Dict, Any, List
+from typing import Union, Optional, Dict, Any, List, Tuple
 import random
 from types import SimpleNamespace
 
@@ -45,7 +45,7 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import correction_of, produce, quantity_of, refuse
+from neural_mi.analysis.modes import correction_of, networks_of, produce, quantity_of, refuse
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream
@@ -81,17 +81,42 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> d
     return {k: v for k, v in sweep_grid.items() if k in keys}
 
 
-def _trains_one_network(mode: str, n_configs: int, n_repeats: int) -> bool:
-    spec = MODES[mode]
-    return spec.one_network_per_repeat and n_configs * n_repeats == 1
+def _n_channels(data) -> int:
+    """The channels of a stream: the spike trains of a list, or axis 1 of an array of two or more axes."""
+    if data is None:
+        return 0
+    if isinstance(data, list):
+        return len(data)
+    return int(data.shape[1]) if getattr(data, 'ndim', 1) >= 2 else 1
+
+
+def _n_pairs(analysis_kwargs: dict, x_data, y_data) -> int:
+    """The channel pairs of a pairwise call: the pairs it names, or every pair of its channels."""
+    if analysis_kwargs.get('pairs') is not None:
+        return len(analysis_kwargs['pairs'])
+    n_x = _n_channels(x_data)
+    return n_x * _n_channels(y_data) if y_data is not None else n_x * (n_x - 1) // 2
 
 
 def _announce_call(mode: str, sweep_grid: Optional[dict], permutation_test: bool,
-                   n_permutations: int, analysis_kwargs: dict, has_y: bool = True,
-                   save_path: Optional[str] = None, min_permutations: int = 100) -> None:
-    """Messages about the cost of the whole call, given once per call."""
+                   n_permutations: int, analysis_kwargs: dict, networks: Tuple[int, bool], warn_networks_above: int,
+                   has_y: bool = True, save_path: Optional[str] = None, min_permutations: int = 100) -> None:
+    """Messages about the cost of the whole call, given once per call. ``networks`` is the number of networks
+    that the call trains and whether it is exact (modes.networks_of)."""
     configs, run_ids = split_grid(sweep_grid)
     n_configs = len(configs)
+    count, exact = networks
+    trained = f"{count} networks" if exact else f"at least {count} networks"
+    if count > warn_networks_above:
+        warnings.warn(
+            f"This call trains {trained}, more than warn_networks_above={warn_networks_above}. The number "
+            f"multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of "
+            f"the gamma ladder and the runs of a permutation test. The call runs as asked. A larger "
+            f"warn_networks_above leaves out this warning.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+    else:
+        logger.info(f"This call trains {trained}.")
     if permutation_test:
         across = (f" with all {n_configs} configurations of sweep_grid"
                   if n_configs > 1 else "")
@@ -106,11 +131,11 @@ def _announce_call(mode: str, sweep_grid: Optional[dict], permutation_test: bool
             )
         else:
             logger.info(cost)
-    if save_path and not _trains_one_network(mode, n_configs, len(run_ids)):
+    one_network = exact and count == 1
+    if save_path and not one_network:
         announce_saving_several(save_path)
     n_workers = analysis_kwargs.get('n_workers') or 1
-    if (n_workers > 1 and not permutation_test
-            and _trains_one_network(mode, n_configs, len(run_ids))):
+    if n_workers > 1 and not permutation_test and one_network:
         warnings.warn(
             f"n_workers={n_workers} has no effect here. This call trains one network and "
             f"has nothing to run in parallel.",
@@ -297,6 +322,7 @@ def run(
     interaction: Optional[Union[Interaction, Dict[str, Any]]] = None,
     pairwise: Optional[Union[Pairwise, Dict[str, Any]]] = None,
     n_workers: int = 1,
+    warn_networks_above: int = 100,
     seed: Optional[int] = None,
     verbose: Optional[bool] = None,
     show_progress: bool = True,
@@ -373,6 +399,9 @@ def run(
         ``pairwise=Pairwise(pairs=[(0, 1), (0, 2)])``.
     n_workers : int, default=1
         Worker processes for parallelisable modes.
+    warn_networks_above : int, default=100
+        The call warns when it trains more networks than this, the runs of a
+        permutation test included. The log gives the number for every call.
     seed : int, optional
         Random seed (``random``/``numpy``/``torch``). **Reproducible at any
         ``n_workers``.** Each task seeds itself from ``seed``, its repeat and
@@ -547,6 +576,9 @@ def run(
     flat['random_seed'] = seed
     flat['verbose'] = verbose
     flat['show_progress'] = show_progress
+    if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < 1:
+        raise ValueError(f"warn_networks_above must be an int of at least 1, got {warn_networks_above!r}.")
+    flat['warn_networks_above'] = warn_networks_above
     flat['device'] = device
     flat['permutation_test'] = permutation_test
     flat['n_permutations'] = n_permutations
@@ -670,6 +702,7 @@ def _run_flat(
     channel_names_y: Optional[List[str]] = None,
     preprocessing: Optional[Preprocessing] = None,
     _grid_part: Optional[Dict[str, Any]] = None,
+    warn_networks_above: Optional[int] = None,
     _rows: Optional[RowGeometry] = None,
     _row_phases: Optional[int] = None,
     _stream_kinds: Optional[Dict[str, Optional[str]]] = None,
@@ -732,9 +765,18 @@ def _run_flat(
             _streams = _stream_processors(mode, processor_type_x, processor_type_y,
                                           w_processor_type, w_data)
             _prep_grid = _preparation_grid(mode, sweep_grid, _streams)
-            _announce_call(mode, sweep_grid, permutation_test, n_permutations,
-                           analysis_kwargs, has_y=y_data is not None,
-                           save_path=save_best_model_path, min_permutations=min_permutations)
+            _settings = {**analysis_kwargs, 'lag_range': lag_range if lag_range is not None
+                         else analysis_kwargs.get('lag_range'), 'bidirectional': bidirectional_te,
+                         'curvature_t_threshold': curvature_t_threshold, 'min_gamma_points': min_gamma_points,
+                         'confidence_level': confidence_level}
+            _networks = networks_of(mode, sweep_grid, {k: v for k, v in _settings.items() if v is not None},
+                                    n_pairs=_n_pairs(analysis_kwargs, x_data, y_data),
+                                    n_permutations=n_permutations if permutation_test else 0)
+            _announce_call(mode, sweep_grid, permutation_test, n_permutations, analysis_kwargs, _networks,
+                           warn_networks_above if warn_networks_above is not None
+                           else default_of('warn_networks_above'),
+                           has_y=y_data is not None, save_path=save_best_model_path,
+                           min_permutations=min_permutations)
             if _prep_grid:
                 return _run_preparation_grid(_call_args, _prep_grid, _streams)
         # Results do not depend on n_workers beyond float rounding:

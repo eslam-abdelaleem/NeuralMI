@@ -729,8 +729,6 @@ class Mode:
     axis: Tuple[str, ...] = ()
     # Its analysis, whose row of ANALYSES says what it accepts.
     analysis: str = 'estimate'
-    # Each repeat of each configuration is one network.
-    one_network_per_repeat: bool = False
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
     # It reads a third stream, W.
@@ -782,8 +780,8 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
                              "network's embeddings describe it")
 
 MODES: Dict[str, Mode] = {
-    'estimate': Mode(produce_estimates, one_network_per_repeat=True, draw=_draw_training, overlay=_overlay_training),
-    'sweep': Mode(produce_estimates, one_network_per_repeat=True, ranks=True, draw=_draw_training,
+    'estimate': Mode(produce_estimates, draw=_draw_training, overlay=_overlay_training),
+    'sweep': Mode(produce_estimates, ranks=True, draw=_draw_training,
                   summarize=_summary_sweep),
     'rigorous': Mode(produce_estimates, config=Rigorous,
                      settings={**_WORKERS, **RIGOROUS_SETTINGS},
@@ -803,7 +801,7 @@ MODES: Dict[str, Mode] = {
                                 'corruption_method': {'type': str, 'default': 'rounding'},
                                 'n_noise_samples': {'type': int, 'default': 50},
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
-                      one_network_per_repeat=True, reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
+                      reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       draw=_draw_precision, summarize=_summary_precision, draws_per_config=True),
     'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['conditional'],
                         draw=_draw_components),
@@ -935,6 +933,36 @@ def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: O
     if request == 'custom_split' and MODES[mode].builds_own_rows:
         return 'it trains on histories built from the data'
     return None
+
+
+def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 1,
+                n_permutations: int = 0) -> Tuple[int, bool]:
+    """How many networks a call trains, and whether that number is exact.
+
+    The number multiplies the configurations and repeats of ``grid``, the lags or pairs of the analysis, the terms
+    of the quantity, the two directions of transfer entropy (``bidirectional``), the rungs of the gamma ladder
+    (``rigorous``) and the runs of a permutation test. ``settings`` holds the settings of the call's analysis
+    and of its correction. The dimensionality analysis trains ``n_restarts`` networks at its reference dimension
+    and at every value of ``embedding_dims`` of every split. Without ``embedding_dims`` it chooses its grid from
+    the reference fit, so the number is then a lower bound.
+    """
+    spec = MODES[mode]
+    kind = spec.quantity or QUANTITIES['mi']
+    configs, run_ids = split_grid(grid)
+    exact = True
+    if spec.analysis == 'dimensionality':
+        dims = settings.get('embedding_dims')
+        restarts = settings.get('n_restarts') or spec.settings['n_restarts']['default']
+        per_estimate = restarts * (1 + (len(dims) if dims is not None else 0)) * (settings.get('n_splits') or 1)
+        exact, estimates_of_a_repeat = dims is not None, 1
+    else:
+        per_estimate = len(kind.terms) * (2 if settings.get('bidirectional') else 1)
+        if settings.get('rigorous') or spec.extrapolates:
+            per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
+                                ['gamma_range'])
+        lags = settings.get('lag_range')
+        estimates_of_a_repeat = {'lag': len(lags) if lags is not None else 0, 'pairwise': n_pairs}.get(spec.analysis, 1)
+    return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 
 
 def refuse(mode: str, request: str, asked: str, advice: str = '', **context) -> None:

@@ -811,6 +811,9 @@ the run to record the embeddings at every epoch.
 
 ## Performance
 
+**`This call trains ..., more than warn_networks_above=...`**
+The call trains more networks than `warn_networks_above`, 100 by default. The number multiplies the configurations and repeats of the grid, the lags or pairs of the analysis, the terms of the quantity, the rungs of the gamma ladder of the rigorous correction and the runs of a permutation test. The call runs as asked. A call that is smaller in one of these trains fewer networks. A larger `warn_networks_above` leaves out the warning.
+
 **`n_workers=... has no effect here`**
 The call trains one network and has nothing to run in parallel.
 

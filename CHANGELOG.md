@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: the call says how many networks it trains, and `warn_networks_above`
+
+Every call logs how many networks it trains. `modes.networks_of` multiplies the configurations and repeats of the grid, the lags or pairs of the analysis, the terms of the quantity, the two directions of transfer entropy, the rungs of the gamma ladder and the runs of a permutation test. The dimensionality analysis chooses its grid from its reference fit unless the call gives `embedding_dims`, so its number is then a lower bound. Above the new setting `warn_networks_above` of `run()` (100 by default) the message is a warning. The call runs as asked. A call that trains one network is now known from this number. `Mode.one_network_per_repeat` is gone.
+
 ### Changed: one table of what each analysis accepts
 
 `modes.ANALYSES` says for each analysis whether it accepts a quantity of several terms, a grid, repeats, the rigorous correction, the permutation test, returned embeddings, a call without Y and custom split indices. An entry is True or the reason of the refusal. `modes.refuse` raises with that reason. Every check of a call reads the table through it. Each mode names its analysis (`Mode.analysis`). The fields `table`, `needs_grid`, `one_network`, `permutation`, `embeddings`, `rows_differ` and `needs_y` of `Mode` are gone. USING.md shows the table, and `tests/test_mode_registry.py` checks it against `ANALYSES`.

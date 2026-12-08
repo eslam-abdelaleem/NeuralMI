@@ -192,6 +192,7 @@ functions
     interaction=None
     pairwise=None
     n_workers=1
+    warn_networks_above=100
     seed=None
     verbose=None
     show_progress=True

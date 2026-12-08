@@ -32,6 +32,7 @@ The arguments of `nmi.run()` itself, beside the config objects.
 | `mode` | `'estimate'` | The analysis: `'estimate'`, `'sweep'`, `'rigorous'`, `'lag'`, `'precision'`, `'conditional'`, `'interaction'`, `'transfer'`, `'pairwise'` or `'dimensionality'`. |
 | `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator` and the processor parameters. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `n_workers` | `1` | Worker processes. Tasks run in parallel across repeats, configurations, chunks, pairs or permutation trials. Each worker gets an equal share of the CPU threads. Results do not depend on the count. |
+| `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder and the runs of a permutation test. The log gives the number for every call. |
 | `seed` | `None` | Seed for Python, NumPy and PyTorch. Each network seeds itself from it, from its repeat (`run_id`) and from its role in the estimate, but not from its place in a grid. Every configuration runs a given repeat from the same seeds. A seeded call gives the same result at any `n_workers`. Without a seed, one is drawn from NumPy's global state and recorded in `Results.params['random_seed']`. |
 | `verbose` | `None` | `True` logs informational messages for the call and `False` only warnings and errors. `None` keeps the level set by `nmi.set_verbosity()`. |
 | `show_progress` | `True` | Show progress bars. |
@@ -42,9 +43,7 @@ The arguments of `nmi.run()` itself, beside the config objects.
 | `permutation_min_shift` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
 | `min_permutations` | `100` | The call warns when a permutation test runs fewer trials than this, since the smallest p-value that the test can report is `1 / (n_permutations + 1)`. |
 
-The mode configs are passed under the mode's own name: `run(..., mode='lag',
-lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a
-warning.
+The mode configs are passed under the mode's own name: `run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a warning. `rigorous=Rigorous(...)` is the exception, because it asks for the rigorous correction in every mode whose analysis accepts it.
 
 ## `Processing`
 

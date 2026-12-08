@@ -79,3 +79,29 @@ def test_every_lag_has_its_own_ladder(streams):
     assert sorted(set(trainings['lag'])) == [0, 1] and len(trainings) == 2 * 3
     # Each lag of the configuration has its own half-width of the fit.
     assert set(produced['row_scalars']) == {(0, 0), (1, 0)}
+
+
+def test_the_number_of_networks_multiplies_every_part_of_a_call():
+    """The examples of row i of the plan: 55 networks for one corrected estimate, 110 for conditional MI and 1155
+    for 21 corrected lags. The runs of a permutation test count, and the grid of dimensionality that the reference
+    fit chooses makes its number a lower bound."""
+    from neural_mi.analysis.modes import networks_of
+    assert networks_of('rigorous', None, {}) == (55, True)
+    assert networks_of('conditional', None, {'rigorous': True}) == (110, True)
+    assert networks_of('lag', None, {'lag_range': range(-10, 11), 'rigorous': True}) == (1155, True)
+    assert networks_of('transfer', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True}) == (24, True)
+    assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
+    assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)
+    assert networks_of('dimensionality', None, {}) == (4, False)
+
+
+def test_a_call_warns_above_warn_networks_above_and_runs():
+    x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
+    with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
+        result = nmi.run(x, x, mode='sweep', sweep_grid={'run_id': [0, 1, 2]}, warn_networks_above=2, **_FAST)
+    assert len(result.runs) == 3
+
+
+def test_warn_networks_above_is_a_positive_int():
+    with pytest.raises(ValueError, match="warn_networks_above must be an int of at least 1"):
+        nmi.run(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)

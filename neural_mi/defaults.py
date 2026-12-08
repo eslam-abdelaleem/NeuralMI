@@ -26,6 +26,8 @@ BASE_PARAMS_SCHEMA = {
     'y_time': {'type': (object, type(None))},
     'verbose': {'type': bool, 'default': False},
     'show_progress': {'type': bool, 'default': True},
+    # The call warns when it trains more networks than this, the runs of a permutation test included.
+    'warn_networks_above': {'type': int, 'min': 1, 'default': 100},
     'device': {'type': (str, type(None), torch.device), 'default': None},
     'split_mode': {'type': str, 'default': 'blocked'},
     # Every epoch the windows a processor cuts start one offset later, the same
