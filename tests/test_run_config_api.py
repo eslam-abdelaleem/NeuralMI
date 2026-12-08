@@ -1,4 +1,4 @@
-"""Tests that the config-based run() lowers correctly onto the engine."""
+"""Tests that run() reads every config into the record of the call (run.Call) that it hands the engine."""
 import importlib
 
 import numpy as np
@@ -7,7 +7,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi import (Model, Training, Split, Output, Processing,
-                       Precision, Transfer, Conditional)
+                       Precision, Transfer, Conditional, Lag)
 
 # neural_mi.run is the *function* (shadowing the submodule), so grab the module explicitly.
 run_module = importlib.import_module('neural_mi.run')
@@ -15,41 +15,39 @@ run_module = importlib.import_module('neural_mi.run')
 
 @pytest.fixture
 def capture_engine(monkeypatch):
-    """Replace the internal engine with a capturing stub; return the captured kwargs."""
+    """Replace the engine with a stub that keeps the record of the call that run() hands it."""
     seen = {}
 
-    def fake(x_data, y_data=None, **kw):
-        seen['x'], seen['y'] = x_data, y_data
-        seen['kw'] = kw
+    def fake(call):
+        seen['call'] = call
         return "ENGINE_CALLED"
 
-    monkeypatch.setattr(run_module, '_run_flat', fake)
+    monkeypatch.setattr(run_module, '_run', fake)
     return seen
 
 
 def test_shared_configs_route_to_engine(capture_engine):
     out = nmi.run(
         [[1]], [[1]], mode='estimate',
-        model=Model(embedding_dim=8, dropout=0.1),      # embedding_dim->base_params; dropout->flat
-        training=Training(n_epochs=5),                  # named engine kwarg -> flat
-        split=Split(mode='random', gap_fraction=0.0),   # renamed -> split_mode/split_gap_fraction (flat)
+        model=Model(embedding_dim=8, dropout=0.1),
+        training=Training(n_epochs=5),
+        split=Split(mode='random', gap_fraction=0.0),   # renamed split_mode and split_gap_fraction
         estimator='smile',                              # string shorthand
-        output=Output(units='nats'),                    # units->output_units
+        output=Output(units='nats'),                    # renamed output_units
         n_workers=3, seed=7,
     )
     assert out == "ENGINE_CALLED"
-    kw = capture_engine['kw']
-    assert kw['dropout'] == 0.1
-    assert kw['n_epochs'] == 5
-    assert kw['split_mode'] == 'random'
-    assert kw['split_gap_fraction'] == 0.0
-    assert kw['estimator'] == 'smile'
-    assert kw['output_units'] == 'nats'
-    assert kw['random_seed'] == 7
-    assert kw['n_workers'] == 3
-    assert kw['mode'] == 'estimate'
-    # base_params-only keys collected into the dict, not spread as engine kwargs
-    assert kw['base_params'] == {'embedding_dim': 8}
+    call = capture_engine['call']
+    settings = call.settings
+    assert settings['embedding_dim'] == 8 and settings['dropout'] == 0.1
+    assert settings['n_epochs'] == 5
+    assert settings['split_mode'] == 'random'
+    assert settings['split_gap_fraction'] == 0.0
+    assert settings['estimator_name'] == 'smile'
+    assert settings['output_units'] == 'nats'
+    assert call.seed == 7 and settings['random_seed'] == 7
+    assert call.n_workers == 3
+    assert call.mode == 'estimate'
 
 
 def test_processing_and_precision_route(capture_engine):
@@ -58,36 +56,38 @@ def test_processing_and_precision_route(capture_engine):
         processing=Processing(x='spike', x_params={'bin_size': 0.01}),
         precision=Precision(tau_grid=[0.1, 0.2], corrupt_target='y'),
     )
-    kw = capture_engine['kw']
-    assert kw['processor_type_x'] == 'spike'
-    assert kw['processor_params_x'] == {'bin_size': 0.01}
-    assert kw['tau_grid'] == [0.1, 0.2]
-    assert kw['corrupt_target'] == 'y'
+    call = capture_engine['call']
+    assert call.settings['processor_type_x'] == 'spike'
+    assert call.settings['processor_params_x'] == {'bin_size': 0.01}
+    assert call.streams['x']['processor'] == 'spike'
+    assert call.mode_settings == {'tau_grid': [0.1, 0.2], 'corrupt_target': 'y'}
 
 
 def test_output_track_spectral_history_routes(capture_engine):
     nmi.run([[1]], [[1]], mode='estimate',
             output=Output(track_spectral_history=True))
-    kw = capture_engine['kw']
-    assert kw['track_spectral_history'] is True
+    assert capture_engine['call'].settings['track_spectral_history'] is True
 
 
-def test_transfer_bidirectional_is_renamed(capture_engine):
+def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
     nmi.run([[1]], [[1]], mode='transfer',
             transfer=Transfer(history_window=10, bidirectional=True))
-    kw = capture_engine['kw']
-    assert kw['history_window'] == 10
-    assert kw['bidirectional_te'] is True          # Transfer.bidirectional's schema name
-    assert 'bidirectional' not in kw               # the raw name must not leak through
+    call = capture_engine['call']
+    assert call.quantity.name == 'transfer_entropy' and call.quantity_named
+    assert call.quantity_parameters['history_window'] == 10
+    assert call.quantity_parameters['bidirectional'] is True
+    # Model(bidirectional=...) of a recurrent encoder is another setting.
+    assert 'bidirectional' not in call.settings
 
 
 def test_conditional_w_split(capture_engine):
     w = [[0.0]]
     nmi.run([[1]], [[1]], mode='conditional',
             conditional=Conditional(w_data=w, rigorous=True))
-    kw = capture_engine['kw']
-    assert kw['w_data'] == w
-    assert kw['rigorous'] is True
+    call = capture_engine['call']
+    assert call.streams['w']['data'] == w
+    # The call asks for the correction. Its settings are filled when the record is checked.
+    assert call.rigorous == {}
 
 
 def test_an_unknown_argument_is_named_by_python(capture_engine):
@@ -176,33 +176,32 @@ def test_unknown_estimator_parameter_raises_before_training(capture_engine):
     with pytest.raises(ValueError, match=r"Estimator\(params=...\) names \['clp'\].*'clip'"):
         nmi.run([[1]], [[1]], mode='estimate',
                 estimator=nmi.Estimator(name='smile', params={'clp': 5.0}))
-    assert 'kw' not in capture_engine
+    assert 'call' not in capture_engine
 
 
 def test_known_estimator_parameter_is_accepted(capture_engine):
     nmi.run([[1]], [[1]], mode='estimate',
             estimator=nmi.Estimator(name='smile', params={'clip': 5.0}))
-    assert 'kw' in capture_engine
+    assert 'call' in capture_engine
 
 
 # ---------------------------------------------------------------------------
-# The defaults that apply agree with the documented ones
+# The record holds the keys that the caller gave
 # ---------------------------------------------------------------------------
 
-def test_engine_defaults_match_the_schema():
-    """_run_flat's keyword defaults are the ones that apply, and defaults.py is
-    the one PARAMETERS.md is checked against, so the two must agree."""
-    import inspect
-    from neural_mi.defaults import BASE_PARAMS_SCHEMA
-    signature = inspect.signature(importlib.import_module('neural_mi.run')._run_flat)
-    differ = {}
-    for name, p in signature.parameters.items():
-        if p.default is inspect.Parameter.empty or p.default is None or name not in BASE_PARAMS_SCHEMA:
-            continue
-        documented = BASE_PARAMS_SCHEMA[name].get('default')
-        if documented != p.default:
-            differ[name] = (p.default, documented)
-    assert differ == {}
+def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
+    """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
+    The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
+    nmi.run([[1]], [[1]], mode='sweep', model=Model(embedding_dim=8), training=Training(n_epochs=5),
+            split=Split(mode='random'), output=Output(units='nats', channel_names_x=['a']),
+            processing=Processing(x='continuous', x_params={'window_size': 1}),
+            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
+    call = capture_engine['call']
+    assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
+                                  'processor_params_x', 'hidden_dim'}
+    assert call.labels == {'channel_names_x': ['a']}
+    nmi.run([[1]], [[1]], mode='lag', lag=Lag(lag_range=[0, 1]))
+    assert capture_engine['call'].set_by_caller == {'lag_range'}
 
 
 @pytest.mark.parametrize('mode, output, named', [

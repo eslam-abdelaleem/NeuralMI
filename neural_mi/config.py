@@ -308,7 +308,7 @@ class Preprocessing:
 
 
 # ---------------------------------------------------------------------------
-# Mode-specific configs (lower into analysis_kwargs / mode arguments)
+# Mode-specific configs (the settings of a mode, of its quantity and of the rigorous correction)
 # ---------------------------------------------------------------------------
 
 @dataclass

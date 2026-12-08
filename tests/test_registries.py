@@ -18,6 +18,7 @@ from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.training.trainer import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.validation import ALLOWED_VALUES, ParameterValidator
+from tests.call_factory import make_call
 
 # Each setting whose values the check limits, with the tables of the code that hold the values, in the order
 # in which the check lists them.
@@ -53,7 +54,7 @@ def test_the_check_allows_the_names_of_the_tables(key):
 
 @pytest.mark.parametrize('key,name', [(key, name) for key in sorted(TABLES) for name in _names(key)])
 def test_every_name_of_a_table_passes_the_check(key, name):
-    ParameterValidator({'base_params': {key: name}}).validate()
+    ParameterValidator(make_call(settings={key: name})).validate()
 
 
 def test_every_processor_has_a_record():
@@ -66,5 +67,4 @@ def test_every_processor_has_a_record():
 
 @pytest.mark.parametrize('processor', sorted(PROCESSORS))
 def test_every_processor_passes_the_check(processor):
-    ParameterValidator({'base_params': {}, 'processor_type_x': processor,
-                        'processor_params_x': dict(PROCESSOR_DEFAULTS[processor])}).validate()
+    ParameterValidator(make_call(streams={'x': (processor, dict(PROCESSOR_DEFAULTS[processor]))})).validate()

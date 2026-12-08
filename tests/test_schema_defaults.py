@@ -81,18 +81,6 @@ def test_no_default_is_written_a_second_time():
 # The names of the settings of the modes, beside the keys of the schema.
 _MODE_SETTINGS = {name for mode in MODES.values() for name in mode.settings}
 
-# The signatures below the public ones that still give a setting a default, as {(file, function): (step,
-# (parameter, ...))}. E-12 gives each analysis function its resolved settings and removes every default that this
-# list holds, so each entry names E-12. A step before E-12 that deletes one of these functions deletes its entry.
-_REPEATED_DEFAULTS = {
-    ('run.py', '_run_flat'): ('E-12', (
-        'output_units', 'show_progress', 'split_mode', 'train_fraction', 'n_test_blocks', 'split_gap_fraction',
-        'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'max_eval_samples', 'track_spectral_history',
-        'corrupt_target', 'corruption_method', 'n_noise_samples', 'threshold_ratio', 'return_embeddings',
-        'use_spectral_norm', 'optimizer', 'eval_train', 'peak_fraction', 'epoch_rule', 'use_amp')),
-}
-
-
 def _sets_a_default(node):
     """Whether a parameter default is something other than None or a call of default_of()."""
     if isinstance(node, ast.Constant) and node.value is None:
@@ -128,20 +116,11 @@ def _signature_defaults():
 
 def test_no_signature_repeats_a_default():
     """Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to None
-    or to default_of(), so that the schema stays the one home of the default. _REPEATED_DEFAULTS lists the
-    signatures that break this today, with the step that removes each. The test fails on a parameter that the
-    list does not name. It also fails on a listed parameter that no signature repeats any more."""
-    found = _signature_defaults()
-    listed = {key: set(parameters) for key, (step, parameters) in _REPEATED_DEFAULTS.items()}
-    new = [f"{where} {function}: {sorted(set(parameters) - listed.get((where, function), set()))}"
-           for (where, function), parameters in sorted(found.items())
-           if set(parameters) - listed.get((where, function), set())]
-    assert not new, "signatures that repeat a default. Default to None or to default_of(name):\n" + "\n".join(new)
-    stale = [f"{where} {function}: {sorted(parameters - set(found.get((where, function), ())))}"
-             for (where, function), parameters in sorted(listed.items())
-             if parameters - set(found.get((where, function), ()))]
-    assert not stale, "entries of _REPEATED_DEFAULTS that no signature repeats any more:\n" + "\n".join(stale)
-    assert all(re.fullmatch(r'[LEW]-\d\d', step) for step, _ in _REPEATED_DEFAULTS.values())
+    or to default_of(), so that the schema stays the one home of the default. Every analysis function receives its
+    resolved settings, so no signature repeats a default."""
+    found = [f"{where} {function}: {sorted(parameters)}" for (where, function), parameters in sorted(
+        _signature_defaults().items())]
+    assert not found, "signatures that repeat a default. Default to None or to default_of(name):\n" + "\n".join(found)
 
 
 @pytest.mark.parametrize('label, fn', _signatures(), ids=[label for label, _ in _signatures()])

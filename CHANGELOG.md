@@ -1145,6 +1145,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one record of a call
+
+`run()` builds one record of the call (`run.Call`) with `resolve_call` and hands it to the engine. The record holds the mode, the quantity with its parameters, the base settings, the keys that the caller gave (`set_by_caller`), the settings of the mode, the settings of the rigorous correction, the permutation test, the grid, the streams with their processors and clocks, the preprocessing, the labels of the result and the settings of the run itself. `ParameterValidator` checks the record. `apply_defaults` fills the base settings from the schema (`defaults.base_settings`), the settings of the mode from its declaration and those of the correction from `RIGOROUS_SETTINGS`. The hooks of the modes and their checks read the record. `_run_flat` and its named arguments are gone, with `_inject`, `_ENGINE_PARAMS`, the namespace of the hooks and the second setting of the log level. The engine consists of two functions. `_run` seeds the call, announces its cost and runs the preparations. `_estimate` runs one preparation. `set_by_caller` holds the keys given in a config or in the grid. Before, it also held the keys of the literal defaults of `_run_flat`. A missing required setting of a mode gets one message, such as "mode='lag' needs lag_range. Pass it in the config of the mode, as in Lag(lag_range=...)." The params of a result record the resolved settings of the mode. With the correction they record `rigorous` and the settings of the fit. `run_precision_analysis` no longer fills the defaults of its settings, because it receives them resolved.
+
+### Fixed: best reads the top_se of the call
+
+`Results.best` and the summary of a sweep read `Training(top_se=...)` from the settings that the call records, or from the row of a configuration when the grid varies it. Before, they read it from the top level of `result.params`, where a call never put it, so a sweep always used the default of 1. A sweep of three configurations with `top_se=0.0` returned all three. It now returns the best one.
+
 ### Changed: one method gives the settings of a config
 
 Each config has one method `settings()`, which returns the fields that are set under their schema names. It replaces `to_base_params`, `to_kwargs`, `to_analysis_kwargs`, `to_w_kwargs` and `to_labels`. `Split` names its fields `split_mode` and `split_gap_fraction`, `Estimator` names them `estimator_name` and `estimator_params`, `Output` names `units` as `output_units`, and `Processing` names its fields `processor_type_x`, `processor_params_x` and so on. The channel names of `Output` keep their names, and `config.LABELS` lists them. `w_data` is a field like the others in `Transfer`, `Conditional` and `Interaction`. `run()` takes the channel names and W from the settings that it reads. `Mode.reads_w` is gone, because the quantity of a call says whether it reads W (`QuantityKind.streams_read`).

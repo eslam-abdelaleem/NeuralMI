@@ -5,21 +5,20 @@ This module contains validators that are used by the main `run` function to
 ensure that the provided data and hyperparameters are valid and compatible
 before starting a potentially long-running analysis.
 """
-import copy
 import inspect as _inspect
 import warnings
 from dataclasses import fields
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES, refusal, refuse
+from neural_mi.analysis.modes import MODES, mode_settings, refusal, refuse
 from neural_mi.config import Estimator, Model, Output, Split, Training
 from neural_mi.data.processors import INPUT_SCALINGS
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
-                                RIGOROUS_SETTINGS, default_of)
+                                RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
@@ -187,32 +186,24 @@ class DataValidator:
 
 
 class ParameterValidator:
-    """Validates the hyperparameter dictionary provided to the `run` function."""
-    def __init__(self, params: Dict[str, Any]):
-        """
-        Parameters
-        ----------
-        params : Dict[str, Any]
-            A dictionary of parameters, typically generated from `locals()`
-            in the `run` function's scope.
-        """
-        self.params, self.mode = params, params.get("mode")
+    """Checks the record of a call (``run.Call``) and fills its defaults.
+
+    :meth:`validate` checks the settings that the caller gave: the base settings against the schema, the settings
+    of each stream's processor, the settings of the mode against its declaration and those of the rigorous
+    correction. :meth:`apply_defaults` then fills every setting that the caller left unset.
+    """
+    def __init__(self, call):
+        self.call, self.mode = call, call.mode
 
     def validate(self):
         """Runs all parameter validation checks in sequence."""
-        self._validate_required()
         self._validate_base()
         self._validate_processor()
-        self._validate_mode_kwargs()
-
-    def _validate_required(self):
-        if self.params.get("base_params") is None: raise ValueError("'base_params' is required.")
+        self._validate_mode_settings()
 
     def _validate_base(self):
-        bp = self.params["base_params"]
-        if not isinstance(bp, dict): raise TypeError("'base_params' must be a dictionary.")
-
-        # Check for unknown parameters in base_params
+        bp = self.call.settings
+        # Check for unknown parameters in the settings
         unknown_keys = set(bp.keys()) - set(BASE_PARAMS_SCHEMA.keys())
         if unknown_keys:
             raise ValueError(f"Unknown parameters: {unknown_keys}. "
@@ -236,12 +227,8 @@ class ParameterValidator:
 
     def _validate_processor(self):
         """Check each stream's processor parameters against its processor."""
-        streams = (('x', 'processor_type_x', 'processor_params_x'),
-                   ('y', 'processor_type_y', 'processor_params_y'),
-                   ('w', 'w_processor_type', 'w_processor_params'))
-        for name, type_key, params_key in streams:
-            proc_type = self.params.get(type_key)
-            proc_params = self.params.get(params_key)
+        for name, entry in self.call.streams.items():
+            proc_type, proc_params = entry['processor'], entry['params']
             if not proc_type or proc_params is None:
                 continue
             where = f"Processing({name}_params=...)"
@@ -269,80 +256,52 @@ class ParameterValidator:
                         f"window_size if below 1, absolute time units otherwise), got {ss!r}."
                     )
 
-    def _mode_kwarg(self, key: str):
-        """Look up a mode kwarg from either the named top-level params (e.g.
-        `lag_range`, `curvature_t_threshold`) or from inside `analysis_kwargs`, where
-        mode kwargs without a dedicated named parameter live (e.g. `n_splits`,
-        `gamma_range`, `equalize_n`, `pairs`).
-
-        Returns
-        -------
-        tuple[bool, Any]
-            ``(present, value)``.
-        """
-        if key in self.params:
-            return True, self.params[key]
-        analysis_kwargs = self.params.get('analysis_kwargs') or {}
-        if key in analysis_kwargs:
-            return True, analysis_kwargs[key]
-        return False, None
-
-    def _validate_mode_kwargs(self):
-        """Validates **analysis_kwargs passed to run() for the specific mode. The rigorous correction of a mode that
-        does not extrapolate itself brings its own settings and their checks."""
-        spec = MODES.get(self.mode)
-        mode_schema = dict(spec.settings) if spec is not None else {}
-        corrected = spec is not None and not spec.extrapolates and bool(self._mode_kwarg('rigorous')[1])
-        if corrected:
-            mode_schema = {**RIGOROUS_SETTINGS, **mode_schema}
-        if not mode_schema:
-            return
-
-        # Check required kwargs
-        for key, schema in mode_schema.items():
-            present, _ = self._mode_kwarg(key)
-            if schema.get('required', False) and not present:
-                raise ValueError(
-                    f"Mode '{self.mode}' requires keyword argument '{key}'."
-                )
-
-        # Check types of provided kwargs that match the schema
-        for key, schema in mode_schema.items():
-            present, val = self._mode_kwarg(key)
-            if present and val is not None:
-                expected_type = schema.get('type')
-                if expected_type:
-                    _check_type(val, expected_type, key, f"Keyword argument (mode='{self.mode}')")
+    def _validate_mode_settings(self):
+        """The settings of the mode against its declaration (``Mode.settings``), the mode's own checks, and the
+        settings of the rigorous correction when the call asks for it. A required setting that is missing is
+        refused with the config that takes it."""
+        spec = MODES[self.mode]
+        given, correction = self.call.mode_settings, self.call.rigorous
+        schema = {key: entry for key, entry in spec.settings.items()
+                  if key != 'n_workers' and key != 'rigorous' and key not in RIGOROUS_SETTINGS}
+        for key, entry in schema.items():
+            if entry.get('required') and given.get(key) is None:
+                raise ValueError(f"mode='{self.mode}' needs {key}. Pass it in the config of the mode, as in "
+                                 f"{spec.config.__name__}({key}=...).")
+        checked = [(key, value, schema) for key, value in given.items()]
+        checked += [(key, value, RIGOROUS_SETTINGS) for key, value in (correction or {}).items()]
+        for key, value, declared in checked:
+            expected_type = declared.get(key, {}).get('type')
+            if value is not None and expected_type:
+                _check_type(value, expected_type, key, f"Keyword argument (mode='{self.mode}')")
+        _check_type(self.call.n_workers, int, 'n_workers', "Parameter")
 
         # The mode's own checks of its settings, which its declaration names.
-        if spec is not None and spec.check is not None:
-            spec.check(self)
-        if corrected:
-            check_rigorous_settings(self)
+        if spec.check is not None:
+            spec.check(self.call)
+        if correction is not None:
+            check_rigorous_settings(correction)
 
         # The minimum a setting declares, for one the mode's own checks leave to it.
-        for key, schema in mode_schema.items():
-            present, val = self._mode_kwarg(key)
-            if (present and 'min' in schema and isinstance(val, (int, float)) and not isinstance(val, bool)
-                    and val < schema['min']):
-                raise ValueError(f"{key}={val!r} (mode='{self.mode}') must be at least {schema['min']}.")
+        for key, value, declared in checked:
+            minimum = declared.get(key, {}).get('min')
+            if (minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool)
+                    and value < minimum):
+                raise ValueError(f"{key}={value!r} (mode='{self.mode}') must be at least {minimum}.")
 
     def apply_defaults(self):
-        """Populates missing parameters in base_params with defaults."""
-        bp = self.params["base_params"]
-        verbose = bp.get('verbose', BASE_PARAMS_SCHEMA['verbose']['default'])
-
-        for key, schema in BASE_PARAMS_SCHEMA.items():
-            if key not in bp and 'default' in schema:
-                default_val = schema['default']
-                # Apply the default. If default is None, only apply it when the
-                # schema explicitly allows None (i.e. type is a tuple containing type(None)).
-                schema_type = schema['type']
-                type_allows_none = isinstance(schema_type, tuple) and type(None) in schema_type
-                if default_val is not None or type_allows_none:
-                    bp[key] = copy.deepcopy(default_val)
-                    if verbose:
-                        logger.info(f"Parameter '{key}' not specified. Defaulting to {default_val}.")
+        """Fills every setting that the caller left unset: the base settings from the schema, the settings of
+        the mode from its declaration and those of the correction from ``RIGOROUS_SETTINGS``."""
+        bp = self.call.settings
+        filled = base_settings(bp)
+        if bp.get('verbose', BASE_PARAMS_SCHEMA['verbose']['default']):
+            for key in filled:
+                if key not in bp:
+                    logger.info(f"Parameter '{key}' not specified. Defaulting to {filled[key]}.")
+        bp.update(filled)
+        self.call.mode_settings = mode_settings(self.mode, self.call.mode_settings)
+        if self.call.rigorous is not None:
+            self.call.rigorous = rigorous_settings(self.call.rigorous)
 
 
 # The checks of the settings of a call, run before any work. They read the declarations of the modes
@@ -357,8 +316,8 @@ _PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
 
 
 def _stream_processors(reads_w: bool, processor_type_x, processor_type_y, w_processor_type, w_data) -> dict:
-    """Each stream's parameter slot, mapped to the processor that reads it, Y's and W's as _run_flat
-    resolved them."""
+    """Each stream's parameter slot, mapped to the processor that reads it, Y's and W's as the record of the call
+    resolved them (run.resolve_call)."""
     streams = {'processor_params_x': processor_type_x, 'processor_params_y': processor_type_y}
     if reads_w and w_data is not None:
         streams['w_processor_params'] = w_processor_type
@@ -768,8 +727,8 @@ def _check_estimator_params(estimator: Optional[Estimator]) -> None:
         )
 
 
-def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
-                        analysis_kwargs: dict, by_offsets: bool = False) -> None:
+def _check_custom_split(mode: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
+                        by_offsets: bool) -> None:
     """Refuse custom split indices wherever they would index the wrong rows.
 
     The indices address the rows the network trains on. They mean what the
@@ -780,9 +739,8 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
             "Split(train_indices=...) and Split(test_indices=...) are used together. "
             "Pass both or neither."
         )
-    reason = refusal(mode, 'custom_split', rigorous=MODES[mode].extrapolates or bool(analysis_kwargs.get('rigorous')),
-                     by_offsets=by_offsets)
-    if reason is None and analysis_kwargs.get('lag'):
+    reason = refusal(mode, 'custom_split', rigorous=rigorous, by_offsets=by_offsets)
+    if reason is None and lag:
         reason = 'it shifts one half of the data in time by lag'
     if reason is None and processed:
         reason = 'it windows the data first and trains on the windows it builds'

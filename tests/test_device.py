@@ -12,7 +12,7 @@ import pytest
 import neural_mi as nmi
 from neural_mi.analysis import runner as dev
 from neural_mi.analysis.task import run_training_task
-from neural_mi.validation import ParameterValidator
+from neural_mi.defaults import base_settings
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import PAIR, TermRows
 
@@ -73,8 +73,7 @@ def test_a_small_gain_is_not_worth_the_gpu(timings):
 def test_timing_a_task_does_not_train_it():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3)).astype(np.float32)
-    params = {'device': 'cpu', 'batch_size': 64, '_time_steps': True}
-    ParameterValidator({'base_params': params}).apply_defaults()
+    params = base_settings({'device': 'cpu', 'batch_size': 64, '_time_steps': True})
     y = x + rng.standard_normal(x.shape).astype(np.float32)
     timed = run_training_task((TermRows(pair_plan(x, y, params), PAIR), None, params, 'run_0'))
     assert set(timed) == {'seconds_per_step', 'steps_per_epoch'}

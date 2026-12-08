@@ -67,8 +67,9 @@ Each file covers one functional area. Run
 | `test_contract.py` | every mode with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
 | `test_docs_drift.py` | `reference/PARAMETERS.md` against every config field, default and processor parameter, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |
-| `test_schema_defaults.py` | every default below `run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A list in the test names the signatures that break this today, each with the step that removes it. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
+| `test_schema_defaults.py` | every default below `run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any mode through the same `build_results` every mode uses, for the tests of `Results` and its plots |
+| `call_factory.py` | not a test: builds records of a call (`run.Call`) with chosen fields, for the tests of the checks that read a record |
 
 ### Estimators and bounds
 
@@ -137,11 +138,11 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `nan_streak`, sweep guards, and the mode/option combinations that are defined but easy to leave unexercised |
-| `test_validation.py` | `ParameterValidator` and `DataValidator`, plus integration-level checks through `nmi.run` |
+| `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through `nmi.run` |
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
 | `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line |
 | `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line |
-| `test_run_config_api.py` | the config-object call surface of `run()` |
+| `test_run_config_api.py` | the config-object call surface of `run()`: the record of the call (`resolve_call`) that `run()` hands the engine, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
 | `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every mode: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |
 | `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts and `run()`'s signature against it, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |

@@ -49,8 +49,6 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # that removes it. The function is '' for an import at the top of a module. E-14 empties both lists, so it also
 # takes the entries that no earlier step names.
 UPWARD = {
-    # E-12 gives each analysis function its resolved settings.
-    ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
     ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
     ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
@@ -68,8 +66,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # E-12 gives each analysis function its resolved settings.
-    ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
     ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
     ('data.check', '_held_out_count', 'training.trainer'): 'E-14',

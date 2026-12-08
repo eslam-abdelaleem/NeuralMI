@@ -3,8 +3,8 @@
 A setting is read when the engine looks it up by name (a subscript load,
 ``.get``, ``.pop``, ``.setdefault``, an ``in`` test or the schema's accessors
 ``setting`` and ``default_of``), takes it as a named
-parameter of one of its functions, or uses it inside ``_run_flat()`` for
-anything other than copying it into the settings. The modules that only declare
+parameter of one of its functions, or uses it inside ``run()`` or
+``resolve_call()`` for anything other than copying it into the settings. The modules that only declare
 or validate settings do not count. A setting that is accepted and then ignored
 fails, whether it is declared in ``defaults.py`` or only in a config class.
 """
@@ -21,16 +21,13 @@ from neural_mi.analysis.modes import MODES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
 DECLARED = {'defaults.py', 'config.py', 'validation.py'}
-ROUTING = {'run', '_run_flat'}
+ROUTING = {'run', 'resolve_call'}
 
 
 def _copies_a_setting(node):
-    """``settings['k'] = k`` or ``_inject(settings, 'k', k)``."""
-    if isinstance(node, ast.Assign):
-        return (all(isinstance(t, ast.Subscript) for t in node.targets)
-                and isinstance(node.value, ast.Name))
-    return (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
-            and getattr(node.value.func, 'id', None) == '_inject')
+    """``settings['k'] = k``."""
+    return (isinstance(node, ast.Assign) and all(isinstance(t, ast.Subscript) for t in node.targets)
+            and isinstance(node.value, ast.Name))
 
 
 def _uses_in(function):

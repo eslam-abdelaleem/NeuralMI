@@ -21,7 +21,7 @@ moved in time.
 
 | file | contents |
 |---|---|
-| `neural_mi/run.py` | `run()` (converts the config objects into keyword arguments for `_run_flat()`); `_run_flat()` (validates, applies defaults, builds the call's row plan and cuts its rows once or leaves them to the tasks, and calls the producer); the announcement of the call (`_announce_call`) and the loop over preparations (`_run_preparation_grid`) |
+| `neural_mi/run.py` | `run()` builds the record of the call (`Call`) with `resolve_call` and hands it to the engine. `resolve_call` reads each config through `settings()` and runs the checks that read the call as a whole. `_run` seeds the call, announces what it costs (`_announce_call`) and runs the loop over preparations (`_run_preparation_grid`). `_estimate` checks the record and fills its defaults, builds the plan of the rows, runs the producer and builds the result |
 | `neural_mi/config.py` | the config dataclasses, `Processing` through `Pairwise`, and `as_config` |
 | `neural_mi/defaults.py` | `BASE_PARAMS_SCHEMA` and `PROCESSOR_DEFAULTS` (with `PROCESSOR_PARAMS_SCHEMA`, the names it declares): every setting's type and default. A mode's own settings are part of its declaration in `analysis/modes.py` |
 | `neural_mi/validation.py` | `ParameterValidator`, the allowed values (`ALLOWED_VALUES`, read from the tables and the constants beside the code of each setting), the per-stream processor checks, and the checks of the settings that `run()` runs before any work (`_check_grid`, `_warn_ineffective_settings`, `_check_requests` and the others). Each mode's own check is in the module of its procedure, and `MODES` names it |
@@ -38,7 +38,7 @@ moved in time.
 
 | file | contents |
 |---|---|
-| `modes.py` | `estimates`, the one function that returns the rows of the plain estimates or of the fits of the gamma ladders of the parts that an analysis asks for, the producers that call it, `correction_of` (it resolves the settings of the rigorous correction once into `ctx['rigorous']`), `prepare_offsets` (it builds the rows of a quantity defined by time offsets from the series of its streams), and `MODES`. `MODES` declares each mode once: its producer, its config class, the axis it adds, what it accepts (repeats, a grid, `rigorous`, a permutation null, returned embeddings, custom split indices), the streams that it uses and the settings that it sets itself. `produce()` runs a mode's producer. A producer takes the prepared data and the grid and returns the repeat rows, the per-configuration details and the columns to aggregate |
+| `modes.py` | `estimates`, the one function that returns the rows of the plain estimates or of the fits of the gamma ladders of the parts that an analysis asks for, the producers that call it, `mode_settings` (it resolves the settings of a mode from its declaration), `view_of` (it builds the view that a result carries), `prepare_offsets` (it builds the rows of a quantity defined by time offsets from the series of its streams), and `MODES`. `MODES` declares each mode once: its producer, its config class, the axis it adds, what it accepts (repeats, a grid, `rigorous`, a permutation null, returned embeddings, custom split indices), the settings that it sets itself and the names of its figure, its summary and its overlay. `produce()` runs a mode's producer. A producer takes the prepared data and the grid and returns the repeat rows, the per-configuration details and the columns to aggregate |
 | `assemble.py` | `build_results` and `aggregate` (repeat rows into `runs` and `dataframe`), `merge_results` (the parts of a grid that is prepared once per value into one result), `convert_record` (the one conversion from nats), `NETWORK_KEYS` (what a trained network reports about itself) |
 | `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
 | `runner.py` | `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers, and `workers_for`, the rule that gives the workers to the outermost list with more than one task. `choose_device` and `with_device` give the device a call trains on when it names none. It is chosen once per call (`one_call`) by timing the first network on the CPU and, when the call is long enough, on the GPU |
@@ -70,15 +70,7 @@ is the same for every mode.
 
 ### One place for a default
 
-Every setting's default is written once, in `BASE_PARAMS_SCHEMA`
-(`neural_mi/defaults.py`). Code below `run()` reads a setting with
-`defaults.setting(params, name)`. This function falls back to that default.
-Below the public signatures, every signature default of a setting is
-`defaults.default_of(name)`. `run()`, the named quantities and `_run_flat` still
-have literal defaults in their signatures. `tests/test_schema_defaults.py`
-checks the signatures of `Trainer` and of the encoder, decoder and critic
-classes against the schema and fails on any default written a second time as a
-literal.
+Every setting's default is written once, in `BASE_PARAMS_SCHEMA` (`neural_mi/defaults.py`). `ParameterValidator.apply_defaults` fills the settings that a call leaves unset from it (`defaults.base_settings`). Code below `run()` reads a setting with `defaults.setting(params, name)`. This function falls back to that default. Below the public signatures, every signature default of a setting is `defaults.default_of(name)`. Only `run()` and the named quantities have literal defaults in their signatures. `tests/test_schema_defaults.py` checks the signatures of `Trainer` and of the encoder, decoder and critic classes against the schema and fails on any default written a second time as a literal.
 
 `build_critic` uses only the settings in `models.factory.ARCHITECTURE_KEYS`. `save_network` saves exactly these settings with a network, so `extract_embeddings` rebuilds the network as it was trained. A value that pickle cannot store, such as a class defined inside a function, is saved as its name. `extract_embeddings` then requires that value in `base_params`.
 
@@ -128,21 +120,7 @@ its plan.
 
 ### Settings that change the preparation of a call
 
-A call prepares its data once. It builds the rows or leaves them to each task,
-records their geometry and runs the data check. Every configuration of its grid
-then trains on that preparation. Three kinds of grid key change the preparation
-itself. A processor parameter, such as `window_size`, changes the rows.
-`Model(input_scaling=...)` sets how the encoders scale each stream. `_run_flat`
-works out this scaling once from the kind of rows that each stream gives.
-`Training(shift_windows=...)` sets whether the rows are cut once for the whole
-call or by each task, so that they can move. `defaults.PREPARATION_SETTINGS`
-lists these last two settings. For a grid over any of these keys,
-`_run_preparation_grid` prepares the data once per combination of their values,
-runs the rest of the grid on each preparation and merges the parts with
-`merge_results`. Configurations keep the order of the full grid. Each
-configuration therefore computes what a separate call with its settings
-computes. `tests/test_grid_contract.py` checks this for every setting that a
-grid accepts. A window of a quantity defined by time offsets is a key of this grid, given as a list to its function or in `sweep_grid`, with one preparation of the rows for each value. A lag in the grid shifts X against the other streams for each value (`analysis.lag._shift_streams`), as `mode='lag'` does. With `Lag(equalize_n=True)` every lag keeps as many rows as the lag with the fewest has. Each part names its saved networks with its values through the labels that every task adds to (`_model_labels`). A processor key that no stream's processor uses is refused.
+A call prepares its data once. It builds the rows or leaves them to each task, records their geometry and runs the data check. Every configuration of its grid then trains on that preparation. Three kinds of grid key change the preparation itself. A processor parameter, such as `window_size`, changes the rows. `Model(input_scaling=...)` sets how the encoders scale each stream. `_estimate` works out this scaling once from the kind of rows that each stream gives. `Training(shift_windows=...)` sets whether the rows are cut once for the whole call or by each task, so that they can move. `defaults.PREPARATION_SETTINGS` lists these last two settings. For a grid over any of these keys, `_run_preparation_grid` prepares the data once per combination of their values, runs the rest of the grid on each preparation and merges the parts with `merge_results`. Each part is a copy of the record of the call with the values of the part. Configurations keep the order of the full grid. Each configuration therefore computes what a separate call with its settings computes. `tests/test_grid_contract.py` checks this for every setting that a grid accepts. A window of a quantity defined by time offsets is a key of this grid, given as a list to its function or in `sweep_grid`, with one preparation of the rows for each value. A lag in the grid shifts X against the other streams for each value (`analysis.lag._shift_streams`), as `mode='lag'` does. With `Lag(equalize_n=True)` every lag keeps as many rows as the lag with the fewest has. Each part names its saved networks with its values through the labels that every task adds to (`_model_labels`). A processor key that no stream's processor uses is refused.
 
 A check or a message that runs once per call reads its settings from every configuration of the grid (`data.check._grid_settings`) rather than from the base configuration alone. Examples are the count of held-out rows in the data check, the advice for a small dataset and the check that a sequential encoder has a time axis.
 
@@ -198,7 +176,7 @@ both sides of the split. A random split suits only independent samples.
 
 ### Preprocessing and the data check
 
-`neural_mi/preprocessing.py` contains every transform of the data: the channel transforms, the autoregressive whitening and the interface that a transform of your own follows. `training.spectrum._whiten` (the embedding spectrum) and `ksg.prepare` use the same `ZScore`, `ZCA` and `Copula`. `data.streams.prepare` applies a `Preprocessing` to the streams of a call and runs the data check of `data/check.py` on the result. Every path calls it once before rows are built. `_run_flat` calls it on the streams that a processor cuts and on rows given. `modes.prepare_offsets` calls it on the series of a quantity defined by time offsets, after any grid and before `estimate.offsets_plan`. The named quantities remove `preprocessing` from what they pass to `run()`. `run()` then receives rows and skips its own check when `_rows` shows that a quantity built them. The part of the check that needs the rows (`data.check._warn_small_sample`) runs on every route, at the point where the route counts its rows: once in `_run_flat` for rows cut there or passed in, at offset 0 for rows that each task cuts, once per preparation of a grid (`_run_preparation_grid`) and on the histories of transfer entropy (`tests/test_data_check_routes.py`).
+`neural_mi/preprocessing.py` contains every transform of the data: the channel transforms, the autoregressive whitening and the interface that a transform of your own follows. `training.spectrum._whiten` (the embedding spectrum) and `ksg.prepare` use the same `ZScore`, `ZCA` and `Copula`. `data.streams.prepare` applies a `Preprocessing` to the streams of a call and runs the data check of `data/check.py` on the result. Every path calls it once before rows are built. `_estimate` calls it on the streams that a processor cuts and on rows given. `modes.prepare_offsets` calls it on the series of a quantity defined by time offsets, after any grid and before `estimate.offsets_plan`. The named quantities remove `preprocessing` from what they pass to `run()`. `run()` then receives rows and skips its own check when `_rows` shows that a quantity built them. The part of the check that needs the rows (`data.check._warn_small_sample`) runs on every route, at the point where the route counts its rows: once in `_estimate` for rows cut there or passed in, at offset 0 for rows that each task cuts, once per preparation of a grid (`_run_preparation_grid`) and on the histories of transfer entropy (`tests/test_data_check_routes.py`).
 
 ### Rows in time order
 

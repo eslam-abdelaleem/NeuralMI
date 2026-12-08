@@ -706,14 +706,15 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
         )
 
 
-def check_rigorous_settings(validator) -> None:
-    """curvature_t_threshold is positive and confidence_level lies in (0, 1)."""
-    dt = validator.params.get('curvature_t_threshold')
+def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
+    """curvature_t_threshold is positive and confidence_level lies in (0, 1), among the settings of the rigorous
+    correction that a call gave."""
+    dt = settings.get('curvature_t_threshold')
     if dt is not None and (not isinstance(dt, (int, float)) or dt <= 0):
         raise ValueError(
             f"curvature_t_threshold must be a positive float, got {dt!r}."
         )
-    cl = validator.params.get('confidence_level')
+    cl = settings.get('confidence_level')
     if cl is not None and (not isinstance(cl, (int, float)) or not (0 < cl < 1)):
         raise ValueError(
             f"confidence_level must be a float in (0, 1), got {cl!r}."

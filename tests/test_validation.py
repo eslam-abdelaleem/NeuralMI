@@ -5,16 +5,10 @@ import neural_mi as nmi
 from neural_mi import Training, Estimator, Processing, Rigorous
 from neural_mi.validation import ParameterValidator, DataValidator
 from neural_mi.exceptions import DataShapeError
-
-def get_valid_params():
-    return {"mode": "estimate", "base_params": {"n_epochs": 1}, "processor_type_x": "continuous", "processor_params_x": {}}
+from tests.call_factory import make_call
 
 def test_param_validator_success():
-    ParameterValidator(get_valid_params()).validate()
-
-def test_param_validator_missing_base_params():
-    with pytest.raises(ValueError, match="'base_params' is required"):
-        ParameterValidator({"mode": "estimate"}).validate()
+    ParameterValidator(make_call(settings={"n_epochs": 1}, streams={'x': ('continuous', {})})).validate()
 
 def test_data_validator_success():
     x = np.random.randn(5, 100)
@@ -33,11 +27,11 @@ def test_data_validator_contains_nan():
 
 def test_param_validator_invalid_types():
     with pytest.raises(TypeError):
-        ParameterValidator({"mode": "estimate", "base_params": {"n_epochs": "5"}}).validate()
+        ParameterValidator(make_call(settings={"n_epochs": "5"})).validate()
 
 def test_param_validator_invalid_values():
     with pytest.raises(ValueError):
-        ParameterValidator({"mode": "estimate", "base_params": {"n_epochs": 0}}).validate()
+        ParameterValidator(make_call(settings={"n_epochs": 0})).validate()
 
 def test_a_sweep_without_a_grid_runs_one_estimate():
     """A sweep needs no grid. Without one it is a single estimate."""
@@ -135,10 +129,9 @@ def test_run_detects_invalid_processor_params(small_data):
 
 
 def test_validator_apply_defaults_logic():
-    params = {'mode': 'estimate', 'base_params': {'n_epochs': 10}}
-    val = ParameterValidator(params)
-    val.apply_defaults()
-    bp = params['base_params']
+    call = make_call(settings={'n_epochs': 10})
+    ParameterValidator(call).apply_defaults()
+    bp = call.settings
     assert bp['n_layers'] == 2
     assert bp['embedding_dim'] == 64
     assert bp['hidden_dim'] == 64
@@ -199,10 +192,8 @@ def test_run_rejects_bool_for_int_param(small_data):
         nmi.run(x, y, training=Training(n_epochs=True), n_workers=1)
 
 
-def test_run_validates_mode_kwargs_living_in_analysis_kwargs(small_data):
-    """Mode kwargs with no dedicated named parameter (e.g. Rigorous.residual_threshold)
-    live inside **analysis_kwargs at the engine boundary, and they are type-checked
-    there too."""
+def test_run_validates_the_settings_of_the_correction(small_data):
+    """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of a mode."""
     x, y = small_data
     with pytest.raises(TypeError, match="residual_threshold"):
         nmi.run(x, y, mode='rigorous', rigorous=Rigorous(residual_threshold='bad'),
@@ -215,3 +206,22 @@ def test_run_refuses_a_config_it_does_not_take(small_data):
         nmi.run(x, y, mode='sweep', sweep_grid={'embedding_dim': [4, 8]},
                 sweep={'max_samples_per_task': 10},
                 training=Training(n_epochs=1), n_workers=1)
+
+
+def test_a_missing_required_mode_setting_names_its_config():
+    """A setting that a mode needs and the call leaves out is refused with the config that takes it."""
+    with pytest.raises(ValueError, match=r"mode='lag' needs lag_range\. Pass it in the config of the mode, as in "
+                                         r"Lag\(lag_range=\.\.\.\)"):
+        ParameterValidator(make_call(mode='lag')).validate()
+    with pytest.raises(ValueError, match=r"mode='precision' needs tau_grid"):
+        ParameterValidator(make_call(mode='precision')).validate()
+
+
+def test_the_defaults_of_the_mode_and_of_the_correction_are_filled():
+    """apply_defaults fills the settings of the mode from its declaration and those of the correction from
+    RIGOROUS_SETTINGS."""
+    from neural_mi.defaults import rigorous_settings
+    call = make_call(mode='lag', mode_settings={'lag_range': [0, 1]}, rigorous={'min_gamma_points': 3})
+    ParameterValidator(call).apply_defaults()
+    assert call.mode_settings == {'lag_range': [0, 1], 'equalize_n': False}
+    assert call.rigorous == rigorous_settings({'min_gamma_points': 3})

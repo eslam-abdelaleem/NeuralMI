@@ -41,7 +41,7 @@ from neural_mi.analysis.estimate import (combine_results, offsets_of, offsets_pl
 from neural_mi.analysis.dimensionality import check_dimensionality_settings
 from neural_mi.analysis.lag import check_lag_settings
 from neural_mi.analysis.precision import check_precision_settings
-from neural_mi.analysis.ladder import (check_rigorous_settings, fit_ladders, ladder_tables, ladder_tasks,
+from neural_mi.analysis.ladder import (fit_ladders, ladder_tables, ladder_tasks,
                                        refuse_valueless, rungs_left_out)
 from neural_mi.analysis.dimensionality import _best, _curve, run_dimensionality_analysis
 from neural_mi.analysis.lag import lag_plans
@@ -380,21 +380,6 @@ def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worke
     return produced
 
 
-def quantity_of(call) -> QuantityKind:
-    """The quantity of a call: the kind that it names, the quantity of its mode, or plain MI."""
-    return call.quantity
-
-
-def correction_of(call) -> Optional[Dict[str, Any]]:
-    """The resolved settings of the rigorous correction when the call asks for it, or None. A call asks for it
-    with a mode that extrapolates or with ``rigorous=True`` on the config of its quantity. The record of the
-    call notes that it did."""
-    if not (MODES[call.mode].extrapolates or call.rigorous):
-        return None
-    call.record['rigorous'] = True
-    return _correction_settings(call)
-
-
 # ---------------------------------------------------------------------------
 # Lag: one estimate per lag
 # ---------------------------------------------------------------------------
@@ -564,9 +549,8 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Each mode's own settings for its producer (its ctx), prepared from the call
-# (run._run_flat builds ``call``). A mode that builds its own rows from the
-# series puts them in call.x_run, call.y_run and call.w_run.
+# Each mode's own settings for its producer (its ctx), prepared from the record of the call (run.Call). The
+# settings of the record are resolved.
 # ---------------------------------------------------------------------------
 
 # The settings a mode's config gives run(), each with its type, bounds and default.
@@ -577,42 +561,21 @@ _DIFFERENCE_SETTINGS = {**_WORKERS, 'rigorous': {'type': bool, 'default': False}
                         'gamma_range': RIGOROUS_SETTINGS['gamma_range'], **_FIT}
 
 
-def _correction_settings(call) -> Dict[str, Any]:
-    """The resolved settings of the rigorous correction of a call (defaults.rigorous_settings)."""
-    return rigorous_settings({**call.analysis_kwargs, 'curvature_t_threshold': call.curvature_t_threshold,
-                              'min_gamma_points': call.min_gamma_points, 'confidence_level': call.confidence_level})
-
-
 def _prepare_lag(call) -> Dict[str, Any]:
-    # `lag_range` reaches here already unpacked from Lag(...) by run(); the
-    # analysis_kwargs fallback covers direct _run_flat callers.
-    lag_range = call.lag_range if call.lag_range is not None else call.analysis_kwargs.get('lag_range')
-    if lag_range is None:
-        raise ValueError(
-            "`lag_range` must be provided for mode='lag'. Pass it in the per-mode "
-            "config: nmi.run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))."
-        )
-    call.record['lag_range'] = list(lag_range)
-    return {'lag_range': lag_range, 'equalize_n': call.analysis_kwargs.get('equalize_n', False)}
+    return {'lag_range': call.mode_settings['lag_range'], 'equalize_n': call.mode_settings['equalize_n']}
 
 
 def _prepare_precision(call) -> Dict[str, Any]:
-    if call.tau_grid is None:
-        raise ValueError("`tau_grid` must be provided for mode='precision'.")
-    call.record['tau_grid'] = list(call.tau_grid)
-    return {'precision_kwargs': mode_settings('precision', dict(
-        tau_grid=call.tau_grid, corrupt_target=call.corrupt_target, corruption_method=call.corruption_method,
-        n_noise_samples=call.n_noise_samples, threshold_ratio=call.threshold_ratio))}
+    return {'precision_kwargs': dict(call.mode_settings)}
 
 
 def _prepare_dimensionality(call) -> Dict[str, Any]:
-    return {'dim_kwargs': mode_settings('dimensionality', call.analysis_kwargs), 'user_set_keys': call.user_set_keys}
+    return {'dim_kwargs': dict(call.mode_settings), 'user_set_keys': call.set_by_caller}
 
 
 def _prepare_pairwise(call) -> Dict[str, Any]:
-    call.y_run = call.y_run if call.y_data is not None else None
-    return {'pairs': call.analysis_kwargs.get('pairs'), 'channel_names_x': call.channel_names_x,
-            'channel_names_y': call.channel_names_y}
+    return {'pairs': call.mode_settings.get('pairs'), 'channel_names_x': call.labels.get('channel_names_x'),
+            'channel_names_y': call.labels.get('channel_names_y')}
 
 
 def _series_of(data, name: str, where: str):
@@ -631,7 +594,7 @@ def _series_of(data, name: str, where: str):
     return tensor
 
 
-def prepare_offsets(call) -> Dict[str, Any]:
+def prepare_offsets(call) -> Tuple[Any, Dict[str, Any]]:
     """The second case of the plan of a call: a quantity defined by time offsets builds its rows by offset from
     the series of its streams (:func:`neural_mi.analysis.estimate.offsets_plan`).
 
@@ -640,23 +603,23 @@ def prepare_offsets(call) -> Dict[str, Any]:
     read with X's when they have none. Without one, each stream is a regularly sampled series already,
     ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
     (:func:`neural_mi.data.streams.prepare`). A rate quantity (``preprocessing.RATE_QUANTITIES``) takes no time
-    transform. The plan of the rows becomes ``call.x_run``, and the data check counts its rows. With
-    ``bidirectional`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``. A kind of
-    several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
+    transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
+    (its ctx). With ``bidirectional`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
+    A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
     declaration says what it computes then.
     """
     kind, parameters = call.quantity, call.quantity_parameters
     where = f"mode='{call.mode}'" if MODES[call.mode].quantity is kind else f"{kind.name}()"
     streams = call.streams
-    processors = {name: call.processor_of.get(name) for name in streams}
+    processors = {name: entry['processor'] for name, entry in streams.items()}
     if any(processor is not None for processor in processors.values()):
         series = one_step_series(OrderedDict(
-            (name, dict(data=data, time=call.times.get(name), processor_type=processors[name],
-                        processor_params=call.processor_params.get(name))) for name, data in streams.items()), where)
+            (name, dict(data=entry['data'], time=entry['time'], processor_type=entry['processor'],
+                        processor_params=entry['params'])) for name, entry in streams.items()), where)
     else:
-        series = OrderedDict((name, _series_of(data, name, where)) for name, data in streams.items())
-    kinds = {name: stream_kind_of(processors[name], call.processor_params.get(name)) for name in series}
-    params = call.base_params
+        series = OrderedDict((name, _series_of(entry['data'], name, where)) for name, entry in streams.items())
+    kinds = {name: stream_kind_of(processors[name], streams[name]['params']) for name in series}
+    params = call.settings
     reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
     series = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
                      encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'), kinds[name])
@@ -681,10 +644,9 @@ def prepare_offsets(call) -> Dict[str, Any]:
     n_rows = kept_rows(len(plan), params)
     logger.info(f"{kind.label}: {n_rows} valid samples.")
     data_check._warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
-                                  processors=processors, sweep_grid=call.sweep_grid,
+                                  processors=processors, sweep_grid=call.grid,
                                   encoder_scales=_encoders_scale(params, processors))
-    call.x_run, call.y_run, call.w_run = plan, None, None
-    return ctx
+    return plan, ctx
 
 
 # ---------------------------------------------------------------------------
@@ -725,9 +687,9 @@ class Mode:
     critic: Optional[str] = None
     # The settings it sets itself when the caller left them unset: (params, user_set, has_y) -> settings.
     overrides: Optional[Callable[[Dict[str, Any], set, bool], Dict[str, Any]]] = None
-    # Prepares its own settings for its producer (its ctx) from the call, which run._run_flat builds.
+    # Prepares its own settings for its producer (its ctx) from the record of the call (run.Call).
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
-    # Checks its own settings (validation.ParameterValidator).
+    # Checks its own settings in the record of the call (validation.ParameterValidator).
     check: Optional[Callable[[Any], None]] = None
     # Its result is an extrapolation.
     extrapolates: bool = False
@@ -762,7 +724,7 @@ MODES: Dict[str, Mode] = {
     'sweep': Mode(produce_estimates, ranks=True, figure='training', summary='sweep'),
     'rigorous': Mode(produce_estimates, config=Rigorous,
                      settings={**_WORKERS, **RIGOROUS_SETTINGS},
-                     check=check_rigorous_settings, extrapolates=True, figure='extrapolation',
+                     extrapolates=True, figure='extrapolation',
                      overlay='extrapolations'),
     'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
@@ -845,10 +807,12 @@ MODES: Dict[str, Mode] = {
 
 
 def mode_settings(mode: str, given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """Every setting of ``mode`` (``Mode.settings``) but the number of workers: the value in ``given`` that is
-    not None, or else its default (:func:`neural_mi.defaults.resolved`). The analysis function of the mode
-    receives them all."""
-    return {name: value for name, value in resolved(MODES[mode].settings, given).items() if name != 'n_workers'}
+    """Every setting of ``mode`` (``Mode.settings``) but the number of workers and the settings of the rigorous
+    correction: the value in ``given`` that is not None, or else its default (:func:`neural_mi.defaults.resolved`).
+    The analysis function of the mode receives them all."""
+    own = {name: entry for name, entry in MODES[mode].settings.items()
+           if name != 'n_workers' and name != 'rigorous' and name not in RIGOROUS_SETTINGS}
+    return resolved(own, given)
 
 
 def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[bool] = None) -> Dict[str, Any]:

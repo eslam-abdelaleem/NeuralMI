@@ -111,11 +111,8 @@ def run_precision_analysis(
     # every other mode, so every Model, Training and Split setting applies to it,
     # and the task hands back the trainer and the dataset for the sweep below.
     logger.info("Training baseline model at maximum precision...")
-    # A direct caller can pass a partial base_params; fill it from the schema as
-    # run() does, so a direct call trains exactly what run() would.
+    # The settings arrive resolved, as for every analysis.
     params = dict(base_params)
-    from neural_mi.validation import ParameterValidator
-    ParameterValidator({'base_params': params}).apply_defaults()
     # The plan of the pair, built here when its rows do not shift. Rows that shift stay unbuilt, and the
     # trainer keeps the rows at offset 0 for the corruption below (_frozen_eval_x).
     plan = pair_plan(x_data, y_data, params)
@@ -260,9 +257,9 @@ def run_precision_analysis(
     }
 
 
-def check_precision_settings(validator) -> None:
+def check_precision_settings(call) -> None:
     """threshold_ratio lies in (0, 1]."""
-    tr = validator.params.get('threshold_ratio')
+    tr = call.mode_settings.get('threshold_ratio')
     if tr is not None:
         ratios = tr if isinstance(tr, (list, tuple)) else [tr]
         for r in ratios:

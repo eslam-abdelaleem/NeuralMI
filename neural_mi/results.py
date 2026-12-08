@@ -128,6 +128,14 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
     return lines
 
 
+def _top_se(result: 'Results', row: Optional[pd.Series] = None) -> float:
+    """``Training(top_se=...)`` of the call that made ``result``: the value of the configuration ``row`` when the
+    grid varies it, else the value that the call recorded in ``params['base_params']``, or else its default."""
+    if row is not None and 'top_se' in row.index:
+        return float(row['top_se'])
+    return setting(result.params.get('base_params') or {}, 'top_se')
+
+
 def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
     """The best configuration of a sweep by held-out MI, and those within ``top_se`` standard errors of it
     (:attr:`Results.best`)."""
@@ -142,7 +150,7 @@ def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
         return ', '.join(f"{k}={best[k].iloc[i]}" for k in keys)
     lines = [f"  Best by held-out MI : {name(0)} ({held.iloc[0]:.4f} {units} held out)"]
     if len(best) > 1:
-        lines.append(f"  Within Training(top_se={setting(result.params, 'top_se'):g}) standard errors of it:")
+        lines.append(f"  Within Training(top_se={_top_se(result, best.iloc[0]):g}) standard errors of it:")
         lines += [f"    {name(i)} ({held.iloc[i]:.4f} {units} held out)" for i in range(1, len(best))]
     return lines
 
@@ -334,7 +342,7 @@ class Results:
         to_nats = LN2 if setting(self.params, 'output_units') == 'bits' else 1.0
         rows = self.runs.loc[self.runs['config_id'] == top['config_id'], 'eval_size'].dropna()
         floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
-                           setting(self.params, 'top_se')) / to_nats
+                           _top_se(self, top)) / to_nats
         keys = [k for k in self.params.get('config_keys') or [] if k in df.columns]
         near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
         return near[['config_id', *keys, 'test_mi_mean', 'mi_mean']].reset_index(drop=True)

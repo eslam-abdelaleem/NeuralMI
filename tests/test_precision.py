@@ -7,11 +7,12 @@ import pandas as pd
 
 import neural_mi.analysis.precision as precision_module
 from neural_mi.analysis.modes import mode_settings
+from neural_mi.defaults import base_settings
 
 
 def run_precision_analysis(x, y, params, **given):
-    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them."""
-    return precision_module.run_precision_analysis(x, y, params, **mode_settings('precision', given))
+    """The analysis with its settings resolved from ``params`` and ``given``, as a call resolves them."""
+    return precision_module.run_precision_analysis(x, y, base_settings(params), **mode_settings('precision', given))
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shift_windowing import WindowShifter
 from neural_mi.training.trainer import Trainer

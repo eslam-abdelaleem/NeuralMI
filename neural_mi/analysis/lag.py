@@ -155,9 +155,9 @@ def lag_plans(plan: RowPlan, params: Dict[str, Any], lag_range, equalize_n: bool
             for lag in lag_range]
 
 
-def check_lag_settings(validator) -> None:
+def check_lag_settings(call) -> None:
     """lag_range entries must be numeric (int for sample lags, float for time lags)."""
-    _, lr = validator._mode_kwarg('lag_range')
+    lr = call.mode_settings.get('lag_range')
     if lr is not None:
         items = list(lr)
         non_numeric = [x for x in items

@@ -753,21 +753,21 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_s
             break
 
 
-def check_dimensionality_settings(validator) -> None:
+def check_dimensionality_settings(call) -> None:
     """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
     for key in ('n_splits', 'n_restarts'):
-        _, n = validator._mode_kwarg(key)
+        n = call.mode_settings.get(key)
         if n is not None and (not isinstance(n, (int, np.integer))
                               or isinstance(n, bool) or n < 1):
             raise ValueError(f"{key} must be a whole number of 1 or more, got {n!r}.")
-    _, ratio = validator._mode_kwarg('saturation_ratio')
+    ratio = call.mode_settings.get('saturation_ratio')
     if ratio is not None and not (0 < ratio <= 1):
         raise ValueError(f"saturation_ratio must lie in (0, 1], got {ratio!r}.")
-    _, ref = validator._mode_kwarg('reference_dim')
+    ref = call.mode_settings.get('reference_dim')
     if ref is not None and (not isinstance(ref, (int, np.integer))
                             or isinstance(ref, bool) or ref < 2):
         raise ValueError(f"reference_dim must be a whole number of 2 or more, got {ref!r}.")
-    _, dims = validator._mode_kwarg('embedding_dims')
+    dims = call.mode_settings.get('embedding_dims')
     if dims is not None:
         dims = list(dims)
         bad = [k for k in dims if not isinstance(k, (int, np.integer))
@@ -780,7 +780,7 @@ def check_dimensionality_settings(validator) -> None:
     # The two sides of this mode are two halves of one recording. An
     # encoder that differs between them is allowed and reported, because
     # it is usually unintended.
-    _bp = validator.params.get('base_params') or {}
+    _bp = call.settings
     _y_side = [k for k in ('embedding_model_y', 'custom_embedding_cls_y',
                            'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
                if _bp.get(k) is not None]

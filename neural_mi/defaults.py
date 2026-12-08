@@ -364,6 +364,19 @@ def processor_setting(processor: str, params: Dict[str, Any], name: str) -> Any:
     return params[name] if name in params else copy.copy(PROCESSOR_DEFAULTS[processor][name])
 
 
+def base_settings(given: Mapping[str, Any]) -> Dict[str, Any]:
+    """The base settings ``given`` with every setting that they leave out taken from the schema
+    (:data:`BASE_PARAMS_SCHEMA`). A default of None is taken only when the type of the setting allows None. A
+    mutable default comes as a copy."""
+    out = dict(given)
+    for key, schema in BASE_PARAMS_SCHEMA.items():
+        if key not in out and 'default' in schema:
+            allows_none = isinstance(schema['type'], tuple) and type(None) in schema['type']
+            if schema['default'] is not None or allows_none:
+                out[key] = copy.deepcopy(schema['default'])
+    return out
+
+
 def default_of(name: str) -> Any:
     """The schema's default for setting ``name``: the one place a default is written. A mutable default comes
     back as a copy, so a caller cannot change it for every other caller."""

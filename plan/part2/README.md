@@ -3140,7 +3140,7 @@ contain nothing.
 - [x] E-09 `run()` takes the quantity, and the named functions call `run()`
 - [x] E-10 One preparation loop
 - [x] E-11 A result describes itself
-- [ ] E-12 One call record
+- [x] E-12 One call record
 - [ ] E-13 A typed task record
 - [ ] E-14 `run.py` becomes `engine.py`, and `modes.py` keeps the declaration only
 

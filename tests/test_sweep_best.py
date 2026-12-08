@@ -20,7 +20,8 @@ def _sweep(held, top_se=1.0, units='bits', eval_size=100):
     dataframe = pd.DataFrame({'config_id': range(n), 'hidden_dim': [8 * 2 ** i for i in range(n)],
                               'mi_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
     runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
-    params = {'config_keys': ['hidden_dim'], 'output_units': units, 'top_se': top_se}
+    # A call records Training(top_se=...) among its settings.
+    params = {'config_keys': ['hidden_dim'], 'output_units': units, 'base_params': {'top_se': top_se}}
     return Results(mode='sweep', params=params, dataframe=dataframe, runs=runs, view=view_of('sweep'))
 
 
@@ -64,3 +65,14 @@ def test_a_sweep_through_run_ranks_its_configurations():
     best = result.best
     assert best['test_mi_mean'].iloc[0] == result.dataframe['test_mi_mean'].max()
     assert best['config_id'].iloc[0] in result.config_ids
+
+
+def test_best_reads_the_top_se_of_the_call():
+    """best reads Training(top_se=...) of the call. The call records it among its settings. With top_se=0 only the
+    best configuration is left."""
+    x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.run(x, y, mode='sweep', sweep_grid={'hidden_dim': [4, 8, 32]},
+                         training=nmi.Training(n_epochs=3, top_se=0.0), show_progress=False, seed=0, verbose=False)
+    assert len(result.best) == 1
