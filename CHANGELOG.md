@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the pairs of `mode='pairwise'` run on the runner
+
+The channel pairs go to `run_tasks` instead of `_dispatch_pairs`. The sweep of a pair asks for the workers of the call, and the rule of the runner gives them to it only when the call has one pair. `_dispatch_pairs` and `_run_pair_task_for_pool` are gone. No number changes.
+
 ### Changed: the ladder of a difference runs on the runner
 
 `run_rigorous_scalar_analysis` hands the chunks of every gamma to `run_tasks` instead of its own loop. The terms of a chunk train in sequence inside its task, as before. No number changes.

@@ -26,14 +26,12 @@ Results are returned as a :class:`pandas.DataFrame` with columns
 import torch
 import numpy as np
 import pandas as pd
-from tqdm.auto import tqdm
 from typing import Dict, Any, Optional, List, Tuple
 
 from neural_mi.defaults import setting
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.messages import logger
-from neural_mi.parallel import CapturedTask, released
-from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.analysis.assemble import embedding_values, network_values
@@ -60,11 +58,11 @@ def _slice_channel(data, k: int):
 def _run_pair_task(args: tuple) -> Dict[str, Any]:
     """Run one channel pair's MI sweep and return its summary row.
 
-    ``n_workers`` here controls the *inner* sweep (e.g. averaging over a
-    ``run_id`` sweep_grid for one pair), kept separate from how many pairs
-    are dispatched concurrently, set by the caller (see ``_dispatch_pairs``).
+    The sweep of the pair asks for the ``n_workers`` of the call. It gets them only when the call has one pair,
+    because the list of pairs takes the workers otherwise (neural_mi/analysis/runner.py, ``workers_for``).
     """
     i, j, xi, yj, base_params, sweep_grid, n_workers = args
+    logger.info(f"  Pair ch_x={i}, ch_y={j}")
     base_params = with_model_labels(base_params, ch_x=i, ch_y=j)
     sweep = ParameterSweep(x_data=xi, y_data=yj, base_params=base_params.copy())
     results = sweep.run(sweep_grid=sweep_grid or {}, n_workers=n_workers)
@@ -87,44 +85,6 @@ def _run_pair_task(args: tuple) -> Dict[str, Any]:
             'eval_size': eval_size,
             'runs': [network_values(r) for r in results],
             'embeddings': [embedding_values(r) for r in results]}
-
-
-def _run_pair_task_for_pool(args: tuple) -> Dict[str, Any]:
-    """Top-level, picklable wrapper for ``Pool.imap``, forces the inner
-    sweep to ``n_workers=1`` to avoid nested multiprocessing pools, since
-    parallelism is spent across pairs instead (see ``_dispatch_pairs``).
-    """
-    i, j, xi, yj, base_params, sweep_grid = args
-    return _run_pair_task((i, j, xi, yj, base_params, sweep_grid, 1))
-
-
-def _dispatch_pairs(pair_tasks: List[tuple], n_workers: int, show_progress: bool) -> List[Dict[str, Any]]:
-    """Execute per-pair MI sweeps, parallelising *across pairs* when ``n_workers > 1``.
-
-    A single pair forwards ``n_workers`` into its own inner sweep. Multiple
-    pairs with ``n_workers > 1`` are dispatched to a pool opened by
-    ``parallel.worker_pool``, with the inner sweep forced to ``n_workers=1`` to
-    avoid nested pools.
-    """
-    n_pairs = len(pair_tasks)
-
-    if n_workers <= 1 or n_pairs <= 1:
-        inner_workers = n_workers if n_pairs == 1 else 1
-        records = []
-        for idx, (i, j, xi, yj, base_params, sweep_grid) in enumerate(
-            tqdm(pair_tasks, desc="Pairwise MI", disable=not show_progress or n_pairs == 1)
-        ):
-            logger.info(f"  Pair {idx + 1}/{n_pairs}: ch_x={i}, ch_y={j}")
-            records.append(_run_pair_task((i, j, xi, yj, base_params, sweep_grid, inner_workers)))
-        return records
-
-    logger.info(f"Parallelising {n_pairs} channel pairs across {n_workers} workers...")
-    with worker_pool(n_workers) as pool:
-        records = list(tqdm(
-            released(pool.imap(CapturedTask(_run_pair_task_for_pool), pair_tasks)), total=n_pairs,
-            desc="Pairwise MI", disable=not show_progress
-        ))
-    return records
 
 
 def run_pairwise_mi(
@@ -222,10 +182,11 @@ def run_pairwise_mi(
         show_progress = setting(base_params, 'show_progress')
         pair_tasks = [
             (i, j, _ensure_cpu(_slice_channel(x_data, i)), _ensure_cpu(_slice_channel(y_data, j)),
-             base_params, sweep_grid)
+             base_params, sweep_grid, n_workers)
             for (i, j) in pairs
         ]
-        records = _dispatch_pairs(pair_tasks, n_workers, show_progress)
+        records = run_tasks(pair_tasks, _run_pair_task, n_workers=n_workers, desc="Pairwise MI",
+                            show_progress=show_progress)
         for rec in records:
             mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
 
@@ -257,10 +218,11 @@ def run_pairwise_mi(
         show_progress = setting(base_params, 'show_progress')
         pair_tasks = [
             (i, j, _ensure_cpu(_slice_channel(x_data, i)), _ensure_cpu(_slice_channel(x_data, j)),
-             base_params, sweep_grid)
+             base_params, sweep_grid, n_workers)
             for (i, j) in pairs
         ]
-        records = _dispatch_pairs(pair_tasks, n_workers, show_progress)
+        records = run_tasks(pair_tasks, _run_pair_task, n_workers=n_workers, desc="Pairwise MI",
+                            show_progress=show_progress)
         for rec in records:
             mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
             mi_matrix[rec['ch_y'], rec['ch_x']] = rec['mi_mean']  # symmetric
