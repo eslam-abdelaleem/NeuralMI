@@ -48,7 +48,8 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import correction_of, networks_of, prepare_offsets, produce, quantity_of, refuse
+from neural_mi.analysis.modes import (correction_of, networks_of, prepare_offsets, produce, quantity_of, refuse,
+                                      view_of)
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
@@ -1273,7 +1274,8 @@ def _run_flat(
                                axis_keys=produced['axis_keys'],
                                mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
                                details=produced['details'],
-                               row_scalars=produced['row_scalars'])
+                               row_scalars=produced['row_scalars'],
+                               view=view_of(mode, ctx['quantity'], ctx['rigorous'] is not None))
         if permutation_test:
             # run() refused a null the mode cannot give (_check_requests).
             trials = permutation_nulls(

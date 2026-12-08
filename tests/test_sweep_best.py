@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 import neural_mi as nmi
+from neural_mi.analysis.modes import view_of
 from neural_mi.results import Results
 
 
@@ -20,7 +21,7 @@ def _sweep(held, top_se=1.0, units='bits', eval_size=100):
                               'mi_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
     runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
     params = {'config_keys': ['hidden_dim'], 'output_units': units, 'top_se': top_se}
-    return Results(mode='sweep', params=params, dataframe=dataframe, runs=runs)
+    return Results(mode='sweep', params=params, dataframe=dataframe, runs=runs, view=view_of('sweep'))
 
 
 def test_the_best_comes_first_and_those_within_top_se_follow():
@@ -50,7 +51,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
 
 def test_only_a_sweep_has_a_best():
     with pytest.raises(ValueError, match="mode='sweep'"):
-        Results(mode='estimate', params={}).best
+        Results(mode='estimate', params={}, view=view_of('estimate')).best
 
 
 def test_a_sweep_through_run_ranks_its_configurations():

@@ -1,8 +1,12 @@
 """The figures of a result: one function for each figure that ``Results.plot`` and ``Results.compare`` draw.
 
-A function of the form ``_draw_*(result, ax, view)`` draws one result on ``ax``. A function of the form
-``_overlay_*(results_list, labels, ax, colours, units, kwargs)`` draws several results on one ``ax``. The
-public plots that they use are in :mod:`neural_mi.visualize.plot`.
+A function of the form ``_draw_*(result, ax, panel)`` draws one configuration of a result on ``ax``. The panel
+holds the configuration's rows, its repeats, its details, the colours, the units, ``show`` and the caller's
+keyword arguments. The function returns the axes and whether it showed them itself. A function of the form
+``_overlay_*(results_list, labels, ax, colours, units, kwargs)`` draws several results on one ``ax``. The view of
+a result (``Results.view``) names its figure in :data:`FIGURES` and its overlay in :data:`OVERLAYS`. It also
+gives the quantity, the terms and the axis that the figures name. The public plots that they use are in
+:mod:`neural_mi.visualize.plot`.
 """
 import matplotlib.pyplot as plt
 import numpy as np
@@ -27,12 +31,12 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
     return ladder, fit
 
 
-def _draw_training(result: 'Results', ax, view):
+def _draw_training(result: 'Results', ax, panel):
     """The held-out curve of each repeat, with the chosen epoch marked."""
-    runs, colours, units, kwargs = view.runs, view.colours, view.units, view.kwargs
+    runs, colours, units, kwargs = panel.runs, panel.colours, panel.units, panel.kwargs
     if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
             or runs['test_mi_history'].isna().all()):
-        row = view.row
+        row = panel.row
         if row is not None and not row.empty and not pd.isna(row.iloc[0].get('mi_mean')):
             r = row.iloc[0]
             _bars(ax, ['MI estimate'], [r['mi_mean']], colours, units, kwargs.pop('title', 'Estimate'))
@@ -85,21 +89,20 @@ def _fit_errors(result: 'Results', frame) -> bool:
     return result._is_rigorous() and 'mi_error' in frame and frame['mi_error'].notna().any()
 
 
-def _draw_axis_curve(result: 'Results', ax, view):
+def _draw_axis_curve(result: 'Results', ax, panel):
     """The MI along the mode's axis, as a curve over a swept key. With the rigorous correction the error bars are
     the half-widths of the fits when each value of the axis has one repeat, and the spread of the repeats
     otherwise."""
-    from neural_mi.analysis.modes import MODES
-    frame = result.dataframe[result.dataframe['config_id'] == view.cid]
-    _plot.plot_sweep_curve(frame, param_col=MODES[result.mode].axis[0],
+    frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
+    _plot.plot_sweep_curve(frame, param_col=result.view['axis'][0],
                            std_col='mi_error' if _fit_errors(result, frame) else 'mi_std',
-                           units=view.units, ax=ax, show=view.show, **view.kwargs)
+                           units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
     return ax, True
 
 
-def _draw_extrapolation(result: 'Results', ax, view):
+def _draw_extrapolation(result: 'Results', ax, panel):
     """Each repeat's ladder and the fit that extrapolates it."""
-    runs, entry, colours, units = view.runs, view.entry, view.colours, view.units
+    runs, entry, colours, units = panel.runs, panel.entry, panel.colours, panel.units
     trainings = entry.get('trainings')
     if trainings is None or runs is None or runs.empty:
         raise ValueError("This rigorous result holds no extrapolation to draw.")
@@ -111,7 +114,7 @@ def _draw_extrapolation(result: 'Results', ax, view):
         _plot.plot_bias_correction_fit(ladder, fit, units=units, ax=ax, show=False,
                                  label=label,
                                  color=None if len(runs) == 1 else colours[i % len(colours)],
-                                 **view.kwargs)
+                                 **panel.kwargs)
         reliable = fit.get('is_reliable')
         prefix = '' if len(runs) == 1 else f"run {rid}: "
         if reliable is False:
@@ -141,48 +144,41 @@ def _bars(ax, labels, values, colours, units, title):
                 f'{val:.3f}', ha='center', va='bottom' if val >= 0 else 'top', fontsize=9)
 
 
-def _draw_components(result: 'Results', ax, view):
-    """A difference quantity's terms and the quantity itself, as bars."""
-    from neural_mi.analysis.modes import MODES
-    kind = MODES[result.mode].quantity
-    r = view.row.iloc[0]
-    labels = [label for _, label in kind.components] + [kind.symbol]
-    values = [r[f'{col}_mean'] for col, _ in kind.components] + [r['mi_mean']]
-    # A named function that runs this mode for another quantity (mi_rate through 'conditional') is
-    # named in the title. The quantity that the mode itself estimates is in the title already.
-    quantity = result.params.get('quantity')
-    own = quantity is None or quantity.replace('_', ' ').lower() == kind.label.lower()
-    title = kind.title if own else f'{quantity} ({kind.title})'
-    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
+def _draw_components(result: 'Results', ax, panel):
+    """A difference quantity's terms and the quantity itself, as bars, with the names that the view gives."""
+    quantity, terms = result.view['quantity'], result.view['terms']
+    r = panel.row.iloc[0]
+    labels = [label for _, label in terms] + [quantity['symbol']]
+    values = [r[f'{key}_mean'] for key, _ in terms] + [r['mi_mean']]
+    _bars(ax, labels, values, panel.colours, panel.units, panel.kwargs.pop('title', quantity['title']))
     return ax, False
 
 
-def _draw_directions(result: 'Results', ax, view):
+def _draw_directions(result: 'Results', ax, panel):
     """Transfer entropy each way, with the directionality index when both were estimated. The title names
     the direction that dominates when the index lies more than ``direction_band`` from zero."""
-    from neural_mi.analysis.modes import MODES
-    kind = MODES[result.mode].quantity
-    band = view.kwargs.pop('direction_band', 0.1)
-    row = view.row
+    quantity = result.view['quantity']
+    band = panel.kwargs.pop('direction_band', 0.1)
+    row = panel.row
     r = row.iloc[0]
-    labels, values = [kind.symbol], [r['mi_mean']]
+    labels, values = [quantity['symbol']], [r['mi_mean']]
     if 'te_yx_mean' in row.columns:
         labels.append('TE(Y→X)')
         values.append(r['te_yx_mean'])
-    title = kind.title
+    title = quantity['title']
     if 'directionality_index_mean' in row.columns:
         di = r['directionality_index_mean']
         verdict = ('X → Y dominates' if di > band else
                    'Y → X dominates' if di < -band else '≈ symmetric')
         title += f'\nDirectionality index = {di:.3f}  ({verdict})'
-    _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
+    _bars(ax, labels, values, panel.colours, panel.units, panel.kwargs.pop('title', title))
     return ax, False
 
 
-def _draw_precision(result: 'Results', ax, view):
+def _draw_precision(result: 'Results', ax, panel):
     """The MI against the corruption level, with the threshold and precision τ."""
-    entry, units, kwargs = view.entry, view.units, view.kwargs
-    df = view.row.sort_values('tau')
+    entry, units, kwargs = panel.entry, panel.units, panel.kwargs
+    df = panel.row.sort_values('tau')
     ax.plot(df['tau'], df['mi_mean'], 'o-', color='steelblue', linewidth=2,
             markersize=5, label='MI vs corruption')
     if 'mi_std' in df.columns and df['mi_std'].notna().any():
@@ -211,9 +207,9 @@ def _draw_precision(result: 'Results', ax, view):
     return ax, False
 
 
-def _draw_matrix(result: 'Results', ax, view):
+def _draw_matrix(result: 'Results', ax, panel):
     """The MI of every pair of channels, as a heatmap."""
-    entry, units, kwargs = view.entry, view.units, view.kwargs
+    entry, units, kwargs = panel.entry, panel.units, panel.kwargs
     matrix = entry.get('mi_matrix')
     if matrix is None:
         raise ValueError("This pairwise result holds no 'mi_matrix' to draw.")
@@ -234,7 +230,7 @@ def _draw_matrix(result: 'Results', ax, view):
     names_y = entry.get('variable_names_y') or [str(i) for i in range(n_rows)]
     # With the rigorous correction each cell also gives the half-width of the fit of its pair.
     errors = None
-    frame = result.dataframe[result.dataframe['config_id'] == view.cid] if result.dataframe is not None else None
+    frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
     if frame is not None and _fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         for _, row in frame.iterrows():
@@ -249,10 +245,10 @@ def _draw_matrix(result: 'Results', ax, view):
     return ax, False
 
 
-def _draw_dimensionality(result: 'Results', ax, view):
+def _draw_dimensionality(result: 'Results', ax, panel):
     """The curve over embedding dimensions."""
-    return _plot.plot_dimensionality_curve(view.runs, view.entry, ax=ax, show=view.show, units=view.units,
-                                     **view.kwargs), True
+    return _plot.plot_dimensionality_curve(panel.runs, panel.entry, ax=ax, show=panel.show, units=panel.units,
+                                     **panel.kwargs), True
 
 
 def _one_repeat_each(results_list, labels, what: str) -> None:
@@ -269,14 +265,14 @@ def _overlay_training(results_list, labels, ax, colours, units, kwargs) -> None:
     """One held-out curve per result."""
     _one_repeat_each(results_list, labels, 'training curve')
     for i, (res, label) in enumerate(zip(results_list, labels)):
-        view = res._repeat_view()
-        history = view.get('test_mi_history')
+        network = res._one_network()
+        history = network.get('test_mi_history')
         if history is None:
             raise ValueError(f"Result '{label}' (index {i}) holds no 'test_mi_history'.")
         history = list(history)
         ax.plot(range(len(history)), history, color=colours[i % len(colours)],
                 linewidth=1.5, label=label)
-        best = view.get('best_epoch')
+        best = network.get('best_epoch')
         if best is not None and not pd.isna(best) and 0 <= int(best) < len(history):
             ax.axvline(int(best), color=colours[i % len(colours)], linestyle='--',
                        linewidth=1, alpha=0.6)
@@ -324,3 +320,23 @@ def _overlay_curves(results_list, labels, ax, colours, units, kwargs) -> None:
         _plot.plot_sweep_curve(res.dataframe, param_col=keys[0], units=units, ax=ax,
                          label=label, color=colours[i % len(colours)], **kwargs)
     ax.legend(fontsize=9)
+
+
+# The figure of one configuration of each name that a view gives (Results.view['figure']).
+FIGURES = {
+    'training': _draw_training,
+    'axis_curve': _draw_axis_curve,
+    'extrapolation': _draw_extrapolation,
+    'components': _draw_components,
+    'directions': _draw_directions,
+    'precision': _draw_precision,
+    'matrix': _draw_matrix,
+    'dimensionality': _draw_dimensionality,
+}
+
+# The overlay of several results of each name that a view gives (Results.view['overlay']).
+OVERLAYS = {
+    'training': _overlay_training,
+    'extrapolations': _overlay_extrapolations,
+    'curves': _overlay_curves,
+}

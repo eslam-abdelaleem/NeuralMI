@@ -372,6 +372,7 @@ def _axis_result(mode, axis):
     """A result whose networks differ along ``axis`` and in ``run_id``."""
     import itertools
     import pandas as pd
+    from neural_mi.analysis.modes import view_of
     from neural_mi.results import Results
     names = list(axis)
     rows, embeddings = [], {}
@@ -383,33 +384,33 @@ def _axis_result(mode, axis):
                                      'embedding_history_y': [np.zeros((4, 2))],
                                      'tag': (*point, rid)}
     return Results(mode=mode, params={'axis_keys': names}, runs=pd.DataFrame(rows),
-                   details={0: {'embeddings': embeddings}})
+                   details={0: {'embeddings': embeddings}}, view=view_of(mode))
 
 
 class TestPickOneNetwork:
     def test_the_axis_values_and_run_id_pick_the_network(self):
-        view = _axis_result('lag', {'lag': (0, 2)})._repeat_view(run_id=1, lag=2)
+        view = _axis_result('lag', {'lag': (0, 2)})._one_network(run_id=1, lag=2)
         assert view['tag'] == (2, 1) and view['test_mi_history'][-1] == 3.0
 
     def test_an_ambiguous_call_names_the_keys_to_pass(self):
         with pytest.raises(ValueError, match=r"Pass lag=\.\.\., run_id=\.\.\."):
-            _axis_result('lag', {'lag': (0, 2)})._repeat_view()
+            _axis_result('lag', {'lag': (0, 2)})._one_network()
         with pytest.raises(ValueError, match=r"Pass run_id=\.\.\. \(run_id in \[0, 1\]\)"):
-            _axis_result('lag', {'lag': (0, 2)})._repeat_view(lag=0)
+            _axis_result('lag', {'lag': (0, 2)})._one_network(lag=0)
 
     def test_a_dimensionality_network_is_picked_by_split_size_and_restart(self):
         result = _axis_result('dimensionality', {'split_id': (0, 1), 'embedding_dim': (2, 4)})
-        assert result._repeat_view(split_id=1, embedding_dim=4, run_id=0)['tag'] == (1, 4, 0)
+        assert result._one_network(split_id=1, embedding_dim=4, run_id=0)['tag'] == (1, 4, 0)
         with pytest.raises(ValueError, match='embedding_dim=...'):
-            result._repeat_view(split_id=1, run_id=0)
+            result._one_network(split_id=1, run_id=0)
 
     def test_a_value_no_network_has_is_refused(self):
         with pytest.raises(ValueError, match='No network of configuration 0 has lag=5'):
-            _axis_result('lag', {'lag': (0, 2)})._repeat_view(lag=5, run_id=0)
+            _axis_result('lag', {'lag': (0, 2)})._one_network(lag=5, run_id=0)
 
     def test_an_axis_of_another_mode_is_refused(self):
         with pytest.raises(ValueError, match="split_id does not pick a network of mode='lag'"):
-            _axis_result('lag', {'lag': (0, 2)})._repeat_view(split_id=0)
+            _axis_result('lag', {'lag': (0, 2)})._one_network(split_id=0)
 
     def test_animate_forwards_the_axis_values(self):
         result = _axis_result('pairwise', {'ch_x': (0,), 'ch_y': (1, 2)})

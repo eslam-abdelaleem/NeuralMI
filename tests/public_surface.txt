@@ -354,6 +354,7 @@ dataclasses
     dataframe=None
     runs=None
     details=dict()
+    view=dict()
   Rigorous
     gamma_range=None
     curvature_t_threshold=None

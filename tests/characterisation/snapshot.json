@@ -290,6 +290,14 @@
      3,
      3
     ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
     "0.trainings.run_id": [
      0,
      0,
@@ -9158,6 +9166,20 @@
      1,
      1
     ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
     "0.trainings.n_windows_built": [
      null,
      null,
@@ -12888,6 +12910,14 @@
      3,
      3
     ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
     "0.trainings.run_id": [
      0,
      0,
@@ -13724,6 +13754,14 @@
      3,
      3,
      3
+    ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
     ],
     "0.trainings.n_windows_built": [
      null,
@@ -14862,6 +14900,14 @@
      3,
      3
     ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
     "0.trainings.n_windows_built": [
      null,
      null,
@@ -15297,6 +15343,14 @@
      3,
      3,
      3
+    ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
     ],
     "0.trainings.n_windows_built": [
      224,
@@ -16997,6 +17051,14 @@
      3,
      3,
      3
+    ],
+    "0.trainings.left_out": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
     ],
     "0.trainings.run_id": [
      0,

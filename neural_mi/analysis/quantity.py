@@ -45,13 +45,14 @@ class Term:
 
     ``key`` is its column in ``result.runs``. ``sign`` is its sign in the combination. ``x`` names the streams
     of the row plan on its X side, in the order in which the network reads them. ``y`` names the stream on its
-    Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``.
+    Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``. Two terms with the same
+    key, sign and streams are the same estimate, whatever their labels.
     """
     key: str
     sign: int
     x: Tuple[str, ...]
     y: str = 'y'
-    label: str = ''
+    label: str = field(default='', compare=False)
 
     @property
     def raw(self) -> str:
@@ -232,6 +233,13 @@ _INTERACTION = (Term('mi_xw_y', 1, ('w', 'x'), label='X,W;Y'), Term('mi_x_y', -1
 _STRIDE = {'stride': {'type': int, 'min': 1, 'default': 1}}
 
 
+def _conditional(joint: str, marginal: str) -> Tuple[Term, ...]:
+    """The terms of conditional MI under the names that a quantity at chosen times gives them. The joint term
+    reads the pair (A, C). The marginal term reads C (:func:`neural_mi.analysis.estimate.offsets_plan`)."""
+    return tuple(Term(term.key, term.sign, term.x, term.y, label)
+                 for term, label in zip(_CONDITIONAL, (joint, marginal)))
+
+
 def _window(minimum: int, default: Any = None) -> Dict[str, Any]:
     return ({'type': int, 'min': minimum, 'required': True} if default is None
             else {'type': int, 'min': minimum, 'default': default})
@@ -267,17 +275,23 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information),
     QuantityKind('instantaneous_mi', 'instantaneous_mi', _PLAIN, joint='mi', parameters=dict(_STRIDE),
                  offsets=_spec_instantaneous_mi),
-    QuantityKind('mi_rate', 'mi_rate', _CONDITIONAL, joint='mi_xw_y',
+    QuantityKind('mi_rate', 'mi_rate', _conditional('X_all,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
+                 symbol='I(X_all;Y_0|Y_past)', title='MI rate components', shows_terms=True,
                  parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate,
                  unconditioned=('h', 'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '
                                      'half_width=0')),
-    QuantityKind('instantaneous_exchange', 'instantaneous_exchange', _CONDITIONAL, joint='mi_xw_y',
+    QuantityKind('instantaneous_exchange', 'instantaneous_exchange',
+                 _conditional('X_0,X_past,Y_past;Y_0', 'X_past,Y_past;Y_0'), joint='mi_xw_y',
+                 symbol='I(X_0;Y_0|X_past,Y_past)', title='Instantaneous exchange components', shows_terms=True,
                  parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange,
                  unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
-    QuantityKind('directed_information_rate', 'directed_information_rate', _CONDITIONAL, joint='mi_xw_y',
+    QuantityKind('directed_information_rate', 'directed_information_rate',
+                 _conditional('X_past,X_0,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
+                 symbol='I(X_past,X_0;Y_0|Y_past)', title='Directed information rate components', shows_terms=True,
                  parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate,
                  unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
-    QuantityKind('offset_quantity', 'offset_quantity', _CONDITIONAL, joint='mi_xw_y',
+    QuantityKind('offset_quantity', 'offset_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
+                 symbol='I(A;B|C)', title='Offset quantity components', shows_terms=True,
                  parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),
 )}
 

@@ -134,7 +134,8 @@ def animate_training(
     """
     axis = {k: v for k, v in dict(lag=lag, ch_x=ch_x, ch_y=ch_y, split_id=split_id,
                                    embedding_dim=embedding_dim).items() if v is not None}
-    details = result._repeat_view(config_id, run_id, what="animate()", **axis)
+    # The result names the axes that pick a network in its view (Results._one_network).
+    details = result._one_network(config_id, run_id, what="animate()", **axis)
 
     # ---- collect history arrays ----
     test_history = list(details.get('test_mi_history', []))

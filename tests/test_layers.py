@@ -49,10 +49,6 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # that removes it. The function is '' for an import at the top of a module. E-14 empties both lists, so it also
 # takes the entries that no earlier step names.
 UPWARD = {
-    # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
-    ('analysis.modes', '', 'visualize.figures'): 'E-11',
-    ('results', 'Results._spec', 'analysis.modes'): 'E-11',
-    ('results', 'Results.best', 'analysis.modes'): 'E-11',
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
@@ -72,13 +68,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
-    ('results', 'Results._spec', 'analysis.modes'): 'E-11',
-    ('results', 'Results.best', 'analysis.modes'): 'E-11',
-    ('visualize.figures', '_draw_axis_curve', 'analysis.modes'): 'E-11',
-    ('visualize.figures', '_draw_components', 'analysis.modes'): 'E-11',
-    ('visualize.figures', '_draw_directions', 'analysis.modes'): 'E-11',
-    ('visualize.plot', 'plot_bias_correction_fit', 'analysis.ladder'): 'E-11',
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.

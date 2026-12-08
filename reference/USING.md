@@ -93,6 +93,7 @@ Every call returns a `Results` object with the same fields in every mode.
 | `runs` | one row per repeat of the procedure |
 | `details` | structured diagnostics, keyed by `config_id` |
 | `params` | the full configuration the call ran with, defaults included |
+| `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
 A *configuration* is one combination of the values in `sweep_grid`. A call
 without a grid has the single configuration `config_id=0`. Some modes add an
@@ -167,10 +168,7 @@ result.get('no_such_key', default=0)  # nothing holds it: the default
 quantity it also prints the components, and for a rigorous fit it prints the
 reliability together with the checks behind it.
 
-`result.save(path)` pickles the whole object and returns the absolute path.
-Without a path, or with a directory, the file is named
-`neuralmi_{mode}_{YYYYMMDD_HHMMSS}.pkl`. The method never overwrites an existing
-file. `Results.load(path)` loads the object back.
+`result.save(path)` pickles the whole object and returns the absolute path. Without a path, or with a directory, the file is named `neuralmi_{mode}_{YYYYMMDD_HHMMSS}.pkl`. The method never overwrites an existing file. `Results.load(path)` loads the object back. A loaded result draws and summarises itself from its `view`, so it needs none of the modules that computed it.
 
 `result.to_dict()` converts every field into values that JSON can store, with
 arrays as nested lists and tables as lists of records. `result.to_json(path)`
@@ -327,10 +325,7 @@ Each row of `runs` describes the fit of one repeat:
 | `fit_quality_warning`, `r_squared`, `max_abs_residual` | diagnostics reported alongside `is_reliable` |
 | `zero_rungs`, `unresolved_rungs` | the rungs that produced nothing and the rungs whose held-out curves did not resolve, both left out of the fit |
 
-`runs` also gives the curvature statistics on which the linear region was
-chosen. When the fit extrapolates below zero, `mi` is 0 and `mi_raw` keeps the
-fitted value. `details[config_id]['trainings']` keeps every network of the
-ladder.
+`runs` also gives the curvature statistics on which the linear region was chosen. When the fit extrapolates below zero, `mi` is 0 and `mi_raw` keeps the fitted value. `details[config_id]['trainings']` keeps every network of the ladder. Its column `left_out` marks the rungs that the fit leaves out because they produced nothing or did not resolve.
 
 `is_reliable` is `False` in four cases:
 

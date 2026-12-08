@@ -96,11 +96,8 @@ def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Each mode's figure, summary lines and overlay, which its declaration names
-# (neural_mi/analysis/modes.py, MODES). ``view`` holds one configuration's
-# rows, its repeats, its details, the colours, the units, ``show`` and the
-# caller's keyword arguments. A figure returns the axes and whether it showed
-# them itself.
+# The lines that summary() adds, each under the name that the view of a result
+# gives (Results.view, SUMMARIES). The figures are in visualize/figures.py.
 # ---------------------------------------------------------------------------
 
 
@@ -161,6 +158,30 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
             f"{finite.min():.4f} to {finite.max():.4f} {units}"]
 
 
+def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
+    """Transfer entropy from Y to X and the directionality index of a result of one row that estimated both
+    directions."""
+    df = result.dataframe
+    if df is None or len(df) != 1 or 'te_yx_mean' not in df.columns:
+        return []
+    row = df.iloc[0]
+    lines = [f"  TE(Y→X)     : {row['te_yx_mean']:.4f} {units}"]
+    if 'directionality_index_mean' in df.columns:
+        lines.append(f"  Directionality index : {row['directionality_index_mean']:.4f}"
+                     f"  (+1 = X→Y, -1 = Y→X, 0 = symmetric)")
+    return lines
+
+
+# The summary of each name that a view gives (Results.view['summary']).
+SUMMARIES = {
+    'sweep': _summary_sweep,
+    'precision': _summary_precision,
+    'matrix': _summary_matrix,
+    'dimensionality': _summary_dimensionality,
+    'directions': _summary_directions,
+}
+
+
 @dataclass
 class Results:
     """The outcome of one call to :func:`neural_mi.run` or a named quantity.
@@ -188,6 +209,13 @@ class Results:
         quantity) and its diagnostics.
     details : dict
         ``{config_id: {...}}``: structured diagnostics per configuration.
+    view : dict
+        How the result draws and summarises itself: the names of its figure,
+        its summary and its overlay, its quantity's name, symbol and title, the
+        keys and labels of the terms that its figure and summary show, the keys
+        of its axis and the flags of its figure. The call writes it, so a
+        result loaded from a file draws and summarises itself without the
+        modules that computed it.
 
     Read a single value with :meth:`get`. It finds the value in whichever of
     these holds it, as long as the answer is unambiguous.
@@ -198,6 +226,7 @@ class Results:
     dataframe: Optional[pd.DataFrame] = None
     runs: Optional[pd.DataFrame] = None
     details: Dict[int, Dict[str, Any]] = field(default_factory=dict)
+    view: Dict[str, Any] = field(default_factory=dict)
 
     # ------------------------------------------------------------------
     # Reading values
@@ -213,16 +242,9 @@ class Results:
             rep += f", runs={len(self.runs)}"
         return rep + ")"
 
-    def _spec(self):
-        """This result's mode as analysis/modes.py declares it, or None for a mode it does not know."""
-        from neural_mi.analysis.modes import MODES
-        return MODES.get(self.mode)
-
     def _is_rigorous(self) -> bool:
-        """Whether the call asked for the rigorous correction: a mode that extrapolates, or the correction that
-        the record of the call notes (analysis/modes.py, correction_of)."""
-        spec = self._spec()
-        return spec is not None and (spec.extrapolates or bool((self.params or {}).get('rigorous')))
+        """Whether every value of the result is an extrapolation of the rigorous correction (``view``)."""
+        return bool(self.view.get('extrapolates'))
 
     @property
     def config_ids(self) -> List[int]:
@@ -300,11 +322,8 @@ class Results:
         The best value is the highest of several values measured on the same held-out rows, so it is optimistic. Values
         for later analyses come from running the chosen configuration again.
         """
-        spec = self._spec()
-        if spec is None or not spec.ranks:
-            from neural_mi.analysis.modes import MODES
-            ranked = ', '.join(f"mode='{name}'" for name, mode in MODES.items() if mode.ranks)
-            raise ValueError(f"best ranks the configurations of {ranked}, and this result is mode='{self.mode}'.")
+        if not self.view.get('ranks'):
+            raise ValueError(f"best ranks the configurations of mode='sweep', and this result is mode='{self.mode}'.")
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
             raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "
@@ -333,27 +352,27 @@ class Results:
             f"Pass config_id=... (one of {ids})."
         )
 
-    def _repeat_view(self, config_id: Optional[int] = None, run_id: Any = None,
-                     what: str = "This view", **axis: Any) -> Dict[str, Any]:
+    def _one_network(self, config_id: Optional[int] = None, run_id: Any = None,
+                     what: str = "This figure", **axis: Any) -> Dict[str, Any]:
         """Everything recorded about one network, flattened into one dict.
 
         Merges that network's row of ``runs``, its configuration's ``details``
         and its embeddings. ``run_id`` and, in a mode whose axis runs over
-        separate networks, the axis values pick the network. A call that
-        matches more than one network is refused with the keys to pass.
+        separate networks, the axis values that ``view`` names pick the
+        network. A call that matches more than one network is refused with the
+        keys to pass.
         """
         cid = self._one_config(config_id, what)
-        spec = self._spec()
-        network_axes = tuple(spec.axis) if spec is not None and spec.axis_is_networks else ()
+        network_axes = tuple(self.view.get('axis') or ()) if self.view.get('axis_is_networks') else ()
         unknown = sorted(set(axis) - set(network_axes))
         if unknown:
             raise ValueError(
                 f"{', '.join(unknown)} does not pick a network of mode='{self.mode}'. Its "
                 f"networks are picked by {', '.join(network_axes + ('run_id',))}."
             )
-        view: Dict[str, Any] = {}
+        record: Dict[str, Any] = {}
         entry = self.details.get(cid, {})
-        view.update({k: v for k, v in entry.items() if k not in ('embeddings', 'trainings')})
+        record.update({k: v for k, v in entry.items() if k not in ('embeddings', 'trainings')})
         runs = self.runs
         key = run_id
         if runs is not None and not runs.empty:
@@ -378,7 +397,7 @@ class Results:
                     f"{', '.join(f'{k}=...' for k in open_keys)} ({values})."
                 )
             row = rows.iloc[0]
-            view.update({k: _scalar(row[k]) for k in rows.columns})
+            record.update({k: _scalar(row[k]) for k in rows.columns})
             rid = _scalar(row['run_id']) if 'run_id' in rows.columns else run_id
             # A mode with an axis keeps embeddings per axis value and repeat.
             axis_keys = [k for k in (self.params.get('axis_keys') or []) if k in rows.columns]
@@ -388,8 +407,8 @@ class Results:
         if chosen is None and len(embeddings) == 1:
             chosen = next(iter(embeddings.values()))
         if chosen:
-            view.update(chosen)
-        return view
+            record.update(chosen)
+        return record
 
     # ------------------------------------------------------------------
     # Printing
@@ -416,21 +435,14 @@ class Results:
             over = f"{n_used} repeats" if n_used == n_runs else f"{n_used} of {n_runs} repeats"
             spread = (f" ± {std:.4f} (spread over {over})"
                       if std is not None and not pd.isna(std) else "")
-            spec = self._spec()
-            kind = spec.quantity if spec is not None else None
-            label = (kind.symbol if kind is not None else None) or 'MI estimate'
+            label = (self.view.get('quantity') or {}).get('symbol') or 'MI estimate'
             print(f"  {label:<12}: {self.mi_estimate:.4f} {units}{spread}"
                   if self.mi_estimate is not None else f"  {label:<12}: (none)")
-            for col, label in (kind.components if kind is not None else ()):
+            for col, label in self.view.get('terms') or ():
                 if f'{col}_mean' in df.columns:
                     print(f"  {label:<12}: {row[f'{col}_mean']:.4f} {units}")
             if 'amplification_factor' in df.columns and not pd.isna(row['amplification_factor']):
                 print(f"  Amplification factor : {row['amplification_factor']:.1f}x")
-            if 'te_yx_mean' in df.columns:
-                print(f"  TE(Y→X)     : {row['te_yx_mean']:.4f} {units}")
-                if 'directionality_index_mean' in df.columns:
-                    print(f"  Directionality index : {row['directionality_index_mean']:.4f}"
-                          f"  (+1 = X→Y, -1 = Y→X, 0 = symmetric)")
             if self._is_rigorous() and self.runs is not None and len(self.runs) == 1:
                 fit = {k: _scalar(v) for k, v in self.runs.iloc[0].items()}
                 for line in _fit_lines(fit, units):
@@ -439,8 +451,8 @@ class Results:
                 print(f"  Reliable fits : {int(row['n_reliable'])} of {n_runs}")
         else:
             print(f"  {n_rows} rows over {n_cfg} configuration(s); see result.dataframe")
-        spec = self._spec()
-        for line in (spec.summarize(self, units, n_cfg) if spec is not None and spec.summarize else ()):
+        summary = SUMMARIES.get(self.view.get('summary'))
+        for line in (summary(self, units, n_cfg) if summary is not None else ()):
             print(line)
         if df is not None:
             print(f"  dataframe   : {df.shape[0]} rows × {df.shape[1]} cols")
@@ -454,9 +466,8 @@ class Results:
 
     def _grouped_keys(self) -> List[str]:
         keys = list(self.params.get('config_keys') or [])
-        spec = self._spec()
-        if spec is not None and spec.groups_by_axis:
-            keys = list(spec.axis) + keys
+        if self.view.get('groups_by_axis'):
+            keys = list(self.view.get('axis') or []) + keys
         return [k for k in keys if self.dataframe is not None and k in self.dataframe.columns]
 
     def plot(self, ax: Optional[plt.Axes] = None, config_id: Optional[int] = None, **kwargs) -> plt.Axes:
@@ -486,21 +497,22 @@ class Results:
             names the direction that dominates when the directionality index
             lies more than this from zero.
         """
-        from neural_mi.visualize.figures import _draw_extrapolation, _fit_errors
+        from neural_mi.visualize.figures import FIGURES, _fit_errors
         from neural_mi.visualize.plot import plot_sweep_curve, plot_sweep_heatmap, plot_sweep_bar
 
         show = kwargs.pop('show', True)
         units = kwargs.pop('units', setting(self.params, 'output_units'))
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
-        spec = self._spec()
+        figure = self.view.get('figure')
         # A grid of configurations, or a mode's axis drawn like a swept key, is
-        # a curve over the swept keys, except for a mode whose figure is drawn
-        # per configuration.
-        draw_grouped = (config_id is None and grouped and spec is not None and not spec.draws_per_config
-                        and (spec.groups_by_axis or n_cfg > 1))
+        # a curve over the swept keys, except for a figure that is drawn per
+        # configuration.
+        draw_grouped = (config_id is None and grouped and figure is not None
+                        and not self.view.get('draws_per_config')
+                        and (self.view.get('groups_by_axis') or n_cfg > 1))
 
-        own_figure = spec is not None and spec.own_figure and not draw_grouped
+        own_figure = bool(self.view.get('own_figure')) and not draw_grouped
         if ax is None and not own_figure:
             _, ax = plt.subplots(1, 1, figsize=kwargs.pop('figsize', (10, 6)))
 
@@ -530,18 +542,15 @@ class Results:
                 raise ValueError(f"Unknown kind='{kind}'. Expected 'line', 'heatmap' or 'bar'.")
             return ax
 
-        if spec is None:
+        if figure is None:
             raise NotImplementedError(f"Plotting is not implemented for mode='{self.mode}'.")
         cid = self._one_config(config_id, f"Results.plot() for mode='{self.mode}'")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
         runs = self.runs[self.runs['config_id'] == cid] if self.runs is not None else None
-        view = SimpleNamespace(cid=cid, row=row, runs=runs, entry=self.details.get(cid, {}),
-                               colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
-                               units=units, show=show, kwargs=kwargs)
-        # The ladder of a single estimate is its figure. A lag or a pair keeps the figure of its analysis, which
-        # draws the error of each fit.
-        draw = _draw_extrapolation if self._is_rigorous() and not spec.axis else spec.draw
-        ax, shown = draw(self, ax, view)
+        panel = SimpleNamespace(cid=cid, row=row, runs=runs, entry=self.details.get(cid, {}),
+                                colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
+                                units=units, show=show, kwargs=kwargs)
+        ax, shown = FIGURES[figure](self, ax, panel)
         if show and not shown:
             plt.tight_layout()
             plt.show()
@@ -589,10 +598,9 @@ class Results:
             _, ax = plt.subplots(1, 1, figsize=figsize)
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
 
-        spec = results_list[0]._spec()
-        from neural_mi.visualize.figures import _overlay_curves
-        overlay = spec.overlay if spec is not None and spec.overlay is not None else _overlay_curves
-        overlay(results_list, labels, ax, colours, units, kwargs)
+        from neural_mi.visualize.figures import OVERLAYS
+        # A result whose view names no overlay draws one curve over its one swept key.
+        OVERLAYS[results_list[0].view.get('overlay') or 'curves'](results_list, labels, ax, colours, units, kwargs)
 
         if show:
             plt.tight_layout()
@@ -679,6 +687,7 @@ class Results:
             'dataframe': cvt(self.dataframe) if self.dataframe is not None else None,
             'runs': cvt(self.runs) if self.runs is not None else None,
             'details': cvt(self.details or {}),
+            'view': cvt(self.view or {}),
         }
 
     def to_json(self, path: Optional[str] = None) -> str:

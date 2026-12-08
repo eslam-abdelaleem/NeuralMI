@@ -214,6 +214,7 @@ class TestResults:
         assert r2.mi_estimate == r.mi_estimate
         assert list(r2.dataframe.columns) == list(r.dataframe.columns)
         assert len(r2.runs) == len(r.runs)
+        assert r2.view == r.view and r2.view['summary'] == 'sweep'
 
     def test_load_wrong_type_raises(self, tmp_path):
         import pickle
@@ -240,6 +241,7 @@ class TestResults:
         assert data['mi_estimate'] is None
         assert len(data['dataframe']) == 2
         assert len(data['runs']) == 2
+        assert data['view']['figure'] == 'axis_curve' and data['view']['axis'] == ['lag']
 
     # ------------------------------------------------------------------ #
     # summary() for mode-specific content                                 #
@@ -297,7 +299,7 @@ class TestToDict:
 
     def test_to_dict_keys(self):
         assert set(rf.estimate().to_dict().keys()) == {
-            'mode', 'mi_estimate', 'params', 'details', 'dataframe', 'runs'}
+            'mode', 'mi_estimate', 'params', 'details', 'dataframe', 'runs', 'view'}
 
     def test_to_dict_arrays_as_nested_lists(self):
         r = rf.estimate(embeddings={'embeddings_x': np.array([[0.1, 0.2], [0.3, 0.4]])})
@@ -383,17 +385,32 @@ class TestRepeatsThatProducedNothing:
 
 
 # ---------------------------------------------------------------------------
-# A result of a named quantity is titled with its name
+# A result names its quantity and the terms that its figure shows
 # ---------------------------------------------------------------------------
 
 class TestNamedQuantityTitle:
     COMPONENTS = {'mi_xw_y': 1.25, 'mi_w_y': 0.43}
 
-    def test_plot_title_names_the_quantity(self):
-        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
+    def test_a_mi_rate_result_names_itself_and_its_terms(self, capsys):
+        """A call of mi_rate runs the analysis of conditional MI. Its result draws and summarises the terms and
+        the quantity of mi_rate with their own names."""
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(600, 1)).astype(np.float32)
+        y = (x + 0.5 * rng.normal(size=x.shape)).astype(np.float32)
+        r = nmi.mi_rate(x, y, h=1, half_width=1, model=nmi.Model(embedding_dim=4, hidden_dim=16),
+                        training=nmi.Training(n_epochs=2, batch_size=256), show_progress=False, seed=0)
+        assert r.view['quantity'] == {'name': 'mi_rate', 'symbol': 'I(X_all;Y_0|Y_past)',
+                                      'title': 'MI rate components'}
+        assert r.view['terms'] == [['mi_xw_y', 'I(X_all,Y_past;Y_0)'], ['mi_w_y', 'I(Y_past;Y_0)']]
         ax = r.plot(show=False)
-        assert 'mi_rate' in ax.get_title()
+        assert ax.get_title() == 'MI rate components'
+        assert [t.get_text() for t in ax.get_xticklabels()] == [
+            'I(X_all,Y_past;Y_0)', 'I(Y_past;Y_0)', 'I(X_all;Y_0|Y_past)']
         plt.close('all')
+        r.summary()
+        out = capsys.readouterr().out
+        assert 'I(X_all;Y_0|Y_past):' in out and 'I(Y_past;Y_0):' in out and 'I(W;Y)' not in out
 
     def test_summary_names_the_quantity(self, capsys):
         rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
@@ -416,13 +433,48 @@ class TestNamedQuantityTitle:
         assert ax.get_title() == 'Interaction information components'
         plt.close('all')
 
-    def test_the_bar_labels_stay_as_they_are(self):
-        r = rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate')
-        ax = r.plot(show=False)
-        labels = [t.get_text() for t in ax.get_xticklabels()]
-        assert labels == [t.get_text() for t in
-                          rf.difference('conditional', self.COMPONENTS, 0.82).plot(show=False).get_xticklabels()]
-        plt.close('all')
+
+
+# ---------------------------------------------------------------------------
+# A result loaded from a file draws itself
+# ---------------------------------------------------------------------------
+
+def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
+    """A result describes itself in its view, so that loading it, drawing it and printing its summary import no
+    module of neural_mi.analysis. The subprocess loads the package without its __init__, because the __init__
+    imports the whole library."""
+    import subprocess
+    import sys
+    import textwrap
+    results = {
+        'estimate': rf.estimate(),
+        'rigorous': rf.rigorous(),
+        'mi_rate': rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
+        'transfer': rf.difference('transfer', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
+        'sweep': rf.sweep(),
+        'precision': rf.precision(threshold_value=1.0, precision_tau=0.6),
+        'lag': rf.make_results('lag', [{'config_id': 0, 'lag': lag, 'run_id': 0, 'mi': v}
+                                       for lag, v in ((0, 0.5), (1, 1.0))], axis_keys=('lag',)),
+    }
+    paths = [result.save(str(tmp_path / f'{name}.pkl')) for name, result in results.items()]
+    script = textwrap.dedent("""
+        import importlib.util, sys, types
+        import matplotlib
+        matplotlib.use('Agg')
+        found = importlib.util.find_spec('neural_mi')
+        package = types.ModuleType('neural_mi')
+        package.__path__ = list(found.submodule_search_locations)
+        sys.modules['neural_mi'] = package
+        from neural_mi.results import Results
+        for path in sys.argv[1:]:
+            result = Results.load(path)
+            result.plot(show=False)
+            result.summary()
+        print('ANALYSIS', sorted(name for name in sys.modules if name.startswith('neural_mi.analysis')))
+    """)
+    done = subprocess.run([sys.executable, '-c', script, *paths], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert 'ANALYSIS []' in done.stdout
 
 
 # ---------------------------------------------------------------------------

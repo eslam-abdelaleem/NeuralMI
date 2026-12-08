@@ -135,3 +135,30 @@ def test_every_field_is_read_somewhere():
         if field.name == 'produce':
             continue
         assert re.search(rf'\.{field.name}\b', source), field.name
+
+
+def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
+    """A mode names its figure, its summary and its overlay. The tables of the figures and of the summaries hold
+    a function under each name. The view that a result of the mode carries gives the same names. With the
+    rigorous correction a single estimate draws its ladder. A mode with an axis keeps its figure."""
+    from neural_mi.analysis.modes import view_of
+    from neural_mi.results import SUMMARIES
+    from neural_mi.visualize.figures import FIGURES, OVERLAYS
+    for name, mode in MODES.items():
+        assert mode.figure in FIGURES, name
+        assert mode.summary is None or mode.summary in SUMMARIES, name
+        assert mode.overlay is None or mode.overlay in OVERLAYS, name
+        view = view_of(name)
+        assert (view['figure'], view['summary'], view['overlay']) == (mode.figure, mode.summary, mode.overlay)
+        assert view['axis'] == list(mode.axis), name
+    assert view_of('estimate', rigorous=True)['figure'] == 'extrapolation'
+    assert view_of('lag', rigorous=True)['figure'] == 'axis_curve'
+
+
+def test_the_registry_imports_neither_the_results_nor_the_figures():
+    """modes.py names the figures and the summaries, so the analysis package imports nothing that draws or
+    prints a result."""
+    tree = ast.parse((ROOT / 'neural_mi' / 'analysis' / 'modes.py').read_text())
+    imported = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
+    imported += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
+    assert not [m for m in imported if m and (m == 'neural_mi.results' or m.startswith('neural_mi.visualize'))]

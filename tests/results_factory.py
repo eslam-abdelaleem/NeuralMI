@@ -3,20 +3,27 @@
 
 Every builder goes through :func:`neural_mi.analysis.assemble.build_results`,
 the function every mode uses, so a test built here exercises the real contract
-instead of a hand-written imitation of it.
+instead of a hand-written imitation of it. The view of each result is the one
+that run() writes (:func:`neural_mi.analysis.modes.view_of`). A ``quantity``
+that names a kind gives the view its names, as the call of a named quantity
+does.
 """
 import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.assemble import build_results
+from neural_mi.analysis.modes import MODES, view_of
+from neural_mi.analysis.quantity import QUANTITIES
 
 
 def make_results(mode, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
-                 mean_cols=(), first_cols=(), row_scalars=None, **params):
+                 mean_cols=(), first_cols=(), row_scalars=None, rigorous=False, **params):
+    # A mode that the registry does not know gives a result that names no figure.
+    view = view_of(mode, QUANTITIES.get(params.get('quantity')), rigorous) if mode in MODES else {}
     return build_results(mode, {'output_units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
                          first_cols=first_cols, details=details or {},
-                         row_scalars=row_scalars)
+                         row_scalars=row_scalars, view=view)
 
 
 def estimate(mi=0.45, history=(0.1, 0.3, 0.5, 0.4, 0.45), best_epoch=2, units='bits',
@@ -59,7 +66,7 @@ def rigorous(fits=None, gammas=range(1, 6), units='bits', seed=0):
             for chunk in range(gamma):
                 ladder.append({'run_id': rid, 'gamma': gamma, 'chunk': chunk,
                                'train_mi': fit['mi'] + fit.get('slope', 0) * gamma
-                               + 0.01 * rng.standard_normal()})
+                               + 0.01 * rng.standard_normal(), 'left_out': False})
     scalars = {0: {'mi_error': fits[0].get('mi_error') if len(fits) == 1 else float('nan'),
                    'n_reliable': sum(bool(f.get('is_reliable')) for f in fits)}}
     return make_results('rigorous', rows, details={0: {'trainings': pd.DataFrame(ladder)}},

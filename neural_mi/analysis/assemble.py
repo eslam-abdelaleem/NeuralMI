@@ -228,7 +228,8 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
                   config_keys: Sequence[str] = (), axis_keys: Sequence[str] = (),
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
                   details: Optional[Dict[int, Dict[str, Any]]] = None,
-                  row_scalars: Optional[Dict[Any, Dict[str, Any]]] = None):
+                  row_scalars: Optional[Dict[Any, Dict[str, Any]]] = None,
+                  view: Optional[Dict[str, Any]] = None):
     """Assemble repeat rows into a :class:`Results`.
 
     Parameters
@@ -257,6 +258,9 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
         not averaged here, because they are functions of the aggregate.
         A key ``(*axis values, config_id)`` puts them on the row of one
         value of the axis, such as the fit of one lag.
+    view : dict, optional
+        How the result draws and summarises itself
+        (:func:`neural_mi.analysis.modes.view_of`).
     """
 
     runs = pd.DataFrame(runs_rows)
@@ -300,7 +304,7 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
         mi_estimate = None
     return Results(mode=mode, params=params, mi_estimate=mi_estimate,
                    dataframe=dataframe, runs=runs.reset_index(drop=True),
-                   details={int(k): v for k, v in (details or {}).items()})
+                   details={int(k): v for k, v in (details or {}).items()}, view=dict(view or {}))
 
 
 def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any],
@@ -360,5 +364,7 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     if len(dataframe) == 1 and not math.isnan(float(dataframe['mi_mean'].iloc[0])):
         mi_estimate = float(dataframe['mi_mean'].iloc[0])
     mode = mode or (parts[0][1].mode if parts else params.get('mode'))
+    # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
+    view = dict(parts[0][1].view) if parts else {}
     return Results(mode=mode, params=merged_params, mi_estimate=mi_estimate,
-                   dataframe=dataframe, runs=runs, details=details)
+                   dataframe=dataframe, runs=runs, details=details, view=view)

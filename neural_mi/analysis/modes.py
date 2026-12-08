@@ -38,15 +38,11 @@ from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pai
                               Rigorous, Transfer)
 from neural_mi.analysis.estimate import (combine_results, offsets_of, offsets_plan, pair_plan, report_combination,
                                          results_by_term, term_tasks)
-from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
-from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
-                                         _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
-                                         _draw_training, _overlay_extrapolations, _overlay_training)
 from neural_mi.analysis.dimensionality import check_dimensionality_settings
 from neural_mi.analysis.lag import check_lag_settings
 from neural_mi.analysis.precision import check_precision_settings
 from neural_mi.analysis.ladder import (check_rigorous_settings, fit_ladders, ladder_tables, ladder_tasks,
-                                       refuse_valueless)
+                                       refuse_valueless, rungs_left_out)
 from neural_mi.analysis.dimensionality import _best, _curve, run_dimensionality_analysis
 from neural_mi.analysis.lag import lag_plans
 from neural_mi.analysis.pairwise import pair_plans
@@ -209,9 +205,12 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
             for direction, suffix, component in directions:
                 for key, values in _per_gamma(direction, to_bits).items():
                     details[cid].setdefault(key + suffix, {})[_keyed(part, rid)] = values
-                for rung in direction['rungs'].to_dict(orient='records'):
+                # A rung that produced nothing or did not resolve is left out of every fit (left_out).
+                zero, unresolved = rungs_left_out(direction['rungs'])
+                for rung, left_out in zip(direction['rungs'].to_dict(orient='records'), zero | unresolved):
                     trainings[cid].append({**part.axis, 'run_id': rid, 'gamma': rung['gamma'], 'chunk': rung['chunk'],
-                                           **component, **convert_record(network_values(rung), to_bits)})
+                                           **component, **convert_record(network_values(rung), to_bits),
+                                           'left_out': bool(left_out)})
     for cid, records in trainings.items():
         details[cid]['trainings'] = pd.DataFrame(records)
     produced = _rigorous_produced(rows, details, config_keys, axis_keys=tuple(parts[0].axis))
@@ -740,11 +739,12 @@ class Mode:
     extrapolates: bool = False
     # Its configurations are ranked by their held-out MI (Results.best).
     ranks: bool = False
-    # Its figure of one configuration, the lines summary() adds, and how compare() overlays results
-    # (results.py): a figure returns the axes and whether it showed them.
-    draw: Optional[Callable] = None
-    summarize: Optional[Callable] = None
-    overlay: Optional[Callable] = None
+    # The names of its figure of one configuration and of the figure in which compare() overlays results
+    # (visualize/figures.py, FIGURES and OVERLAYS), and of the lines that summary() adds (results.py, SUMMARIES).
+    # Every result carries them in its view (view_of).
+    figure: Optional[str] = None
+    summary: Optional[str] = None
+    overlay: Optional[str] = None
     # It draws a figure of its own rather than into given axes.
     own_figure: bool = False
     # Its figure is per configuration, never a curve over the swept keys.
@@ -764,18 +764,17 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
                              "network's embeddings describe it")
 
 MODES: Dict[str, Mode] = {
-    'estimate': Mode(produce_estimates, draw=_draw_training, overlay=_overlay_training),
-    'sweep': Mode(produce_estimates, ranks=True, draw=_draw_training,
-                  summarize=_summary_sweep),
+    'estimate': Mode(produce_estimates, figure='training', overlay='training'),
+    'sweep': Mode(produce_estimates, ranks=True, figure='training', summary='sweep'),
     'rigorous': Mode(produce_estimates, config=Rigorous,
                      settings={**_WORKERS, **RIGOROUS_SETTINGS},
-                     check=check_rigorous_settings, extrapolates=True, draw=_draw_extrapolation,
-                     overlay=_overlay_extrapolations),
+                     check=check_rigorous_settings, extrapolates=True, figure='extrapolation',
+                     overlay='extrapolations'),
     'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
                           'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},
                 windows_in_task=True,
-                prepare=_prepare_lag, check=check_lag_settings, draw=_draw_axis_curve, groups_by_axis=True,
+                prepare=_prepare_lag, check=check_lag_settings, figure='axis_curve', groups_by_axis=True,
                 axis_is_networks=True),
     'precision': Mode(produce_precision, config=Precision, analysis='precision', axis=('tau',),
                       settings={**_WORKERS, 'tau_grid': {'type': list, 'required': True},
@@ -786,17 +785,17 @@ MODES: Dict[str, Mode] = {
                                 'n_noise_samples': {'type': int, 'default': 50},
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
-                      draw=_draw_precision, summarize=_summary_precision, draws_per_config=True),
+                      figure='precision', summary='precision', draws_per_config=True),
     'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['conditional'],
-                        draw=_draw_components),
+                        figure='components'),
     'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['interaction'],
-                        draw=_draw_components),
+                        figure='components'),
     'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS,
                      reads_w=True, quantity=QUANTITIES['transfer_entropy'],
-                     draw=_draw_directions),
+                     figure='directions', summary='directions'),
     'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
-                     draw=_draw_matrix, summarize=_summary_matrix, own_figure=True, draws_per_config=True,
+                     figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True),
     'dimensionality': Mode(_dimensionality, config=Dimensionality, analysis='dimensionality',
                            axis=('split_id', 'embedding_dim'),
@@ -843,12 +842,43 @@ MODES: Dict[str, Mode] = {
                            sets_itself={'embedding_dim': "Dimensionality(embedding_dims=...)"},
                            reads_critic=True, reads_embeddings=True, critic='hybrid',
                            overrides=dimensionality_defaults, prepare=_prepare_dimensionality,
-                           check=check_dimensionality_settings, draw=_draw_dimensionality,
-                           summarize=_summary_dimensionality, own_figure=True, draws_per_config=True,
+                           check=check_dimensionality_settings, figure='dimensionality',
+                           summary='dimensionality', own_figure=True, draws_per_config=True,
                            axis_is_networks=True),
 }
 
 
+
+
+def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[bool] = None) -> Dict[str, Any]:
+    """How a result of ``mode`` shows itself. :func:`neural_mi.analysis.assemble.build_results` writes it on the
+    result as ``Results.view``.
+
+    The view names the figure of one configuration, the summary and the overlay (``Mode``). It gives the name,
+    the symbol and the title of the quantity, the keys and labels of the terms that the figure and the summary
+    show beside it, the keys of the axis and the flags of the figure. ``kind`` is the quantity that the call
+    estimated (the quantity of the mode, or plain MI, when it is None). A call with ``rigorous`` extrapolates
+    every value. The figure of a single estimate is then its ladder. A result needs nothing else to draw and
+    summarise itself, so a result loaded from a file draws without this registry.
+    """
+    spec = MODES[mode]
+    kind = kind or spec.quantity or QUANTITIES['mi']
+    extrapolates = spec.extrapolates or bool(rigorous)
+    return {
+        'figure': 'extrapolation' if extrapolates and not spec.axis else spec.figure,
+        'summary': spec.summary,
+        'overlay': spec.overlay,
+        'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
+        'terms': [[key, label] for key, label in kind.components],
+        'axis': list(spec.axis),
+        'signed': kind.signed,
+        'extrapolates': extrapolates,
+        'ranks': spec.ranks,
+        'own_figure': spec.own_figure,
+        'draws_per_config': spec.draws_per_config,
+        'groups_by_axis': spec.groups_by_axis,
+        'axis_is_networks': spec.axis_is_networks,
+    }
 
 
 # ---------------------------------------------------------------------------

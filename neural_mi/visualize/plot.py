@@ -391,7 +391,9 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     ----------
     raw_results_df : pd.DataFrame
         A DataFrame containing the raw results from all training runs in the
-        rigorous analysis. Must contain 'gamma' and 'train_mi' columns.
+        rigorous analysis. Must contain 'gamma' and 'train_mi' columns. A
+        column 'left_out', as in ``details[config_id]['trainings']``, marks
+        the rungs that the fit left out. The mean per gamma leaves them out.
     corrected_result : Dict[str, Any]
         A dictionary containing the results of the bias correction, including
         the 'slope', 'mi_corrected', 'mi_error', and 'gammas_used'.
@@ -434,12 +436,12 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     jitter = np.random.default_rng(0).uniform(-0.1, 0.1, len(raw_results_df))
     ax.scatter(raw_results_df['gamma'] - 1 + jitter, raw_results_df['train_mi'], s=25, color=raw_color,
                alpha=0.5, linewidths=0, label='_nolegend_')
-    # The mean per gamma uses the rungs the fit used: not those that produced
-    # nothing or did not resolve, and only at the values of gamma the fit kept
-    # (analysis/ladder.py). Every rung still shows as a point.
-    from neural_mi.analysis.ladder import rungs_left_out
-    zero, unresolved = rungs_left_out(raw_results_df)
-    used = ~(zero | unresolved) & raw_results_df['gamma'].isin(corrected_result['gammas_used'])
+    # The mean per gamma uses the rungs the fit used: not those that produced nothing or did not resolve (the
+    # column left_out of the ladder), and only at the values of gamma the fit kept. Every rung still shows as a
+    # point.
+    used = raw_results_df['gamma'].isin(corrected_result['gammas_used'])
+    if 'left_out' in raw_results_df.columns:
+        used &= ~raw_results_df['left_out'].eq(True)
     agg = raw_results_df[used].groupby('gamma')['train_mi'].mean().reset_index()
 
     # A single label collapses the three elements below to one legend entry

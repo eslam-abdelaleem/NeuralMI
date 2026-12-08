@@ -620,6 +620,34 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
     assert any("at gamma=[2] the rungs left out make up left_out_share=0.5" in m for m in messages)
 
 
+def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypatch):
+    """details[config_id]['trainings'] marks with left_out each rung that produced nothing or did not resolve,
+    so that a figure of the ladder leaves them out of the mean of their gamma without the code of the fit."""
+    from neural_mi.analysis import modes
+    from neural_mi.analysis.quantity import QUANTITIES
+
+    def run(tasks, **kwargs):
+        out = []
+        for task in tasks:
+            params = task[2]
+            rung = (params['gamma'], params['chunk'])
+            out.append({**{k: v for k, v in params.items() if not k.startswith('_')},
+                        'train_mi': 0.0 if rung == (2, 0) else 1.0 - 0.01 * params['gamma'],
+                        'curve_diagnosis': 'not resolved' if rung == (3, 1) else 'ok'})
+        return out
+
+    monkeypatch.setattr(modes, 'run_tasks', run)
+    ctx = {'rigorous': rigorous_settings({'gamma_range': range(1, 6), 'min_gamma_points': 3})}
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        produced = modes.estimates([modes.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx,
+                                   to_bits=False, n_workers=1)
+    table = produced['details'][0]['trainings']
+    marked = table[table['left_out']]
+    assert sorted(zip(marked['gamma'], marked['chunk'])) == [(2, 0), (3, 1)]
+    assert len(table) == sum(range(1, 6))
+
+
 def _fit(rungs, **kwargs):
     from neural_mi.analysis.ladder import fit_ladder
     with warnings.catch_warnings(record=True) as caught:
