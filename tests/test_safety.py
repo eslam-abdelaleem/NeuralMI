@@ -34,7 +34,7 @@ def test_transfer_mode_rejects_3d_x_data():
     """3-D x_data passed to mode='transfer' must raise ValueError."""
     x = np.random.randn(20, 3, 5)  # 3-D (pre-windowed)
     y = np.random.randn(20, 3, 5)
-    with pytest.raises(ValueError, match="mode='transfer' requires x_data of shape"):
+    with pytest.raises(ValueError, match=r"mode='transfer' builds its rows from \(T, n_channels\) series, and x_data has shape"):
         nmi.run(
             x, y,
             mode='transfer',
@@ -56,7 +56,7 @@ def test_transfer_mode_accepts_2d_data():
             n_workers=1,
         )
     except ValueError as e:
-        if "requires x_data of shape" in str(e):
+        if "builds its rows from (T, n_channels) series" in str(e):
             pytest.fail(f"Unexpected 3-D shape error on 2-D input: {e}")
 
 
@@ -587,7 +587,7 @@ def test_custom_split_needs_both_index_lists():
 
 def test_named_quantity_that_builds_rows_refuses_a_custom_split():
     x, y, _ = _custom_split_data()
-    with pytest.raises(ValueError, match="builds? .*rows|rows built from shifted copies"):
+    with pytest.raises(ValueError, match="rows built by time offsets"):
         nmi.active_information_storage(x, k=3, split=_CUSTOM_SPLIT, training=_TRAINING,
                                        show_progress=False)
 

@@ -19,26 +19,25 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from neural_mi.data.processors import stream_kind_of
+from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.defaults import RIGOROUS_SETTINGS, default_of, rigorous_settings, setting
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_values, single_network_rows
 from neural_mi.analysis.grid import config_lookup, merge_grid_values, split_grid
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.data import check as data_check
-from neural_mi.data.arrays import float_tensor, with_window_axis
-from neural_mi.models.factory import _encoders_scale
-from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
+from neural_mi.data.arrays import _as_tensor
+from neural_mi.models.factory import _encoders_scale, encoders_scale
+from neural_mi.data.offsets import one_step_series
+from neural_mi.preprocessing import RATE_QUANTITIES
 from neural_mi.data.streams import prepare
-from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, directionality_index,
-                                         te_spec)
+from neural_mi.analysis.quantity import QUANTITIES, QuantityKind, amplification_factor, directionality_index
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
                               Rigorous, Transfer)
-from neural_mi.analysis.estimate import (combine_results, pair_plan, report_combination, results_by_term,
-                                         term_tasks)
-from neural_mi.analysis.transfer import transfer_plan
+from neural_mi.analysis.estimate import (combine_results, offsets_of, offsets_plan, pair_plan, report_combination,
+                                         results_by_term, term_tasks)
 from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
 from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
                                          _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
@@ -54,7 +53,7 @@ from neural_mi.analysis.pairwise import pair_plans
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.data.plan import RowPlan
-from neural_mi.data.rows import kept_rows, record_rows
+from neural_mi.data.rows import kept_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
@@ -364,26 +363,18 @@ def _difference_scalars(kind, rows, bidirectional=default_of('bidirectional')) -
     return scalars
 
 
-def _part(spec, x, y, w, params, ctx, axis=None) -> Part:
-    """The part of an estimate of the streams of a call: the plan of the streams, or for transfer entropy the
-    plans of the histories of each direction, built from the series."""
-    if not spec.builds_own_rows:
-        return Part(pair_plan(x, y, params), params, axis or {})
-    series = {'x': x, 'y': y, **({'w': w} if w is not None else {})}
-    window = (ctx['history_window'], ctx.get('prediction_horizon', 1), ctx.get('stride', 1), ctx.get('kinds'))
-    plan, params = transfer_plan(series, params, *window)
-    logger.info(f"Transfer Entropy: {kept_rows(len(plan), params)} valid samples.")
-    reverse = transfer_plan(series, params, *window, reverse=True)[0] if ctx.get('bidirectional') else None
-    return Part(plan, params, axis or {}, reverse)
+def _part(x, y, params, ctx, axis=None) -> Part:
+    """The part of an estimate of the streams of a call: the plan of the call, and for transfer entropy with
+    ``bidirectional`` the plan of the reverse direction (:func:`prepare_offsets`)."""
+    return Part(pair_plan(x, y, params), params, axis or {}, ctx.get('reverse'))
 
 
 def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the mode's quantity for
     every configuration and repeat, plain or with the rigorous correction (:func:`estimates`)."""
-    spec = MODES[mode]
-    part = _part(spec, x, y, w, base_params, ctx)
+    part = _part(x, y, base_params, ctx)
     produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
-    if spec.builds_own_rows and ctx.get('rigorous') is None:
+    if ctx['quantity'] is QUANTITIES['transfer_entropy'] and ctx.get('rigorous') is None:
         # The histories that every term of transfer entropy trains on.
         for entry in produced['details'].values():
             entry['n_samples'] = kept_rows(len(part.plan), part.params)
@@ -391,8 +382,8 @@ def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worke
 
 
 def quantity_of(call) -> QuantityKind:
-    """The quantity of a call: the quantity of its mode, or plain MI."""
-    return MODES[call.mode].quantity or QUANTITIES['mi']
+    """The quantity of a call: the kind that it names, the quantity of its mode, or plain MI."""
+    return call.quantity
 
 
 def correction_of(call) -> Optional[Dict[str, Any]]:
@@ -581,13 +572,6 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
 # series puts them in call.x_run, call.y_run and call.w_run.
 # ---------------------------------------------------------------------------
 
-def _to_2d(t):
-    """``(T, C, 1)`` back to ``(T, C)``, the shape transfer entropy builds its histories from."""
-    if hasattr(t, 'ndim') and t.ndim == 3 and t.shape[-1] == 1:
-        return t.reshape(t.shape[0], t.shape[1]).contiguous()
-    return t
-
-
 # The settings a mode's config gives run(), each with its type, bounds and default.
 _WORKERS = {'n_workers': {'type': int, 'default': 1}}
 # The fit of a rigorous ladder, in mode='rigorous' and in a difference quantity run with rigorous=True.
@@ -636,73 +620,75 @@ def _prepare_pairwise(call) -> Dict[str, Any]:
             'channel_names_y': call.channel_names_y}
 
 
-def _prepare_transfer(call) -> Dict[str, Any]:
-    """Transfer entropy builds its histories from the rows of a (T, C) series. With processors, every
-    stream goes onto one grid of rows one step wide that tile time, which the histories index by offset:
-    the one path of processing= for every quantity defined by time offsets."""
-    if call.history_window is None:
-        raise ValueError("`history_window` must be provided for mode='transfer'.")
-    history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)
-    prediction_horizon = validate_window(call.prediction_horizon, 'prediction_horizon', "mode='transfer'", 1)
-    if call.y_data is None:
-        raise ValueError("y_data must be provided for mode='transfer'.")
-    for name, arr in (('x_data', call.x_data), ('y_data', call.y_data), ('w_data', call.w_data)):
-        if getattr(arr, 'ndim', None) == 3 and arr.shape[-1] != 1:
-            raise ValueError(
-                f"mode='transfer' requires {name} of shape (n_timepoints, n_channels) "
-                f"and received a 3-D array of shape {tuple(arr.shape)}. Transfer "
-                f"entropy builds its histories from the raw series. Pass it unwindowed "
-                f"or set Processing(...) with one-step windows to put streams of other "
-                f"kinds on one grid."
-            )
-    if any(t is not None for t in (call.processor_type_x, call.processor_type_y, call.w_processor_type)):
-        specs = OrderedDict()
-        specs['x'] = dict(data=call.x_data, time=call.x_time, processor_type=call.processor_type_x,
-                          processor_params=call.processor_params_x)
-        specs['y'] = dict(data=call.y_data, time=call.y_time, processor_type=call.processor_type_y,
-                          processor_params=call.processor_params_y)
-        if call.w_data is not None:
-            specs['w'] = dict(data=call.w_data, time=call.w_time, processor_type=call.w_processor_type,
-                              processor_params=call.w_processor_params)
-        one_step = one_step_series(specs, "mode='transfer'")
-        x_run, y_run, w_run = one_step['x'], one_step['y'], one_step.get('w')
+def _series_of(data, name: str, where: str):
+    """One stream as a ``(T, C)`` series, or a one-dimensional one: the form that rows by offset are built
+    from. A ``(T, C, 1)`` array counts as ``(T, C)``."""
+    tensor = _as_tensor(data)
+    if tensor.ndim == 3 and tensor.shape[-1] == 1:
+        tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
+    if tensor.ndim not in (1, 2):
+        raise ValueError(
+            f"{where} builds its rows from (T, n_channels) series, and {name}_data has "
+            f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
+            f"streams on separate clocks onto one grid with processing=. Rows built elsewhere "
+            f"go to nmi.run()."
+        )
+    return tensor
+
+
+def prepare_offsets(call) -> Dict[str, Any]:
+    """The second case of the plan of a call: a quantity defined by time offsets builds its rows by offset from
+    the series of its streams (:func:`neural_mi.analysis.estimate.offsets_plan`).
+
+    With a processor, every stream goes onto one grid of rows one step wide that tile time
+    (:func:`neural_mi.data.offsets.one_step_series`). Each stream is read with its own processor, and Y and W
+    read with X's when they have none. Without one, each stream is a regularly sampled series already,
+    ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
+    (:func:`neural_mi.data.streams.prepare`). A rate quantity (``preprocessing.RATE_QUANTITIES``) takes no time
+    transform. The plan of the rows becomes ``call.x_run``, and the data check counts its rows. With
+    ``bidirectional`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``. A kind of
+    several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
+    declaration says what it computes then.
+    """
+    kind, parameters = call.quantity, call.quantity_parameters
+    where = f"mode='{call.mode}'" if MODES[call.mode].quantity is kind else f"{kind.name}()"
+    streams = call.streams
+    processors = {name: call.processor_of.get(name) for name in streams}
+    if any(processor is not None for processor in processors.values()):
+        series = one_step_series(OrderedDict(
+            (name, dict(data=data, time=call.times.get(name), processor_type=processors[name],
+                        processor_params=call.processor_params.get(name))) for name, data in streams.items()), where)
     else:
-        def series(data):
-            return _to_2d(with_window_axis(float_tensor(data)))
-        x_run, y_run = series(call.x_data), series(call.y_data)
-        w_run = series(call.w_data) if call.w_data is not None else None
-    # Preprocessing(...) and the data check act on the series the histories
-    # are built from, after any grid. Transfer entropy is a rate quantity,
-    # which a time transform leaves unchanged.
-    prepared = prepare(OrderedDict(x=x_run, y=y_run, w=w_run), call.processor_of, call.preprocessing,
-                       quantity="mode='transfer'", rate=True, check=call.rows is None,
-                       encoder_scales=_encoders_scale(call.base_params))
-    call.x_run, call.y_run, call.w_run = prepared['x'], prepared['y'], prepared['w']
-    # The histories are built here, so the training tasks read them as given.
-    base_params = call.base_params
-    base_params['processor_type_x'] = None
-    base_params['processor_type_y'] = None
-    # The kind of the rows of each series, as run() decided it before the processors were cleared above. Each
-    # group of histories takes its kind from the series it reads (data.offsets.plan_by_offsets).
-    kinds = {'x': stream_kind_of(call.processor_type_x, call.processor_params_x),
-             'y': stream_kind_of(call.processor_type_y, call.processor_params_y),
-             'w': stream_kind_of(call.w_processor_type, call.w_processor_params)}
-    ctx = {'history_window': history_window, 'prediction_horizon': prediction_horizon,
-           'stride': call.stride, 'bidirectional': call.bidirectional, 'kinds': kinds}
-    call.record['history_window'] = history_window
-    # The histories are rows in time order, recorded before anything reads
-    # them: the ladder's chunks, the permutation's blocks.
-    histories = spec_geometry(te_spec(history_window, prediction_horizon), call.stride)
-    record_rows(base_params, histories)
-    # The data check, as every other route runs it: the histories every term
-    # trains on, counted from the series' length, and the scale of the series
-    # they are cut from.
-    n_histories = max(0, int((call.x_run.shape[0] - histories.span) // call.stride) + 1)
-    data_check._warn_small_sample(kept_rows(n_histories, base_params), 'samples', base_params, call.mode,
-                                  rows={name: s for name, s in (('x', call.x_run), ('y', call.y_run), ('w', call.w_run))
-                                        if s is not None},
-                                  processors=call.processor_of, sweep_grid=call.sweep_grid,
-                                  encoder_scales=_encoders_scale(base_params, call.processor_of))
+        series = OrderedDict((name, _series_of(data, name, where)) for name, data in streams.items())
+    kinds = {name: stream_kind_of(processors[name], call.processor_params.get(name)) for name in series}
+    params = call.base_params
+    reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
+    series = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
+                     encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'), kinds[name])
+                                     is not None for name in series})
+    # The rows are built here, so the training tasks read them as given.
+    params['processor_type_x'] = None
+    params['processor_type_y'] = None
+    ctx = {'bidirectional': bool(parameters.get('bidirectional'))}
+    spec = offsets_of(kind, parameters, 'w' in series)
+    if len(kind.terms) > 1 and not spec.get('C'):
+        # Nothing to condition on: one MI estimate of the two groups.
+        if kind.unconditioned is not None:
+            name, computes = kind.unconditioned
+            warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
+                          f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
+        ctx['quantity'] = QUANTITIES['mi']
+    plan, built = offsets_plan(series, kind, parameters, params, kinds)
+    params.update(built)
+    if ctx['bidirectional']:
+        ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds)[0]
+    rows = plan.rows()
+    n_rows = kept_rows(len(plan), params)
+    logger.info(f"{kind.label}: {n_rows} valid samples.")
+    data_check._warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
+                                  processors=processors, sweep_grid=call.sweep_grid,
+                                  encoder_scales=_encoders_scale(params, processors))
+    call.x_run, call.y_run, call.w_run = plan, None, None
     return ctx
 
 
@@ -738,8 +724,6 @@ class Mode:
     quantity: Optional[QuantityKind] = None
     # It windows inside each training task.
     windows_in_task: bool = False
-    # It builds its own rows from the raw series.
-    builds_own_rows: bool = False
     # It reads a trained critic, which a nonparametric estimator does not train.
     reads_critic: bool = False
     # It reads the critic's embedding of each side.
@@ -808,8 +792,7 @@ MODES: Dict[str, Mode] = {
     'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['interaction'],
                         draw=_draw_components),
     'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS,
-                     reads_w=True, quantity=QUANTITIES['transfer_entropy'], builds_own_rows=True,
-                     prepare=_prepare_transfer,
+                     reads_w=True, quantity=QUANTITIES['transfer_entropy'],
                      draw=_draw_directions),
     'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
@@ -913,13 +896,14 @@ ANALYSES: Dict[str, Accepts] = {
 }
 
 
-def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: Optional[bool] = None) -> Optional[str]:
+def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: Optional[bool] = None,
+            by_offsets: Optional[bool] = None) -> Optional[str]:
     """The reason why ``mode`` cannot give ``request``, a field of :class:`Accepts`, or None when it can.
 
     The row of the mode's analysis in :data:`ANALYSES` decides first. A quantity of several terms and the rigorous
     correction then refuse returned embeddings in every analysis, because no one network describes the result. The
-    rigorous correction and rows that the quantity builds itself also refuse custom split indices, because the
-    networks train on rows other than the ones passed.
+    rigorous correction and rows that the quantity builds by time offsets (``by_offsets``) also refuse custom split
+    indices, because the networks train on rows other than the ones passed.
     """
     reason = getattr(ANALYSES[MODES[mode].analysis], request)
     if reason is not True:
@@ -930,8 +914,8 @@ def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: O
         return 'every repeat trains a network on each chunk of the gamma ladder'
     if request == 'custom_split' and rigorous:
         return 'it trains on chunks of the data with the rigorous correction'
-    if request == 'custom_split' and MODES[mode].builds_own_rows:
-        return 'it trains on histories built from the data'
+    if request == 'custom_split' and by_offsets:
+        return 'it trains on rows built by time offsets from the data'
     return None
 
 

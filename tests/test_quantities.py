@@ -7,6 +7,8 @@ Mutual information between any set of offset slices of X and/or Y is exact via
 the standard Gaussian log-det formula on the process's Toeplitz
 autocovariance.
 """
+import warnings
+
 import numpy as np
 import pytest
 import torch
@@ -846,10 +848,35 @@ class TestWindowParameters:
         (lambda x, y: nmi.mi_rate(x, y, h=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
     ], ids=['exchange', 'directed_rate_sweep', 'mi_rate'])
     def test_an_empty_history_names_the_quantity_computed(self, monkeypatch, call, computes):
-        def spy(series, spec, stride=1):
+        import neural_mi.analysis.estimate as estimate_module
+
+        def spy(series, spec, *args, **kwargs):
             raise self._Built()
-        monkeypatch.setattr(_q, 'build_rows', spy)
+        monkeypatch.setattr(estimate_module, 'plan_by_offsets', spy)
         with pytest.warns(UserWarning, match=r"=0, .*has nothing to condition on") as caught:
             with pytest.raises(self._Built):
                 call(*self._xy())
         assert any(computes in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize('name, call, with_y', [
+    ('active_information_storage', lambda x, y, **kw: nmi.active_information_storage(x, k=2, **kw), False),
+    ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, h=1, half_width=1, **kw), True),
+    ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(x, y, history_window=2, **kw), True),
+])
+def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
+    """Each named function builds a Quantity and calls run(), which builds the rows by offset (step E-09)."""
+    from neural_mi.analysis.quantity import Quantity
+    parameters = {'active_information_storage': {'k': 2}, 'mi_rate': {'h': 1, 'half_width': 1},
+                  'transfer_entropy': {'history_window': 2}}[name]
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 1)).astype(np.float32)
+    y = (np.roll(x, 1, axis=0) + rng.standard_normal((300, 1))).astype(np.float32)
+    settings = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+                    seed=0, show_progress=False, verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        named = call(x, y, **settings)
+        direct = nmi.run(x, y if with_y else None, quantity=Quantity(name, **parameters), **settings)
+    assert named.mode == direct.mode
+    assert named.runs['mi'].tolist() == pytest.approx(direct.runs['mi'].tolist(), rel=1e-9)

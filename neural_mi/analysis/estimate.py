@@ -10,6 +10,7 @@ tasks train changes no number.
 :func:`report_combination` gives the log line and the warnings of a combined quantity. :func:`rung_of` is one rung
 of the ladder of a quantity of several terms (neural_mi/analysis/ladder.py).
 """
+import inspect
 import math
 import uuid
 from collections import OrderedDict
@@ -21,7 +22,8 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows, resolve_stream
-from neural_mi.data.rows import PHASES_KEY, row_geometry
+from neural_mi.data.offsets import plan_by_offsets, spec_geometry
+from neural_mi.data.rows import PHASES_KEY, record_rows, row_geometry
 from neural_mi.defaults import setting, stream_processing
 from neural_mi.messages import logger
 from neural_mi.models.io import with_model_labels
@@ -47,6 +49,38 @@ def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
     if y is not None:
         streams['y'] = Stream(y)
     return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
+
+
+def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = False) -> Dict[str, Any]:
+    """The offsets of ``kind`` at the windows of ``parameters``, as a spec for
+    :func:`neural_mi.data.offsets.plan_by_offsets`. A kind whose offsets take a conditioning stream (transfer
+    entropy) conditions on W when ``with_w`` says that the call gives one."""
+    windows = {name: value for name, value in parameters.items() if name not in ('stride', 'bidirectional')}
+    if 'conditioned_on_w' in inspect.signature(kind.offsets).parameters:
+        windows['conditioned_on_w'] = with_w
+    return kind.offsets(**windows)
+
+
+def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[str, Any], params: Dict[str, Any],
+                 kinds: Optional[Dict[str, str]] = None) -> Tuple[RowPlan, Dict[str, Any]]:
+    """The plan of the rows that ``kind`` defines by time offsets on the ``series`` of its streams, and the
+    parameters that its tasks read: the second case of the plan of a call, beside :func:`pair_plan`.
+
+    The rows come from the one builder of rows by offset (:func:`neural_mi.data.offsets.plan_by_offsets`) with
+    the offsets of the kind (:func:`offsets_of`) and the stride of ``parameters``. ``kinds`` gives the kind of the
+    rows of each series. The parameters record the geometry of the rows. Rows that a stride thins and that shift
+    under ``shift_windows`` are built at every step. Each task keeps one of them in every ``stride`` at a phase
+    drawn each epoch, and the parameters then record these phases as well.
+    """
+    stride = int(parameters.get('stride') or 1)
+    params = dict(params)
+    shift = bool(params.get('shift_windows'))
+    spec = offsets_of(kind, parameters, 'w' in series)
+    plan = plan_by_offsets(series, spec, stride, shift, kinds)
+    record_rows(params, spec_geometry(spec, stride))
+    if stride > 1 and shift:
+        params[PHASES_KEY] = stride
+    return plan, params
 
 
 def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None) -> List[tuple]:

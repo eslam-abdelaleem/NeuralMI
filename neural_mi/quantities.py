@@ -39,31 +39,13 @@ compose the same way:
 * ``rigorous=True``, or a :class:`~neural_mi.config.Rigorous` with the fit
   settings, extrapolates each repeat to infinite data.
 """
-import os
-import warnings
-from collections import OrderedDict
 from dataclasses import replace
 from typing import Any, Dict, Optional, Union
 
-from neural_mi.analysis.quantity import QUANTITIES
-from neural_mi.run import run
+from neural_mi.analysis.quantity import Quantity
+from neural_mi.config import Processing, Rigorous, as_config
 from neural_mi.results import Results
-from neural_mi.messages import call_verbosity, user_stacklevel
-from neural_mi.repeats import collect_repeats
-from neural_mi.analysis.runner import run_tasks
-from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.grid import split_grid, split_preparation
-from neural_mi.data.offsets import (build_rows, one_step_series, resolve_stream_processing,
-                                     spec_geometry, validate_stride, validate_window)
-from neural_mi.data.arrays import _as_tensor
-from neural_mi.models.factory import encoders_scale
-from neural_mi.preprocessing import RATE_QUANTITIES, describe as describe_preprocessing
-from neural_mi.data.check import check_settings
-from neural_mi.data.streams import prepare
-from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
-from neural_mi.config import (Conditional, Interaction, Model, Preprocessing, Processing, Rigorous, Split, Training, Transfer, as_config)
-from neural_mi.data.processors import stream_kind_of, stream_scaling
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
+from neural_mi.run import run
 
 
 def _is_sweep(value: Any) -> bool:
@@ -72,301 +54,36 @@ def _is_sweep(value: Any) -> bool:
     return isinstance(value, (list, tuple, range, np.ndarray))
 
 
-def _rigorous_settings(rigorous) -> tuple:
-    """``(on, config)`` from ``rigorous=True/False`` or a ``Rigorous(...)``."""
-    if rigorous is None or rigorous is False:
-        return False, None
-    if rigorous is True:
-        return True, None
-    return True, as_config(rigorous, Rigorous)
 
 
-def _call(kind: str, a, b, c, *, run_kwargs: Dict[str, Any], rigorous, n_workers: int,
-          show_progress: bool, transfer: Optional[Dict[str, Any]] = None, rows=None,
-          phases: int = 1) -> Results:
-    """One :func:`run` call on arrays a quantity has built.
-
-    ``kind`` is ``'mi'`` for one MI estimate per repeat, or the mode of a
-    difference quantity (``'transfer'``, ``'conditional'``, ``'interaction'``).
-    A conditional quantity with no conditioning set (``c`` is None) is one MI
-    estimate. ``rows`` is the geometry of the rows the quantity built in time
-    order (:mod:`neural_mi.data.rows`), which :func:`run` records for the split's
-    leak checks, the rigorous chunks and the permutation blocks. ``phases``
-    above 1 says the rows hold every step of their series, of which each task
-    keeps one in every ``phases`` at a phase that shifts each epoch.
-    """
-    on, config = _rigorous_settings(rigorous)
-    common = dict(n_workers=n_workers, show_progress=show_progress, _rows=rows,
-                  _row_phases=phases if phases > 1 else None, **run_kwargs)
-    if kind == 'mi' or (kind == 'conditional' and c is None):
-        if on:
-            return run(a, b, mode='rigorous', rigorous=config, **common)
-        mode = 'sweep' if run_kwargs.get('sweep_grid') else 'estimate'
-        return run(a, b, mode=mode, **common)
-    correction = (config or Rigorous()) if on else None
-    if kind == 'transfer':
-        return run(a, b, mode='transfer', transfer=Transfer(**(transfer or {}), w_data=c), rigorous=correction,
-                   **common)
-    if kind == 'conditional':
-        return run(a, b, mode='conditional', conditional=Conditional(w_data=c), rigorous=correction, **common)
-    if kind == 'interaction':
-        return run(a, b, mode='interaction', interaction=Interaction(w_data=c), rigorous=correction, **common)
-    raise ValueError(f"Unknown quantity kind {kind!r}.")
 
 
-def _save_path(run_kwargs: Dict[str, Any]) -> Optional[str]:
-    training = as_config(run_kwargs.get('training'), Training)
-    return training.save_best_model_path if training is not None else None
 
 
-def _with_save_path(run_kwargs: Dict[str, Any], quantity: str, **labels) -> Dict[str, Any]:
-    """`run_kwargs` whose saved networks, if any, sit under one stem and carry `labels`.
-
-    A directory becomes one file stem named after the quantity, shared by every
-    value of an iterable parameter, and each value adds its own label.
-    """
-    training = as_config(run_kwargs.get('training'), Training)
-    if training is None or not training.save_best_model_path:
-        return run_kwargs
-    path = resolve_model_path(training.save_best_model_path, quantity)
-    path = model_file({'save_best_model_path': path, '_model_labels': labels})
-    return {**run_kwargs, 'training': replace(training, save_best_model_path=path)}
 
 
-def _task(task) -> Results:
-    """One value of a quantity's parameter, as a task of :func:`run_tasks`. Its call asks for the workers of
-    the whole call and gets them only when the list has one value (``workers_for``)."""
-    kind, a, b, c, transfer, rows, phases, run_kwargs, rigorous, show_progress, n_workers = task
-    return _call(kind, a, b, c, run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                 show_progress=show_progress, transfer=transfer, rows=rows, phases=phases)
 
 
-def _refuse_custom_split(run_kwargs: Dict[str, Any], quantity: str) -> None:
-    """Refuse custom split indices for a quantity that builds its own rows."""
-    split = as_config(run_kwargs.get('split'), Split)
-    if split is not None and (split.train_indices is not None or split.test_indices is not None):
-        raise ValueError(
-            f"{quantity}() trains on rows built from shifted copies of the data. "
-            f"Split(train_indices=..., test_indices=...) would then address rows other than "
-            f"the ones you passed. Split with Split(mode=...) and Split(train_fraction=...)."
-        )
 
 
-def _named(quantity: str, param: str, value, build, *, run_kwargs: Dict[str, Any], rigorous,
-           n_workers: int, show_progress: bool, construction: Dict[str, Any],
-           sweep_mode: str, rows_are_the_input: bool = False) -> Results:
-    """Run a quantity at one value of its own parameter, or at every value of an
-    iterable, merged into one result.
-
-    ``build(v)`` returns ``(kind, a, b, c, transfer_kwargs, rows, phases)`` for value
-    ``v``, ``rows`` being the geometry of the rows it built
-    (:mod:`neural_mi.data.rows`) and ``phases`` how many interleaved row sets they
-    hold (:func:`_call`).
-    ``construction`` holds the settings held fixed, recorded in ``params``.
-    ``sweep_mode`` labels a merged result. ``rows_are_the_input`` says that the
-    rows built are the rows passed, in order, so custom split indices still
-    address them.
-    """
-    with call_verbosity(run_kwargs.get('verbose')), collect_repeats():
-        return _named_run(quantity, param, value, build, run_kwargs=run_kwargs, rigorous=rigorous,
-                          n_workers=n_workers, show_progress=show_progress,
-                          construction=construction, sweep_mode=sweep_mode,
-                          rows_are_the_input=rows_are_the_input)
 
 
-def _named_run(quantity: str, param: str, value, build, *, run_kwargs: Dict[str, Any], rigorous,
-               n_workers: int, show_progress: bool, construction: Dict[str, Any],
-               sweep_mode: str, rows_are_the_input: bool = False) -> Results:
-    if not rows_are_the_input:
-        _refuse_custom_split(run_kwargs, quantity)
-    grid = dict(run_kwargs.get('sweep_grid') or {})
-    if param in grid:
-        raise ValueError(
-            f"{quantity}() takes '{param}' as its own argument. Pass the values as "
-            f"{param}=[...] and leave '{param}' out of sweep_grid."
-        )
-    record = {**construction, 'quantity': quantity}
-    run_kwargs = _with_save_path(run_kwargs, quantity)
-    if param is None or not _is_sweep(value):
-        kind, a, b, c, transfer, rows, phases = build(value)
-        result = _call(kind, a, b, c, run_kwargs=run_kwargs, rigorous=rigorous,
-                       n_workers=n_workers, show_progress=show_progress, transfer=transfer,
-                       rows=rows, phases=phases)
-        result.params.update({**record, **({param: value} if param is not None else {})})
-        return result
-    values = list(value)
-    save_path = _save_path(run_kwargs)
-    if save_path:
-        root, ext = os.path.splitext(save_path)
-        announce_saving_several(f"{root}_{param}-<value>{ext}")
-    tasks = [(*build(v), _with_save_path(run_kwargs, quantity, **{param: v}), rigorous, show_progress, n_workers)
-             for v in values]
-    parts = run_tasks(tasks, _task, n_workers=n_workers, desc=f"{quantity} sweep", show_progress=show_progress)
-    params = {**parts[0].params, **record}
-    return merge_results([({param: v}, part) for v, part in zip(values, parts)],
-                         {param: values, **grid}, params, mode=sweep_mode)
 
 
-def _sweep_label(rigorous) -> str:
-    return 'rigorous' if _rigorous_settings(rigorous)[0] else 'sweep'
 
 
-def _series(streams: Dict[str, Any], processing, quantity: str) -> 'OrderedDict[str, Any]':
-    """A quantity's streams as ``(T, C)`` series, the one way they reach the builder of rows by offset.
-
-    Without ``processing`` each stream is a regularly sampled series already,
-    ``(T, n_channels)`` or one-dimensional. With ``processing=`` every stream
-    goes onto one grid of rows one step wide that tile time
-    (:func:`neural_mi.data.offsets.one_step_series`), each read with its own
-    processor from ``processing``: ``x``, ``y`` and ``w``, with Y and W falling
-    back to X's.
-    """
-    if processing is not None:
-        resolved = resolve_stream_processing(processing)
-        specs = OrderedDict()
-        for name, data in streams.items():
-            proc, params, time = resolved[name]
-            specs[name] = dict(data=data, time=time, processor_type=proc, processor_params=params)
-        return one_step_series(specs, f"{quantity}()")
-    series = OrderedDict()
-    for name, data in streams.items():
-        tensor = _as_tensor(data)
-        if tensor.ndim not in (1, 2):
-            raise ValueError(
-                f"{quantity}() builds its rows from (T, n_channels) series, and {name}_data has "
-                f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
-                f"streams on separate clocks onto one grid with processing=. Rows built elsewhere "
-                f"go to nmi.run()."
-            )
-        series[name] = tensor
-    return series
 
 
-def _with_settings(run_kwargs: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
-    """``run_kwargs`` with each of ``settings`` set in the config that owns it, ``Model`` or ``Training``."""
-    from dataclasses import fields
-    out = dict(run_kwargs)
-    for slot, cls in (('model', Model), ('training', Training)):
-        names = {f.name for f in fields(cls)}
-        own = {key: v for key, v in settings.items() if key in names}
-        if own:
-            out[slot] = replace(as_config(out.get(slot), cls) or cls(), **own)
-    return out
 
 
-def _shifts_windows(run_kwargs: Dict[str, Any]) -> bool:
-    """Whether the call's rows shift each epoch, ``Training(shift_windows=...)`` or its default."""
-    training = as_config(run_kwargs.get('training'), Training)
-    value = getattr(training, 'shift_windows', None) if training is not None else None
-    return bool(BASE_PARAMS_SCHEMA['shift_windows']['default'] if value is None else value)
 
 
-def _prepared_series(series, processing, preprocessing, quantity: str, encoder_scales=False):
-    """A quantity's series transformed as ``preprocessing`` asks and checked, before its rows are built.
-    A stream read by a spike-time or categorical processor takes no transform. ``encoder_scales`` says
-    whether the encoders scale their own inputs (``Model(input_scaling=...)``), for every stream or by
-    stream name."""
-    processors = ({name: resolved[0] for name, resolved in resolve_stream_processing(processing).items()}
-                  if processing is not None else {})
-    return prepare(series, processors, as_config(preprocessing, Preprocessing), quantity=f"{quantity}()",
-                   rate=quantity in RATE_QUANTITIES, encoder_scales=encoder_scales)
 
 
-def _windows(quantity: str, kind: Optional[str] = None, **windows) -> None:
-    """Check every window parameter of a quantity: a whole number of steps of at least the minimum that
-    its kind declares (neural_mi/analysis/quantity.py), or an iterable of them
-    (:func:`neural_mi.data.offsets.validate_window`). ``kind`` names the kind when the function has
-    another name."""
-    parameters = QUANTITIES[kind or quantity].parameters
-    for name, value in windows.items():
-        for v in (value if _is_sweep(value) else [value]):
-            validate_window(v, name, f"{quantity}()", parameters[name]['min'])
 
 
-def _warn_if_unconditioned(quantity: str, name: str, value, computes: str) -> None:
-    """Warn that at ``name=0`` a conditional quantity has nothing to condition on, and say what it
-    computes then, with one network instead of a difference of two."""
-    if any(v == 0 for v in (value if _is_sweep(value) else [value])):
-        warnings.warn(
-            f"At {name}=0, {quantity}() has nothing to condition on and computes {computes}, with "
-            f"one network instead of a difference of two.",
-            UserWarning, stacklevel=user_stacklevel())
 
 
-def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional[str], value, *,
-                stride: int, rigorous, n_workers: int, show_progress: bool,
-                run_kwargs: Dict[str, Any], construction: Dict[str, Any], sweep_mode: str) -> Results:
-    """Run a quantity defined by time offsets: its streams through the one path to ``(T, C)`` series,
-    its rows through the one builder, which gives their geometry too.
-
-    ``spec_of(v)`` is the quantity's spec at value ``v`` of its own parameter
-    (:func:`neural_mi.data.offsets.build_offset_arrays`). A spec with a C group is a
-    conditional quantity, a difference of two networks, and one without is one
-    MI estimate.
-    """
-    prepared, rest = split_preparation(run_kwargs.get('sweep_grid'))
-    if prepared:
-        # The rows are built and checked here, before run(), so a grid over a setting that their building
-        # or the data check reads runs one preparation per value, as run() does with the rows it builds
-        # (defaults.PREPARATION_SETTINGS).
-        parts = [(fixed, _by_offsets(quantity, streams, spec_of, param, value, stride=stride, rigorous=rigorous,
-                                     n_workers=n_workers, show_progress=show_progress,
-                                     run_kwargs=_with_settings(dict(run_kwargs, sweep_grid=rest or None), fixed),
-                                     construction=construction, sweep_mode=sweep_mode))
-                 for fixed in split_grid(prepared)[0]]
-        own = {param: list(value)} if param is not None and _is_sweep(value) else {}
-        params = dict(parts[0][1].params)
-        params['base_params'] = {**params.get('base_params', {}), **prepared}
-        return merge_results(parts, {**own, **rest, **prepared}, params, mode=sweep_mode)
-    stride = validate_stride(stride, f"{quantity}()")
-    processing = run_kwargs.pop('processing', None)
-    series = _series(streams, processing, quantity)
-    # The series as Preprocessing(...) asks, and the data check, here and not in
-    # run(), which receives rows built already (neural_mi/preprocessing.py).
-    preprocessing = run_kwargs.pop('preprocessing', None)
-    model = run_kwargs.get('model')
-    model = model if isinstance(model, dict) else vars(model) if model is not None else {}
-    # How the encoders scale each stream (Model(input_scaling=...), unset meaning its default), as run()
-    # decides for streams it reads itself, from the kind of rows each gives (data.processors.stream_scaling).
-    mode = model.get('input_scaling') or default_of('input_scaling')
-    kinds = ({name: stream_kind_of(resolved[0], resolved[1])
-              for name, resolved in resolve_stream_processing(processing).items()}
-             if processing is not None else {})
-    reaches = encoders_scale(mode, model.get('custom_critic'))
-    series = _prepared_series(series, processing, preprocessing, quantity,
-                              encoder_scales={name: reaches and stream_scaling(mode, kinds.get(name)) is not None
-                                              for name in series})
-    first = spec_of(list(value)[0] if _is_sweep(value) else value)
-
-    def group_kind(group):
-        # The rows of a group scale as its streams do when they are of one kind, and mix otherwise.
-        found = {kinds.get(name, 'continuous') for name, _ in (first.get(group) or [])}
-        return found.pop() if len(found) == 1 else ('mixed' if found else None)
-    run_kwargs['_stream_kinds'] = {'x': group_kind('A'), 'y': group_kind('B'), 'w': group_kind('C')}
-    if preprocessing is not None:
-        construction = {**construction, 'preprocessing': describe_preprocessing(preprocessing)}
-        # The data check's settings still reach run(), which reports on the rows it is given.
-        check = check_settings(as_config(preprocessing, Preprocessing))
-        if check:
-            run_kwargs['preprocessing'] = Preprocessing(**check)
-    # Rows a stride thins shift under shift_windows: built at every step, of
-    # which each task keeps one in every stride, at a phase drawn each epoch.
-    phases = stride if stride > 1 and _shifts_windows(run_kwargs) else 1
-
-    def build(v):
-        spec = spec_of(v)
-        a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride)
-        return ('conditional' if c is not None else 'mi', a, b, c, None,
-                spec_geometry(spec, stride), phases)
-
-    # Offsets all at zero, every row kept: the rows are the ones passed, in
-    # order, so custom split indices still address them (instantaneous_mi).
-    values = list(value) if _is_sweep(value) else [value]
-    own = stride == 1 and all(offset == 0 for v in values for group in spec_of(v).values()
-                              for _, offset in (group or []))
-    return _named(quantity, param, value, build, run_kwargs=run_kwargs, rigorous=rigorous,
-                  n_workers=n_workers, show_progress=show_progress, construction=construction,
-                  sweep_mode=sweep_mode, rows_are_the_input=own)
 
 
 # ---------------------------------------------------------------------------
@@ -419,13 +136,8 @@ def active_information_storage(
     -------
     neural_mi.results.Results
     """
-    _windows('active_information_storage', k=k, future_k=future_k)
-    return _by_offsets('active_information_storage', OrderedDict(x=x_data),
-                       lambda kv: QUANTITIES['active_information_storage'].offsets(kv, future_k), 'k', k,
-                       stride=stride, rigorous=rigorous, n_workers=n_workers,
-                       show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction={'future_k': future_k, 'stride': stride},
-                       sweep_mode=_sweep_label(rigorous))
+    return run(x_data, quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def predictive_information(
@@ -457,11 +169,8 @@ def predictive_information(
     -------
     neural_mi.results.Results
     """
-    _windows('predictive_information', k=k)
-    return _by_offsets('predictive_information', OrderedDict(x=x_data),
-                       QUANTITIES['predictive_information'].offsets, 'k', k, stride=stride, rigorous=rigorous,
-                       n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction={'stride': stride}, sweep_mode=_sweep_label(rigorous))
+    return run(x_data, quantity=Quantity('predictive_information', k=k, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers: int = 1,
@@ -490,11 +199,8 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     -------
     neural_mi.results.Results
     """
-    return _by_offsets('instantaneous_mi', OrderedDict(x=x_data, y=y_data),
-                       lambda _: QUANTITIES['instantaneous_mi'].offsets(), None, None, stride=stride,
-                       rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
-                       run_kwargs=run_kwargs, construction={'stride': stride},
-                       sweep_mode=_sweep_label(rigorous))
+    return run(x_data, y_data, quantity=Quantity('instantaneous_mi', stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def cross_predictive_information(
@@ -526,12 +232,16 @@ def cross_predictive_information(
     -------
     neural_mi.results.Results
     """
-    _windows('cross_predictive_information', k=k)
-    return _by_offsets('cross_predictive_information', OrderedDict(x=x_data, y=y_data),
-                       QUANTITIES['cross_predictive_information'].offsets, 'k', k, stride=stride,
-                       rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
-                       run_kwargs=run_kwargs, construction={'stride': stride},
-                       sweep_mode=_sweep_label(rigorous))
+    return run(x_data, y_data, quantity=Quantity('cross_predictive_information', k=k, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+
+
+def _correction(rigorous) -> Optional[Rigorous]:
+    """The rigorous correction that a named function asks for: ``rigorous=True``, a ``Rigorous(...)`` with the
+    settings of the fit, or none."""
+    if rigorous is None or rigorous is False:
+        return None
+    return Rigorous() if rigorous is True else as_config(rigorous, Rigorous)
 
 
 def _processing_with_window(processing, window_size):
@@ -583,7 +293,8 @@ def block_mi(
     -------
     neural_mi.results.Results
     """
-    on, config = _rigorous_settings(rigorous)
+    config = _correction(rigorous)
+    on = config is not None
     grid = dict(run_kwargs.pop('sweep_grid', None) or {})
     if 'window_size' in grid:
         raise ValueError(
@@ -657,20 +368,10 @@ def transfer_entropy(
     conditional_transfer_entropy : the same quantity with a third signal's
         history folded into the conditioning side.
     """
-    _windows('transfer_entropy', history_window=history_window)
-    validate_window(prediction_horizon, 'prediction_horizon', 'transfer_entropy()')
-
-    def build(hw):
-        # mode='transfer' builds the histories and records their geometry.
-        return ('transfer', x_data, y_data, None,
-                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
-                 'bidirectional': bidirectional}, None, 1)
-
-    return _named('transfer_entropy', 'history_window', history_window, build,
-                  run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress,
-                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
-                  sweep_mode='transfer')
+    return run(x_data, y_data, quantity=Quantity('transfer_entropy', history_window=history_window,
+                                                 prediction_horizon=prediction_horizon, stride=stride,
+                                                 bidirectional=bidirectional),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def conditional_transfer_entropy(
@@ -708,19 +409,12 @@ def conditional_transfer_entropy(
     -------
     neural_mi.results.Results
     """
-    _windows('conditional_transfer_entropy', 'transfer_entropy', history_window=history_window)
-    validate_window(prediction_horizon, 'prediction_horizon', 'conditional_transfer_entropy()')
-
-    def build(hw):
-        return ('transfer', x_data, y_data, w_data,
-                {'history_window': hw, 'stride': stride, 'prediction_horizon': prediction_horizon,
-                 'bidirectional': bidirectional}, None, 1)
-
-    return _named('conditional_transfer_entropy', 'history_window', history_window, build,
-                  run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
-                  show_progress=show_progress,
-                  construction={'stride': stride, 'prediction_horizon': prediction_horizon},
-                  sweep_mode='transfer')
+    result = run({'x': x_data, 'y': y_data, 'w': w_data},
+                 quantity=Quantity('transfer_entropy', history_window=history_window,
+                                   prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
+                 rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+    result.params['quantity'] = 'conditional_transfer_entropy'
+    return result
 
 
 def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: int = 1,
@@ -742,8 +436,8 @@ def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: i
     -------
     neural_mi.results.Results
     """
-    result = _call('interaction', x_data, y_data, w_data, run_kwargs=run_kwargs,
-                   rigorous=rigorous, n_workers=n_workers, show_progress=show_progress)
+    result = run({'x': x_data, 'y': y_data, 'w': w_data}, quantity='interaction',
+                 rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'interaction_information'
     return result
 
@@ -800,31 +494,8 @@ def mi_rate(
     -------
     neural_mi.results.Results
     """
-    if _is_sweep(h) and _is_sweep(half_width):
-        # Each value of h runs the list of half_width, and the parts merge into one result over both windows.
-        parts = [({'h': v}, mi_rate(x_data, y_data, h=v, half_width=half_width, stride=stride, rigorous=rigorous,
-                                    n_workers=n_workers, show_progress=show_progress, **run_kwargs)) for v in h]
-        params = dict(parts[0][1].params)
-        grid = {'h': list(h), 'half_width': list(half_width), **(run_kwargs.get('sweep_grid') or {})}
-        return merge_results(parts, grid, params, mode=parts[0][1].mode)
-    _windows('mi_rate', h=h, half_width=half_width)
-    _warn_if_unconditioned('mi_rate', 'h', h,
-                           'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '
-                           'half_width=0')
-    if _is_sweep(half_width):
-        param, value, construction = 'half_width', half_width, {'h': h, 'stride': stride}
-
-        def spec_of(v):
-            return QUANTITIES['mi_rate'].offsets(h, v)
-    else:
-        param, value, construction = 'h', h, {'half_width': half_width, 'stride': stride}
-
-        def spec_of(v):
-            return QUANTITIES['mi_rate'].offsets(v, half_width)
-    return _by_offsets('mi_rate', OrderedDict(x=x_data, y=y_data), spec_of, param, value,
-                       stride=stride, rigorous=rigorous, n_workers=n_workers,
-                       show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction=construction, sweep_mode='conditional')
+    return run(x_data, y_data, quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def instantaneous_exchange(
@@ -857,12 +528,8 @@ def instantaneous_exchange(
     -------
     neural_mi.results.Results
     """
-    _windows('instantaneous_exchange', k=k)
-    _warn_if_unconditioned('instantaneous_exchange', 'k', k, 'instantaneous_mi, I(X_0; Y_0)')
-    return _by_offsets('instantaneous_exchange', OrderedDict(x=x_data, y=y_data),
-                       QUANTITIES['instantaneous_exchange'].offsets, 'k', k, stride=stride, rigorous=rigorous,
-                       n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction={'stride': stride}, sweep_mode='conditional')
+    return run(x_data, y_data, quantity=Quantity('instantaneous_exchange', k=k, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def directed_information_rate(
@@ -897,12 +564,8 @@ def directed_information_rate(
     -------
     neural_mi.results.Results
     """
-    _windows('directed_information_rate', k=k)
-    _warn_if_unconditioned('directed_information_rate', 'k', k, 'instantaneous_mi, I(X_0; Y_0)')
-    return _by_offsets('directed_information_rate', OrderedDict(x=x_data, y=y_data),
-                       QUANTITIES['directed_information_rate'].offsets, 'k', k, stride=stride, rigorous=rigorous,
-                       n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction={'stride': stride}, sweep_mode='conditional')
+    return run(x_data, y_data, quantity=Quantity('directed_information_rate', k=k, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -947,8 +610,5 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
             f"'x', 'y' and 'w', and data names {sorted(set(data) - {'x', 'y', 'w'})}. Name the "
             f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
         )
-    return _by_offsets('offset_quantity', OrderedDict(data), lambda _: spec, None, None,
-                       stride=stride, rigorous=rigorous, n_workers=n_workers,
-                       show_progress=show_progress, run_kwargs=run_kwargs,
-                       construction={'spec': spec, 'stride': stride},
-                       sweep_mode=_sweep_label(rigorous))
+    return run(dict(data), quantity=Quantity('offset_quantity', spec=spec, stride=stride),
+               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)

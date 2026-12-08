@@ -421,8 +421,20 @@ class TestEncodersThatScaleTheirInputs:
                             encoder_scales=_encoders_scale({}, {'x': 'spike'}))
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in scaled)
 
-    def test_a_named_quantity_passes_it_to_its_check(self):
-        from neural_mi.quantities import _prepared_series
+    def test_a_named_quantity_passes_it_to_its_check(self, monkeypatch):
+        """The engine checks the series of a quantity defined by time offsets before it builds the rows, with
+        the scaling of its encoders."""
+        import neural_mi.analysis.estimate as estimate_module
+
+        class Built(Exception):
+            pass
+
+        def stop(*args, **kwargs):
+            raise Built()
+        monkeypatch.setattr(estimate_module, 'plan_by_offsets', stop)
         x = torch.randn(300, 2) * 1e3
-        _, messages = _caught(_prepared_series, {'x': x}, None, None, 'mi_rate', encoder_scales=True)
-        assert not any('typical scale' in m for m in messages)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            with pytest.raises(Built):
+                nmi.active_information_storage(x, k=1, show_progress=False, verbose=False)
+        assert not any('typical scale' in str(w.message) for w in caught)

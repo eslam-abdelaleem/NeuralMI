@@ -271,7 +271,10 @@ def permutation_nulls(mode: str, x, y, w, base_params: Dict[str, Any], grid, *, 
     # observed networks' files with networks trained on moved data.
     trial_params = {**base_params, 'show_progress': False, 'save_best_model_path': None}
     trial_params.pop('_model_labels', None)
-    args = [(mode, x, y, w, trial_params, grid, ctx, to_bits, seed, permutation_shuffle, permutation_min_shift)
+    # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
+    # of transfer entropy.
+    trial_ctx = {**ctx, 'bidirectional': False, 'reverse': None}
+    args = [(mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, permutation_shuffle, permutation_min_shift)
             for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials for mode='{mode}' across "

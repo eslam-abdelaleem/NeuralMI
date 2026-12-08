@@ -247,9 +247,11 @@ class TestNamedQuantitiesRunTheirSpecs:
 
     def _spec_used(self, monkeypatch, call):
         """The spec a named function hands the builder, caught before anything trains."""
-        def spy(series, spec, stride=1):
+        import neural_mi.analysis.estimate as estimate_module
+
+        def spy(series, spec, *args, **kwargs):
             raise self._Built(spec)
-        monkeypatch.setattr(quantities, 'build_rows', spy)
+        monkeypatch.setattr(estimate_module, 'plan_by_offsets', spy)
         with pytest.raises(self._Built) as caught:
             call()
         return caught.value.args[0]

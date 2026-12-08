@@ -175,6 +175,7 @@ functions
     y_data=None
     *
     mode='estimate'
+    quantity=None
     processing=None
     preprocessing=None
     model=None
@@ -202,9 +203,6 @@ functions
     permutation_shuffle='circular'
     permutation_min_shift=0.1
     min_permutations=100
-    _rows=None
-    _row_phases=None
-    _stream_kinds=None
   )
   set_verbosity(
     level

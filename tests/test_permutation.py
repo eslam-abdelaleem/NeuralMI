@@ -100,17 +100,19 @@ class TestPermutationTest:
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((400, 1)).astype(np.float32) for _ in range(3))
         seen = []
-        original = modes.transfer_plan
+        original = modes.produce
 
-        def spy(series, *args, **kwargs):
-            seen.append('w' in series)
-            return original(series, *args, **kwargs)
+        def spy(mode, x, *args, **kwargs):
+            seen.append('w' in x.streams)
+            return original(mode, x, *args, **kwargs)
 
-        with patch.object(modes, 'transfer_plan', side_effect=spy):
+        # A trial reaches the producer of its mode when it runs, and the observed call holds its own.
+        with patch.object(modes, 'produce', side_effect=spy):
             nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, w_data=w),
                     model=_MODEL, training=_TRAINING, permutation_test=True, n_permutations=2,
                     n_workers=1, show_progress=False)
-        assert len(seen) == 3 and all(seen)
+        # Each trial moves X in the plan of X, W and Y, which keeps W.
+        assert len(seen) == 2 and all(seen)
 
 
 class TestNPermutationsDefault:

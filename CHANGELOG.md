@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `run()` takes the quantity, and the named functions call `run()`
+
+`run()` takes the argument `quantity`, a name of `QUANTITIES` or a `Quantity` with its parameters. A mapping in place of `x_data` gives the streams by name. When the mode names a single estimate of plain MI, the quantity sets the mode. A quantity of several terms then runs the mode of its terms. A quantity of one term runs `rigorous` with the correction, `sweep` with a grid and `estimate` otherwise. The engine builds the rows of a quantity defined by time offsets itself (`modes.prepare_offsets`). It puts the streams on series one step wide or reads them as `(T, C)` series, prepares and checks the series, and builds the rows with `estimate.offsets_plan`, the second case of the plan of a call beside `pair_plan`. A list for a window that the quantity needs runs every value as a key of the grid. Each named function builds a `Quantity` and calls `run()`. A kind declares what it computes when its conditioning group is empty (`QuantityKind.unconditioned`). `quantities._by_offsets`, `_named`, `_named_run`, `_call`, `_task` and their helpers, `modes._prepare_transfer`, `_to_2d`, the module `analysis/transfer.py` with `run_transfer_entropy`, `Mode.builds_own_rows` and the arguments `_rows`, `_row_phases` and `_stream_kinds` of `run()` are gone. A trial of a permutation test moves X in the plan of the call and trains no reverse direction of transfer entropy. No number of the snapshot changes.
+
 ### Changed: the figures of a corrected lag or pair draw the error of each fit
 
 `Results.plot()` draws the ladder of a single estimate with the rigorous correction, as before. A lag or a pair with the correction keeps the figure of its analysis. The curve over the lags takes the half-width of each fit as its error bar when each lag has one repeat. The map of the pairs writes the half-width of each fit under its value. `Results._is_rigorous` reads the correction that the record of the call notes. Every call with the correction now records it.

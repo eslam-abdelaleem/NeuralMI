@@ -83,6 +83,8 @@ class QuantityKind:
     parameters: Mapping[str, Dict[str, Any]] = field(default_factory=dict)
     offsets: Optional[Callable[..., Dict[str, Any]]] = None
     reverse: Optional[str] = None
+    # The parameter that leaves the conditioning group empty at 0, and what the kind computes then.
+    unconditioned: Optional[Tuple[str, str]] = None
 
     @property
     def joint_term(self) -> Term:
@@ -133,9 +135,12 @@ def resolve_quantity(quantity) -> Tuple[QuantityKind, Dict[str, Any]]:
             continue
         value = request.parameters[name]
         if name == 'stride':
-            value = validate_stride(value, kind.name)
+            value = validate_stride(value, f"{kind.name}()")
+        elif schema.get('required') and schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
+            # A list for a window that the kind needs runs every value, one preparation of the rows each.
+            value = [validate_window(v, name, f"{kind.name}()", schema.get('min', 1)) for v in value]
         elif schema['type'] is int:
-            value = validate_window(value, name, kind.name, schema.get('min', 1))
+            value = validate_window(value, name, f"{kind.name}()", schema.get('min', 1))
         elif not isinstance(value, schema['type']):
             raise TypeError(f"The parameter {name} of the quantity '{kind.name}' must be of type "
                             f"{schema['type'].__name__}, got {type(value).__name__}.")
@@ -259,11 +264,15 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('instantaneous_mi', 'instantaneous_mi', _PLAIN, joint='mi', parameters=dict(_STRIDE),
                  offsets=_spec_instantaneous_mi),
     QuantityKind('mi_rate', 'mi_rate', _CONDITIONAL, joint='mi_xw_y',
-                 parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate),
+                 parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate,
+                 unconditioned=('h', 'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '
+                                     'half_width=0')),
     QuantityKind('instantaneous_exchange', 'instantaneous_exchange', _CONDITIONAL, joint='mi_xw_y',
-                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange),
+                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange,
+                 unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
     QuantityKind('directed_information_rate', 'directed_information_rate', _CONDITIONAL, joint='mi_xw_y',
-                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate),
+                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate,
+                 unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
     QuantityKind('offset_quantity', 'offset_quantity', _CONDITIONAL, joint='mi_xw_y',
                  parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),
 )}

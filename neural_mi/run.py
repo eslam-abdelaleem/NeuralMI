@@ -20,8 +20,10 @@ from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
 from .analysis.grid import split_grid, split_preparation
 from collections import OrderedDict
+from collections.abc import Mapping
 
-from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows, row_geometry
+from .data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
+from neural_mi.data.offsets import validate_window
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
                          _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
@@ -45,7 +47,9 @@ from .config import (
     Interaction, Pairwise, as_config,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import correction_of, networks_of, produce, quantity_of, refuse
+from neural_mi.analysis.modes import correction_of, networks_of, prepare_offsets, produce, quantity_of, refuse
+from neural_mi.analysis.estimate import offsets_of
+from neural_mi.analysis.quantity import QUANTITIES, Quantity, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
 from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream
@@ -58,7 +62,7 @@ from neural_mi.preprocessing import describe as _describe_preprocessing, resolve
 # producer, what it accepts and the settings it sets itself.
 
 
-def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> dict:
+def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
     """The keys of `sweep_grid` that need one preparation of the data each: the processor parameters,
     and the settings that the preparation itself reads (defaults.PREPARATION_SETTINGS).
 
@@ -78,6 +82,8 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> d
                 f"from the grid."
             )
     keys += list(split_preparation(sweep_grid)[0])
+    # A window of the call's quantity changes its rows by offset.
+    keys += [k for k in sweep_grid if k in quantity_keys]
     return {k: v for k, v in sweep_grid.items() if k in keys}
 
 
@@ -174,12 +180,88 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
         prepared = split_preparation(fixed)[0]
         if prepared:
             part['base_params'] = {**(args.get('base_params') or {}), **prepared}
+        # A window of the quantity takes the part's value.
+        if args.get('quantity') is not None:
+            request = args['quantity']
+            own = {k: v for k, v in fixed.items() if k in resolve_quantity(request)[0].parameters}
+            if own:
+                part['quantity'] = Quantity(request.name, **{**request.parameters, **own})
         parts.append((fixed, _run_flat(**part, **analysis_kwargs)))
     params = dict(parts[0][1].params)
     for key in ('processor_params_x', 'processor_params_y'):
         params[key] = args.get(key)
     params['base_params'] = {**params.get('base_params', {}), **prep_grid}
     return merge_results(parts, full_grid, params)
+
+
+def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dict], rigorous):
+    """The streams and the quantity of a call that names its quantity (``run(quantity=...)``).
+
+    A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
+    the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid.
+    When ``mode`` names a single estimate of plain MI, the quantity sets it. A quantity of several terms runs the mode of
+    its terms, and a quantity of one term runs ``'rigorous'`` with the correction, ``'sweep'`` with a grid and
+    ``'estimate'`` otherwise. A mode that names its own quantity refuses another one.
+    Returns ``(x_data, y_data, w_data, streams, quantity, mode, sweep_grid)``.
+    """
+    streams = None
+    w_data = None
+    if isinstance(x_data, Mapping):
+        streams = OrderedDict(x_data)
+        x_data = streams.get('x', next(iter(streams.values())))
+        y_data = streams.get('y', y_data)
+        w_data = streams.get('w')
+    if quantity is None:
+        return x_data, y_data, w_data, streams, None, mode, sweep_grid
+    kind, parameters = resolve_quantity(quantity)
+    given = quantity.parameters if isinstance(quantity, Quantity) else {}
+    for name in given:
+        if name in (sweep_grid or {}):
+            raise ValueError(f"{kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
+                             f"and leave '{name}' out of sweep_grid.")
+    own = MODES[mode].quantity
+    if own is not None and own is not kind:
+        raise ValueError(f"mode='{mode}' estimates {own.label}, and quantity names {kind.name}. Pass one of the two.")
+    swept = {name: list(value) for name, value in parameters.items() if isinstance(value, list)}
+    fixed = {name: (value[0] if name in swept else value) for name, value in parameters.items()}
+    if swept:
+        sweep_grid = {**swept, **(sweep_grid or {})}
+    if MODES[mode].analysis == 'estimate' and MODES[mode].quantity is None:
+        with_w = w_data is not None or (streams is not None and 'w' in streams)
+        several = len(kind.terms) > 1 and (kind.offsets is None or bool(offsets_of(kind, fixed, with_w).get('C')))
+        if several:
+            mode = next(name for name, spec in MODES.items() if spec.quantity is not None
+                        and spec.quantity.terms == kind.terms)
+        else:
+            mode = 'rigorous' if rigorous is not None else ('sweep' if sweep_grid else 'estimate')
+    return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
+        mode, sweep_grid
+
+
+def _quantity_of_flat(quantity, spec, history_window, prediction_horizon, stride, bidirectional):
+    """The kind of quantity of a call and the values of its parameters: the quantity that the call names, the
+    quantity of its mode, or plain MI. ``mode='transfer'`` reads the windows of transfer entropy from its
+    config."""
+    if quantity is not None:
+        return resolve_quantity(quantity)
+    if spec.quantity is not None and spec.quantity.offsets is not None:
+        if history_window is None:
+            raise ValueError("`history_window` must be provided for mode='transfer'.")
+        validate_window(history_window, 'history_window', "mode='transfer'", 1)
+        validate_window(prediction_horizon, 'prediction_horizon', "mode='transfer'", 1)
+        return resolve_quantity(Quantity(spec.quantity.name, history_window=history_window,
+                                         prediction_horizon=prediction_horizon, stride=stride or 1,
+                                         bidirectional=bool(bidirectional)))
+    return spec.quantity or QUANTITIES['mi'], {}
+
+
+def _rows_are_the_input(kind, parameters) -> bool:
+    """Whether the rows that a quantity builds by offset are the rows that the call passed, in order: every
+    offset is 0 and the stride is 1 (``instantaneous_mi``). Custom split indices then still address them."""
+    first = {k: (v[0] if isinstance(v, list) else v) for k, v in parameters.items()}
+    spec = offsets_of(kind, first)
+    return int(first.get('stride') or 1) == 1 and all(offset == 0 for group in spec.values()
+                                                      for _, offset in (group or []))
 
 
 def _accepted(values: dict, processor: Optional[str]) -> dict:
@@ -305,6 +387,7 @@ def run(
     y_data: Optional[Union[np.ndarray, torch.Tensor, List]] = None,
     *,
     mode: str = 'estimate',
+    quantity: Optional[Union[str, Quantity]] = None,
     processing: Optional[Union[Processing, Dict[str, Any]]] = None,
     preprocessing: Optional[Union[Preprocessing, Dict[str, Any]]] = None,
     model: Optional[Union[Model, Dict[str, Any]]] = None,
@@ -332,9 +415,6 @@ def run(
     permutation_shuffle: str = 'circular',
     permutation_min_shift: float = 0.1,
     min_permutations: int = 100,
-    _rows: Optional[RowGeometry] = None,
-    _row_phases: Optional[int] = None,
-    _stream_kinds: Optional[Dict[str, Optional[str]]] = None,
 ) -> Results:
     """Unified entry point for all NeuralMI analyses (config-based API).
 
@@ -364,6 +444,13 @@ def run(
         differ with a random split and an evaluation subset.
     mode : {'estimate', 'sweep', 'rigorous', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
+    quantity : str or Quantity, optional
+        The quantity to estimate: a name of ``analysis.quantity.QUANTITIES`` or
+        a ``Quantity`` with its parameters. A quantity defined by time offsets
+        builds its rows from the series of its streams. A list for a window
+        that the quantity needs runs every value. A mapping in place of
+        ``x_data`` gives the streams by name. Left unset, the call estimates the
+        quantity of its mode, or plain MI.
     processing : Processing or dict, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
     preprocessing : Preprocessing or dict, optional
@@ -483,9 +570,12 @@ def run(
     else:
         estimator = as_config(estimator, Estimator)
     sweep_grid = _normalise_grid(sweep_grid)
+    x_data, y_data, _w_given, _streams_given, quantity, mode, sweep_grid = _call_quantity(
+        x_data, y_data, quantity, mode, sweep_grid, rigorous)
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
-    _check_grid(mode, sweep_grid, model, training, output, split, estimator)
+    _check_grid(mode, sweep_grid, model, training, output, split, estimator,
+                quantity_keys=tuple(resolve_quantity(quantity)[0].parameters) if quantity is not None else ())
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
             f"mode='{mode}' reads the embeddings of a trained critic, and estimator='{estimator.name}' "
@@ -557,8 +647,12 @@ def run(
                 f"{type(mode_cfg).__name__}(rigorous=True). Give its settings in one of the two."
             )
         _route_analysis({**_correction.to_analysis_kwargs(), 'rigorous': True})
-    _check_requests(mode, model, output, sweep_grid, y_data is not None, permutation_test,
+    # A quantity defined by time offsets builds both of its groups from its streams.
+    _offset_quantity = quantity is not None and resolve_quantity(quantity)[0].offsets is not None
+    _check_requests(mode, model, output, sweep_grid, y_data is not None or _offset_quantity, permutation_test,
                     _spec.extrapolates or bool(analysis_kwargs.get('rigorous')))
+    if _w_given is not None and flat.get('w_data') is None:
+        flat['w_data'] = _w_given
 
     # Runtime / dispatch args (always forwarded).
     flat['mode'] = mode
@@ -586,21 +680,15 @@ def run(
     flat['permutation_min_shift'] = permutation_min_shift
     flat['min_permutations'] = min_permutations
     flat['preprocessing'] = preprocessing
-    # Private: the geometry of rows a named quantity built in time order
-    # (neural_mi/data/rows.py). Arrays passed in already built carry none.
-    flat['_rows'] = _rows
-    # Private: rows built at every step of their series so that they can shift,
-    # of which each task keeps one in every _row_phases (data/rows.py).
-    flat['_row_phases'] = _row_phases
-    # Private: the kind of each stream of rows a named quantity built, which
-    # decides how its encoder scales it (data.processors.stream_scaling).
-    flat['_stream_kinds'] = _stream_kinds
+    flat['quantity'] = quantity
+    flat['streams'] = _streams_given
     analysis_kwargs['n_workers'] = n_workers
 
     if base_params:
         flat['base_params'] = base_params
 
-    save_path = resolve_model_path(flat.get('save_best_model_path'), mode)
+    # A directory becomes one file stem, named after the quantity that the call names, or else after its mode.
+    save_path = resolve_model_path(flat.get('save_best_model_path'), quantity.name if quantity is not None else mode)
     if save_path:
         flat['save_best_model_path'] = save_path
     started = time.time()
@@ -703,9 +791,8 @@ def _run_flat(
     preprocessing: Optional[Preprocessing] = None,
     _grid_part: Optional[Dict[str, Any]] = None,
     warn_networks_above: Optional[int] = None,
-    _rows: Optional[RowGeometry] = None,
-    _row_phases: Optional[int] = None,
-    _stream_kinds: Optional[Dict[str, Optional[str]]] = None,
+    quantity: Optional[Any] = None,
+    streams: Optional[Dict[str, Any]] = None,
     **analysis_kwargs
 ) -> Results:
     """Flat-kwarg engine behind :func:`run`; see that function's docstring for
@@ -713,10 +800,8 @@ def _run_flat(
 
     ``_grid_part`` marks a call that runs one preparation of a larger grid
     (see :func:`_run_preparation_grid`); it skips the checks and messages
-    that belong to the whole call. ``_rows`` is the geometry of rows the caller
-    built in time order itself (the named quantities, :mod:`neural_mi.data.rows`),
-    and ``_row_phases`` says those rows hold every step of their series, of
-    which each task keeps one in every ``_row_phases`` so that they can shift.
+    that belong to the whole call. ``quantity`` is the quantity that the call
+    names, and ``streams`` the streams of a mapping passed in place of ``x_data``.
     """
     sweep_grid = _normalise_grid(sweep_grid)
     if isinstance(min_permutations, bool) or not isinstance(min_permutations, int) or min_permutations < 1:
@@ -764,7 +849,9 @@ def _run_flat(
         if _grid_part is None:
             _streams = _stream_processors(mode, processor_type_x, processor_type_y,
                                           w_processor_type, w_data)
-            _prep_grid = _preparation_grid(mode, sweep_grid, _streams)
+            _prep_grid = _preparation_grid(mode, sweep_grid, _streams,
+                                           quantity_keys=(tuple(resolve_quantity(quantity)[0].parameters)
+                                                          if quantity is not None else ()))
             _settings = {**analysis_kwargs, 'lag_range': lag_range if lag_range is not None
                          else analysis_kwargs.get('lag_range'), 'bidirectional': bidirectional_te,
                          'curvature_t_threshold': curvature_t_threshold, 'min_gamma_points': min_gamma_points,
@@ -821,11 +908,17 @@ def _run_flat(
         # receives indices the library chose itself (precision reuses one split
         # for its whole sweep, dimensionality shares one across its fits), and
         # those are no reason to warn.
+        # The quantity of the call (_quantity_of_flat). One defined by time offsets builds its rows from the
+        # series of its streams (modes.prepare_offsets).
+        _kind, _qparams = _quantity_of_flat(quantity, _spec, history_window, prediction_horizon, stride,
+                                            bidirectional_te)
+        _offsets = _kind.offsets is not None
         if train_indices is not None or test_indices is not None:
             _check_custom_split(mode, train_indices, test_indices,
                                 processed=any(p is not None for p in
                                               (processor_type_x, processor_type_y, w_processor_type)),
-                                analysis_kwargs=analysis_kwargs)
+                                analysis_kwargs=analysis_kwargs,
+                                by_offsets=_offsets and not _rows_are_the_input(_kind, _qparams))
         # Trainer arguments
         _inject(base_params, 'max_eval_samples', max_eval_samples)
         _inject(base_params, 'train_subset_size', train_subset_size)
@@ -897,10 +990,6 @@ def _run_flat(
         if _spec.overrides is not None:
             base_params.update(_spec.overrides(base_params, _pre_default_keys | set(sweep_grid or {}),
                                                y_data is not None))
-        # Rows the caller built in time order carry their geometry from here on.
-        record_rows(base_params, _rows)
-        if _row_phases and int(_row_phases) > 1:
-            base_params[PHASES_KEY] = int(_row_phases)
 
         # A depth beside a list of widths is not read by the network that takes the list. n_layers
         # counts only when the caller set it (before the defaults were applied, or in the grid).
@@ -919,14 +1008,10 @@ def _run_flat(
         # pre-windowed (N, C, W) sequential data, so an encoder that needs a
         # time axis may read it without a processor.
         _has_time_dim = hasattr(x_data, 'ndim') and x_data.ndim == 3
-        # mode='transfer' builds its own (N, C, history_window) arrays from
-        # raw 2-D (T, n_channels) input internally, by offset
-        # (analysis/transfer.py's te_spec) -- raw 2-D input there is
-        # the intended, documented shape, not a mistake this check should
-        # catch. Everywhere else (mode='estimate'/'conditional'/'interaction'/
-        # etc.), the caller is expected to have already windowed the data
-        # themselves before it reaches this validation.
-        _mode_builds_own_windows = _spec.builds_own_rows
+        # A quantity defined by time offsets builds its rows from raw (T, n_channels) series, which is the
+        # shape that it expects. Every other call windows its streams with a processor or passes rows built
+        # already.
+        _mode_builds_own_windows = _offsets
         # Checked per side, since the two sides can name different encoders and
         # are read through their own processor. A sequential encoder on Y with a
         # static Y is the same mistake as on X. Every encoder a grid names is checked.
@@ -967,7 +1052,7 @@ def _run_flat(
         # once here from the kind of rows each stream gives, before the paths
         # below clear the processor types of rows they build themselves
         # (data.processors.stream_scaling). Without y_data, Y is half of X's channels.
-        _scaling_kinds = _stream_kinds or {
+        _scaling_kinds = {
             'x': stream_kind_of(processor_type_x, processor_params_x),
             'w': stream_kind_of(w_processor_type, w_processor_params),
             'y': (stream_kind_of(_effective_processor_type_y, processor_params_y) if y_data is not None
@@ -981,15 +1066,14 @@ def _run_flat(
             )
         # The streams as Preprocessing(...) asks, before any rows are built from
         # them, and the data check, which changes nothing
-        # (neural_mi/preprocessing.py). Transfer entropy takes both in its
-        # branch below, once its streams are on one grid, as the named
-        # quantities do on theirs (quantities._by_offsets). Rows a named
-        # quantity built (_rows) were checked there as series.
+        # (neural_mi/preprocessing.py). A quantity defined by time offsets takes
+        # both on its series, once its streams are on one grid
+        # (modes.prepare_offsets).
         _processor_of = {'x': processor_type_x, 'y': _effective_processor_type_y, 'w': w_processor_type}
-        if not _spec.builds_own_rows:
+        if not _offsets:
             _prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), _processor_of,
                                          preprocessing, quantity=f"mode='{mode}'", rate=False,
-                                         check=_rows is None,
+                                         check=True,
                                          encoder_scales=_encoders_scale(base_params))
             x_data, y_data, w_data = _prepared['x'], _prepared['y'], _prepared['w']
         # Every mode but transfer entropy, which builds its histories itself, cuts
@@ -1001,16 +1085,16 @@ def _run_flat(
         # each with its own data check.
         # Every stream is read by a processor, its own or X's, or arrives as
         # rows built already, and the two cannot share a call.
-        _reads_w = _spec.reads_w and not _spec.builds_own_rows and w_data is not None
+        _reads_w = _spec.reads_w and not _offsets and w_data is not None
         _kinds = OrderedDict([('x', processor_type_x)] + ([('w', w_processor_type)] if _reads_w else [])
                              + ([('y', _effective_processor_type_y)] if y_data is not None else []))
-        if not _spec.builds_own_rows:
+        if not _offsets:
             refuse_mixed_streams([n for n, k in _kinds.items() if k is None],
                                  [n for n, k in _kinds.items() if k is not None])
         _windowed = processor_type_x is not None
-        _shifts = bool(base_params.get('shift_windows')) and _windowed and not _spec.builds_own_rows
+        _shifts = bool(base_params.get('shift_windows')) and _windowed and not _offsets
         _streams = OrderedDict()
-        if _windowed and not _spec.builds_own_rows:
+        if _windowed and not _offsets:
             _streams['x'] = resolve_stream(x_data, x_time, processor_type_x, processor_params_x)
             if _reads_w:
                 _streams['w'] = resolve_stream(w_data, w_time, w_processor_type, w_processor_params)
@@ -1018,10 +1102,10 @@ def _run_flat(
                 _streams['y'] = resolve_stream(
                     y_data, y_time, _effective_processor_type_y,
                     processor_params_y)
-        if _spec.builds_own_rows:
-            # Transfer entropy builds its histories from rows of a (T, C) series;
-            # the transfer branch below puts the streams on one grid itself.
-            x_run_data, y_run_data = x_data, y_data
+        if _offsets:
+            # A quantity defined by time offsets builds its rows from the series of its streams, after the
+            # call is resolved (modes.prepare_offsets).
+            x_run_data, y_run_data = None, None
         else:
             if _spec.reads_w and w_data is None:
                 raise ValueError(f"`w_data` must be provided for mode='{mode}'.")
@@ -1073,8 +1157,8 @@ def _run_flat(
                                               encoder_scales=_encoders_scale(base_params, _processors))
             x_run_data, y_run_data = _plan, None
 
-        _warn_if_shift_windows_dead(base_params, mode, _shifts or (_spec.builds_own_rows and stride > 1),
-                                    user_set_keys=_pre_default_keys, offsets=_spec.builds_own_rows)
+        _warn_if_shift_windows_dead(base_params, mode, _shifts or (_offsets and int(_qparams.get('stride') or 1) > 1),
+                                    user_set_keys=_pre_default_keys, offsets=_offsets)
 
         _to_bits = output_units == 'bits'
         n_workers = analysis_kwargs.get('n_workers', 1)
@@ -1084,6 +1168,9 @@ def _run_flat(
         # The params recorded on the result: the resolved configuration, with every
         # grid key holding its grid.
         _record = {**run_params, 'base_params': {**base_params, **grid}}
+        if quantity is not None or _offsets:
+            # The quantity and the values of its parameters that the grid does not vary.
+            _record.update(quantity=_kind.name, **{k: v for k, v in _qparams.items() if k not in grid})
         # The mode's own settings for its producer (its ctx), which its
         # declaration prepares from the call (analysis/modes.py, MODES). A mode
         # that builds its own rows from the series puts them in call.x_run,
@@ -1095,7 +1182,12 @@ def _run_flat(
             processor_type_x=processor_type_x, processor_params_x=processor_params_x,
             processor_type_y=_effective_processor_type_y, processor_params_y=processor_params_y,
             w_processor_type=w_processor_type, w_processor_params=w_processor_params,
-            processor_of=_processor_of, preprocessing=preprocessing, rows=_rows,
+            processor_of=_processor_of, preprocessing=preprocessing,
+            quantity=_kind, quantity_parameters=_qparams,
+            streams=streams if streams is not None else OrderedDict(
+                (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None),
+            processor_params={'x': processor_params_x, 'y': processor_params_y, 'w': w_processor_params},
+            times={'x': x_time, 'y': y_time, 'w': w_time},
             lag_range=lag_range, tau_grid=tau_grid, corrupt_target=corrupt_target,
             corruption_method=corruption_method, n_noise_samples=n_noise_samples,
             threshold_ratio=threshold_ratio, curvature_t_threshold=curvature_t_threshold,
@@ -1106,6 +1198,7 @@ def _run_flat(
             rigorous=bool(analysis_kwargs.get('rigorous', False)))
         # The settings of the rigorous correction, resolved once for every analysis (modes.correction_of).
         ctx = {'rigorous': correction_of(call), 'quantity': quantity_of(call),
+               **(prepare_offsets(call) if _offsets else {}),
                **(_spec.prepare(call) if _spec.prepare is not None else {})}
         x_run, y_run, w_run = call.x_run, call.y_run, call.w_run
 

@@ -402,7 +402,8 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
 
 def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
-                split: Optional[Split] = None, estimator: Optional[Estimator] = None) -> None:
+                split: Optional[Split] = None, estimator: Optional[Estimator] = None,
+                quantity_keys=()) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Split, Estimator and the
@@ -429,7 +430,8 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     if spec.config is not None:
         mode_keys |= {f.name for f in dataclasses.fields(spec.config)}
     for key in sweep_grid or {}:
-        if key == 'run_id' or key in _PROCESSOR_KEYS:
+        # A window of the call's quantity changes its rows, and each value runs a preparation of its own.
+        if key == 'run_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
             continue
         if key in _CALL_LEVEL_CHECKS:
             raise ValueError(
@@ -765,7 +767,7 @@ def _check_estimator_params(estimator: Optional[Estimator]) -> None:
 
 
 def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
-                        analysis_kwargs: dict) -> None:
+                        analysis_kwargs: dict, by_offsets: bool = False) -> None:
     """Refuse custom split indices wherever they would index the wrong rows.
 
     The indices address the rows the network trains on. They mean what the
@@ -776,7 +778,8 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
             "Split(train_indices=...) and Split(test_indices=...) are used together. "
             "Pass both or neither."
         )
-    reason = refusal(mode, 'custom_split', rigorous=MODES[mode].extrapolates or bool(analysis_kwargs.get('rigorous')))
+    reason = refusal(mode, 'custom_split', rigorous=MODES[mode].extrapolates or bool(analysis_kwargs.get('rigorous')),
+                     by_offsets=by_offsets)
     if reason is None and analysis_kwargs.get('lag'):
         reason = 'it shifts one half of the data in time by lag'
     if reason is None and processed:
