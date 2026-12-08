@@ -47,11 +47,11 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
     at_epoch, train_side = [], []
     evaluate, blocks = Trainer.evaluate, Trainer._eval_blocks
 
-    def held_out(trainer, x, y, max_samples, all_rows=False):
+    def held_out(trainer, x, y, max_samples):
         if len(y) == N_TEST and len(at_epoch) < len(curve):
             at_epoch.append(_fingerprint(trainer.model))
             return float(curve[len(at_epoch) - 1])
-        return evaluate(trainer, x, y, max_samples, all_rows)
+        return evaluate(trainer, x, y, max_samples)
 
     def train(trainer, x, y, max_samples):
         if len(y) != N_TEST:

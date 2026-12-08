@@ -430,3 +430,19 @@ def test_a_baseline_that_fails_to_train_leaves_its_configuration_without_a_curve
                for w in caught)
     assert result.dataframe['mi_mean'].isna().all()
     assert result.details[0]['training_error'] == "Training aborted: the test stops this network."
+
+
+def test_every_tau_scores_the_rows_behind_the_reported_estimate():
+    """With more training rows than max_eval_samples, every tau scores the training rows behind the reported
+    estimate, in the blocks of the baseline. A corruption that changes no value then gives the baseline at every
+    tau. The owner chose these rows on 8 Dec 2026 (plan/part2/established/precision_subsets.py)."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((600, 2))
+    result = nmi.run(x, x + 0.7 * rng.standard_normal((600, 2)), mode='precision',
+                     precision=nmi.Precision(tau_grid=[1e-9, 2e-9]),
+                     model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                     training=nmi.Training(n_epochs=2, batch_size=64, max_eval_samples=100),
+                     n_workers=1, show_progress=False, seed=0)
+    baseline = result.details[0]['baseline_mi']
+    assert result.dataframe['mi_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)

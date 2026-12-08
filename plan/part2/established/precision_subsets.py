@@ -10,6 +10,12 @@ Result on 8 Dec 2026 (after T-08, CPU):
 
 max_eval_samples=200: baseline 1.0895 bits; sweep at tau 0 and five levels that change nothing: [1.1569, 1.131, 1.062, 1.2059, 1.1182, 1.0736] (spread 0.1438)
 max_eval_samples=5000: baseline 1.1295 bits; sweep at tau 0 and five levels that change nothing: [1.1295, 1.1295, 1.1295, 1.1295, 1.1295, 1.1295] (spread 0.0000)
+
+The owner chose on 8 Dec 2026 that every tau scores the rows behind the reported estimate (option a). Result
+after T-05 h2:
+
+max_eval_samples=200: baseline 1.0895 bits; sweep at tau 0 and five levels that change nothing: [1.0895, 1.0895, 1.0895, 1.0895, 1.0895, 1.0895] (spread 0.0000)
+max_eval_samples=5000: baseline 1.1295 bits; sweep at tau 0 and five levels that change nothing: [1.1295, 1.1295, 1.1295, 1.1295, 1.1295, 1.1295] (spread 0.0000)
 """
 import numpy as np
 import neural_mi as nmi

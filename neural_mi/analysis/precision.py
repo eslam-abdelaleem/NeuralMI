@@ -147,15 +147,15 @@ def run_precision_analysis(
     logger.info(f"Baseline MI established: {baseline_mi:.3f} nats")
 
     # 3. The Precision Sweep (Inference Only)
-    # We evaluate on the *train* partition (the larger 90 % slice) to keep
-    # the reported MI consistent with every other mode, which also uses train_mi.
+    # Every tau scores the training rows behind the reported estimate (train_subset_size), as the baseline
+    # does, so the value at tau = 0 is the reported estimate. The owner chose these rows on 8 Dec 2026.
     logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupt_target}'...")
     trainer.model.eval()
     # The rows that the network was scored on (TrainingRun): after a shift the
     # rows of the dataset hold the windows of the last shift drawn, not the
     # rows that this sweep corrupts.
-    x_train_raw = run.x[run.train_rows, ...]
-    y_train_raw = run.y[run.train_rows, ...]
+    x_train_raw = run.x[run.estimate_rows, ...]
+    y_train_raw = run.y[run.estimate_rows, ...]
     max_eval = setting(base_params, 'max_eval_samples')
 
     results_list = []
@@ -194,7 +194,7 @@ def run_precision_analysis(
                 samples.append(sample)
             results_list.append({'tau': tau, 'train_mi': float(np.mean(mis)),
                                  'train_mi_std': float(np.std(mis)) if noise else float('nan'),
-                                 'eval_size': max_eval})
+                                 'eval_size': len(run.estimate_rows)})
 
     df = pd.DataFrame(results_list)
 

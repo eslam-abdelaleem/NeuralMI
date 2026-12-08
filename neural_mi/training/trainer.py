@@ -286,13 +286,16 @@ class TrainingRun:
     ``results`` holds the measurements that the result of a task reports. ``train_rows`` are the training rows of
     the split. ``x`` and ``y`` are the rows that evaluation read. When the training rows moved between epochs
     (``shift_windows``), they are a copy of the rows as they were before training. Otherwise they are the rows of
-    the dataset. ``trainer`` is the trainer itself when the task keeps its network (``Task.keep_trained``).
-    ``mode='precision'`` keeps it to evaluate the network again on corrupted copies of its training rows.
+    the dataset. ``estimate_rows`` indexes the training rows behind the reported estimate (``train_subset_size``)
+    in ``x`` and ``y``, in the order in which evaluation read them. ``trainer`` is the trainer itself when the task
+    keeps its network (``Task.keep_trained``). ``mode='precision'`` keeps it to evaluate the network again on
+    corrupted copies of the rows behind its estimate.
     """
     results: Dict[str, Any]
     train_rows: np.ndarray
     x: Any
     y: Any
+    estimate_rows: Any = None
     trainer: Optional['Trainer'] = None
 
 
@@ -532,11 +535,10 @@ class Trainer:
             self._eval_mode()
             with torch.no_grad():
                 mi_nats = self.evaluate(_index_batch(x_source, test_eval), y_source[test_eval, ...],
-                                             max_eval_samples, all_rows=True)
+                                        max_eval_samples)
                 if curve_eval is not None:
                     train_history.append(self.evaluate(_index_batch(x_source, curve_eval),
-                                                            y_source[curve_eval, ...], max_eval_samples,
-                                                            all_rows=True))
+                                                       y_source[curve_eval, ...], max_eval_samples))
                 # Per-epoch spectral history if requested (can be expensive, so optional)
                 if track_spectral_history:
                     metrics_tracked.append(self._extract_spectral_metrics(_index_batch(x_source, train_eval),
@@ -620,7 +622,7 @@ class Trainer:
         # A later read of the rows (the embeddings of task.py, the corrupted rows of mode='precision') reads
         # x_source and y_source. After a shift the rows of the dataset hold the windows of the last shift drawn,
         # not the rows that the network was scored on.
-        return TrainingRun(results, train_idx, x_source, y_source)
+        return TrainingRun(results, train_idx, x_source, y_source, estimate_rows=train_eval)
 
     def _read_curve(self, history: List[float], states: _Checkpoints, reach: Optional[int],
                     settings: Mapping[str, Any], train: Tuple[Any, torch.Tensor], test: Tuple[Any, torch.Tensor],
@@ -661,7 +663,7 @@ class Trainer:
         best_state = states[best_ep]
         self.model.load_state_dict(best_state)
         with torch.no_grad():
-            test_mi = self.evaluate(*test, max_eval_samples, all_rows=True)
+            test_mi = self.evaluate(*test, max_eval_samples)
             train_mi, train_se = self._train_side(*train, max_eval_samples)
         at_band.setdefault(best_ep, train_mi)
 
@@ -824,16 +826,15 @@ class Trainer:
             # 'linear' or 'sigmoid': MSE is appropriate.
             return nn.functional.mse_loss(recon, target)
 
-    def evaluate(self, x: torch.Tensor, y: torch.Tensor, max_rows: int, all_rows: bool = False) -> float:
-        """The MI of the network on the rows ``x`` and ``y``, in nats, never evaluated on more than ``max_rows``
+    def evaluate(self, x: torch.Tensor, y: torch.Tensor, max_rows: int) -> float:
+        """The MI of the network on every row of ``x`` and ``y``, in nats, never evaluated on more than ``max_rows``
         rows at once.
 
-        Up to ``max_rows`` rows are evaluated in one go. Above that, ``all_rows=True`` evaluates every row in blocks
-        of at most ``max_rows`` and averages the blocks, weighted by their sizes. Row r goes to block r % n_blocks,
+        Up to ``max_rows`` rows are evaluated in one go. Above that, every row is evaluated in blocks of at most
+        ``max_rows`` rows, and the blocks are averaged, weighted by their sizes. Row r goes to block r % n_blocks,
         so every block spans the whole set. Each block is an ordinary evaluation whose own rows are its negatives.
         The average therefore keeps the bound and the ceiling of one block, log(rows per block), and has the
-        precision of all the rows. The trainer evaluates every row in this way. With ``all_rows=False`` the
-        evaluation draws one random subset of ``max_rows`` rows from the generator of the trainer.
+        precision of all the rows.
 
         Parameters
         ----------
@@ -841,21 +842,12 @@ class Trainer:
             The rows to evaluate.
         max_rows : int
             The most rows a single evaluation uses, which bounds its memory.
-        all_rows : bool, optional
-            Evaluate every row, in blocks if needed, instead of a random subset.
         """
         n_samples = _batch_size_of(x)
         if n_samples < 2:
             return float('nan')
-
-        if all_rows:
-            values, sizes = self._eval_blocks(x, y, max_rows)
-            result = float(np.average(values, weights=sizes))
-        elif n_samples <= max_rows:
-            result = self._eval_mi(x, y)
-        else:
-            idx_t = torch.from_numpy(self._rng.choice(n_samples, max_rows, replace=False))
-            result = self._eval_mi(_index_batch(x, idx_t), y[idx_t])
+        values, sizes = self._eval_blocks(x, y, max_rows)
+        result = float(np.average(values, weights=sizes))
 
         if np.isnan(result):
             warnings.warn(

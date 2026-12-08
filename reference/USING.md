@@ -380,15 +380,7 @@ result.get('precision_thresholds')           # one entry per ratio
 result.plot()
 ```
 
-`mode='precision'` trains one network on the clean data, freezes it and
-evaluates it on data corrupted at each $\tau$ in `tau_grid`. The `'rounding'`
-method moves every value to the centre of its bin of width $\tau$. The `'noise'`
-method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over
-`n_noise_samples` draws. The precision is the smallest $\tau$ at which the MI
-falls below `threshold_ratio` times the baseline
-([THEORY.md](THEORY.md#spike-timing-precision)). `corrupt_target` sets whether X,
-Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the
-split on which the baseline is trained.
+`mode='precision'` trains one network on the clean data, freezes it and evaluates it on data corrupted at each $\tau$ in `tau_grid`. Every $\tau$ scores the training rows behind the reported estimate (`Training(train_subset_size=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_samples` draws. The precision is the smallest $\tau$ at which the MI falls below `threshold_ratio` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupt_target` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
 Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the mode degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 

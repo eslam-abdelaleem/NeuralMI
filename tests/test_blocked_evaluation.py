@@ -44,22 +44,23 @@ class TestSafeEvalMi:
     def test_small_sets_are_one_evaluation(self):
         trainer = _trainer()
         x, y = _rows(40)
-        assert trainer.evaluate(x, y, 40, all_rows=True) == pytest.approx(trainer._eval_mi(x, y))
+        assert trainer.evaluate(x, y, 40) == pytest.approx(trainer._eval_mi(x, y))
 
     def test_large_train_side_sets_average_interleaved_blocks(self):
         trainer = _trainer()
         x, y = _rows(10)
         blocks = [torch.arange(b, 10, 3) for b in range(3)]           # sizes 4, 3, 3
         expected = np.average([trainer._eval_mi(x[i], y[i]) for i in blocks], weights=[len(i) for i in blocks])
-        assert trainer.evaluate(x, y, 4, all_rows=True) == pytest.approx(expected)
+        assert trainer.evaluate(x, y, 4) == pytest.approx(expected)
 
-    def test_without_all_rows_one_random_subset(self, monkeypatch):
+    def test_every_row_is_scored_in_blocks(self, monkeypatch):
+        """An evaluation scores every row, never a random subset, so two evaluations of the same rows agree."""
         trainer = _trainer()
         sizes = []
         evaluate = trainer._eval_mi
         monkeypatch.setattr(trainer, '_eval_mi', lambda x, y: sizes.append(len(x)) or evaluate(x, y))
         trainer.evaluate(*_rows(10), 4)
-        assert sizes == [4]
+        assert sizes == [4, 3, 3]
 
 
 class TestTrainSubsetSize:
