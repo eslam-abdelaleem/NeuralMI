@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: pairwise trains from one plan of two channels for each pair
+
+`run_pairwise_mi` builds the plan of X and Y once and gives each channel pair the plan of its two channels (`select_channels` in `data/plan.py`). The tasks of every pair and every repeat go to the runner in one list, so the workers serve them together. The self map and the cross map share one path, and the self map still writes each value on both sides of the diagonal. No number changes.
+
 ### Changed: the lag analysis trains from one plan for each lag
 
 `run_lag_analysis` builds one plan of X and Y for each lag from the shifted streams, after the cut of `equalize_n`, and leaves it unbuilt. Every task of the lag reads `TermRows(plan, PAIR)` and cuts its rows in its own process, as it did from the arrays. No number changes.

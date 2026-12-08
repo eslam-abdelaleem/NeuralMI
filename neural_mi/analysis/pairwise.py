@@ -23,17 +23,19 @@ Results are returned as a :class:`pandas.DataFrame` with columns
    what generalizes across modalities; consider a classical estimator instead
    if you know your channels are single-time-bin and need speed.
 """
-import torch
-import numpy as np
-import pandas as pd
+from collections import OrderedDict
 from typing import Dict, Any, Optional, List, Tuple
 
+import numpy as np
+import pandas as pd
+import torch
+
 from neural_mi.defaults import setting
+from neural_mi.analysis.estimate import grid_tasks, pair_plan
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.analysis.sweep import ParameterSweep
+from neural_mi.data.plan import PAIR, RowPlan, TermRows, select_channels
 from neural_mi.messages import logger
 from neural_mi.models.io import with_model_labels
-from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.analysis.assemble import embedding_values, network_values
 
 
@@ -42,30 +44,8 @@ def _n_channels_of(data) -> int:
     return len(data) if isinstance(data, list) else data.shape[1]
 
 
-def _slice_channel(data, k: int):
-    """One channel's data, in whatever representation `data` itself uses:
-    a length-1 list for raw spike data (a list of per-neuron spike-time
-    arrays, windowing deferred to the per-pair worker), a raw ``(T, 1)``
-    slice for 2-D deferred continuous/categorical data, or a windowed
-    ``(N, 1, W)`` slice for already-windowed 3-D data."""
-    if isinstance(data, list):
-        return [data[k]]
-    if data.ndim == 2:
-        return data[:, k:k + 1]
-    return data[:, k:k + 1, :]
-
-
-def _run_pair_task(args: tuple) -> Dict[str, Any]:
-    """Run one channel pair's MI sweep and return its summary row.
-
-    The sweep of the pair asks for the ``n_workers`` of the call. It gets them only when the call has one pair,
-    because the list of pairs takes the workers otherwise (neural_mi/analysis/runner.py, ``workers_for``).
-    """
-    i, j, xi, yj, base_params, sweep_grid, n_workers = args
-    logger.info(f"  Pair ch_x={i}, ch_y={j}")
-    base_params = with_model_labels(base_params, ch_x=i, ch_y=j)
-    sweep = ParameterSweep(x_data=xi, y_data=yj, base_params=base_params.copy())
-    results = sweep.run(sweep_grid=sweep_grid or {}, n_workers=n_workers)
+def _pair_record(i: int, j: int, results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """The summary row of one channel pair from the task results of its repeats."""
     def _agg(field):
         """mean/std over this pair's runs, NaN when the field is never present
         and the std NaN when there is only one run."""
@@ -156,7 +136,6 @@ def run_pairwise_mi(
         )
 
     cross_mode = y_data is not None
-
     if cross_mode:
         _same_kind = (isinstance(x_data, list) and isinstance(y_data, list)) or (
             hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim')
@@ -168,70 +147,50 @@ def run_pairwise_mi(
                 "already-windowed (n_samples, n_channels, window_size) or both a "
                 "list of per-neuron spike-time arrays."
             )
-        n_ch_x = _n_channels_of(x_data)
-        n_ch_y = _n_channels_of(y_data)
+        shape = (_n_channels_of(x_data), _n_channels_of(y_data))
         if pairs is None:
-            pairs = [(i, j) for i in range(n_ch_x) for j in range(n_ch_y)]
-
-        logger.info(
-            f"Pairwise MI (cross): estimating {len(pairs)} pairs "
-            f"({n_ch_x} × {n_ch_y} channels)..."
-        )
-
-        mi_matrix = np.zeros((n_ch_x, n_ch_y))
-        show_progress = setting(base_params, 'show_progress')
-        pair_tasks = [
-            (i, j, _ensure_cpu(_slice_channel(x_data, i)), _ensure_cpu(_slice_channel(y_data, j)),
-             base_params, sweep_grid, n_workers)
-            for (i, j) in pairs
-        ]
-        records = run_tasks(pair_tasks, _run_pair_task, n_workers=n_workers, desc="Pairwise MI",
-                            show_progress=show_progress)
-        for rec in records:
-            mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
-
-        df = pd.DataFrame([{k: v for k, v in r.items() if k not in ('runs', 'embeddings')} for r in records])
-        logger.info("Pairwise MI (cross) estimation complete.")
-        return {
-            'mi_matrix': mi_matrix,
-            'dataframe': df,
-            'records': records,
-            'n_channels': (n_ch_x, n_ch_y),
-        }
-
+            pairs = [(i, j) for i in range(shape[0]) for j in range(shape[1])]
+        logger.info(f"Pairwise MI (cross): estimating {len(pairs)} pairs ({shape[0]} × {shape[1]} channels)...")
     else:
-        # ---- Self-pairwise mode ------------------------------------------------
         n_channels = _n_channels_of(x_data)
         if n_channels < 2:
             raise ValueError(
                 f"Pairwise MI requires at least 2 channels, got n_channels={n_channels}."
             )
+        shape = (n_channels, n_channels)
         if pairs is None:
             pairs = [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)]
+        logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_channels} channels...")
 
-        logger.info(
-            f"Pairwise MI (self): estimating {len(pairs)} channel pairs across "
-            f"{n_channels} channels..."
-        )
+    # One plan of the whole pair. Each channel pair reads the plan of its two channels, and the tasks of
+    # every pair and repeat go to the runner in one list.
+    whole = pair_plan(x_data, y_data if cross_mode else x_data, base_params)
+    tasks, owner = [], []
+    for i, j in pairs:
+        pair = RowPlan(OrderedDict(x=select_channels(whole.streams['x'], [i]),
+                                   y=select_channels(whole.streams['y'], [j])),
+                       shift=whole.shift, phases=whole.phases)
+        pair_tasks = grid_tasks(TermRows(pair, PAIR), None, with_model_labels(base_params, ch_x=i, ch_y=j),
+                                sweep_grid)
+        tasks.extend(pair_tasks)
+        owner.extend([(i, j)] * len(pair_tasks))
+    results = run_tasks(tasks, n_workers=n_workers, desc="Pairwise MI",
+                        show_progress=setting(base_params, 'show_progress'))
+    by_pair = {pair: [] for pair in pairs}
+    for pair, result in zip(owner, results):
+        by_pair[pair].append(result)
+    records = [_pair_record(i, j, by_pair[(i, j)]) for i, j in pairs]
 
-        mi_matrix = np.zeros((n_channels, n_channels))
-        show_progress = setting(base_params, 'show_progress')
-        pair_tasks = [
-            (i, j, _ensure_cpu(_slice_channel(x_data, i)), _ensure_cpu(_slice_channel(x_data, j)),
-             base_params, sweep_grid, n_workers)
-            for (i, j) in pairs
-        ]
-        records = run_tasks(pair_tasks, _run_pair_task, n_workers=n_workers, desc="Pairwise MI",
-                            show_progress=show_progress)
-        for rec in records:
-            mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
+    mi_matrix = np.zeros(shape)
+    for rec in records:
+        mi_matrix[rec['ch_x'], rec['ch_y']] = rec['mi_mean']
+        if not cross_mode:
             mi_matrix[rec['ch_y'], rec['ch_x']] = rec['mi_mean']  # symmetric
-
-        df = pd.DataFrame([{k: v for k, v in r.items() if k not in ('runs', 'embeddings')} for r in records])
-        logger.info("Pairwise MI (self) estimation complete.")
-        return {
-            'mi_matrix': mi_matrix,
-            'dataframe': df,
-            'records': records,
-            'n_channels': n_channels,
-        }
+    df = pd.DataFrame([{k: v for k, v in r.items() if k not in ('runs', 'embeddings')} for r in records])
+    logger.info(f"Pairwise MI ({'cross' if cross_mode else 'self'}) estimation complete.")
+    return {
+        'mi_matrix': mi_matrix,
+        'dataframe': df,
+        'records': records,
+        'n_channels': shape if cross_mode else shape[0],
+    }

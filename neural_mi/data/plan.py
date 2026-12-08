@@ -81,6 +81,19 @@ class Stream:
     params: Dict[str, Any] = field(default_factory=dict)
 
 
+def select_channels(stream: Stream, indices) -> Stream:
+    """The stream with only the channels at ``indices``: the spike times of those neurons, the columns of a
+    raw series, or those channels of rows built already. Its clock, processor and settings stay."""
+    data = stream.data
+    if isinstance(data, list):
+        selected = [data[k] for k in indices]
+    elif getattr(data, 'ndim', None) == 2:
+        selected = data[:, list(indices)]
+    else:
+        selected = data[:, list(indices), ...]
+    return Stream(selected, stream.time, stream.processor, stream.params)
+
+
 def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default."""
     if processor is None:
