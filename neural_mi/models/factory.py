@@ -54,7 +54,7 @@ ARCHITECTURE_KEYS = (
     'custom_critic', 'custom_embedding_cls', 'custom_embedding_cls_y', 'hidden_dim_head', 'n_layers_head',
     'use_variational', 'shared_encoder', 'max_n_batches',
     'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
-    '_difference_term', 'processor_params_x', 'processor_params_y', 'input_scaling',
+    'difference_term', 'processor_params_x', 'processor_params_y', 'input_scaling',
     'input_scaling_x', 'input_scaling_y', 'large_first_layer', 'zero_start',
 ) + MODEL_SETTINGS
 
@@ -392,7 +392,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         )
     # A term of a difference quantity: its X encoder reads each part of X on a
     # branch of its own, under one head (BranchedEmbedding).
-    difference_term = embedding_params.get('_difference_term', False)
+    difference_term = embedding_params.get('difference_term', False)
     if shared_encoder and difference_term:
         raise ValueError(
             "shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "

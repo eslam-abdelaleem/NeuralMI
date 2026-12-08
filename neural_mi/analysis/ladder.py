@@ -26,6 +26,7 @@ from neural_mi.estimators import trains_network
 from neural_mi.exceptions import InsufficientDataError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
+from neural_mi.analysis.task import make_task
 from neural_mi.seeds import generator as seed_generator
 from neural_mi.training.trainer import rows_to_fill_a_batch
 
@@ -597,16 +598,13 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
                 for c, rows in enumerate(chunks):
                     chunk_plan = chunker.cut(rows)
                     role = f"gamma{gamma}chunk{c}"
-                    rung = {**repeat, 'gamma': gamma, 'chunk': c, '_role': role}
+                    rung = {**repeat, 'gamma': gamma, 'chunk': c}
                     rungs.append((gamma, c, len(tasks)))
                     for term in kind.terms:
                         # Each saved network is named by its values of the grid, its rung and its term.
                         labels = dict(values, gamma=gamma, chunk=c, **({'component': term.key} if several else {}))
-                        task_params = with_model_labels(rung, **labels)
-                        if several:
-                            task_params = {**task_params, '_difference_term': True}
-                        tasks.append((TermRows(chunk_plan, Roles(x=term.x, y=term.y)), None, task_params,
-                                      f"{role}_{term.key}"))
+                        tasks.append(make_task(TermRows(chunk_plan, Roles(x=term.x, y=term.y)),
+                                               with_model_labels(rung, **labels), role=role, term=several))
             ladders.append((values, chunker.mode, rungs))
     return tasks, ladders
 

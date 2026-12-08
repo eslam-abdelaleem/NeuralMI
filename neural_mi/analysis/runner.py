@@ -28,12 +28,13 @@ import multiprocessing as mp
 import warnings
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import replace
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import torch
 from tqdm.auto import tqdm
 
-from neural_mi.analysis.task import run_training_task
+from neural_mi.analysis.task import Task, run_training_task
 from neural_mi.data.plan import TermRows
 from neural_mi.defaults import default_of, setting
 from neural_mi.estimators import trains_network
@@ -56,8 +57,8 @@ def run_tasks(tasks: Sequence[Any], worker: Optional[Callable[[Any], Any]] = Non
     The list gets the workers that :func:`workers_for` gives it out of ``n_workers``. An unset ``n_workers``
     counts as one. With more than one worker the tasks run in one :func:`worker_pool`. The warnings and log messages of
     each task are then raised here. The list shows one progress bar unless it runs inside a task of another list.
-    Without a ``worker`` the tasks are ``(x, y, params, run_id)`` tuples of :func:`run_training_task`. The
-    runner then gives them the device of the call (:func:`with_device`). It also warns before a long run in
+    Without a ``worker`` the tasks are training tasks (:class:`neural_mi.analysis.task.Task`) of
+    :func:`run_training_task`. The runner then gives them the device of the call (:func:`with_device`). It also warns before a long run in
     sequence that keeps its data on an accelerator.
     """
     tasks = list(tasks)
@@ -118,10 +119,10 @@ def one_call():
         _CALL_DEVICE.reset(token)
 
 
-def with_device(tasks: List[tuple], n_workers: int) -> List[tuple]:
-    """``(x, y, params, run_id)`` tasks with the device of the call when they name none. The first trainings of
-    a call choose it with :func:`choose_device`, and the later ones of the same call reuse it (:func:`one_call`)."""
-    if not tasks or tasks[0][2].get('device') is not None:
+def with_device(tasks: List[Task], n_workers: int) -> List[Task]:
+    """Training tasks with the device of the call when they name none. The first trainings of a call choose it
+    with :func:`choose_device`, and the later ones of the same call reuse it (:func:`one_call`)."""
+    if not tasks or tasks[0].settings.get('device') is not None:
         return tasks
     chosen = _CALL_DEVICE.get()
     device = chosen.get('device') if chosen is not None else None
@@ -129,15 +130,15 @@ def with_device(tasks: List[tuple], n_workers: int) -> List[tuple]:
         device = choose_device(tasks, n_workers)
         if chosen is not None:
             chosen['device'] = device
-    return [(x, y, {**params, 'device': device}, run_id) for x, y, params, run_id in tasks]
+    return [replace(task, settings={**task.settings, 'device': device}) for task in tasks]
 
 
-def _warn_memory(tasks: List[tuple], n_workers: int) -> None:
+def _warn_memory(tasks: List[Task], n_workers: int) -> None:
     """Warn before more than 20 trainings run in sequence with their data on an accelerator."""
-    where = setting(tasks[0][2], 'dataset_device')
+    where = setting(tasks[0].settings, 'dataset_device')
     if n_workers > 1 or len(tasks) <= 20 or str(where).lower() in ('cpu', 'none'):
         return
-    size = sum(_nbytes(data) for data in tasks[0][:2])
+    size = _nbytes(tasks[0].rows)
     if size > 0:
         warnings.warn(
             f"Running {len(tasks)} sequential tasks with "
@@ -171,15 +172,15 @@ def accelerator() -> Optional[str]:
     return None
 
 
-def choose_device(tasks: List[tuple], n_workers: int) -> str:
+def choose_device(tasks: List[Task], n_workers: int) -> str:
     """The device for these training tasks, run ``n_workers`` at a time."""
     gpu = accelerator()
-    if gpu is None or mp.parent_process() is not None or not trains_network(tasks[0][2].get('estimator_name')):
+    if gpu is None or mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator_name')):
         return 'cpu'                    # no GPU, a worker, or an estimator that trains nothing
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None
     cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads)
-    cpu_total = cpu_step * steps_per_epoch * tasks[0][2]['n_epochs'] * len(tasks) / n_parallel
+    cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['n_epochs'] * len(tasks) / n_parallel
     if cpu_total < GPU_WORTH_SECONDS:
         logger.debug(f"Training on the CPU: at most {cpu_total:.0f} s of training, too little for {gpu} to save.")
         return 'cpu'
@@ -193,14 +194,13 @@ def choose_device(tasks: List[tuple], n_workers: int) -> str:
     return device
 
 
-def _time(task: tuple, device: str, threads: Optional[int]):
+def _time(task: Task, device: str, threads: Optional[int]):
     """Seconds per training step of the task's network on ``device`` and its steps per epoch."""
-    x, y, params, run_id = task
     previous = torch.get_num_threads()
     if threads is not None:
         torch.set_num_threads(threads)
     try:
-        timed = run_training_task((x, y, {**params, 'device': device, '_time_steps': True}, run_id))
+        timed = run_training_task(replace(task, settings={**task.settings, 'device': device}, time_steps=True))
     finally:
         torch.set_num_threads(previous)
     return timed['seconds_per_step'], timed['steps_per_epoch']

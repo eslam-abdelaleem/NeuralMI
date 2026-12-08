@@ -168,7 +168,7 @@ class TestTransferRigorous:
         def counted(original):
             def wrapper(task):
                 # The trainings of the ladder. A device may be timed on one of them first.
-                if not task[2].get('_time_steps'):
+                if not task.time_steps:
                     calls.append(1)
                 return original(task)
             return wrapper

@@ -154,11 +154,7 @@ BASE_PARAMS_SCHEMA = {
     'pytorch_predefined': {'type': (str, type(None)), 'default': None},
     'pretrained': {'type': bool, 'default': False},
 
-    # Internal/Inferred parameters (usually not set by user but passed down)
-    'input_dim_x': {'type': int},
-    'input_dim_y': {'type': int},
-    'n_channels_x': {'type': int},
-    'n_channels_y': {'type': int},
+    # Settings that the call passes down to its tasks: how each stream is read, the caller's objects and indices.
     'processor_type_x': {'type': (str, type(None))},
     'processor_type_y': {'type': (str, type(None))},
     'processor_params_x': {'type': (dict, type(None))},

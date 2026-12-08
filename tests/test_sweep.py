@@ -11,19 +11,20 @@ class TestSweepMechanics:
         # A grid over a processor setting puts it in the settings of both streams, and the task keeps the data.
         x = np.random.randn(100, 5)
         y = np.random.randn(100, 5)
-        tasks = grid_tasks(x, y, {}, {'window_size': [10]})
-        task_x, task_y, params, _ = tasks[0]
+        tasks = grid_tasks(x, {}, {'window_size': [10]})
+        params = tasks[0].settings
         assert params['processor_params_x']['window_size'] == 10
         assert params['processor_params_y']['window_size'] == 10
-        assert task_x.shape[0] == 100
+        assert tasks[0].rows.shape[0] == 100
 
     def test_prepare_tasks_save_model_path(self):
         x = np.random.randn(10, 5)
         y = np.random.randn(10, 5)
-        tasks = grid_tasks(x, y, {'save_best_model_path': 'model.pth'}, {'dim': [4]})
-        _, _, params, _ = tasks[0]
+        tasks = grid_tasks(x, {'save_best_model_path': 'model.pth'}, {'dim': [4]})
         from neural_mi.models.io import model_file
-        assert model_file(params) == 'model_dim-4.pth'
+        # The labels of a saved network are a field of its task.
+        assert tasks[0].labels == {'dim': 4}
+        assert model_file(tasks[0].settings['save_best_model_path'], tasks[0].labels) == 'model_dim-4.pth'
 
     # ------------------------------------------------------------------
     # dataset_device tests
@@ -33,8 +34,8 @@ class TestSweepMechanics:
         """Tasks built without dataset_device default to 'cpu' in params."""
         x = np.random.randn(20, 4)
         y = np.random.randn(20, 4)
-        tasks = grid_tasks(x, y, {}, {})
-        _, _, params, _ = tasks[0]
+        tasks = grid_tasks(x, {}, {})
+        params = tasks[0].settings
         # dataset_device should be absent (resolved inside task.py) or 'cpu'
         assert params.get('dataset_device', 'cpu') in ('cpu', None)
 
@@ -67,7 +68,7 @@ class TestSweepMechanics:
         y = np.random.randn(50, 4, 1)
         params = {'dataset_device': 'mps', 'n_epochs': 1, 'batch_size': 16, 'patience': 1,
                   'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1}
-        tasks = grid_tasks(TermRows(pair_plan(x, y, params), PAIR), None, params,
+        tasks = grid_tasks(TermRows(pair_plan(x, y, params), PAIR), params,
                            {'embedding_dim': list(range(4, 25))})       # 21 tasks
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter('always')

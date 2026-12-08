@@ -194,7 +194,7 @@ def _fake_runner(monkeypatch, value):
 
     def run(tasks, **kwargs):
         calls.append(list(tasks))
-        return [{**{k: v for k, v in task[2].items() if not k.startswith('_')}, **value(task)} for task in tasks]
+        return [{**{k: v for k, v in task.settings.items() if not k.startswith('_')}, **value(task)} for task in tasks]
 
     monkeypatch.setattr(ladder_module, 'run_tasks', run)
     return calls
@@ -214,7 +214,7 @@ class TestTheLadder:
 
     def test_one_fit_for_every_configuration_and_repeat_from_one_list(self, monkeypatch):
         calls = _fake_runner(monkeypatch, lambda task: {
-            'train_mi': 2.0 - 50.0 / len(task[0].plan) + np.random.normal(0, 0.01), 'curve_diagnosis': 'ok'})
+            'train_mi': 2.0 - 50.0 / len(task.rows.plan) + np.random.normal(0, 0.01), 'curve_diagnosis': 'ok'})
         grid = {'run_id': [0, 1], 'embedding_dim': [4, 8]}
         fits, _ = _quiet_ladder(_rows_plan(), 'mi', {}, grid,
                                 rigorous_settings({'gamma_range': range(1, 6), 'min_gamma_points': 3}))
@@ -238,11 +238,11 @@ class TestTheLadder:
         assert len(tasks) == 2 * sum(range(1, 5))
         sizes = {}
         for joint, marginal in zip(tasks[::2], tasks[1::2]):
-            assert joint[0].plan is marginal[0].plan
-            assert joint[2]['_role'] == marginal[2]['_role'] == f"gamma{joint[2]['gamma']}chunk{joint[2]['chunk']}"
-            assert (joint[0].roles.x, marginal[0].roles.x) == (('x', 'w'), ('w',))
-            assert set(joint[0].plan.streams) == {'x', 'w', 'y'}
-            sizes.setdefault(joint[2]['gamma'], []).append(len(joint[0].plan))
+            assert joint.rows.plan is marginal.rows.plan
+            assert joint.role == marginal.role == f"gamma{joint.settings['gamma']}chunk{joint.settings['chunk']}"
+            assert (joint.rows.roles.x, marginal.rows.roles.x) == (('x', 'w'), ('w',))
+            assert set(joint.rows.plan.streams) == {'x', 'w', 'y'}
+            sizes.setdefault(joint.settings['gamma'], []).append(len(joint.rows.plan))
         # The chunks of each gamma share the 200 rows out among them.
         assert all(sum(chunks) == 200 and len(chunks) == gamma for gamma, chunks in sizes.items())
 
@@ -252,8 +252,8 @@ class TestTheLadder:
         rng = np.random.default_rng(0)
 
         def trained(task):
-            n = len(task[0].plan)
-            if task[0].roles.x == ('x', 'w'):
+            n = len(task.rows.plan)
+            if task.rows.roles.x == ('x', 'w'):
                 return {'train_mi': 1.0 - 20.0 / n + rng.normal(0, 0.005),
                         'curve_diagnosis': 'ok' if n >= 100 else 'not resolved'}
             return {'train_mi': 0.0, 'curve_diagnosis': 'ok'}
@@ -271,9 +271,9 @@ class TestTheLadder:
         """The same values give the same fit and the same messages, whether a rung is one network of plain MI
         or the combination of the terms of conditional MI."""
         def trained(task):
-            if task[0].roles.x == ('w',):
+            if task.rows.roles.x == ('w',):
                 return {'train_mi': 0.0}
-            return {'train_mi': 1.0 + 0.1 * task[2]['gamma'] + 0.001 * task[2]['chunk']}
+            return {'train_mi': 1.0 + 0.1 * task.settings['gamma'] + 0.001 * task.settings['chunk']}
 
         _fake_runner(monkeypatch, trained)
         settings = rigorous_settings({'gamma_range': [1, 2, 3], 'min_gamma_points': 5})
@@ -636,7 +636,7 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
     def run(tasks, **kwargs):
         out = []
         for task in tasks:
-            params = task[2]
+            params = task.settings
             rung = (params['gamma'], params['chunk'])
             out.append({**{k: v for k, v in params.items() if not k.startswith('_')},
                         'train_mi': 0.0 if rung == (2, 0) else 1.0 - 0.01 * params['gamma'],

@@ -34,10 +34,11 @@ def _recorded(monkeypatch):
     A task that only times training steps for the choice of device is left out."""
     seen, real = [], task._seeds
 
-    def recording(params):
-        seeds = real(params)
-        if not params.get('_time_steps'):
-            seen.append({'params': params, 'network': seeds[0], 'repeat': seeds[1]})
+    def recording(training):
+        seeds = real(training)
+        if not training.time_steps:
+            seen.append({'params': training.settings, 'role': training.role, 'network': seeds[0],
+                         'repeat': seeds[1]})
         return seeds
 
     monkeypatch.setattr(task, '_seeds', recording)
@@ -116,7 +117,7 @@ def test_the_rungs_of_a_ladder_draw_apart_and_configurations_share_them(monkeypa
             rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
     rungs = {}
     for s in seen:
-        rungs.setdefault(s['params']['embedding_dim'], []).append((s['params']['_role'], s['network']))
+        rungs.setdefault(s['params']['embedding_dim'], []).append((s['role'], s['network']))
     # gamma 1 and the two chunks at gamma 2, in the same order for each configuration.
     assert [role for role, _ in rungs[4]] == ['gamma1chunk0', 'gamma2chunk0', 'gamma2chunk1']
     assert len({seed for _, seed in rungs[4]}) == 3
@@ -132,7 +133,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
             **_KW)
     rungs = {}
     for s in seen:
-        rungs.setdefault(s['params']['_role'], set()).add(s['network'])
+        rungs.setdefault(s['role'], set()).add(s['network'])
     assert sorted(rungs) == ['gamma1chunk0', 'gamma2chunk0', 'gamma2chunk1']
     # Both terms of a rung train from one seed, and no two rungs share one.
     assert all(len(seeds) == 1 for seeds in rungs.values())

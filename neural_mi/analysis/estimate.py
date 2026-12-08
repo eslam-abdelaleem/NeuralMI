@@ -12,7 +12,6 @@ of the ladder of a quantity of several terms (neural_mi/analysis/ladder.py).
 """
 import inspect
 import math
-import uuid
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -27,6 +26,7 @@ from neural_mi.data.rows import PHASES_KEY, record_rows, row_geometry
 from neural_mi.defaults import setting, stream_processing
 from neural_mi.messages import logger
 from neural_mi.models.io import with_model_labels
+from neural_mi.analysis.task import Task, make_task
 from neural_mi.units import mi_report_units
 
 
@@ -83,19 +83,20 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     return plan, params
 
 
-def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None) -> List[tuple]:
-    """One training task for each point of ``grid``: the data, the point's parameters and the task's label.
+def grid_tasks(rows, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None, *,
+               term: bool = False) -> List[Task]:
+    """One training task (:class:`neural_mi.analysis.task.Task`) on ``rows`` for each point of ``grid``, with the
+    point's settings. ``term`` marks the term of a quantity of several terms.
 
     The seeds of a task come from its repeat (``run_id``) and its role (neural_mi/seeds.py). Its place in the
     grid plays no part.
     """
     tasks = []
-    run_id_base = str(uuid.uuid4())
-    for i_combo, point in enumerate(_product(grid or {})):
+    for point in _product(grid or {}):
         # Each network saved from a grid is named by its grid values.
         task_params = with_model_labels(merge_grid_values(params, point), **point)
         # Tensors must be on CPU before crossing the process boundary.
-        tasks.append((_ensure_cpu(x), _ensure_cpu(y), task_params.copy(), f"{run_id_base}_c{i_combo}"))
+        tasks.append(make_task(_ensure_cpu(rows), task_params, term=term))
     logger.debug(f"Created {len(tasks)} tasks for the sweep.")
     return tasks
 
@@ -112,9 +113,8 @@ def term_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any],
     several = len(kind.terms) > 1
     tasks, sizes = [], []
     for term in kind.terms:
-        term_params = ({**with_model_labels(params, component=term.key), '_difference_term': True}
-                       if several else dict(params))
-        found = grid_tasks(TermRows(plan, Roles(x=term.x, y=term.y)), None, term_params, grid)
+        term_params = with_model_labels(params, component=term.key) if several else dict(params)
+        found = grid_tasks(TermRows(plan, Roles(x=term.x, y=term.y)), term_params, grid, term=several)
         tasks.extend(found)
         sizes.append(len(found))
     return tasks, sizes

@@ -124,7 +124,7 @@ def test_data_in_tiny_units_are_scaled_and_a_constant_channel_is_not():
 
 @pytest.mark.parametrize('overrides, where', [
     ({}, 'encoders'), ({'critic_type': 'concat'}, 'concat'), ({'embedding_model': 'gru'}, 'encoders'),
-    ({'_difference_term': True, 'n_channels_x': (1, 1), 'input_dim_x': (3, 3),
+    ({'difference_term': True, 'n_channels_x': (1, 1), 'input_dim_x': (3, 3),
       'input_scaling_x': ('channel', 'channel')}, 'encoders')])
 def test_every_encoder_and_the_concat_critic_scale_their_input(overrides, where):
     critic = build_critic(overrides.get('critic_type', 'separable'), _params(**overrides))
@@ -140,7 +140,7 @@ def test_each_stream_decides_for_itself():
     params = {'_scaled_streams': {'x': 'channel', 'w': 'times', 'y': 'channel'}}
     assert side_scaling(params, ('x', 'w'), 'y') == (('channel', 'times'), 'channel')
     assert side_scaling(params, (('y', 'w'),), 'y') == ((None,), 'channel')    # a part made of two streams
-    critic = build_critic('separable', _params(_difference_term=True, n_channels_x=(1, 1), input_dim_x=(3, 3),
+    critic = build_critic('separable', _params(difference_term=True, n_channels_x=(1, 1), input_dim_x=(3, 3),
                                                input_scaling_x=('channel', None)))
     scalers = critic.embedding_net_x.scalers
     assert isinstance(scalers[0], ChannelScaling) and isinstance(scalers[1], torch.nn.Identity)

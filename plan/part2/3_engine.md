@@ -688,6 +688,8 @@ itself (analysis/task.py:252-282). The schema lists some of these beside the use
 
 **Done when.** `grep -rn "'_role'\|'_difference_term'\|'_keep_trained'" neural_mi/` shows nothing.
 
+**As executed.** `Task` has the seven fields of the plan and `time_steps`. That field marks the timing of a device (`runner.choose_device`). `run_id` is the repeat of the task, and the seeds of the task read it. The label that the tuple carried for the log is gone. `make_task` builds a task from the params of a producer. The labels of the saved file stay a key of those params while the producers compose them (`models.io.with_model_labels`), and `make_task` moves them into `Task.labels`. The sizes of the inputs are local values of the task. The task passes them to `build_critic` and `save_network` beside the settings, with `difference_term`. That plain name is now the mark of a term in the factory and in a saved network. The schema lost `input_dim_x`, `input_dim_y`, `n_channels_x` and `n_channels_y`. The result of a task no longer carries the sizes, the mark of a term and the labels. No table of a result read them (`assemble.NETWORK_KEYS`). Two keys with an underscore stay in the settings: `_row_phases` and `_scaled_streams`. The engine records them for the whole call before any task exists, and the count of the rows, the data check and the record of the result read them there. `grid_tasks` takes the rows of the task and no Y. The heading of a dataset cache in `task.py` named a cache that no longer exists, so it is gone. No number of the snapshot changed.
+
 ### E-14 `run.py` becomes `engine.py`, and `modes.py` keeps the declaration only
 
 **After the decided form.** No public function is called `run` at the end (A-13), so the first

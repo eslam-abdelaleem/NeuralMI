@@ -191,7 +191,7 @@ def test_separable_critic_embedding_dim_sweep_does_not_raise():
         'input_dim_x': 4, 'input_dim_y': 4,
         'n_channels_x': 4, 'n_channels_y': 4,
     }
-    tasks = grid_tasks(x, y, bp, {'embedding_dim': [4, 8]})
+    tasks = grid_tasks(x, bp, {'embedding_dim': [4, 8]})
     assert len(tasks) == 2
 
 

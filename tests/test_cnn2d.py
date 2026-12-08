@@ -162,7 +162,7 @@ class TestFourDInputHandling:
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
-        from neural_mi.analysis.task import run_training_task
+        from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn2d',
             'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
@@ -171,7 +171,7 @@ class TestFourDInputHandling:
             'verbose': False, 'show_progress': False,
         }
         try:
-            run_training_task((_rows(), None, params, 0))
+            run_training_task(Task(_rows(), params))
         except Exception:
             pass  # We only care that build_critic was called with the right params
         call_kwargs = mock_bc.call_args[0][1]
@@ -183,7 +183,7 @@ class TestFourDInputHandling:
         """embedding_model='cnn' must raise ValueError on 4-D input."""
         mock_bc.return_value = MagicMock()
 
-        from neural_mi.analysis.task import run_training_task
+        from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn',
             'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
@@ -192,7 +192,7 @@ class TestFourDInputHandling:
             'verbose': False, 'show_progress': False,
         }
         with pytest.raises(ValueError, match="CNN1D"):
-            run_training_task((_rows(), None, params, 0))
+            run_training_task(Task(_rows(), params))
 
     @patch('neural_mi.analysis.task.build_critic')
     def test_sequence_model_4d_warns(self, mock_bc):
@@ -200,7 +200,7 @@ class TestFourDInputHandling:
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
-        from neural_mi.analysis.task import run_training_task
+        from neural_mi.analysis.task import Task, run_training_task
         for model in ('gru', 'lstm', 'tcn', 'transformer'):
             params = {
                 'embedding_model': model,
@@ -212,8 +212,7 @@ class TestFourDInputHandling:
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 try:
-                    run_training_task((_rows(),  None,
-                                       params, 0))
+                    run_training_task(Task(_rows(), params))
                 except Exception:
                     pass
             msgs = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
@@ -226,7 +225,7 @@ class TestFourDInputHandling:
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
-        from neural_mi.analysis.task import run_training_task
+        from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'mlp',
             'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
@@ -237,8 +236,7 @@ class TestFourDInputHandling:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             try:
-                run_training_task((_rows(),  None,
-                                   params, 0))
+                run_training_task(Task(_rows(), params))
             except Exception:
                 pass
         msgs = [str(w.message) for w in caught if issubclass(w.category, UserWarning)]
@@ -252,7 +250,7 @@ class TestFourDInputHandling:
         mock_bc.return_value = MagicMock()
         mock_bc.return_value.parameters.return_value = iter([])
 
-        from neural_mi.analysis.task import run_training_task
+        from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn2d',
             'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
@@ -263,8 +261,7 @@ class TestFourDInputHandling:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             try:
-                run_training_task((_rows(),  None,
-                                   params, 0))
+                run_training_task(Task(_rows(), params))
             except Exception:
                 pass
         spatial_warns = [w for w in caught

@@ -3141,7 +3141,7 @@ contain nothing.
 - [x] E-10 One preparation loop
 - [x] E-11 A result describes itself
 - [x] E-12 One call record
-- [ ] E-13 A typed task record
+- [x] E-13 A typed task record
 - [ ] E-14 `run.py` becomes `engine.py`, and `modes.py` keeps the declaration only
 
 **W. Window grid and data layer**

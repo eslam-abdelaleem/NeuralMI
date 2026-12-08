@@ -11,14 +11,14 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.analysis import runner as dev
-from neural_mi.analysis.task import run_training_task
+from neural_mi.analysis.task import Task, run_training_task
 from neural_mi.defaults import base_settings
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import PAIR, TermRows
 
 
 def _tasks(n, n_epochs=100):
-    return [(None, None, {'n_epochs': n_epochs}, f'run_{i}') for i in range(n)]
+    return [Task(rows=None, settings={'n_epochs': n_epochs}) for _ in range(n)]
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def timings(monkeypatch):
 
 
 def test_a_named_device_is_kept(timings):
-    tasks = [(None, None, {'device': 'cpu', 'n_epochs': 100}, 'run_0')]
+    tasks = [Task(rows=None, settings={'device': 'cpu', 'n_epochs': 100})]
     assert dev.with_device(tasks, 1) is tasks
 
 
@@ -73,9 +73,9 @@ def test_a_small_gain_is_not_worth_the_gpu(timings):
 def test_timing_a_task_does_not_train_it():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3)).astype(np.float32)
-    params = base_settings({'device': 'cpu', 'batch_size': 64, '_time_steps': True})
+    params = base_settings({'device': 'cpu', 'batch_size': 64})
     y = x + rng.standard_normal(x.shape).astype(np.float32)
-    timed = run_training_task((TermRows(pair_plan(x, y, params), PAIR), None, params, 'run_0'))
+    timed = run_training_task(Task(TermRows(pair_plan(x, y, params), PAIR), params, time_steps=True))
     assert set(timed) == {'seconds_per_step', 'steps_per_epoch'}
     assert timed['seconds_per_step'] > 0
     assert timed['steps_per_epoch'] == math.ceil(int(1000 * params['train_fraction']) / 64)
@@ -97,7 +97,7 @@ def _device_spy(monkeypatch):
     original = dev.run_training_task
 
     def spy(task):
-        seen.append(task[2].get('device'))
+        seen.append(task.settings.get('device'))
         return original(task)
     monkeypatch.setattr(dev, 'run_training_task', spy)
     return calls, seen

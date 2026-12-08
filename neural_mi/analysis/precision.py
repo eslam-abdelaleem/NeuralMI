@@ -14,7 +14,7 @@ import pandas as pd
 from typing import Dict, Any, List, Union
 
 from neural_mi.defaults import setting
-from neural_mi.analysis.task import run_training_task
+from neural_mi.analysis.task import make_task, run_training_task
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.analysis.runner import with_device
 from neural_mi.data.plan import PAIR, TermRows
@@ -117,7 +117,7 @@ def run_precision_analysis(
     # trainer keeps the rows at offset 0 for the corruption below (_frozen_eval_x).
     plan = pair_plan(x_data, y_data, params)
     plan = plan if plan.shift else plan.materialize()
-    [task] = with_device([(TermRows(plan, PAIR), None, {**params, '_keep_trained': True}, 'precision')], 1)
+    [task] = with_device([make_task(TermRows(plan, PAIR), params, keep_trained=True)], 1)
     baseline_results = run_training_task(task)
     trainer = baseline_results.pop('_trainer')
     dataset = baseline_results.pop('_dataset')

@@ -149,7 +149,7 @@ class TestLagShiftWindows:
 
 def test_task_parameter_routing():
     """Proves that run_training_task correctly passes new parameters to the Trainer."""
-    from neural_mi.analysis.task import run_training_task
+    from neural_mi.analysis.task import Task, run_training_task
     
     # Dummy data
     x_data = torch.randn(10, 2)
@@ -187,7 +187,7 @@ def test_task_parameter_routing():
         mock_train.return_value = {'train_mi': 1.0, 'test_mi': 1.0, 'test_mi_history': [1.0]}
         
         # Run the task
-        run_training_task((TermRows(pair_plan(x_data, y_data, params), PAIR), None, params, 'test_run'))
+        run_training_task(Task(TermRows(pair_plan(x_data, y_data, params), PAIR), params))
         
         # Verify trainer.train was called exactly once
         assert mock_train.call_count == 1

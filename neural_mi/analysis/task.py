@@ -4,6 +4,7 @@ Contains the core, parallelizable training task function.
 """
 import gc as _gc
 import warnings
+from dataclasses import dataclass, field
 import torch
 import numpy as np
 from typing import Dict, Any
@@ -16,7 +17,7 @@ from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.io import _EMBEDDING_BATCH, save_network
+from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting
@@ -27,12 +28,42 @@ from neural_mi.models.decoders import PairDecoder, build_decoder
 from neural_mi.training.trainer import _to_device
 
 # ---------------------------------------------------------------------------
-# Module-level dataset cache
 # Saved with a network: every setting build_critic reads (models.factory.ARCHITECTURE_KEYS),
 # which extract_embeddings rebuilds it from, and the decoder's settings.
 _BUILD_PARAMS_KEYS = [*ARCHITECTURE_KEYS,
                       'use_decoder', 'decoder_lambda', 'decoder_lambda_x', 'decoder_lambda_y',
                       'decoder_output_activation_x', 'decoder_output_activation_y']
+
+
+@dataclass
+class Task:
+    """One training of a call (:func:`run_training_task`).
+
+    ``rows`` are the streams of a plan that the network reads (``TermRows``). ``settings`` are the resolved
+    settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``run_id``
+    give the seed of its network (neural_mi/seeds.py). ``labels`` name the file of its saved network.
+    ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
+    ``keep_trained`` returns the trainer and the dataset with the result, for ``mode='precision'``.
+    ``time_steps`` times training steps instead of training (:func:`neural_mi.analysis.runner.choose_device`).
+    """
+    rows: Any
+    settings: Dict[str, Any]
+    role: str = ''
+    run_id: Any = 0
+    labels: Dict[str, Any] = field(default_factory=dict)
+    term: bool = False
+    keep_trained: bool = False
+    time_steps: bool = False
+
+
+def make_task(rows: Any, params: Dict[str, Any], *, role: str = '', term: bool = False,
+              keep_trained: bool = False) -> Task:
+    """The task of ``rows`` with ``params``: the settings, the repeat that they give and the labels that a
+    producer added to them (:func:`neural_mi.models.io.with_model_labels`), which become a field of the task."""
+    settings = dict(params)
+    labels = settings.pop(MODEL_LABELS, None) or {}
+    return Task(rows=rows, settings=settings, role=role, run_id=settings.get('run_id', 0), labels=labels,
+                term=term, keep_trained=keep_trained)
 
 
 def _decoder_lambda(params: Dict[str, Any], axis: str) -> float:
@@ -50,18 +81,17 @@ def _decoder_lambda(params: Dict[str, Any], axis: str) -> float:
 
 
 def _reported(params: Dict[str, Any]) -> Dict[str, Any]:
-    """The task's settings as its result carries them, without the objects and private keys."""
-    return {k: v for k, v in params.items()
-            if k not in ('custom_critic', 'custom_embedding_cls', '_role', '_keep_trained')}
+    """The task's settings as its result carries them, without the objects of the caller."""
+    return {k: v for k, v in params.items() if k not in ('custom_critic', 'custom_embedding_cls')}
 
 
-def _seeds(params: Dict[str, Any]):
+def _seeds(task: Task):
     """The seed of the task's network and the seed of its repeat."""
-    seed, run_id = setting(params, 'random_seed'), params.get('run_id', 0)
-    return network_seed(seed, run_id, params.get('_role', '')), repeat_seed(seed, run_id)
+    seed = setting(task.settings, 'random_seed')
+    return network_seed(seed, task.run_id, task.role), repeat_seed(seed, task.run_id)
 
 
-def _nonparametric(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
+def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
     """A nonparametric estimate (``estimator_name='ksg'``) on every row of the dataset, in nats.
 
     No network is trained, so there is no split, epoch or held-out value. The
@@ -72,8 +102,9 @@ def _nonparametric(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
     estimate itself.
     """
     as_array = lambda t: t.detach().cpu().numpy() if isinstance(t, torch.Tensor) else np.asarray(t)
+    params = task.settings
     x, y = dataset.x_data, as_array(dataset.y_data)
-    settings = dict(params.get('estimator_params') or {}, seed=_seeds(params)[0])
+    settings = dict(params.get('estimator_params') or {}, seed=_seeds(task)[0])
     spec = ESTIMATORS[params['estimator_name']]
     if isinstance(x, tuple):
         rest, z = (as_array(part) for part in x)
@@ -87,20 +118,21 @@ def _nonparametric(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
 _READ_EMBEDDINGS = ('use_decoder', 'return_embeddings', 'track_embeddings', 'track_spectral_history')
 
 
-def run_training_task(args: tuple) -> Dict[str, Any]:
-    """A top-level function that can be pickled for multiprocessing."""
+def run_training_task(task: Task) -> Dict[str, Any]:
+    """Train the network of one task and return its measurements with its settings. A top-level function, so
+    that a pool of workers can pickle it."""
     import random as _random
-    x_data, y_data, params, run_id = args
+    x_data, params = task.rows, task.settings
 
     # The task's seeds come from the call's seed, its repeat and its role
     # (neural_mi/seeds.py), so which worker runs it, and when, and where it sits
-    # in a grid change nothing. The run_id of the task tuple only labels it.
-    task_seed, shift_seed = _seeds(params)
+    # in a grid change nothing.
+    task_seed, shift_seed = _seeds(task)
     if task_seed is not None:
         _random.seed(task_seed)
         np.random.seed(task_seed)
         torch.manual_seed(task_seed)
-        logger.debug(f"Task {run_id} seeded with {task_seed}.")
+        logger.debug(f"Task {task.role or 'network'} of repeat {task.run_id} seeded with {task_seed}.")
 
     # ------------------------------------------------------------------
     # Resolve dataset_device: 'auto' → use the compute device; anything
@@ -125,7 +157,9 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a
     # rectangle of known axes (needs_rectangular_input) and no image cannot guess them, so it refuses the input.
     # Any other encoder expects 3-D input and warns, because it fails at its first batch.
-
+    # The sizes of the inputs are the task's own values. The critic and its saved file read them beside the
+    # settings.
+    sizes: Dict[str, Any] = {}
     if isinstance(dataset.x_data, tuple):
         # Compound "X-role" data (BranchedEmbedding's two-tensor input,
         # the joint term of a difference) -- dims become a matching
@@ -134,15 +168,15 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         # dim-computation block would be silently skipped and
         # BranchedEmbedding would never receive the dims it needs.
         _a, _c = dataset.x_data
-        params['n_channels_x'] = (_a.shape[1], _c.shape[1])
-        params['input_dim_x'] = (_a.shape[1] * _a.shape[2], _c.shape[1] * _c.shape[2])
+        sizes['n_channels_x'] = (_a.shape[1], _c.shape[1])
+        sizes['input_dim_x'] = (_a.shape[1] * _a.shape[2], _c.shape[1] * _c.shape[2])
     elif dataset.x_data is not None and hasattr(dataset.x_data, 'shape'):
         _x = dataset.x_data
-        params['n_channels_x'] = _x.shape[1]
+        sizes['n_channels_x'] = _x.shape[1]
         if _x.ndim == 4:
-            params['input_dim_x'] = _x.shape[1] * _x.shape[2] * _x.shape[3]
-            params['input_height_x'] = _x.shape[2]
-            params['input_width_x'] = _x.shape[3]
+            sizes['input_dim_x'] = _x.shape[1] * _x.shape[2] * _x.shape[3]
+            sizes['input_height_x'] = _x.shape[2]
+            sizes['input_width_x'] = _x.shape[3]
             _emb = setting(params, 'embedding_model')
             _cls = ENCODERS.get(str(_emb).lower())
             if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
@@ -162,20 +196,20 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
                     stacklevel=user_stacklevel(),
                 )
         else:
-            params['input_dim_x'] = _x.shape[1] * _x.shape[2]
+            sizes['input_dim_x'] = _x.shape[1] * _x.shape[2]
 
     if dataset.y_data is not None and hasattr(dataset.y_data, 'shape'):
         _y = dataset.y_data
-        params['n_channels_y'] = _y.shape[1]
+        sizes['n_channels_y'] = _y.shape[1]
         if _y.ndim == 4:
-            params['input_dim_y'] = _y.shape[1] * _y.shape[2] * _y.shape[3]
-            params['input_height_y'] = _y.shape[2]
-            params['input_width_y'] = _y.shape[3]
+            sizes['input_dim_y'] = _y.shape[1] * _y.shape[2] * _y.shape[3]
+            sizes['input_height_y'] = _y.shape[2]
+            sizes['input_width_y'] = _y.shape[3]
         else:
-            params['input_dim_y'] = _y.shape[1] * _y.shape[2]
+            sizes['input_dim_y'] = _y.shape[1] * _y.shape[2]
 
     if not trains_network(params.get('estimator_name')):
-        return {**_reported(params), **_nonparametric(dataset, params), IDENTITY_KEY: _rows}
+        return {**_reported(params), **_nonparametric(dataset, task), IDENTITY_KEY: _rows}
 
     # Which inputs the encoders scale (Model(input_scaling=...)): each part of X
     # and Y as the stream behind it decides, recorded with the network so that
@@ -189,9 +223,12 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     else:
         _x_streams, _y_stream = PAIR.x, PAIR.y
     params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, _x_streams, _y_stream)
+    # What builds the network: the settings, the sizes of the inputs and whether the task is a term of a quantity of
+    # several terms. A saved network keeps the same (models.io.save_network).
+    architecture = {**params, **sizes, 'difference_term': task.term}
     # A custom critic is the caller's recipe, built here under this task's seed
     # like every other critic (build_critic).
-    critic = build_critic(setting(params, 'critic_type'), params, params.get('custom_embedding_cls'))
+    critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_embedding_cls'))
     # Decoders, returned and tracked embeddings and the spectrum of the
     # embeddings read the critic's embedding of each side. A critic without one
     # (the concat critic, or a custom critic without a get_training_embeddings
@@ -260,17 +297,17 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         # A pair X (the joint term of a difference) is reconstructed part by
         # part, each by a decoder of its own shape.
         _act_x = setting(params, 'decoder_output_activation_x')
-        if isinstance(params['n_channels_x'], tuple):
+        if isinstance(sizes['n_channels_x'], tuple):
             decoder_x = PairDecoder([_decoder('x', c, d, _act_x, _size_x)
-                                     for c, d in zip(params['n_channels_x'], params['input_dim_x'])])
+                                     for c, d in zip(sizes['n_channels_x'], sizes['input_dim_x'])])
         else:
-            decoder_x = _decoder('x', params['n_channels_x'], params['input_dim_x'], _act_x, _size_x,
-                                 params.get('input_height_x'), params.get('input_width_x'))
+            decoder_x = _decoder('x', sizes['n_channels_x'], sizes['input_dim_x'], _act_x, _size_x,
+                                 sizes.get('input_height_x'), sizes.get('input_width_x'))
         # Always build a dedicated decoder_y -- X and Y may differ in n_channels/
         # window_size/activation even when shared_encoder=True.
-        decoder_y = _decoder('y', params['n_channels_y'], params['input_dim_y'],
+        decoder_y = _decoder('y', sizes['n_channels_y'], sizes['input_dim_y'],
                              setting(params, 'decoder_output_activation_y'), _size_y,
-                             params.get('input_height_y'), params.get('input_width_y'))
+                             sizes.get('input_height_y'), sizes.get('input_width_y'))
         logger.debug(
             f"Built decoder_x ({type(decoder_x).__name__}) and decoder_y ({type(decoder_y).__name__}) "
             f"for use_decoder=True."
@@ -313,7 +350,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
         augmentation_params_y=aug_y,
     )
 
-    if params.get('_time_steps'):
+    if task.time_steps:
         # neural_mi.analysis.runner.choose_device times this network's training steps instead of training it.
         n_train = int(len(dataset) * setting(params, 'train_fraction'))
         return {'seconds_per_step': trainer.seconds_per_step(dataset, params['batch_size']),
@@ -364,7 +401,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # Save the best epoch's network with what rebuilding it needs, under a name
     # that carries the labels identifying this network within the call.
     if _save_path:
-        results['model_path'] = save_network(trainer.model, params, _BUILD_PARAMS_KEYS)
+        results['model_path'] = save_network(trainer.model, architecture, _BUILD_PARAMS_KEYS, task.labels)
 
     # Optionally extract embeddings from the trained model.
     # Uses the full dataset in original sample order, no capping, no shuffling —
@@ -429,7 +466,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     frozen_y = results.pop('_frozen_eval_y', None)
 
     final_result = {**_reported(params), **results, IDENTITY_KEY: _rows}
-    if params.get('_keep_trained'):
+    if task.keep_trained:
         # mode='precision' evaluates this network again on corrupted copies of
         # its training rows, so it needs the trainer, the dataset and, when the
         # windows were shifted during training, the pre-shift snapshot the

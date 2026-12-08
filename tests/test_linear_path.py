@@ -33,7 +33,7 @@ def test_mlp_encoders_take_the_path_by_default_and_the_heads_never():
     assert _paths(build_critic('hybrid', _params())) == {'embedding_net_x', 'embedding_net_y'}
     assert _paths(build_critic('concat', _params())) == set()
     assert _paths(build_critic('separable', _params(linear_path=False))) == set()
-    branched = build_critic('separable', _params(_difference_term=True, n_channels_x=(1, 1), input_dim_x=(5, 5)))
+    branched = build_critic('separable', _params(difference_term=True, n_channels_x=(1, 1), input_dim_x=(5, 5)))
     assert all(name.startswith('embedding_net_x.branches') or name == 'embedding_net_y'
                for name in _paths(branched))
 

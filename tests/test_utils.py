@@ -128,7 +128,7 @@ def test_build_critic_branches_a_difference_term_with_the_x_encoder():
     """A term of a difference gets one branch per part of X, of the call's X encoder class: two for the joint
     term's pair, and one otherwise."""
     from neural_mi.models.embeddings import BranchedEmbedding, LSTM
-    base = {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'lstm', '_difference_term': True}
+    base = {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'lstm', 'difference_term': True}
     pair = build_critic('separable', {**base, 'n_channels_x': (3, 2), 'input_dim_x': (3 * 7, 2 * 4)})
     alone = build_critic('separable', {**base, 'n_channels_x': 2, 'input_dim_x': 2 * 7})
     for critic, n in ((pair, 2), (alone, 1)):

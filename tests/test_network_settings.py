@@ -45,7 +45,7 @@ class TestTheHeadsReadTheMLPSettings:
         assert not _spectral(off.decision_head if critic == 'hybrid' else off.embedding_net)
 
     def test_branched_head_over_a_recurrent_branch(self):
-        params = _params(embedding_model='gru', input_dim_x=6, n_channels_x=2, _difference_term=True,
+        params = _params(embedding_model='gru', input_dim_x=6, n_channels_x=2, difference_term=True,
                          dropout=0.3, norm_layer='layer', use_spectral_norm=False)
         head = build_critic('separable', params).embedding_net_x.head
         assert _modules(head, nn.Dropout) and _modules(head, nn.LayerNorm) and not _spectral(head)
@@ -129,7 +129,7 @@ class TestTheActivationReachesEveryRectifiedLayer:
 
     def test_the_branched_head(self):
         for name, kind in self.ARMS:
-            params = _params(embedding_model='gru', _difference_term=True, activation=name)
+            params = _params(embedding_model='gru', difference_term=True, activation=name)
             assert self._rectifiers(build_critic('separable', params).embedding_net_x.head) == {kind}
 
     @pytest.mark.parametrize('model', ['mlp', 'cnn', 'cnn2d', 'tcn', 'transformer'])
@@ -238,7 +238,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
 
     def test_the_head_of_a_difference_term_reads_the_settings_of_a_head(self):
         from neural_mi.validation import _unread_settings
-        params = _params(n_layers=0, _difference_term=True, dropout=0.3)
+        params = _params(n_layers=0, difference_term=True, dropout=0.3)
         assert _modules(build_critic('separable', params).embedding_net_x.head, nn.Dropout)
         assert _unread_settings('conditional', nmi.Model(n_layers=0, dropout=0.3), None) == []
         named = [names for names, _ in _unread_settings('conditional', nmi.Model(n_layers=0, linear_path=False),

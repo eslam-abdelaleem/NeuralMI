@@ -17,6 +17,7 @@ judged against. See ``THEORY.md``.
 import math
 import warnings
 from types import SimpleNamespace
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -305,12 +306,11 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
         labelled = with_model_labels(params, split_id=split_id)
         rows = TermRows(pair_plan(x_a, x_b, labelled), PAIR)
         grid = {'embedding_dim': list(ks), 'run_id': list(range(n_restarts))}
-        for task_x, task_y, task_params, task_id in grid_tasks(rows, None, labelled, grid):
+        for task in grid_tasks(rows, labelled, grid):
             # A restart is a repeat (its run_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
-            task_params = dict(task_params, split_id=split_id,
-                               _role=f"split{split_id}dim{task_params['embedding_dim']}")
-            tasks.append((task_x, task_y, task_params, task_id))
+            tasks.append(replace(task, settings={**task.settings, 'split_id': split_id},
+                                 role=f"split{split_id}dim{task.settings['embedding_dim']}"))
     return run_tasks(tasks, n_workers=n_workers, desc="Dimensionality",
                      show_progress=setting(views[0][3], 'show_progress')) if tasks else []
 

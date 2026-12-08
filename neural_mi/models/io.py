@@ -58,6 +58,11 @@ def resolve_model_path(path: Optional[str], mode: str) -> Optional[str]:
     return path if ext else root + MODEL_EXTENSION
 
 
+# The key under which a producer gathers the labels of a network's file in its params, until the task of the
+# network takes them (analysis.task.make_task).
+MODEL_LABELS = '_model_labels'
+
+
 def with_model_labels(params: Dict[str, Any], **labels) -> Dict[str, Any]:
     """A copy of `params` whose saved network is also named by `labels`.
 
@@ -66,7 +71,7 @@ def with_model_labels(params: Dict[str, Any], **labels) -> Dict[str, Any]:
     if not params.get('save_best_model_path'):
         return params
     out = dict(params)
-    out['_model_labels'] = {**(params.get('_model_labels') or {}), **labels}
+    out[MODEL_LABELS] = {**(params.get(MODEL_LABELS) or {}), **labels}
     return out
 
 
@@ -76,12 +81,10 @@ def _label_value(value: Any) -> str:
     return re.sub(r'[^\w.\-]+', '', str(value))
 
 
-def model_file(params: Dict[str, Any]) -> Optional[str]:
-    """The file one network is saved to: the call's path plus its labels."""
-    path = params.get('save_best_model_path')
+def model_file(path: Optional[str], labels: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """The file one network is saved to: the call's path plus the labels of the network."""
     if not path:
         return None
-    labels = params.get('_model_labels') or {}
     if not labels:
         return path
     root, ext = os.path.splitext(path)
@@ -124,9 +127,11 @@ class _Unsaved(str):
     """The name of a setting's value that could not be saved with a network."""
 
 
-def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys) -> Optional[str]:
-    """Save `model` with what rebuilding it needs, and return the path written."""
-    path = model_file(params)
+def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys,
+                 labels: Optional[Dict[str, Any]] = None) -> Optional[str]:
+    """Save `model` with what rebuilding it needs, under the call's path plus `labels`, and return the path
+    written."""
+    path = model_file(params.get('save_best_model_path'), labels)
     if path is None:
         return None
     directory = os.path.dirname(path)
