@@ -171,7 +171,7 @@ def test_ksg_keeps_the_data_check_settings():
     x, y = _pair()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        neural_mi.run(x, y, estimator='ksg', training=neural_mi.Training(small_sample=10 ** 6),
+        neural_mi.run(x, y, estimator=neural_mi.Estimator(name='ksg'), training=neural_mi.Training(small_sample=10 ** 6),
                       show_progress=False)
     messages = [str(w.message) for w in caught]
     assert any('fewer than Training(small_sample=1000000)' in m for m in messages)

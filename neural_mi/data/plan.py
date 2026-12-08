@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
+from neural_mi.places import refuse, stream_place
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, rows_line_up, sample_clock,
@@ -96,10 +97,9 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     record = PROCESSORS.get(processor)
     if record is None:
         raise ValueError(f"Unknown processor type: '{processor}'.")
-    unknown = set(params or {}) - set(record.settings)
+    unknown = sorted(set(params or {}) - set(record.settings))
     if unknown:
-        raise ValueError(f"Unknown parameters for the {processor} processor in {where}: {sorted(unknown)}. "
-                         f"Allowed: {sorted(record.settings)}.")
+        raise refuse(stream_place(processor, where), unknown[0])
     settings = record.resolve(params)
     for key, meaning in _POSITIVE:
         value = settings.get(key)

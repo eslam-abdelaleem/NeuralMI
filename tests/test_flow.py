@@ -32,7 +32,7 @@ LN2 = math.log(2)
 
 FAST = dict(training=Training(n_epochs=3, batch_size=64), model=Model(embedding_dim=4, hidden_dim=16),
             seed=0, verbose=False, show_progress=False, device='cpu')
-KSG = dict(estimator='ksg', seed=0, verbose=False, show_progress=False)
+KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
 
 
 def WIN(n):
@@ -107,7 +107,7 @@ def window4(short):
 
 @pytest.fixture(scope='module')
 def te_result(short):
-    return nmi.transfer_entropy(short[0], short[1], history_window=2, **FAST)
+    return nmi.transfer_entropy(source=short[0], target=short[1], history_window=2, **FAST)
 
 
 # ------------------------------------------------------------------ A: two routes give one number
@@ -155,13 +155,13 @@ def test_transfer_entropy_equals_offset_quantity_with_te_spec(short, te_result):
 
 def test_conditional_transfer_entropy_equals_offset_quantity(short):
     xs, ys, ws = short
-    a = nmi.conditional_transfer_entropy(xs, ys, ws, history_window=2, **FAST)
+    a = nmi.conditional_transfer_entropy(source=xs, target=ys, given=ws, history_window=2, **FAST)
     b = nmi.offset_quantity({'x': xs, 'y': ys, 'w': ws}, te_spec(2, conditioned_on_w=True), **FAST)
     same(val(a), val(b))
 
 
 def test_bidirectional_forward_value_equals_one_direction(short, te_result):
-    r = nmi.transfer_entropy(short[0], short[1], history_window=2, bidirectional=True, **FAST)
+    r = nmi.transfer_entropy(source=short[0], target=short[1], history_window=2, bidirectional=True, **FAST)
     same(val(r), val(te_result))
 
 
@@ -197,7 +197,7 @@ def test_save_and_load_keep_the_dataframe(short, tmp_path):
 def test_transfer_entropy_terms_equal_offset_quantity_terms(short):
     """The raw terms agree one by one, not only their difference."""
     xs, ys, _ = short
-    a = nmi.transfer_entropy(xs, ys, history_window=2, **FAST).runs.iloc[0]
+    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST).runs.iloc[0]
     b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).runs.iloc[0]
     same(float(a['i_xypast_yfuture']), float(b['mi_xw_y']))
     same(float(a['i_ypast_yfuture']), float(b['mi_w_y']))
@@ -237,7 +237,7 @@ def test_predictive_information(gauss, exact):
 
 def test_cross_predictive_information(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.cross_predictive_information(x, y, k=2, **KSG)),
+    near(val(nmi.cross_predictive_information(source=x, target=y, k=2, **KSG)),
          exact(past('x'), [('y', 0), ('y', 1)]))
 
 
@@ -249,13 +249,13 @@ def test_block_mi(gauss, exact):
 
 def test_transfer_entropy_x_to_y(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.transfer_entropy(x, y, history_window=2, **KSG)),
+    near(val(nmi.transfer_entropy(source=x, target=y, history_window=2, **KSG)),
          exact(past('x'), [('y', 0)], past('y')))
 
 
 def test_transfer_entropy_prediction_horizon_equals_offset_quantity(short):
     xs, ys, _ = short
-    a = nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=2, **FAST)
+    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=2, **FAST)
     b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
     same(val(a), val(b))
     assert a.params['prediction_horizon'] == 2
@@ -263,44 +263,45 @@ def test_transfer_entropy_prediction_horizon_equals_offset_quantity(short):
 
 def test_transfer_entropy_prediction_horizon_value(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.transfer_entropy(x, y, history_window=2, prediction_horizon=2, **KSG)),
+    near(val(nmi.transfer_entropy(source=x, target=y, history_window=2, prediction_horizon=2, **KSG)),
          exact(past('x'), [('y', 0), ('y', 1)], past('y')))
 
 
 def test_transfer_entropy_default_prediction_horizon_is_one(short):
     xs, ys, _ = short
-    same(val(nmi.transfer_entropy(xs, ys, history_window=2, **FAST)),
-         val(nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=1, **FAST)))
+    same(val(nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST)),
+         val(nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=1, **FAST)))
 
 
 def test_prediction_horizon_is_one_whole_number(short):
     xs, ys, ws = short
     for bad in ([1, 2], 0, 1.5):
         with pytest.raises(ValueError, match='prediction_horizon'):
-            nmi.transfer_entropy(xs, ys, history_window=2, prediction_horizon=bad, **FAST)
+            nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=bad, **FAST)
         with pytest.raises(ValueError, match='prediction_horizon'):
-            nmi.conditional_transfer_entropy(xs, ys, ws, history_window=2, prediction_horizon=bad, **FAST)
+            nmi.conditional_transfer_entropy(source=xs, target=ys, given=ws, history_window=2,
+                                             prediction_horizon=bad, **FAST)
 
 
-def test_prediction_horizon_is_passed_by_keyword():
-    """The argument was added after the others, so a positional call keeps its meaning."""
+def test_transfer_entropy_takes_every_argument_by_name():
+    """The value depends on the order of the two signals, so the call names them, and every other argument too."""
     import inspect
-    for function, leading in ((nmi.transfer_entropy, ['x_data', 'y_data', 'history_window']),
-                              (nmi.conditional_transfer_entropy, ['x_data', 'y_data', 'w_data', 'history_window'])):
+    for function, leading in ((nmi.transfer_entropy, ['source', 'target', 'history_window']),
+                              (nmi.conditional_transfer_entropy, ['source', 'target', 'given', 'history_window'])):
         parameters = inspect.signature(function).parameters
-        assert list(parameters)[:len(leading) + 2] == leading + ['stride', 'bidirectional']
-        assert parameters['prediction_horizon'].kind is inspect.Parameter.KEYWORD_ONLY
+        assert list(parameters)[:len(leading)] == leading
+        assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters.values())
 
 
 def test_transfer_entropy_y_to_x(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.transfer_entropy(y, x, history_window=2, **KSG)),
+    near(val(nmi.transfer_entropy(source=y, target=x, history_window=2, **KSG)),
          exact(past('y'), [('x', 0)], past('x')))
 
 
 def test_transfer_entropy_bidirectional_reverse_column(gauss, exact):
     x, y, _, _ = gauss
-    r = nmi.transfer_entropy(x, y, history_window=2, bidirectional=True, **KSG)
+    r = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True, **KSG)
     col = next((c for c in ('te_yx_mean', 'te_yx') if c in r.dataframe.columns), None)
     assert col is not None, list(r.dataframe.columns)
     near(float(r.dataframe[col].iloc[0]), exact(past('y'), [('x', 0)], past('x')))
@@ -308,7 +309,7 @@ def test_transfer_entropy_bidirectional_reverse_column(gauss, exact):
 
 def test_conditional_transfer_entropy(gauss, exact):
     x, y, w, _ = gauss
-    near(val(nmi.conditional_transfer_entropy(x, y, w, history_window=2, **KSG)),
+    near(val(nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=2, **KSG)),
          exact(past('x'), [('y', 0)], past('y') + past('w')))
 
 
@@ -320,7 +321,7 @@ def test_instantaneous_exchange(gauss, exact):
 
 def test_directed_information_rate(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.directed_information_rate(x, y, k=2, **KSG)),
+    near(val(nmi.directed_information_rate(source=x, target=y, k=2, **KSG)),
          exact([('x', s) for s in range(-2, 1)], [('y', 0)], past('y')))
 
 
@@ -373,7 +374,7 @@ def test_independent_signals_give_about_zero(independent):
 
 def test_transfer_entropy_between_independent_series_is_about_zero(independent):
     xi, yi, _ = independent
-    assert abs(val(nmi.transfer_entropy(xi, yi, history_window=2, **KSG))) < 0.03
+    assert abs(val(nmi.transfer_entropy(source=xi, target=yi, history_window=2, **KSG))) < 0.03
 
 
 def test_conditioning_on_an_independent_signal_changes_nothing(gauss, independent):

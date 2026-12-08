@@ -156,7 +156,7 @@ class TestGridValues:
 
     def test_a_dict_is_one_value(self):
         x, y = self._data()
-        r = nmi.run(x, y, estimator='smile',
+        r = nmi.run(x, y, estimator=nmi.Estimator(name='smile'),
                     sweep_grid={'estimator_params': {'clip': 5.0}, 'embedding_dim': [4, 8]},
                     training=nmi.Training(n_epochs=1), show_progress=False)
         assert len(r.dataframe) == 2

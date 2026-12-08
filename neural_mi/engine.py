@@ -40,7 +40,7 @@ from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
     Rigorous, Permutation, Precision, Lag, Transfer, Dimensionality, Conditional,
-    Interaction, Pairwise, as_config, check_form, LABELS,
+    Interaction, Pairwise, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
@@ -429,22 +429,22 @@ def run(
     mode: str = 'estimate',
     # The quantity that a named function sets (analysis.quantity.Quantity). No page documents it.
     _quantity: Optional[Union[str, Quantity]] = None,
-    processing: Optional[Union[Processing, Dict[str, Any]]] = None,
-    preprocessing: Optional[Union[Preprocessing, Dict[str, Any]]] = None,
-    model: Optional[Union[Model, Dict[str, Any]]] = None,
-    training: Optional[Union[Training, Dict[str, Any]]] = None,
-    split: Optional[Union[Split, Dict[str, Any]]] = None,
-    estimator: Optional[Union[Estimator, str, Dict[str, Any]]] = None,
-    output: Optional[Union[Output, Dict[str, Any]]] = None,
+    processing: Optional[Processing] = None,
+    preprocessing: Optional[Preprocessing] = None,
+    model: Optional[Model] = None,
+    training: Optional[Training] = None,
+    split: Optional[Split] = None,
+    estimator: Optional[Estimator] = None,
+    output: Optional[Output] = None,
     sweep_grid: Optional[Dict[str, list]] = None,
     rigorous: Union[bool, Rigorous] = False,
-    precision: Optional[Union[Precision, Dict[str, Any]]] = None,
-    lag: Optional[Union[Lag, Dict[str, Any]]] = None,
-    transfer: Optional[Union[Transfer, Dict[str, Any]]] = None,
-    dimensionality: Optional[Union[Dimensionality, Dict[str, Any]]] = None,
-    conditional: Optional[Union[Conditional, Dict[str, Any]]] = None,
-    interaction: Optional[Union[Interaction, Dict[str, Any]]] = None,
-    pairwise: Optional[Union[Pairwise, Dict[str, Any]]] = None,
+    precision: Optional[Precision] = None,
+    lag: Optional[Lag] = None,
+    transfer: Optional[Transfer] = None,
+    dimensionality: Optional[Dimensionality] = None,
+    conditional: Optional[Conditional] = None,
+    interaction: Optional[Interaction] = None,
+    pairwise: Optional[Pairwise] = None,
     n_workers: int = 1,
     warn_networks_above: int = 100,
     seed: Optional[int] = None,
@@ -457,9 +457,8 @@ def run(
 
     Parameters are grouped into a small set of typed config objects (see
     :mod:`neural_mi.config`). Every config is optional. Omitted configs and unset fields fall back to the defaults in
-    :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. Anywhere a config is accepted
-    a plain ``dict`` with the same keys works too, so importing the classes is
-    optional.
+    :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. A call takes each config as an
+    object of its class (:func:`neural_mi.config.check_form`).
 
     Parameters
     ----------
@@ -481,22 +480,21 @@ def run(
         differ with a random split and an evaluation subset.
     mode : {'estimate', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
-    processing : Processing or dict, optional
+    processing : Processing, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
-    preprocessing : Preprocessing or dict, optional
+    preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
         e.g. ``Preprocessing(channel='zscore')``. Recorded in
         ``result.params['preprocessing']``. See :mod:`neural_mi.preprocessing`.
-    model : Model or dict, optional
+    model : Model, optional
         Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic_type='separable')``.
-    training : Training or dict, optional
+    training : Training, optional
         Optimisation loop, e.g. ``Training(learning_rate=1e-3, batch_size=128)``.
-    split : Split or dict, optional
+    split : Split, optional
         Splitting strategy, e.g. ``Split(mode='random')``.
-    estimator : Estimator, str, or dict, optional
-        MI estimator. Accepts a bare name (``estimator='smile'``) or
-        ``Estimator(name='smile', params={'clip': 5.0})``.
-    output : Output or dict, optional
+    estimator : Estimator, optional
+        The MI estimator, e.g. ``Estimator(name='smile', params={'clip': 5.0})``.
+    output : Output, optional
         Units, spectral tracking, embedding returns, and display labels.
     sweep_grid : dict, optional
         Setting names mapped to the values to run. A list, tuple, range or
@@ -509,7 +507,7 @@ def run(
         every analysis that accepts it (``analysis.modes.ANALYSES``). ``True``
         takes the defaults of the fit, and ``Rigorous(...)`` sets them, e.g.
         ``rigorous=Rigorous(confidence_level=0.68)``.
-    precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config or dict, optional
+    precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config, optional
         Mode-specific parameters. Only the one matching ``mode`` is used. E.g.
         ``precision=Precision(tau_grid=[...])``,
         ``transfer=Transfer(history_window=10)`` (or ``Transfer(history_window=10, w_data=w)`` for conditional TE),
@@ -564,8 +562,13 @@ def run(
     ... )
     """
     started = time.time()
-    check_form('run', 'rigorous', rigorous)
-    check_form('run', 'permutation', permutation)
+    for name, value in (('processing', processing), ('preprocessing', preprocessing), ('model', model),
+                        ('training', training), ('split', split), ('estimator', estimator), ('output', output),
+                        ('precision', precision), ('lag', lag), ('transfer', transfer),
+                        ('dimensionality', dimensionality), ('conditional', conditional),
+                        ('interaction', interaction), ('pairwise', pairwise), ('rigorous', rigorous),
+                        ('permutation', permutation)):
+        check_form('run', name, value)
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
     with call_verbosity(verbose), collect_repeats(), one_call():
@@ -663,17 +666,10 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     """
     if mode not in MODES:
         raise ValueError(f"Unknown mode: '{mode}'. Expected one of: {', '.join(repr(m) for m in MODES)}.")
-    model = as_config(model, Model)
     if model is not None:
         check_custom_critic(model.custom_critic)
-    training = as_config(training, Training)
-    split = as_config(split, Split)
-    output = as_config(output, Output)
-    processing = as_config(processing, Processing)
-    preprocessing = as_config(preprocessing, Preprocessing)
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
-    estimator = Estimator(name=estimator) if isinstance(estimator, str) else as_config(estimator, Estimator)
     grid = _normalise_grid(sweep_grid)
     x_data, y_data, w_given, named_streams, request, mode, grid = _call_quantity(
         x_data, y_data, quantity, mode, grid)
@@ -710,7 +706,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
             f"ignored. Only the config of the active mode is used.",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    mode_cfg = as_config(configs.get(mode), spec.config) if spec.config is not None else None
+    mode_cfg = configs.get(mode) if spec.config is not None else None
     given_mode = mode_cfg.settings() if mode_cfg is not None else {}
     w_data = given_mode.pop('w_data', None)
     if correction is not None:

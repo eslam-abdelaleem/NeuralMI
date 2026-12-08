@@ -116,7 +116,7 @@ class TestSettingsResolvedOnce:
         processing = nmi.Processing(x='continuous', x_params={'window_size': 10}, y='continuous',
                                     w='categorical', w_params={'encoding': 'probability'})
         nmi.run(x, y, mode='interaction', interaction=nmi.Interaction(w_data=w), processing=processing,
-                estimator='ksg', show_progress=False)
+                estimator=nmi.Estimator(name='ksg'), show_progress=False)
         assert seen[0]['w'].params['encoding'] == 'probability'
 
     @pytest.mark.parametrize('key, value', [('window_size', 20), ('step_size', 5)])
@@ -178,7 +178,7 @@ def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
-            nmi.active_information_storage(spikes, k=2, processing=processing, estimator='ksg',
+            nmi.active_information_storage(spikes, k=2, processing=processing, estimator=nmi.Estimator(name='ksg'),
                                            show_progress=False)
         except Exception:
             pass
@@ -246,8 +246,8 @@ class TestAWindowContainsEverySampleStampedInsideIt:
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
         x, params, _ = self._plan()
-        nmi.run(x, x, processing=nmi.Processing(x='continuous', x_params=params), estimator='ksg',
-                show_progress=False)
+        nmi.run(x, x, processing=nmi.Processing(x='continuous', x_params=params),
+                estimator=nmi.Estimator(name='ksg'), show_progress=False)
         assert widths and set(widths) == {13}
 
     def test_the_unfold_route_says_how_many_samples_a_window_takes(self, caplog):
@@ -392,8 +392,8 @@ class TestCreateDatasetReturnsTheRowsOfRun:
         monkeypatch.setattr(RowPlan, 'rows', spy)
         processing = nmi.Processing(x=kind_x, x_params=params_x, x_time=time_x, y=kind_y, y_params=params_y,
                                     y_time=time_y)
-        nmi.run(x, y, processing=processing, estimator='ksg', training=nmi.Training(shift_windows=shift),
-                show_progress=False)
+        nmi.run(x, y, processing=processing, estimator=nmi.Estimator(name='ksg'),
+                training=nmi.Training(shift_windows=shift), show_progress=False)
         assert seen
         for built in seen:
             n = len(built['times'])

@@ -149,7 +149,7 @@ class TestEveryTermOfADifference:
 
     def test_transfer(self, encoders):
         x, y, _ = _data()
-        nmi.transfer_entropy(x, y, history_window=3, **_FAST)
+        nmi.transfer_entropy(source=x, target=y, history_window=3, **_FAST)
         terms = self._terms(encoders)
         assert terms[2] == (BranchedEmbedding, {MLP}, (3, 1))      # the source's past, the target's
         assert terms[1] == (BranchedEmbedding, {MLP}, 1)
@@ -167,7 +167,8 @@ class TestEveryTermOfADifference:
 
     def test_a_custom_encoder_is_the_branch(self, encoders):
         x, y, _ = _data()
-        nmi.transfer_entropy(x, y, history_window=3, **{**_FAST, 'model': Model(custom_embedding_cls=GRU)})
+        nmi.transfer_entropy(source=x, target=y, history_window=3,
+                             **{**_FAST, 'model': Model(custom_embedding_cls=GRU)})
         assert all(set(branches) == {GRU} for _, branches, _ in encoders)
 
     def test_a_single_mi_is_not_branched(self, encoders):
@@ -178,7 +179,8 @@ class TestEveryTermOfADifference:
     def test_shared_encoder_is_refused(self):
         x, y, _ = _data()
         with pytest.raises(ValueError, match="shared_encoder"):
-            nmi.transfer_entropy(x, y, history_window=3, **{**_FAST, 'model': Model(shared_encoder=True)})
+            nmi.transfer_entropy(source=x, target=y, history_window=3,
+                                 **{**_FAST, 'model': Model(shared_encoder=True)})
 
 
 class TestPairOfDifferentLengths:
@@ -273,7 +275,8 @@ class TestQuantitiesShapesAndSweep:
 
     def test_directed_information_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.directed_information_rate(x, y, k=3, model=_DB_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.directed_information_rate(source=x, target=y, k=3, model=_DB_MODEL, training=_TRAINING,
+                                          show_progress=False)
         assert np.isfinite(r.mi_estimate)
 
     def test_mi_rate_sweep_returns_results(self):
@@ -292,7 +295,7 @@ class TestQuantitiesShapesAndSweep:
     @pytest.mark.slow
     def test_directed_information_rate_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
-        r = nmi.directed_information_rate(x, y, k=[1, 2, 3], model=_DB_MODEL, training=_TRAINING,
+        r = nmi.directed_information_rate(source=x, target=y, k=[1, 2, 3], model=_DB_MODEL, training=_TRAINING,
                                           n_workers=2, show_progress=False)
         assert list(r.dataframe['k']) == [1, 2, 3]
 
@@ -328,7 +331,7 @@ class TestAccuracyAgainstOracle:
         k = 3
         x, y = self._oracle.sample(6000, seed=12)
         exact = self._oracle.dir_info_rate_exact(k)
-        r = nmi.directed_information_rate(torch.from_numpy(x), torch.from_numpy(y), k=k,
+        r = nmi.directed_information_rate(source=torch.from_numpy(x), target=torch.from_numpy(y), k=k,
                                           show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 

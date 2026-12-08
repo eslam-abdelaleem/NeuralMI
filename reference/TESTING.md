@@ -64,6 +64,7 @@ Each file covers one functional area. Run
 
 | file | covers |
 |---|---|
+| `test_call_forms.py` | the public calls in the form of `plan/part2/call_forms.py` that the package makes possible, on small data. Each example call runs. Each wrong call stops with the message that `call_forms.py` prints, written with the names that the package has today. Every function lists the shared arguments after the arguments of its quantity, in one order and with one default each. The rule on a name that a place does not have is tested on the tables of the package. Every name is written in every place that does not have it. The message must name each place that has the name |
 | `test_contract.py` | every mode with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
 | `test_docs_drift.py` | `reference/PARAMETERS.md` against every config field, default and processor parameter, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |

@@ -100,7 +100,7 @@ def test_a_stream_half_a_period_off_the_grid_keeps_one_alignment():
 
 @pytest.mark.parametrize('setting', ['min_coverage_fraction', 'padded_share'])
 def test_the_two_coverage_settings_of_a_continuous_stream_are_refused(setting):
-    with pytest.raises(ValueError, match=f"Unknown parameters for the continuous processor.*{setting}"):
+    with pytest.raises(TypeError, match=f"A 'continuous' stream has no setting `{setting}`"):
         create_dataset(np.random.randn(100, 1), processor_type_x='continuous',
                        processor_params_x={'window_size': 5, setting: 0.5})
     create_dataset(np.random.randint(0, 3, (100, 1)), processor_type_x='categorical',

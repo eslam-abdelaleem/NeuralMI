@@ -19,9 +19,10 @@ from neural_mi.data.processors import INPUT_SCALINGS
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
                                 RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings)
-from neural_mi.estimators import ESTIMATORS, trains_network
+from neural_mi.estimators import ESTIMATORS, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import estimator_place, grid_place, refuse as refuse_name
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
@@ -297,11 +298,6 @@ def _stream_processors(reads_w: bool, processor_type_x, processor_type_y, w_proc
     return streams
 
 
-# Config fields that the parameter schema, and so a sweep_grid, knows by another name.
-_GRID_NAMES = {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction',
-               'name': 'estimator_name', 'params': 'estimator_params'}
-
-
 def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     """Every value of `sweep_grid` as a list of the values to run.
 
@@ -386,13 +382,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
                 "sweep_grid varies 'output_units'. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
-        hint = (f" That config field is swept under the name '{_GRID_NAMES[key]}'."
-                if key in _GRID_NAMES else "")
-        raise ValueError(
-            f"NeuralMI reads no setting named '{key}'. A sweep_grid over it would run the "
-            f"same call in every configuration.{hint} PARAMETERS.md lists the settings a "
-            f"grid can vary."
-        )
+        raise refuse_name(grid_place('run'), key)
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
     configs = {Model: model or Model(), Training: training or Training(), Output: output or Output()}
@@ -690,14 +680,9 @@ def _check_estimator_params(estimator: Optional[Estimator]) -> None:
     spec = ESTIMATORS.get(name)
     if spec is None:
         return  # an unknown name is refused with the other settings
-    bound = spec.fn
-    takes = [p for p in _inspect.signature(bound).parameters if p not in ('scores', 'x', 'y', 'seed')]
-    unknown = sorted(set(estimator.params) - set(takes))
+    unknown = sorted(set(estimator.params) - set(options_of(name)))
     if unknown:
-        allowed = ', '.join(repr(p) for p in takes) or 'no parameters'
-        raise ValueError(
-            f"Estimator(params=...) names {unknown}. The '{name}' estimator takes {allowed}."
-        )
+        raise refuse_name(estimator_place(name), unknown[0])
 
 
 def _check_custom_split(mode: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,

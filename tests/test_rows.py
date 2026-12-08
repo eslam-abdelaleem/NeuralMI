@@ -68,16 +68,17 @@ class TestEveryBuilderRecordsItsRows:
     @pytest.mark.parametrize('call, expected', [
         (lambda x, y, **kw: nmi.active_information_storage(x, k=4, stride=2, **kw), (2.0, 5.0)),
         (lambda x, y, **kw: nmi.predictive_information(x, k=3, **kw), (1.0, 6.0)),
-        (lambda x, y, **kw: nmi.cross_predictive_information(x, y, k=3, **kw), (1.0, 6.0)),
+        (lambda x, y, **kw: nmi.cross_predictive_information(source=x, target=y, k=3, **kw), (1.0, 6.0)),
         (lambda x, y, **kw: nmi.instantaneous_mi(x, y, **kw), (1.0, 1.0)),
         (lambda x, y, **kw: nmi.block_mi(x, y, window_size=4, **kw), (4.0, 4.0)),
-        (lambda x, y, **kw: nmi.transfer_entropy(x, y, history_window=3, stride=2, **kw), (2.0, 4.0)),
-        (lambda x, y, **kw: nmi.conditional_transfer_entropy(x, y, y[::-1].copy(), history_window=3, **kw),
+        (lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=3, stride=2, **kw), (2.0, 4.0)),
+        (lambda x, y, **kw: nmi.conditional_transfer_entropy(source=x, target=y, given=y[::-1].copy(),
+                                                             history_window=3, **kw),
          (1.0, 4.0)),
         (lambda x, y, **kw: nmi.mi_rate(x, y, h=3, half_width=5, **kw), (1.0, 11.0)),
         (lambda x, y, **kw: nmi.mi_rate(x, y, h=7, half_width=2, **kw), (1.0, 10.0)),
         (lambda x, y, **kw: nmi.instantaneous_exchange(x, y, k=3, **kw), (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.directed_information_rate(x, y, k=2, **kw), (1.0, 3.0)),
+        (lambda x, y, **kw: nmi.directed_information_rate(source=x, target=y, k=2, **kw), (1.0, 3.0)),
     ], ids=['ais', 'predictive', 'cross_predictive', 'instantaneous', 'block', 'transfer',
             'conditional_transfer', 'mi_rate', 'mi_rate_long_history', 'exchange', 'directed_rate'])
     def test_the_rows_of_every_temporal_quantity_are_recorded(self, call, expected):
@@ -170,7 +171,7 @@ class TestRigorousChunks:
     @pytest.mark.parametrize('call', [
         lambda x, y, **kw: nmi.active_information_storage(x, k=3, **kw),
         lambda x, y, **kw: nmi.mi_rate(x, y, h=2, half_width=2, **kw),
-        lambda x, y, **kw: nmi.transfer_entropy(x, y, history_window=2, **kw),
+        lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
     ], ids=['ais', 'mi_rate', 'transfer'])
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
         x, y = _series(800)

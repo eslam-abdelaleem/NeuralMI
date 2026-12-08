@@ -56,10 +56,8 @@ class TestAMP:
     def test_use_amp_via_training_dict(self):
         """use_amp can also be set via a plain training dict without error."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate',
-                    model=_MODEL,
-                    training={'n_epochs': 3, 'batch_size': 64, 'use_amp': False},
-                    n_workers=1)
+        r = nmi.run(x, y, mode='estimate', model=_MODEL,
+                    training=nmi.Training(n_epochs=3, batch_size=64, use_amp=False), n_workers=1)
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_sweep_mode(self):

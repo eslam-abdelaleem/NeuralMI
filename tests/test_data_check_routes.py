@@ -57,7 +57,7 @@ def test_a_processor_grid_checks_the_rows_of_each_setting(checked, mode, config)
 def test_transfer_entropy_checks_the_histories_it_trains_on(checked, route):
     transfer = nmi.Transfer(history_window=3)
     if route == 'named':
-        _quietly(lambda: nmi.transfer_entropy(X, Y, history_window=3, **QUICK))
+        _quietly(lambda: nmi.transfer_entropy(source=X, target=Y, history_window=3, **QUICK))
     elif route == 'processing':
         processing = nmi.Processing(x='continuous', x_params={'window_size': 1})
         _quietly(lambda: nmi.run(X, Y, mode='transfer', transfer=transfer, processing=processing, **QUICK))

@@ -54,7 +54,7 @@ def rows(monkeypatch):
 
 
 CALLS = {
-    'transfer': (lambda x, y, w, **kw: nmi.transfer_entropy(x, y, history_window=2, **_FAST, **kw), 2),
+    'transfer': (lambda x, y, w, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **_FAST, **kw), 2),
     'conditional': (lambda x, y, w, **kw: nmi.run(x, y, mode='conditional',
                                                   conditional=nmi.Conditional(w_data=w), **_FAST, **kw), 2),
     'interaction': (lambda x, y, w, **kw: nmi.run(x, y, mode='interaction',
@@ -77,7 +77,7 @@ def test_terms_share_their_rows_without_a_seed(rows, name):
 def test_repeats_differ_and_pair_term_by_term(rows):
     """Each repeat gets a split of its own, shared by the two terms of that repeat."""
     x, y, w = _data()
-    nmi.transfer_entropy(x, y, history_window=2, sweep_grid={'run_id': range(2)}, **_FAST)
+    nmi.transfer_entropy(source=x, target=y, history_window=2, sweep_grid={'run_id': range(2)}, **_FAST)
     (joint_0, joint_1, cond_0, cond_1) = [test for _, test in rows['split']]
     assert np.array_equal(joint_0, cond_0) and np.array_equal(joint_1, cond_1)
     assert not np.array_equal(joint_0, joint_1)
@@ -85,10 +85,10 @@ def test_repeats_differ_and_pair_term_by_term(rows):
 
 def test_unseeded_call_records_a_seed_that_reproduces_it():
     x, y, w = _data()
-    first = nmi.transfer_entropy(x, y, history_window=2, **_FAST)
+    first = nmi.transfer_entropy(source=x, target=y, history_window=2, **_FAST)
     seed = first.params['random_seed']
     assert isinstance(seed, int)
-    again = nmi.transfer_entropy(x, y, history_window=2, seed=seed, **_FAST)
+    again = nmi.transfer_entropy(source=x, target=y, history_window=2, seed=seed, **_FAST)
     for column in ('i_xypast_yfuture_mean', 'i_ypast_yfuture_mean'):
         assert again.dataframe[column].iloc[0] == first.dataframe[column].iloc[0]
 

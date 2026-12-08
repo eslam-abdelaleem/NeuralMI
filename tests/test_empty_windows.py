@@ -111,7 +111,7 @@ class TestReachableThroughRun:
     def test_unknown_spike_param_still_rejected(self):
         import neural_mi as nmi
         spikes = _sparse_spikes(n_neurons=2, duration=20.0, rate=5.0)
-        with pytest.raises(ValueError, match="Unknown parameters"):
+        with pytest.raises(TypeError, match="A 'spike' stream has no setting `nonsense`"):
             nmi.run(spikes, spikes, mode='estimate',
                     processing=nmi.Processing(x='spike',
                                               x_params={'window_size': 0.5, 'nonsense': 1}),

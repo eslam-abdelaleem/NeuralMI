@@ -51,8 +51,9 @@ def _run(x, t_x, y, t_y, n_workers=1, training=None, **y_settings):
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(x, y, processing=_processing(t_x, t_y, **y_settings), estimator='ksg',
-                             training=training, n_workers=n_workers, seed=0, show_progress=False)
+            result = nmi.run(x, y, processing=_processing(t_x, t_y, **y_settings),
+                             estimator=nmi.Estimator(name='ksg'), training=training, n_workers=n_workers, seed=0,
+                             show_progress=False)
     finally:
         logger.removeHandler(handler)
         logger.setLevel(level)
@@ -125,7 +126,8 @@ def test_a_recording_that_keeps_180_of_300_windows_hears_about_the_120_dropped_w
     x, t_x, y, t_y = _pair(n_windows=301, broken_every=5, broken=(0, 1), intact_at_end=1)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(x, y, processing=_processing(t_x, t_y), estimator='ksg', seed=0, show_progress=False)
+        result = nmi.run(x, y, processing=_processing(t_x, t_y), estimator=nmi.Estimator(name='ksg'), seed=0,
+                         show_progress=False)
     small = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     built = int(result.runs['n_windows_built'].iloc[0])
     retained = int(result.runs['n_windows_retained'].iloc[0])
@@ -153,9 +155,10 @@ def test_a_quantity_over_time_with_filled_rows_hears_that_they_change_the_quanti
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             nmi.active_information_storage(
-                x[keep], k=3, processing=nmi.Processing(x='continuous', x_time=t[keep],
+                x[keep], k=3,
+                processing=nmi.Processing(x='continuous', x_time=t[keep],
                                                         x_params={'window_size': 0.01}),
-                estimator='ksg', seed=0, show_progress=False)
+                estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False)
     finally:
         logger.removeHandler(handler)
         logger.setLevel(level)
@@ -203,7 +206,8 @@ def test_a_time_filter_makes_the_count_of_the_remedy_of_a_quantity_over_time_an_
         x[i, 0] = 0.8 * x[i - 1, 0] + noise[i]
     message = _logged_message(lambda: nmi.active_information_storage(
         x[keep], k=3, processing=nmi.Processing(x='continuous', x_time=t[keep], x_params={'window_size': 0.01}),
-        preprocessing=nmi.Preprocessing(time='ar'), estimator='ksg', seed=0, show_progress=False),
+        preprocessing=nmi.Preprocessing(time='ar'), estimator=nmi.Estimator(name='ksg'), seed=0,
+        show_progress=False),
         'rows were dropped (')
     assert "x_params={'interpolation_method': 'linear', 'gap_multiple': 2.5} keeps about" in message
 
@@ -213,9 +217,10 @@ def test_the_small_sample_warning_names_the_remedy_of_every_cause():
     spikes_x = [np.sort(rng.uniform(0, 40.0, 60))]
     spikes_y = [np.sort(rng.uniform(0, 40.0, 200))]
     message = _logged_message(lambda: nmi.run(
-        spikes_x, spikes_y, processing=nmi.Processing(x='spike', x_params={'window_size': 0.2},
+        spikes_x, spikes_y,
+        processing=nmi.Processing(x='spike', x_params={'window_size': 0.2},
                                                       y='spike', y_params={'window_size': 0.2}),
-        estimator='ksg', seed=0, show_progress=False), 'fewer than Training(small_sample')
+        estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False), 'fewer than Training(small_sample')
     assert "windows were dropped before they reached the estimator. x_params={'drop_empty_windows': False}" in message
 
 
@@ -223,8 +228,8 @@ def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
     x, t_x, y, t_y = _pair(n_windows=2000, broken=(0, 1, 2))
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, rigorous=True, processing=_processing(t_x, t_y), estimator='ksg', seed=0,
-                         show_progress=False)
+        result = nmi.run(x, y, rigorous=True, processing=_processing(t_x, t_y),
+                         estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False)
     assert result.runs['window_retention'].iloc[0] == pytest.approx(0.4, abs=0.01)
     assert {'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)
 
@@ -233,8 +238,8 @@ def test_streams_that_hold_no_window_say_so():
     t = np.arange(12) / RATE
     t[3:] += 0.05
     with pytest.raises(ValueError, match=r"The streams hold no window of 0.1 with a step of 0.1"):
-        nmi.run(np.zeros((12, 1)), np.zeros((12, 1)), processing=_processing(t, t), estimator='ksg',
-                show_progress=False)
+        nmi.run(np.zeros((12, 1)), np.zeros((12, 1)), processing=_processing(t, t),
+                estimator=nmi.Estimator(name='ksg'), show_progress=False)
 
 
 def test_create_dataset_writes_the_remedy_with_its_own_arguments():
@@ -250,5 +255,5 @@ def test_create_dataset_writes_the_remedy_with_its_own_arguments():
 def test_a_threshold_above_one_is_refused():
     x, t_x, y, t_y = _pair()
     with pytest.raises(ValueError, match=r"'warn_retained_window_fraction_below' must be <= 1.0"):
-        nmi.run(x, y, processing=_processing(t_x, t_y), estimator='ksg', show_progress=False,
+        nmi.run(x, y, processing=_processing(t_x, t_y), estimator=nmi.Estimator(name='ksg'), show_progress=False,
                 training=nmi.Training(warn_retained_window_fraction_below=1.5))

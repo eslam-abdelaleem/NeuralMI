@@ -248,17 +248,17 @@ def test_n_workers_on_a_single_network_warns():
         nmi.run(x, y, mode='estimate', **dict(_COMMON, n_workers=2))
 
 
-@pytest.mark.parametrize('grid, mode, extra, match', [
-    ({'banana': [1, 2]}, 'estimate', {}, "reads no setting named 'banana'"),
-    ({'mode': ['random']}, 'estimate', {}, "swept under the name 'split_mode'"),
-    ({'history_window': [1, 3]}, 'transfer', {'transfer': nmi.Transfer(history_window=1)},
+@pytest.mark.parametrize('grid, mode, extra, error, match', [
+    ({'banana': [1, 2]}, 'estimate', {}, TypeError, "takes no key `banana`. No other part of the library has it"),
+    ({'mode': ['random']}, 'estimate', {}, TypeError, "In a grid it is the key `split_mode`"),
+    ({'history_window': [1, 3]}, 'transfer', {'transfer': nmi.Transfer(history_window=1)}, ValueError,
      "mode='transfer' reads"),
-    ({'n_splits': [2, 3]}, 'dimensionality', {}, "mode='dimensionality' reads"),
-    ({'output_units': ['nats']}, 'estimate', {}, "units of the whole result"),
+    ({'n_splits': [2, 3]}, 'dimensionality', {}, ValueError, "mode='dimensionality' reads"),
+    ({'output_units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
-def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, match):
+def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):
     x, y, _ = _data()
-    with pytest.raises(ValueError, match=match):
+    with pytest.raises(error, match=match):
         nmi.run(x, y, mode=mode, sweep_grid=grid, **_COMMON, **extra)
 
 

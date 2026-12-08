@@ -78,10 +78,8 @@ class TestEstimators:
 
         # Run without clipping
         results_unclipped = nmi.run(
-            x_data, y_data, mode='estimate', estimator='smile',
-            processing=proc, model=model, training=training,
-            verbose=False, seed=42, n_workers=1
-        )
+            x_data, y_data, mode='estimate', estimator=nmi.Estimator(name='smile'), processing=proc, model=model,
+            training=training, verbose=False, seed=42, n_workers=1)
 
         # Run with a strong clipping value
         results_clipped = nmi.run(
@@ -111,5 +109,5 @@ def test_every_registered_estimator_runs_through_run(name):
                         device='cpu')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, estimator=name, **settings)
+        result = nmi.run(x, y, estimator=nmi.Estimator(name=name), **settings)
     assert np.isfinite(result.mi_estimate)

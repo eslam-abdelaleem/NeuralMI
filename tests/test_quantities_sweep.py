@@ -50,8 +50,9 @@ class TestQuantitySweep:
     ])
     def test_other_single_mi_quantities_accept_a_grid(self, fn, kwargs):
         x = _ar1()
-        args = (x,) if fn is q.predictive_information else (x, _ar1(seed=1))
-        r = fn(*args, **kwargs,
+        # cross_predictive_information depends on the order of its two signals, so the call names them.
+        signals = {'x': x} if fn is q.predictive_information else {'source': x, 'target': _ar1(seed=1)}
+        r = fn(**signals, **kwargs,
                sweep_grid={'hidden_dim': [16, 32], 'run_id': [0]},
                **{k: v for k, v in _FAST.items() if k != 'model'},
                model=nmi.Model(embedding_model='mlp', embedding_dim=8))
@@ -117,7 +118,7 @@ def test_a_window_in_sweep_grid_is_the_list_of_its_function():
                 seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        listed = nmi.transfer_entropy(x, y, history_window=[1, 2], **fast)
+        listed = nmi.transfer_entropy(source=x, target=y, history_window=[1, 2], **fast)
         gridded = nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(), sweep_grid={'history_window': [1, 2]},
                           **fast)
     assert gridded.params['config_keys'] == listed.params['config_keys'] == ['history_window']

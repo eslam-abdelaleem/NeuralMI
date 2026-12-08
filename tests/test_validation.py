@@ -96,35 +96,35 @@ def small_data():
 
 def test_run_rejects_unknown_config_field(small_data):
     x, y = small_data
-    with pytest.raises(TypeError, match="Unknown key"):
-        nmi.run(x, y, model={'typo_param': 10}, n_workers=1)
+    with pytest.raises(TypeError, match=r"nmi\.Model\(\) has no setting `typo_param`"):
+        nmi.run(x, y, model=nmi.Model(typo_param=10), n_workers=1)
 
 
 def test_run_validates_types(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match="Parameter 'n_epochs' must be of type"):
-        nmi.run(x, y, training={'n_epochs': '50'}, n_workers=1)
+        nmi.run(x, y, training=nmi.Training(n_epochs='50'), n_workers=1)
 
 
 def test_run_validates_min_values(small_data):
     x, y = small_data
     with pytest.raises(ValueError, match="Parameter 'batch_size' must be >= 1"):
-        nmi.run(x, y, training={'n_epochs': 1, 'batch_size': 0}, n_workers=1)
+        nmi.run(x, y, training=nmi.Training(n_epochs=1, batch_size=0), n_workers=1)
 
 
 def test_run_detects_invalid_choice_values(small_data):
     x, y = small_data
     with pytest.raises(ValueError, match="Parameter 'critic_type' has invalid value 'bla'"):
-        nmi.run(x, y, model={'critic_type': 'bla'}, n_workers=1)
+        nmi.run(x, y, model=nmi.Model(critic_type='bla'), n_workers=1)
 
 
 def test_run_detects_invalid_processor_params(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match="Unknown parameters for the continuous processor"):
+    with pytest.raises(TypeError, match="A 'continuous' stream has no setting `invalid_param`"):
         nmi.run(x, y,
                 processing=Processing(x='continuous',
                                       x_params={'window_size': 1, 'invalid_param': 5}),
-                training={'n_epochs': 1}, n_workers=1)
+                training=nmi.Training(n_epochs=1), n_workers=1)
 
 
 def test_validator_apply_defaults_logic():
@@ -140,7 +140,7 @@ def test_validator_apply_defaults_logic():
 def test_run_applies_defaults(small_data, caplog):
     x, y = small_data
     with caplog.at_level('INFO', logger='neural_mi'):
-        result = nmi.run(x, y, training={'n_epochs': 2, 'batch_size': 16}, verbose=True, n_workers=1)
+        result = nmi.run(x, y, training=nmi.Training(n_epochs=2, batch_size=16), verbose=True, n_workers=1)
     assert "Parameter 'n_layers' not specified. Defaulting to 2" in caplog.text
     assert "Parameter 'embedding_dim' not specified. Defaulting to 64" in caplog.text
     assert result.mi_estimate is not None
@@ -150,7 +150,7 @@ def test_run_defaults_logging_suppressed_if_not_verbose(small_data, caplog):
     x, y = small_data
     caplog.clear()
     with caplog.at_level('INFO'):
-        nmi.run(x, y, training={'n_epochs': 1, 'batch_size': 16}, verbose=False, n_workers=1)
+        nmi.run(x, y, training=nmi.Training(n_epochs=1, batch_size=16), verbose=False, n_workers=1)
     assert "Parameter 'n_layers' not specified" not in caplog.text
 
 

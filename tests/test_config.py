@@ -14,32 +14,44 @@ def _fill_all(cls):
 
 
 # ---------------------------------------------------------------------------
-# as_config coercion
+# One form of a group, and one constructor that every group shares
 # ---------------------------------------------------------------------------
 
-def test_as_config_none():
-    assert cfg.as_config(None, cfg.Model) is None
+def test_a_group_is_an_object_of_its_class_or_none():
+    cfg.check_form('run', 'model', None)
+    cfg.check_form('run', 'model', cfg.Model(embedding_dim=8))
 
 
-def test_as_config_passthrough_instance():
-    m = cfg.Model(embedding_dim=8)
-    assert cfg.as_config(m, cfg.Model) is m
+@pytest.mark.parametrize("value,written", [
+    ({"embedding_dim": 8, "hidden_dim": 32}, r"Write model=nmi\.Model\(embedding_dim=8, hidden_dim=32\)\."),
+    (True, "Leave it out for the defaults."),
+    (42, r"takes `model` as nmi\.Model\(\.\.\.\)\.$"),
+    (cfg.Training(), r"takes `model` as nmi\.Model\(\.\.\.\)\.$"),
+])
+def test_a_group_in_another_form_is_refused_with_the_form_to_write(value, written):
+    with pytest.raises(TypeError, match=written):
+        cfg.check_form('mi', 'model', value)
 
 
-def test_as_config_from_dict():
-    m = cfg.as_config({"embedding_dim": 8, "hidden_dim": 32}, cfg.Model)
-    assert isinstance(m, cfg.Model)
-    assert m.embedding_dim == 8 and m.hidden_dim == 32
+def test_an_estimator_as_a_string_shows_the_object_to_write():
+    with pytest.raises(TypeError, match=r"mi\(\) takes `estimator` as nmi\.Estimator\(\.\.\.\)\. "
+                                        r"Write estimator=nmi\.Estimator\('smile'\)\."):
+        cfg.check_form('mi', 'estimator', 'smile')
 
 
-def test_as_config_unknown_key_raises():
-    with pytest.raises(TypeError, match="Unknown key"):
-        cfg.as_config({"embedding_dim": 8, "nonsense": 1}, cfg.Model)
+def test_a_setting_that_a_group_does_not_have_names_the_group_that_has_it():
+    """The constructor that every group shares answers with the rule on a name that a place does not have."""
+    with pytest.raises(TypeError, match=r"nmi\.Model\(\) has no setting `batch_size`\. It is a setting of "
+                                        r"nmi\.Training\(\), as in training=nmi\.Training\(batch_size=\.\.\.\)\."):
+        cfg.Model(batch_size=64)
+    with pytest.raises(TypeError, match=r"No other part of the library has it\. help\(nmi\.Model\) lists"):
+        cfg.Model(nonsense=1)
 
 
-def test_as_config_wrong_type_raises():
-    with pytest.raises(TypeError):
-        cfg.as_config(42, cfg.Model)
+def test_the_shared_constructor_keeps_the_signature_of_each_group():
+    import inspect
+    assert list(inspect.signature(cfg.Model).parameters)[:2] == ['embedding_model', 'embedding_dim']
+    assert cfg.Estimator('ksg').name == 'ksg'
 
 
 # ---------------------------------------------------------------------------

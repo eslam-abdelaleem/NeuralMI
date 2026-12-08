@@ -74,8 +74,9 @@ def test_the_storage_of_white_noise_with_ten_holes_is_near_zero():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.active_information_storage(
-            white[keep], k=3, processing=nmi.Processing(x='continuous', x_time=t, x_params={'window_size': 1 / rate}),
-            estimator='ksg', seed=0, show_progress=False, verbose=False)
+            white[keep], k=3,
+            processing=nmi.Processing(x='continuous', x_time=t, x_params={'window_size': 1 / rate}),
+            estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False, verbose=False)
     assert abs(float(result.dataframe['mi_mean'].iloc[0])) < 0.02
     assert int(result.runs['eval_size'].iloc[0]) == 17967
 
@@ -105,8 +106,8 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
         with pytest.raises(ValueError, match=r"No row of the quantity is left.*Stream 'y' has one sample every "
                                              r"0\.0333333.*A step of 0\.0333333 gives every row"):
             nmi.offset_quantity({'x': rng.standard_normal((3000, 1)), 'y': rng.standard_normal((900, 1))},
-                                {'A': [('y', -1)], 'B': [('y', 0)]}, processing=processing, estimator='ksg',
-                                show_progress=False, verbose=False)
+                                {'A': [('y', -1)], 'B': [('y', 0)]}, processing=processing,
+                                estimator=nmi.Estimator(name='ksg'), show_progress=False, verbose=False)
 
 
 def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog):

@@ -27,7 +27,7 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # the modules of estimation of phase E. The package itself holds the public names
 # and sits above every layer.
 LAYERS = {
-    0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
+    0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'places', 'config', 'parallel'),
     1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.dataset',
         'data.grid', 'data.plan', 'data.rows', 'data.offsets', 'data.processors', 'data.processors.base',
         'data.processors.binned', 'data.processors.categorical', 'data.processors.continuous',

@@ -150,30 +150,31 @@ class TestThroughTheCalls:
         monkeypatch.setattr(run_module, 'produce', capture)
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
-            nmi.run(x, x, preprocessing={'channel': 'zscore'}, show_progress=False)
+            nmi.run(x, x, preprocessing=nmi.Preprocessing(channel='zscore'), show_progress=False)
         # run() hands the producer the plan of the call, whose rows are the transformed series.
         rows = seen['x'].rows()['windows']['x']
         assert np.allclose(np.asarray(rows).std(axis=0), 1, atol=1e-4)
 
     def test_the_call_records_what_it_applied(self):
         x = np.random.default_rng(12).standard_normal((300, 2))
-        result = nmi.run(x, x + np.random.default_rng(13).standard_normal((300, 2)), estimator='ksg',
-                         preprocessing=nmi.Preprocessing(channel='copula'), show_progress=False)
+        result = nmi.run(x, x + np.random.default_rng(13).standard_normal((300, 2)),
+                         estimator=nmi.Estimator(name='ksg'), preprocessing=nmi.Preprocessing(channel='copula'),
+                         show_progress=False)
         assert result.params['preprocessing'] == {'channel': 'copula'}
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
-        result, messages = _caught(nmi.mi_rate, x, y, h=2, half_width=1, estimator='ksg', show_progress=False,
+        result, messages = _caught(nmi.mi_rate, x, y, h=2, half_width=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
-        _, messages = _caught(nmi.active_information_storage, x, k=2, estimator='ksg', show_progress=False,
+        _, messages = _caught(nmi.active_information_storage, x, k=2, estimator=nmi.Estimator(name='ksg'), show_progress=False,
                               preprocessing=nmi.Preprocessing(time='ar'))
         assert any('changes what active_information_storage() measures' in m for m in messages)
 
     def test_transfer_entropy_takes_it_as_a_rate_quantity(self):
         x, y = _ar2(seed=3), _ar2(seed=4)
-        result, messages = _caught(nmi.transfer_entropy, x, y, history_window=2, estimator='ksg',
+        result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator(name='ksg'),
                                    show_progress=False, preprocessing=nmi.Preprocessing(time='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m for m in messages)

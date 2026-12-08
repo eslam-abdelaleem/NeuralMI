@@ -159,8 +159,8 @@ class TestConvenienceFunctionsReturnResults:
 
     def test_cross_predictive_information_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        r = nmi.cross_predictive_information(x, y, k=3, model=_MODEL,
-                                              training=_TRAINING, show_progress=False)
+        r = nmi.cross_predictive_information(source=x, target=y, k=3, model=_MODEL, training=_TRAINING,
+                                             show_progress=False)
         assert isinstance(r, nmi.Results)
 
     def test_block_mi_returns_results(self):
@@ -193,7 +193,7 @@ class TestTransferEntropy:
         x, y = self._lagged_pair()
         kw = dict(model=_MODEL, training=_TRAINING, n_workers=1,
                   show_progress=False, seed=0)
-        via_wrapper = nmi.transfer_entropy(x, y, history_window=3, **kw)
+        via_wrapper = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
         via_run = nmi.run(x, y, mode='transfer',
                           transfer=Transfer(history_window=3), **kw)
         assert via_wrapper.mi_estimate == via_run.mi_estimate
@@ -201,9 +201,8 @@ class TestTransferEntropy:
 
     def test_history_window_sweep_returns_sweep_shaped_results(self):
         x, y = self._lagged_pair()
-        r = nmi.transfer_entropy(x, y, history_window=[2, 3], model=_MODEL,
-                                 training=_TRAINING, n_workers=1,
-                                 show_progress=False, seed=0)
+        r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 3], model=_MODEL, training=_TRAINING,
+                                 n_workers=1, show_progress=False, seed=0)
         assert isinstance(r, nmi.Results)
         assert list(r.dataframe['history_window']) == [2, 3]
         assert 'mi_mean' in r.dataframe.columns
@@ -231,8 +230,8 @@ class TestConditionalTransferEntropy:
             y[t] = 0.5 * y[t - 1] + 0.4 * x[t - 1] + 0.3 * w[t - 1] \
                    + 0.3 * rng.standard_normal(1)
         r = nmi.conditional_transfer_entropy(
-            x, y, w, history_window=2, model=_MODEL, training=_TRAINING,
-            n_workers=1, show_progress=False, seed=0)
+            source=x, target=y, given=w, history_window=2, model=_MODEL, training=_TRAINING, n_workers=1,
+            show_progress=False, seed=0)
 
         assert isinstance(r, nmi.Results)
         assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
@@ -248,8 +247,8 @@ class TestConditionalTransferEntropy:
         x = rng.standard_normal((T, 1)).astype('float32')
         y = rng.standard_normal((T, 1)).astype('float32')
         r = nmi.conditional_transfer_entropy(
-            x, y, w, history_window=[1, 2], model=_MODEL, training=_TRAINING,
-            n_workers=1, show_progress=False, seed=0)
+            source=x, target=y, given=w, history_window=[1, 2], model=_MODEL, training=_TRAINING, n_workers=1,
+            show_progress=False, seed=0)
         assert isinstance(r, nmi.Results)
         assert list(r.dataframe['history_window']) == [1, 2]
         assert 'mi_mean' in r.dataframe.columns
@@ -334,9 +333,7 @@ class TestAccuracyAgainstOracle:
         x, y = self._oracle.sample(4000, seed=2)
         exact = self._oracle.cross_predictive_exact(k)
         r = nmi.cross_predictive_information(
-            torch.from_numpy(x), torch.from_numpy(y), k=k,
-            show_progress=False, seed=0,
-        )
+            source=torch.from_numpy(x), target=torch.from_numpy(y), k=k, show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
     def test_instantaneous_mi_accuracy(self):
@@ -446,11 +443,11 @@ class TestIterableAndGridCompose:
             'predictive_information': lambda: nmi.predictive_information(
                 x, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'cross_predictive_information': lambda: nmi.cross_predictive_information(
-                x, y, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                source=x, target=y, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'block_mi': lambda: nmi.block_mi(
                 x, y, window_size=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                x, y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
         }
         param = {'block_mi': 'window_size', 'transfer_entropy': 'history_window'}.get(quantity, 'k')
         result = calls[quantity]()
@@ -469,7 +466,7 @@ class TestIterableAndGridCompose:
         x, y, w = self._data()
         calls = {
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                x, y, history_window=2, sweep_grid={'run_id': [0, 1, 2]}, **self._cheap()),
+                source=x, target=y, history_window=2, sweep_grid={'run_id': [0, 1, 2]}, **self._cheap()),
             'interaction_information': lambda: nmi.interaction_information(
                 x, y, w, sweep_grid={'run_id': [0, 1, 2]}, **self._cheap()),
         }
@@ -562,11 +559,11 @@ class TestConditionalQuantitiesReportTheirSpread:
         x, y, w = self._data()
         calls = {
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                x, y, history_window=3, sweep_grid={'run_id': [0, 1, 2]},
-                n_workers=1, **self._cheap()),
+                source=x, target=y, history_window=3, sweep_grid={'run_id': [0, 1, 2]}, n_workers=1,
+                **self._cheap()),
             'conditional_transfer_entropy': lambda: nmi.conditional_transfer_entropy(
-                x, y, w, history_window=3, sweep_grid={'run_id': [0, 1, 2]},
-                n_workers=1, **self._cheap()),
+                source=x, target=y, given=w, history_window=3, sweep_grid={'run_id': [0, 1, 2]}, n_workers=1,
+                **self._cheap()),
             'interaction_information': lambda: nmi.interaction_information(
                 x, y, w, sweep_grid={'run_id': [0, 1, 2]},
                 n_workers=1, **self._cheap()),
@@ -578,7 +575,7 @@ class TestConditionalQuantitiesReportTheirSpread:
 
     def test_a_single_run_reports_no_spread_rather_than_zero(self):
         x, y, _ = self._data()
-        result = nmi.transfer_entropy(x, y, history_window=3, **self._cheap())
+        result = nmi.transfer_entropy(source=x, target=y, history_window=3, **self._cheap())
         assert np.isnan(result.get('mi_std'))
 
 
@@ -620,8 +617,7 @@ class TestOffsetQuantitiesAcceptAGrid:
     def test_spike_input_now_works_and_finds_real_structure(self):
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
         proc = self._processing(t, bin_size)
-        driven = nmi.cross_predictive_information(
-            spikes, pos, k=10, processing=proc, **self._cfg())
+        driven = nmi.cross_predictive_information(source=spikes, target=pos, k=10, processing=proc, **self._cfg())
         assert driven.mi_estimate > 0.5
 
     def test_and_reports_nothing_when_there_is_nothing(self):
@@ -629,8 +625,7 @@ class TestOffsetQuantitiesAcceptAGrid:
         rng = np.random.default_rng(1)
         randomised = [np.sort(rng.uniform(0, 600.0, len(s))) for s in spikes]
         flat = nmi.cross_predictive_information(
-            randomised, pos, k=10,
-            processing=self._processing(t, bin_size), **self._cfg())
+            source=randomised, target=pos, k=10, processing=self._processing(t, bin_size), **self._cfg())
         assert abs(flat.mi_estimate) < 0.2
 
     def test_a_raw_array_is_unchanged_by_the_new_route(self):
@@ -648,7 +643,7 @@ class TestOffsetQuantitiesAcceptAGrid:
         labels = (pos[:, 0] > 0).astype(np.int64)[:, None]
         with pytest.raises(ValueError, match="one time step"):
             nmi.transfer_entropy(
-                spikes, labels, history_window=8,
+                source=spikes, target=labels, history_window=8,
                 processing=nmi.Processing(
                     x='spike', y='categorical', y_time=t,
                     x_params={'window_size': bin_size, 'bin_size': bin_size,
@@ -774,8 +769,8 @@ class TestStride:
         try:
             for shift in (False, True):
                 seen.clear()
-                nmi.transfer_entropy(torch.from_numpy(x), torch.from_numpy(y),
-                                     history_window=5, stride=4, model=_MODEL,
+                nmi.transfer_entropy(source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=5,
+                                     stride=4, model=_MODEL,
                                      training=Training(**{**_TRAINING.__dict__, 'shift_windows': shift}),
                                      show_progress=False, seed=0)
                 assert seen['step'] == 4
@@ -824,12 +819,12 @@ class TestWindowParameters:
         (lambda x, y: nmi.mi_rate(x, y, h=-1, half_width=3), "h must be >= 0"),
         (lambda x, y: nmi.mi_rate(x, y, h=2, half_width=[3, -1]), "half_width must be >= 0"),
         (lambda x, y: nmi.instantaneous_exchange(x, y, k=1.5), "k must be a whole number"),
-        (lambda x, y: nmi.directed_information_rate(x, y, k=True), "k must be a whole number"),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=True), "k must be a whole number"),
         (lambda x, y: nmi.active_information_storage(x, k=0), "k must be >= 1"),
         (lambda x, y: nmi.active_information_storage(x, k=3, future_k=0), "future_k must be >= 1"),
         (lambda x, y: nmi.predictive_information(x, k=[2, 0]), "k must be >= 1"),
-        (lambda x, y: nmi.cross_predictive_information(x, y, k=0), "k must be >= 1"),
-        (lambda x, y: nmi.transfer_entropy(x, y, history_window=0), "history_window must be >= 1"),
+        (lambda x, y: nmi.cross_predictive_information(source=x, target=y, k=0), "k must be >= 1"),
+        (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0), "history_window must be >= 1"),
         (lambda x, y: nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=0)),
          "history_window must be >= 1"),
     ], ids=['negative_h', 'negative_half_width', 'fractional_k', 'bool_k', 'empty_ais_k',
@@ -844,7 +839,7 @@ class TestWindowParameters:
 
     @pytest.mark.parametrize('call, computes', [
         (lambda x, y: nmi.instantaneous_exchange(x, y, k=0), 'computes instantaneous_mi'),
-        (lambda x, y: nmi.directed_information_rate(x, y, k=[0, 2]), 'computes instantaneous_mi'),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=[0, 2]), 'computes instantaneous_mi'),
         (lambda x, y: nmi.mi_rate(x, y, h=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
     ], ids=['exchange', 'directed_rate_sweep', 'mi_rate'])
     def test_an_empty_history_names_the_quantity_computed(self, monkeypatch, call, computes):
@@ -862,7 +857,7 @@ class TestWindowParameters:
 @pytest.mark.parametrize('name, call, with_y', [
     ('active_information_storage', lambda x, y, **kw: nmi.active_information_storage(x, k=2, **kw), False),
     ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, h=1, half_width=1, **kw), True),
-    ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(x, y, history_window=2, **kw), True),
+    ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw), True),
 ])
 def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
     """Each named function builds a Quantity and calls run(), which builds the rows by offset (step E-09)."""

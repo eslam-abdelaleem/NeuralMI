@@ -21,18 +21,22 @@ Design notes
   ``Estimator.name`` → ``estimator_name``, ``Estimator.params`` →
   ``estimator_params``). Validation of the lowered values is still performed by
   the existing ``ParameterValidator``.
-* **Dict-friendly.** Anywhere ``run()`` accepts a config it also accepts a plain
-  ``dict`` with the same keys (coerced via :func:`as_config`), so callers are not
-  forced to import these classes.
+* **One form.** A call takes a group as an object of its class and a step as
+  ``True`` or an object of its class (:func:`check_form`). A setting that a
+  class does not have stops the call with the message of the rule on a name
+  that a place does not have (:mod:`neural_mi.places`).
 """
+import functools
 from dataclasses import dataclass, fields
-from typing import Any, Dict, List, Optional, Tuple, Type, TypeVar, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
     "Rigorous", "Precision", "Lag", "Transfer", "Dimensionality", "Conditional",
     "Interaction", "Pairwise",
-    "as_config",
+    "check_form",
 ]
 
 _UNSET = None
@@ -53,37 +57,36 @@ def _non_none(obj: Any, rename: Optional[Dict[str, str]] = None) -> Dict[str, An
     return out
 
 
-T = TypeVar("T")
+def _group(keyword: str):
+    """The constructor that every group and every step shares, around the one that ``dataclass`` writes.
 
-
-def as_config(value: Union[None, "T", Dict[str, Any]], cls: Type[T]) -> Optional[T]:
-    """Coerce ``value`` to an instance of ``cls``.
-
-    ``None`` → ``None``; an existing instance is returned unchanged; a ``dict`` is
-    expanded into ``cls(**value)`` (raising a clear error on unknown keys).
+    A keyword that the class does not have stops the call with the message of the rule on a name that a place does
+    not have (:func:`neural_mi.places.refuse`). The message says where the library has the name. The decorator also
+    registers the class as a place of that rule, with ``keyword``, the argument of a call that takes an object of
+    the class.
     """
-    if value is None:
-        return None
-    if isinstance(value, cls):
-        return value
-    if isinstance(value, dict):
-        valid = {f.name for f in fields(cls)}
-        unknown = set(value) - valid
-        if unknown:
-            raise TypeError(
-                f"Unknown key(s) for {cls.__name__}: {sorted(unknown)}. "
-                f"Valid keys: {sorted(valid)}."
-            )
-        return cls(**value)
-    raise TypeError(
-        f"Expected {cls.__name__}, a dict or None. Got {type(value).__name__}."
-    )
+    def decorate(cls):
+        written = cls.__init__
+        settings = tuple(f.name for f in fields(cls))
+
+        @functools.wraps(written)
+        def __init__(self, *args, **kwargs):
+            for name in kwargs:
+                if name not in settings:
+                    raise refuse(class_place(cls.__name__), name)
+            written(self, *args, **kwargs)
+
+        cls.__init__ = __init__
+        register_class(cls.__name__, settings, keyword)
+        return cls
+    return decorate
 
 
 # ---------------------------------------------------------------------------
 # Shared configs (lower into base_params)
 # ---------------------------------------------------------------------------
 
+@_group('model')
 @dataclass
 class Model:
     """Model architecture: embedding network + critic."""
@@ -137,6 +140,7 @@ class Model:
         return _non_none(self)
 
 
+@_group('training')
 @dataclass
 class Training:
     """Optimisation loop: epochs, optimizer, scheduler, evaluation, augmentation."""
@@ -197,6 +201,7 @@ class Training:
         return _non_none(self)
 
 
+@_group('split')
 @dataclass
 class Split:
     """Train/test splitting strategy."""
@@ -213,6 +218,7 @@ class Split:
         return _non_none(self, rename={"mode": "split_mode", "gap_fraction": "split_gap_fraction"})
 
 
+@_group('estimator')
 @dataclass
 class Estimator:
     """MI estimator selection: a critic's lower bound, or KSG, which trains nothing."""
@@ -225,6 +231,7 @@ class Estimator:
         return _non_none(self, rename={"name": "estimator_name", "params": "estimator_params"})
 
 
+@_group('output')
 @dataclass
 class Output:
     """Result units, spectral tracking, embedding returns, and display labels."""
@@ -246,6 +253,7 @@ class Output:
         return _non_none(self, rename={"units": "output_units"})
 
 
+@_group('processing')
 @dataclass
 class Processing:
     """How each raw stream is read: its processor, parameters and clock.
@@ -277,6 +285,7 @@ class Processing:
         })
 
 
+@_group('preprocessing')
 @dataclass
 class Preprocessing:
     """Transforms of each continuous stream before rows are built from it, made only when asked.
@@ -313,6 +322,7 @@ class Preprocessing:
 # Mode-specific configs (the settings of a mode, of its quantity and of the rigorous correction)
 # ---------------------------------------------------------------------------
 
+@_group('rigorous')
 @dataclass
 class Rigorous:
     """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
@@ -332,6 +342,7 @@ class Rigorous:
         return _non_none(self)
 
 
+@_group('permutation')
 @dataclass
 class Permutation:
     """The settings of the permutation test, which compares every row of the result with a null built by rerunning
@@ -347,23 +358,7 @@ class Permutation:
         return _non_none(self)
 
 
-# The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
-STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}
-
-
-def check_form(function: str, name: str, value) -> None:
-    """Refuse a step that is not written in its one form, and show that form. A step is ``True`` for its defaults,
-    ``False`` to leave it out, or an object of its class (``STEPS``)."""
-    step = STEPS[name]
-    if value is True or value is False or isinstance(value, step):
-        return
-    message = f"{function}() takes `{name}` as True, for the defaults, or as nmi.{step.__name__}(...)."
-    if isinstance(value, dict):
-        inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
-        message += f" Write {name}=nmi.{step.__name__}({inside})."
-    raise TypeError(message)
-
-
+@_group('precision')
 @dataclass
 class Precision:
     """Parameters for ``mode='precision'`` spike-timing precision sweep."""
@@ -378,6 +373,7 @@ class Precision:
         return _non_none(self)
 
 
+@_group('lag')
 @dataclass
 class Lag:
     """Parameters for ``mode='lag'`` temporal-offset sweep."""
@@ -389,6 +385,7 @@ class Lag:
         return _non_none(self)
 
 
+@_group('transfer')
 @dataclass
 class Transfer:
     """Parameters for ``mode='transfer'`` transfer entropy.
@@ -413,6 +410,7 @@ class Transfer:
         return _non_none(self)
 
 
+@_group('dimensionality')
 @dataclass
 class Dimensionality:
     """Parameters for ``mode='dimensionality'``: the MI against embedding
@@ -445,6 +443,7 @@ class Dimensionality:
         return _non_none(self)
 
 
+@_group('conditional')
 @dataclass
 class Conditional:
     """Parameters for ``mode='conditional'`` conditional MI (the W variable).
@@ -459,6 +458,7 @@ class Conditional:
         return _non_none(self)
 
 
+@_group('interaction')
 @dataclass
 class Interaction:
     """Parameters for ``mode='interaction'`` interaction information (the W variable).
@@ -475,6 +475,7 @@ class Interaction:
         return _non_none(self)
 
 
+@_group('pairwise')
 @dataclass
 class Pairwise:
     """Parameters for ``mode='pairwise'`` channel-pair MI matrix."""
@@ -485,3 +486,42 @@ class Pairwise:
         return _non_none(self)
 
 
+# The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
+GROUPS: Dict[str, type] = {'processing': Processing, 'preprocessing': Preprocessing, 'model': Model,
+                           'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output,
+                           'precision': Precision, 'lag': Lag, 'transfer': Transfer,
+                           'dimensionality': Dimensionality, 'conditional': Conditional,
+                           'interaction': Interaction, 'pairwise': Pairwise}
+
+# The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
+STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}
+
+
+def check_form(function: str, name: str, value) -> None:
+    """Refuse a group or a step that is not written in its one form, and show that form.
+
+    A group is an object of its class, or None for its defaults (:data:`GROUPS`). A step is ``True`` for its
+    defaults, ``False`` to leave it out, or an object of its class (:data:`STEPS`). The message names ``function``,
+    the function of the call.
+    """
+    if name in GROUPS:
+        group = GROUPS[name]
+        if value is None or isinstance(value, group):
+            return
+        message = f"{function}() takes `{name}` as nmi.{group.__name__}(...)."
+        if isinstance(value, str) and group is Estimator:
+            message += f" Write {name}=nmi.Estimator({value!r})."
+        elif isinstance(value, dict):
+            inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
+            message += f" Write {name}=nmi.{group.__name__}({inside})."
+        elif isinstance(value, bool):
+            message += " Leave it out for the defaults."
+        raise TypeError(message)
+    step = STEPS[name]
+    if value is True or value is False or isinstance(value, step):
+        return
+    message = f"{function}() takes `{name}` as True, for the defaults, or as nmi.{step.__name__}(...)."
+    if isinstance(value, dict):
+        inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
+        message += f" Write {name}=nmi.{step.__name__}({inside})."
+    raise TypeError(message)

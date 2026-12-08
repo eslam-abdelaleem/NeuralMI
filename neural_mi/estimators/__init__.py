@@ -4,9 +4,11 @@
 A bound (``'infonce'``, ``'smile'``, ``'tuba'``, ``'nwj'``) is computed from the score matrix of a trained
 critic. KSG (``'ksg'``) reads the information from the rows directly and trains no network.
 """
+import inspect
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
+from neural_mi.places import register_estimator
 from .bounds import infonce_lower_bound, nwj_lower_bound, smile_lower_bound, tuba_lower_bound
 from .ksg import ksg_cmi, ksg_mi
 
@@ -34,6 +36,17 @@ ESTIMATORS = {spec.name: spec for spec in (
     EstimatorSpec('nwj', nwj_lower_bound, trains_network=True),
     EstimatorSpec('ksg', ksg_mi, trains_network=False, conditional_fn=ksg_cmi),
 )}
+
+
+def options_of(name: str) -> Tuple[str, ...]:
+    """The options of the estimator ``name``: the arguments of its function but the scores, the rows and the
+    seed."""
+    return tuple(p for p in inspect.signature(ESTIMATORS[name].fn).parameters if p not in ('scores', 'x', 'y', 'seed'))
+
+
+# Each estimator is a place of the rule on a name that a place does not have (neural_mi.places).
+for _name in ESTIMATORS:
+    register_estimator(_name, options_of(_name))
 
 
 def trains_network(name: Optional[str]) -> bool:

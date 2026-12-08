@@ -291,8 +291,8 @@ class TestTermsReadTheSameRows:
         spike = {'window_size': 0.5}
         processing = nmi.Processing(x='spike', x_params=spike, y='spike', y_params=spike, w='spike', w_params=spike)
         config = (nmi.Conditional(w_data=w) if mode == 'conditional' else nmi.Interaction(w_data=w))
-        result = nmi.run(x, y, mode=mode, processing=processing, estimator='ksg', show_progress=False,
-                         **{mode: config})
+        result = nmi.run(x, y, mode=mode, processing=processing, estimator=nmi.Estimator(name='ksg'),
+                         show_progress=False, **{mode: config})
         sizes = set(result.details[0]['trainings']['eval_size'])
         assert len(sizes) == 1 and sizes.pop() <= 320
 
@@ -303,5 +303,5 @@ class TestTermsReadTheSameRows:
         x, w = rng.standard_normal((2000, 2)), rng.standard_normal((2000, 2))
         y = x + w + rng.standard_normal((2000, 2))
         config = (nmi.Conditional(w_data=w) if mode == 'conditional' else nmi.Interaction(w_data=w))
-        result = nmi.run(x, y, mode=mode, estimator='ksg', show_progress=False, **{mode: config})
+        result = nmi.run(x, y, mode=mode, estimator=nmi.Estimator(name='ksg'), show_progress=False, **{mode: config})
         assert np.isfinite(result.mi_estimate)

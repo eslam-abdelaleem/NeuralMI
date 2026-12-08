@@ -114,12 +114,22 @@ def _configs(key, value, context):
     return out
 
 
+# The class of each group of settings. A call takes a group as an object of its class.
+GROUP_OF = {'model': nmi.Model, 'training': nmi.Training, 'split': nmi.Split, 'estimator': nmi.Estimator,
+            'output': nmi.Output}
+
+
+def _objects(settings):
+    """The arguments of a call with each group written as an object of its class."""
+    return {k: GROUP_OF[k](**v) if k in GROUP_OF and isinstance(v, dict) else v for k, v in settings.items()}
+
+
 def _run(key, value, context, grid=None):
     data = (XS, YS, WINDOWED) if context.get('windowed') else (X, Y, {})
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         return nmi.run(data[0], data[1], mode='estimate', sweep_grid=grid, n_workers=1,
-                       seed=0, show_progress=False, **_configs(key, value, context), **data[2])
+                       seed=0, show_progress=False, **_objects(_configs(key, value, context)), **data[2])
 
 
 def _reading(runs):
@@ -168,14 +178,14 @@ def _with(base, **settings):
 PATHS = {
     'conditional': lambda kw, grid=None: nmi.run(
         1000 * X, Y, mode='conditional', conditional=nmi.Conditional(w_data=W),
-        sweep_grid=grid, **kw),
-    'block_mi': lambda kw, grid=None: nmi.block_mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **kw),
+        sweep_grid=grid, **_objects(kw)),
+    'block_mi': lambda kw, grid=None: nmi.block_mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
     'active_information_storage': lambda kw, grid=None: nmi.active_information_storage(
-        XS, k=3, stride=3, sweep_grid=grid, **kw),
+        XS, k=3, stride=3, sweep_grid=grid, **_objects(kw)),
     # Shifting changes transfer entropy only once its networks train for longer than the others here.
     'transfer_entropy': lambda kw, grid=None: nmi.transfer_entropy(
-        XL, YL, history_window=3, stride=3, sweep_grid=grid,
-        **{**kw, 'training': {**kw['training'], 'n_epochs': 20}}),
+        source=XL, target=YL, history_window=3, stride=3, sweep_grid=grid,
+        **_objects({**kw, 'training': {**kw['training'], 'n_epochs': 20}})),
 }
 CASES = [('conditional', 'input_scaling', ['auto', 'none']), ('block_mi', 'input_scaling', ['auto', 'none']),
          ('active_information_storage', 'shift_windows', [True, False]),

@@ -118,7 +118,7 @@ class TestAWThatStartsLate:
         t = np.arange(12000) / 100.0
         late = t >= 40.0
         p = {'window_size': 0.05, 'sample_rate': 100.0}
-        r = _quiet(nmi.run, data['x'], data['y'], mode='conditional', estimator='ksg', seed=0,
+        r = _quiet(nmi.run, data['x'], data['y'], mode='conditional', estimator=nmi.Estimator(name='ksg'), seed=0,
                    conditional=nmi.Conditional(w_data=data['x'][late]),
                    processing=nmi.Processing(x='continuous', x_params=p, y='continuous', y_params=p,
                                              w='continuous', w_params=p, x_time=t, y_time=t, w_time=t[late]))

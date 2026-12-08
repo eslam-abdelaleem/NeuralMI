@@ -76,7 +76,7 @@ class TestTheDataCheckSaysSo:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((300, 2)).astype(np.float32)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            nmi.run(x, x + rng.standard_normal((300, 2)).astype(np.float32), estimator='ksg',
+            nmi.run(x, x + rng.standard_normal((300, 2)).astype(np.float32), estimator=nmi.Estimator(name='ksg'),
                     show_progress=False, verbose=True)
         [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith('Data check:')]
         assert 'a nonparametric estimate holds none out' in line and 'training batch' not in line

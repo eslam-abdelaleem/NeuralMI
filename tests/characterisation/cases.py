@@ -65,7 +65,7 @@ def _fast(**more):
 
 
 def _ksg(**more):
-    return dict(estimator='ksg', seed=0, verbose=False, show_progress=False, **more)
+    return dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False, **more)
 
 
 def _windows(size, **more):
@@ -95,13 +95,13 @@ def estimate_rows():
 @case
 def estimate_infonce():
     d = _data()
-    return nmi.run(d.x, d.y, estimator='infonce', **_fast())
+    return nmi.run(d.x, d.y, estimator=nmi.Estimator(name='infonce'), **_fast())
 
 
 @case
 def estimate_smile():
     d = _data()
-    return nmi.run(d.x, d.y, estimator='smile', **_fast())
+    return nmi.run(d.x, d.y, estimator=nmi.Estimator(name='smile'), **_fast())
 
 
 @case
@@ -460,7 +460,7 @@ def named_instantaneous_mi():
 @case
 def named_cross_predictive_information():
     d = _data()
-    return nmi.cross_predictive_information(d.x, d.y, k=2, **_fast())
+    return nmi.cross_predictive_information(source=d.x, target=d.y, k=2, **_fast())
 
 
 @case
@@ -472,19 +472,20 @@ def named_block_mi():
 @case
 def named_transfer_entropy():
     d = _data()
-    return nmi.transfer_entropy(d.x, d.y, history_window=3, **_fast())
+    return nmi.transfer_entropy(source=d.x, target=d.y, history_window=3, **_fast())
 
 
 @case
 def named_transfer_entropy_rigorous():
     d = _data()
-    return nmi.transfer_entropy(d.x, d.y, history_window=2, rigorous=Rigorous(**_ladder()), **_fast())
+    return nmi.transfer_entropy(source=d.x, target=d.y, history_window=2, rigorous=Rigorous(**_ladder()),
+                                **_fast())
 
 
 @case
 def named_conditional_transfer_entropy():
     d = _data()
-    return nmi.conditional_transfer_entropy(d.x, d.y, d.w, history_window=2, **_fast())
+    return nmi.conditional_transfer_entropy(source=d.x, target=d.y, given=d.w, history_window=2, **_fast())
 
 
 @case
@@ -508,7 +509,7 @@ def named_instantaneous_exchange():
 @case
 def named_directed_information_rate():
     d = _data()
-    return nmi.directed_information_rate(d.x, d.y, k=2, **_fast())
+    return nmi.directed_information_rate(source=d.x, target=d.y, k=2, **_fast())
 
 
 @case

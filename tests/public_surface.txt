@@ -28,6 +28,7 @@ names
   Transfer (dataclass)
   active_information_storage (function)
   block_mi (function)
+  conditional_mi (function)
   conditional_transfer_entropy (function)
   cross_predictive_information (function)
   data (module)
@@ -40,6 +41,7 @@ names
   instantaneous_mi (function)
   interaction_information (function)
   logger (Logger)
+  mi (function)
   mi_rate (function)
   models (module)
   offset_quantity (function)
@@ -54,62 +56,143 @@ names
 
 functions
   active_information_storage(
-    x_data
+    x
+    *
     k
     future_k=1
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   block_mi(
-    x_data
-    y_data
+    x
+    y
+    *
     window_size
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
+  )
+  conditional_mi(
+    x
+    y
+    *
+    given
+    rigorous=False
+    permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
+    show_progress=True
   )
   conditional_transfer_entropy(
-    x_data
-    y_data
-    w_data
+    *
+    source
+    target
+    given
     history_window
     stride=1
     bidirectional=False
+    prediction_horizon=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    *
-    prediction_horizon=1
-    **run_kwargs
   )
   cross_predictive_information(
-    x_data
-    y_data
+    *
+    source
+    target
     k
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   directed_information_rate(
-    x_data
-    y_data
+    *
+    source
+    target
     k
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   extract_embeddings(
     model_path
@@ -121,67 +204,160 @@ functions
   grouped_warnings(
   )
   instantaneous_exchange(
-    x_data
-    y_data
+    x
+    y
+    *
     k
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   instantaneous_mi(
-    x_data
-    y_data
+    x
+    y
+    *
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   interaction_information(
-    x_data
-    y_data
-    w_data
+    x
+    y
+    w
+    *
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
+  )
+  mi(
+    x
+    y
+    *
+    rigorous=False
+    permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
+    show_progress=True
   )
   mi_rate(
-    x_data
-    y_data
+    x
+    y
+    *
     h
     half_width
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   offset_quantity(
     data
     spec
+    *
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   predictive_information(
-    x_data
+    x
+    *
     k
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    **run_kwargs
   )
   run(
     x_data
@@ -217,18 +393,29 @@ functions
     level
   )
   transfer_entropy(
-    x_data
-    y_data
+    *
+    source
+    target
     history_window
     stride=1
     bidirectional=False
+    prediction_horizon=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
     n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
     show_progress=True
-    *
-    prediction_horizon=1
-    **run_kwargs
   )
 
 dataclasses

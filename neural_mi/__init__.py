@@ -21,7 +21,7 @@ from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, T
                          TrainingFailedWarning, CombinationWarning)
 from .models.io import extract_embeddings
 from .quantities import (
-    active_information_storage, predictive_information, instantaneous_mi,
+    mi, conditional_mi, active_information_storage, predictive_information, instantaneous_mi,
     cross_predictive_information, block_mi, transfer_entropy,
     conditional_transfer_entropy,
     interaction_information, mi_rate, instantaneous_exchange,
@@ -53,7 +53,7 @@ __all__ = [
     'TrainingFailedWarning',
     'CombinationWarning',
     'extract_embeddings',
-    'active_information_storage', 'predictive_information', 'instantaneous_mi',
+    'mi', 'conditional_mi', 'active_information_storage', 'predictive_information', 'instantaneous_mi',
     'cross_predictive_information', 'block_mi', 'transfer_entropy',
     'conditional_transfer_entropy',
     'interaction_information', 'mi_rate', 'instantaneous_exchange',

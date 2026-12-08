@@ -272,7 +272,7 @@ class TestNamedQuantitiesRunTheirSpecs:
 
     def test_cross_predictive_information(self, monkeypatch, xy):
         printed = {'A': _past('x', 6), 'B': [('y', s) for s in range(0, 6)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.cross_predictive_information(*xy, k=6)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.cross_predictive_information(source=xy[0], target=xy[1], k=6)) == printed
 
     def test_instantaneous_mi(self, monkeypatch, xy):
         printed = {'A': [('x', 0)], 'B': [('y', 0)]}
@@ -294,7 +294,7 @@ class TestNamedQuantitiesRunTheirSpecs:
         k = 6
         printed = {'A': [('x', s) for s in range(-k, 1)], 'B': [('y', 0)],
                    'C': [('y', s) for s in range(-k, 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.directed_information_rate(*xy, k=k)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.directed_information_rate(source=xy[0], target=xy[1], k=k)) == printed
 
     def test_transfer_entropy(self):
         from neural_mi.analysis.quantity import te_spec
