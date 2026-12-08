@@ -15,7 +15,6 @@ The defaults of the settings are written in ``neural_mi.defaults.PROCESSOR_DEFAU
 classes read them there for the defaults of their own arguments. This module imports the dataset classes, so the
 classes cannot import their defaults from here.
 """
-import inspect
 import warnings
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
@@ -32,27 +31,24 @@ from neural_mi.messages import user_stacklevel
 class Form:
     """One way in which a processor builds the rows of a stream.
 
-    ``dataset`` is the class that builds the rows. It reads each setting of the processor that it names as an
-    argument. It reads the time vector of the stream when it has the argument ``time_vector``. ``kind`` is the
-    kind of rows that the class gives. ``scaling`` is how ``input_scaling='auto'`` scales these rows
-    (``SCALING_OF_KIND``). ``chosen_by`` names the setting that chooses the form when the setting is set.
+    ``dataset`` is the class that builds the rows from a stream with every setting of its processor.
+    ``settings`` names the settings that the class reads. ``kind`` is the kind of rows that the class gives.
+    ``scaling`` is how ``input_scaling='auto'`` scales these rows (``SCALING_OF_KIND``). ``chosen_by`` names
+    the setting that chooses the form when the setting is set.
     """
     dataset: type
+    settings: Tuple[str, ...]
     kind: str
     scaling: Optional[str]
     chosen_by: Optional[str] = None
 
     def reads(self, settings: Mapping[str, Any]) -> Tuple[str, ...]:
-        """The names among ``settings`` that the form reads: the arguments of its class."""
-        arguments = inspect.signature(self.dataset).parameters
-        return tuple(name for name in settings if name in arguments)
+        """The names among ``settings`` that the form reads."""
+        return tuple(name for name in settings if name in self.settings)
 
-    def build(self, data, time, settings: Mapping[str, Any], device=None, data_device='cpu'):
-        """The dataset of a stream, built by ``dataset`` from the resolved ``settings`` of its processor."""
-        given = {name: settings[name] for name in self.reads(settings)}
-        if 'time_vector' in inspect.signature(self.dataset).parameters:
-            given['time_vector'] = time
-        return self.dataset(data, device=device, data_device=data_device, **given)
+    def build(self, stream, device=None, data_device='cpu'):
+        """The dataset of a stream with every setting of its processor."""
+        return self.dataset(stream, device=device, data_device=data_device)
 
 
 @dataclass(frozen=True)
@@ -145,13 +141,21 @@ def _warn_spike_stream(settings: Mapping[str, Any], time) -> None:
 # observed, while the silent windows of a spike stream can be kept as data.
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
-              forms=(Form(ContinuousWindowDataset, kind='continuous', scaling='channel'),)),
+              forms=(Form(ContinuousWindowDataset, ('min_coverage_fraction', 'sample_rate', 'period_tolerance',
+                                                    'padded_share', 'gap_multiple', 'bridged_share'),
+                          kind='continuous', scaling='channel'),)),
     Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
-              forms=(Form(BinnedSpikeDataset, kind='spike_counts', scaling='counts', chosen_by='bin_size'),
-                     Form(SpikeWindowDataset, kind='spike_times', scaling='times')),
+              forms=(Form(BinnedSpikeDataset, ('n_seconds', 'bin_size', 'normalize_bins', 'drop_empty_windows'),
+                          kind='spike_counts', scaling='counts', chosen_by='bin_size'),
+                     Form(SpikeWindowDataset, ('max_spikes_per_window', 'n_seconds', 'no_spike_value',
+                                               'exclude_bursty_neurons', 'burst_threshold_multiplier',
+                                               'drop_empty_windows'),
+                          kind='spike_times', scaling='times')),
               warn=_warn_spike_stream),
     Processor('categorical', PROCESSOR_DEFAULTS['categorical'], regular_clock=True,
-              forms=(Form(CategoricalWindowDataset, kind='categorical', scaling=None),)),
+              forms=(Form(CategoricalWindowDataset, ('sample_rate', 'min_coverage_fraction', 'encoding',
+                                                     'max_encoding_width'),
+                          kind='categorical', scaling=None),)),
 )}
 
 # How input_scaling='auto' scales the rows of each kind (stream_scaling). It uses one scale per unit. The

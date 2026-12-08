@@ -305,7 +305,7 @@ class RowPlan:
 
     def _rows_grid(self) -> Dict[str, Any]:
         from neural_mi.data.handler import WindowManager, create_single_dataset, report_retention
-        datasets = OrderedDict((name, create_single_dataset(s.data, s.time, s.processor, s.params))
+        datasets = OrderedDict((name, create_single_dataset(s))
                                for name, s in self.streams.items())
         for name, ds in datasets.items():
             if getattr(ds, 'period', None):

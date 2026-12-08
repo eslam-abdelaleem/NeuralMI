@@ -7,11 +7,7 @@ import torch
 
 from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
-from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.messages import logger, user_stacklevel
-
-_CONTINUOUS = PROCESSOR_DEFAULTS['continuous']
-
 
 class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     """
@@ -46,54 +42,29 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     ``min_coverage_fraction`` so gappy windows are excluded outright.
     """
     
-    def __init__(self, data, time_vector=None, window_manager=None, device=None,
-                 min_coverage_fraction=0.2, data_device='cpu', sample_rate=None,
-                 period_tolerance=_CONTINUOUS['period_tolerance'], padded_share=_CONTINUOUS['padded_share'],
-                 gap_multiple=_CONTINUOUS['gap_multiple'], bridged_share=_CONTINUOUS['bridged_share']):
+    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
         """
         Parameters
         ----------
-        data : array-like
-            Continuous data of shape ``(n_timepoints, n_channels)``.  Arrays
-            with additional trailing dimensions are flattened to
-            ``(n_timepoints, n_channels * ...)``.
-        time_vector : array-like, optional
-            Timestamps for each sample.  If None, integer indices
-            ``[0, 1, 2, ...]`` are used.
+        stream : Stream
+            The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
+            data has the shape ``(n_timepoints, n_channels)``. Arrays with additional trailing dimensions are
+            flattened to ``(n_timepoints, n_channels * ...)``. Its time vector holds the stamp of each sample.
+            Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
+            ``min_coverage_fraction``, ``sample_rate``, ``period_tolerance``, ``padded_share``,
+            ``gap_multiple`` and ``bridged_share`` (``reference/PARAMETERS.md``). ``min_coverage_fraction``
+            counts the stamps that fall inside a window (:meth:`validate_window_coverage`). It does not bound
+            how much of a kept window is interpolated across a gap (:meth:`move_data_to_windows`).
         window_manager : WindowManager, optional
-            External window manager for temporal alignment with another dataset.
+            External window manager for temporal alignment.
         device : str, optional
             Compute device. The data is stored on it only with ``data_device='auto'``.
-        min_coverage_fraction : float, optional
-            Minimum fraction of a window that must be covered by actual data
-            for the window to be considered valid.  Defaults to 0.2.  "Covered"
-            means a count of source *timestamps* falling inside the window
-            (see :meth:`validate_window_coverage`), not a check that the
-            corresponding values are non-NaN, and it does not bound how much
-            of a retained window's content is interpolation-bridged across
-            internal gaps (see the class-level Notes and
-            :meth:`move_data_to_windows`).
         data_device : str, optional
             Device for storing ``self.data``.  Defaults to ``'cpu'``.
-        sample_rate : float, optional
-            Explicit sample rate in Hz.  When provided, this overrides the
-            inter-sample period inferred from ``time_vector``, useful
-            when the time vector has floating-point rounding noise or when no
-            time vector is supplied.
-        period_tolerance : float, optional
-            The first interval of ``time_vector`` may differ from the median
-            interval by this fraction of it before the dataset warns.
-        padded_share : float, optional
-            The dataset warns when more than this share of the interpolated
-            time points fall outside the recorded range and are filled with zeros.
-        gap_multiple : float, optional
-            An interval between samples longer than this many median periods
-            counts as a gap.
-        bridged_share : float, optional
-            A retained window with more than this share of its samples
-            interpolated across a gap warns.
         """
         super().__init__(window_manager, device, data_device)
+        data, settings = stream.data, stream.params
+        period_tolerance = settings['period_tolerance']
 
         if isinstance(data, list):
             data = np.array(data)
@@ -107,9 +78,9 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data = data.reshape(n_timepoints, -1)
         self.data_orig = data  # (n_timepoints, n_channels)
 
-        self.time_vector, self.period = sample_clock(self.data_orig.shape[0], time_vector, sample_rate)
-        self.period_tolerance, self.padded_share = period_tolerance, padded_share
-        self.gap_multiple, self.bridged_share = gap_multiple, bridged_share
+        self.time_vector, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
+        self.period_tolerance, self.padded_share = period_tolerance, settings['padded_share']
+        self.gap_multiple, self.bridged_share = settings['gap_multiple'], settings['bridged_share']
         diffs = np.diff(self.time_vector)
         if len(diffs) > 1:
             median = float(np.median(diffs))
@@ -123,7 +94,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                     UserWarning, stacklevel=user_stacklevel()
                 )
 
-        self.min_coverage_fraction = min_coverage_fraction
+        self.min_coverage_fraction = settings['min_coverage_fraction']
 
         if len(self.time_vector) != self.data_orig.shape[0]:
             raise ValueError(

@@ -7,7 +7,14 @@ import warnings
 from neural_mi.data import create_dataset
 from neural_mi.data.handler import WindowManager, reset_retention_warnings
 from neural_mi.data import RowsDataset
+from neural_mi.data.plan import resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
+
+
+def _stream(data, time=None, kind='continuous', **settings):
+    """A stream with every setting of its processor, as a windower takes it."""
+    return resolve_stream(data, time, kind, settings)
+
 
 # Fixtures for data generation
 @pytest.fixture
@@ -38,7 +45,7 @@ def test_continuous_window_dataset(continuous_data):
     """Test ContinuousWindowDataset windowing."""
     data, time = continuous_data
     wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
+    dataset = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
     dataset.move_data_to_windows()
     assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
@@ -103,7 +110,7 @@ class TestTheChecksAreProcessorSettings:
             settings = {} if tolerance is None else {'period_tolerance': tolerance}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                ContinuousWindowDataset(data, time_vector=t, **settings)
+                ContinuousWindowDataset(_stream(data, t, **settings))
             messages = [str(w.message) for w in caught if 'first inter-sample interval' in str(w.message)]
             assert bool(messages) == warned
         assert 'period_tolerance=0.01' in messages[0]
@@ -116,7 +123,7 @@ class TestTheChecksAreProcessorSettings:
             wm = WindowManager(window_size=10, t_start=0, t_end=120)
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                ContinuousWindowDataset(data, np.arange(100), window_manager=wm, **settings)
+                ContinuousWindowDataset(_stream(data, np.arange(100), **settings), window_manager=wm)
             messages = [str(w.message) for w in caught if 'zero-padded' in str(w.message)]
             assert bool(messages) == warned
         assert 'padded_share=0.1' in str(messages)
@@ -141,8 +148,8 @@ class TestTheChecksAreProcessorSettings:
             settings = {} if width is None else {'max_encoding_width': width}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                CategoricalWindowDataset(data, np.arange(100), window_manager=wm, encoding='full_trajectory',
-                                         **settings)
+                CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical', encoding='full_trajectory',
+                                                 **settings), window_manager=wm)
             messages = [str(w.message) for w in caught if 'full_trajectory' in str(w.message)]
             assert bool(messages) == warned
         assert 'max_encoding_width=20' in messages[0]
@@ -150,9 +157,8 @@ class TestTheChecksAreProcessorSettings:
     def test_the_processor_passes_them_on(self):
         from neural_mi.data.handler import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
-        x_side = create_single_dataset(x, np.arange(200), 'continuous',
-                                       {'window_size': 10, 'gap_multiple': 7.0, 'bridged_share': 0.6,
-                                        'period_tolerance': 0.2, 'padded_share': 0.4})
+        x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_multiple=7.0,
+                                               bridged_share=0.6, period_tolerance=0.2, padded_share=0.4))
         assert (x_side.gap_multiple, x_side.bridged_share, x_side.period_tolerance, x_side.padded_share) == \
             (7.0, 0.6, 0.2, 0.4)
 
@@ -163,7 +169,7 @@ def test_continuous_window_with_jumps():
     dat = np.vstack((np.sin(x), np.cos(x))).T
     window_size = 1.5
     wm = WindowManager(window_size, t_start=x[0], t_end=x[-1])
-    dataset = ContinuousWindowDataset(dat, time_vector=x, window_manager=wm)
+    dataset = ContinuousWindowDataset(_stream(dat, x), window_manager=wm)
     window_on_jump_ind = np.floor(100/window_size).astype(int)
     jump_window = dataset[window_on_jump_ind]
     valid_windows = dataset.validate_window_coverage()
@@ -179,7 +185,7 @@ def test_continuous_window_with_jumps():
 def test_spike_window_dataset(spike_data):
     """Test SpikeWindowDataset windowing."""
     wm = WindowManager(window_size=1.0, t_start=0, t_end=100)
-    dataset = SpikeWindowDataset(spike_data, window_manager=wm)
+    dataset = SpikeWindowDataset(_stream(spike_data, None, 'spike'), window_manager=wm)
     dataset.move_data_to_windows()
     assert len(dataset) == 100
     assert dataset.data.shape[0] == wm.n_windows
@@ -191,7 +197,7 @@ def test_categorical_window_dataset(categorical_data):
     """Test CategoricalWindowDataset windowing."""
     data, time = categorical_data
     wm = WindowManager(window_size=10, t_start=0, t_end=100)
-    dataset = CategoricalWindowDataset(data, time, window_manager=wm)
+    dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'), window_manager=wm)
     dataset.move_data_to_windows()
     assert len(dataset) == 10
     assert dataset.data.shape[0] == 10
@@ -204,14 +210,14 @@ def test_categorical_window_dataset_rejects_negative_integer_labels():
     data = np.array([[-1, 0], [1, 2], [0, -1]], dtype=np.int64)
     time = np.arange(3)
     with pytest.raises(ValueError, match="non-negative"):
-        CategoricalWindowDataset(data, time)
+        CategoricalWindowDataset(_stream(data, time, 'categorical'))
 
 def test_categorical_window_dataset_float_labels_still_relabeled():
     """Non-integer labels (e.g. floats) are still auto-relabeled, unaffected
     by the new negative-integer guard."""
     data = np.array([1.5, 2.5, 2.5, 1.5], dtype=np.float64)
     time = np.arange(4)
-    dataset = CategoricalWindowDataset(data, time)
+    dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
     assert dataset.data_orig.min() >= 0
 
 def test_categorical_window_dataset_non_integer_relabel_says_so_and_is_consistent(caplog):
@@ -225,7 +231,7 @@ def test_categorical_window_dataset_non_integer_relabel_says_so_and_is_consisten
     data = np.array([1.5, 2.5, 3.5, 2.5, 1.5], dtype=np.float64)
     time = np.arange(5)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        dataset = CategoricalWindowDataset(data, time)
+        dataset = CategoricalWindowDataset(_stream(data, time, 'categorical'))
     assert any('relabeled to consecutive integer category codes' in r.message
               for r in caplog.records)
     np.testing.assert_array_equal(dataset.data_orig.flatten(), [0, 1, 2, 1, 0])
@@ -236,7 +242,7 @@ def test_categorical_window_dataset_integer_labels_no_relabel_warning(caplog):
     data = np.array([0, 1, 2, 1, 0], dtype=np.int64)
     time = np.arange(5)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        CategoricalWindowDataset(data, time)
+        CategoricalWindowDataset(_stream(data, time, 'categorical'))
     assert not any('relabeled to consecutive integer category codes' in r.message
                   for r in caplog.records)
 
@@ -246,7 +252,7 @@ def test_large_time_jumps(continuous_data):
     time[50:] += 100  # Create a large jump in the middle
     
     wm = WindowManager(window_size=10, t_start=0, t_end=200)
-    dataset = ContinuousWindowDataset(data, time, window_manager=wm)
+    dataset = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
     
     
     dataset.move_data_to_windows()
@@ -472,7 +478,7 @@ class TestDatasetDevice:
         data = np.random.randn(100, 2)
         time = np.arange(100, dtype=float)
         wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(data, time, window_manager=wm)
+        ds = ContinuousWindowDataset(_stream(data, time), window_manager=wm)
         ds.move_data_to_windows()
         assert ds.data.device.type == 'cpu'
 
@@ -483,7 +489,7 @@ class TestDatasetDevice:
         data = np.random.randn(100, 2)
         time = np.arange(100, dtype=float)
         wm = WindowManager(window_size=10, t_start=0, t_end=100)
-        ds = ContinuousWindowDataset(data, time, window_manager=wm, data_device='auto')
+        ds = ContinuousWindowDataset(_stream(data, time), window_manager=wm, data_device='auto')
         ds.move_data_to_windows()
         assert ds.data.device.type == compute_dev.type
 
@@ -545,7 +551,7 @@ class TestPipelineInvariants:
         data = np.random.randint(0, 3, size=50)
         time = np.arange(50, dtype=float)
         wm = WindowManager(window_size=5.0, t_start=0.0, t_end=50.0)
-        ds = CategoricalWindowDataset(data, time, window_manager=wm)
+        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'), window_manager=wm)
         ds.move_data_to_windows()
         assert ds.data_orig.shape == (50, 1)
         assert ds.data.shape[1] == 1  # single channel
@@ -555,7 +561,7 @@ class TestPipelineInvariants:
         not flattened by np.unique's return_inverse."""
         data = np.array([1.5, 2.5, 2.5, 1.5])
         time = np.arange(4, dtype=float)
-        ds = CategoricalWindowDataset(data, time)
+        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'))
         assert ds.data_orig.shape == (4, 1)
 
     def test_categorical_window_dataset_2d_non_integer_relabel_preserves_shape(self):
@@ -565,7 +571,7 @@ class TestPipelineInvariants:
         collapsed multi-channel string/float labels to 1-D."""
         data = np.array([['a', 'b'], ['b', 'a'], ['a', 'a'], ['b', 'b']])
         time = np.arange(4, dtype=float)
-        ds = CategoricalWindowDataset(data, time)
+        ds = CategoricalWindowDataset(_stream(data, time, 'categorical'))
         assert ds.data_orig.shape == (4, 2)
 
     # --- BinnedSpikeDataset: bin-width normalization and device-safe coverage ---
@@ -582,7 +588,7 @@ class TestPipelineInvariants:
         # One spike per bin's start, well inside a single window at t=0.
         spikes = np.array([0.1])
         wm = WindowManager(window_size=window_size, t_start=0.0, t_end=window_size)
-        ds = BinnedSpikeDataset([spikes], bin_size=bin_size, window_manager=wm, normalize_bins=True)
+        ds = BinnedSpikeDataset(_stream([spikes], None, 'spike', bin_size=bin_size, normalize_bins=True), window_manager=wm)
         # A count of 1 spike normalized should equal 1/actual_bin_width, not 1/bin_size.
         expected = 1.0 / actual_bin_width
         actual = ds.data[0, 0, :].max().item()
@@ -597,7 +603,7 @@ class TestPipelineInvariants:
         from neural_mi.data.processors import BinnedSpikeDataset
         spikes = [np.sort(np.random.rand(20) * 50)]
         wm = WindowManager(window_size=5.0, t_start=0.0, t_end=50.0)
-        ds = BinnedSpikeDataset(spikes, bin_size=1.0, window_manager=wm, data_device='mps')
+        ds = BinnedSpikeDataset(_stream(spikes, None, 'spike', bin_size=1.0), window_manager=wm, data_device='mps')
         valid = ds.validate_window_coverage()
         assert isinstance(valid, np.ndarray)
         assert valid.dtype == bool
@@ -956,6 +962,6 @@ class TestTrajectoryPlacesALabelAtItsTime:
     def test_a_window_that_starts_between_two_samples(self):
         labels, times = self._recording()
         manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
-        dataset = CategoricalWindowDataset(labels, times, window_manager=manager, encoding='full_trajectory')
+        dataset = CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding='full_trajectory'), window_manager=manager)
         # The window from 0.05 s to 1.05 s takes the samples stamped 0.1 s to 1.0 s.
         assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [1, 2, 0, 1, 2, 0, 1, 2, 0, 1]

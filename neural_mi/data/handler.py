@@ -91,36 +91,14 @@ class WindowManager:
         return self.n_windows
 
 
-def create_single_dataset(data, time, proc_type, proc_params, device=None, data_device='cpu'):
-    """Create a dataset for a single variable.
-
-    Parameters
-    ----------
-    data : array-like
-        Raw data for this variable.
-    time : array-like or None
-        Time vector of a continuous or categorical stream. A spike stream reads none,
-        because its values are the spike times, and a vector given for it is reported.
-    proc_type : str
-        Processor type: ``'continuous'``, ``'spike'`` or ``'categorical'``.
-    proc_params : dict or None
-        Processor-specific parameters extracted from ``processor_params_x/y``.
-    device : str, optional
-        Compute device. The data is stored on it only with ``data_device='auto'``.
-    data_device : str, optional
-        Device for storing dataset tensors.  Defaults to ``'cpu'``.  Pass
-        ``'auto'`` to co-locate data with the compute device (useful for
-        precision analysis where the same dataset is evaluated many times).
-    """
-    processor = PROCESSORS.get(proc_type)
-    if processor is None:
-        raise ValueError(f"Unknown processor type: '{proc_type}'.")
-    # Every setting the processor takes, from the caller's parameters or the
-    # schema's default (neural_mi.defaults.PROCESSOR_DEFAULTS).
-    s = processor.resolve(proc_params)
+def create_single_dataset(stream, device=None, data_device='cpu'):
+    """The windower of one stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`),
+    from the form of its processor that its settings choose. ``data_device='auto'`` stores the windows on the
+    compute device ``device``."""
+    processor = PROCESSORS[stream.processor]
     if processor.warn is not None:
-        processor.warn(s, time)
-    return processor.form(s).build(data, time, s, device=device, data_device=data_device)
+        processor.warn(stream.params, stream.time)
+    return processor.form(stream.params).build(stream, device=device, data_device=data_device)
 
 
 def _written_step(prm) -> Optional[str]:

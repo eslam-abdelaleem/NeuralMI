@@ -8,11 +8,7 @@ import torch.nn.functional as F
 
 from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
-from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.messages import logger, user_stacklevel
-
-_CATEGORICAL = PROCESSOR_DEFAULTS['categorical']
-
 
 def relabel_categorical_data(data) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
@@ -114,41 +110,28 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
 class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
     """Dataset for categorical time series data with one-hot encoding."""
     
-    def __init__(self, data, time_vector=None, window_manager=None, device=None,
-                 min_coverage_fraction=0.2, encoding: str = 'majority_vote',
-                 data_device='cpu', sample_rate=None, max_encoding_width=_CATEGORICAL['max_encoding_width']):
+    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
         """
         Parameters
         ----------
-        data : array-like
-            Categorical data of shape ``(n_timepoints, n_channels)`` with
-            integer category labels.  Non-integer arrays are mapped to
-            consecutive integers automatically.
-        time_vector : array-like, optional
-            Timestamps for each sample.  If None, integer indices are used.
+        stream : Stream
+            The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
+            data has the shape ``(n_timepoints, n_channels)`` and holds integer labels. Other values are mapped
+            to consecutive integers. Its time vector holds the stamp of each sample. Without one, the stamps
+            come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
+            ``encoding``, ``sample_rate`` and ``max_encoding_width`` (``reference/PARAMETERS.md``).
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
             Compute device. The data is stored on it only with ``data_device='auto'``.
-        min_coverage_fraction : float, optional
-            Minimum fraction of a window covered by actual data for it to be
-            considered valid.  Defaults to 0.2.
-        encoding : {'majority_vote', 'probability', 'full_trajectory'}, optional
-            Method for encoding categorical data within each window.
         data_device : str, optional
             Device for storing ``self.data``.  Defaults to ``'cpu'``.
-        sample_rate : float, optional
-            Explicit sample rate in Hz.  Overrides the inter-sample period
-            inferred from ``time_vector`` when provided.
-        max_encoding_width : int, optional
-            ``encoding='full_trajectory'`` warns when a window's input would be
-            wider than this.
         """
         super().__init__(window_manager, device, data_device)
-
+        data, settings = stream.data, stream.params
         self.data_orig = relabel_categorical_data(data)
 
-        self.time_vector, self.period = sample_clock(self.data_orig.shape[0], time_vector, sample_rate)
+        self.time_vector, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
 
         if len(self.time_vector) != self.data_orig.shape[0]:
             raise ValueError(
@@ -158,10 +141,10 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         
         # Total one-hot encoded dimensions. How wide encoding='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
-        self.encoding = encoding
+        self.encoding = settings['encoding']
         self.n_categories = self.data_orig.max() + 1
-        self.max_encoding_width = max_encoding_width
-        self.min_coverage_fraction = min_coverage_fraction
+        self.max_encoding_width = settings['max_encoding_width']
+        self.min_coverage_fraction = settings['min_coverage_fraction']
 
         # Process data if window manager is available
         if window_manager is not None:

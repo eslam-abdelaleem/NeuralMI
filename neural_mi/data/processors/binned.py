@@ -9,46 +9,31 @@ from neural_mi.data.processors.spikes import spikes_in_windows
 
 
 class BinnedSpikeDataset(TemporalWindowDataset):
-    """Spike train dataset using binned firing rates instead of raw spike times.
+    """Spike train dataset of spike counts in bins.
 
     Parameters
     ----------
-    spike_times : list of np.ndarray
-        One array of spike times per neuron, in seconds relative to session start.
-    bin_size : float
-        Width of each firing rate bin in seconds. Smaller bins preserve more
-        temporal precision at the cost of a higher-dimensional input to the critic.
+    stream : Stream
+        The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its data
+        holds one array of spike times for each neuron, in seconds. The windower reads ``bin_size``,
+        ``normalize_bins``, ``drop_empty_windows`` and ``n_seconds`` (``reference/PARAMETERS.md``).
+        ``drop_empty_windows=True`` discards a window without spikes, so the estimate is restricted to the
+        windows in which the population was active. ``False`` keeps silent windows. The two are different
+        quantities, because a shared silence carries information. ``False`` is safe only when the whole
+        extent was recorded, because spike times alone cannot tell no spike from no recording.
     window_manager : WindowManager, optional
     device : str or torch.device, optional
-    normalize_bins : bool, optional
-        If True, divide bin counts by bin_size to express as spikes/second.
-        Default False, which keeps the counts.
-    drop_empty_windows : bool, optional
-        Whether a window with no spikes is discarded. Defaults to True, estimating
-        the quantity restricted to the active subensemble in bits per *active*
-        window. Set False to keep silent windows, which estimates the
-        unrestricted quantity in bits per window. The two are different
-        estimands, and neither is a corrected version of the other, since
-        correlated silence carries real shared information. Only safe when the recorded extent is genuinely
-        observed throughout, because no-spikes and not-recorded are
-        indistinguishable from spike times alone. A timestamped continuous
-        partner supplies that mask via its own coverage rule, which this flag
-        leaves untouched.
-    n_seconds : float, optional
-        Explicit recording duration in seconds, used as the end of the temporal
-        extent instead of the last observed spike, as in ``SpikeWindowDataset``.
+    data_device : str, optional
     """
 
-    def __init__(self, spike_times, bin_size: float,
-                 window_manager=None, device=None, normalize_bins: bool = False,
-                 data_device='cpu', drop_empty_windows: bool = True,
-                 n_seconds=None):
+    def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
         super().__init__(window_manager, device, data_device)
-        self.drop_empty_windows = drop_empty_windows
-        self.data_orig = [np.sort(np.array(st)) for st in spike_times]
-        self.bin_size = bin_size
-        self._n_seconds = n_seconds
-        self.normalize_bins = normalize_bins
+        settings = stream.params
+        self.drop_empty_windows = settings['drop_empty_windows']
+        self.data_orig = [np.sort(np.array(st)) for st in stream.data]
+        self.bin_size = settings['bin_size']
+        self._n_seconds = settings['n_seconds']
+        self.normalize_bins = settings['normalize_bins']
         if window_manager is not None:
             self.set_window_manager(window_manager)
             self.move_data_to_windows()
