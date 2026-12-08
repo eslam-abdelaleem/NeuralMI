@@ -81,7 +81,7 @@ class TestResolveStepSize:
 def test_a_step_fraction_steps_by_its_share_of_the_window():
     """step_fraction=0.25 on a window of 8 samples steps by 2 samples, in create_dataset and in the plan
     that run() builds."""
-    from neural_mi.data.handler import create_dataset
+    from neural_mi.data import create_dataset
     from neural_mi.data.plan import RowPlan, resolve_stream
     ramp = np.arange(64, dtype=np.float32)[:, None]
     params = {'window_size': 8, 'step_fraction': 0.25}
@@ -229,7 +229,7 @@ class TestCreateDatasetCrossUnitWarning:
         return [np.sort(rng.uniform(0, seconds, rng.poisson(seconds * rate))) for _ in range(n)]
 
     def test_warns_without_sample_rate(self):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         x = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
@@ -240,7 +240,7 @@ class TestCreateDatasetCrossUnitWarning:
         assert any('sample_rate' in str(w.message) and 'meaningless' in str(w.message) for w in caught)
 
     def test_silent_with_sample_rate(self):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         x = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
@@ -251,7 +251,7 @@ class TestCreateDatasetCrossUnitWarning:
         assert not any('meaningless' in str(w.message) for w in caught)
 
     def test_silent_for_non_mixed_pairs(self):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         x = np.random.randn(3000, 2).astype('float32')
         y = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
@@ -346,7 +346,7 @@ class TestContinuousReslicePathMatchesTheGrid:
 
     @pytest.mark.parametrize("window_size,step_size", [(10, 10), (10, 5), (7, 7), (20, 4)])
     def test_shift_zero_matches_the_grid(self, window_size, step_size):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         T = 400
         ramp = np.arange(T, dtype=np.float32)[:, None]
         eager = create_dataset(
@@ -387,7 +387,7 @@ class TestTheTwoRoutesReadTheSameClock:
                                    y=resolve_stream(y, y_time, 'continuous', dict(self.WIN))), shift=True)
 
     def _eager(self, x, y, x_time, y_time):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         return create_dataset(x, y, x_time=x_time, y_time=y_time,
                               processor_type_x='continuous',
                               processor_params_x=dict(self.WIN),

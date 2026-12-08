@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.data.handler import create_dataset
+from neural_mi.data import create_dataset
 from neural_mi.defaults import stream_processing
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)

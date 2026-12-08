@@ -18,7 +18,7 @@ import warnings
 import numpy as np
 import pytest
 
-from neural_mi.data.handler import create_dataset
+from neural_mi.data import create_dataset
 
 
 def _sparse_spikes(n_neurons=3, duration=20.0, rate=1.0, seed=0):
@@ -61,8 +61,8 @@ class TestDropEmptyWindows:
         kept = create_dataset(x_data=spikes, processor_type_x='spike',
                               processor_params_x={'window_size': 0.5,
                                                   'drop_empty_windows': False})
-        step_dropped = np.diff(dropped.window_manager.window_times)
-        step_kept = np.diff(kept.window_manager.window_times)
+        step_dropped = np.diff(dropped.window_times)
+        step_kept = np.diff(kept.window_times)
         assert not np.allclose(step_dropped, 0.5), "dropping should break the axis"
         assert np.allclose(step_kept, 0.5), "keeping should preserve it"
 
@@ -74,7 +74,7 @@ class TestDropEmptyWindows:
                                                 'normalize_bins': False,
                                                 'drop_empty_windows': False})
         assert ds.x_data.shape[2] == 1, "one bin per window"
-        assert np.allclose(np.diff(ds.window_manager.window_times), 0.05)
+        assert np.allclose(np.diff(ds.window_times), 0.05)
         # Squeezing the singleton bin axis gives the (T, C) series offsets need.
         assert ds.x_data.squeeze(-1).ndim == 2
 
@@ -234,7 +234,7 @@ class TestMixedUnitWarning:
     """
 
     def _warns(self, y_time=None, y_params=None):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         rng = np.random.default_rng(0)
         spikes = _sparse_spikes(n_neurons=3, duration=30.0, rate=5.0)
         n = 400

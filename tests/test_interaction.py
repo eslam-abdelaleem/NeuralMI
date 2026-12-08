@@ -738,7 +738,7 @@ class TestThreeWayWindowAlignment:
 
     def test_the_two_pairings_really_do_disagree(self):
         """The premise. Without this the other tests would pass vacuously."""
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=3.0)
         xy = create_dataset(x_data=x, x_time=t, y_data=y, y_time=t,
                             processor_type_x='continuous', processor_params_x=self.X_PARAMS,
@@ -746,8 +746,8 @@ class TestThreeWayWindowAlignment:
         wy = create_dataset(x_data=w, x_time=t, y_data=y, y_time=t,
                             processor_type_x='categorical', processor_params_x=self.W_PARAMS,
                             processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
-        tx = np.asarray(xy.window_manager.window_times)
-        tw = np.asarray(wy.window_manager.window_times)
+        tx = np.asarray(xy.window_times)
+        tw = np.asarray(wy.window_times)
         assert len(tx) != len(tw), "fixture no longer produces a divergence"
         assert abs(len(tx) - len(tw)) > 1, "divergence must exceed the trim tolerance"
         common, i_xy, i_w = np.intersect1d(tx, tw, return_indices=True)
@@ -777,7 +777,7 @@ class TestThreeWayWindowAlignment:
         whatever its coverage rule, so X's stricter min_coverage_fraction no longer drops an end window
         that W's keeps, and the run has nothing to align or truncate."""
         from neural_mi import Conditional
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=0.0)
         xy = create_dataset(x_data=x, x_time=t, y_data=y, y_time=t,
                             processor_type_x='continuous', processor_params_x=self.X_PARAMS,
@@ -785,7 +785,7 @@ class TestThreeWayWindowAlignment:
         wy = create_dataset(x_data=w, x_time=t, y_data=y, y_time=t,
                             processor_type_x='categorical', processor_params_x=self.W_PARAMS,
                             processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
-        assert np.array_equal(xy.window_manager.window_times, wy.window_manager.window_times)
+        assert np.array_equal(xy.window_times, wy.window_times)
 
         with _capture_warnings() as seen:
             r = nmi.run(x, y, mode='conditional', processing=self._proc(t, w='categorical', w_params=self.W_PARAMS, w_time=t),

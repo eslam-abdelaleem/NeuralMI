@@ -97,7 +97,7 @@ class TestSpikePair:
         """Spike windowing takes its origin from the earliest spike, so the
         generator places one at t=0. Without it the analysis grid lands
         mid-window and every window straddles two independent latent draws."""
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         n_windows, w = 50, 1.0
         x, y, _ = generate_spike_pair(n_windows=n_windows, window_size=w,
                                       n_neurons=2, coding='timing', seed=0)
@@ -106,10 +106,10 @@ class TestSpikePair:
                            processor_type_x='spike', processor_type_y='spike',
                            processor_params_x={'window_size': w},
                            processor_params_y={'window_size': w})
-        starts = np.asarray(d.x_dataset.window_manager.window_times)
+        starts = np.asarray(d.window_times)
         assert np.allclose(starts % w, 0.0, atol=1e-9), "grid must align to the window size"
-        assert len(d.x_dataset) == n_windows, (
-            f"expected {n_windows} windows, got {len(d.x_dataset)}; a misaligned "
+        assert len(d) == n_windows, (
+            f"expected {n_windows} windows, got {len(d)}; a misaligned "
             f"grid silently drops windows and changes the estimand")
 
     @pytest.mark.parametrize('kwargs,match', [

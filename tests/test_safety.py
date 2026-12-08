@@ -478,7 +478,7 @@ def test_a_stream_built_already_beside_a_windowed_one_is_refused(stream):
 def test_rows_built_already_of_different_counts_are_refused():
     """One rule for rows built already, in run() and create_dataset alike: they come one per row of every
     other stream, and streams whose counts differ are refused rather than cut to the shorter."""
-    from neural_mi.data.handler import create_dataset
+    from neural_mi.data import create_dataset
     x = np.random.randn(100, 2, 5).astype('float32')
     with pytest.raises(ValueError, match="rows do not line up"):
         nmi.run(x, x[:99], training=Training(n_epochs=1), show_progress=False, n_workers=1)

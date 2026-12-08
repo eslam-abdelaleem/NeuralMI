@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: create_dataset reads the row plan
+
+`create_dataset` lives in `neural_mi/data/create.py`, and `neural_mi.data` exports it. It builds the row plan of its streams, the plan that `run()` trains on, and returns its rows as `PreparedRows`. Streams on a regular clock that start together are therefore cut by sample number, as `run()` cuts them. The result gives `stream(name).data`, `stream_names`, `x_data`, `y_data`, `x_window_width`, `y_window_width`, `window_times`, `n_windows_built`, `n_windows_retained`, `window_retention`, its length and the plan itself. `window_times` takes the place of `window_manager.window_times`. `RowPlan(keep_every_window=True)` keeps every window of the grid. `create_dataset(validate_windows=False)` and the grid of the quantities defined by time offsets (`grid_rows`) use it. A categorical stream that the plan cuts by sample number now warns when `encoding='full_trajectory'` makes a window wider than `max_encoding_width`, as a stream on the grid in time does. No number of the snapshot changed, and tutorial 04 prints the numbers that it stores.
+
 ### Changed: a step is a distance or a fraction of the window
 
 `step_size` is a distance in the unit of `window_size` for every value above 0, so `window_size=0.5, step_size=0.25` steps by 0.25. The new setting `step_fraction` of each kind of stream writes the step as a fraction of `window_size`, so `step_fraction=0.25` is an overlap of 75% at every window size. A call that sets neither steps by one window. A call that sets both stops with a message that asks for one of them. `one_grid` resolves the step of each stream before it compares two streams, so a step written in the two forms that comes to one distance gives one grid. The warning about the two readings of a `step_size` below 1 is gone. The tests, `reference/USING.md`, `reference/PARAMETERS.md` and tutorial 04 write a fraction as `step_fraction`. A call that wrote a fraction as a `step_size` below 1 now steps by that distance, so its windows change. No case of the snapshot writes such a step, and no number of the snapshot changed.

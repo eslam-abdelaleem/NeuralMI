@@ -3146,7 +3146,7 @@ contain nothing.
 
 **W. Window grid and data layer**
 - [x] W-01 One rule converts a duration to samples
-- [ ] W-02 `create_dataset` reads the row plan
+- [x] W-02 `create_dataset` reads the row plan
 - [ ] W-03 Delete the second builder of windows
 - [ ] W-04 One dataset class
 - [ ] W-05 The windowers share their clock, their search and their encoder

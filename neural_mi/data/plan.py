@@ -43,6 +43,7 @@ from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.data.grid import samples_in
 from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.data.shift_windowing import RowPhaseShifter
+from neural_mi.data.temporal import warn_if_encoding_is_wide
 from neural_mi.messages import logger
 
 def refuse_mixed_streams(built, windowed) -> None:
@@ -146,15 +147,20 @@ class RowPlan:
         The kind of the rows of each stream, which decides how its encoder
         scales it (:func:`neural_mi.data.processors.stream_scaling`). A task
         reads it instead of the kinds that the call decided for its raw streams.
+    keep_every_window : bool, optional
+        Keep every window of the grid, also a window that a stream has no valid
+        data in, so that the rows stay one step apart. The quantities defined by
+        time offsets read such a grid (:func:`neural_mi.data.offsets.grid_rows`).
     """
 
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
-                 row_geometry=None, phases: int = 1, kinds=None):
+                 row_geometry=None, phases: int = 1, kinds=None, keep_every_window: bool = False):
         from neural_mi.data.handler import one_grid
         self.streams = OrderedDict(streams)
         if not self.streams:
             raise ValueError("A row plan needs at least one stream.")
         self.shift = bool(shift)
+        self.keep_every_window = bool(keep_every_window)
         self._times = None if times is None else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
@@ -278,6 +284,9 @@ class RowPlan:
             raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             _say_samples(name, self.window, self.step, period, step)
+            if s.processor == 'categorical' and s.params.get('encoding') == 'full_trajectory':
+                warn_if_encoding_is_wide(int(raw.max().item()) + 1 if raw.numel() else 1, window,
+                                         s.params['max_encoding_width'])
             specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
@@ -319,7 +328,7 @@ class RowPlan:
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
         _attach(datasets, manager, times)
         retention = None
-        if self._times is None:
+        if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
             kept = np.logical_and.reduce(list(valid.values()))
             retention = report_retention(valid, kept)

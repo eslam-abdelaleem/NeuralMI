@@ -186,7 +186,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     offsets. A one-sample window on the last sample is cut, and a window that would run past the last
     sample is not, whatever min_coverage_fraction allows inside the recording."""
     from neural_mi.data.offsets import one_step_series
-    from neural_mi.data.handler import create_dataset
+    from neural_mi.data import create_dataset
     x = np.arange(1200, dtype='float32')[:, None]
     params = {'window_size': window} if step is None else {'window_size': window, 'step_size': step}
     stride = step or window
@@ -218,7 +218,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
                                               y=resolve_stream(x, None, 'continuous', params)), shift=shift)
 
     def test_the_unfold_route_and_create_dataset_cut_windows_of_13_samples(self):
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         x, params, plan = self._plan()
         built = create_dataset(OrderedDict(x=dict(data=x, processor_type='continuous', processor_params=params),
                                            y=dict(data=x, processor_type='continuous', processor_params=params)))
@@ -338,6 +338,60 @@ class TestStreamsStepTogether:
         plan = RowPlan(OrderedDict(x=resolve_stream(x, t, 'continuous', {'window_size': 0.48}),
                                    y=resolve_stream(x, slower, 'continuous', {'window_size': 0.48})))
         assert plan.route == 'unfold'
+
+
+class TestCreateDatasetReturnsTheRowsOfRun:
+    """create_dataset builds the row plan that run() trains on, so both read the same rows: for regular streams
+    that start together (cut by sample number), for a stream that starts late and for a spike stream (both on
+    one grid in time)."""
+
+    CASES = {
+        'regular streams that start together': lambda: (OrderedDict(x=_sampled(25), y=_sampled(25)), 'unfold'),
+        'a stream that starts late': lambda: (OrderedDict(x=_sampled(25, clock=True),
+                                                          y=_sampled(25, start=5.013, clock=True)), 'grid'),
+        'a spike stream': lambda: (OrderedDict(x=TestAChunkContainsTheRowsOfItsParent._spike_stream(0),
+                                               y=_sampled(25)), 'grid'),
+    }
+
+    @staticmethod
+    def _arguments(streams):
+        """The kind, the data, the clock and the settings of each stream, with a window of 0.5."""
+        out = {}
+        for name, (data, time, settings) in streams.items():
+            settings = dict(settings)
+            out[name] = (settings.pop('kind', 'continuous'), data, time, dict(settings, window_size=0.5))
+        return out
+
+    @pytest.mark.parametrize('case', sorted(CASES))
+    @pytest.mark.parametrize('shift', [False, True])
+    def test_create_dataset_and_run_read_the_same_rows(self, case, shift, monkeypatch):
+        from neural_mi.data import create_dataset
+        streams, route = self.CASES[case]()
+        args = self._arguments(streams)
+        (kind_x, x, time_x, params_x), (kind_y, y, time_y, params_y) = args['x'], args['y']
+        created = create_dataset(x, y, x_time=time_x, y_time=time_y, processor_type_x=kind_x,
+                                 processor_params_x=params_x, processor_type_y=kind_y, processor_params_y=params_y)
+        assert created.plan.route == route
+        seen = []
+        rows = RowPlan.rows
+
+        def spy(plan):
+            built = rows(plan)
+            seen.append(built)
+            return built
+        monkeypatch.setattr(RowPlan, 'rows', spy)
+        processing = nmi.Processing(x=kind_x, x_params=params_x, x_time=time_x, y=kind_y, y_params=params_y,
+                                    y_time=time_y)
+        nmi.run(x, y, processing=processing, estimator='ksg', training=nmi.Training(shift_windows=shift),
+                show_progress=False)
+        assert seen
+        for built in seen:
+            n = len(built['times'])
+            # A plan that shifts keeps one step at the end of the recording for the shifts.
+            assert n == len(created) - (1 if shift else 0) or (shift and n == len(created))
+            for name in ('x', 'y'):
+                np.testing.assert_allclose(built['windows'][name].numpy(),
+                                           created.stream(name).data[:n].numpy(), atol=1e-6)
 
 
 class TestAChunkContainsTheRowsOfItsParent:

@@ -804,7 +804,7 @@ class TestThirdStreamSharesTheGrid:
 
     def test_every_stream_reports_the_same_window_count(self):
         from collections import OrderedDict
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
         t, x, y, w = self._offset_clocks()
         bundle = create_dataset(OrderedDict((
             ('x', dict(data=x[3:], time=t[3:], processor_type='continuous',

@@ -4,8 +4,8 @@ import numpy as np
 import torch
 import warnings
 
-from neural_mi.data.handler import (WindowManager, PairedTemporalDataset, PairedDataset,
-                                    create_dataset, reset_retention_warnings)
+from neural_mi.data import create_dataset
+from neural_mi.data.handler import WindowManager, PairedTemporalDataset, PairedDataset, reset_retention_warnings
 from neural_mi.data.temporal import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
 from neural_mi.data.static import StaticDataset
 
@@ -146,14 +146,11 @@ class TestTheChecksAreProcessorSettings:
         assert 'max_encoding_width=20' in messages[0]
 
     def test_the_processor_passes_them_on(self):
+        from neural_mi.data.handler import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
-        datasets = create_dataset(x, x.copy(), x_time=np.arange(200), y_time=np.arange(200),
-                                  processor_type_x='continuous',
-                                  processor_params_x={'window_size': 10, 'gap_multiple': 7.0,
-                                                      'bridged_share': 0.6, 'period_tolerance': 0.2,
-                                                      'padded_share': 0.4},
-                                  processor_type_y='continuous', processor_params_y={'window_size': 10})
-        x_side = datasets.x_dataset if hasattr(datasets, 'x_dataset') else datasets.datasets[0]
+        x_side = create_single_dataset(x, np.arange(200), 'continuous',
+                                       {'window_size': 10, 'gap_multiple': 7.0, 'bridged_share': 0.6,
+                                        'period_tolerance': 0.2, 'padded_share': 0.4})
         assert (x_side.gap_multiple, x_side.bridged_share, x_side.period_tolerance, x_side.padded_share) == \
             (7.0, 0.6, 0.2, 0.4)
 
@@ -711,7 +708,6 @@ class TestCreateDatasetDiagnostics:
 
     def test_width_on_a_preprocessed_pair(self):
         ds = create_dataset(np.random.randn(100, 2, 7), np.random.randn(100, 2, 7))
-        assert isinstance(ds, PairedDataset)
         assert ds.x_window_width == 7
         assert ds.y_window_width == 7
 

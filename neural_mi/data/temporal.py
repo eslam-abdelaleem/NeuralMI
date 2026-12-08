@@ -66,6 +66,21 @@ def relabel_categorical_data(data) -> np.ndarray:
     return np.asarray(arr, dtype=np.int32)
 
 
+def warn_if_encoding_is_wide(n_categories: int, samples: int, max_encoding_width: int) -> None:
+    """Warn when ``encoding='full_trajectory'`` gives a window more columns than ``max_encoding_width``. The
+    window has one column for each category and sample. Both routes of a row plan call it."""
+    width = n_categories * samples
+    if width > max_encoding_width:
+        warnings.warn(
+            f"CategoricalWindowDataset: encoding='full_trajectory' will produce "
+            f"a {width}-dimensional input per window "
+            f"({n_categories} categories × ~{samples} timesteps), which is wider than "
+            f"max_encoding_width={max_encoding_width}. "
+            f"Consider encoding='majority_vote' for large windows.",
+            UserWarning, stacklevel=user_stacklevel()
+        )
+
+
 def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     """
     Find the maximum number of events that can fit in a window of given size.
@@ -979,17 +994,8 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         
         logger.debug(f"CategoricalWindowDataset: using encoding='{self.encoding}'")
         if self.encoding == 'full_trajectory':
-            max_samples = samples_in(self.window_manager.window_size, self.period)
-            enc_dim = self.n_categories * max_samples
-            if enc_dim > self.max_encoding_width:
-                warnings.warn(
-                    f"CategoricalWindowDataset: encoding='full_trajectory' will produce "
-                    f"a {enc_dim}-dimensional input per window "
-                    f"({self.n_categories} categories × ~{max_samples} timesteps), which is wider than "
-                    f"max_encoding_width={self.max_encoding_width}. "
-                    f"Consider encoding='majority_vote' for large windows.",
-                    UserWarning, stacklevel=user_stacklevel()
-                )
+            warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
+                                     self.max_encoding_width)
 
         if self.encoding == 'majority_vote':
             self._move_majority_vote()

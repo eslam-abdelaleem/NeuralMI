@@ -333,7 +333,7 @@ class TestShiftDataMixedModality:
         lag=+true_delay must align them into the same window (matching the
         lag>0='Y in the future' convention already used for continuous-
         continuous and spike-spike)."""
-        from neural_mi.data.handler import create_dataset
+        from neural_mi.data import create_dataset
 
         true_delay = 4.0
         x_spike_times = np.array([10.0, 30.0, 50.0, 70.0, 90.0])

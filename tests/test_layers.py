@@ -28,10 +28,10 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
-    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.grid', 'data.handler',
-        'data.plan',
-        'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing', 'data.static', 'data.streams',
-        'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate'),
+    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.grid',
+        'data.handler', 'data.plan', 'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing',
+        'data.static', 'data.streams', 'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot',
+        'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io', 'results'),
@@ -57,8 +57,6 @@ UPWARD = {
 INSIDE_FUNCTIONS = {
     # W-09 puts the modules of `data/` in layers and moves every import in `data/` to the top.
     ('data.handler', 'AlignedStaticStreams._align_datasets', 'data.plan'): 'W-09',
-    ('data.handler', '_stream_specs_from_pair', 'defaults'): 'W-09',
-    ('data.handler', 'create_dataset', 'data.plan'): 'W-09',
     ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',

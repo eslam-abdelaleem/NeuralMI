@@ -6,6 +6,16 @@ from torch.utils.data import Dataset
 from neural_mi.devices import get_device
 
 
+def storage_device(device=None, data_device='cpu') -> torch.device:
+    """The device that holds the rows of a dataset: the compute device ``device`` with
+    ``data_device='auto'``, the CPU by default, or ``data_device`` itself."""
+    if data_device == 'auto':
+        return get_device(device)
+    if data_device is None or str(data_device) == 'cpu':
+        return torch.device('cpu')
+    return torch.device(str(data_device))
+
+
 class BaseStaticDataset(Dataset, ABC):
     """Base class for all non-temporal, static datasets."""
 
@@ -22,13 +32,7 @@ class BaseStaticDataset(Dataset, ABC):
             precision analysis).
         """
         self.device = get_device(device)
-        # Resolve data storage device separately from compute device.
-        if data_device == 'auto':
-            self.data_device = self.device
-        elif data_device is None or str(data_device) == 'cpu':
-            self.data_device = torch.device('cpu')
-        else:
-            self.data_device = torch.device(str(data_device))
+        self.data_device = storage_device(device, data_device)
         self.data = None        # Allocated when sub-method called
 
     @abstractmethod

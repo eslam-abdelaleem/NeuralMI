@@ -268,7 +268,7 @@ def test_spike_times_read_the_same_in_any_unit():
 
 
 def test_binned_spikes_enter_as_counts():
-    from neural_mi.data.handler import create_dataset
+    from neural_mi.data import create_dataset
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 20, 200)) for _ in range(2)]
     dataset = create_dataset(spikes, processor_type_x='spike', processor_params_x={'window_size': 1.0,

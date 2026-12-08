@@ -818,8 +818,7 @@ The width of a window depends on the processor:
 
 A window contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A log message gives the number of samples whenever a window or a step is not a whole number of samples.
 
-`x_window_width` and `y_window_width` on a dataset built by `create_dataset`
-give the widths directly.
+`x_window_width` and `y_window_width` on the rows that `create_dataset` returns give the widths directly.
 
 ### Units of time
 
@@ -859,17 +858,7 @@ given to a stream are its own and are not merged with those of X. Every setting
 is resolved once for the whole call, from these rules and the defaults
 (`defaults.stream_processing`).
 
-A stream passed as rows that are already built (a 3-D array) has no raw series
-to process and inherits nothing. Rows built in advance cannot share a call with a
-windowed stream, because they have no time axis to align windows against. Every
-stream is therefore either processed by a processor or passed already built.
-When some streams need building, `create_dataset` builds the rows of every stream
-on one grid. Rows built in advance must also match every other stream row for
-row. Streams whose counts differ are refused rather than cut to the shorter one.
-The grid has one window and one step, those of X, so the library refuses a
-stream that asks for another window or for a step of another length.
-`nmi.offset_quantity` places a stream at its own offsets, before the window of X
-or across it ([Quantities without a named function](#quantities-without-a-named-function)).
+A stream passed as rows that are already built (a 3-D array) has no raw series to process and inherits nothing. Rows built in advance cannot share a call with a windowed stream, because they have no time axis to align windows against. Every stream is therefore either processed by a processor or passed already built. When some streams need building, the row plan of the call builds the rows of every stream on one grid. Rows built in advance must also match every other stream row for row. Streams whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of X, so the library refuses a stream that asks for another window or for a step of another length. `nmi.offset_quantity` places a stream at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
 
 Every term of a quantity uses the rows of the plan and only selects its streams.
 For example, the conditioning term of conditional MI uses W and Y on the same
@@ -1004,15 +993,11 @@ off ([Generators](#generators-with-a-known-answer)).
 
 ### `create_dataset`
 
-`neural_mi.data.handler.create_dataset` builds the windowed streams without
-training anything. Use it to check widths and retention or to drive the
-`Trainer` directly. It raises a named error when a processor and the shape of the
-data do not match. Given a mapping, it builds any number of named streams on one
-grid:
+`neural_mi.data.create_dataset` builds the rows of a call without training anything. It builds the row plan that `run()` trains on, so it returns the windows that `run()` reads. Use it to check the width of a window, the number of windows and the share of them that a call keeps. It raises a named error when a processor and the shape of the data do not match. Given a mapping, it builds any number of named streams on one grid:
 
 ```python
 from collections import OrderedDict
-from neural_mi.data.handler import create_dataset
+from neural_mi.data import create_dataset
 
 built = create_dataset(OrderedDict((
     ('spikes', dict(data=spikes, processor_type='spike',
@@ -1026,14 +1011,7 @@ built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
 
-`create_dataset` always places windows on a grid in time, while `run()` cuts
-regular streams that start together and step together by sample number. The
-windows have the same width, but the step and the rule that drops a window at
-the end can differ when the window is not a whole number of samples.
-
-`create_dataset(x, y, ...)` builds two streams named `x` and `y`. With three or
-more streams, it returns a bundle that gives the first two streams as `x_data`
-and `y_data` and every stream as `stream(name)`.
+`create_dataset(x, y, ...)` builds two streams named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`shift_windows=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on.
 
 ### Generators with a known answer
 

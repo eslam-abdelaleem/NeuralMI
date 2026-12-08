@@ -3,15 +3,13 @@ import warnings
 
 import numpy as np
 from collections import OrderedDict
-from collections.abc import Mapping
 from typing import Optional
 
-from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED, regular_clock
+from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED
 from .static import StaticDataset
 from .shift_windowing import resolve_step_size
 from torch.utils.data import Dataset
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.repeats import groups_repeats
 
 def _truncate_leading(data, min_len: int):
     """Truncate the leading (sample) dimension to ``min_len``, whether
@@ -508,57 +506,6 @@ def create_single_dataset(data, time, proc_type, proc_params, device=None, data_
     return processor.form(s).build(data, time, s, device=device, data_device=data_device)
 
 
-def _stream_specs_from_pair(x_data, y_data, x_time, y_time,
-                            processor_type_x, processor_params_x,
-                            processor_type_y, processor_params_y):
-    """The two-argument form, as an ordered stream mapping.
-
-    Y without a processor or settings of its own reads with X's
-    (:func:`neural_mi.defaults.stream_processing`), resolved here where the
-    pair is still visible.
-    """
-    from neural_mi.defaults import stream_processing
-    specs = OrderedDict()
-    specs['x'] = dict(data=x_data, time=x_time, processor_type=processor_type_x,
-                      processor_params=processor_params_x)
-    if y_data is not None:
-        kind_y, params_y = stream_processing(processor_type_y, processor_params_y,
-                                             processor_type_x, processor_params_x, y_data)
-        specs['y'] = dict(data=y_data, time=y_time, processor_type=kind_y, processor_params=params_y)
-    return specs
-
-
-def _warn_on_mixed_units(specs):
-    """Warn when a spike stream meets a regular-grid stream in a different unit.
-
-    'spike' timestamps are always in seconds; 'continuous'/'categorical' default
-    to raw sample-index units unless `sample_rate` is given. Every stream shares
-    one WindowManager, which combines their extents by plain numeric min/max, so
-    a mismatch there destroys the alignment outright: a 20000-sample continuous
-    recording against a 40-second spike recording windows only "sample 0 to 40"
-    of the continuous side, silently discarding 99.8% of it. An explicit time vector already puts a stream in real time, supplying what `sample_rate` otherwise would.
-    """
-    spikes = [n for n, spec in specs.items() if spec.get('processor_type') == 'spike']
-    if not spikes:
-        return
-    for name, spec in specs.items():
-        kind = spec.get('processor_type')
-        if not regular_clock(kind) or spec.get('time') is not None:
-            continue
-        if not (spec.get('processor_params') or {}).get('sample_rate'):
-            warnings.warn(
-                f"processor_type mixes 'spike' ({', '.join(spikes)}) with "
-                f"'{kind}' on stream {name!r} without a 'sample_rate' on it. "
-                f"'spike' timestamps are always in seconds. '{kind}' is in raw "
-                f"sample-index units without a sample_rate. The streams' window "
-                f"boundaries may then cover different real times and make the "
-                f"alignment meaningless. Set {{'sample_rate': ...}} in the processor "
-                f"parameters of {name!r} or give it a time vector to put them on a "
-                f"shared time unit.",
-                UserWarning, stacklevel=user_stacklevel()
-            )
-
-
 def _written_step(prm) -> Optional[str]:
     """The step that the settings ``prm`` of one stream write, as they write it, or ``None``."""
     for key in ('step_size', 'step_fraction'):
@@ -605,142 +552,3 @@ def one_grid(params):
                 f"nmi.offset_quantity, whose spec says where each group of rows sits."
             )
     return window_size, step
-
-
-@groups_repeats
-def create_dataset(x_data, y_data=None,
-                   x_time=None, y_time=None,
-                   processor_type_x=None, processor_params_x=None,
-                   processor_type_y=None, processor_params_y=None,
-                   device=None, data_device='cpu', validate_windows=True):
-    """Build one, two, or any number of streams onto a single window grid.
-
-    The two-argument form takes ``x_data``/``y_data`` with their own
-    ``processor_type_*``/``processor_params_*``. Passing a mapping as the first
-    argument builds that many named streams through the same code:
-
-    .. code-block:: python
-
-        create_dataset(OrderedDict((
-            ('x', dict(data=spikes, processor_type='spike',
-                       processor_params={'window_size': 1.0, 'bin_size': 0.1})),
-            ('y', dict(data=pos, time=pos_t, processor_type='continuous',
-                       processor_params={'window_size': 1.0})),
-            ('w', dict(data=labels, time=pos_t, processor_type='categorical',
-                       processor_params={'window_size': 1.0})),
-        )))
-
-    The mapping form is what a third stream needs. Built in its own call, a
-    stream derives its own grid, whose origin is the latest start among *that
-    call's* streams, so a conditioning variable built separately can sit a
-    fraction of a window away from the pair it is meant to condition and share
-    no window times with it at all. Every stream here lands on one grid, and a
-    window survives only where all of them have data.
-
-    This function always places windows on a grid in time. ``run()`` cuts
-    regular streams that start together and step together by sample number
-    instead. The two give windows of the same width, but the step and the rule
-    that drops a window at the end can differ when the window is not a whole
-    number of samples.
-
-    Parameters
-    ----------
-    x_data : array-like or mapping
-        Raw data for X, or a mapping of named stream specs (see above). With a
-        mapping, the remaining ``x_*``/``y_*`` arguments must be left unset.
-    validate_windows : bool, optional
-        Keep only the windows every stream is valid on. ``False`` keeps the grid uniformly spaced, as offset-indexed quantities need.
-    device, data_device
-        See :func:`create_single_dataset`.
-
-    Returns
-    -------
-    PairedTemporalDataset, PairedDataset, StreamBundle or AlignedStaticStreams
-        The two-stream forms return the paired classes; more than two streams
-        returns the general bundle. All of them expose ``stream(name)``, and the
-        first two streams are also reachable as ``x_data``/``y_data``.
-    """
-    if isinstance(x_data, Mapping):
-        if any(v is not None for v in (y_data, x_time, y_time, processor_type_x,
-                                       processor_params_x, processor_type_y,
-                                       processor_params_y)):
-            raise ValueError(
-                "create_dataset received a mapping of streams and also one of the "
-                "x_*/y_* arguments. Put every stream's data, time and processor "
-                "settings in the mapping or use the two-argument form."
-            )
-        specs = OrderedDict(x_data)
-        argument_names = {name: f"stream {name!r}" for name in specs}
-        pair_form = False
-    else:
-        specs = _stream_specs_from_pair(x_data, y_data, x_time, y_time,
-                                        processor_type_x, processor_params_x,
-                                        processor_type_y, processor_params_y)
-        argument_names = {'x': 'x_data', 'y': 'y_data'}
-        pair_form = True
-    if not specs:
-        raise ValueError("create_dataset needs at least one stream.")
-
-    # A string is never valid data, and there is one way it reliably gets there:
-    # create_dataset's second positional argument is y_data, so the
-    # natural-looking create_dataset(x, 'continuous', {...}) passes the processor
-    # type as data. Caught here, where the stream's name is known, instead of in
-    # StaticDataset._prepare_one, which sees an anonymous array and can name
-    # neither the argument nor the mistake.
-    for name, spec in specs.items():
-        if isinstance(spec.get('data'), str):
-            hint = ("create_dataset's second positional argument is y_data, so "
-                    "create_dataset(x, 'continuous', ...) puts the processor type "
-                    "there. Pass it by keyword: create_dataset(x, "
-                    "processor_type_x='continuous', processor_params_x={...}).")
-            raise ValueError(
-                f"{argument_names[name]} was given the string {spec['data']!r} as data. "
-                f"Data must be array-like (list, numpy array or torch.Tensor). "
-                + (hint if pair_form and name == 'y' else "")
-            )
-
-    params = OrderedDict(
-        (name, dict(spec.get('processor_params') or {})) for name, spec in specs.items()
-    )
-    if len(specs) > 1:
-        _warn_on_mixed_units(specs)
-
-    window_size, step_size = one_grid({name: prm for name, prm in params.items()
-                                       if specs[name].get('processor_type') is not None})
-    for prm in params.values():
-        prm.pop('window_size', None)
-        prm.pop('step_size', None)
-        prm.pop('step_fraction', None)
-
-    datasets = OrderedDict()
-    for name, spec in specs.items():
-        datasets[name] = create_single_dataset(
-            spec.get('data'), spec.get('time'), spec.get('processor_type'),
-            params[name], device=device, data_device=data_device,
-        )
-
-    static = [n for n, ds in datasets.items() if isinstance(ds, StaticDataset)]
-    windowed = [n for n in datasets if n not in static]
-    from neural_mi.data.plan import refuse_mixed_streams
-    refuse_mixed_streams(static, windowed)
-
-    names = list(datasets)
-    is_pair_shaped = names[:2] == ['x', 'y'][:len(names)] and len(names) <= 2
-
-    if static:
-        if is_pair_shaped:
-            return PairedDataset(datasets['x'], datasets.get('y'))
-        return AlignedStaticStreams(datasets)
-
-    if window_size is None:
-        raise ValueError(
-            "A windowed processor needs a window_size in at least one stream's "
-            "processor_params."
-        )
-    if is_pair_shaped:
-        return PairedTemporalDataset(datasets['x'], datasets.get('y'),
-                                     window_size=window_size, step_size=step_size,
-                                     validate_windows=validate_windows)
-    return StreamBundle(datasets, window_size=window_size, step_size=step_size,
-                        validate_windows=validate_windows)
-

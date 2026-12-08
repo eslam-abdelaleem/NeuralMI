@@ -18,9 +18,9 @@ import numpy as np
 import torch
 
 from neural_mi.config import Processing
-from neural_mi.data.handler import create_dataset
+from neural_mi.data.create import create_dataset
 from neural_mi.data.plan import RowPlan, Stream
-from neural_mi.data.rows import RowGeometry, offset_rows, window_rows
+from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
 
@@ -313,11 +313,9 @@ def grid_rows(specs):
                 f"would put two distant windows next to each other and change what an offset means.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
-    bundle = create_dataset(specs, validate_windows=False)
-    rows = OrderedDict((name, bundle.stream(name).data) for name in bundle.stream_names)
-    manager = getattr(bundle, 'window_manager', None)
-    geometry = window_rows(manager.window_size, manager.resolve_step()) if manager is not None else None
-    return rows, geometry
+    built = create_dataset(specs, validate_windows=False)
+    rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
+    return rows, built.plan.geometry()
 
 
 def one_step_series(specs, caller: str) -> 'OrderedDict[str, Any]':
