@@ -1,7 +1,5 @@
 # neural_mi/analysis/__init__.py
 """This package contains modules for running different analysis workflows."""
-from .rigorous import AnalysisWorkflow
-from .rigorous import run_rigorous_analysis
 from .lag import run_lag_analysis
 from .dimensionality import run_dimensionality_analysis
 from .precision import run_precision_analysis
@@ -9,8 +7,6 @@ from .transfer import run_transfer_entropy
 from .pairwise import run_pairwise_mi
 
 __all__ = [
-    'AnalysisWorkflow',
-    'run_rigorous_analysis',
     'run_lag_analysis',
     'run_dimensionality_analysis',
     'run_precision_analysis',

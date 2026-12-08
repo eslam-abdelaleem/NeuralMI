@@ -310,8 +310,8 @@ class TestConditionalShiftWindows:
 class TestConditionalShiftWindowsRigorous:
     """shift_windows for conditional's rigorous=True path.
 
-        Mirrors TestConditionalShiftWindows through run_rigorous_scalar_analysis,
-        which cuts each gamma chunk as a raw sample range before windowing.
+        Mirrors TestConditionalShiftWindows through the gamma ladder (neural_mi/analysis/ladder.py), whose
+        chunks are stretches of the raw streams that each task windows.
     """
 
     def test_engages_silently_for_matching_continuous_pair_rigorous(self):

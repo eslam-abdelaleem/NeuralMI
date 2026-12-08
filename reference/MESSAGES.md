@@ -463,7 +463,7 @@ $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller
 contain no dependence at all. `permutation_test=True` on a single estimate tests
 this.
 
-Every message of a fit begins with the fit that it is about. In `mode='rigorous'` that is `Fit for` and the values of the grid, or `Fit for this call`. In a difference quantity with `rigorous=True`, the named quantities among them, it is `Rigorous fit (rigorous=True)`, and the fit uses the combined values.
+Every message of a fit begins with the configuration and repeat that the fit is about. That beginning is `Fit for` and the values of the grid, or `Fit for this call` when the call has no grid. The fit of a quantity of several terms, such as conditional MI with `rigorous=True`, reads the combined value of each rung.
 
 **`...the linear region is too small after pruning`**
 The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the fit uses every value of gamma that is left, and `is_reliable` is `False`. Use a smaller `gamma_range` or more data.
@@ -482,14 +482,6 @@ The gamma ladder of transfer entropy trains the networks of one direction. The
 corrected value and its fit describe the direction from X to Y, and the reverse
 direction is not in the result. For the other direction, call `run()` again with
 the two signals swapped.
-
-**`Rigorous analysis expected ... tasks`**
-The ladder has fewer trainings than requested. The missing rungs are not a random
-subset, so find out why before you trust the extrapolation.
-
-**`Rigorous fit (rigorous=True): the estimate for one chunk failed`**
-The estimate of one chunk raised the error that the message gives. The fit goes
-on without that chunk as long as at least `min_gamma_points` values remain.
 
 ---
 

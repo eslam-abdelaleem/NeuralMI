@@ -12,7 +12,7 @@ built, or samples in no order.
 
 What depends on the time order reads the record and nothing else: the leak
 checks of the split (``Trainer``), the chunks of a rigorous ladder
-(:mod:`neural_mi.analysis.rigorous`) and the blocks of a block shuffle
+(:mod:`neural_mi.analysis.ladder`) and the blocks of a block shuffle
 (:mod:`neural_mi.analysis.permutation`).
 
 Each training task also reports which rows it read (:func:`row_identity`), so

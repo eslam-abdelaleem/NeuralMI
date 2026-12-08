@@ -100,13 +100,10 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     # We can use the smaller, faster gaussian_data fixture now
     x_data, y_data = gaussian_data
 
-    # Mock run_rigorous_analysis to prevent macOS multiprocessing serialization crashes during routing tests
-    with patch('neural_mi.analysis.modes.run_rigorous_analysis') as mock_rigorous:
-        mock_rigorous.return_value = {
-            'raw_results_df': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}]),
-            'corrected_results': [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05,
-                                   'is_reliable': True}]
-        }
+    # A fixed fit of the ladder, so that the test checks how run() reports it and trains nothing.
+    with patch('neural_mi.analysis.modes.ladder') as mock_ladder:
+        mock_ladder.return_value = [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05, 'is_reliable': True,
+                                     'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
 
         result = nmi.run(
             x_data, y_data,

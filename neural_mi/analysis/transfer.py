@@ -16,11 +16,33 @@ import torch
 from typing import Dict, Any, Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.analysis.estimate import estimate_terms, rung_of
+from neural_mi.analysis.estimate import estimate_terms
 from neural_mi.analysis.quantity import QUANTITIES, te_spec
 from neural_mi.data.offsets import plan_by_offsets, spec_geometry, validate_stride
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
 from neural_mi.messages import logger
+
+
+def transfer_plan(series: Dict[str, Any], params: Dict[str, Any], history_window: int, prediction_horizon: int = 1,
+                  stride: int = 1, kinds: Optional[Dict[str, str]] = None, reverse: bool = False):
+    """The plan of the histories of transfer entropy on the raw ``series``, and the parameters that its tasks read.
+
+    The histories come from the one builder of rows by offset (:func:`neural_mi.data.offsets.plan_by_offsets`)
+    with the offsets of :func:`neural_mi.analysis.quantity.te_spec`. A series ``'w'`` joins the conditioning
+    set. ``reverse`` swaps the roles of X and Y. The parameters record the geometry of the rows. Rows that a
+    stride thins and that shift under ``shift_windows`` are built at every step. Each task keeps one of them in
+    every ``stride`` at a phase drawn each epoch. The parameters then record these phases as well.
+    """
+    stride = validate_stride(stride, 'transfer entropy')
+    params = dict(params)
+    shift = bool(params.get('shift_windows'))
+    source, target = ('y', 'x') if reverse else ('x', 'y')
+    spec = te_spec(history_window, prediction_horizon, source=source, target=target, conditioned_on_w='w' in series)
+    plan = plan_by_offsets(series, spec, stride, shift, kinds)
+    record_rows(params, spec_geometry(spec, stride))
+    if stride > 1 and shift:
+        params[PHASES_KEY] = stride
+    return plan, params
 
 
 def run_transfer_entropy(
@@ -78,19 +100,8 @@ def run_transfer_entropy(
         ``bidirectional``, ``QUANTITIES['transfer_entropy_reverse']``), and ``'n_samples'``, the number of
         histories that every term trains on.
     """
-    stride = validate_stride(stride, 'transfer entropy')
     series = {'x': x_data, 'y': y_data, **({'w': w_data} if w_data is not None else {})}
-    with_w = w_data is not None
-    base_params = dict(base_params)
-    # Rows a stride thins shift under shift_windows: built at every step, of
-    # which each task keeps one in every stride at a phase drawn each epoch.
-    shift = bool(base_params.get('shift_windows'))
-    phases = stride if stride > 1 and shift else 1
-    spec = te_spec(history_window, prediction_horizon, conditioned_on_w=with_w)
-    plan = plan_by_offsets(series, spec, stride, shift, kinds)
-    record_rows(base_params, spec_geometry(spec, stride))
-    if phases > 1:
-        base_params[PHASES_KEY] = phases
+    plan, base_params = transfer_plan(series, base_params, history_window, prediction_horizon, stride, kinds)
     n_samples = kept_rows(len(plan), base_params)
     logger.info(f"Transfer Entropy: {n_samples} valid samples.")
 
@@ -101,40 +112,8 @@ def run_transfer_entropy(
         reverse = QUANTITIES[forward.reverse]
         logger.info(f"Transfer Entropy (bidirectional): estimating {reverse.label}...")
         # The same offsets with the roles of X and Y swapped, on the same rows.
-        back = plan_by_offsets(series, te_spec(history_window, prediction_horizon, source='y', target='x',
-                                               conditioned_on_w=with_w), stride, shift, kinds)
+        back, _ = transfer_plan(series, base_params, history_window, prediction_horizon, stride, kinds,
+                                reverse=True)
         back_results = estimate_terms(back, reverse, base_params, sweep_grid, n_workers)
         raw.update({term.raw: back_results[term.key] for term in reverse.terms})
     return {**raw, 'n_samples': n_samples}
-
-
-def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
-                        prediction_horizon=1, w_data=None, stride=1, kinds=None) -> dict:
-    """Top-level, picklable ``scalar_fn`` for rigorous bias correction of TE.
-
-    ``run_rigorous_scalar_analysis`` dispatches many of these (one per
-    gamma-chunk) to a multiprocessing pool when ``n_workers > 1``, must be
-    a module-level function (not a closure) to be picklable, and always runs
-    with ``n_workers=1`` internally to avoid nested pools, matching the
-    outer-loop-gets-workers / inner-loop-sequential convention used for
-    dimensionality-mode splits.
-
-    ``w_data`` arrives here already sliced to this gamma-chunk's samples (via
-    ``run_rigorous_scalar_analysis``'s ``extra_data`` mechanism), not the full
-    signal, forwarded straight through to ``run_transfer_entropy``.
-
-    A rung estimates the direction from X to Y only. The ladder extrapolates
-    that direction, so the networks of the reverse direction are not trained.
-    """
-    raw = run_transfer_entropy(
-        x_s, y_s, bp,
-        history_window=history_window,
-        prediction_horizon=prediction_horizon,
-        sweep_grid=sweep_grid,
-        bidirectional=False,
-        w_data=w_data,
-        stride=stride,
-        kinds=kinds,
-    )
-    kind = QUANTITIES['transfer_entropy']
-    return rung_of(kind, {term.key: raw[term.raw] for term in kind.terms})

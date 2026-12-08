@@ -146,8 +146,8 @@ class TestRigorousChunks:
 
     @staticmethod
     def _chunker(x, params, **kwargs):
-        from neural_mi.analysis.rigorous import _Chunker
-        return _Chunker(x, x, params, **kwargs)
+        from neural_mi.analysis.ladder import _Chunker
+        return _Chunker(pair_plan(x, x, params), params, **kwargs)
 
     def test_recorded_rows_are_cut_in_time_order(self):
         chunker = self._chunker(torch.zeros(10, 1, 3), {'row_step': 1, 'row_span': 3})

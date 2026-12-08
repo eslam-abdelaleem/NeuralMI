@@ -35,7 +35,7 @@ LAYERS = {
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
-        'analysis.rigorous', 'analysis.transfer', 'analysis.runner', 'analysis.quantity', 'analysis.estimate'),
+        'analysis.ladder', 'analysis.transfer', 'analysis.runner', 'analysis.quantity', 'analysis.estimate'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'run'),
@@ -78,7 +78,7 @@ INSIDE_FUNCTIONS = {
     ('visualize.figures', '_draw_axis_curve', 'analysis.modes'): 'E-11',
     ('visualize.figures', '_draw_components', 'analysis.modes'): 'E-11',
     ('visualize.figures', '_draw_directions', 'analysis.modes'): 'E-11',
-    ('visualize.plot', 'plot_bias_correction_fit', 'analysis.rigorous'): 'E-11',
+    ('visualize.plot', 'plot_bias_correction_fit', 'analysis.ladder'): 'E-11',
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.

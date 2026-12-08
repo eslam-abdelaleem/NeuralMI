@@ -7,8 +7,8 @@ each term. All the tasks go to the runner in one list, so the workers serve the 
 Every term of a repeat shares the role and the seed of its repeat (neural_mi/seeds.py), so the order in which the
 tasks train changes no number.
 
-:func:`report_combination` gives the log line and the warnings of a combined quantity, and :func:`terms_rung`
-is one rung of the ladder of a quantity of several terms.
+:func:`report_combination` gives the log line and the warnings of a combined quantity. :func:`rung_of` is one rung
+of the ladder of a quantity of several terms (neural_mi/analysis/ladder.py).
 """
 import math
 import uuid
@@ -124,21 +124,12 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
                          params, signed=kind.signed, raw_key=raw_key)
 
 
-def terms_rung(plan: RowPlan, _y, params: Dict[str, Any], sweep_grid: Optional[Dict[str, List]] = None,
-               quantity: str = 'conditional') -> Dict[str, Any]:
-    """One rung of the ladder of ``quantity``: its terms trained on the rows of one chunk, ``plan``, and combined
-    (:func:`neural_mi.analysis.quantity.rung`).
-
-    The ladder runs its rungs as tasks of the runner, so the function is module-level. The terms of a rung
-    train in sequence inside its task, because the ladder takes the workers (``workers_for``).
-    """
-    kind = QUANTITIES[quantity]
-    return rung_of(kind, estimate_terms(plan, kind, params, sweep_grid))
-
-
 def rung_of(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
     """One rung of the ladder of ``kind`` from the task results of its terms: the terms combined
-    (:func:`combine_results`) and read as a rung (:func:`neural_mi.analysis.quantity.rung`)."""
-    combined = combine_results(kind, results, warn=True)
+    (:func:`combine_results`) and read as a rung (:func:`neural_mi.analysis.quantity.rung`).
+
+    A rung is one point of the ladder and never the reported result, so its combination gives no warning. A
+    term that failed makes the rung NaN. The fit leaves such a rung out."""
+    combined = combine_results(kind, results)
     raw = {**combined['means'], **{term.raw: results[term.key] for term in kind.terms}}
     return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)

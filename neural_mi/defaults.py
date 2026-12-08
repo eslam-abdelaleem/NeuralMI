@@ -304,7 +304,7 @@ PROCESSOR_DEFAULTS = {
 PROCESSOR_PARAMS_SCHEMA = {processor: list(defaults) for processor, defaults in PROCESSOR_DEFAULTS.items()}
 
 
-# The settings of the rigorous correction: the gamma ladder and its fit (analysis/rigorous.py, fit_ladder).
+# The settings of the rigorous correction: the gamma ladder and its fit (analysis/ladder.py, fit_ladder).
 # mode='rigorous' and a difference quantity run with rigorous=True read the same settings.
 RIGOROUS_SETTINGS = {
     # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own.

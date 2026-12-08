@@ -237,7 +237,7 @@ class TestRepeatRows:
 class TestRigorousRungs:
 
     def test_a_rung_whose_term_failed_is_left_out_like_one_that_produced_nothing(self):
-        from neural_mi.analysis.rigorous import _drop_rungs
+        from neural_mi.analysis.ladder import _drop_rungs
         group = pd.DataFrame({'gamma': [1, 2, 2, 3, 3, 3],
                               'train_mi': [0.5, 0.4, math.nan, 0.3, 0.0, 0.35]})
         with warnings.catch_warnings(record=True) as caught:

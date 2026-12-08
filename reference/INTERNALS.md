@@ -45,9 +45,9 @@ moved in time.
 | `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
 | `quantity.py` | `QUANTITIES`, the one declaration of each quantity: its terms (`Term`), its names, its parameters and, for a quantity at chosen times, the offsets of its rows (`te_spec` among them). `Quantity` asks for a kind and `resolve_quantity` checks the request. The module also holds the functions that combine the terms: `combine_terms`, `rung`, `amplification_factor`, `warn_combination` and `directionality_index` |
 | `task.py` | `run_training_task` (one training run from parameters to a record) and a small cache of static datasets |
-| `rigorous.py` | the $\gamma$ ladder, `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics, for `mode='rigorous'` and for the rigorous difference quantities |
+| `ladder.py` | the $\gamma$ ladder of every quantity: `ladder`, which cuts the plan of every configuration and repeat into chunks and trains every rung in one list, and `fit_ladder` with `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics |
 | `lag.py`, `precision.py`, `pairwise.py`, `dimensionality.py` | the mode-specific procedures the producers call |
-| `estimate.py` | `estimate_terms`, the one function that trains the terms of a quantity on the rows of a plan, `combine_results` and `report_combination` for the combination of the terms and its report, and `terms_rung`, one rung of the ladder of a quantity of several terms |
+| `estimate.py` | `estimate_terms`, the one function that trains the terms of a quantity on the rows of a plan, `combine_results` and `report_combination` for the combination of the terms and its report, and `rung_of`, one rung of the ladder of a quantity of several terms |
 | `transfer.py` | `run_transfer_entropy`, which builds the row plan of the histories of each direction from the series (`data.offsets.plan_by_offsets`) and trains its terms with `estimate_terms` |
 
 **`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the one plan of every stream that a quantity uses. Both the rows of every task and the streams of every term come from this plan (see [The row plan](#the-row-plan) below). `handler.py` has `create_dataset` for any number of streams on one grid, `create_single_dataset` for one stream, `one_grid` (the grid's one window and step) and the stream containers (`AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have the per-processor datasets. `processors.py` declares what each processor is in `PROCESSORS`: the settings that it takes, whether its samples sit on a regular clock and the forms in which it builds its rows. It also holds how `input_scaling='auto'` scales each kind of rows (`SCALING_OF_KIND`, `stream_kind_of` and `side_scaling`). `arrays.py` has the helpers that turn the data of a stream into a float32 tensor (`float_tensor`, `with_window_axis`, `_as_tensor` and `_ensure_cpu`). `shift_windowing.py` has the windowing by sample number that implements the moves of a plan, and the phase shifter for rows thinned by a stride. `offsets.py` holds the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of `processing=`) and `grid_rows`. `check.py` has the data check (`_warn_small_sample`). It reports how many rows reach the estimator, how many each configuration holds out and their scale, and it warns when the rows are few.
@@ -224,14 +224,7 @@ order. The record is reported per network in `runs` and
 `details[config_id]['trainings']`. A plan records the geometry of its own grid
 (`RowPlan.geometry`).
 
-Everything that depends on the time order uses the record and nothing else. The
-trainer's blocked split warns when its gap is shorter than the span of a row.
-Its random split warns when rows share samples, as does the split that
-`mode='dimensionality'` shares across its fits. The rigorous ladder cuts
-recorded rows into contiguous chunks through `rigorous._Chunker` (the one
-chunker of both rigorous paths). A block shuffle moves blocks of rows, each as
-long as the span of one row. Whether rows move each epoch is a separate matter.
-The trainer takes it from the shifter that a dataset carries.
+Everything that depends on the time order uses the record and nothing else. The trainer's blocked split warns when its gap is shorter than the span of a row. Its random split warns when rows share samples, as does the split that `mode='dimensionality'` shares across its fits. The gamma ladder cuts recorded rows into contiguous chunks through `ladder._Chunker`. A block shuffle moves blocks of rows, each as long as the span of one row. Whether rows move each epoch is a separate matter. The trainer takes it from the shifter that a dataset carries.
 
 ### The row plan
 

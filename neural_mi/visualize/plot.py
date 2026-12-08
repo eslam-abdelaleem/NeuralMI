@@ -432,8 +432,8 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
                alpha=0.5, linewidths=0, label='_nolegend_')
     # The mean per gamma uses the rungs the fit used: not those that produced
     # nothing or did not resolve, and only at the values of gamma the fit kept
-    # (analysis/rigorous.py). Every rung still shows as a point.
-    from neural_mi.analysis.rigorous import rungs_left_out
+    # (analysis/ladder.py). Every rung still shows as a point.
+    from neural_mi.analysis.ladder import rungs_left_out
     zero, unresolved = rungs_left_out(raw_results_df)
     used = ~(zero | unresolved) & raw_results_df['gamma'].isin(corrected_result['gammas_used'])
     agg = raw_results_df[used].groupby('gamma')['train_mi'].mean().reset_index()

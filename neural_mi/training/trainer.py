@@ -1555,7 +1555,7 @@ class Trainer:
         part of the recording instead of sampling from one segment only. On a
         non-stationary recording one segment would otherwise bias the
         evaluated MI, the reasoning behind the contiguous chunks of
-        `analysis/rigorous.py`.
+        `analysis/ladder.py`.
         """
         if target_size >= len(idx):
             return idx.copy()

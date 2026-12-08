@@ -270,9 +270,8 @@ class TestConditionalTransferEntropy:
         assert r_cte.mi_estimate < r_te.mi_estimate + 0.2
 
     def test_conditional_te_rigorous_runs(self):
-        """rigorous=True must accept and use w_data without erroring --
-        confirms _te_rigorous_scalar's w_data parameter and the extra_data
-        wiring at the run.py call site."""
+        """rigorous=True accepts w_data. The histories of W join the plan that the ladder cuts, so every rung
+        conditions on W."""
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(1500, seed=3)
         r = nmi.run(x, y, mode='transfer',

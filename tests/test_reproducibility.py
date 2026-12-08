@@ -3,7 +3,7 @@
 calls, at any n_workers, as documented in run()'s own docstring.
 
 Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
-and AnalysisWorkflow._prepare_tasks (rigorous.py) built each task's run_id
+and the tasks of the gamma ladder (now analysis/ladder.py) built each task's run_id
 with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
 the per-task training seed by hashing that run_id -- so the effective seed
 differed on every single run() invocation regardless of an explicit

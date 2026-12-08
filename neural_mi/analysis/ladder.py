@@ -1,35 +1,31 @@
-# neural_mi/analysis/rigorous.py
-"""Implements the 'rigorous' bias-corrected MI analysis mode.
+# neural_mi/analysis/ladder.py
+"""The rigorous correction: the gamma ladder of a quantity and its fit.
 
-Provides the public function ``run_rigorous_analysis`` and the
-``AnalysisWorkflow`` class that orchestrate the multi-step process for a
-rigorous, bias-corrected mutual information estimate.
-
-The estimator trains models on progressively smaller data subsets (parameterised
-by *gamma*, the number of data subsets) and extrapolates the MI vs. gamma line
-to gamma = 0 to obtain a bias-corrected MI value.  All per-run MI estimates are
-``train_mi`` (evaluated on the large training partition at the best-generalising
-checkpoint), consistent with every other analysis mode.
+The correction estimates a quantity on smaller and smaller chunks of the rows. At each value of gamma the rows
+are cut into gamma chunks. The estimate of the quantity on one chunk is a rung. The rungs of one configuration
+and repeat form its ladder. :func:`ladder` builds the rungs of every configuration and repeat of
+a grid and trains them in one list. :func:`fit_ladder` fits the rungs of one ladder as a line in gamma and
+extrapolates the line to gamma = 0, the limit of infinite data. Each network reports its ``train_mi`` (its
+value on the training rows at the epoch that its held-out curve chose), as in every other mode.
 """
 import warnings
-import numpy as np
-import pandas as pd
-import uuid
-import statsmodels.api as sm
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from neural_mi.defaults import rigorous_settings
-from neural_mi.analysis.estimate import pair_plan
-from neural_mi.defaults import default_of, setting
-from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.messages import logger, user_stacklevel
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+
+from neural_mi.analysis.estimate import rung_of
+from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.estimators import trains_network
-from neural_mi.models.io import with_model_labels
-from neural_mi.exceptions import CombinationWarning, InsufficientDataError
-from neural_mi.data.arrays import _ensure_cpu
-from neural_mi.data.plan import PAIR, RowPlan, TermRows
+from neural_mi.data.plan import Roles, RowPlan, TermRows
 from neural_mi.data.rows import kept_rows, rows_in_time
+from neural_mi.defaults import default_of, setting
+from neural_mi.estimators import trains_network
+from neural_mi.exceptions import InsufficientDataError
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.models.io import with_model_labels
 from neural_mi.seeds import generator as seed_generator
 from neural_mi.training.trainer import rows_to_fill_a_batch
 
@@ -173,9 +169,8 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
 
 
 def _fit_target(param_dict: Dict[str, Any]) -> str:
-    """What a message calls one fit's configuration: its grid values, or this call."""
-    shown = {k: v for k, v in param_dict.items() if k != 'dummy_group'}
-    return str(shown) if shown else "this call"
+    """What a message calls one fit's configuration and repeat: its values of the grid, or this call."""
+    return str(param_dict) if param_dict else "this call"
 
 
 def _fit_label(param_dict: Dict[str, Any]) -> str:
@@ -454,10 +449,10 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
     return out
 
 
-def fit_ladder(ladder: pd.DataFrame, settings: Mapping[str, Any], where: str) -> Dict[str, Any]:
+def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> Dict[str, Any]:
     """Fit the rungs of one configuration and repeat, and return the fit with its diagnostics.
 
-    ``ladder`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
+    ``rungs`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
     networks where the rungs carry them. ``settings`` are the resolved settings of the correction
     (:func:`neural_mi.defaults.rigorous_settings`). ``where`` begins every message about the fit and names
     the call, such as ``"Fit for this call: "``.
@@ -468,8 +463,8 @@ def fit_ladder(ladder: pd.DataFrame, settings: Mapping[str, Any], where: str) ->
     rungs for the line, the fit uses every value of gamma and is unreliable. The diagnostics of the fit and of
     each value of gamma come in every case.
     """
-    n_rungs = len(ladder)
-    kept, zero_rungs, unresolved_rungs = _drop_rungs(ladder, where, settings['left_out_share'],
+    n_rungs = len(rungs)
+    kept, zero_rungs, unresolved_rungs = _drop_rungs(rungs, where, settings['left_out_share'],
                                                      settings['min_gamma_points'])
     counts = {'zero_rungs': zero_rungs, 'unresolved_rungs': unresolved_rungs}
     unfittable = _unfittable_ladder(kept, where, zero_rungs == n_rungs)
@@ -526,83 +521,39 @@ def fit_ladder(ladder: pd.DataFrame, settings: Mapping[str, Any], where: str) ->
             **counts, **diagnostics, **per_gamma}
 
 
-def _post_process_and_correct(df: pd.DataFrame, sweep_grid: Optional[Dict[str, Any]], settings: Mapping[str, Any],
-                              chunking_mode: str = 'permuted', n_tasks_created: int = 0) -> List[Dict[str, Any]]:
-    """One fit (:func:`fit_ladder`) for every configuration and repeat of the rungs of ``df``."""
-    valid_df = df.dropna(subset=['gamma', 'train_mi'])
-    if valid_df.empty:
-        raise InsufficientDataError("The rigorous fit has no rung with a value, because every training of the "
-                                    "ladder failed. It has nothing to extrapolate.")
-    group_keys = list(sweep_grid.keys()) if sweep_grid else []
-    # If there are no sweep parameters, group the whole dataframe as one.
-    if not group_keys:
-        group_keys.append('dummy_group')
-        valid_df = valid_df.copy()
-        valid_df['dummy_group'] = 0
-    # Group on a scalar when there is exactly one key. A length-1 list yields a scalar key today and a
-    # length-1 tuple in a future pandas. The key is normalised to a tuple either way.
-    grouper = group_keys[0] if len(group_keys) == 1 else group_keys
-    corrected_results = []
-    for params, group in valid_df.groupby(grouper):
-        param_values = params if isinstance(params, tuple) else (params,)
-        param_dict = dict(zip(group_keys, param_values))
-        param_dict.update(fit_ladder(group, settings, _fit_label(param_dict)),
-                          chunking_mode=chunking_mode, n_tasks_created=n_tasks_created)
-        param_dict.pop('dummy_group', None)
-        corrected_results.append(param_dict)
-    return corrected_results
-
-
 # ---------------------------------------------------------------------------
-# AnalysisWorkflow class
+# The ladder
 # ---------------------------------------------------------------------------
 
 class _Chunker:
-    """The data of a rigorous call cut into the chunks of its gamma ladder, the one way both rigorous
-    paths cut them (``AnalysisWorkflow._prepare_tasks`` and :func:`run_rigorous_scalar_analysis`).
+    """The rows of a plan cut into the chunks of the gamma ladder.
 
-    At each gamma one ordering of the rows is split into gamma equal chunks, so
-    the chunks at gamma=2 are halves of the data at gamma=1, and every gamma
-    sees the same data at a different size. Rows in time order are cut into
-    contiguous stretches: a blocked split inside a chunk takes contiguous blocks
-    of the order it receives, and a chunk of shuffled rows would make those
-    blocks random in time, the leak the blocked split is there to prevent. Rows
-    in time order are those whose builder recorded their geometry
-    (:mod:`neural_mi.data.rows`), and the rows of a plan that each chunk's task
-    builds itself. Other rows are cut in a random order, which keeps each chunk
-    representative of the whole when rows are independent.
-    ``temporal_chunking`` overrides the choice for rows that exist already.
-    Contiguous chunks trade that representativeness for time order: on a
-    process that drifts, chunks at high gamma sample different stretches, which
-    ``per_gamma_train_mi_spread`` shows.
+    At each gamma one ordering of the rows is split into gamma equal chunks. The chunks at gamma=2 are
+    therefore the two halves of the data at gamma=1. Every gamma sees the same data at another size.
 
-    Raw streams that each chunk's task windows come as their row plan
-    (:class:`~neural_mi.data.plan.RowPlan`), the quantity's or, for raw X and Y
-    with a processor, the pair's. A chunk is then the plan of its rows
-    (:meth:`~neural_mi.data.plan.RowPlan.cut`), whose rows every task of the
-    chunk reads.
+    Rows in time order are cut into contiguous stretches. A blocked split inside a chunk takes contiguous
+    blocks of the order that it receives, so that no held-out row lies next to a training row in time. In a
+    chunk of shuffled rows these blocks would be random in time, so held-out rows would lie next to training
+    rows. Rows are in time order when their geometry is recorded (:mod:`neural_mi.data.rows`) or when each
+    task windows raw streams itself. Other rows are cut in a random order, so that each chunk represents the
+    whole data when the rows are independent. ``temporal_chunking`` overrides the choice for rows that exist
+    already. On a process that drifts, contiguous chunks at a high gamma sample different stretches of it. The
+    spread of the chunks at each gamma (``per_gamma_train_mi_spread``) shows this.
+
+    A chunk is the plan of its rows (:meth:`~neural_mi.data.plan.RowPlan.cut`). Every term of its rung reads it.
     """
 
-    def __init__(self, x_data, y_data, params: Dict[str, Any], *, temporal_chunking: Optional[bool] = None):
-        if isinstance(x_data, RowPlan):
-            self.plan = x_data
-        elif params.get('processor_type_x') is not None and getattr(x_data, 'ndim', None) != 3:
-            self.plan = pair_plan(x_data, y_data, params)
-        else:
-            self.plan = None
-        raw = self.plan is not None and self.plan.route != 'rows'
-        if self.plan is not None:
-            self.n = len(self.plan)
-            in_time = raw or self.plan.geometry() is not None or rows_in_time(params)
-        else:
-            self.n = x_data.shape[0] if hasattr(x_data, 'shape') else len(x_data)
-            in_time = rows_in_time(params)
+    def __init__(self, plan: RowPlan, params: Dict[str, Any], *, temporal_chunking: Optional[bool] = None):
+        self.plan = plan
+        self.n = len(plan)
+        raw = plan.route != 'rows'
         if raw and temporal_chunking is False:
             raise ValueError(
                 "Rigorous(temporal_chunking=False) cannot apply here: each chunk's task windows a raw "
                 "recording for itself, and a chunk of a recording is a stretch of it. Leave "
                 "temporal_chunking unset."
             )
+        in_time = raw or plan.geometry() is not None or rows_in_time(params)
         self.contiguous = in_time if temporal_chunking is None else bool(temporal_chunking)
         self.mode = 'contiguous' if self.contiguous else 'permuted'
         self.seed = setting(params, 'random_seed')
@@ -618,12 +569,77 @@ class _Chunker:
         """The row indices of each chunk at ``gamma``."""
         return np.array_split(self.order, gamma)
 
-    def cut(self, chunk: np.ndarray, arrays: Dict[str, Any]) -> Dict[str, Any]:
-        """``arrays`` cut to one chunk: ``'x'``, ``'y'`` and any extra array by name, or for a plan
-        ``{'x': the chunk's plan, 'y': None}``."""
-        if self.plan is not None:
-            return {'x': self.plan.cut(chunk), 'y': None}
-        return {name: _ensure_cpu(data[chunk]) for name, data in arrays.items()}
+    def cut(self, chunk: np.ndarray) -> RowPlan:
+        """The plan of the rows of one chunk."""
+        return self.plan.cut(chunk)
+
+
+def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]],
+           settings: Mapping[str, Any], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
+    """One fit for every configuration and repeat of ``grid``.
+
+    ``quantity`` is a kind of ``QUANTITIES`` or its name. ``settings`` are the resolved settings of the
+    correction (:func:`neural_mi.defaults.rigorous_settings`). For every configuration, repeat and value of
+    gamma, :class:`_Chunker` cuts the rows of ``plan`` into gamma chunks. Every term of the quantity trains on
+    each chunk with the role ``gamma{g}chunk{c}``. The terms of a rung therefore read the same rows. The rungs
+    draw their seeds independently of each other (neural_mi/seeds.py). All the trainings of the call go to the
+    runner in one list. The rung of a quantity of one term is the result of its network. The rung of a
+    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.estimate.rung_of`).
+    :func:`fit_ladder` then fits the rungs of each configuration and repeat.
+
+    Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the
+    grid, the fit, ``chunking_mode``, ``n_tasks_created`` (the number of rungs of the ladder) and ``rungs``
+    (the table of the rungs that the fit read). Raises ``InsufficientDataError`` when no rung of the call has
+    a value.
+    """
+    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
+    several = len(kind.terms) > 1
+    configs, run_ids = split_grid(grid)
+    tasks, ladders = [], []
+    for config in configs:
+        chunker = _Chunker(plan, merge_grid_values(params, config), temporal_chunking=settings['temporal_chunking'])
+        for run_id in run_ids:
+            point = {**config, 'run_id': run_id}
+            values = {key: point[key] for key in grid or {}}
+            repeat = merge_grid_values(params, values)
+            chunker.reorder(repeat.get('run_id', 0))
+            rungs = []
+            for gamma in settings['gamma_range']:
+                chunks = chunker.chunks(gamma)
+                _warn_if_chunks_small(gamma, chunks, repeat)
+                for c, rows in enumerate(chunks):
+                    chunk_plan = chunker.cut(rows)
+                    role = f"gamma{gamma}chunk{c}"
+                    rung = {**repeat, 'gamma': gamma, 'chunk': c, '_role': role}
+                    rungs.append((gamma, c, len(tasks)))
+                    for term in kind.terms:
+                        # Each saved network is named by its values of the grid, its rung and its term.
+                        labels = dict(values, gamma=gamma, chunk=c, **({'component': term.key} if several else {}))
+                        task_params = with_model_labels(rung, **labels)
+                        if several:
+                            task_params = {**task_params, '_difference_term': True}
+                        tasks.append((TermRows(chunk_plan, Roles(x=term.x, y=term.y)), None, task_params,
+                                      f"{role}_{term.key}"))
+            ladders.append((values, chunker.mode, rungs))
+    logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks for {len(ladders)} "
+                f"configuration(s) and repeat(s).")
+    results = run_tasks(tasks, n_workers=n_workers, desc="Gamma ladder", show_progress=setting(params, 'show_progress'))
+    tables = []
+    for values, mode, rungs in ladders:
+        records = []
+        for gamma, c, first in rungs:
+            trained = results[first:first + len(kind.terms)]
+            record = (rung_of(kind, {term.key: [result] for term, result in zip(kind.terms, trained)})
+                      if several else dict(trained[0]))
+            records.append({**record, 'gamma': gamma, 'chunk': c})
+        tables.append(pd.DataFrame(records))
+    if not any('train_mi' in table and pd.to_numeric(table['train_mi'], errors='coerce').notna().any()
+               for table in tables):
+        raise InsufficientDataError("The rigorous fit has no rung with a value, because every training of the "
+                                    "ladder failed. It has nothing to extrapolate.")
+    return [{**values, **fit_ladder(table, settings, _fit_label(values)), 'chunking_mode': mode,
+             'n_tasks_created': len(rungs), 'rungs': table}
+            for (values, mode, rungs), table in zip(ladders, tables)]
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any]) -> None:
@@ -656,377 +672,6 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
             f"Training(min_reliable_samples=...) to move this line.",
             UserWarning, stacklevel=user_stacklevel()
         )
-
-
-class AnalysisWorkflow:
-    """Orchestrates the rigorous, multi-step analysis for bias correction."""
-
-    def __init__(self, x_data, y_data, base_params, **kwargs):
-        """
-        Parameters
-        ----------
-        x_data : torch.Tensor
-            Preprocessed data for variable X.
-        y_data : torch.Tensor
-            Preprocessed data for variable Y.
-        base_params : Dict[str, Any]
-            A dictionary of fixed parameters for the MI estimator's trainer.
-        **kwargs : Dict[str, Any]
-            Additional keyword arguments to be added to ``base_params``.
-        """
-        # The plan of the pair (estimate.pair_plan), whose chunks the tasks read.
-        self.x_data, self.y_data = pair_plan(x_data, y_data, base_params), None
-        # Copy so callers of run_rigorous_analysis() (or AnalysisWorkflow
-        # directly) never see their base_params dict mutated in place.
-        self.base_params = dict(base_params)
-        self.base_params.update(kwargs)
-
-    def run(self, param_grid: Optional[Dict[str, List]] = None, n_workers: Optional[int] = None,
-            **given) -> Dict[str, Any]:
-        """Executes the full rigorous analysis workflow.
-
-        This involves preparing tasks for different data subsets (controlled by
-        *gamma*), running them in parallel, and then applying a post-processing
-        and bias correction step to the aggregated results.
-
-        Parameters
-        ----------
-        param_grid : Dict[str, List], optional
-            A grid of hyperparameters to sweep over in addition to the gamma sweep.
-        gamma_range : range, optional
-            The range of gamma values to use for data subsampling.
-            Defaults to ``range(1, 11)``.
-        n_workers : int, optional
-            The number of worker processes to use. Defaults to 1.
-        temporal_chunking : bool, optional
-            Contiguous (``True``) or permuted (``False``) chunks, overriding
-            the choice :class:`_Chunker` makes from the rows' recorded
-            geometry. ``None`` (default) leaves the choice to it.
-        **kwargs : Dict[str, Any]
-            Additional keyword arguments for the bias correction, such as
-            ``curvature_t_threshold``, ``min_gamma_points``, ``confidence_level``,
-            ``residual_threshold`` and ``leverage_threshold``.
-
-        Returns
-        -------
-        Dict[str, Any]
-            A dictionary containing:
-
-            - ``'corrected_results'`` : list of per-group correction dicts.
-              Each includes ``'chunking_mode'`` (``'contiguous'`` or
-              ``'permuted'``, the resolved choice above),
-              ``'n_tasks_created'``, ``'per_gamma_train_mi_spread'``,
-              ``'per_gamma_ceiling_mi'``, and ``'per_gamma_saturation'``.
-            - ``'raw_results_df'`` (pd.DataFrame): raw sweep results with one
-              row per training run.  Key columns: ``gamma``, ``train_mi``.
-        """
-        n_workers = n_workers if n_workers is not None else 1
-        settings = rigorous_settings(given)
-        gamma_range = settings['gamma_range']
-        show_progress = setting(self.base_params, 'show_progress')
-        logger.info(f"Starting rigorous analysis with {n_workers} workers...")
-        tasks = self._prepare_tasks(param_grid, gamma_range, temporal_chunking=settings['temporal_chunking'])
-        if not tasks:
-            return {"corrected_results": [], "raw_results_df": pd.DataFrame()}
-
-        # gamma_range=range(1, 11) makes sum(1..10) = 55 tasks per
-        # configuration. Checked, since a truncated ladder would invalidate
-        # every extrapolation.
-        expected_per_combo = sum(gamma_range)
-        n_combos = max(1, len(_product(param_grid or {})))
-        expected_total = expected_per_combo * n_combos
-        if len(tasks) != expected_total:
-            warnings.warn(
-                f"Rigorous analysis expected {expected_total} tasks "
-                f"({n_combos} combo(s) x sum(gamma_range)={expected_per_combo}) "
-                f"and created {len(tasks)}. The gamma ladder may be truncated. "
-                f"Check it before trusting the extrapolation.",
-                UserWarning, stacklevel=user_stacklevel()
-            )
-
-        raw_results = run_tasks(tasks, n_workers=n_workers, desc="Rigorous analysis", show_progress=show_progress)
-
-        logger.info("All training tasks finished. Performing bias correction...")
-        raw_results_df = pd.DataFrame(raw_results)
-
-        corrected_results = _post_process_and_correct(raw_results_df, param_grid, settings,
-                                                       chunking_mode=self.resolved_chunking_mode,
-                                                       n_tasks_created=len(tasks))
-        return {"corrected_results": corrected_results, "raw_results_df": raw_results_df}
-
-    def _prepare_tasks(self, param_grid: Optional[Dict[str, List]], gamma_range,
-                       temporal_chunking: Optional[bool] = None) -> List[tuple]:
-        """One training task per chunk of the gamma ladder, for every configuration of ``param_grid``.
-
-        :class:`_Chunker` cuts the chunks, as it does for
-        :func:`run_rigorous_scalar_analysis`: contiguous for rows in time order,
-        permuted otherwise, and ``temporal_chunking`` overrides that. Each
-        repeat draws its own ordering, which its configurations share.
-        """
-        tasks = []
-        run_id_base = str(uuid.uuid4())
-        param_grid = param_grid or {}
-
-        param_combinations = _product(param_grid)
-
-        # Raw data reach this path only when each chunk's task windows them,
-        # whose rows move under shift_windows. run.py windows everything else
-        # once.
-        chunker = _Chunker(self.x_data, self.y_data, self.base_params,
-                           temporal_chunking=temporal_chunking)
-        self.resolved_chunking_mode = chunker.mode
-
-        for i_combo, params in enumerate(param_combinations):
-            current_params = merge_grid_values(self.base_params, params)
-            chunker.reorder(current_params.get('run_id', 0))
-            for gamma in gamma_range:
-                current_params['gamma'] = gamma
-                chunks = chunker.chunks(gamma)
-                _warn_if_chunks_small(gamma, chunks, current_params)
-                for i_subset, subset_indices in enumerate(chunks):
-                    rows = TermRows(chunker.cut(subset_indices, {'x': self.x_data})['x'], PAIR)
-                    task_run_id = f"{run_id_base}_c{i_combo}_g{gamma}_s{i_subset}"
-                    # A rung's network has a role of its own in its repeat, so the
-                    # rungs draw independently (neural_mi/seeds.py).
-                    chunk_params = {**current_params, '_role': f"gamma{gamma}chunk{i_subset}",
-                                    'chunk': i_subset}
-                    task_params = with_model_labels(chunk_params, **params, gamma=gamma, chunk=i_subset)
-                    tasks.append((rows, None, task_params.copy(), task_run_id))
-
-        self.n_tasks_created = len(tasks)
-        logger.info(
-            f"Rigorous analysis: created {len(tasks)} training tasks "
-            f"({len(param_combinations)} param combo(s) x sum(gamma_range)={sum(gamma_range)} "
-            f"chunks each, chunking={self.resolved_chunking_mode})."
-        )
-        return tasks
-
-
-# ---------------------------------------------------------------------------
-# Public entry points
-# ---------------------------------------------------------------------------
-
-def run_rigorous_analysis(
-    x_data,
-    y_data,
-    base_params: Dict[str, Any],
-    sweep_grid: Optional[Dict[str, List]] = None,
-    n_workers: Optional[int] = None,
-    **settings,
-) -> Dict[str, Any]:
-    """Estimate MI via rigorous, bias-corrected finite-data extrapolation.
-
-    Trains models on subsets of decreasing size (parameterised by *gamma*)
-    and extrapolates the relationship to the infinite-data limit.  Each
-    per-run MI estimate is ``train_mi`` (training-partition MI at the
-    best-generalising checkpoint), consistent with every other mode.
-
-    Parameters
-    ----------
-    x_data : torch.Tensor
-        Preprocessed data for variable X, shape ``(n_samples, n_channels, window_size)``.
-    y_data : torch.Tensor
-        Preprocessed data for variable Y, same leading dimension as *x_data*.
-    base_params : Dict[str, Any]
-        Fixed parameters for the MI estimator.
-    sweep_grid : Dict[str, List], optional
-        Optional hyperparameter grid (e.g. ``{'run_id': range(5)}``).
-    gamma_range : range or sequence of int, optional
-        Values of *gamma* (data-fraction denominators) to sweep over.
-        Defaults to ``range(1, 11)``.
-    n_workers : int or None, optional
-        Number of parallel workers. ``None`` uses a single process.
-    **kwargs
-        Additional keyword arguments forwarded to ``AnalysisWorkflow.run()``.
-        Common ones: ``curvature_t_threshold``, ``min_gamma_points``, ``confidence_level``,
-        ``residual_threshold``, ``leverage_threshold``.
-
-    Returns
-    -------
-    Dict[str, Any]
-        Same dictionary returned by ``AnalysisWorkflow.run()``.  Key entries:
-
-        - ``'corrected_results'`` : list of per-group correction dicts.
-        - ``'raw_results_df'`` (pd.DataFrame): raw sweep results.
-    """
-    workflow = AnalysisWorkflow(x_data, y_data, base_params)
-    return workflow.run(param_grid=sweep_grid or {}, n_workers=n_workers, **settings)
-
-
-def _run_scalar_fn_task(args: tuple) -> Dict[str, Any]:
-    """Top-level, picklable wrapper for one gamma-chunk ``scalar_fn`` call.
-
-    Must be module-level (not a closure) so it, and the ``scalar_fn`` it
-    carries, can be pickled for a ``multiprocessing`` 'spawn' pool.  Catches
-    its own exceptions instead of letting them propagate through
-    ``pool.imap``, which would otherwise abort every remaining task instead
-    of just skipping the failed gamma-chunk (matching the sequential path's
-    per-task try/except behaviour).
-    """
-    scalar_fn, x_sub, y_sub, params, extra_sub, extra_kwargs, gamma, chunk, chunk_size = args
-    params = with_model_labels(params, gamma=gamma, chunk=chunk)
-    try:
-        # A chunk's combined value is one point on the ladder, never the
-        # reported result, so the checks on a combined quantity stay quiet here.
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', CombinationWarning)
-            value = scalar_fn(x_sub, y_sub, params, **extra_sub, **(extra_kwargs or {}))
-        # A scalar_fn returns its value, or a rung (quantity.rung): the value with the
-        # paths of the networks it saved and the diagnosis of its joint term's curve.
-        rung = value if isinstance(value, dict) else {'train_mi': value}
-        return {'gamma': gamma, 'chunk': chunk, 'train_mi': rung['train_mi'], '_error': None,
-                'model_path': rung.get('model_path'), 'curve_diagnosis': rung.get('curve_diagnosis')}
-    except Exception as exc:
-        return {'gamma': gamma, 'chunk': chunk, 'train_mi': None,
-                '_error': f"gamma={gamma} (chunk size={chunk_size}): {exc}"}
-
-
-def run_rigorous_scalar_analysis(
-    scalar_fn,
-    x_data,
-    y_data,
-    base_params: Dict[str, Any],
-    extra_data: Optional[Dict[str, Any]] = None,
-    extra_kwargs: Optional[Dict[str, Any]] = None,
-    n_workers: Optional[int] = None,
-    **given,
-) -> Dict[str, Any]:
-    """Bias-corrected estimation of a compound scalar quantity via rigorous extrapolation.
-
-    Used by conditional and transfer MI modes to apply the same finite-data
-    bias correction to arbitrary scalar functions of the data (e.g. conditional
-    MI, transfer entropy) without requiring a full ``AnalysisWorkflow`` training
-    loop.
-
-    The function calls ``scalar_fn`` on progressively smaller subsets of the
-    data (controlled by *gamma*), collects the scalar outputs, and extrapolates
-    to the infinite-data limit using the same WLS linear fit as the standard
-    rigorous analysis.  The gamma-chunk calls are independent of one another
-    and are dispatched to a ``multiprocessing`` pool of ``n_workers`` workers
-    when more than one is requested, exactly like ``AnalysisWorkflow.run()``
-    does for plain ``mode='rigorous'``.
-
-    Parameters
-    ----------
-    scalar_fn : callable
-        A **module-level, picklable** function with signature
-        ``scalar_fn(x_sub, y_sub, params, **extra_sub, **extra_kwargs)``.
-        It returns a single scalar MI (or MI-like) value, or a rung
-        (:func:`neural_mi.analysis.quantity.rung`): a dict with the value under
-        ``'train_mi'``, the saved networks under ``'model_path'`` and the
-        diagnosis of the joint term's held-out curve under
-        ``'curve_diagnosis'``. A rung whose diagnosis is ``'not resolved'`` is
-        left out of the fit. It cannot be a closure or lambda when
-        ``n_workers > 1``, since it is sent to worker processes by reference.
-    x_data : array-like, shape (N, ...)
-        Data for variable X.  The first axis is the sample axis.
-    y_data : array-like, shape (N, ...)
-        Data for variable Y.  Same leading dimension as *x_data*.
-    base_params : Dict[str, Any]
-        Fixed parameters passed to ``scalar_fn`` as the ``params`` positional
-        argument.  A shallow copy is made for each call.
-    extra_data : dict of array-like, optional
-        Additional arrays (keyed by name) to subsample alongside *x_data* and
-        *y_data*.  Each array must have the same leading dimension N.  The
-        subsampled arrays are passed as keyword arguments to ``scalar_fn``.
-    extra_kwargs : dict, optional
-        Fixed keyword arguments forwarded verbatim to every ``scalar_fn`` call
-        (not subsampled).
-    n_workers : int or None, optional
-        Number of parallel worker processes for the gamma-chunk tasks.
-        ``None`` or ``<= 1`` runs sequentially.  Defaults to ``None``.
-    **given
-        The settings of the correction, each left unset for its default
-        (:data:`neural_mi.defaults.RIGOROUS_SETTINGS`): ``gamma_range``,
-        ``temporal_chunking``, ``curvature_t_threshold``, ``min_gamma_points``,
-        ``confidence_level``, ``residual_threshold``, ``leverage_threshold``
-        and ``left_out_share``.
-    Returns
-    -------
-    Dict[str, Any]
-        A dictionary with the following keys:
-
-        - ``'mi_corrected'`` (float): bias-corrected scalar estimate.
-        - ``'mi_error'`` (float): half-width of the confidence interval.
-        - ``'slope'`` (float): slope of the WLS fit (bias per unit gamma).
-        - ``'is_reliable'`` (bool): True when all of: a linear region was
-          actually found (``linear_region_found``), enough gamma points were
-          retained (``enough_gamma_points``), ``leverage_warning`` is False, and
-          no gamma used in the fit is ceiling-saturated.
-          ``fit_quality_warning`` does **not** affect this flag (see below).
-        - ``'linear_region_found'`` (bool): whether the curvature criterion was
-          satisfied on the gammas that were used.  False means the search
-          reached ``min_gamma_points`` without the fit ever looking linear, so
-          the extrapolation is being done on a set that failed the check.  This
-          is reported separately from ``enough_gamma_points`` so the two
-          distinct failure modes can be told apart.
-        - ``'enough_gamma_points'`` (bool): whether
-          ``len(gammas_used) >= min_gamma_points``.
-        - ``'gammas_used'`` (list of int): gamma values in the linear region.
-        - ``'raw_results_df'`` (pd.DataFrame): one row per successful chunk call.
-        - ``'fit_quality_warning'`` (bool): informational only; large studentized
-          residuals arising from heteroscedastic WLS noise.  Does **not** affect
-          ``is_reliable``.
-        - ``'leverage_warning'`` : bool
-        - ``'r_squared'`` : float
-        - ``'max_abs_residual'`` : float
-        - ``'loo_intercept_shift'`` : float
-
-    Raises
-    ------
-    InsufficientDataError
-        If no row is collected, because every ``scalar_fn`` call failed. A
-        ladder with one value of gamma, or with fewer than
-        ``min_gamma_points`` values, gives a warning and an unreliable fit, as
-        ``mode='rigorous'`` does.
-    """
-    # A plan (conditional MI, interaction information) is cut into the plans of
-    # its chunks. mode='transfer' passes raw 2-D series, which its histories
-    # are built from by offset and which no processor windows.
-    settings = rigorous_settings(given)
-    chunker = _Chunker(x_data, y_data, base_params, temporal_chunking=settings['temporal_chunking'])
-    resolved_chunking_mode = chunker.mode
-
-    tasks = []
-    for gamma in settings['gamma_range']:
-        chunks = chunker.chunks(gamma)
-        _warn_if_chunks_small(gamma, chunks, base_params)
-        for chunk, chunk_idx in enumerate(chunks):
-            cut = chunker.cut(chunk_idx, {'x': x_data, 'y': y_data, **(extra_data or {})})
-            extra_sub = {key: cut[key] for key in (extra_data or {}) if key in cut}
-            # Every term of the rung shares its role, so they read the same rows,
-            # and the rungs draw independently (neural_mi/seeds.py).
-            tasks.append((scalar_fn, cut['x'], cut['y'], {**base_params, '_role': f"gamma{gamma}chunk{chunk}"},
-                         extra_sub, extra_kwargs, gamma, chunk, len(chunk_idx)))
-
-    raw_rows = run_tasks(tasks, _run_scalar_fn_task, n_workers=n_workers, desc="Rigorous scalar analysis",
-                         show_progress=setting(base_params, 'show_progress'))
-
-    rows = []
-    for r in raw_rows:
-        if r['_error'] is not None:
-            warnings.warn(f"Rigorous fit (rigorous=True): the estimate for one chunk failed: {r['_error']}",
-                          UserWarning, stacklevel=user_stacklevel())
-        else:
-            row = {'gamma': r['gamma'], 'chunk': r['chunk'], 'train_mi': r['train_mi']}
-            for key in ('model_path', 'curve_diagnosis'):
-                if r.get(key):
-                    row[key] = r[key]
-            rows.append(row)
-
-    if not rows:
-        raise InsufficientDataError(
-            "The rigorous fit collected no chunk estimate, because the estimate of every chunk failed. "
-            "It has nothing to extrapolate."
-        )
-
-    ladder = pd.DataFrame(rows, columns=['gamma', 'chunk', 'train_mi']
-                          + [key for key in ('model_path', 'curve_diagnosis')
-                             if any(key in r for r in rows)])
-    # The fit uses the rungs that produced a value and resolved. The ladder
-    # reported in raw_results_df keeps every rung.
-    fit = fit_ladder(ladder, settings, "Rigorous fit (rigorous=True): ")
-    return {**fit, 'raw_results_df': ladder, 'chunking_mode': resolved_chunking_mode, 'n_tasks_created': len(tasks)}
 
 
 def check_rigorous_settings(validator) -> None:

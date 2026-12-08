@@ -2,10 +2,9 @@
 import pandas as pd
 import numpy as np
 import torch
-from neural_mi.analysis.rigorous import _find_linear_region as find_linear_region
-from neural_mi.analysis.rigorous import _extrapolate_mi as extrapolate_mi
-from neural_mi.analysis.rigorous import _post_process_and_correct
-from neural_mi.analysis.rigorous import AnalysisWorkflow
+from neural_mi.analysis.ladder import _find_linear_region as find_linear_region
+from neural_mi.analysis.ladder import _extrapolate_mi as extrapolate_mi
+from neural_mi.analysis.ladder import fit_ladder
 
 class TestWorkflowInternals:
     def test_find_linear_region(self):
@@ -116,15 +115,10 @@ class TestWorkflowInternals:
         # prediction interval must be at least as wide as the confidence interval
         assert mi_error_pred >= mi_error - 1e-9
 
-    def test_post_process_and_correct(self):
-        df = pd.DataFrame({
-            'gamma': [1, 2, 3, 4, 5] * 2,
-            'train_mi': [5, 4, 3, 2, 1] * 2, # Two identical runs
-            'param': ['a'] * 5 + ['b'] * 5
-        })
+    def test_fit_ladder(self):
+        """Two identical chunks at each gamma of a straight ladder extrapolate to its intercept."""
+        df = pd.DataFrame({'gamma': [1, 2, 3, 4, 5] * 2, 'train_mi': [5, 4, 3, 2, 1] * 2})
 
         from neural_mi.defaults import rigorous_settings
-        results = _post_process_and_correct(
-            df, {'param': ['a', 'b']}, rigorous_settings({'min_gamma_points': 3, 'confidence_level': 0.95}))
-        assert len(results) == 2
-        assert results[0]['mi_corrected'] is not None
+        fit = fit_ladder(df, rigorous_settings({'min_gamma_points': 3, 'confidence_level': 0.95}), "Fit for this call: ")
+        assert np.isclose(fit['mi_corrected'], 6.0)

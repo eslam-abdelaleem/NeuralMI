@@ -237,9 +237,8 @@ class TestTransferRigorous:
 
 _NATS_TO_BITS = 1 / math.log(2)
 
-# A fixed stand-in for run_rigorous_scalar_analysis's return value -- mocking
-# the training-dependent computation out entirely isolates the unit-conversion
-# bug from unrelated run-to-run training variance.
+# A fixed stand-in for the one fit that the ladder returns. Mocking the training out entirely isolates the
+# conversion of the units from the variance of training.
 _FIXED_RIG_RESULT = {
     'mi_corrected': 1.0, 'mi_error': 0.1, 'mi_error_pred': 0.2, 'slope': -0.05,
     'is_reliable': True, 'gammas_used': [1, 2, 3], 'r_squared': 0.9,
@@ -249,8 +248,8 @@ _FIXED_RIG_RESULT = {
 
 
 def _fixed_rig_result():
-    return dict(_FIXED_RIG_RESULT,
-               raw_results_df=pd.DataFrame({'gamma': [1, 2, 3], 'train_mi': [1.2, 1.1, 1.0]}))
+    return [dict(_FIXED_RIG_RESULT,
+                 rungs=pd.DataFrame({'gamma': [1, 2, 3], 'chunk': [0, 0, 0], 'train_mi': [1.2, 1.1, 1.0]}))]
 
 
 class TestRigorousConditionalTransferUnitConversion:
@@ -276,7 +275,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.modes.run_rigorous_scalar_analysis',
+        with patch('neural_mi.analysis.modes.ladder',
                   return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='conditional', output=Output(units='bits'),
                              conditional=Conditional(w_data=w, rigorous=True, min_gamma_points=3),
@@ -300,7 +299,7 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.modes.run_rigorous_scalar_analysis',
+        with patch('neural_mi.analysis.modes.ladder',
                   return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='transfer', output=Output(units='bits'),
                              transfer=Transfer(history_window=4, rigorous=True, min_gamma_points=3),
