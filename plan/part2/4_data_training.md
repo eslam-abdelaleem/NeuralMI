@@ -936,6 +936,8 @@ seams. Each step below moves one part out without changing what it computes, and
 S-02 guards every step. A step may claim that the numbers are unchanged only after it has checked
 that the random draws keep their order.
 
+**After the second review.** The review of phase T (8 Dec 2026) found that the count for `'linear'` of a stream slower than the grid counted the rows after its last sample as filled. A transfer entropy with a stream at 33 Hz promised 1998 rows, and the call with `'linear'` kept 1997. W-16 h3 counts from the reading of `'linear'` itself (`ContinuousWindowDataset.linear_reading`, `MissingRows.linear`). A test compares the count with a call that uses `'linear'` at three rates and two strides.
+
 ### T-01 The split helpers become functions
 
 **After Part 1.** `held_out_rows`, `rows_to_fill_a_batch` and `too_few_held_out` are already

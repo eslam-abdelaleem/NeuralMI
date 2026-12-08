@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the count of the rows that 'linear' keeps for a slower stream
+
+The message about the dropped rows of a quantity over time gives the rows that `interpolation_method='linear'` keeps for a stream that is slower than the grid. It counted every row between two samples of the stream as filled. A row after the last sample has no sample after it, so `'linear'` leaves it missing. This holds also for a row after the last sample that the default reading gives that sample. A transfer entropy with a stream at 33 Hz on a grid of 100 Hz promised 1998 rows, and the call with `'linear'` kept 1997. The windower of the stream now reads the rows with `'linear'` itself (`ContinuousWindowDataset.linear_reading`), and the message counts from that reading. A time filter of `Preprocessing` extends these marks as it extends those of the remedy for holes. The review of phase T found the difference.
+
 ### Changed: the encoders share what they repeated
 
 `GRU` and `LSTM` were two nearly identical classes. They are now the two registered names of one recurrent encoder (`_Recurrent`), and the cell is a class attribute of each name. The parameters keep the name of the cell (`gru.` and `lstm.`), so a saved network loads as before. One helper (`_xavier`) draws the initial weights that six methods drew. The built-in encoders no longer accept `**kwargs`, so a mistyped setting raises a `TypeError` that names it. A script compared the initial weights of nine of the ten built-in encoders under one seed before and after the change. The names and the values of every parameter are the same. The tenth, the pretrained backbone, changed only in its signature. No number of the snapshot changed.

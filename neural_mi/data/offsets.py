@@ -40,7 +40,8 @@ class MissingRows:
     rows that it keeps, ``created`` the rows that an interpolation read between
     samples, ``gaps`` the ``gap_multiple`` and ``methods`` the
     ``interpolation_method`` of each stream. ``between`` marks the missing rows
-    between the samples of a stream that is slower than the grid.
+    between the samples of a stream that is slower than the grid, and ``linear``
+    the rows of such a stream that ``'linear'`` keeps.
     """
     rows: Dict[str, np.ndarray]
     periods: Dict[str, float]
@@ -52,6 +53,7 @@ class MissingRows:
     gaps: Dict[str, float] = dataclasses.field(default_factory=dict)
     between: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     methods: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    linear: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
     approximate: frozenset = frozenset()
 
     def with_rows(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
@@ -63,24 +65,35 @@ class MissingRows:
         (:func:`neural_mi.data.streams.missing_after`). A time transform marks the rows that its filter computes
         from a missing row, up to its order after each missing row. The rows that the remedy of such a stream
         keeps lose the same reach after each row that the remedy leaves missing. The filter that the remedy
-        would fit can have another order, so the count of the remedy becomes an estimate (``approximate``)."""
-        remedy, approximate = dict(self.remedy), set(self.approximate)
+        would fit can have another order, so the count of the remedy becomes an estimate (``approximate``). The
+        rows that ``'linear'`` keeps for a slower stream lose the same reach."""
+        remedy, linear, approximate = dict(self.remedy), dict(self.linear), set(self.approximate)
         for name, after in rows.items():
             before = np.asarray(self.rows.get(name, np.zeros(len(after), dtype=bool)), dtype=bool)
             added = np.asarray(after, dtype=bool) & ~before
-            if name not in remedy or not added.any():
+            if (name not in remedy and name not in linear) or not added.any():
                 continue
             index = np.arange(len(before))
             last = np.maximum.accumulate(np.where(before, index, -1))
             reach = int(np.max((index - last)[added & (last >= 0)], initial=0))
-            gap, kept = remedy[name]
-            missing = ~np.asarray(kept, dtype=bool)
-            reached = missing.copy()
-            for shift in range(1, reach + 1):
-                reached[shift:] |= missing[:-shift]
-            remedy[name] = (gap, ~reached)
+            if name in remedy:
+                gap, kept = remedy[name]
+                remedy[name] = (gap, _reached(kept, reach))
+            if name in linear:
+                linear[name] = _reached(linear[name], reach)
             approximate.add(name)
-        return dataclasses.replace(self, rows=rows, remedy=remedy, approximate=frozenset(approximate))
+        return dataclasses.replace(self, rows=rows, remedy=remedy, linear=linear,
+                                   approximate=frozenset(approximate))
+
+
+def _reached(kept: np.ndarray, reach: int) -> np.ndarray:
+    """The rows of ``kept`` that a time filter of order ``reach`` still computes from kept rows: each missing row
+    also takes the ``reach`` rows after it."""
+    missing = ~np.asarray(kept, dtype=bool)
+    reached = missing.copy()
+    for shift in range(1, reach + 1):
+        reached[shift:] |= missing[:-shift]
+    return ~reached
 
 
 def _named(names) -> str:
@@ -158,8 +171,11 @@ def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', 
             drop.between = built - _rows_left(_touches(read, {name: between}, start, n_positions), stride, phases)[2]
             if drop.between:
                 drop.period, drop.step = missing.periods.get(name), missing.step
-                fixed = dict(marks, **{name: np.asarray(marks[name], dtype=bool) & ~between})
-                drop.linear_keeps = _rows_left(_touches(read, fixed, start, n_positions), stride, phases)[2]
+                if name in missing.linear:
+                    # The rows of a call with 'linear', from its own reading of the stream: a row after the last
+                    # sample has no sample after it, so 'linear' leaves it missing.
+                    fixed = dict(marks, **{name: ~np.asarray(missing.linear[name], dtype=bool)})
+                    drop.linear_keeps = _rows_left(_touches(read, fixed, start, n_positions), stride, phases)[2]
             drop.common, drop.longest = missing.pauses.get(name, (None, None))
             if name in missing.remedy and drop.hole:
                 gap, filled = missing.remedy[name]
@@ -510,7 +526,7 @@ def grid_rows(specs):
                               outside=OrderedDict(plan_rows['outside']), pauses=OrderedDict(plan_rows['pauses']),
                               remedy=OrderedDict(plan_rows['remedy']), created=OrderedDict(created),
                               gaps=OrderedDict(plan_rows['gaps']), methods=OrderedDict(plan_rows['methods']),
-                              between=OrderedDict(plan_rows['between']))
+                              between=OrderedDict(plan_rows['between']), linear=OrderedDict(plan_rows['linear']))
     plan = built.plan
     geometry = RowGeometry(float(plan.step), float(plan.window)) if plan.window is not None else plan.geometry()
     return rows, geometry, missing, plan.reach()

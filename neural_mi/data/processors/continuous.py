@@ -301,6 +301,16 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         starts = np.asarray(self.window_manager.window_times, dtype=float)
         return gap, self._slot_reading(starts, stretches(self.time_vector, self.period, gap), 'linear')['valid']
 
+    def linear_reading(self):
+        """The windows that ``'linear'`` keeps at the current starts, with the ``gap_multiple`` of the stream: the
+        reading of a call that asks for it. ``None`` for a stream whose windows each have a sample of their own.
+        It reads the time stamps only. A window after the last sample of the stream has no sample after it, so
+        ``'linear'`` leaves it missing, also when the default reading gives it the last sample."""
+        if self.window_manager is None or self.unowned is None or not self.unowned.any():
+            return None
+        starts = np.asarray(self.window_manager.window_times, dtype=float)
+        return self._slot_reading(starts, self._stretch, 'linear')['valid']
+
     def _move_with_kind(self, starts: np.ndarray):
         """The windows read with the kind of ``interpolation_method`` at the times of their slots. The kind is
         called once for each stretch, with the slots of the valid windows of that stretch. A slot that lies on a

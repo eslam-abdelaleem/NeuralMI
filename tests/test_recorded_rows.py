@@ -171,3 +171,31 @@ def test_a_strided_row_whose_moved_row_is_missing_stays_unmoved():
         assert set(np.unique(moved)) <= {0.0, float(phase)}
         stayed += int(np.sum(moved == 0)) if phase else 0
     assert stayed == 1
+
+
+@pytest.mark.parametrize('stride', [1, 3])
+@pytest.mark.parametrize('rate', [50.0, 33.0, 25.0])
+def test_the_rows_that_linear_keeps_for_a_slower_stream_are_those_of_a_call_with_linear(rate, stride):
+    """The message about the dropped rows counts the rows that interpolation_method='linear' keeps for a stream
+    that is slower than the grid. A row after the last sample of that stream has no sample after it, so 'linear'
+    leaves it missing, also when the default reading gives it the last sample. The count is the count of a call
+    with 'linear'."""
+    rng = np.random.default_rng(5)
+    n = int(2000 * rate / 100)
+    x, y = rng.standard_normal((n, 1)), rng.standard_normal((2000, 1))
+    spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
+
+    def kept(**x_params):
+        streams = OrderedDict(
+            x=dict(data=x, time=np.arange(n) / rate, processor_type='continuous',
+                   processor_params=dict(window_size=0.01, **x_params)),
+            y=_continuous(y, np.arange(2000) / 100.0, 0.01))
+        series, missing, _ = one_step_series(streams, 'test')
+        dataset = plan_by_offsets(series, spec, stride=stride, shift=stride > 1, missing=missing).build()
+        drops = offset_drops(spec, len(series['x']), missing, stride=1 if stride > 1 else stride,
+                             phases=stride if stride > 1 else 1)[1] if missing is not None else []
+        return len(dataset), drops
+
+    _, drops = kept()
+    promised = next(d for d in drops if d.name == 'x').linear_keeps
+    assert promised == kept(interpolation_method='linear')[0]

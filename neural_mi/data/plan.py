@@ -420,6 +420,12 @@ class RowPlan:
                               if getattr(ds, 'created_values', None) is not None and ds.missing is not None
                               and ds.created_values[~ds.missing].any())
         marked = list(OrderedDict.fromkeys([*missing, *created]))
+        # For a stream slower than the grid, the rows that 'linear' keeps, read as a call with it reads them.
+        linear = OrderedDict()
+        for name in missing:
+            kept = getattr(datasets[name], 'linear_reading', lambda: None)()
+            if kept is not None:
+                linear[name] = kept
         return {'windows': windows, 'times': times, 'origin': origin,
                 'spans': {name: float(self.window) for name in datasets},
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
@@ -427,6 +433,7 @@ class RowPlan:
                 'periods': OrderedDict((name, datasets[name].period) for name in marked),
                 'outside': OrderedDict((name, datasets[name].outside & missing[name]) for name in missing),
                 'between': OrderedDict((name, datasets[name].unowned & missing[name]) for name in missing),
+                'linear': linear,
                 'pauses': OrderedDict((name, (datasets[name].common_hole, datasets[name].longest_pause))
                                       for name in missing),
                 'remedy': OrderedDict((name, datasets[name].remedy()) for name in missing
