@@ -10,15 +10,15 @@ import torch
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, median_filter
 from tqdm.auto import tqdm
-from typing import Dict, Any, Tuple, Optional, List, Callable, Union
+from typing import Dict, Any, Tuple, Optional, List, Callable, Mapping, Union
 import torch.nn as nn
 import copy
 import contextlib
 import time
 
 from neural_mi.data import RowsDataset
-from neural_mi.data.rows import RowGeometry
-from neural_mi.defaults import default_of
+from neural_mi.data.rows import row_geometry
+from neural_mi.defaults import default_of, setting
 from neural_mi.models.critics import _batch_size_of
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
@@ -101,11 +101,13 @@ class Trainer:
                  decoder_output_activation_y: str = default_of('decoder_output_activation_y'),
                  use_amp: Union[bool, str] = default_of('use_amp'),
                  augmentation_params_x: Optional[Dict[str, Any]] = None,
-                 augmentation_params_y: Optional[Dict[str, Any]] = None):
+                 augmentation_params_y: Optional[Dict[str, Any]] = None,
+                 scheduler: Optional[Any] = None, split_seed: Optional[int] = None,
+                 shift_seed: Optional[int] = None):
 
         # The split, the evaluation rows and their subsampling are drawn from
-        # self._rng: NumPy's global state, or a generator of its own once
-        # train() is given a split_seed.
+        # self._rng: NumPy's global state, or a generator of its own that
+        # train() seeds with split_seed.
         self._rng = np.random
         """
         Parameters
@@ -169,6 +171,18 @@ class Trainer:
             ``device.type == 'cuda'`` and is a no-op on CPU/MPS.  ``True`` enables
             explicitly (CUDA only; silently ignored on other devices).  ``False``
             disables entirely.
+        scheduler : torch.optim.lr_scheduler instance, optional
+            A learning-rate scheduler, stepped at the end of each epoch.
+            ``ReduceLROnPlateau`` is stepped with the held-out MI of the epoch as
+            its metric. ``task.py`` builds it from the settings ``scheduler`` and
+            ``scheduler_params`` of the call.
+        split_seed : int, optional
+            Seeds a generator of the run's own for the split, the evaluated rows
+            and their subsampling. Runs given the same split_seed share all three,
+            whatever else draws random numbers, which pairs the terms of a
+            difference. Without it they come from NumPy's global state.
+        shift_seed : int, optional
+            Seeds the generator that the shifts of the rows are drawn from.
        """
         self.device, self.model = device, model.to(device)
         self.estimator_fn, self.optimizer = estimator_fn, optimizer
@@ -188,251 +202,77 @@ class Trainer:
         self.use_amp = use_amp
         self.aug_params_x = augmentation_params_x or {}
         self.aug_params_y = augmentation_params_y or {}
+        self.scheduler, self.split_seed, self.shift_seed = scheduler, split_seed, shift_seed
 
-    def train(self, dataset: RowsDataset, n_epochs: int, batch_size: int,
-              train_fraction: float = default_of('train_fraction'), n_test_blocks: int = default_of('n_test_blocks'),
-              shift_windows: bool = default_of('shift_windows'),
-              shift_seed: Optional[int] = None,
-              split_seed: Optional[int] = None,
-              patience: int = default_of('patience'), smoothing_sigma: float = default_of('smoothing_sigma'), median_window: int = default_of('median_window'),
-              min_improvement: float = default_of('min_improvement'),
-              output_units: str = default_of('output_units'), verbose: bool = default_of('verbose'), show_progress: bool = default_of('show_progress'),
-              split_mode: str = default_of('split_mode'),
-              train_indices: Optional[np.ndarray] = None,
-              test_indices: Optional[np.ndarray] = None,
-              max_eval_samples: int = default_of('max_eval_samples'),
-              train_subset_size: Optional[Union[int, str]] = default_of('train_subset_size'),
-              test_subset_size: Optional[Union[int, str]] = default_of('test_subset_size'),
-              split_gap_fraction: float = default_of('split_gap_fraction'),
-              track_spectral_history: bool = default_of('track_spectral_history'),
-              eval_train: Union[bool, float, int] = default_of('eval_train'),
-              peak_fraction: float = default_of('peak_fraction'),
-              epoch_rule: str = default_of('epoch_rule'),
-              level_noise: float = default_of('level_noise'),
-              start_noise: float = default_of('start_noise'),
-              resolved_noise: float = default_of('resolved_noise'),
-              fast_epochs: int = default_of('fast_epochs'),
-              fall_noise: float = default_of('fall_noise'),
-              top_se: float = default_of('top_se'),
-              band_share: float = default_of('band_share'),
-              clear_se: float = default_of('clear_se'),
-              rising_epochs: int = default_of('rising_epochs'),
-              rising_noise: float = default_of('rising_noise'),
-              ceiling_fraction: float = default_of('ceiling_fraction'),
-              saturation_fraction: float = default_of('saturation_fraction'),
-              saturated_epoch_fraction: float = default_of('saturated_epoch_fraction'),
-              gap_share: float = default_of('gap_share'),
-              nan_streak: int = default_of('nan_streak'),
-              scheduler: Optional[Any] = None,
-              track_embeddings: Union[bool, float, int, str] = default_of('track_embeddings'),
-              return_rotated_embeddings: bool = default_of('return_rotated_embeddings'),
-              rotated_embeddings_per_epoch: bool = default_of('rotated_embeddings_per_epoch'),
-              return_rotation_matrices: bool = default_of('return_rotation_matrices'),
-              rows: Optional[RowGeometry] = None) -> Dict[str, Any]:
+    def train(self, dataset: RowsDataset, settings: Mapping[str, Any]) -> Dict[str, Any]:
+        """Train the critic on the rows of ``dataset`` and return the measurements of the run.
 
-        """Trains the critic model and returns performance metrics.
+        ``settings`` is the resolved mapping of the task (:func:`neural_mi.defaults.base_settings`). A setting that
+        it leaves out takes the default of the schema, as in ``run()``. ``reference/PARAMETERS.md`` says what each
+        setting does. The trainer reads the settings of the split (``split_mode``, ``train_fraction``,
+        ``n_test_blocks``, ``split_gap_fraction``, ``train_indices`` and ``test_indices``), of the loop
+        (``n_epochs``, ``batch_size``, ``patience``, ``min_improvement`` and ``shift_windows``), of the evaluation
+        (``max_eval_samples``, ``train_subset_size``, ``test_subset_size`` and ``eval_train``), of the reported
+        epoch (``epoch_rule``, ``peak_fraction``, ``smoothing_sigma``, ``median_window`` and the thresholds of
+        ``CURVE_SETTINGS``), of the embeddings (``track_spectral_history``, ``track_embeddings``,
+        ``return_rotated_embeddings``, ``rotated_embeddings_per_epoch`` and ``return_rotation_matrices``) and of
+        the report (``output_units``, ``verbose`` and ``show_progress``). The geometry of the rows comes from the
+        settings as well (:func:`neural_mi.data.rows.row_geometry`). With it the split warns when a training row
+        and a held-out row share samples.
 
-        This method implements the main training loop, including data splitting,
-        training, evaluation, and early stopping. A setting left out takes the
-        default the schema gives it (``neural_mi.defaults``), as in ``run()``.
-
-        Parameters
-        ----------
-        n_epochs : int
-            The maximum number of epochs to train for.
-        batch_size : int
-            The number of samples per batch.
-        train_fraction : float, optional
-            The fraction of the data to use for training.
-        n_test_blocks : int, optional
-            For 'blocked' split_mode, the number of contiguous blocks for the test set.
-        shift_windows : bool, optional
-            Every epoch the training rows' windows start one offset later,
-            drawn within one row step, the same for every stream, so training
-            does not see one fixed set of window boundaries. The rows stay the
-            same rows: evaluation uses them unshifted. Takes effect when
-            `dataset` carries a `shifter` (the rows of a
-            :class:`~neural_mi.data.plan.RowPlan`, or rows a stride thins);
-            a no-op otherwise.
-        shift_seed : int, optional
-            Seeds the generator the shifts are drawn from.
-        split_seed : int, optional
-            Seeds a generator of the run's own for the train/test split, the
-            evaluation rows and their subsampling. Runs given the same
-            split_seed share all three, whatever else draws random numbers
-            before or during training, which is what pairs the terms of a
-            difference quantity. Without it they come from NumPy's global state.
-        patience : int, optional
-            Epochs to wait for improvement before early stopping.
-            Early stopping decides when training ends. The network evaluated is
-            the one at the epoch that ``epoch_rule`` picks from the held-out
-            curve smoothed after training (``best_epoch``): by default the
-            earliest epoch at its top, or its peak with ``'peak'``. Copies of the
-            network are kept for the epochs that can still turn out to be that
-            epoch.
-        smoothing_sigma : float, optional
-            Standard deviation for the Gaussian smoothing kernel on validation MI.
-            Defaults to 1.0.
-        median_window : int, optional
-            Window size for the median filter on validation MI. Defaults to 5.
-        min_improvement : float, optional
-            Minimum relative improvement to reset the patience counter. Defaults to 0.001.
-        output_units : {'nats', 'bits'}, optional
-            The units for displaying the MI estimate.
-        verbose : bool, optional
-            If True, details and defaults will be displayed.
-        show_progress : bool, optional
-            If True, progress bar will be shown. Defaults to True.
-        split_mode : {'blocked', 'random'}, optional
-            The method for splitting data into training and validation sets.
-            - 'blocked': Samples contiguous blocks, useful for time-series data.
-            - 'random': Performs a simple random shuffle, treating samples as IID.
-            This parameter is ignored if `train_indices` and `test_indices` are provided.
-            Defaults to 'blocked'.
-        train_indices : np.ndarray, optional
-            An array of specific indices to use for the training set. If provided,
-            `split_mode` and `train_fraction` are ignored.
-        test_indices : np.ndarray, optional
-            An array of specific indices to use for the test set. If provided,
-            `split_mode` and `train_fraction` are ignored.
-        max_eval_samples : int, optional
-            The most rows a single evaluation uses, which bounds its memory.
-            A larger set is evaluated in blocks of at most this many rows whose
-            values are averaged. Defaults to 5000.
-        train_subset_size : int or 'full', optional
-            Size of the fixed subset of training samples on which the reported
-            estimate is evaluated, or 'full' for all of them.
-            Training itself uses every training sample. Like the held-out
-            subset, a blocked split takes one contiguous stretch per training
-            segment, a random split random rows. Defaults to None, which takes
-            ``min(n_train, max_eval_samples)``.
-        test_subset_size : int or 'full', optional
-            Size of the fixed subset of held-out samples evaluated at every
-            epoch and at the end, or 'full' for all of them. It is drawn once,
-            right after the split, so every epoch scores the same rows and runs
-            given the same ``split_seed`` score the same rows. A blocked split
-            takes one contiguous stretch per held-out block, a random split
-            random rows. Defaults to None, which takes
-            ``min(n_test, max_eval_samples)``.
-        split_gap_fraction : float, optional
-            When using 'blocked' split_mode, this fraction of the data will be left as a gap between training and test blocks to reduce leakage.
-        rows : RowGeometry, optional
-            How the rows lie in time (:mod:`neural_mi.data.rows`), as whatever
-            built them recorded it. ``gap_fraction`` above buys a gap of rows,
-            and the stretch of time it buys is ``gap_size * rows.step``. When
-            that is shorter than ``rows.span``, a training row and a held-out
-            row can share samples although their indices do not, and the split
-            warns. A random split of rows that share samples warns too. Without
-            it the rows are not known to be in time order and neither check
-            runs.
-        track_spectral_history : bool, optional
-            If True, records ``pr_eig``, ``pr_singular``, and the raw cross-covariance
-            spectrum (singular values) at every epoch in the returned
-            ``spectral_metrics_history``, can be expensive, since it evaluates on
-            ``train_eval_view`` each epoch. Defaults to False. Independent of this
-            flag, the same three values are always computed once, for the network
-            that gives the reported estimate: at the conservative epoch when
-            ``peak_fraction`` chose one, else at the best epoch (see ``pr_eig``,
-            ``pr_singular``, ``spectrum`` in the returned dict).
-        eval_train : bool, float, or int, optional
-            Controls whether train-set MI is evaluated at every epoch alongside test-set MI,
-            yielding a ``'train_mi_history'`` in the returned results.
-
-            - ``False`` (default), no per-epoch train evaluation.
-            - ``True``: evaluate on a fixed subset of up to ``max_eval_samples``
-              training rows, drawn once before training. It is drawn apart from
-              the rows behind the final ``train_mi``.
-            - ``'full'`` or ``1.0``: evaluate on the entire training set, not
-              capped by ``max_eval_samples``. Use this when the train curve needs
-              to be read against the reported estimate: a smaller evaluation
-              subset carries a lower InfoNCE ceiling (``log2(n_eval)``) and so
-              sits below the estimate for reasons that have nothing to do with
-              training.
-            - ``float`` in ``(0, 1)``: use that fraction of training samples.
-            - ``int >= 1``: use exactly that many training samples (capped at
-              the available training set size).
-
-            An unrecognised value raises ``ValueError``.
-        peak_fraction : float, optional
-            A conservative epoch for a held-out curve that saturates, where its
-            top may be the estimator's ceiling rather than the information.
-
-            - ``1.0`` (default), use the epoch the ``epoch_rule`` reads.
-            - ``< 1.0``: use the first epoch whose smoothed test MI reaches
-              ``peak_fraction`` of its maximum, when that is earlier than the
-              epoch the rule reads.  The reported value is then read before the
-              curve reaches its top.
-              Both the conservative and best-epoch estimates are obtained via
-              fresh full evaluations at the end of training (no per-epoch train
-              tracking is needed).  The results dict will contain
-              ``'conservative_epoch'`` (the epoch used) and
-              ``'train_mi_at_peak'`` (train MI at the actual peak epoch, for
-              comparison).
-        epoch_rule : {'plateau_start', 'peak'}, optional
-            The epoch at which the reported values are taken (``best_epoch``),
-            chosen from the smoothed held-out curve. ``'plateau_start'`` (default)
-            chooses the earliest epoch at its top, within ``start_noise`` noise
-            units of the top's level: the peak of a clean peak, the start of a
-            plateau. ``'peak'`` chooses the smoothed maximum. Either way the
-            results give the maximum as ``peak_epoch`` and a diagnosis of the
-            curve as ``curve_diagnosis``, and warn when the curve cannot support
-            the choice (``neural_mi/training/epochs.py``).
-        level_noise, start_noise, resolved_noise, fast_epochs, fall_noise, clear_se, rising_epochs, rising_noise : optional
-            The thresholds by which the library judges the held-out curve, in
-            units of its own epoch-to-epoch noise, of standard errors or of
-            epochs (:func:`neural_mi.training.epochs.choose_epoch`). ``clear_se``
-            also decides whether a held-out value stands above zero.
-        top_se, band_share : float, optional
-            The band is every epoch whose smoothed held-out value lies within
-            ``top_se`` standard errors of the curve's maximum
-            (:func:`neural_mi.training.epochs.top_band`). The trainer evaluates
-            the estimate at the band's first and last epoch. A curve whose two
-            values differ by more than ``band_share`` of the estimate is
-            diagnosed ``'flat top'``.
-        ceiling_fraction, saturation_fraction, saturated_epoch_fraction : float, optional
-            A value above ``ceiling_fraction`` of its InfoNCE ceiling warns, and
-            so does a smoothed held-out curve that lies above
-            ``saturation_fraction`` of its ceiling for more than
-            ``saturated_epoch_fraction`` of its epochs.
-        gap_share : float, optional
-            The call warns when the held-out value of the network at the chosen
-            epoch is below
-            this share of a positive estimate, by more than ``clear_se`` standard
-            errors of their difference
-            (:func:`neural_mi.training.epochs.falls_short`).
-        nan_streak : int, optional
-            Training stops with :class:`TrainingError` after this many epochs in
-            a row whose held-out evaluation is NaN.
-        scheduler : torch.optim.lr_scheduler instance, optional
-            A PyTorch learning-rate scheduler to step at the end of each epoch.
-            ``ReduceLROnPlateau`` is stepped with the current test MI as the metric
-            (maximisation mode); all other schedulers are stepped unconditionally.
-            Build the scheduler via ``task.py`` using the ``scheduler`` /
-            ``scheduler_params`` settings of the call. Defaults to ``None``.
-        track_embeddings : bool, float, int, or str, optional
-            Controls whether embeddings are extracted and stored at every epoch for
-            post-hoc animation.  Mirrors the ``eval_train`` style:
-
-            - ``False`` (default), no embedding tracking.
-            - ``True``: track the first 512 samples.
-            - ``int >= 1``: track exactly that many samples (first N in dataset).
-            - ``float`` in ``(0, 1)``: track that fraction of the total dataset.
-            - ``'full'`` or ``1.0``: track all samples (emits a ``UserWarning``
-              about cost).
-
-            An unrecognised value raises ``ValueError``.
-
-            The tracked subset is always the **first** N samples so that
-            user-supplied labels align with the original data ordering.
-            Results are stored as ``'embedding_history_x'`` and
-            ``'embedding_history_y'`` in the returned dict (each a list of
-            ``(n_tracked, embedding_dim)`` arrays, one per epoch).
+        The held-out rows are drawn once, right after the split, so every epoch scores the same rows. The trainer
+        draws the split and the evaluated rows from the generator of its ``split_seed``, the shifts of the rows
+        from the generator of its ``shift_seed``, and it steps its ``scheduler`` after each epoch
+        (:class:`Trainer`).
 
         Returns
         -------
         Dict[str, Any]
             A dictionary containing the results of the training run.
         """
+        n_epochs = setting(settings, 'n_epochs')
+        batch_size = setting(settings, 'batch_size')
+        patience = setting(settings, 'patience')
+        split_mode = setting(settings, 'split_mode')
+        train_fraction = setting(settings, 'train_fraction')
+        n_test_blocks = setting(settings, 'n_test_blocks')
+        split_gap_fraction = setting(settings, 'split_gap_fraction')
+        shift_windows = setting(settings, 'shift_windows')
+        smoothing_sigma = setting(settings, 'smoothing_sigma')
+        median_window = setting(settings, 'median_window')
+        min_improvement = setting(settings, 'min_improvement')
+        output_units = setting(settings, 'output_units')
+        verbose = setting(settings, 'verbose')
+        show_progress = setting(settings, 'show_progress')
+        max_eval_samples = setting(settings, 'max_eval_samples')
+        eval_train = setting(settings, 'eval_train')
+        train_subset_size = setting(settings, 'train_subset_size')
+        test_subset_size = setting(settings, 'test_subset_size')
+        track_spectral_history = setting(settings, 'track_spectral_history')
+        track_embeddings = setting(settings, 'track_embeddings')
+        return_rotated_embeddings = setting(settings, 'return_rotated_embeddings')
+        rotated_embeddings_per_epoch = setting(settings, 'rotated_embeddings_per_epoch')
+        return_rotation_matrices = setting(settings, 'return_rotation_matrices')
+        peak_fraction = setting(settings, 'peak_fraction')
+        epoch_rule = setting(settings, 'epoch_rule')
+        level_noise = setting(settings, 'level_noise')
+        start_noise = setting(settings, 'start_noise')
+        resolved_noise = setting(settings, 'resolved_noise')
+        fast_epochs = setting(settings, 'fast_epochs')
+        fall_noise = setting(settings, 'fall_noise')
+        top_se = setting(settings, 'top_se')
+        band_share = setting(settings, 'band_share')
+        clear_se = setting(settings, 'clear_se')
+        rising_epochs = setting(settings, 'rising_epochs')
+        rising_noise = setting(settings, 'rising_noise')
+        ceiling_fraction = setting(settings, 'ceiling_fraction')
+        saturation_fraction = setting(settings, 'saturation_fraction')
+        saturated_epoch_fraction = setting(settings, 'saturated_epoch_fraction')
+        gap_share = setting(settings, 'gap_share')
+        nan_streak = setting(settings, 'nan_streak')
+        train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
+        rows = row_geometry(settings)
+        split_seed, shift_seed, scheduler = self.split_seed, self.shift_seed, self.scheduler
         if epoch_rule not in EPOCH_RULES:
             raise ValueError(f"epoch_rule={epoch_rule!r} is not a recognised value. Use one of {EPOCH_RULES}.")
         nats_to_bits, _ = mi_report_units(output_units=output_units)

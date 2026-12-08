@@ -3164,7 +3164,7 @@ contain nothing.
 
 **T. Trainer and task**
 - [x] T-01 The split helpers become functions
-- [ ] T-02 `train()` takes the settings as one object
+- [x] T-02 `train()` takes the settings as one object
 - [ ] T-03 Evaluation in blocks is one function
 - [ ] T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`
 - [ ] T-05 Precision and dimensionality use public hooks of the trainer

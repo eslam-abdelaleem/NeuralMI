@@ -6,6 +6,7 @@ import pytest
 import torch
 import numpy as np
 
+from tests.train_settings import train_settings
 from neural_mi.training.trainer import Trainer
 import neural_mi.training.trainer as trainer_module
 from neural_mi.training.split import select_eval_indices
@@ -39,14 +40,7 @@ def test_trainer_basic_execution(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
     
-    results = trainer.train(
-        dummy_data, 
-        n_epochs=2, 
-        batch_size=20, 
-        split_mode='random', 
-        train_fraction=0.8,
-        verbose=False
-    )
+    results = trainer.train(dummy_data, train_settings(n_epochs=2, batch_size=20, split_mode='random', train_fraction=0.8, verbose=False))
     
     assert 'train_mi' in results
     assert 'test_mi' in results
@@ -59,14 +53,7 @@ def test_trainer_safe_eval_chunking(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
     
-    results = trainer.train(
-        dummy_data, 
-        n_epochs=1, 
-        batch_size=20, 
-        split_mode='random',
-        max_eval_samples=5, # Forces dataset into mini-batches during eval
-        verbose=False
-    )
+    results = trainer.train(dummy_data, train_settings(n_epochs=1, batch_size=20, split_mode='random', max_eval_samples=5, verbose=False))
     
     assert not np.isnan(results['test_mi'])
 
@@ -76,12 +63,7 @@ def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 
-    results = trainer.train(
-        dummy_data,
-        n_epochs=1,
-        batch_size=20,
-        verbose=False
-    )
+    results = trainer.train(dummy_data, train_settings(n_epochs=1, batch_size=20, verbose=False))
 
     assert 'pr_eig' in results
     assert 'pr_singular' in results
@@ -97,13 +79,7 @@ def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 
-    results = trainer.train(
-        dummy_data,
-        n_epochs=2,
-        batch_size=20,
-        track_spectral_history=True,
-        verbose=False
-    )
+    results = trainer.train(dummy_data, train_settings(n_epochs=2, batch_size=20, track_spectral_history=True, verbose=False))
 
     history = results['spectral_metrics_history']
     assert len(history) == 2
@@ -125,7 +101,7 @@ def test_trainer_custom_smoothing(dummy_data, dummy_model):
         custom_smoothing_fn=identity_smooth
     )
 
-    results = trainer.train(dummy_data, n_epochs=2, batch_size=20, verbose=False)
+    results = trainer.train(dummy_data, train_settings(n_epochs=2, batch_size=20, verbose=False))
     assert 'test_mi' in results
 
 
@@ -181,10 +157,7 @@ class TestEvalTrain:
     @pytest.mark.parametrize('value', ['full', 1.0, True, 32, 0.5])
     def test_recognised_values_produce_history(self, value):
         """Every documented eval_train value yields a per-epoch train history."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=4, batch_size=20,
-            eval_train=value, verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=4, batch_size=20, eval_train=value, verbose=False))
         assert 'train_mi_history' in results, f"eval_train={value!r} produced no history"
         assert len(results['train_mi_history']) == 4
 
@@ -192,10 +165,7 @@ class TestEvalTrain:
     def test_unrecognised_values_raise(self, value):
         """An unrecognised eval_train raises rather than silently disabling tracking."""
         with pytest.raises(ValueError, match='not a recognised value'):
-            self._trainer().train(
-                self._dataset(), n_epochs=2, batch_size=20,
-                eval_train=value, verbose=False,
-            )
+            self._trainer().train(self._dataset(), train_settings(n_epochs=2, batch_size=20, eval_train=value, verbose=False))
 
     def test_full_is_uncapped_by_max_eval_samples(self):
         """'full' evaluates the whole training set even when max_eval_samples is smaller.
@@ -205,14 +175,8 @@ class TestEvalTrain:
         training. 'full' is what makes the two comparable.
         """
         ds = self._dataset(n=200)
-        capped = self._trainer().train(
-            ds, n_epochs=2, batch_size=20, eval_train=True,
-            max_eval_samples=16, verbose=False,
-        )
-        full = self._trainer().train(
-            ds, n_epochs=2, batch_size=20, eval_train='full',
-            max_eval_samples=16, verbose=False,
-        )
+        capped = self._trainer().train(ds, train_settings(n_epochs=2, batch_size=20, eval_train=True, max_eval_samples=16, verbose=False))
+        full = self._trainer().train(ds, train_settings(n_epochs=2, batch_size=20, eval_train='full', max_eval_samples=16, verbose=False))
         # Both produce history; they must not be the same evaluation, since one
         # is capped at 16 samples and the other spans the whole training split.
         assert len(capped['train_mi_history']) == len(full['train_mi_history']) == 2
@@ -236,8 +200,7 @@ class TestEvalTrain:
             return original(train_idx, n, is_temporal, rng)
 
         monkeypatch.setattr(trainer_module, 'select_eval_indices', spy)
-        trainer.train(self._dataset(), n_epochs=2, batch_size=20,
-                      eval_train=value, verbose=False)
+        trainer.train(self._dataset(), train_settings(n_epochs=2, batch_size=20, eval_train=value, verbose=False))
 
         # The last call is the per-epoch tracking subset.
         n_train, n_selected = seen[-1]
@@ -262,20 +225,14 @@ class TestTrackEmbeddings:
     def test_recognised_values_select_expected_count(self, value, expected):
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            results = self._trainer().train(
-                self._dataset(n=200), n_epochs=2, batch_size=20,
-                track_embeddings=value, verbose=False,
-            )
+            results = self._trainer().train(self._dataset(n=200), train_settings(n_epochs=2, batch_size=20, track_embeddings=value, verbose=False))
         history = results['embedding_history_x']
         assert history[0].shape[0] == expected
 
     @pytest.mark.parametrize('value', ['fulll', 'all', -1])
     def test_unrecognised_values_raise(self, value):
         with pytest.raises(ValueError, match='not a recognised value'):
-            self._trainer().train(
-                self._dataset(), n_epochs=2, batch_size=20,
-                track_embeddings=value, verbose=False,
-            )
+            self._trainer().train(self._dataset(), train_settings(n_epochs=2, batch_size=20, track_embeddings=value, verbose=False))
 
 
 class TestPeakFraction:
@@ -294,19 +251,13 @@ class TestPeakFraction:
 
     def test_conservative_keys_present_when_peak_fraction_lt_1(self):
         """peak_fraction < 1.0 must add conservative_epoch and train_mi_at_peak to results."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=6, batch_size=20,
-            peak_fraction=0.5, epoch_rule='peak', verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=6, batch_size=20, peak_fraction=0.5, epoch_rule='peak', verbose=False))
         assert 'conservative_epoch' in results, "conservative_epoch missing"
         assert 'train_mi_at_peak' in results, "train_mi_at_peak missing"
 
     def test_both_estimates_are_finite_floats(self):
         """train_mi and train_mi_at_peak are both proper fresh evaluations (finite floats)."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=6, batch_size=20,
-            peak_fraction=0.5, epoch_rule='peak', verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=6, batch_size=20, peak_fraction=0.5, epoch_rule='peak', verbose=False))
         assert isinstance(results['train_mi'], float)
         assert isinstance(results['train_mi_at_peak'], float)
         assert np.isfinite(results['train_mi'])
@@ -314,27 +265,18 @@ class TestPeakFraction:
 
     def test_conservative_epoch_le_best_epoch(self):
         """The conservative epoch must not be later than the best epoch."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=6, batch_size=20,
-            peak_fraction=0.5, epoch_rule='peak', verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=6, batch_size=20, peak_fraction=0.5, epoch_rule='peak', verbose=False))
         if 'conservative_epoch' in results:
             assert results['conservative_epoch'] <= results['best_epoch']
 
     def test_no_conservative_keys_when_peak_fraction_is_1(self):
         """peak_fraction=1.0 (default) must NOT add conservative_epoch to results."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=3, batch_size=20,
-            peak_fraction=1.0, verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=3, batch_size=20, peak_fraction=1.0, verbose=False))
         assert 'conservative_epoch' not in results
 
     def test_eval_train_not_required_for_peak_fraction(self):
         """peak_fraction < 1.0 must not need eval_train; no per-epoch train history produced."""
-        results = self._trainer().train(
-            self._dataset(), n_epochs=6, batch_size=20,
-            peak_fraction=0.7, epoch_rule='peak', eval_train=False, verbose=False,
-        )
+        results = self._trainer().train(self._dataset(), train_settings(n_epochs=6, batch_size=20, peak_fraction=0.7, epoch_rule='peak', eval_train=False, verbose=False))
         # Proper train_mi must be present
         assert isinstance(results['train_mi'], float)
         # Per-epoch train history must NOT be present (eval_train=False)
@@ -377,7 +319,7 @@ class TestUnderTrainingWarning:
         monkeypatch.setattr(Trainer, '_safe_eval_mi', lambda self, *a, **k: next(rising, None) or evaluate(self, *a, **k))
         trainer = self._trainer(dummy_model, None)
         with pytest.warns(UserWarning, match="under-trained lower bound"):
-            trainer.train(dummy_data, n_epochs=30, batch_size=20, patience=1000, verbose=False)
+            trainer.train(dummy_data, train_settings(n_epochs=30, batch_size=20, patience=1000, verbose=False))
 
     def test_absent_when_peak_is_not_the_last_epoch(self, dummy_data, dummy_model):
         """Smoothed MI peaks mid-training then declines -> no warning."""
@@ -386,7 +328,7 @@ class TestUnderTrainingWarning:
         trainer = self._trainer(dummy_model, peaked)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            trainer.train(dummy_data, n_epochs=4, batch_size=20, patience=10, verbose=False)
+            trainer.train(dummy_data, train_settings(n_epochs=4, batch_size=20, patience=10, verbose=False))
         assert not any("under-trained lower bound" in str(w.message) for w in caught)
 
     def test_absent_when_early_stopping_engages(self, dummy_data, dummy_model):
@@ -396,7 +338,7 @@ class TestUnderTrainingWarning:
         trainer = self._trainer(dummy_model, flat)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            trainer.train(dummy_data, n_epochs=10, batch_size=20, patience=1, verbose=False)
+            trainer.train(dummy_data, train_settings(n_epochs=10, batch_size=20, patience=1, verbose=False))
         assert not any("under-trained lower bound" in str(w.message) for w in caught)
 
 
@@ -414,7 +356,7 @@ class TestTheDefaultStoppingRule:
         trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            result = trainer.train(dummy_data, n_epochs=default_of('n_epochs'), batch_size=20, verbose=False)
+            result = trainer.train(dummy_data, train_settings(n_epochs=default_of('n_epochs'), batch_size=20, verbose=False))
         return len(result['test_mi_history']), [str(w.message) for w in caught]
 
     def test_a_curve_that_tops_early_stops_patience_epochs_later(self, dummy_data, dummy_model, monkeypatch):
@@ -497,10 +439,7 @@ class TestShiftEvaluationConsistency:
         critic = SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y)
         optimizer = torch.optim.Adam(critic.parameters(), lr=1e-3)
         trainer = Trainer(critic, infonce_lower_bound, optimizer, torch.device('cpu'))
-        results = trainer.train(dataset, n_epochs=6, batch_size=32, patience=3,
-                                train_indices=train_idx, test_indices=test_idx,
-                                shift_windows=True, show_progress=False, verbose=False,
-                                output_units='nats')
+        results = trainer.train(dataset, train_settings(n_epochs=6, batch_size=32, patience=3, train_indices=train_idx, test_indices=test_idx, shift_windows=True, show_progress=False, verbose=False, output_units='nats'))
         with torch.no_grad():
             manual_mi = trainer._safe_eval_mi(x0[test_idx], y0[test_idx], 5000)
         assert abs(results['test_mi'] - manual_mi) < 1e-6, (

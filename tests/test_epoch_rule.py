@@ -212,9 +212,9 @@ class TestTheSettingsReachTheTrainer:
         assert set(values) == set(CURVE_SETTINGS)
         seen, real = {}, Trainer.train
 
-        def spy(self, *args, **kwargs):
-            seen.update(kwargs)
-            return real(self, *args, **kwargs)
+        def spy(self, dataset, settings):
+            seen.update(settings)
+            return real(self, dataset, settings)
 
         monkeypatch.setattr(Trainer, 'train', spy)
         self._run(**values)

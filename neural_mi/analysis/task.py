@@ -18,9 +18,9 @@ from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
-from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
+from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling
-from neural_mi.defaults import CURVE_SETTINGS, default_of, setting
+from neural_mi.defaults import default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
@@ -357,6 +357,9 @@ def run_training_task(task: Task) -> Dict[str, Any]:
         use_amp=setting(params, 'use_amp'),
         augmentation_params_x=aug_x,
         augmentation_params_y=aug_y,
+        scheduler=scheduler,
+        split_seed=task_seed,
+        shift_seed=shift_seed,
     )
 
     if task.time_steps:
@@ -369,42 +372,8 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     # which includes build_params alongside state_dict for later extract_embeddings()
     _save_path = params.get('save_best_model_path')
 
-    # Inject memory, logging, and spectral metrics parameters into train
-    results = trainer.train(
-        dataset,
-        params['n_epochs'],
-        params['batch_size'],
-        train_fraction=setting(params, 'train_fraction'),
-        n_test_blocks=setting(params, 'n_test_blocks'),
-        shift_seed=shift_seed,
-        split_seed=task_seed,
-        shift_windows=setting(params, 'shift_windows'),
-        patience=params['patience'],
-        smoothing_sigma=setting(params, 'smoothing_sigma'),
-        median_window=setting(params, 'median_window'),
-        min_improvement=setting(params, 'min_improvement'),
-        output_units=setting(params, 'output_units'),
-        verbose=setting(params, 'verbose'),
-        show_progress=setting(params, 'show_progress'),
-        split_mode=setting(params, 'split_mode'),
-        train_indices=params.get('train_indices'),
-        test_indices=params.get('test_indices'),
-        max_eval_samples=setting(params, 'max_eval_samples'),
-        split_gap_fraction=setting(params, 'split_gap_fraction'),
-        train_subset_size=params.get('train_subset_size'),
-        test_subset_size=params.get('test_subset_size'),
-        track_spectral_history=setting(params, 'track_spectral_history'),
-        eval_train=setting(params, 'eval_train'),
-        peak_fraction=setting(params, 'peak_fraction'),
-        epoch_rule=setting(params, 'epoch_rule'),
-        **{name: setting(params, name) for name in CURVE_SETTINGS},
-        scheduler=scheduler,
-        track_embeddings=setting(params, 'track_embeddings'),
-        return_rotated_embeddings=setting(params, 'return_rotated_embeddings'),
-        rotated_embeddings_per_epoch=setting(params, 'rotated_embeddings_per_epoch'),
-        return_rotation_matrices=setting(params, 'return_rotation_matrices'),
-        rows=row_geometry(params),
-    )
+    # The trainer reads every setting of the task from its settings, with the defaults of the schema.
+    results = trainer.train(dataset, params)
     results['device'] = str(device)
 
     # Save the best epoch's network with what rebuilding it needs, under a name

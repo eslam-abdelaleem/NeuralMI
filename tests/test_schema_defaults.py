@@ -24,7 +24,7 @@ from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 
 # Signature parameters that share a setting's name but hold something else. A critic left without an
 # embedding_dim reads it from its encoders.
-_OTHER_MEANING = {('Trainer.train', 'scheduler'), ('Trainer.__init__', 'estimator_params'),
+_OTHER_MEANING = {('Trainer.__init__', 'scheduler'), ('Trainer.__init__', 'estimator_params'),
                   ('SeparableCritic', 'embedding_dim'), ('HybridCritic', 'embedding_dim'),
                   ('ConcatCritic', 'embedding_dim')}
 

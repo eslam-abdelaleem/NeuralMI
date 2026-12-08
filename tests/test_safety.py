@@ -9,6 +9,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from tests.train_settings import train_settings
 from neural_mi import Model, Training, Transfer, Processing, Dimensionality, Split
 from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.defaults import default_of
@@ -145,7 +146,7 @@ def test_nan_streak_raises_training_error(streak):
         warnings.simplefilter('always')
         with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 1 to {limit}\).*"
                                                 rf"Training\(nan_streak={limit}\)"):
-            trainer.train(ds, n_epochs=10, batch_size=32, patience=100, show_progress=False, **settings)
+            trainer.train(ds, train_settings(n_epochs=10, batch_size=32, patience=100, show_progress=False, **settings))
     streaks = [str(w.message) for w in caught if 'consecutive NaN streak' in str(w.message)]
     assert len(streaks) == limit - 1 and f'of Training(nan_streak={limit})' in streaks[0]
 

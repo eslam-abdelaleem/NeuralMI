@@ -15,6 +15,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from tests.train_settings import train_settings
 from neural_mi.data import RowsDataset
 from neural_mi.estimators import infonce_lower_bound
 from neural_mi.models.critics import SeparableCritic
@@ -65,8 +66,7 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(RowsDataset(x, y), n_epochs=2, batch_size=32, split_mode='random',
-                                output_units='nats', verbose=False, show_progress=False, **kwargs)
+        return _trainer().train(RowsDataset(x, y), train_settings(n_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs))
 
     def test_default_is_unchanged(self):
         results = self._train(max_eval_samples=50)
@@ -114,10 +114,10 @@ class TestHeldOutRows:
         y_net = MLP(input_dim=2, hidden_dim=8, embedding_dim=4, n_layers=1)
         trainer = Trainer(SeparableCritic(embedding_net_x=net, embedding_net_y=y_net), infonce_lower_bound,
                           torch.optim.Adam(list(net.parameters()) + list(y_net.parameters()), lr=1e-3),
-                          torch.device('cpu'))
-        kwargs = {'n_epochs': 3, 'batch_size': 64, 'split_seed': 3, 'max_eval_samples': 100,
+                          torch.device('cpu'), split_seed=3)
+        kwargs = {'n_epochs': 3, 'batch_size': 64, 'max_eval_samples': 100,
                   'output_units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
-        results = trainer.train(self._data(), **kwargs)
+        results = trainer.train(self._data(), train_settings(**kwargs))
         return seen, results, trainer
 
     def test_every_epoch_scores_the_same_rows(self, monkeypatch):

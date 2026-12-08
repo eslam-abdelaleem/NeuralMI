@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import torch
 
+from tests.train_settings import train_settings
 from neural_mi.data import RowsDataset
 from neural_mi.estimators import infonce_lower_bound
 from neural_mi.models.critics import SeparableCritic
@@ -63,11 +64,9 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
     net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
     trainer = Trainer(SeparableCritic(embedding_net_x=net), infonce_lower_bound,
                       torch.optim.Adam(net.parameters(), lr=1e-2), torch.device('cpu'),
-                      custom_smoothing_fn=custom_smoothing_fn)
+                      custom_smoothing_fn=custom_smoothing_fn, split_seed=0)
     x = torch.randn(N, 3)
-    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), n_epochs=len(curve), batch_size=32,
-                            patience=1000, split_mode='random', split_seed=0, verbose=False,
-                            show_progress=False, **kwargs)
+    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), train_settings(n_epochs=len(curve), batch_size=32, patience=1000, split_mode='random', verbose=False, show_progress=False, **kwargs))
     return results, at_epoch, train_side
 
 

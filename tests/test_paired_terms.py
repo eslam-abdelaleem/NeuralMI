@@ -12,6 +12,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from tests.train_settings import train_settings
 from neural_mi.training.trainer import Trainer
 import neural_mi.training.trainer as trainer_module
 from neural_mi.data import RowsDataset
@@ -100,9 +101,9 @@ def test_split_seed_isolates_the_split_from_other_draws():
         np.random.standard_normal(extra_draws)
         net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
         trainer = Trainer(SeparableCritic(embedding_net_x=net), lambda s, **k: s.mean(),
-                          torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'))
+                          torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'), split_seed=11)
         data = RowsDataset(torch.randn(300, 3), torch.randn(300, 3))
-        trainer.train(data, n_epochs=1, batch_size=32, split_seed=11, verbose=False, show_progress=False)
+        trainer.train(data, train_settings(n_epochs=1, batch_size=32, verbose=False, show_progress=False))
         return trainer.last_train_indices
 
     assert np.array_equal(split_of(0), split_of(17))

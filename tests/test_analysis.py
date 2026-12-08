@@ -181,7 +181,7 @@ def test_task_parameter_routing():
         'track_spectral_history': True,
     }
     
-    # We patch Trainer.train to intercept the call and check the kwargs
+    # We patch Trainer.train to intercept the call and check the settings it receives
     with patch('neural_mi.analysis.task.Trainer.train') as mock_train:
         # Mock train to return dummy results
         mock_train.return_value = {'train_mi': 1.0, 'test_mi': 1.0, 'test_mi_history': [1.0]}
@@ -192,9 +192,9 @@ def test_task_parameter_routing():
         # Verify trainer.train was called exactly once
         assert mock_train.call_count == 1
         
-        # Extract the kwargs passed to trainer.train
-        call_kwargs = mock_train.call_args[1]
-        
+        # The settings that the task passed to trainer.train, the second argument after the dataset
+        settings = mock_train.call_args[0][1]
+
         # Assert the new parameters made it through the pipeline
-        assert call_kwargs['max_eval_samples'] == 42
-        assert call_kwargs['track_spectral_history'] is True
+        assert settings['max_eval_samples'] == 42
+        assert settings['track_spectral_history'] is True

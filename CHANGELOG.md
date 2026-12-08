@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: train() takes the settings as one mapping
+
+`Trainer.train(dataset, settings)` reads every setting of the task from `settings` with the default of the schema. It had 44 keyword arguments, each with a default that repeated the schema, and `run_training_task` forwarded each of them. The task now passes its resolved settings in one argument. The scheduler and the two seeds belong to the trainer and its random draws, so they are arguments of `Trainer(...)` now (`scheduler`, `split_seed` and `shift_seed`). The tests build the mapping with `tests/train_settings.py`. No number of the snapshot changed.
+
 ### Changed: the split helpers are functions of training/split.py
 
 The random split, the blocked split and the choice of the evaluated rows were methods of the trainer. `mode='dimensionality'` called them on a stand-in object that held only a generator. They are now the functions `create_random_split`, `create_blocked_split` and `select_eval_indices` of `neural_mi/training/split.py`, and each takes the generator to draw from. `held_out_rows`, `rows_to_fill_a_batch`, `too_few_held_out` and `SPLIT_MODES` moved there as well. The trainer passes its own generator, so the draws keep their order. No number of the snapshot changed.

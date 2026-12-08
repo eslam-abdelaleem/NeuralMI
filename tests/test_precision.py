@@ -124,9 +124,9 @@ def test_precision_mode_uses_the_callers_split(monkeypatch):
     received = {}
     original = Trainer.train
 
-    def spy(self, dataset, *args, **kwargs):
-        received['train'], received['test'] = kwargs.get('train_indices'), kwargs.get('test_indices')
-        return original(self, dataset, *args, **kwargs)
+    def spy(self, dataset, settings):
+        received['train'], received['test'] = settings.get('train_indices'), settings.get('test_indices')
+        return original(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, 'train', spy)
     nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
@@ -387,9 +387,9 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
         seen['init'] = kwargs
         return real_init(self, *args, **kwargs)
 
-    def train(self, *args, **kwargs):
-        seen['train'] = kwargs
-        return real_train(self, *args, **kwargs)
+    def train(self, dataset, settings):
+        seen['train'] = settings
+        return real_train(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, '__init__', init)
     monkeypatch.setattr(Trainer, 'train', train)
@@ -403,5 +403,5 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     assert seen['train']['split_gap_fraction'] == 0.3
     assert seen['train']['smoothing_sigma'] == 2.0
     assert seen['train']['eval_train'] is True
-    assert seen['train']['shift_seed'] is not None
+    assert seen['init']['shift_seed'] is not None
     assert seen['init']['decoder_x'] is not None
