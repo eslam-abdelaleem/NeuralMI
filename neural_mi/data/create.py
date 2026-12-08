@@ -14,7 +14,7 @@ import numpy as np
 
 from neural_mi.data.plan import RowPlan, Stream, resolve_stream
 from neural_mi.data.processors import regular_clock
-from neural_mi.data.dataset import storage_device
+from neural_mi.data.arrays import storage_device
 from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
 from neural_mi.repeats import groups_repeats

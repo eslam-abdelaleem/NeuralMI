@@ -1,4 +1,4 @@
-# neural_mi/data/processors.py
+# neural_mi/data/processors/__init__.py
 """The processors and what each one is.
 
 A processor reads the raw data of a stream and builds its windows of rows. ``PROCESSORS`` holds one record for
@@ -20,8 +20,10 @@ import warnings
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
-from neural_mi.data.temporal import (BinnedSpikeDataset, CategoricalWindowDataset, ContinuousWindowDataset,
-                                     SpikeWindowDataset)
+from neural_mi.data.processors.binned import BinnedSpikeDataset
+from neural_mi.data.processors.categorical import CategoricalWindowDataset
+from neural_mi.data.processors.continuous import ContinuousWindowDataset
+from neural_mi.data.processors.spikes import SpikeWindowDataset
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting, setting
 from neural_mi.messages import user_stacklevel
 

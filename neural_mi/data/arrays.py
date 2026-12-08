@@ -7,6 +7,8 @@ axis of 1 when it has none.
 import numpy as np
 import torch
 
+from neural_mi.devices import get_device
+
 
 def _ensure_cpu(data):
     """Move *data* to CPU if it is a tensor on a non-CPU device.
@@ -61,3 +63,21 @@ def _as_tensor(data) -> torch.Tensor:
             "spike times through processing=Processing(x='spike', y='spike')."
         )
     return torch.as_tensor(np.asarray(data), dtype=torch.float32)
+
+
+def storage_device(device=None, data_device='cpu') -> torch.device:
+    """The device that holds the rows of a dataset: the compute device ``device`` with
+    ``data_device='auto'``, the CPU by default, or ``data_device`` itself."""
+    if data_device == 'auto':
+        return get_device(device)
+    if data_device is None or str(data_device) == 'cpu':
+        return torch.device('cpu')
+    return torch.device(str(data_device))
+
+
+def placed(rows, device: torch.device):
+    """The rows on ``device``: a tensor, or the pair (rest of X, conditioning set) of the joint term of a
+    difference."""
+    if isinstance(rows, tuple):
+        return tuple(part.to(device) for part in rows)
+    return rows.to(device)

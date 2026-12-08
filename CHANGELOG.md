@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the processors share their clock, their search and their encoder
+
+`data/temporal.py` is gone. The package `neural_mi/data/processors/` holds the dataset of each processor in its own module (`continuous.py`, `spikes.py`, `binned.py` and `categorical.py`) on the base class of `base.py`. Its `__init__.py` holds the registry `PROCESSORS`. Four patterns are written once. `grid.sample_clock` gives the time stamps and the period of a stream to the continuous and the categorical processor, to the row plan and to `stream_period`. `spikes_in_windows` finds the spikes of each window for both spike processors. `encode_categories` encodes the labels of the windows of a categorical stream on both routes of a plan, in place of `make_categorical_encoder` and three loops of the categorical processor. `arrays.storage_device` chooses the device of the rows of every dataset. A categorical stream keeps its clock without the check of `period_tolerance`. That check stays a setting of a continuous stream. No number of the snapshot changed.
+
 ### Changed: one dataset class
 
 `neural_mi/data/dataset.py` holds `RowsDataset`, the rows of X and Y that one task trains on. Its declared fields are `x_data`, `y_data`, `shifter`, `identity` and `retention`, and `replace_rows` puts the rows of an epoch in place. `RowPlan.build` fills every field, so no module sets an attribute of a dataset from outside the class. The trainer reads the fields and calls `replace_rows` when the windows shift. `PairedDataset`, `StaticDataset`, `BaseStaticDataset`, `data/static.py` and `try_build_row_phase_dataset` are gone. `neural_mi.data` exports `RowsDataset` in place of `PairedDataset`. No number of the snapshot changed.

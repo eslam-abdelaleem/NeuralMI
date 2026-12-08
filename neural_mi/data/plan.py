@@ -39,12 +39,12 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.arrays import float_tensor, with_window_axis
-from neural_mi.data.dataset import RowsDataset, placed, storage_device
-from neural_mi.data.grid import samples_in
+from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
+from neural_mi.data.dataset import RowsDataset
+from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.data.shift_windowing import RowPhaseShifter
-from neural_mi.data.temporal import warn_if_encoding_is_wide
+from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
 from neural_mi.messages import logger
 
 def refuse_mixed_streams(built, windowed) -> None:
@@ -578,8 +578,4 @@ def _samples_around(time: np.ndarray, start: float, end: float) -> Tuple[int, in
 
 def _clock(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
-    n = len(stream.data)
-    if stream.time is not None:
-        return np.asarray(stream.time, dtype=float)
-    rate = stream.params.get('sample_rate')
-    return np.arange(n) / float(rate) if rate else np.arange(n, dtype=float)
+    return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]

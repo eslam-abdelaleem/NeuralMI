@@ -7,7 +7,7 @@ import warnings
 from neural_mi.data import create_dataset
 from neural_mi.data.handler import WindowManager, reset_retention_warnings
 from neural_mi.data import RowsDataset
-from neural_mi.data.temporal import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
+from neural_mi.data.processors import ContinuousWindowDataset, SpikeWindowDataset, CategoricalWindowDataset
 
 # Fixtures for data generation
 @pytest.fixture
@@ -574,7 +574,7 @@ class TestPipelineInvariants:
         """When window_size isn't an exact multiple of bin_size, normalization
         must use the actual bin width (window_size / n_bins), not the
         requested bin_size -- otherwise spikes/second is misreported."""
-        from neural_mi.data.temporal import BinnedSpikeDataset
+        from neural_mi.data.processors import BinnedSpikeDataset
         # window_size=10, bin_size=3 -> n_bins=ceil(10/3)=4 -> actual bin width=2.5
         window_size, bin_size = 10.0, 3.0
         n_bins = int(np.ceil(window_size / bin_size))
@@ -594,7 +594,7 @@ class TestPipelineInvariants:
         accelerator -- .numpy() requires a CPU tensor first."""
         if not torch.backends.mps.is_available():
             pytest.skip("MPS not available on this machine")
-        from neural_mi.data.temporal import BinnedSpikeDataset
+        from neural_mi.data.processors import BinnedSpikeDataset
         spikes = [np.sort(np.random.rand(20) * 50)]
         wm = WindowManager(window_size=5.0, t_start=0.0, t_end=50.0)
         ds = BinnedSpikeDataset(spikes, bin_size=1.0, window_manager=wm, data_device='mps')

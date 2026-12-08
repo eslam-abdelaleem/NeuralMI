@@ -1,7 +1,7 @@
 # tests/test_shift_windowing.py
 """Tests for neural_mi/data/shift_windowing.py: the sample-rate-aware unit
 conversion, the categorical reslice+encode path, the bundle that keeps streams
-in step, the vectorized spike windowing it sits alongside (data/temporal.py),
+in step, the vectorized spike windowing it sits alongside (data/processors/),
 and which route a row plan takes (data/plan.py)."""
 import warnings
 from collections import OrderedDict
@@ -12,12 +12,10 @@ import pytest
 
 from neural_mi.data.grid import samples_in
 from neural_mi.data.shift_windowing import (
-    BundleShifter, resolve_step_size, make_categorical_encoder, WindowShifter,
+    BundleShifter, resolve_step_size, WindowShifter,
 )
-from neural_mi.data.temporal import (
-    CategoricalWindowDataset, relabel_categorical_data,
-    SpikeWindowDataset,
-)
+from neural_mi.data.processors import CategoricalWindowDataset, SpikeWindowDataset
+from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
 from neural_mi.data.handler import WindowManager
 
 
@@ -154,7 +152,8 @@ class TestCategoricalEncoderMatchesCategoricalWindowDataset:
         arr = relabel_categorical_data(raw)
         raw_t = torch.as_tensor(arr, dtype=torch.long)
         n_categories = int(raw_t.max().item()) + 1
-        encoder = make_categorical_encoder(n_categories, encoding)
+        def encoder(labels):
+            return encode_categories(labels, n_categories, encoding)
         new = WindowShifter(raw_t, window_size, step_size, encoder).windows_at(0).numpy()
 
         n = min(old.shape[0], new.shape[0])

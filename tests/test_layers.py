@@ -30,8 +30,9 @@ LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.dataset',
         'data.grid', 'data.handler', 'data.plan', 'data.rows', 'data.offsets', 'data.processors',
-        'data.shift_windowing', 'data.streams', 'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot',
-        'visualize.animate'),
+        'data.processors.base', 'data.processors.binned', 'data.processors.categorical',
+        'data.processors.continuous', 'data.processors.spikes', 'data.shift_windowing', 'data.streams',
+        'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io', 'results'),
@@ -64,7 +65,6 @@ INSIDE_FUNCTIONS = {
     ('data.plan', 'RowPlan.geometry', 'data.rows'): 'W-09',
     ('data.plan', 'RowPlan.route', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'rows_line_up', 'exceptions'): 'W-09',
-    ('data.shift_windowing', '_prep_shift_side', 'data.temporal'): 'W-09',
 }
 
 

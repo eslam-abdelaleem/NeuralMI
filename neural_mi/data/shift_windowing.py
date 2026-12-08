@@ -8,9 +8,8 @@ drawn in the first stream's samples, within one step, and every other stream
 moves by the same real time. Every epoch yields the same count of windows, so
 the rows' indices, and every train, test and evaluation index computed against
 them, stay valid from shift to shift, and only the content at each index
-changes. Categorical streams are re-encoded after the reslice
-(`make_categorical_encoder`, matching `CategoricalWindowDataset`'s three
-encodings). A stream without a `sample_rate` takes its period from its time
+changes. Categorical streams are encoded after the reslice by the encoder
+of the categorical processor (`encode_categories`). A stream without a `sample_rate` takes its period from its time
 vector (`stream_period`) when that clock is regular.
 
 The rows a quantity builds by offset (the named quantities, transfer entropy,
@@ -25,13 +24,14 @@ and everything derived from them, against a snapshot of the rows taken before
 any shift.
 """
 from collections import OrderedDict
+from functools import partial
 from typing import Callable, Optional
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
-from neural_mi.data.grid import samples_in
+from neural_mi.data.grid import sample_clock, samples_in
+from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
 from neural_mi.data.rows import PHASES_KEY, kept_rows
 
 
@@ -70,40 +70,6 @@ def build_shifted_windows(raw: torch.Tensor, window_size: int, step_size: int,
     return windows.contiguous()
 
 
-def make_categorical_encoder(n_categories: int, encoding: str) -> Callable[[torch.Tensor], torch.Tensor]:
-    """Vectorized majority_vote/probability/full_trajectory encoding for a
-    ``(n_windows, n_channels, window_size)`` integer-label tensor, matching
-    :class:`~neural_mi.data.temporal.CategoricalWindowDataset`'s three
-    encoding modes, but with no Python per-window loop, safe here because
-    reslice-based windows are always a regular, fully-populated grid (no
-    ragged per-window counts to track, unlike the general `WindowManager`
-    path that has to handle irregular time vectors).
-    """
-    if encoding not in ('majority_vote', 'probability', 'full_trajectory'):
-        raise ValueError(
-            f"Unknown encoding '{encoding}'. Expected 'majority_vote', "
-            f"'probability' or 'full_trajectory'."
-        )
-
-    def _encode(raw_windows: torch.Tensor) -> torch.Tensor:
-        # raw_windows: (n_windows, n_channels, window_size) integer labels.
-        n_windows, n_channels, window_size = raw_windows.shape
-        # one_hot: (n_windows, n_channels, window_size, n_categories)
-        one_hot = F.one_hot(raw_windows.long(), num_classes=n_categories).float()
-        if encoding == 'full_trajectory':
-            # Position p -> columns [p*n_categories, (p+1)*n_categories),
-            # matching CategoricalWindowDataset._move_full_trajectory's layout.
-            return one_hot.reshape(n_windows, n_channels, window_size * n_categories)
-        counts = one_hot.sum(dim=2)  # (n_windows, n_channels, n_categories)
-        if encoding == 'probability':
-            return counts / window_size
-        # majority_vote: one-hot of the most frequent category.
-        winner = counts.argmax(dim=-1)  # (n_windows, n_channels)
-        return F.one_hot(winner, num_classes=n_categories).float()
-
-    return _encode
-
-
 def safe_n_windows(n_samples: int, window_size: int, step_size: int, max_shift: int = 0) -> int:
     """Windows of ``window_size`` every ``step_size`` that fit in ``n_samples`` at every shift up to
     ``max_shift`` samples.
@@ -132,7 +98,7 @@ class WindowShifter:
         when no `sample_rate` is set.
     encoder : callable, optional
         Applied to each freshly-resliced ``(n_windows, C, window_size)``
-        raw tensor before it's returned, e.g. `make_categorical_encoder`'s
+        raw tensor before it's returned, e.g. `encode_categories` with the
         output for categorical data. ``None`` for continuous data (used as-is).
     """
 
@@ -284,10 +250,10 @@ def _prep_shift_side(data, proc_type, proc_params):
     categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
     with the encoder of its encoding, and a continuous one as floats."""
     if proc_type == 'categorical':
-        from neural_mi.data.temporal import relabel_categorical_data
         raw = torch.as_tensor(relabel_categorical_data(data), dtype=torch.long)
         n_categories = int(raw.max().item()) + 1 if raw.numel() > 0 else 1
-        return raw, make_categorical_encoder(n_categories, proc_params.get('encoding', 'majority_vote'))
+        return raw, partial(encode_categories, n_categories=n_categories,
+                            encoding=proc_params.get('encoding', 'majority_vote'))
     raw = data if torch.is_tensor(data) else torch.as_tensor(np.asarray(data), dtype=torch.float32)
     if raw.ndim == 1:
         raw = raw.unsqueeze(-1)
@@ -308,15 +274,11 @@ def stream_period(proc_params, time_vector):
     units, period 1.
     """
     rate = (proc_params or {}).get('sample_rate')
-    if rate:
-        return 1.0 / rate
-    if time_vector is None:
-        return 1.0
-    t = np.asarray(time_vector, dtype=float).ravel()
-    if t.size < 2:
-        return 1.0
-    steps = np.diff(t)
-    period = float(np.median(steps))
+    stamps = None if time_vector is None else np.asarray(time_vector, dtype=float).ravel()
+    stamps, period = sample_clock(0 if stamps is None else len(stamps), stamps, rate)
+    if rate or len(stamps) < 2:
+        return period
+    steps = np.diff(stamps)
     if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
         return None
     return period

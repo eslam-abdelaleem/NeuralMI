@@ -232,6 +232,8 @@ this step.
 
 **Done when.** `data/temporal.py` does not exist and each of the four patterns is written once.
 
+**As executed.** The base class sits in `processors/base.py`, and the registry of R-04 is the `__init__.py` of the package. The module tree of `README.md` lists the four modules without the base. The check of `period_tolerance` compares the first interval of a time vector with the median interval and warns when they differ by more than this fraction of the median. It stays with the continuous processor, because the record of the names gives a categorical stream no such setting and a new setting would need a new name. `sample_clock` is the one function for the clock and the period. `stream_period` asks it for the period and keeps its own test of a regular clock. The categorical processor finds the samples of every window with one search and builds the labels of the windows, slot by slot under `'full_trajectory'` and in time order otherwise. `encode_categories` encodes them on both routes. A window without a sample gives zeros, as before, also on a grid that keeps every window. `storage_device` and `placed` moved to `data/arrays.py`, below the processors in the order of W-09. No number of the snapshot changed.
+
 ### W-06 The spike processor declares its two forms
 
 **After the decided form.** `nmi.Spikes` is the one class for both forms (A-15). `bin_size` chooses

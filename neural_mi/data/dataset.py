@@ -8,28 +8,8 @@ them each epoch, the identity that says which rows they are and the windows that
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional, Tuple
 
-import torch
 from torch.utils.data import Dataset
 
-from neural_mi.devices import get_device
-
-
-def storage_device(device=None, data_device='cpu') -> torch.device:
-    """The device that holds the rows of a dataset: the compute device ``device`` with
-    ``data_device='auto'``, the CPU by default, or ``data_device`` itself."""
-    if data_device == 'auto':
-        return get_device(device)
-    if data_device is None or str(data_device) == 'cpu':
-        return torch.device('cpu')
-    return torch.device(str(data_device))
-
-
-def placed(rows, device: torch.device):
-    """The rows on ``device``: a tensor, or the pair (rest of X, conditioning set) of the joint term of a
-    difference."""
-    if isinstance(rows, tuple):
-        return tuple(part.to(device) for part in rows)
-    return rows.to(device)
 
 
 def _take(rows, idx):
