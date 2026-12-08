@@ -31,14 +31,14 @@ class TestResults:
         assert rf.estimate().config_ids == [0]
 
     @patch('matplotlib.pyplot.show')
-    @patch('neural_mi.visualize.plot.plot_sweep_curve')
+    @patch('neural_mi.results.plot_sweep_curve')
     def test_plot_draws_a_sweep_against_its_key(self, mock_plot_sweep, mock_show):
         rf.sweep().plot(show=False)
         mock_plot_sweep.assert_called_once()
         assert mock_plot_sweep.call_args.kwargs['param_col'] == 'embedding_dim'
 
     @patch('matplotlib.pyplot.show')
-    @patch('neural_mi.visualize.plot.plot_sweep_heatmap')
+    @patch('neural_mi.results.plot_sweep_heatmap')
     def test_plot_draws_two_keys_as_a_heatmap(self, mock_heatmap, mock_show):
         rows = [{'config_id': 2 * i + j, 'a': a, 'b': b, 'run_id': 0, 'mi': a + b}
                 for i, a in enumerate((1, 2)) for j, b in enumerate((10, 20))]

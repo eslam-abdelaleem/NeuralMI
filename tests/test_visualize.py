@@ -82,7 +82,7 @@ def test_plot_bias_correction_fit_runs_without_error(mock_show, rigorous_results
     except Exception as e:
         pytest.fail(f"plot_bias_correction_fit raised an exception: {e}")
 
-@patch('neural_mi.visualize.plot.plot_sweep_curve')
+@patch('neural_mi.results.plot_sweep_curve')
 def test_results_plot_dispatcher_for_sweep(mock_plot_sweep):
     """Results.plot() draws a result over several configurations as MI against the
     swept key."""

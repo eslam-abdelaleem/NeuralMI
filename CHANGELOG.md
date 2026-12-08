@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: a result imports its figures, and the report on the rows sits beside the plans
+
+The figures sit below the result in the layers of the package. `results.py` imports the figures, the animation and `band_floor` at its top, and `visualize` imports nothing from `results.py`. `_scalar`, `_finite`, `_unreliable_reasons` and `_rigorous_unreliable_reason` moved into `visualize/figures.py`. The report on the rows that reach the estimator (`_warn_small_sample` and its helpers) moved from `data/check.py` into `analysis/estimate.py`, beside the plans whose rows it counts, because it reads the grid, the split and the estimator of the call. `data/check.py` keeps the check of the streams. `_grid_settings` is now `grid.grid_settings`. No import of the package points to a higher layer.
+
 ### Changed: the engine hands the producer to the permutation test
 
 `permutation_nulls` takes the function that runs the producer of a mode as its first argument, and the engine passes `modes.produce`. A trial runs that function, so `analysis/permutation.py` no longer imports the registry of the modes, which sits a layer above it. The two entries of this import leave the lists of `tests/test_layers.py`.

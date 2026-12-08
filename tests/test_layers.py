@@ -28,19 +28,18 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
-    1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
+    1: ('preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
         'data.rows', 'data.offsets', 'data.processors', 'data.shift_windowing', 'data.static', 'data.streams',
-        'data.temporal'),
+        'data.temporal', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
-        'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),
+        'training.spectrum', 'training.trainer', 'models.factory', 'models.io', 'results'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',
         'analysis.ladder', 'analysis.runner', 'analysis.quantity', 'analysis.estimate'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'engine'),
-    6: ('quantities', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate', 'generators',
-        'generators.oracle'),
+    6: ('quantities', 'generators', 'generators.oracle'),
     7: ('neural_mi',),
 }
 LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in modules}
@@ -49,32 +48,12 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # that removes it. The function is '' for an import at the top of a module. E-14 empties both lists, so it also
 # takes the entries that no earlier step names.
 UPWARD = {
-    # E-14 empties both lists. No earlier step names these imports.
-    ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
-    ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
-    ('data.check', '_report_rows', 'estimators'): 'E-14',
-    ('data.check', '_report_rows', 'training.trainer'): 'E-14',
-    ('results', 'Results.compare', 'visualize.figures'): 'E-14',
-    ('results', 'Results.plot', 'visualize.figures'): 'E-14',
-    ('results', 'Results.animate', 'visualize.animate'): 'E-14',
-    ('results', 'Results.best', 'training.epochs'): 'E-14',
-    ('results', 'Results.plot', 'visualize.plot'): 'E-14',
 }
 
 # INSIDE_FUNCTIONS lists each import of a module of the package inside a function, with the step that removes
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # E-14 empties both lists. No earlier step names these imports.
-    ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
-    ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
-    ('data.check', '_report_rows', 'estimators'): 'E-14',
-    ('data.check', '_report_rows', 'training.trainer'): 'E-14',
-    ('results', 'Results.compare', 'visualize.figures'): 'E-14',
-    ('results', 'Results.plot', 'visualize.figures'): 'E-14',
-    ('results', 'Results.animate', 'visualize.animate'): 'E-14',
-    ('results', 'Results.best', 'training.epochs'): 'E-14',
-    ('results', 'Results.plot', 'visualize.plot'): 'E-14',
     # W-09 puts the modules of `data/` in layers and moves every import in `data/` to the top.
     ('data.handler', 'AlignedStaticStreams._align_datasets', 'data.plan'): 'W-09',
     ('data.handler', '_stream_specs_from_pair', 'defaults'): 'W-09',

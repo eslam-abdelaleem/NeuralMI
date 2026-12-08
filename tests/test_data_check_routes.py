@@ -1,12 +1,11 @@
 # tests/test_data_check_routes.py
 """Every route through run() runs the data check on the rows that reach the estimator.
 
-The data check (data.check._warn_small_sample) reports the rows and warns when they
-are few. It used to skip a processor grid in mode='sweep', which windowed
+The report on the rows (analysis.estimate._warn_small_sample) says how many rows reach
+the estimator and warns when they are few. It used to skip a processor grid in mode='sweep', which windowed
 inside each task, and transfer entropy on every route. Each route now reaches
 it, and a processor grid reaches it once per setting, with that setting's rows.
 """
-import importlib
 import warnings
 
 import numpy as np
@@ -14,8 +13,8 @@ import pytest
 
 import neural_mi as nmi
 
-# The module of the data check, whose function every route calls.
-check_module = importlib.import_module('neural_mi.data.check')
+# The module of the report on the rows, whose function every route calls.
+import neural_mi.analysis.estimate as check_module
 
 RNG = np.random.default_rng(0)
 X = (np.cumsum(RNG.standard_normal((1200, 2)), axis=0) * 0.1).astype(np.float32)

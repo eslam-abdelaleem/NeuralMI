@@ -986,8 +986,20 @@ out of the result dict under the keys `_trainer`, `_dataset`, `_frozen_eval_x` a
 runs the KSG branch (291-292), builds the critic and the decoders (293-389), trains, extracts
 embeddings and assembles the result, all inline.
 
+**Decided.** The owner decided on 8 Dec 2026 that a network whose training fails does not stop
+the call (point 4 of the report on phase E). A sweep of twenty configurations keeps the
+configurations that trained when one fails, instead of losing all of them.
+
 **Change.** Write one function for each of these parts and call them in order. Delete the
-`del dataset` and the cache check at task.py:588-592, since both do nothing after E-05.
+`del dataset` and the cache check at task.py:588-592, since both do nothing after E-05. The
+function catches a `TrainingError` of its network and records the network as failed: `train_mi`
+is NaN, and the result carries the message of the error. The call warns once for each failed
+network, with its configuration and the cause, and goes on. Any other exception still stops the
+call with its traceback. A ladder leaves a failed rung out and counts it, as it does for a rung
+that produced nothing.
+
+**Tests.** A sweep in which one configuration raises `TrainingError` returns the other
+configurations, with a warning that names the failed one.
 
 **Done when.** `run_training_task` is under about 60 lines.
 

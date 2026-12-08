@@ -8,7 +8,6 @@ full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
 """
 import os
-import math
 import datetime
 import pickle
 import json
@@ -21,7 +20,12 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
+from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
+from neural_mi.visualize.animate import animate_training
+from neural_mi.visualize.figures import (FIGURES, OVERLAYS, _finite, _fit_errors, _scalar,
+                                         _unreliable_reasons)
+from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap
 
 
 def _repeats_used(row) -> int:
@@ -33,17 +37,6 @@ def _repeats_used(row) -> int:
     n_runs, n_failed, n_zero = count('n_runs', 1), count('n_failed', 0), count('n_zero', 0)
     left = n_runs - n_failed
     return left - n_zero if n_zero < left else left
-
-
-def _scalar(value: Any) -> Any:
-    """A numpy scalar as its Python value; anything else unchanged."""
-    if isinstance(value, np.generic):
-        return value.item()
-    return value
-
-
-def _finite(value) -> bool:
-    return value is not None and not (isinstance(value, float) and math.isnan(value))
 
 
 def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
@@ -62,37 +55,6 @@ def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
     elif fit.get('is_reliable') is True:
         lines.append("  ✓  is_reliable = True" + (f", R² = {r_squared:.3f}" if _finite(r_squared) else ""))
     return lines
-
-
-def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
-    """The checks that set ``is_reliable=False`` on this fit.
-
-    These are the four that decide it. ``fit_quality_warning`` and R² are
-    reported beside the fit and decide nothing, so they are not reasons.
-    """
-    reasons = []
-    if fit.get('enough_gamma_points') is False:
-        left_out = [f"{int(n)} {what}" for n, what in ((fit.get('zero_rungs'), 'produced nothing'),
-                                                       (fit.get('unresolved_rungs'), 'did not resolve'))
-                    if _finite(n) and n]
-        reasons.append("too few gamma points (enough_gamma_points=False"
-                       + (f"; rungs left out: {', '.join(left_out)}" if left_out else "") + ")")
-    if fit.get('linear_region_found') is False:
-        reasons.append("no linear region found (linear_region_found=False)")
-    if fit.get('leverage_warning'):
-        shift = fit.get('loo_intercept_shift')
-        reasons.append("gamma=1 leverage (leverage_warning=True, LOO shift"
-                       + (f"={shift:.3f}" if _finite(shift) else "") + ")")
-    saturated = fit.get('saturated_gammas')
-    if saturated is not None and len(saturated):
-        reasons.append(f"ceiling-saturated gammas in the fit ({list(saturated)})")
-    return reasons
-
-
-def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
-    """Compact ' (reason)' suffix for an is_reliable=False annotation."""
-    reasons = [r.split(' (')[0] for r in _unreliable_reasons(fit)]
-    return f" ({'; '.join(reasons)})" if reasons else ""
 
 
 # ---------------------------------------------------------------------------
@@ -336,7 +298,6 @@ class Results:
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
             raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "
                              "Its estimator trains no network.")
-        from neural_mi.training.epochs import band_floor
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
         to_nats = LN2 if setting(self.params, 'output_units') == 'bits' else 1.0
@@ -505,9 +466,6 @@ class Results:
             names the direction that dominates when the directionality index
             lies more than this from zero.
         """
-        from neural_mi.visualize.figures import FIGURES, _fit_errors
-        from neural_mi.visualize.plot import plot_sweep_curve, plot_sweep_heatmap, plot_sweep_bar
-
         show = kwargs.pop('show', True)
         units = kwargs.pop('units', setting(self.params, 'output_units'))
         n_cfg = len(self.config_ids)
@@ -606,7 +564,6 @@ class Results:
             _, ax = plt.subplots(1, 1, figsize=figsize)
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
 
-        from neural_mi.visualize.figures import OVERLAYS
         # A result whose view names no overlay draws one curve over its one swept key.
         OVERLAYS[results_list[0].view.get('overlay') or 'curves'](results_list, labels, ax, colours, units, kwargs)
 
@@ -624,7 +581,6 @@ class Results:
         network when the result holds more than one. Every other keyword
         argument is forwarded unchanged.
         """
-        from neural_mi.visualize.animate import animate_training
         return animate_training(self, config_id=config_id, run_id=run_id, **kwargs)
 
     # ------------------------------------------------------------------

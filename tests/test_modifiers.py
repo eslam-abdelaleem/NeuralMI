@@ -125,13 +125,13 @@ def corrected():
 def test_a_corrected_lag_draws_the_half_width_of_each_fit(corrected, monkeypatch):
     import matplotlib
     matplotlib.use('Agg')
-    from neural_mi.visualize import plot as plot_module
+    import neural_mi.results as results_module
     lag, _ = corrected
     assert lag.params.get('rigorous') is True
     # The tiny fits of the fixture resolve nothing, so the half-widths are set here.
     lag.dataframe['mi_error'] = [0.01, 0.02]
     seen = {}
-    monkeypatch.setattr(plot_module, 'plot_sweep_curve', lambda frame, **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(results_module, 'plot_sweep_curve', lambda frame, **kwargs: seen.update(kwargs))
     lag.plot(show=False)
     assert seen['std_col'] == 'mi_error' and seen['param_col'] == 'lag'
 

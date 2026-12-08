@@ -352,7 +352,7 @@ class TestAnimateEmbeddings:
 # ---------------------------------------------------------------------------
 
 class TestResultAnimate:
-    @patch('neural_mi.visualize.animate.animate_training')
+    @patch('neural_mi.results.animate_training')
     def test_result_animate_delegates_to_animate_training(self, mock_fn):
         mock_fn.return_value = MagicMock(spec=manim.FuncAnimation)
         result = _make_result(include_embeddings=False)

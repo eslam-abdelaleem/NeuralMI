@@ -93,3 +93,12 @@ def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Di
         merged.update({k: v for k, v in values.items() if k in accepted})
         params[f'processor_params_{side}'] = merged
     return params
+
+
+def grid_settings(base_params: dict, sweep_grid: Optional[dict], names) -> List[dict]:
+    """The params of every configuration of `sweep_grid` that differs in the settings ``names``:
+    `base_params` with the grid's values of those settings in place. A check or a message made once per
+    call reads its settings through this, so that it judges every configuration of a grid rather than the
+    base configuration alone."""
+    varied = {k: v for k, v in (sweep_grid or {}).items() if k in names}
+    return [{**base_params, **combo} for combo in split_grid(varied)[0]]

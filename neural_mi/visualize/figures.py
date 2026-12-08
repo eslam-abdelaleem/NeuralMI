@@ -8,12 +8,56 @@ a result (``Results.view``) names its figure in :data:`FIGURES` and its overlay 
 gives the quantity, the terms and the axis that the figures name. The public plots that they use are in
 :mod:`neural_mi.visualize.plot`.
 """
+import math
+from typing import Any, Dict, List
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from neural_mi.results import _finite, _rigorous_unreliable_reason, _scalar
 from neural_mi.visualize import plot as _plot
+
+
+def _scalar(value: Any) -> Any:
+    """A numpy scalar as its Python value; anything else unchanged."""
+    if isinstance(value, np.generic):
+        return value.item()
+    return value
+
+
+def _finite(value) -> bool:
+    return value is not None and not (isinstance(value, float) and math.isnan(value))
+
+
+def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
+    """The checks that set ``is_reliable=False`` on this fit.
+
+    These are the four that decide it. ``fit_quality_warning`` and R² are
+    reported beside the fit and decide nothing, so they are not reasons.
+    """
+    reasons = []
+    if fit.get('enough_gamma_points') is False:
+        left_out = [f"{int(n)} {what}" for n, what in ((fit.get('zero_rungs'), 'produced nothing'),
+                                                       (fit.get('unresolved_rungs'), 'did not resolve'))
+                    if _finite(n) and n]
+        reasons.append("too few gamma points (enough_gamma_points=False"
+                       + (f"; rungs left out: {', '.join(left_out)}" if left_out else "") + ")")
+    if fit.get('linear_region_found') is False:
+        reasons.append("no linear region found (linear_region_found=False)")
+    if fit.get('leverage_warning'):
+        shift = fit.get('loo_intercept_shift')
+        reasons.append("gamma=1 leverage (leverage_warning=True, LOO shift"
+                       + (f"={shift:.3f}" if _finite(shift) else "") + ")")
+    saturated = fit.get('saturated_gammas')
+    if saturated is not None and len(saturated):
+        reasons.append(f"ceiling-saturated gammas in the fit ({list(saturated)})")
+    return reasons
+
+
+def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
+    """Compact ' (reason)' suffix for an is_reliable=False annotation."""
+    reasons = [r.split(' (')[0] for r in _unreliable_reasons(fit)]
+    return f" ({'; '.join(reasons)})" if reasons else ""
 
 
 def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):

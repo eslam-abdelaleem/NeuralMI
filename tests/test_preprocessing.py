@@ -299,7 +299,7 @@ class TestTheCheckSettings:
         assert 'own past predicts up to' in caplog.text and "Preprocessing(time='ar')" not in caplog.text
 
     def test_sample_rows(self):
-        from neural_mi.data.check import _report_rows
+        from neural_mi.analysis.estimate import _report_rows
         from neural_mi.models.factory import _encoders_scale
         # The first ten rows are a thousand times smaller than the rest.
         rows = {'x': torch.cat([torch.rand(10, 3, 5) * 1e-3, torch.rand(990, 3, 5)])}
@@ -410,7 +410,7 @@ class TestEncodersThatScaleTheirInputs:
         assert not any('typical scale' in m for m in messages)
 
     def test_the_rows_check_leaves_the_scale_to_them(self):
-        from neural_mi.data.check import _report_rows
+        from neural_mi.analysis.estimate import _report_rows
         from neural_mi.models.factory import _encoders_scale
         rows = {'x': torch.rand(100, 3, 5) * 1e-3}
         none = {'input_scaling': 'none'}

@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from .analysis.runner import one_call
 from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
-from .analysis.grid import split_grid, split_preparation
+from .analysis.grid import grid_settings, split_grid, split_preparation
 from collections import OrderedDict
 from collections.abc import Mapping
 
@@ -27,8 +27,6 @@ from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
                          _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
                          _warn_ineffective_settings)
-from .data import check as data_check
-from .data.check import _deferred_window_count, _grid_settings, _warn_if_shift_windows_dead
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, user_stacklevel
@@ -46,6 +44,7 @@ from .config import (
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
+from neural_mi.analysis import estimate
 from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
@@ -327,7 +326,7 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
     one width.
     """
     found = OrderedDict()
-    for params in _grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
+    for params in grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
         if params.get('custom_critic') is not None:
             continue
         critic = setting(params, 'critic_type')
@@ -907,7 +906,7 @@ def _estimate(call: Call) -> Results:
     _warn_depths_beside_a_list(settings, grid, call.set_by_caller)
     # Announce what beta and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
     # grid that differs in them is announced.
-    for params in _grid_settings(settings, grid, _LOSS_SETTINGS):
+    for params in grid_settings(settings, grid, _LOSS_SETTINGS):
         _announce_loss(params)
 
     DataValidator(x_data, y_data, processor_type_x, processor_type_y).validate()
@@ -916,9 +915,9 @@ def _estimate(call: Call) -> Results:
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
     # shape that it expects.
     sides = [('embedding_model', setting(params, 'embedding_model'), 'processor_type_x', x_data)
-             for params in _grid_settings(settings, grid, ('embedding_model',))]
+             for params in grid_settings(settings, grid, ('embedding_model',))]
     sides += [('embedding_model_y', params['embedding_model_y'], 'processor_type_y', y_data)
-              for params in _grid_settings(settings, grid, ('embedding_model_y',))
+              for params in grid_settings(settings, grid, ('embedding_model_y',))
               if params.get('embedding_model_y') is not None]
     for name, encoder, processor_key, side_data in sides:
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
@@ -990,7 +989,7 @@ def _estimate(call: Call) -> Results:
             logger.info("Windowing inside each training task.")
             lags = call.mode_settings.get('lag_range')
             largest = max((abs(float(v)) for v in lags), default=0.0) if lags is not None else 0.0
-            counted = _deferred_window_count(x_data, settings, largest)
+            counted = estimate._deferred_window_count(x_data, settings, largest)
             if counted is not None:
                 # The data check reads the rows' scale from the rows at offset 0, which the tasks move from.
                 # Filters that remove windows later (drop_empty_windows) are not in the prediction, so those rows
@@ -998,7 +997,7 @@ def _estimate(call: Call) -> Results:
                 at_zero = plan.rows()['windows']
                 n_counted, unit = counted
                 n_counted = min(n_counted, next(iter(at_zero.values())).shape[0])
-                data_check._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
+                estimate._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
                                               rows=dict(at_zero), processors=processors, sweep_grid=grid,
                                               encoder_scales=_encoders_scale(settings, processors))
         else:
@@ -1011,10 +1010,10 @@ def _estimate(call: Call) -> Results:
             built = plan.rows()
             if plan.geometry() is not None:
                 record_rows(settings, plan.geometry())
-            data_check._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
+            estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
                                           rows=dict(built['windows']), processors=processors, sweep_grid=grid,
                                           encoder_scales=_encoders_scale(settings, processors))
-    _warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
+    estimate._warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
     record = _params_of(call)
@@ -1048,7 +1047,7 @@ def _estimate(call: Call) -> Results:
     return result
 
 
-def _listed(value):
+def _as_list(value):
     """A range or an array of a setting as a list, as the record of a result keeps it."""
     return list(value) if isinstance(value, (range, np.ndarray)) else value
 
@@ -1070,9 +1069,9 @@ def _params_of(call: Call) -> Dict[str, Any]:
               'estimator': settings['estimator_name'],
               'random_seed': call.seed,
               'n_workers': call.n_workers,
-              **{name: _listed(value) for name, value in call.mode_settings.items()}}
+              **{name: _as_list(value) for name, value in call.mode_settings.items()}}
     if call.rigorous is not None:
-        params.update({name: _listed(value) for name, value in call.rigorous.items()}, rigorous=True)
+        params.update({name: _as_list(value) for name, value in call.rigorous.items()}, rigorous=True)
     params.update(call.labels)
     if call.preprocessing is not None:
         params['preprocessing'] = _describe_preprocessing(call.preprocessing)
