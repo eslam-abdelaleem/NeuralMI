@@ -152,7 +152,9 @@ class TestThroughTheCalls:
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
             nmi.run(x, x, preprocessing={'channel': 'zscore'}, show_progress=False)
-        assert np.allclose(np.asarray(seen['x']).std(axis=0), 1, atol=1e-4)
+        # run() hands the producer the plan of the call, whose rows are the transformed series.
+        rows = seen['x'].rows()['windows']['x']
+        assert np.allclose(np.asarray(rows).std(axis=0), 1, atol=1e-4)
 
     def test_the_call_records_what_it_applied(self):
         x = np.random.default_rng(12).standard_normal((300, 2))

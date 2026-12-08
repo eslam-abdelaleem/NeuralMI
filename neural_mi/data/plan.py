@@ -391,7 +391,7 @@ class RowPlan:
         streams = OrderedDict(
             (name, Stream(window, None, None, {}))
             for name, window in rows['windows'].items())
-        plan = RowPlan(streams, identity=self.identity(), row_geometry=self.row_geometry, phases=self.phases,
+        plan = RowPlan(streams, identity=self.identity(), row_geometry=self.geometry(), phases=self.phases,
                        kinds=self.kinds)
         plan._retention = rows['retention']
         return plan

@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `run()` builds one plan of the streams for every mode
+
+`_run_flat` built the rows of a call in five branches. It now builds one row plan of the streams for every mode but transfer entropy, which builds its histories itself. The plan holds the streams that a processor windows or the rows passed in built already. Rows that do not shift are built once in `run()`, and rows that shift stay unbuilt, so that each task builds them in its own process. The data check counts the rows of the plan. The lag analysis keeps an unbuilt plan, because it shifts the raw streams itself, and its rows are counted at its largest lag as before. The lag, pairwise and dimensionality modes read their streams from the plan. A plan that is built keeps the geometry of the plan that it came from. A conditional quantity at chosen times whose stride thins its rows and whose rows shift now keeps one row in every phase, as plain MI does. Before, every task of such a call trained on all the rows built at every step, so the stride had no effect: `mi_rate` with `stride=3` and `shift_windows=True` trained on 897 rows instead of 299 (`plan/part2/established/e05_conditional_stride_phases.py`). The numbers of such a call change. No number in the snapshot changes.
+
 ### Changed: the permutation test moves X inside its plan
 
 `shift_x` moves the X stream of a plan with one helper, `_move_stream`, which moves a spike population in time and any other data along its first axis. The bare data of a mode that is not yet on a plan takes the same helper. The size of a block of a block shuffle comes from the geometry and the phases of the plan for rows built already, and from the window and the clock of a raw stream. The plan of a pair records the geometry of rows built already. No number changes.

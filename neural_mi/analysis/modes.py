@@ -52,6 +52,7 @@ from neural_mi.analysis.lag import run_lag_analysis
 from neural_mi.analysis.pairwise import run_pairwise_mi
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.analysis.rigorous import run_rigorous_analysis, run_rigorous_scalar_analysis
+from neural_mi.data.plan import RowPlan
 from neural_mi.data.rows import kept_rows, record_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
@@ -104,8 +105,20 @@ def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
     return _produced(rows, details, config_keys)
 
 
+def _streams_of(x, y):
+    """The data of the streams X and Y of a plan: the rows of a plan of rows built already, or the raw
+    streams of a plan that its tasks window. ``x`` and ``y`` that are no plan come as they are."""
+    if not isinstance(x, RowPlan):
+        return x, y
+    if x.route == 'rows':
+        windows = x.rows()['windows']
+        return windows['x'], windows.get('y')
+    return x.streams['x'].data, (x.streams['y'].data if 'y' in x.streams else None)
+
+
 def produce_lag(x, y, base_params, grid, *, to_bits, lag_range, n_workers=1, equalize_n=False):
     """mode='lag': one network per lag and repeat, for every configuration."""
+    x, y = _streams_of(x, y)
     results = run_lag_analysis(x, y, base_params, lag_range=lag_range, sweep_grid=grid,
                                n_workers=n_workers, equalize_n=equalize_n)
     rows, details, config_keys = single_network_rows(results, grid, to_bits, axis=('lag',))
@@ -342,6 +355,7 @@ def produce_difference_rigorous(mode, x, y, base_params, grid, *, to_bits, ctx, 
 def produce_pairwise(x, y, base_params, grid, *, to_bits, n_workers=1, pairs=None,
                      channel_names_x=None, channel_names_y=None):
     """One network per channel pair and repeat, for every configuration."""
+    x, y = _streams_of(x, y)
     configs, run_ids = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     repeat_grid = {'run_id': run_ids} if 'run_id' in (grid or {}) else None
@@ -387,6 +401,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
     the best restart (``mi_best``) and the curve (``mi_curve``), the running
     maximum of the best restarts over increasing dimension.
     """
+    x, y = _streams_of(x, y)
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
     dim_kwargs = dict(dim_kwargs or {})

@@ -21,8 +21,7 @@ from .analysis.assemble import build_results
 from .analysis.grid import split_grid, split_preparation
 from collections import OrderedDict
 
-from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows
-from .data.arrays import float_tensor, with_window_axis
+from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows, row_geometry
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
                          _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
@@ -49,7 +48,7 @@ from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import produce
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.handler import reset_retention_warnings as _reset_retention
-from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream, rows_line_up
+from neural_mi.data.plan import RowPlan, Stream, refuse_mixed_streams, resolve_stream
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
 from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
@@ -909,10 +908,6 @@ def _run_flat(
             run_params['preprocessing'] = _describe_preprocessing(preprocessing)
 
     
-        def _to_tensor(arr):
-            """An array as a float32 tensor, 2-D input with its trailing window axis of 1."""
-            return with_window_axis(float_tensor(arr))
-
         # Y and W were resolved at the top: each reads with X's processor and
         # settings when it has none of its own.
         _effective_processor_type_y = processor_type_y
@@ -975,107 +970,56 @@ def _run_flat(
             # Transfer entropy builds its histories from rows of a (T, C) series;
             # the transfer branch below puts the streams on one grid itself.
             x_run_data, y_run_data = x_data, y_data
-        elif _spec.reads_w:
-            if w_data is None:
-                raise ValueError(f"`w_data` must be provided for mode='{mode}'.")
-            if y_data is None:
-                raise ValueError(f"y_data must be provided for mode '{mode}'.")
-            _plan = (RowPlan(_streams, shift=_shifts) if _windowed else
-                     RowPlan(OrderedDict(x=Stream(x_data), w=Stream(w_data), y=Stream(y_data))))
-            _n_rows = len(_plan)
-            if not _shifts:
-                _plan = _plan.materialize() if _plan.route != 'rows' else _plan
-            _rows_built = _plan.rows()
-            if _rows_built['retention'] is not None:
-                base_params['_window_retention'] = _rows_built['retention'][2]
-                base_params['_n_windows_built'] = _rows_built['retention'][0]
-                base_params['_n_windows_retained'] = _rows_built['retention'][1]
-            if _plan.geometry() is not None:
-                record_rows(base_params, _plan.geometry())
-            _processors = {name: s.processor for name, s in _streams.items()}
-            data_check._warn_small_sample(_n_rows, 'windows' if _windowed else 'samples', base_params, mode,
-                                          rows=dict(_rows_built['windows']), processors=_processors,
-                                          sweep_grid=sweep_grid,
-                                          encoder_scales=_encoders_scale(base_params, _processors))
-            x_run_data, y_run_data = _plan, None
-        elif _spec.windows_in_task or _shifts:
-            logger.info("Windowing inside each training task.")
-            x_run_data, y_run_data = x_data, y_data
-            # The windows are built later, in each task. X's extent, window
-            # and step give their count now. Each lag trains on what the
-            # shift leaves, so a lag scan is counted at its largest lag.
-            _lags = lag_range if lag_range is not None else analysis_kwargs.get('lag_range')
-            _largest_lag = max((abs(float(v)) for v in _lags), default=0.0) if _lags is not None else 0.0
-            _counted = _deferred_window_count(x_data, base_params, _largest_lag)
-            if _counted is not None:
-                # The data check reads the rows' scale from the rows at
-                # offset 0, which the tasks move from. They are built here
-                # for the check alone and let go after it.
-                _at_zero = RowPlan(_streams, shift=_shifts).rows()['windows'] if _streams else None
-                _n_counted, _unit = _counted
-                if _at_zero is not None:
-                    # Filters that remove windows later (drop_empty_windows) are not in the
-                    # prediction, so the rows built at offset 0 bound it from above.
-                    _n_counted = min(_n_counted, next(iter(_at_zero.values())).shape[0])
-                _processors = {name: s.processor for name, s in _streams.items()}
-                data_check._warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
-                                              rows=None if _at_zero is None else dict(_at_zero),
-                                              processors=_processors, sweep_grid=sweep_grid,
-                                              encoder_scales=_encoders_scale(base_params, _processors))
-                del _at_zero
-        elif processor_type_x is None and processor_type_y is None:
-            # Fast path: data is already pre-processed. Convert to tensors inline and skip
-            # the full create_dataset / PairedDataset allocation.
-            x_run_data = _to_tensor(x_data)
-            y_run_data = _to_tensor(y_data) if y_data is not None else None
-            if y_run_data is not None:
-                rows_line_up({'x': x_run_data.shape[0], 'y': y_run_data.shape[0]})
-            base_params['processor_type_x'] = None
-            base_params['processor_type_y'] = None
-            if base_params.get('processor_params_x') is None:
-                base_params['processor_params_x'] = {}
-            if base_params.get('processor_params_y') is None:
-                base_params['processor_params_y'] = {}
-            base_params['processor_params_x']['preprocessed'] = True
-            base_params['processor_params_y']['preprocessed'] = True
-            data_check._warn_small_sample(kept_rows(x_run_data.shape[0], base_params), 'samples', base_params, mode,
-                                          rows={'x': x_run_data, 'y': y_run_data}, sweep_grid=sweep_grid,
-                                          encoder_scales=_encoders_scale(base_params))
-            if _spec.needs_y and y_run_data is None:
-                raise ValueError(f"y_data must be provided for mode '{mode}'.")
         else:
-            # The pair's rows, cut once, here, from one plan of the streams.
-            _plan = RowPlan(_streams)
-            _rows_built = _plan.rows()
-            if not _spec.needs_y:
-                # A mode that does not need Y can operate on x_data alone
-                x_run_data = _rows_built['windows']['x']
-                y_run_data = _rows_built['windows'].get('y') if y_data is not None else None
+            if _spec.reads_w and w_data is None:
+                raise ValueError(f"`w_data` must be provided for mode='{mode}'.")
+            if _spec.needs_y and y_data is None:
+                raise ValueError(f"y_data must be provided for mode '{mode}'.")
+            # One plan of every stream of the call (neural_mi/data/plan.py): the streams that a processor
+            # windows, or the rows built already. A task keeps one of those rows in every phase when a
+            # stride thins them and they shift.
+            if _windowed:
+                _plan = RowPlan(_streams, shift=_shifts)
             else:
-                if y_data is None: raise ValueError(f"y_data must be provided for mode '{mode}'.")
-                x_run_data = _rows_built['windows']['x']
-                y_run_data = _rows_built['windows']['y']
-            base_params['processor_type_x'] = None
-            base_params['processor_type_y'] = None
-            if base_params.get('processor_params_x') is None: base_params['processor_params_x'] = {}
-            if base_params.get('processor_params_y') is None: base_params['processor_params_y'] = {}
-            base_params['processor_params_x']['preprocessed'] = True
-            base_params['processor_params_y']['preprocessed'] = True
-            # The rows' geometry, while the plan still knows it (data/rows.py).
-            record_rows(base_params, _plan.geometry())
-            # Retention is reported per task (see analysis/task.py), since it
-            # varies between tasks and one run-level scalar would misdescribe
-            # every row but one on a sweep. When windowing happens here the
-            # tasks receive already-windowed tensors and never see the plan, so
-            # the value goes down through base_params for them to report.
-            if _rows_built['retention'] is not None:
-                base_params['_n_windows_built'], base_params['_n_windows_retained'], \
-                    base_params['_window_retention'] = _rows_built['retention']
-            _processors = {'x': processor_type_x, 'y': _effective_processor_type_y}
-            data_check._warn_small_sample(len(_plan), 'windows', base_params, mode,
-                                          rows={'x': x_run_data, 'y': y_run_data}, processors=_processors,
-                                          sweep_grid=sweep_grid,
-                                          encoder_scales=_encoders_scale(base_params, _processors))
+                _given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data))] if _reads_w else [])
+                                     + ([('y', Stream(y_data))] if y_data is not None else []))
+                _plan = RowPlan(_given, phases=int(base_params.get(PHASES_KEY) or 1),
+                                row_geometry=row_geometry(base_params))
+            _processors = {name: s.processor for name, s in _streams.items()}
+            if _spec.windows_in_task:
+                # The lag analysis shifts the raw streams itself, so its plan stays unbuilt. Each lag trains
+                # on what the shift leaves, so the scan is counted at its largest lag from X's extent,
+                # window and step.
+                logger.info("Windowing inside each training task.")
+                _lags = lag_range if lag_range is not None else analysis_kwargs.get('lag_range')
+                _largest_lag = max((abs(float(v)) for v in _lags), default=0.0) if _lags is not None else 0.0
+                _counted = _deferred_window_count(x_data, base_params, _largest_lag)
+                if _counted is not None:
+                    # The data check reads the rows' scale from the rows at offset 0, which the tasks
+                    # move from. Filters that remove windows later (drop_empty_windows) are not in the
+                    # prediction, so those rows bound it from above.
+                    _at_zero = _plan.rows()['windows']
+                    _n_counted, _unit = _counted
+                    _n_counted = min(_n_counted, next(iter(_at_zero.values())).shape[0])
+                    data_check._warn_small_sample(_n_counted, _unit, base_params=base_params, mode=mode,
+                                                  rows=dict(_at_zero), processors=_processors,
+                                                  sweep_grid=sweep_grid,
+                                                  encoder_scales=_encoders_scale(base_params, _processors))
+            else:
+                # The rows at offset 0, built here for the count and the data check. Rows that do not shift
+                # are kept, and every task reads them. Rows that shift stay unbuilt, and each task builds
+                # them in its own process.
+                _n_rows = kept_rows(len(_plan), base_params)
+                if not _shifts and _plan.route != 'rows':
+                    _plan = _plan.materialize()
+                _rows_built = _plan.rows()
+                if _plan.geometry() is not None:
+                    record_rows(base_params, _plan.geometry())
+                data_check._warn_small_sample(_n_rows, 'windows' if _windowed else 'samples', base_params, mode,
+                                              rows=dict(_rows_built['windows']), processors=_processors,
+                                              sweep_grid=sweep_grid,
+                                              encoder_scales=_encoders_scale(base_params, _processors))
+            x_run_data, y_run_data = _plan, None
 
         _warn_if_shift_windows_dead(base_params, mode, _shifts or (_spec.builds_own_rows and stride > 1),
                                     user_set_keys=_pre_default_keys, offsets=_spec.builds_own_rows)
