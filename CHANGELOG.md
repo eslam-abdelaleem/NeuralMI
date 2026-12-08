@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one loop of preparations
+
+Every key of the grid that changes the rows runs through `_run_preparation_grid`, one preparation for each combination of values. The loop takes the settings of the processors, the settings that the preparation reads, the windows of the quantity and the lag. A lag in the grid shifts X against the other streams for each value, with the shift that `mode='lag'` uses. `sweep_grid={'lag': [...]}` therefore gives the numbers of `mode='lag'` in every mode whose analysis is a single estimate. `mode='transfer'` takes its windows from its config or from the grid, so `sweep_grid={'history_window': [1, 2]}` gives the numbers of `transfer_entropy(history_window=[1, 2])`. A window given in both places is refused. Each part names its saved networks with its values through `_model_labels`, the labels that every task adds to. `merge_results` has one caller. No number of the snapshot changes.
+
 ### Added: a lag or a pair of a quantity with a conditioning stream
 
 A call that reads a third stream decides it from its quantity, not from its mode. `run({'x': x, 'y': y, 'w': w}, mode='lag', _quantity='conditional', ...)` estimates conditional MI at every lag, and `mode='pairwise'` estimates it for every pair of channels with W whole. An analysis that refuses a quantity of several terms (`dimensionality`, `precision`) says so with the reason of its row of `ANALYSES`. The snapshot gained the cases `lag_conditional` and `pairwise_conditional`. Every other case keeps its numbers.

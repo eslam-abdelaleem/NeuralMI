@@ -142,7 +142,7 @@ runs the rest of the grid on each preparation and merges the parts with
 `merge_results`. Configurations keep the order of the full grid. Each
 configuration therefore computes what a separate call with its settings
 computes. `tests/test_grid_contract.py` checks this for every setting that a
-grid accepts. A list for a window of a quantity defined by time offsets runs as a key of this grid, one preparation of the rows for each value. A processor key that no stream's processor uses is refused.
+grid accepts. A window of a quantity defined by time offsets is a key of this grid, given as a list to its function or in `sweep_grid`, with one preparation of the rows for each value. A lag in the grid shifts X against the other streams for each value (`analysis.lag._shift_streams`), as `mode='lag'` does. With `Lag(equalize_n=True)` every lag keeps as many rows as the lag with the fewest has. Each part names its saved networks with its values through the labels that every task adds to (`_model_labels`). A processor key that no stream's processor uses is refused.
 
 A check or a message that runs once per call reads its settings from every configuration of the grid (`data.check._grid_settings`) rather than from the base configuration alone. Examples are the count of held-out rows in the data check, the advice for a small dataset and the check that a sequential encoder has a time axis.
 

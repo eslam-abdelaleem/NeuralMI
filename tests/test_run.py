@@ -438,3 +438,18 @@ def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, sug
     messages = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     assert len(messages) == 1
     assert ("norm_layer='layer'" in messages[0]) == suggested
+
+
+def test_a_lag_in_sweep_grid_gives_the_numbers_of_mode_lag():
+    """A lag is a key of the grid that shifts X against the other streams, as mode='lag' does (step E-10)."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 2)).astype(np.float32)
+    y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
+    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+                seed=0, show_progress=False, verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        by_mode = nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=[0, 1, 2]), **fast)
+        by_grid = nmi.run(x, y, sweep_grid={'lag': [0, 1, 2]}, **fast)
+    assert by_grid.params['config_keys'] == ['lag']
+    assert by_grid.runs['mi'].tolist() == pytest.approx(by_mode.runs['mi'].tolist(), rel=1e-9)

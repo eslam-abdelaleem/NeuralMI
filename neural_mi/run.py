@@ -24,6 +24,7 @@ from collections.abc import Mapping
 
 from .data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
 from neural_mi.data.offsets import validate_window
+from neural_mi.analysis.lag import _shift_streams
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
                          _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
@@ -36,7 +37,7 @@ from neural_mi.messages import call_verbosity, logger, user_stacklevel
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
-from .models.io import model_file, resolve_model_path, announce_saving_several
+from .models.io import resolve_model_path, announce_saving_several
 from .data.processors import scaled_streams, stream_kind_of
 from .defaults import PROCESSOR_PARAMS_SCHEMA, default_of, setting, stream_processing
 from .analysis.modes import MODES
@@ -82,8 +83,8 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict, quan
                 f"from the grid."
             )
     keys += list(split_preparation(sweep_grid)[0])
-    # A window of the call's quantity changes its rows by offset.
-    keys += [k for k in sweep_grid if k in quantity_keys]
+    # A window of the call's quantity changes its rows by offset, and a lag shifts X against the other streams.
+    keys += [k for k in sweep_grid if k in quantity_keys or k == 'lag']
     return {k: v for k, v in sweep_grid.items() if k in keys}
 
 
@@ -162,12 +163,16 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
     analysis_kwargs = args.pop('analysis_kwargs')
     full_grid = dict(args['sweep_grid'])
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid} or None
+    lagged = _lagged_streams(args, prep_grid['lag'], bool(analysis_kwargs.get('equalize_n'))) if 'lag' in prep_grid else {}
     parts = []
     for fixed in split_grid(prep_grid)[0]:
         part = dict(args, sweep_grid=inner, _grid_part=fixed)
+        part['base_params'] = dict(args.get('base_params') or {})
         if args.get('save_best_model_path'):
-            part['save_best_model_path'] = model_file(
-                {'save_best_model_path': args['save_best_model_path'], '_model_labels': fixed})
+            # Each saved network is named by the values of the part, through the labels that every task adds to.
+            part['base_params']['_model_labels'] = {**(part['base_params'].get('_model_labels') or {}), **fixed}
+        if 'lag' in fixed:
+            part.update(lagged[fixed['lag']])
         x_params = {**(args.get('processor_params_x') or {}),
                     **_accepted(fixed, streams['processor_params_x'])}
         part['processor_params_x'] = x_params
@@ -179,7 +184,7 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
         # A setting the preparation reads is the part's own, as in a separate call.
         prepared = split_preparation(fixed)[0]
         if prepared:
-            part['base_params'] = {**(args.get('base_params') or {}), **prepared}
+            part['base_params'] = {**part['base_params'], **prepared}
         # A window of the quantity takes the part's value.
         if args.get('quantity') is not None:
             request = args['quantity']
@@ -214,8 +219,9 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
         w_data = streams.get('w')
     if quantity is None:
         return x_data, y_data, w_data, streams, None, mode, sweep_grid
-    kind, parameters = resolve_quantity(quantity)
     given = quantity.parameters if isinstance(quantity, Quantity) else {}
+    quantity = _with_grid_windows(quantity, sweep_grid)
+    kind, parameters = resolve_quantity(quantity)
     for name in given:
         if name in (sweep_grid or {}):
             raise ValueError(f"{kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
@@ -237,6 +243,35 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
             mode = 'rigorous' if rigorous is not None else ('sweep' if sweep_grid else 'estimate')
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         mode, sweep_grid
+
+
+def _with_grid_windows(quantity, sweep_grid):
+    """The request of a quantity with each window that it needs and leaves unset taken from the first value of
+    the grid, which runs every value of it."""
+    request = quantity if isinstance(quantity, Quantity) else Quantity(quantity)
+    kind = QUANTITIES.get(request.name)
+    missing = {name: list(sweep_grid[name])[0] for name, schema in (kind.parameters.items() if kind else ())
+               if schema.get('required') and name not in request.parameters and name in (sweep_grid or {})}
+    return Quantity(request.name, **request.parameters, **missing) if missing else quantity
+
+
+def _config_quantity(kind, config, sweep_grid, mode: str):
+    """The request of the quantity of a mode whose quantity is defined by time offsets, from the fields of its
+    config and from the grid. A window given in both is refused."""
+    given = {name: getattr(config, name) for name in kind.parameters
+             if config is not None and getattr(config, name, None) is not None}
+    for name in given:
+        if name in (sweep_grid or {}):
+            raise ValueError(
+                f"mode='{mode}' reads '{name}' once from its config. A sweep_grid over it "
+                f"would run every configuration with the same value. Give it in the config or in the grid.")
+    if 'history_window' in kind.parameters and given.get('history_window') is None \
+            and 'history_window' not in (sweep_grid or {}):
+        raise ValueError(f"`history_window` must be provided for mode='{mode}'.")
+    for name in ('history_window', 'prediction_horizon'):
+        if given.get(name) is not None:
+            validate_window(given[name], name, f"mode='{mode}'", 1)
+    return _with_grid_windows(Quantity(kind.name, **given), sweep_grid)
 
 
 def _quantity_of_flat(quantity, spec, history_window, prediction_horizon, stride, bidirectional):
@@ -263,6 +298,34 @@ def _rows_are_the_input(kind, parameters) -> bool:
     spec = offsets_of(kind, first)
     return int(first.get('stride') or 1) == 1 and all(offset == 0 for group in spec.values()
                                                       for _, offset in (group or []))
+
+
+def _lagged_streams(args: dict, lags, equalize: bool) -> Dict[Any, Dict[str, Any]]:
+    """The streams of a call with X moved against the other streams by each lag (analysis.lag._shift_streams),
+    as the arguments of each part. With ``equalize`` every lag keeps the first items of each stream, as many as
+    the lag with the fewest has."""
+    named = OrderedDict(args['streams']) if args.get('streams') is not None else OrderedDict(
+        (name, args.get(slot)) for name, slot in (('x', 'x_data'), ('y', 'y_data'), ('w', 'w_data'))
+        if args.get(slot) is not None)
+    kind_x = args.get('processor_type_x')
+    kinds = {name: (args.get({'x': 'processor_type_x', 'y': 'processor_type_y', 'w': 'w_processor_type'}.get(name, ''))
+                    or kind_x) for name in named}
+    sample_rate = next((params.get('sample_rate') for params in (args.get('processor_params_x'),
+                                                                  args.get('processor_params_y')) if params
+                        and params.get('sample_rate') is not None), None)
+    shifted = {lag: _shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
+    if equalize:
+        least = min(len(streams['x']) for streams in shifted.values())
+        shifted = {lag: {name: data[:least] for name, data in streams.items()} for lag, streams in shifted.items()}
+    out = {}
+    for lag, streams in shifted.items():
+        part = {'x_data': streams.get('x'), 'y_data': streams.get('y')}
+        if 'w' in streams:
+            part['w_data'] = streams['w']
+        if args.get('streams') is not None:
+            part['streams'] = streams
+        out[lag] = part
+    return out
 
 
 def _accepted(values: dict, processor: Optional[str]) -> dict:
@@ -569,8 +632,6 @@ def run(
         x_data, y_data, _quantity, mode, sweep_grid, rigorous)
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
-    _check_grid(mode, sweep_grid, model, training, output, split, estimator,
-                quantity_keys=tuple(resolve_quantity(quantity)[0].parameters) if quantity is not None else ())
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
             f"mode='{mode}' reads the embeddings of a trained critic, and estimator='{estimator.name}' "
@@ -642,6 +703,11 @@ def run(
                 f"{type(mode_cfg).__name__}(rigorous=True). Give its settings in one of the two."
             )
         _route_analysis({**_correction.to_analysis_kwargs(), 'rigorous': True})
+    if quantity is None and _spec.quantity is not None and _spec.quantity.offsets is not None:
+        # mode='transfer' estimates transfer entropy with the windows of its config or of the grid.
+        quantity = _config_quantity(_spec.quantity, mode_cfg, sweep_grid, mode)
+    _check_grid(mode, sweep_grid, model, training, output, split, estimator,
+                quantity_keys=tuple(resolve_quantity(quantity)[0].parameters) if quantity is not None else ())
     # A quantity defined by time offsets builds both of its groups from its streams.
     _call_kind = resolve_quantity(quantity)[0] if quantity is not None else (_spec.quantity or QUANTITIES['mi'])
     _check_requests(mode, model, output, sweep_grid, y_data is not None or _call_kind.offsets is not None,

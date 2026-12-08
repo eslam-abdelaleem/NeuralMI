@@ -563,6 +563,8 @@ in its own argument (quantities.py:200-204).
 
 **Done when.** `merge_results` is called from one place.
 
+**As executed.** E-09 had removed the copies of the loop in `quantities.py`, and E-01 had removed `parallel.dispatch_tasks`. The loop is `_run_preparation_grid`, and `run_preparations` would be a second name for it, so it keeps its name. It runs the parts in sequence. The tasks of each part get the workers by the rule of E-01, as before. The lag is a key of this loop. `_lagged_streams` shifts the streams of the call for each lag with `analysis.lag._shift_streams`, the function that `mode='lag'` uses through `lag_plans`. `Lag(equalize_n=True)` cuts every lag to the first rows of the lag with the fewest, in both paths. The option keeps its name until A-03 makes it `equalize_rows`. `mode='lag'` keeps its producer, because its result has the lag as an axis within each configuration. A grid over `lag` makes the lag a configuration. `tests/test_run.py` checks that both give the same numbers. `mode='transfer'` builds its quantity from its config (`_config_quantity`). A window that the quantity needs may come from the grid alone (`_with_grid_windows`). `tests/test_quantities_sweep.py` checks that both spellings give the same result. The grid is now checked once the quantity of the call is known. The labels of a part go into `_model_labels` instead of the path of the saved networks.
+
 ### E-11 A result describes itself
 
 **After the decided form.** A result records no mode at the end (A-13). `view` is where the
