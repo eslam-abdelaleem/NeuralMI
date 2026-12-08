@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the dimensionality analysis runs on the runner
+
+The fits of `mode='dimensionality'` go to `run_tasks` in one list instead of the private loop of `ParameterSweep`. `ParameterSweep` still builds the tasks of each view. No number changes.
+
 ### Changed: the lag analysis runs on the runner
 
 `run_lag_analysis` hands the tasks of every lag to `run_tasks` instead of borrowing the private loop of `ParameterSweep`. The memory warning now reads the size of the data from the tasks, which hold the shifted data of the first lag. No number changes.

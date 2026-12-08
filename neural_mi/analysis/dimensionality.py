@@ -24,7 +24,7 @@ import torch
 
 from .sweep import ParameterSweep
 from neural_mi.defaults import setting
-from neural_mi.analysis.runner import with_device
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
@@ -300,12 +300,11 @@ def _default_grid(pr: float, *, grid_reach: float, grid_small: int, grid_medium:
 
 def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n_restarts: int,
          n_workers: int) -> List[Dict[str, Any]]:
-    """Train ``n_restarts`` networks at every k of every view, all in one pool."""
-    tasks, runner = [], None
+    """Train ``n_restarts`` networks at every k of every view, all in one list of tasks."""
+    tasks = []
     for split_id, x_a, x_b, params in views:
         sweep = ParameterSweep(x_data=x_a, y_data=x_b,
                                base_params=with_model_labels(params, split_id=split_id))
-        runner = runner or sweep
         grid = {'embedding_dim': list(ks), 'run_id': list(range(n_restarts))}
         for task_x, task_y, task_params, task_id in sweep._prepare_tasks(grid):
             # A restart is a repeat (its run_id), and each split and k is a role
@@ -313,7 +312,8 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
             task_params = dict(task_params, split_id=split_id,
                                _role=f"split{split_id}dim{task_params['embedding_dim']}")
             tasks.append((task_x, task_y, task_params, task_id))
-    return runner._run_parallel(with_device(tasks, n_workers or 1), n_workers) if tasks else []
+    return run_tasks(tasks, n_workers=n_workers, desc="Dimensionality",
+                     show_progress=setting(views[0][3], 'show_progress')) if tasks else []
 
 
 def _best(fits: List[Dict[str, Any]], split_id: int) -> Dict[int, float]:
