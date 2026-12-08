@@ -1,4 +1,4 @@
-# neural_mi/embeddings_io.py
+# neural_mi/models/io.py
 """Saving trained networks, and extracting embeddings from saved ones.
 
 ``Training(save_best_model_path=...)`` saves the best epoch of every network a
@@ -30,7 +30,7 @@ from neural_mi.defaults import setting
 from neural_mi.logger import logger
 from neural_mi.data.arrays import float_tensor
 from neural_mi.devices import get_device
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 
 MODEL_EXTENSION = '.pt'

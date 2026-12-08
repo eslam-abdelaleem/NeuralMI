@@ -9,7 +9,7 @@ import pytest
 import torch
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA
-from neural_mi.utils import _EMBEDDING_CLASSES, build_critic
+from neural_mi.models.factory import _EMBEDDING_CLASSES, build_critic
 
 ENCODERS = ('mlp', 'cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets')
 

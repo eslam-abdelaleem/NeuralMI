@@ -53,9 +53,10 @@ from neural_mi.analysis.assemble import merge_results, split_grid, split_prepara
 from neural_mi.analysis.offsets import (build_rows, one_step_series, resolve_stream_processing,
                                         spec_geometry)
 from neural_mi.data.arrays import _as_tensor
-from neural_mi.utils import encoders_scale, validate_stride, validate_window
+from neural_mi.models.factory import encoders_scale
+from neural_mi.utils import validate_stride, validate_window
 from neural_mi.preprocessing import describe as describe_preprocessing
-from neural_mi.embeddings_io import model_file, resolve_model_path, announce_saving_several
+from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
 
 
 # The fit settings a Rigorous config carries into a difference quantity's own

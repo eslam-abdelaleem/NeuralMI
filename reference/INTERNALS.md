@@ -32,8 +32,9 @@ moved in time.
 | `neural_mi/units.py` | `NATS_TO_BITS`, `LN2` and `mi_report_units`: the one conversion between nats and bits |
 | `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
 | `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`run_id`) and the role of a network or a draw in its estimate |
-| `neural_mi/embeddings_io.py` | `extract_embeddings` (reloads a saved critic) |
-| `neural_mi/utils.py` | `build_critic` and `build_offset_arrays` |
+| `neural_mi/models/factory.py` | `build_critic` (the critic that the settings of a call name), `_EMBEDDING_CLASSES`, `MODEL_SETTINGS` and `ARCHITECTURE_KEYS` (every setting that the build reads) |
+| `neural_mi/models/io.py` | `extract_embeddings` (reloads a saved critic) and `save_network` |
+| `neural_mi/utils.py` | `build_offset_arrays` |
 
 **`neural_mi/analysis/`** contains the modes.
 
@@ -80,11 +81,7 @@ checks the signatures of `Trainer` and of the encoder, decoder and critic
 classes against the schema and fails on any default written a second time as a
 literal.
 
-`build_critic` uses only the settings in `utils.ARCHITECTURE_KEYS`.
-`save_network` saves exactly these settings with a network, so
-`extract_embeddings` rebuilds the network as it was trained. A value that pickle
-cannot store, such as a class defined inside a function, is saved as its name.
-`extract_embeddings` then requires that value in `base_params`.
+`build_critic` uses only the settings in `models.factory.ARCHITECTURE_KEYS`. `save_network` saves exactly these settings with a network, so `extract_embeddings` rebuilds the network as it was trained. A value that pickle cannot store, such as a class defined inside a function, is saved as its name. `extract_embeddings` then requires that value in `base_params`.
 
 ### One unit conversion
 
@@ -334,12 +331,7 @@ in `neural_mi/defaults.py`. Document the parameters in
 [PARAMETERS.md](PARAMETERS.md) so that `tests/test_docs_drift.py` can check them
 against the schema.
 
-To add an encoder, subclass `BaseEmbedding` and declare the `Model` settings
-that it uses in its `settings`. Register it in `_EMBEDDING_CLASSES` in
-`neural_mi/utils.py`, and add its name to the allowed values of
-`embedding_model` in `neural_mi/validation.py`. Add any new settings to
-`BASE_PARAMS_SCHEMA` and to `MODEL_SETTINGS` in `neural_mi/utils.py`, and give
-them `default_of` defaults.
+To add an encoder, subclass `BaseEmbedding` and declare the `Model` settings that it uses in its `settings`. Register it in `_EMBEDDING_CLASSES` in `neural_mi/models/factory.py`, and add its name to the allowed values of `embedding_model` in `neural_mi/validation.py`. Add any new settings to `BASE_PARAMS_SCHEMA` and to `MODEL_SETTINGS` in `neural_mi/models/factory.py`, and give them `default_of` defaults.
 
 To add an analysis mode:
 

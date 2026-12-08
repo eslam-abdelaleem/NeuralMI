@@ -278,7 +278,7 @@ def test_concat_critic_with_variational_wrapper(x_data, y_data):
 
 def test_build_critic_makes_the_concat_score_variational():
     """use_variational=True reaches the concat critic, which has no encoders of its own."""
-    from neural_mi.utils import build_critic
+    from neural_mi.models.factory import build_critic
     params = dict(embedding_dim=8, hidden_dim=16, n_layers=1, input_dim_x=4, input_dim_y=4,
                   use_variational=True, embedding_model='mlp', max_n_batches=512)
     critic = build_critic('concat', params)
@@ -606,7 +606,7 @@ class TestPerSideEncoders:
 
     def test_naming_a_builtin_for_y_drops_x_custom_class_on_that_side(self):
         """The two settings are alternatives, so the explicit one wins."""
-        from neural_mi.utils import build_critic
+        from neural_mi.models.factory import build_critic
         from neural_mi.models.embeddings import BaseEmbedding
         import torch.nn as nn
 

@@ -7,7 +7,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Model, Training
 from neural_mi.models.embeddings import DeepSets
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 _BASE = dict(input_dim_x=6, input_dim_y=6, n_channels_x=2, n_channels_y=2, embedding_dim=4, n_layers=2)
 _LIST_OK = ['mlp', 'cnn', 'cnn2d', 'tcn']

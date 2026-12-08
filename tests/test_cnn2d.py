@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 from neural_mi.models.embeddings import CNN2D
 from neural_mi.models import CNN2D as CNN2D_from_init
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 
 # ---------------------------------------------------------------------------

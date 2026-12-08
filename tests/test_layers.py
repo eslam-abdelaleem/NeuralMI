@@ -24,18 +24,17 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 
 # LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
 # the layer of the place that it moves to. `logger` becomes `messages` (L-10). `analysis.offsets` becomes
-# `data/offsets.py` (L-05). `augmentations` moves to `training/` (L-06). `embeddings_io` becomes `models/io.py`
-# (L-04). `device` moves into `analysis/` (L-12). `sweep`, `conditional`, `interaction`, `transfer` and `rigorous`
-# become the modules of estimation of phase E. `run` becomes `engine.py` (E-14). The code of `utils` goes to
-# layers 0 to 4 (L-01 to L-05), so `utils` sits in layer 0 until L-05 deletes it. The package itself holds the
-# public names and sits above every layer.
+# `data/offsets.py` (L-05). `augmentations` moves to `training/` (L-06). `device` moves into `analysis/` (L-12).
+# `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become the modules of estimation of phase E.
+# `run` becomes `engine.py` (E-14). The code of `utils` goes to layers 0 to 4 (L-01 to L-05), so `utils` sits in
+# layer 0 until L-05 deletes it. The package itself holds the public names and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel', 'utils'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
         'data.shift_windowing', 'data.static', 'data.temporal', 'analysis.offsets'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.optim', 'training.spectrum', 'training.trainer',
-        'augmentations', 'embeddings_io'),
+        'models.factory', 'models.io', 'augmentations'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.permutation', 'analysis.sweep', 'analysis.rigorous',
         'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
@@ -51,9 +50,6 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # takes the entries that no earlier step names.
 UPWARD = {
     # L-03 moves the spectrum functions to `training/`.
-    # L-04 moves the critic factory to `models/`.
-    ('utils', '', 'models.critics'): 'L-04',
-    ('utils', '', 'models.embeddings'): 'L-04',
     # L-07 moves the figures out of `results.py`.
     ('results', '_draw_axis_curve', 'analysis.modes'): 'L-07',
     ('results', '_draw_axis_curve', 'visualize.plot'): 'L-07',
@@ -82,9 +78,6 @@ UPWARD = {
 # it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
 # W-09 does the same for `data/`.
 INSIDE_FUNCTIONS = {
-    # L-04 moves the critic factory to `models/`.
-    ('models.critics', 'fit_input_scaling', 'models.embeddings'): 'L-04',
-    ('models.critics', 'has_input_scaling', 'models.embeddings'): 'L-04',
     # L-08 moves the checks out of `run.py` and the check of each mode into the module of its procedure.
     ('analysis.modes', '_prepare_transfer', 'run'): 'L-08',
     ('validation', 'ParameterValidator._validate_mode_kwargs', 'analysis.modes'): 'L-08',
@@ -150,7 +143,6 @@ INSIDE_FUNCTIONS = {
     ('run', '_check_requests', 'models.critics'): 'L-13',
     ('run', '_deferred_window_count', 'analysis.permutation'): 'L-13',
     ('run', '_deferred_window_count', 'data.shift_windowing'): 'L-13',
-    ('run', '_encoders_scale', 'utils'): 'L-13',
     ('run', '_grid_settings', 'analysis.assemble'): 'L-13',
     ('run', '_held_out_count', 'training.trainer'): 'L-13',
     ('run', '_preparation_grid', 'analysis.assemble'): 'L-13',
@@ -164,14 +156,10 @@ INSIDE_FUNCTIONS = {
     ('run', '_run_preparation_grid', 'analysis.assemble'): 'L-13',
     ('run', '_unread_model_settings', 'models.critics'): 'L-13',
     ('run', '_unread_model_settings', 'models.embeddings'): 'L-13',
-    ('run', '_unread_model_settings', 'utils'): 'L-13',
     ('run', '_unread_settings', 'estimators'): 'L-13',
-    ('run', '_unread_settings', 'utils'): 'L-13',
     ('run', '_warn_depths_beside_a_list', 'models.critics'): 'L-13',
-    ('run', '_warn_depths_beside_a_list', 'utils'): 'L-13',
     ('run', 'run', 'estimators'): 'L-13',
     ('run', 'run', 'preprocessing'): 'L-13',
-    ('run', 'run', 'utils'): 'L-13',
     ('training.trainer', 'Trainer.train', 'estimators'): 'L-13',
     ('validation', 'DataValidator._validate_compatibility', 'data.plan'): 'L-13',
     ('visualize.plot', 'plot_embeddings', 'logger'): 'L-13',

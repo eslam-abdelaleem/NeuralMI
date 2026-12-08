@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the critic factory and the saved networks move to `models/`
+
+`build_critic`, the table of encoders, the lists of model settings and the helpers that build a custom critic are in `neural_mi/models/factory.py`. They sat in `utils.py`, outside the package that holds the classes they build. `embeddings_io.py` is `neural_mi/models/io.py`, and `nmi.extract_embeddings` is exported as before. The two imports of `models/critics.py` that sat inside functions avoided no cycle and are now at its top. `run.py` imports the factory at its top as well. No number changes.
+
 ### Changed: the optimiser builder and the spectrum functions move to `training/`
 
 `build_optimizer_and_scheduler`, with the tables of the optimisers and the schedulers, is in `neural_mi/training/optim.py`. `_whiten`, `cross_covariance_svd`, `compute_cross_covariance_spectrum`, `compute_cross_covariance_rotation` and `compute_spectral_metrics` are in `neural_mi/training/spectrum.py`. Only the trainer and the task call them. `_whiten` imports the transforms of `neural_mi/preprocessing.py` at the top of its new module, so it no longer imports a higher layer from inside a function. No number changes.

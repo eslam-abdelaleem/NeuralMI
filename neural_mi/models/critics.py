@@ -11,6 +11,7 @@ import torch.nn as nn
 from typing import Any, Optional, Tuple
 
 from neural_mi.defaults import default_of
+from neural_mi.models.embeddings import ChannelScaling, InputScaling
 
 
 def _batch_size_of(x) -> int:
@@ -497,7 +498,6 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
     """Set every input scaling of ``critic`` (``Model(input_scaling=...)``) from the training rows ``x`` and
     ``y``, each side from its own rows. The two sides of a shared encoder have scalers of their own, so
     neither takes the other's statistics. Nothing happens without one."""
-    from neural_mi.models.embeddings import InputScaling
     scaling = getattr(critic, 'scaling', None)
     if scaling is not None:
         scaling[0].fit(x)
@@ -515,5 +515,4 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
 
 def has_input_scaling(critic: nn.Module) -> bool:
     """Whether ``critic`` scales its inputs (``Model(input_scaling='auto')``)."""
-    from neural_mi.models.embeddings import ChannelScaling
     return any(isinstance(m, ChannelScaling) for m in critic.modules())

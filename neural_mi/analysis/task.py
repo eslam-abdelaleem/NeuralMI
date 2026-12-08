@@ -13,11 +13,11 @@ from typing import Dict, Any
 from neural_mi.devices import get_device
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
-from neural_mi.utils import ARCHITECTURE_KEYS, build_critic
+from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC, NONPARAMETRIC_CONDITIONAL
 from neural_mi.training.trainer import Trainer
 from neural_mi.logger import logger, user_stacklevel
-from neural_mi.embeddings_io import _EMBEDDING_BATCH, save_network
+from neural_mi.models.io import _EMBEDDING_BATCH, save_network
 from neural_mi.data.handler import create_dataset
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting, side_scaling
@@ -92,7 +92,7 @@ def _dataset_cache_key(x_data, y_data, params: dict):
     return (dp_x, dp_y, construction)
 
 
-# Saved with a network: every setting build_critic reads (utils.ARCHITECTURE_KEYS),
+# Saved with a network: every setting build_critic reads (models.factory.ARCHITECTURE_KEYS),
 # which extract_embeddings rebuilds it from, and the decoder's settings.
 _BUILD_PARAMS_KEYS = [*ARCHITECTURE_KEYS,
                       'use_decoder', 'decoder_lambda', 'decoder_lambda_x', 'decoder_lambda_y',
@@ -340,7 +340,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
                 )
 
         # Each decoder follows the encoder of its side. Y takes X's setting where its own is unset, as the
-        # encoders do (utils.py, build_critic).
+        # encoders do (models/factory.py, build_critic).
         _y_model = params.get('embedding_model_y')
         _x_custom = params.get('custom_embedding_cls')
         _y_custom = params.get('custom_embedding_cls_y') or (None if _y_model else _x_custom)

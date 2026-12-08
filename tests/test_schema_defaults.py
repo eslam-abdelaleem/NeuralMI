@@ -1,7 +1,7 @@
 """Defaults come from the schema alone, and a saved network carries every setting its build reads.
 
 Every default below ``run()`` is the schema's (``defaults.default_of``), and
-``build_critic`` reads only ``utils.ARCHITECTURE_KEYS``, the list
+``build_critic`` reads only ``models.factory.ARCHITECTURE_KEYS``, the list
 ``save_network`` saves, so ``extract_embeddings`` rebuilds a network as it was
 trained.
 """
@@ -17,10 +17,10 @@ import torch
 import neural_mi
 from neural_mi.analysis.modes import MODES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, default_of
-from neural_mi.embeddings_io import extract_embeddings, save_network
+from neural_mi.models.io import extract_embeddings, save_network
 from neural_mi.models import critics, decoders, embeddings
 from neural_mi.training.trainer import Trainer
-from neural_mi.utils import ARCHITECTURE_KEYS, build_critic
+from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 
 # Signature parameters that share a setting's name but hold something else. A critic left without an
 # embedding_dim reads it from its encoders.

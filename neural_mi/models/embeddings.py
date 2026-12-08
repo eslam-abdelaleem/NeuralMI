@@ -99,7 +99,7 @@ class BaseEmbedding(nn.Module):
     lower-dimensional vector representation (an embedding).
 
     Class attribute ``input_style`` declares the ``input_dim`` convention
-    ``build_critic`` (``neural_mi/utils.py``) should use to construct this
+    ``build_critic`` (``neural_mi/models/factory.py``) should use to construct this
     class: ``'flattened'`` (the default) means ``input_dim`` is the fully
     flattened ``n_channels * window_size`` (the MLP convention); ``'channels'``
     means ``input_dim`` is the raw channel count, with the window/sequence

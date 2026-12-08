@@ -3,7 +3,7 @@
 import pytest
 import neural_mi as nmi
 from neural_mi import Model, Training
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 # Minimal fully-populated params for build_critic()
 _BUILD = {

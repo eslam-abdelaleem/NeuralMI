@@ -13,7 +13,7 @@ import torch.nn as nn
 
 import neural_mi as nmi
 from neural_mi.defaults import BASE_PARAMS_SCHEMA
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 
 def _params(**overrides):

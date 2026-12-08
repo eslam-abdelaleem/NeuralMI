@@ -27,7 +27,7 @@ from neural_mi.logger import CapturedTask, logger, released, user_stacklevel
 from neural_mi.device import with_device
 from neural_mi.estimators import NONPARAMETRIC
 from neural_mi.parallel import worker_pool
-from neural_mi.embeddings_io import with_model_labels
+from neural_mi.models.io import with_model_labels
 from neural_mi.exceptions import CombinationWarning, InsufficientDataError, TrainingError
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import PAIR, RowPlan, TermRows

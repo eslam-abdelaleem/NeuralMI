@@ -344,7 +344,7 @@ class TestGetTrainingEmbeddings:
     """Test that get_training_embeddings returns gradients."""
 
     def test_gradients_flow_through_training_embeddings(self):
-        from neural_mi.utils import build_critic
+        from neural_mi.models.factory import build_critic
         params = {
             'critic_type': 'separable',
             'embedding_model': 'mlp',

@@ -120,7 +120,7 @@ def test_nan_streak_raises_training_error(streak):
     from neural_mi.data.handler import PairedDataset
     from neural_mi.data.static import StaticDataset
     from neural_mi.estimators import infonce_lower_bound
-    from neural_mi.utils import build_critic
+    from neural_mi.models.factory import build_critic
 
     params = {
         'use_variational': False, 'embedding_model': 'mlp',

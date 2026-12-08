@@ -19,7 +19,7 @@ from .logger import _group_repeats_by_cell
 from .results import Results
 from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, TrainingError,
                          CombinationWarning)
-from .embeddings_io import extract_embeddings
+from .models.io import extract_embeddings
 from .quantities import (
     active_information_storage, predictive_information, instantaneous_mi,
     cross_predictive_information, block_mi, transfer_entropy,

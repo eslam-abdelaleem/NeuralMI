@@ -7,7 +7,7 @@ import torch
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA
 from neural_mi.models import critics
-from neural_mi.utils import build_critic
+from neural_mi.models.factory import build_critic
 
 
 def _params(critic, **overrides):

@@ -33,7 +33,7 @@ from neural_mi.defaults import setting
 from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.logger import CapturedTask, logger, released
 from neural_mi.parallel import worker_pool
-from neural_mi.embeddings_io import with_model_labels
+from neural_mi.models.io import with_model_labels
 from neural_mi.data.arrays import _ensure_cpu
 
 

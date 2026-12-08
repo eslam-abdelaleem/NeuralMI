@@ -43,7 +43,7 @@ class TestSweepMechanics:
 
         tasks = sweep._prepare_tasks(sweep_grid={'dim': [4]})
         _, _, params, _ = tasks[0]
-        from neural_mi.embeddings_io import model_file
+        from neural_mi.models.io import model_file
         assert model_file(params) == 'model_dim-4.pth'
 
     # ------------------------------------------------------------------

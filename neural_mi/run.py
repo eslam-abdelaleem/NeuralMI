@@ -25,7 +25,9 @@ from .data.arrays import float_tensor, with_window_axis
 from .results import Results
 from .validation import ParameterValidator, DataValidator
 from .logger import call_verbosity, collect_repeats, logger, user_stacklevel
-from .embeddings_io import model_file, resolve_model_path, announce_saving_several
+from .models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, _EMBEDDING_CLASSES, _LIST_ENCODERS, _accepts_kwarg,
+                             _names, check_custom_critic, critic_recipe_takes, encoders_scale)
+from .models.io import model_file, resolve_model_path, announce_saving_several
 from .defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PROCESSOR_PARAMS_SCHEMA, default_of, norm_layer_of,
                        scaled_streams, setting, stream_kind_of, stream_processing)
 from .analysis.modes import MODES
@@ -182,7 +184,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
 
 
 # Settings that only take effect with particular encoders, read the way
-# utils.build_critic routes them to each side's model.
+# models.factory.build_critic routes them to each side's model.
 _HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
 # What a critic without an encoder per side (the concat critic) does not
 # build: it scores the raw pair with one MLP.
@@ -201,7 +203,6 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     number of layers (``BaseEmbedding.reads``), so each network is asked at
     the depth that the call builds it with.
     """
-    from .utils import _EMBEDDING_CLASSES, MODEL_SETTINGS, _accepts_kwarg, _names
     from .models.critics import CRITICS, embeds_each_side
     from .models.embeddings import MLP
     critic = model.critic_type or _default_critic(mode)
@@ -222,7 +223,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
         y_cls = encoder(model.custom_embedding_cls_y, model.embedding_model_y)
     else:
         y_cls = x_cls
-    # Y takes X's width and depth where its own are unset, as utils.build_critic builds it.
+    # Y takes X's width and depth where its own are unset, as models.factory.build_critic builds it.
     x_depth = depth(model.hidden_dim, model.n_layers)
     y_depth = depth(model.hidden_dim_y if model.hidden_dim_y is not None else model.hidden_dim,
                     model.n_layers_y if model.n_layers_y is not None else model.n_layers)
@@ -348,7 +349,6 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
 
     model_set = {f.name for f in fields(model) if set_away(model, f.name)} if model is not None else set()
     if model is not None and model.custom_critic is not None:
-        from .utils import CRITIC_SETTINGS, critic_recipe_takes
         takes = critic_recipe_takes(model.custom_critic)
         taken = set(CRITIC_SETTINGS) if takes is None else takes
         # The trainer reads use_variational and beta whatever builds the critic:
@@ -630,14 +630,13 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
     A network that takes a list of widths has one hidden layer for each width, so it does not read its
     depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
     ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
-    utils.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
+    models.factory.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
     and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic_type='hybrid'`` only.
     A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
     custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
     when it is built, so none of them is judged. Each warning says how to ask for that many layers of
     one width.
     """
-    from .utils import _LIST_ENCODERS
     from .models.critics import embeds_each_side
     found = OrderedDict()
     for params in _grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
@@ -898,7 +897,6 @@ def run(
     # Coerce dict/str inputs to config instances.
     model = as_config(model, Model)
     if model is not None:
-        from .utils import check_custom_critic
         check_custom_critic(model.custom_critic)
     training = as_config(training, Training)
     split = as_config(split, Split)
@@ -1657,8 +1655,7 @@ def _held_out_count(n_rows: int, base_params: dict) -> int:
 def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dict[str, bool]:
     """Whether the encoders this call builds scale the input from each stream: as run() decided for the
     stream, or else as the kind of its processor in ``processors`` gives, when the setting reaches the
-    encoders (utils.encoders_scale)."""
-    from .utils import encoders_scale
+    encoders (models.factory.encoders_scale)."""
     reaches = encoders_scale(setting(base_params, 'input_scaling'), base_params.get('custom_critic'))
     decided = base_params.get('_scaled_streams') or scaled_streams(
         base_params, {name: stream_kind_of(kind, base_params.get(f'processor_params_{name}'))

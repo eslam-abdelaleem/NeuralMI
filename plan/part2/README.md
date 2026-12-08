@@ -3109,7 +3109,7 @@ contain nothing.
 - [x] L-01 One module for units
 - [x] L-02 The tensor helpers and the device helper leave `utils.py`
 - [x] L-03 The optimiser builder and the spectrum functions move to `training/`
-- [ ] L-04 The critic factory and the network files move to `models/`
+- [x] L-04 The critic factory and the network files move to `models/`
 - [ ] L-05 Rows by offset move to `data/offsets.py`, and `utils.py` is deleted
 - [ ] L-06 `augmentations.py` moves to `training/`
 - [ ] L-07 The figures leave `results.py`
