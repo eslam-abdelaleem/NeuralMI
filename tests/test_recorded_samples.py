@@ -10,7 +10,8 @@ import pytest
 import torch
 
 from neural_mi.data import create_dataset
-from neural_mi.data.grid import WindowManager
+from neural_mi.data.grid import (WindowManager, _fitted_clock, nearest_samples, samples_in, stream_period,
+                                 stretches)
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, create_single_dataset
 
@@ -161,3 +162,77 @@ def test_rows_one_sample_apart_move_to_the_next_sample_above_half_a_period():
     moved = shifter.windows_at(0.6)['x'][:, 0, :].numpy()
     unmoved = rows['windows']['x'][:, 0, :].numpy()
     np.testing.assert_array_equal(moved[:-1], unmoved[1:])
+
+
+# The review of phase W (W-13 h2) --------------------------------------------------------------------------------
+
+def test_a_start_on_a_sample_reads_it_when_samples_are_missing_inside_a_stretch():
+    """gap_multiple=2.5 keeps single missing samples inside a stretch. The clock of the stretch counts them, so a
+    window that starts on a recorded sample still reads that sample."""
+    rng = np.random.default_rng(5)
+    n = 6000
+    keep = np.ones(n, dtype=bool)
+    keep[rng.choice(np.arange(5, n - 5), 150, replace=False)] = False
+    stamps = (np.arange(n) / 100.0)[keep]
+    built = create_dataset(np.arange(n, dtype=float)[keep][:, None], x_time=stamps, processor_type_x='continuous',
+                           processor_params_x={'window_size': 0.1, 'step_size': 0.1, 'gap_multiple': 2.5})
+    starts = np.rint(np.asarray(built.window_times) * 100.0).astype(int)
+    on_sample = keep[starts]
+    np.testing.assert_array_equal(built.x_data[:, 0, 0].numpy()[on_sample], starts[on_sample])
+
+
+@pytest.mark.parametrize('jitter', [0.05, 0.24])
+def test_stamps_with_jitter_give_a_window_of_50_periods_50_samples_also_in_a_chunk(jitter):
+    rng = np.random.default_rng(int(jitter * 100))
+    for _ in range(5):
+        stamps = (np.arange(16000) + rng.uniform(-jitter, jitter, 16000)) / 100.0
+        dataset = ContinuousWindowDataset(_stream(stamps, window_size=0.5))
+        assert samples_in(0.5, dataset.period) == 50
+    plan = RowPlan(OrderedDict(x=_stream(np.arange(4000) / 25.0, window_size=0.5),
+                               y=_stream(stamps, window_size=0.5)))
+    whole = plan.rows()['windows']['y']
+    chunk = plan.cut(np.arange(100, 130)).rows()['windows']['y']
+    assert whole.shape[-1] == chunk.shape[-1] == 50
+    np.testing.assert_array_equal(chunk.numpy(), whole[100:130].numpy())
+
+
+def test_the_clock_of_a_stretch_keeps_its_precision_for_epoch_time_stamps():
+    stamps = 1.7e9 + np.arange(1_000_000) / 1000.0
+    clock = _fitted_clock(stamps, np.zeros(len(stamps), dtype=np.int64), 1e-3)
+    assert np.max(np.abs(clock - stamps)) < 1e-3 * 1e-3
+
+
+def test_a_stream_with_a_sample_rate_and_a_missing_sample_takes_the_grid_route():
+    stamps = np.delete(np.arange(2000) / 100.0, [500, 900])
+    for gap in (1.5, 2.5):
+        settings = {'window_size': 0.1, 'sample_rate': 100.0, 'gap_multiple': gap}
+        assert stream_period(settings, stamps) is None
+    assert stream_period({'window_size': 0.1, 'sample_rate': 100.0}, np.arange(2000) / 100.0) == 0.01
+
+
+def test_the_edges_of_a_stretch_follow_the_rule_of_its_inside():
+    """A stream 0.49 periods late puts each start 0.51 periods after a sample. Inside a stretch the start reads
+    that sample, the earlier one within a twentieth of a period of the middle. The last sample before a hole is
+    read the same way, and the start in the hole reads nothing."""
+    stamps = np.delete(np.arange(200.0), 100) + 0.49
+    times = np.arange(2.0, 199.0)
+    first, found = nearest_samples(stamps, times, 1.0, stretches(stamps, 1.0, 1.5))
+    assert found[times == 100.0].all() and stamps[first[times == 100.0]][0] == 99.49
+    assert not found[times == 101.0].any()
+    assert np.allclose(stamps[first[found]] - times[found], -0.51) and found.sum() == len(times) - 1
+
+
+def test_a_chunk_reads_the_rows_of_the_whole_when_windows_reach_across_missing_samples():
+    rng = np.random.default_rng(3)
+    n = 6000
+    keep = np.ones(n, dtype=bool)
+    keep[np.sort(rng.choice(np.arange(10, n - 10, 20), 150, replace=False))] = False
+    stamps = (np.arange(n) / 100.0)[keep]
+    plan = RowPlan(OrderedDict(
+        x=_stream(np.arange(1500) / 25.0, window_size=0.5, step_size=0.5),
+        y=_stream(stamps, np.arange(n, dtype=float)[keep][:, None], window_size=0.5, step_size=0.5,
+                  gap_multiple=2.5)))
+    whole = plan.rows()['windows']['y'].numpy()
+    for lo in range(0, len(whole) - 30, 10):
+        np.testing.assert_array_equal(plan.cut(np.arange(lo, lo + 30)).rows()['windows']['y'].numpy(),
+                                      whole[lo:lo + 30])

@@ -482,8 +482,8 @@ class RowPlan:
                 time = None if s.time is None else np.asarray(s.time)[a:b]
                 streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
             return RowPlan(streams, shift=self.shift, periods=periods)
-        streams = OrderedDict((name, Stream(_cut_in_time(s, start, end), _cut_time(s, start, end),
-                                            s.processor, s.params))
+        streams = OrderedDict((name, Stream(_cut_in_time(s, start, end, self.window),
+                                            _cut_time(s, start, end, self.window), s.processor, s.params))
                               for name, s in self.streams.items())
         return RowPlan(streams, shift=self.shift, times=times)
 
@@ -555,9 +555,9 @@ def _take_rows(data, rows):
     return data[rows]
 
 
-def _cut_in_time(stream: Stream, start: float, end: float):
+def _cut_in_time(stream: Stream, start: float, end: float, window: Optional[float] = None):
     """A raw stream's data in ``[start, end)``, in its own time. A sampled stream keeps the samples
-    around it as well (:func:`_samples_around`)."""
+    around it as well (:func:`_samples_around` and :func:`_margin`)."""
     if stream.processor == 'spike':
         out = []
         for neuron in stream.data:
@@ -565,22 +565,29 @@ def _cut_in_time(stream: Stream, start: float, end: float):
             out.append(neuron[np.searchsorted(neuron, start, side='left'):
                               np.searchsorted(neuron, end, side='left')])
         return out
-    a, b = _samples_around(_clock(stream), start, end, _margin(stream))
+    a, b = _samples_around(_clock(stream), start, end, _margin(stream, window))
     return stream.data[a:b]
 
 
-def _cut_time(stream: Stream, start: float, end: float):
+def _cut_time(stream: Stream, start: float, end: float, window: Optional[float] = None):
     if stream.processor == 'spike':
         return stream.time
     time = _clock(stream)
-    a, b = _samples_around(time, start, end, _margin(stream))
+    a, b = _samples_around(time, start, end, _margin(stream, window))
     return time[a:b]
 
 
-def _margin(stream: Stream) -> int:
-    """The samples that a chunk keeps on each side of its stretch of a sampled stream: one, and the samples
-    that the sinc kernel reads beyond a value."""
-    return SINC_HALF_WIDTH + 1 if stream.params.get('interpolation_method') == 'sinc' else 1
+def _margin(stream: Stream, window: Optional[float] = None) -> int:
+    """The samples that a chunk keeps on each side of its stretch of a sampled stream: one, the samples that
+    the sinc kernel reads beyond a value, and a window of samples when windows of recorded samples may reach
+    across a missing sample (``gap_multiple`` above 1.5). Such a window takes one more sample after its end for
+    each sample that it misses."""
+    params = stream.params or {}
+    margin = SINC_HALF_WIDTH + 1 if params.get('interpolation_method') == 'sinc' else 1
+    if (stream.processor == 'continuous' and params.get('interpolation_method') is None and window is not None
+            and (params.get('gap_multiple') or 0) > 1.5):
+        margin += samples_in(window, sample_clock(len(stream.data), stream.time, params.get('sample_rate'))[1])
+    return margin
 
 
 def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1) -> Tuple[int, int]:

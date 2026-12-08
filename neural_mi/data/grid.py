@@ -20,10 +20,10 @@ def samples_in(duration: float, period: float) -> int:
 
     A duration that is not a whole number of periods rounds up, so 0.5 s at 25 Hz spans 12.5 samples and
     holds 13. A ratio within a hundredth of a sample, or within a relative 1e-9, of a whole number counts as
-    that number, because a period is often measured. The median interval of a real 30 Hz time vector is
+    that number, because a period is often measured. The period of a real 30 Hz time vector is
     0.03333333333333144, so 1 s is 30.000000000001705 such periods and holds 30 samples. The relative part
     keeps the 108000 samples of an hour of such a recording. The hundredth of a sample keeps the count of a
-    clock whose stamps jitter, whose median interval is off by more.
+    clock whose stamps jitter, whose period is measured from them (:func:`sample_clock`).
     """
     ratio = duration / period
     nearest = round(ratio)
@@ -36,8 +36,12 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     """The time stamp of each sample of a stream and the period of its clock.
 
     The stamps are ``time`` when the stream has a time vector, ``i / sample_rate`` when it has a sample rate,
-    and the sample numbers otherwise. The period is ``1 / sample_rate`` when the rate is given. Otherwise it
-    is the median interval of the stamps, or 1 for a stream of fewer than two samples.
+    and the sample numbers otherwise. The period is ``1 / sample_rate`` when the rate is given. Otherwise the
+    median interval of the stamps finds the intervals of one period, those longer than half the median and no
+    longer than 1.5 medians, and the period is their mean. The median of stamps with jitter is off by up to a
+    few parts in ten thousand, which turns a window of 50 periods into 51 samples. The mean of the intervals of
+    one period is off by the jitter of the first and the last stamp only. A stream of fewer than two samples
+    has the period 1.
     """
     if time is not None:
         stamps = np.asarray(time, dtype=float)
@@ -48,7 +52,11 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     if sample_rate:
         return stamps, 1.0 / sample_rate
     intervals = np.diff(stamps)
-    return stamps, float(np.median(intervals)) if len(intervals) > 0 else 1.0
+    if not len(intervals):
+        return stamps, 1.0
+    median = float(np.median(intervals))
+    one = intervals[(intervals > 0.5 * median) & (intervals <= (1.5 + _PAUSE_TOLERANCE) * median)]
+    return stamps, float(one.mean()) if len(one) else median
 
 
 class WindowManager:
@@ -174,16 +182,26 @@ def stretches(stamps: np.ndarray, period: float, gap_multiple: float) -> np.ndar
 
 def _fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.ndarray:
     """The time of each sample on the clock fitted to its stretch: the least-squares line of the stamps of the
-    stretch against their sample numbers. The line removes the jitter of the stamps without the drift that a
-    clock extrapolated from one sample would collect. A stretch of one sample keeps its stamp."""
-    index = np.arange(len(stamps), dtype=float)
+    stretch against their slots. The line removes the jitter of the stamps without the drift that a clock
+    extrapolated from one sample would collect. The slot of a sample counts the periods since the first sample
+    of its stretch, with each pause rounded to whole periods, so a sample that is missing inside a stretch
+    (``gap_multiple`` above 1.5) keeps the line on the stamps. The sums are taken about the means of the
+    stretch, from the stamps less the first stamp of the stretch, so stamps far from zero, such as Unix time,
+    keep their precision. A stretch of one sample keeps its stamp."""
+    stamps, stretch = np.asarray(stamps, dtype=float), np.asarray(stretch)
+    if not len(stamps):
+        return stamps
+    steps = np.maximum(np.rint(np.diff(stamps) / period), 1.0)
+    slots = np.concatenate([[0.0], np.cumsum(np.where(stretch[1:] == stretch[:-1], steps, 0.0))])
     count = np.bincount(stretch).astype(float)
-    sum_i, sum_t = np.bincount(stretch, index), np.bincount(stretch, stamps)
-    sum_ii, sum_it = np.bincount(stretch, index * index), np.bincount(stretch, index * stamps)
-    spread = count * sum_ii - sum_i ** 2
-    slope = np.where(spread > 0, (count * sum_it - sum_i * sum_t) / np.where(spread > 0, spread, 1.0), period)
-    offset = (sum_t - slope * sum_i) / count
-    return offset[stretch] + slope[stretch] * index
+    first = stamps[np.searchsorted(stretch, np.arange(len(count)), side='left').clip(0, len(stamps) - 1)]
+    since = stamps - first[stretch]
+    mean_k = np.bincount(stretch, slots) / np.maximum(count, 1.0)
+    mean_t = np.bincount(stretch, since) / np.maximum(count, 1.0)
+    dk, dt = slots - mean_k[stretch], since - mean_t[stretch]
+    spread = np.bincount(stretch, dk * dk)
+    slope = np.where(spread > 0, np.bincount(stretch, dk * dt) / np.where(spread > 0, spread, 1.0), period)
+    return first[stretch] + (mean_t[stretch] + slope[stretch] * dk)
 
 
 def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
@@ -192,11 +210,12 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
 
     A time between two samples of one stretch reads the sample whose time on the clock of the stretch is
     nearest, the earlier one within a twentieth of a period of the middle. The clock of a stretch is the
-    least-squares line of its stamps against their sample numbers (``stretch`` gives the stretch of each sample,
-    :func:`stretches`). A stream half a period off the times therefore keeps one alignment, also when its stamps
-    jitter, and the reading of a part of the times does not depend on where the part starts. Beyond the ends of
-    a stretch, in a hole or outside the recording, a time reads the nearest sample and lies on the recording
-    only within half a period of it.
+    least-squares line of its stamps against their slots (``stretch`` gives the stretch of each sample,
+    :func:`stretches`, and :func:`_fitted_clock` the line). A stream half a period off the times therefore keeps
+    one alignment, also when its stamps jitter, and the reading of a part of the times does not depend on where
+    the part starts. The ends of a stretch follow the same rule. A time after the last sample of a stretch reads
+    it up to 0.55 periods after it, and a time before the first sample reads it from 0.45 periods before it. A
+    time farther away, in a hole or outside the recording, does not lie on the recording.
     """
     stamps, times = np.asarray(stamps, dtype=float), np.asarray(times, dtype=float)
     last = len(stamps) - 1
@@ -204,15 +223,14 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
     left = np.searchsorted(stamps, times, side='right') - 1
     right = left + 1
     left_at, right_at = np.clip(left, 0, last), np.clip(right, 0, last)
-    to_left = np.where(left >= 0, times - stamps[left_at], np.inf)
-    to_right = np.where(right <= last, stamps[right_at] - times, np.inf)
     within = (left >= 0) & (right <= last) & (stretch[left_at] == stretch[right_at])
-    found = within | (np.minimum(to_left, to_right) <= (0.5 + _PAUSE_TOLERANCE) * period)
     clock = _fitted_clock(stamps, stretch, period)
     span = np.where(within, clock[right_at] - clock[left_at], 1.0)
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
-    on_left = np.where(within, share <= 0.55, to_left <= to_right)
-    return np.where(on_left, left, right), found
+    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + _PAUSE_TOLERANCE) * period)
+    before_right = ~within & (right <= last) & (clock[right_at] - times < 0.45 * period)
+    on_left = np.where(within, share <= 0.55, after_left)
+    return np.where(on_left, left, right), within | after_left | before_right
 
 
 def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: np.ndarray,
@@ -246,7 +264,7 @@ def stream_period(proc_params, time_vector):
     cannot serve it.
 
     ``sample_rate`` states the period outright, as long as the time vector of
-    the stream, when it has one, has no hole. A time vector states it too,
+    the stream, when it has one, misses no sample. A time vector states it too,
     as long as the clock is regular: this route indexes a raw array by sample
     number and converts a window size into a sample count once, up front, so a
     clock with a gap in it has no single period that holds across the
@@ -261,9 +279,9 @@ def stream_period(proc_params, time_vector):
         return period
     steps = np.diff(stamps)
     if rate:
-        # The stamps of a stream with a rate decide its route too: a hole in them sends it to the grid in time.
-        gap = (proc_params or {}).get('gap_multiple') or 1.5
-        return None if np.any(steps > (gap + _PAUSE_TOLERANCE) * period) else period
+        # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
+        # whatever gap_multiple allows, because only the grid counts the windows that reach across one.
+        return None if np.any(steps > (1.5 + _PAUSE_TOLERANCE) * period) else period
     if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
         return None
     return period
