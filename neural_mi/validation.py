@@ -16,14 +16,17 @@ import torch
 
 from neural_mi.analysis.modes import MODES
 from neural_mi.config import Estimator, Model, Output, Split, Training
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PROCESSOR_PARAMS_SCHEMA, default_of
+from neural_mi.data.processors import INPUT_SCALINGS
+from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA, default_of
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP
+from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.trainer import SPLIT_MODES
+from neural_mi.units import UNITS
 from neural_mi.data.plan import rows_line_up
 
 def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
@@ -54,13 +57,13 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 ALLOWED_VALUES = {
     'critic_type': list(CRITICS),
     'embedding_model': list(ENCODERS),
-    'split_mode': ['blocked', 'random'],
-    'output_units': ['bits', 'nats'],
+    'split_mode': list(SPLIT_MODES),
+    'output_units': list(UNITS),
     'estimator_name': list(ESTIMATORS),
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
-    'norm_layer': [None, 'auto', 'none', 'batch', 'layer'],
-    'input_scaling': [None, 'auto', 'none'],
+    'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
+    'input_scaling': [None, *INPUT_SCALINGS],
     'activation': [None, *ACTIVATIONS],
 }
 

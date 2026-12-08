@@ -24,6 +24,10 @@ ACTIVATIONS = {
     'silu': nn.SiLU,
 }
 
+# The kinds of norm layer that _make_norm builds. norm_layer also takes the values of
+# neural_mi.defaults.NO_NORM_LAYER, which build none.
+NORM_LAYERS = ('batch', 'layer')
+
 
 def _make_norm(kind: Optional[str], dim: int, bias: bool) -> Optional[nn.Module]:
     """Build the requested norm layer, or a zero-preserving stand-in.
@@ -37,8 +41,8 @@ def _make_norm(kind: Optional[str], dim: int, bias: bool) -> Optional[nn.Module]
     """
     if kind is None:
         return None
-    if kind not in ('batch', 'layer'):
-        raise ValueError(f"norm_layer must be 'batch', 'layer' or None, got {kind!r}.")
+    if kind not in NORM_LAYERS:
+        raise ValueError(f"norm_layer must be one of {', '.join(map(repr, NORM_LAYERS))} or None, got {kind!r}.")
     if not bias:
         return nn.RMSNorm(dim, elementwise_affine=False)
     return nn.BatchNorm1d(dim) if kind == 'batch' else nn.LayerNorm(dim)

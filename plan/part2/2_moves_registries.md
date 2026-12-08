@@ -422,6 +422,8 @@ permutation shuffles, the units, the norm layers and the pooling of the CNN.
 
 **Done when.** `ALLOWED_VALUES` is built only from imported constants.
 
+**As executed.** The split modes are `SPLIT_MODES` in `training/trainer.py`. The units are `UNITS` in `units.py`. The values of `input_scaling` are `INPUT_SCALINGS` in `data/processors.py`, beside `stream_scaling`. The values `'auto'` and `'none'` of `norm_layer` build no norm layer. `norm_layer_of` reads them in `defaults.py`, so they are the constant `NO_NORM_LAYER` there. The kinds that `_make_norm` builds are `NORM_LAYERS` in `models/embeddings.py`. `None` stays in `ALLOWED_VALUES` as the value of a setting that is not set, as it does for the schedulers and the activations.
+
 ### R-06 A test that the registries and the validator agree
 
 **After Part 1.** `tests/test_docs_drift.py` reads no list of allowed values. It compares the config

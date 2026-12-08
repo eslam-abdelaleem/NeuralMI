@@ -33,6 +33,11 @@ from neural_mi.training.augmentations import apply_augmentations
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
+# How the trainer holds out rows (Split(mode=...)). 'blocked' holds out contiguous blocks of rows.
+# 'random' holds out rows drawn at random.
+SPLIT_MODES = ('blocked', 'random')
+
+
 def _ranks(sample: np.ndarray) -> List[int]:
     """Return each element's rank (position in sorted order) within `sample`."""
     indices = sorted(range(len(sample)), key=lambda i: sample[i])

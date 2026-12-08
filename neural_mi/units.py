@@ -13,6 +13,9 @@ from neural_mi.defaults import setting
 LN2 = math.log(2)
 NATS_TO_BITS = 1.0 / LN2
 
+# The units in which a result can report an MI.
+UNITS = ('bits', 'nats')
+
 
 def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
                     output_units: Optional[str] = None) -> Tuple[float, str]:

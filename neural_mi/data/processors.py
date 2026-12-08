@@ -169,6 +169,11 @@ def stream_kind_of(processor: Optional[str], params: Optional[Dict[str, Any]] = 
     return record.form(params or {}).kind if record is not None else 'continuous'
 
 
+# The values of input_scaling. 'auto' scales each stream as the kind of its rows asks. 'none' leaves
+# every input as it is.
+INPUT_SCALINGS = ('auto', 'none')
+
+
 def stream_scaling(input_scaling: Optional[str], kind: Optional[str]) -> Optional[str]:
     """How an encoder scales the rows of a stream of ``kind`` (:func:`stream_kind_of`): under
     ``input_scaling='auto'`` as :data:`SCALING_OF_KIND` says, and under ``'none'`` not at all."""

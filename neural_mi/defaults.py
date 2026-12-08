@@ -342,10 +342,15 @@ def setting(params: Dict[str, Any], name: str) -> Any:
     return params[name] if name in params else default_of(name)
 
 
+# The values of norm_layer that build no norm layer. 'none' turns the norm layer off. 'auto' lets the
+# library choose, and the choice is none unless a mode sets norm_layer first.
+NO_NORM_LAYER = ('auto', 'none')
+
+
 def norm_layer_of(params: Dict[str, Any]) -> Optional[str]:
     """The normalisation layer the networks build: ``norm_layer``, with 'auto' and 'none' read as none.
 
     A mode that wants another reading of 'auto' sets norm_layer before anything is built, as
     mode='dimensionality' does for its hybrid critic."""
     norm = setting(params, 'norm_layer')
-    return None if norm in ('auto', 'none') else norm
+    return None if norm in NO_NORM_LAYER else norm

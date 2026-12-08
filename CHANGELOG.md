@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the allowed values of four settings are constants beside their code
+
+The check of the settings wrote the values of `split_mode`, `output_units`, `norm_layer` and `input_scaling` as lists of its own. Each set is now a constant beside the code that reads it: `SPLIT_MODES` in `training/trainer.py`, `UNITS` in `units.py`, `INPUT_SCALINGS` in `data/processors.py`, and for `norm_layer` the kinds `NORM_LAYERS` that `models/embeddings.py` builds with the values `NO_NORM_LAYER` that `defaults.py` reads as no norm layer. `ALLOWED_VALUES` is built from these constants and from the tables of the earlier steps. The refusal of an unknown kind of norm layer inside the encoders lists the kinds from the constant. No number changes.
+
 ### Changed: each processor is one record
 
 What a processor is was written in five places: its settings in `PROCESSOR_DEFAULTS`, a chain over its name in `create_single_dataset`, the processors on a regular clock in `REGULAR` of the row plan and again in the data handler, and the kind of its rows in `stream_kind_of` and `SCALING_OF_KIND`. `PROCESSORS` in the new module `neural_mi/data/processors.py` now holds one record for each processor. The record holds the settings with their defaults, whether the samples sit on a regular clock and the forms of the processor. A form names its dataset class, the kind of rows that the class gives and how `input_scaling='auto'` scales them. `create_single_dataset` builds each stream with the class of its form. The class reads each setting that it names as an argument, so the argument `normalize` of `BinnedSpikeDataset` is now `normalize_bins`, the name of the setting. The two warnings of the spike processor moved to the new module. The record of the spike processor names them. `stream_kind_of`, `SCALING_OF_KIND` and the helpers that scale a stream moved from `defaults.py` to the new module, because they read the record. The defaults stay in `PROCESSOR_DEFAULTS`, because the dataset classes read them there for their own arguments. No number changes.
