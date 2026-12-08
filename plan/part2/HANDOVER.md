@@ -352,3 +352,15 @@ At the end of the phase the whole suite gives 2892 passed and 2 skipped tests. T
 Two notes are for later steps. `set_verbosity` keeps reading levels in capitals and the integers 0 to 4 beside the lower-case levels (X-09, **As executed**). `results._heatmap` is a drawing function that L-07 moves to `visualize/figures.py` with the others (X-11, **As executed**).
 
 No question blocks the next phase. Item 1 of P-07 runs before phase L, as the table of phases says. Phase L follows.
+
+### 8 Dec 2026: phase L
+
+Phase L is done. Item 1 of P-07 (`ce2af22`) ran before it, as the table of phases says. The thirteen steps are committed, from L-01 (`5af0441`) to L-13 (`f1dd344`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 2893 passed and 2 skipped tests. The fast part gives 2871 passed and 2 skipped tests. No number changed, and the characterisation check passes.
+
+`utils.py` and `logger.py` are gone. The list of imports inside functions of `tests/test_layers.py` holds 36 entries, all tagged E or W. The list of upward imports holds 14, tagged E-11, E-12 or E-14.
+
+One point waits for a decision by E-14 at the latest. The data check of `data/check.py` (layer 1) reads the grid of `analysis/grid.py` (layer 3), the split rule of the trainer and the table `NONPARAMETRIC` of the estimators (layer 2). The layer table puts `data/` below all three. L-08, **As executed**, has the details. The same holds for the four upward imports of `Results` and `permutation._trial` that S-03, **As executed**, records.
+
+No question blocks the next phase. Phase R follows.
