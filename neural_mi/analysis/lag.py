@@ -12,7 +12,9 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.grid import _product, merge_grid_values
+from neural_mi.analysis.estimate import pair_plan
 from neural_mi.analysis.runner import run_tasks
+from neural_mi.data.plan import PAIR, TermRows
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
 from neural_mi.defaults import setting, stream_processing
@@ -261,12 +263,14 @@ def run_lag_analysis(
 
     for lag in lag_range:
         x_shifted, y_shifted = shifted_pairs[lag]
+        # One plan of the lag's shifted streams, whose rows each task cuts in its own process.
+        rows = TermRows(pair_plan(x_shifted, y_shifted, base_params), PAIR)
         for i, other_params in enumerate(param_combinations):
             task_params = merge_grid_values(base_params, other_params)
             task_params.update({'lag': lag})
             task_params = with_model_labels(task_params, **other_params, lag=lag)
             run_id = other_params.get('run_id', f"lag{lag}_combo{i}")
-            all_tasks.append((x_shifted, y_shifted, task_params, run_id))
+            all_tasks.append((rows, None, task_params, run_id))
 
     # Every lag's task windows its data and reports the windows it trained on.
     return run_tasks(all_tasks, n_workers=n_workers, desc="Lag", show_progress=setting(base_params, 'show_progress'))

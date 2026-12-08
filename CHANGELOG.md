@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the lag analysis trains from one plan for each lag
+
+`run_lag_analysis` builds one plan of X and Y for each lag from the shifted streams, after the cut of `equalize_n`, and leaves it unbuilt. Every task of the lag reads `TermRows(plan, PAIR)` and cuts its rows in its own process, as it did from the arrays. No number changes.
+
 ### Changed: the ladder of plain MI cuts the plan of its pair
 
 `AnalysisWorkflow` receives the plan of X and Y (`estimate.pair_plan`) in every form of data, and each chunk of its gamma ladder is the plan of the chunk's rows (`RowPlan.cut`), which a task reads as `TermRows(cut, PAIR)`. Before, only raw streams that each task windowed came as a plan, and rows built already were cut as arrays. No number changes.
