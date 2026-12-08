@@ -3114,7 +3114,7 @@ contain nothing.
 - [x] L-06 `augmentations.py` moves to `training/`
 - [x] L-07 The figures leave `results.py`
 - [x] L-08 The setting checks and the data reports leave `run.py`
-- [ ] L-09 The data check leaves `preprocessing.py`
+- [x] L-09 The data check leaves `preprocessing.py`
 - [ ] L-10 `logger.py` becomes `messages.py`, and its three jobs separate
 - [ ] L-11 One module for grids
 - [ ] L-12 `device.py` moves next to the code that it times

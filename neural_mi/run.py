@@ -27,6 +27,8 @@ from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _ch
                          _warn_ineffective_settings)
 from .data import check as data_check
 from .data.check import _deferred_window_count, _grid_settings, _warn_if_shift_windows_dead
+from .data.check import check_settings as _check_settings
+from .data.streams import prepare as _prepare_streams
 from .logger import call_verbosity, collect_repeats, logger, user_stacklevel
 from .models.factory import _LIST_ENCODERS, _encoders_scale, check_custom_critic
 from .models.io import model_file, resolve_model_path, announce_saving_several
@@ -488,7 +490,6 @@ def run(
         _route_analysis(processing.to_kwargs())
     if preprocessing is not None:
         # The data check's settings, which every task reads where it checks rows.
-        from .preprocessing import check_settings as _check_settings
         _route_base(_check_settings(preprocessing))
 
     # Mode-specific config: only the one matching `mode` is consulted.
@@ -934,7 +935,6 @@ def _run_flat(
         # quantity built (_rows) were checked there as series.
         _processor_of = {'x': processor_type_x, 'y': _effective_processor_type_y, 'w': w_processor_type}
         if not _spec.builds_own_rows:
-            from .preprocessing import prepare as _prepare_streams
             _prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), _processor_of,
                                          preprocessing, quantity=f"mode='{mode}'", rate=False,
                                          check=_rows is None,

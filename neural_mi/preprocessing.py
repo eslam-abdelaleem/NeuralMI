@@ -1,5 +1,5 @@
 # neural_mi/preprocessing.py
-"""Changes to the streams before rows are built, made only when asked, and a check of the data that changes nothing.
+"""Changes to the streams before rows are built, made only when asked.
 
 ``Preprocessing(channel=..., time=...)`` transforms each continuous stream (X,
 Y and W apart) before the library builds rows from it. A channel transform acts
@@ -17,14 +17,10 @@ A transform of your own subclasses :class:`Transform`: it declares its
 ``domain``, learns from a stream in ``fit`` and applies in ``transform``. The
 library cannot check that it preserves information and says so.
 
-:func:`check_streams` reports what the streams look like before any network
-sees them, and warns about what needs attention: non-finite or constant
-channels, and channels far from unit scale. It suggests the matching option and
-changes nothing.
+The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`.
 """
 import copy
 import math
-import numbers
 import warnings
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
@@ -34,28 +30,11 @@ import torch
 from scipy.signal import lfilter
 from scipy.stats import norm
 
-from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
-from neural_mi.logger import logger, user_stacklevel
+from neural_mi.logger import user_stacklevel
 
 # The rate quantities: their value is unchanged when each process is filtered invertibly by its own past.
 RATE_QUANTITIES = ('mi_rate', 'transfer_entropy', 'conditional_transfer_entropy',
                    'directed_information_rate', 'instantaneous_exchange')
-
-
-def check_settings(preprocessing) -> Dict[str, Any]:
-    """The settings of the data check (:data:`neural_mi.defaults.CHECK_SETTINGS`) that ``preprocessing``, a
-    ``Preprocessing`` or a dict, sets. :func:`neural_mi.defaults.setting` reads each, or its default."""
-    given = preprocessing.to_kwargs() if hasattr(preprocessing, 'to_kwargs') else dict(preprocessing or {})
-    checks = {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
-    # Checked here, where every path first reads them, so a named quantity refuses a bad value before its
-    # own data check runs, as run() does.
-    for name, value in checks.items():
-        schema = BASE_PARAMS_SCHEMA[name]
-        kind = numbers.Integral if schema['type'] is int else numbers.Real
-        if isinstance(value, bool) or not isinstance(value, kind) or value < schema['min']:
-            raise ValueError(f"Preprocessing({name}={value!r}) must be {'a whole number' if kind is numbers.Integral else 'a number'} "
-                             f"of at least {schema['min']:g}.")
-    return checks
 
 
 # ---------------------------------------------------------------------------
@@ -430,233 +409,4 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                     UserWarning, stacklevel=user_stacklevel())
             columns = fitted.transform(columns)
         out[name] = _like(data, _restore(columns, layout))
-    return out
-
-
-# ---------------------------------------------------------------------------
-# The check
-# ---------------------------------------------------------------------------
-
-def _fmt(value: float) -> str:
-    return f"{value:.3g}"
-
-
-def _channel_view(chunk) -> np.ndarray:
-    """A stretch of a stream with its channels as columns, without converting its type."""
-    array = chunk.detach().cpu().numpy() if torch.is_tensor(chunk) else np.asarray(chunk)
-    if array.ndim == 1:
-        return array[:, None]
-    if array.ndim == 2:
-        return array
-    return np.moveaxis(array, 1, -1).reshape(-1, array.shape[1])
-
-
-def _channel_moments(data, rows: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Whether every value of each channel is finite, and each channel's mean and standard deviation over
-    every row, read in stretches of ``rows`` rows whose moments combine exactly (Chan et al.), so no more
-    than one stretch is copied at a time."""
-    finite, n, mean, m2 = None, 0, None, None
-    for start in range(0, len(data), rows):
-        block = _channel_view(data[start:start + rows]).astype(float)
-        ok = np.isfinite(block).all(axis=0)
-        finite = ok if finite is None else finite & ok
-        count, block_mean = len(block), block.mean(axis=0)
-        block_m2 = ((block - block_mean) ** 2).sum(axis=0)
-        if mean is None:
-            n, mean, m2 = count, block_mean, block_m2
-            continue
-        delta, total = block_mean - mean, n + count
-        mean = mean + delta * count / total
-        m2 = m2 + block_m2 + delta ** 2 * n * count / total
-        n = total
-    return finite, mean, np.sqrt(m2 / max(n, 1))
-
-
-def _shapes(columns: np.ndarray, std: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """For each column of ``columns``, the share of its values equal to its most common value, and its
-    standard deviation ``std`` in interquartile ranges (infinite when the quartiles coincide)."""
-    ordered = np.sort(columns, axis=0)
-    tied = np.empty(ordered.shape[1])
-    for j in range(ordered.shape[1]):
-        starts = np.flatnonzero(np.r_[True, ordered[1:, j] != ordered[:-1, j], True])
-        tied[j] = np.diff(starts).max() / len(ordered)
-    q25, q75 = np.quantile(ordered, [0.25, 0.75], axis=0)
-    with np.errstate(divide='ignore', invalid='ignore'):
-        ratio = np.where(q75 > q25, std / (q75 - q25), np.inf)
-    return tied, ratio
-
-
-def _channels(indices) -> str:
-    return f"channel {indices[0]}" if len(indices) == 1 else f"channels {indices}"
-
-
-def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
-                  rate: bool, preprocessing=None, encoder_scales=False) -> None:
-    """Report what the streams of a call look like before any network sees them, and change nothing.
-
-    For each regularly sampled stream or array of rows: its channels, their
-    scales, whether its encoder scales it and, for a rate quantity on a series,
-    how much of each channel's variance its own past predicts linearly. The
-    report is logged at the info level. It warns about non-finite and constant
-    channels; about channels far from unit scale or zero when the encoder leaves
-    them as they are; about channel scales that spread widely, means so far
-    from zero that single precision resolves the variation coarsely, and heavy
-    tails; and, when the encoder scales the stream, about channels that are
-    mostly one repeated value, as padded or sparse rows are. Each warning names
-    the option that addresses it.
-
-    ``encoder_scales`` says whether the encoders scale their own inputs
-    (``Model(input_scaling=...)``): one answer for every stream, or a stream's
-    name to its answer. The check reads every row in stretches of
-    ``check_rows`` rows, so it never copies a large stream, fits the own past on
-    the first ``check_rows`` rows, and reads quartiles and repeated values from
-    the first ``sample_rows``. Its thresholds come from ``preprocessing``
-    (:func:`check_settings`).
-    """
-    asked = describe(preprocessing) or {}
-    checks = check_settings(preprocessing)
-    scale_band, predicted_share = setting(checks, 'scale_band'), setting(checks, 'predicted_share')
-    rows, sample_rows = setting(checks, 'check_rows'), setting(checks, 'sample_rows')
-    spread_band, offset_band = setting(checks, 'spread_band'), setting(checks, 'offset_band')
-    tail_band, tie_share = setting(checks, 'tail_band'), setting(checks, 'tie_share')
-    parts, any_scaled = [], False
-    for name, data in streams.items():
-        if data is None:
-            continue
-        kind = stream_kind(data, processors.get(name))
-        if kind in ('spike', 'categorical'):
-            parts.append(f"{name}: {kind}, rows built by its processor")
-            continue
-        scaled = bool(encoder_scales.get(name, False) if isinstance(encoder_scales, dict) else encoder_scales)
-        finite, mean, std = _channel_moments(data, rows)
-        if not finite.all():
-            bad = np.flatnonzero(~finite).tolist()
-            warnings.warn(
-                f"{name} has non-finite values (NaN or infinite) in channel(s) {bad}. Every network that "
-                f"receives them produces NaN. Remove or fill them before the call.",
-                UserWarning, stacklevel=user_stacklevel())
-            parts.append(f"{name}: {len(finite)} channels, {len(bad)} with non-finite values")
-            continue
-        constant = np.flatnonzero(constant_channels(std)).tolist()
-        if constant:
-            warnings.warn(
-                f"{name} has constant channel(s) {constant}. They carry no information and, under "
-                f"Preprocessing(channel='zca'), no direction to sphere. Drop them before the call.",
-                UserWarning, stacklevel=user_stacklevel())
-        live_index = np.setdiff1d(np.arange(len(std)), constant)
-        live, live_mean = std[live_index], mean[live_index]
-        line = f"{name}: {len(std)} channels"
-        if live.size:
-            typical, typical_mean = float(np.median(live)), float(np.median(np.abs(live_mean)))
-            line += f", scale {_fmt(live.min())} to {_fmt(live.max())}"
-            if scaled:
-                any_scaled = True
-                line += ", centred and scaled channel by channel by its encoder"
-            elif 'channel' not in asked:
-                _warn_unit_scale(name, typical, typical_mean, scale_band)
-            spread = float(live.max() / live.min())
-            if spread > spread_band:
-                _warn_spread(name, spread, spread_band, scaled)
-            far = live_index[np.abs(live_mean) > offset_band * live].tolist()
-            if far:
-                warnings.warn(
-                    f"{_channels(far).capitalize()} of {name} lie more than Preprocessing(offset_band="
-                    f"{offset_band:g}) of their standard deviations from zero. The networks receive the rows in "
-                    f"single precision. Single precision resolves the variation of such a channel only coarsely, "
-                    f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
-                    f"while the data are in double precision, or set Preprocessing(channel='zscore'), which "
-                    f"centres each channel before the rows are built.",
-                    UserWarning, stacklevel=user_stacklevel())
-            tied, ratio = _shapes(_channel_view(data[:sample_rows]).astype(float)[:, live_index], live)
-            repeated = live_index[tied > tie_share].tolist()
-            if repeated and scaled:
-                warnings.warn(
-                    f"In {_channels(repeated)} of {name}, more than Preprocessing(tie_share={tie_share:g}) of the "
-                    f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
-                    f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
-                    f"0 and raises a channel that is quiet because it carries little to the level of the others. "
-                    f"Spike rows that a spike processor builds, such as Processing(x='spike') for X, are divided "
-                    f"by one number for the whole stream instead, so the padding stays at 0 and quiet neurons stay "
-                    f"quiet. Model(input_scaling='none') leaves the rows as they are.",
-                    UserWarning, stacklevel=user_stacklevel())
-            heavy = live_index[(ratio > tail_band) & np.isfinite(ratio) & (tied <= tie_share)].tolist()
-            if heavy:
-                warnings.warn(
-                    f"{_channels(heavy).capitalize()} of {name} have heavy tails. In each, the standard deviation "
-                    f"exceeds Preprocessing(tail_band={tail_band:g}) interquartile ranges. Scaling divides by the "
-                    f"standard deviation, which the extreme values set, so most values of such a channel end up "
-                    f"close together. Preprocessing(channel='copula') maps each channel through its ranks to a "
-                    f"normal distribution before the rows are built, which leaves every quantity unchanged.",
-                    UserWarning, stacklevel=user_stacklevel())
-        if rate and kind == 'series' and live.size and len(data) > 2:
-            columns = _channel_view(data[:rows]).astype(float)
-            ar = ARWhitening().fit(columns[:, [j for j in range(columns.shape[1]) if j not in constant]])
-            share = max(ar.predicted_)
-            line += f", own past predicts up to {share:.1%} of a channel's variance"
-            if share > predicted_share and 'time' not in asked:
-                line += (" (a large conditioning term, of which the rate is a small residual; "
-                         "Preprocessing(time='ar') removes it and leaves the rate unchanged)")
-        parts.append(line)
-    if parts:
-        logger.info(f"Data check for {quantity}: " + "; ".join(parts) + "."
-                    + (" Model(input_scaling='none') turns the encoders' scaling off." if any_scaled else ""))
-
-
-def _warn_unit_scale(name: str, typical: float, typical_mean: float, scale_band: float) -> None:
-    """The warning for a stream that its encoder leaves as it is while its channels sit far from unit scale,
-    or far from zero."""
-    remedy = ("Model(input_scaling='auto'), the default, centres and scales each channel of a continuous stream "
-              "inside the network. Preprocessing(channel='zscore') does so before the rows are built. Both leave "
-              "every quantity unchanged.")
-    if not 1.0 / scale_band <= typical <= scale_band:
-        warnings.warn(
-            f"The channels of {name} have a typical scale of {_fmt(typical)}, more than a factor of "
-            f"Preprocessing(scale_band={scale_band:g}) from unit scale. The networks start from weights sized for "
-            f"inputs near unit scale, so the estimate depends on the units. The same dependence can give an "
-            f"estimate close to its value at unit scale and close to 0 far from it. {remedy}",
-            UserWarning, stacklevel=user_stacklevel())
-    elif typical_mean > scale_band:
-        warnings.warn(
-            f"The channels of {name} have a typical mean of {_fmt(typical_mean)}, more than "
-            f"Preprocessing(scale_band={scale_band:g}) from zero. The networks start from weights sized for inputs "
-            f"near zero, so an offset this large can hide the variation that carries the information. The "
-            f"estimate can then come out far below the information. {remedy}",
-            UserWarning, stacklevel=user_stacklevel())
-
-
-# What giving every channel the same weight does. The warning about widely spread channel scales states it
-# whether or not the encoder scales the stream.
-_SAME_WEIGHT = ("That is right when the scales differ only by units. When a channel is quiet because it carries "
-                "little, scaling lifts its noise to the level of the signal, so the network needs more rows to "
-                "learn to ignore it.")
-
-
-def _warn_spread(name: str, spread: float, spread_band: float, scaled: bool) -> None:
-    """The warning for channel scales that spread widely within a stream, which reads differently whether
-    the encoder scales each channel or leaves them as they are."""
-    if scaled:
-        body = ("Its encoder scales each channel to unit scale and so gives every channel the same weight. "
-                f"{_SAME_WEIGHT} Model(input_scaling='none') keeps the channels' relative scales. Dividing the "
-                "stream by one number before the call, such as its overall standard deviation, then brings it near "
-                "unit scale.")
-    else:
-        body = ("The encoders leave the channels as they are. The loudest channels then dominate what the "
-                "networks receive, so the estimate can miss information that the quiet ones carry. "
-                "Model(input_scaling='auto'), the default, scales each channel to unit scale inside the network "
-                f"and so gives every channel the same weight. {_SAME_WEIGHT}")
-    warnings.warn(
-        f"The standard deviations of the channels of {name} span a factor of {_fmt(spread)}, more than "
-        f"Preprocessing(spread_band={spread_band:g}). {body}", UserWarning, stacklevel=user_stacklevel())
-
-
-def prepare(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *, quantity: str,
-            rate: bool, check: bool = True, encoder_scales=False) -> 'OrderedDict[str, Any]':
-    """The streams of a call transformed as ``preprocessing`` asks (:func:`apply_preprocessing`), and
-    checked as the networks will receive them (:func:`check_streams`, which reads ``encoder_scales``): the
-    one step every path of a call takes before rows are built. ``check=False`` leaves the check to a caller
-    that ran it already."""
-    out = apply_preprocessing(streams, processors, preprocessing, quantity=quantity, rate=rate)
-    if check:
-        check_streams(out, processors, quantity=quantity, rate=rate, preprocessing=preprocessing,
-                      encoder_scales=encoder_scales)
     return out

@@ -54,7 +54,9 @@ from neural_mi.data.offsets import (build_rows, one_step_series, resolve_stream_
                                      spec_geometry, validate_stride, validate_window)
 from neural_mi.data.arrays import _as_tensor
 from neural_mi.models.factory import encoders_scale
-from neural_mi.preprocessing import describe as describe_preprocessing
+from neural_mi.preprocessing import RATE_QUANTITIES, describe as describe_preprocessing
+from neural_mi.data.check import check_settings
+from neural_mi.data.streams import prepare
 from neural_mi.models.io import model_file, resolve_model_path, announce_saving_several
 
 
@@ -289,7 +291,6 @@ def _prepared_series(series, processing, preprocessing, quantity: str, encoder_s
     whether the encoders scale their own inputs (``Model(input_scaling=...)``), for every stream or by
     stream name."""
     from neural_mi.config import Preprocessing, as_config
-    from neural_mi.preprocessing import RATE_QUANTITIES, prepare
     processors = ({name: resolved[0] for name, resolved in resolve_stream_processing(processing).items()}
                   if processing is not None else {})
     return prepare(series, processors, as_config(preprocessing, Preprocessing), quantity=f"{quantity}()",
@@ -374,7 +375,6 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
         construction = {**construction, 'preprocessing': describe_preprocessing(preprocessing)}
         # The data check's settings still reach run(), which reports on the rows it is given.
         from neural_mi.config import Preprocessing, as_config
-        from neural_mi.preprocessing import check_settings
         check = check_settings(as_config(preprocessing, Preprocessing))
         if check:
             run_kwargs['preprocessing'] = Preprocessing(**check)

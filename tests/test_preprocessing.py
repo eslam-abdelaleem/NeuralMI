@@ -15,8 +15,8 @@ import torch
 from scipy.stats import norm, rankdata
 
 import neural_mi as nmi
-from neural_mi.preprocessing import (ARWhitening, Copula, PCA, Transform, ZCA, ZScore, apply_preprocessing,
-                                     check_streams)
+from neural_mi.data.check import check_streams
+from neural_mi.preprocessing import ARWhitening, Copula, PCA, Transform, ZCA, ZScore, apply_preprocessing
 
 
 def _ar2(n=4000, seed=0, channels=2):
@@ -263,11 +263,11 @@ class TestTheRowsPartOfTheCheck:
 class TestTheCheckOnLargeStreams:
 
     def test_it_reads_every_row_one_stretch_at_a_time(self):
-        from neural_mi import preprocessing
+        from neural_mi.data.check import _channel_moments
         rng = np.random.default_rng(19)
         x = rng.standard_normal((100, 2))
         x[:40, 1] = 2.0                       # constant over the first stretch only
-        finite, mean, std = preprocessing._channel_moments(x, 40)
+        finite, mean, std = _channel_moments(x, 40)
         assert finite.all() and np.allclose(mean, x.mean(axis=0)) and np.allclose(std, x.std(axis=0))
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
                               preprocessing=nmi.Preprocessing(check_rows=40))

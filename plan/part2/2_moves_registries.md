@@ -226,6 +226,8 @@ functions reuse the transforms.
 
 **Done when.** `preprocessing.py` imports nothing from `data/`.
 
+**As executed.** `stream_kind` stays in `preprocessing.py`, the first way that "After Part 1" gives, because `apply_preprocessing` calls it. `data/check.py` imports it from there with `ARWhitening`, `constant_channels` and `describe`. The helpers of `check_streams` move with it (`_fmt`, `_channel_view`, `_channel_moments`, `_shapes`, `_channels`, `_warn_unit_scale`, `_warn_spread` and `_SAME_WEIGHT`). `run.py`, `quantities.py` and `modes.py` import `check_settings` and `prepare` at their tops, so three entries leave the list of imports inside functions of `tests/test_layers.py`. `tests/test_data_check_routes.py` imports nothing that moved in this step.
+
 ### L-10 `logger.py` becomes `messages.py`, and its three jobs separate
 
 **After Part 1.** X-09 deletes `set_verbose` before this step. The private `_kind` (logger.py:188)

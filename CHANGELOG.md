@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the data check leaves `preprocessing.py`
+
+The check of the streams, `check_streams` with its helpers and `check_settings`, is in `neural_mi/data/check.py` beside the check of the rows. `prepare`, which applies the transforms of a call and then runs the check, is in `neural_mi/data/streams.py`. `neural_mi/preprocessing.py` keeps the transforms and the functions that apply them, and it imports nothing from `data/`. No number changes.
+
 ### Changed: the setting checks and the data reports leave `run.py`
 
 The checks of the settings that `run()` runs before any work are in `neural_mi/validation.py`. The data check, which reports the rows that reach the estimator and warns when they are few, is in `neural_mi/data/check.py`. Each mode's own check of its settings is in the module of its procedure. `validation.py` therefore reads the declarations of the modes at its top, and `analysis/modes.py` no longer imports `run.py`. No number changes.
