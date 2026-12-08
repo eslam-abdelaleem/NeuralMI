@@ -974,14 +974,7 @@ By default, `Training(shift_windows=True)` moves the windows of the training row
 
 On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.
 
-Transfer entropy and the quantities built from offsets keep every step as a row
-at the default `stride=1`. At a larger `stride`, they are built at every step,
-and each epoch keeps one row in every `stride` from a newly drawn phase. This is
-the counterpart of a window shift for offsets. A shifting row reaches up to one
-step further. The leak check of the split takes this into account. If you set
-`shift_windows=True` explicitly where it cannot apply, the library warns. A
-windowed generator whose MI is known for its own windows needs shifting switched
-off ([Generators](#generators-with-a-known-answer)).
+Transfer entropy and the quantities built from offsets keep every step as a row at the default `stride=1`. At a larger `stride`, they are built at every step. Each epoch keeps one row in every `stride` from a newly drawn phase. This is the counterpart of a window shift for offsets. A row of the quantity whose moved version reads a missing row of the grid keeps its unmoved version for that epoch, as a moved window on a grid in time does. A shifting row reaches up to one step further. The leak check of the split takes this into account. If you set `shift_windows=True` explicitly where it cannot apply, the library warns. A windowed generator whose MI is known for its own windows needs shifting switched off ([Generators](#generators-with-a-known-answer)).
 
 ### `create_dataset`
 

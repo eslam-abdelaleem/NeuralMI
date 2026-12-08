@@ -110,14 +110,22 @@ def _touches(read, marks: Dict[str, np.ndarray], start: int, n_positions: int) -
 
 def _rows_left(touches: np.ndarray, stride: int, phases: int) -> Tuple[np.ndarray, int, int]:
     """The reference positions that read no marked row, with the count of the rows of the quantity and of
-    those kept. With ``phases`` above one the rows are kept or dropped in groups of ``phases`` positions that
-    follow each other, so that every phase of a kept row exists."""
+    those kept.
+
+    With ``phases`` above one the positions come in groups of ``phases`` positions that follow each other, one
+    for each phase of a row (:class:`~neural_mi.data.shifters.RowPhaseShifter`). A group is kept when its first
+    position, the unmoved row, reads no marked row. A later position of a kept group that reads a marked row is
+    replaced by the first, so the row stays unmoved at that phase. A moved window on a grid in time keeps its
+    unmoved window in the same way (neural_mi/data/plan.py).
+    """
     n_positions = len(touches)
     if phases > 1:
         n_groups = n_positions // phases
-        whole = ~touches[:n_groups * phases].reshape(n_groups, phases).any(axis=1)
-        positions = (np.flatnonzero(whole)[:, None] * phases + np.arange(phases)[None, :]).ravel()
-        return positions, n_groups, int(whole.sum())
+        grouped = touches[:n_groups * phases].reshape(n_groups, phases)
+        kept = np.flatnonzero(~grouped[:, 0])
+        positions = kept[:, None] * phases + np.arange(phases)[None, :]
+        positions = np.where(grouped[kept], (kept * phases)[:, None], positions)
+        return positions.ravel(), n_groups, len(kept)
     positions = np.arange(0, n_positions, stride)
     total = len(positions)
     positions = positions[~touches[positions]]
@@ -256,9 +264,11 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
 
     ``missing`` marks the rows of each process that have no sample of their own
     (:class:`MissingRows`). A reference position whose row reads such a row at
-    any of its offsets is dropped. With ``phases`` above one the positions are
-    kept or dropped in groups of ``phases`` that follow each other, so that each
-    phase of a kept row exists (:class:`~neural_mi.data.shifters.RowPhaseShifter`).
+    any of its offsets is dropped. With ``phases`` above one the positions come
+    in groups of ``phases`` that follow each other, one for each phase of a row
+    (:class:`~neural_mi.data.shifters.RowPhaseShifter`). A group is kept when
+    its unmoved row reads no missing row. A phase whose moved row reads one
+    holds the unmoved row in its place.
 
     Parameters
     ----------

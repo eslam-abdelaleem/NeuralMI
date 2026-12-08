@@ -147,17 +147,27 @@ def test_a_row_that_a_time_filter_computes_from_a_missing_row_is_missing():
     assert np.isfinite(kept).all() and abs(kept.mean()) < 1e-9 and abs(kept.std() - 1.0) < 1e-6
 
 
-def test_strided_rows_that_shift_keep_whole_groups():
-    """Rows that a stride thins and that shift are built at every step. A group of ``stride`` rows is kept only
-    when each of its rows reads no missing row, so every phase of a kept row exists."""
-    x = np.arange(600, dtype=float)[:, None]
+def test_a_strided_row_whose_moved_row_is_missing_stays_unmoved():
+    """Rows that a stride thins and that shift are built at every step, in groups of ``stride`` rows, one for
+    each phase. A group is kept when its unmoved row reads no missing row. At a phase whose moved row reads a
+    missing row, the row stays unmoved for that epoch, as a moved window on a grid in time does."""
     t = np.arange(600) / 100.0
     t[300:] += 0.05                                   # 5 samples are missing after sample 300
+    x = np.round(t * 100)[:, None]                    # each sample holds the number of its row of the grid
     series, missing, _ = one_step_series(OrderedDict(x=_continuous(x, t, 0.01)), 'test')
     spec = {'A': [('x', -1)], 'B': [('x', 0)]}
-    plan = plan_by_offsets(series, spec, stride=3, shift=True, missing=missing)
-    dataset = plan.build()
+    dataset = plan_by_offsets(series, spec, stride=3, shift=True, missing=missing).build()
+    marks = np.asarray(missing.rows['x'], dtype=bool)
+    # The row of the quantity at position p reads the rows p and p + 1 of the grid (offsets -1 and 0).
+    complete = [p for p in range(0, (len(marks) - 1) // 3 * 3, 3) if not marks[p] and not marks[p + 1]]
+    assert len(dataset) == len(complete)
+    unmoved, _ = dataset.shifter.windows_at(0)
+    stayed = 0
     for phase in range(3):
         a, b = dataset.shifter.windows_at(phase)
         assert np.isfinite(a.numpy()).all() and np.isfinite(b.numpy()).all()
         assert np.all(b.numpy()[:, 0, 0] - a.numpy()[:, 0, 0] == 1.0)
+        moved = a.numpy()[:, 0, 0] - unmoved.numpy()[:, 0, 0]
+        assert set(np.unique(moved)) <= {0.0, float(phase)}
+        stayed += int(np.sum(moved == 0)) if phase else 0
+    assert stayed == 1
