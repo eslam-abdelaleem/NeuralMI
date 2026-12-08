@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
+from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.defaults import PROCESSOR_DEFAULTS, processor_setting
 from neural_mi.logger import logger
 
@@ -248,7 +249,6 @@ class RowPlan:
         return state
 
     def _rows_given(self) -> Dict[str, Any]:
-        from neural_mi.utils import float_tensor, with_window_axis
         windows = OrderedDict()
         for name, s in self.streams.items():
             data = s.data if isinstance(s.data, tuple) else with_window_axis(float_tensor(s.data))

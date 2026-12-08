@@ -473,7 +473,7 @@ class TestDatasetDevice:
 
     def test_static_dataset_auto_uses_compute_device(self):
         """data_device='auto' should place data on the compute device."""
-        from neural_mi.utils import get_device
+        from neural_mi.devices import get_device
         compute_dev = get_device()
         data = np.random.randn(50, 4)
         ds = StaticDataset(data, data_device='auto')
@@ -497,7 +497,7 @@ class TestDatasetDevice:
 
     def test_create_dataset_auto(self):
         """data_device='auto' in create_dataset uses the compute device."""
-        from neural_mi.utils import get_device
+        from neural_mi.devices import get_device
         compute_dev = get_device()
         x = np.random.randn(60, 3)
         y = np.random.randn(60, 3)
@@ -516,7 +516,7 @@ class TestDatasetDevice:
 
     def test_temporal_dataset_auto(self):
         """ContinuousWindowDataset with data_device='auto' uses compute device."""
-        from neural_mi.utils import get_device
+        from neural_mi.devices import get_device
         compute_dev = get_device()
         data = np.random.randn(100, 2)
         time = np.arange(100, dtype=float)

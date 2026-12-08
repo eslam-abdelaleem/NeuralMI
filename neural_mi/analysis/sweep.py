@@ -23,7 +23,7 @@ from neural_mi.estimators import NONPARAMETRIC_CONDITIONAL
 from neural_mi.parallel import worker_pool
 from neural_mi.embeddings_io import saved_paths, with_model_labels
 from neural_mi.units import mi_report_units
-from neural_mi.utils import _ensure_cpu
+from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.defaults import PROCESSOR_PARAMS_SCHEMA, setting, stream_processing
 
 def _product_dict(**kwargs: Dict[str, List]) -> List[Dict[str, Any]]:

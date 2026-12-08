@@ -29,7 +29,7 @@ from neural_mi.estimators import NONPARAMETRIC
 from neural_mi.parallel import worker_pool
 from neural_mi.embeddings_io import with_model_labels
 from neural_mi.exceptions import CombinationWarning, InsufficientDataError, TrainingError
-from neural_mi.utils import _ensure_cpu
+from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import PAIR, RowPlan, TermRows
 from neural_mi.data.rows import kept_rows, rows_in_time
 from neural_mi.seeds import generator as seed_generator

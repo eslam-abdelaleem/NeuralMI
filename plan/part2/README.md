@@ -3107,7 +3107,7 @@ contain nothing.
 
 **L. Moves and layers**
 - [x] L-01 One module for units
-- [ ] L-02 The tensor helpers and the device helper leave `utils.py`
+- [x] L-02 The tensor helpers and the device helper leave `utils.py`
 - [ ] L-03 The optimiser builder and the spectrum functions move to `training/`
 - [ ] L-04 The critic factory and the network files move to `models/`
 - [ ] L-05 Rows by offset move to `data/offsets.py`, and `utils.py` is deleted

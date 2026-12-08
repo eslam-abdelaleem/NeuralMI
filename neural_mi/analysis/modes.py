@@ -24,6 +24,7 @@ from neural_mi.analysis.assemble import (
     split_grid, NETWORK_KEYS,
 )
 from neural_mi.units import NATS_TO_BITS
+from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
                                       merge_grid_values)
 from neural_mi.logger import user_stacklevel
@@ -551,7 +552,7 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     from neural_mi.data.rows import kept_rows, record_rows
     from neural_mi.preprocessing import prepare
     from neural_mi.run import _encoders_scale, _warn_small_sample
-    from neural_mi.utils import float_tensor, validate_window, with_window_axis
+    from neural_mi.utils import validate_window
     if call.history_window is None:
         raise ValueError("`history_window` must be provided for mode='transfer'.")
     history_window = validate_window(call.history_window, 'history_window', "mode='transfer'", 1)

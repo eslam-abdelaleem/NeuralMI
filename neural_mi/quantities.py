@@ -52,7 +52,8 @@ from neural_mi.parallel import dispatch_tasks
 from neural_mi.analysis.assemble import merge_results, split_grid, split_preparation
 from neural_mi.analysis.offsets import (build_rows, one_step_series, resolve_stream_processing,
                                         spec_geometry)
-from neural_mi.utils import _as_tensor, encoders_scale, validate_stride, validate_window
+from neural_mi.data.arrays import _as_tensor
+from neural_mi.utils import encoders_scale, validate_stride, validate_window
 from neural_mi.preprocessing import describe as describe_preprocessing
 from neural_mi.embeddings_io import model_file, resolve_model_path, announce_saving_several
 

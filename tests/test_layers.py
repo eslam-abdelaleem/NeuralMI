@@ -30,8 +30,8 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # layers 0 to 4 (L-01 to L-05), so `utils` sits in layer 0 until L-05 deletes it. The package itself holds the
 # public names and sits above every layer.
 LAYERS = {
-    0: ('exceptions', 'logger', 'seeds', 'units', 'defaults', 'config', 'parallel', 'utils'),
-    1: ('results', 'preprocessing', 'data', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
+    0: ('exceptions', 'logger', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel', 'utils'),
+    1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
         'data.shift_windowing', 'data.static', 'data.temporal', 'analysis.offsets'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.trainer', 'augmentations', 'embeddings_io'),
@@ -195,7 +195,6 @@ INSIDE_FUNCTIONS = {
     ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan.__init__', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
-    ('data.plan', 'RowPlan._rows_given', 'utils'): 'W-09',
     ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._rows_unfold', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan.build', 'data.handler'): 'W-09',

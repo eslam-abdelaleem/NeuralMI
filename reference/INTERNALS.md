@@ -29,9 +29,11 @@ moved in time.
 | `neural_mi/quantities.py` | the named quantities, on one engine: `_named` expands an iterable parameter into configurations, `_call` runs one configuration through `run()`, `_task` is the unit sent to a worker |
 | `neural_mi/device.py` | `choose_device` and `with_device`: the device a call trains on when it names none, chosen by timing the first network on the CPU and, when the call is long enough, on the GPU |
 | `neural_mi/parallel.py` | `worker_pool`, the one worker pool every parallel loop opens (`spawn` context, the parent's logging level, a share of the CPU threads per worker), and `dispatch_tasks` |
+| `neural_mi/units.py` | `NATS_TO_BITS`, `LN2` and `mi_report_units`: the one conversion between nats and bits |
+| `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
 | `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`run_id`) and the role of a network or a draw in its estimate |
 | `neural_mi/embeddings_io.py` | `extract_embeddings` (reloads a saved critic) |
-| `neural_mi/utils.py` | `build_critic` and `build_optimizer_and_scheduler`, `cross_covariance_svd` (the one whitening and SVD behind the participation ratios and the rotated embeddings), `build_offset_arrays`, `get_device` |
+| `neural_mi/utils.py` | `build_critic` and `build_optimizer_and_scheduler`, `cross_covariance_svd` (the one whitening and SVD behind the participation ratios and the rotated embeddings) and `build_offset_arrays` |
 
 **`neural_mi/analysis/`** contains the modes.
 
@@ -47,16 +49,7 @@ moved in time.
 | `conditional.py`, `interaction.py`, `transfer.py` | the component trainings of the difference quantities |
 | `offsets.py` | the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `utils.build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of `processing=`) and `grid_rows` |
 
-**`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the
-one plan of every stream that a quantity uses. Both the rows of every task and
-the streams of every term come from this plan (see [The row plan](#the-row-plan)
-below). `handler.py` has `create_dataset` for any number of streams on one grid,
-`create_single_dataset` for one stream, `one_grid` (the grid's one window and
-step) and the stream containers (`AlignedStreams`, `StreamBundle`,
-`PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have
-the per-processor datasets.
-`shift_windowing.py` has the windowing by sample number that implements the
-moves of a plan, and the phase shifter for rows thinned by a stride.
+**`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/preprocessing.py`.) In `plan.py`, `RowPlan` is the one plan of every stream that a quantity uses. Both the rows of every task and the streams of every term come from this plan (see [The row plan](#the-row-plan) below). `handler.py` has `create_dataset` for any number of streams on one grid, `create_single_dataset` for one stream, `one_grid` (the grid's one window and step) and the stream containers (`AlignedStreams`, `StreamBundle`, `PairedTemporalDataset`, `PairedDataset`). `temporal.py` and `static.py` have the per-processor datasets. `arrays.py` has the helpers that turn the data of a stream into a float32 tensor (`float_tensor`, `with_window_axis`, `_as_tensor` and `_ensure_cpu`). `shift_windowing.py` has the windowing by sample number that implements the moves of a plan, and the phase shifter for rows thinned by a stride.
 
 **`neural_mi/models/`** has the critics (`SeparableCritic`, `HybridCritic`,
 `ConcatCritic`), the encoders and `VariationalWrapper` in `embeddings.py`, and

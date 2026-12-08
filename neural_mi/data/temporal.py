@@ -3,7 +3,7 @@ import torch
 import numpy as np
 from torch.utils.data import Dataset
 from abc import ABC, abstractmethod
-from neural_mi.utils import get_device
+from neural_mi.devices import get_device
 import warnings
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.defaults import PROCESSOR_DEFAULTS

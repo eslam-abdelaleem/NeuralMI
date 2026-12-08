@@ -10,7 +10,8 @@ import torch
 import numpy as np
 from typing import Dict, Any
 
-from neural_mi.utils import (ARCHITECTURE_KEYS, build_critic, build_optimizer_and_scheduler, get_device,
+from neural_mi.devices import get_device
+from neural_mi.utils import (ARCHITECTURE_KEYS, build_critic, build_optimizer_and_scheduler,
                              compute_cross_covariance_rotation)
 from neural_mi.estimators import ESTIMATORS, NONPARAMETRIC, NONPARAMETRIC_CONDITIONAL
 from neural_mi.training.trainer import Trainer

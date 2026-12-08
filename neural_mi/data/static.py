@@ -3,7 +3,7 @@ import torch
 import numpy as np
 from abc import ABC, abstractmethod
 from torch.utils.data import Dataset
-from neural_mi.utils import get_device
+from neural_mi.devices import get_device
 
 
 class BaseStaticDataset(Dataset, ABC):

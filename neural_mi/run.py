@@ -21,7 +21,7 @@ from collections import OrderedDict
 from dataclasses import fields
 
 from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows, row_geometry
-from .utils import float_tensor, with_window_axis
+from .data.arrays import float_tensor, with_window_axis
 from .results import Results
 from .validation import ParameterValidator, DataValidator
 from .logger import call_verbosity, collect_repeats, logger, user_stacklevel

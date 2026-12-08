@@ -2,8 +2,9 @@
 import pytest
 import torch
 import numpy as np
+from neural_mi.devices import get_device
 from neural_mi.utils import (
-    get_device, build_critic, build_optimizer_and_scheduler, _shift_data,
+    build_critic, build_optimizer_and_scheduler, _shift_data,
     compute_cross_covariance_spectrum, compute_spectral_metrics,
 )
 from neural_mi.models.critics import SeparableCritic, ConcatCritic, HybridCritic

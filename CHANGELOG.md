@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the tensor helpers and the device helper leave `utils.py`
+
+`float_tensor`, `with_window_axis`, `_as_tensor`, `_is_spike_input` and `_ensure_cpu` are in `neural_mi/data/arrays.py`. `get_device` is in `neural_mi/devices.py`. A module that used one of them imported `utils.py`, and with it every model class. No module of `neural_mi/data/` imports `utils.py` now. `reference/INTERNALS.md` lists the two new modules beside `units.py`. No number changes.
+
 ### Changed: one module for the units of information
 
 `neural_mi/units.py` is new. It holds the factor between nats and bits and `mi_report_units`, which gives the scale and the name of the unit that a call reports in. Five modules wrote the factor before, each with its own copy of log(2). They now import it from `units.py`. The trainer reads its scale from `mi_report_units` as well. No number changes.

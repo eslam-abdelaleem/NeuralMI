@@ -28,7 +28,9 @@ from typing import Dict, Any, Optional, Tuple
 
 from neural_mi.defaults import setting
 from neural_mi.logger import logger
-from neural_mi.utils import build_critic, float_tensor, get_device
+from neural_mi.data.arrays import float_tensor
+from neural_mi.devices import get_device
+from neural_mi.utils import build_critic
 
 
 MODEL_EXTENSION = '.pt'

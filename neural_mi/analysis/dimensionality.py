@@ -29,7 +29,7 @@ from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.embeddings_io import with_model_labels
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.units import mi_report_units
-from neural_mi.utils import _ensure_cpu
+from neural_mi.data.arrays import _ensure_cpu
 
 # How the grid of embedding dimensions is chosen and when its fits warn is set by
 # Dimensionality(...): grid_reach, refit_reach, reference_fill, grid_small,
