@@ -1,5 +1,5 @@
 # tests/test_device.py
-"""The device a call trains on when it names none (neural_mi/analysis/device.py).
+"""The device a call trains on when it names none (neural_mi/analysis/runner.py).
 
 The decision is tested with injected step times, so it does not depend on the
 machine; one end-to-end call checks the timing path and the recorded device.
@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis import device as dev
+from neural_mi.analysis import runner as dev
 from neural_mi.analysis.task import run_training_task
 from neural_mi.validation import ParameterValidator
 
@@ -89,16 +89,15 @@ def test_a_call_that_names_no_device_records_the_one_it_used():
 
 def _device_spy(monkeypatch):
     """Pretend a GPU exists, record every choice of a device, and record the device each task trains on."""
-    import neural_mi.analysis.sweep as sweep
     calls, seen = [], []
     monkeypatch.setattr(dev, 'accelerator', lambda: 'cuda')
     monkeypatch.setattr(dev, 'choose_device', lambda tasks, n_workers: calls.append(len(tasks)) or 'cpu')
-    original = sweep.run_training_task
+    original = dev.run_training_task
 
     def spy(task):
         seen.append(task[2].get('device'))
         return original(task)
-    monkeypatch.setattr(sweep, 'run_training_task', spy)
+    monkeypatch.setattr(dev, 'run_training_task', spy)
     return calls, seen
 
 
@@ -137,3 +136,18 @@ def test_a_lag_call_gives_the_memory_warning_a_sweep_gives():
     lag = _memory_warnings(mode='lag', lag=nmi.Lag(lag_range=range(-11, 11)))
     assert len(sweep) == 1
     assert len(lag) == 1
+
+
+@pytest.mark.parametrize('mode, kwargs', [
+    ('conditional', {'conditional': nmi.Conditional(w_data=np.random.default_rng(1).standard_normal((400, 2)))}),
+    ('lag', {'lag': nmi.Lag(lag_range=range(-1, 2))}),
+])
+def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
+    """A conditional call trains two terms, and a lag call trains one network for each lag. Each call times the
+    device once and trains every network on the choice (one_call)."""
+    calls, seen = _device_spy(monkeypatch)
+    x, y = _pair()
+    nmi.run(x, y, mode=mode, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False,
+            verbose=False, **kwargs)
+    assert len(calls) == 1
+    assert len(seen) > 1 and set(seen) == {'cpu'}

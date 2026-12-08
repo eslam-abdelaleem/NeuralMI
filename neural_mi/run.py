@@ -15,6 +15,7 @@ from typing import Union, Optional, Dict, Any, List
 import random
 from types import SimpleNamespace
 
+from .analysis.runner import one_call
 from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
 from .analysis.grid import split_grid, split_preparation
@@ -560,7 +561,7 @@ def run(
     if save_path:
         flat['save_best_model_path'] = save_path
     started = time.time()
-    with call_verbosity(verbose), collect_repeats():
+    with call_verbosity(verbose), collect_repeats(), one_call():
         result = _run_flat(x_data, y_data, **flat, **analysis_kwargs)
     if save_path:
         _report_saved_networks(save_path, started)

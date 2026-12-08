@@ -15,7 +15,7 @@ from typing import Dict, Any, List, Union
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.task import run_training_task
-from neural_mi.analysis.device import with_device
+from neural_mi.analysis.runner import with_device
 from neural_mi.data.corruption import corrupt, METHODS
 from neural_mi.seeds import network_seed
 import warnings

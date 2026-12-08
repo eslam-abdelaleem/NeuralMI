@@ -160,7 +160,7 @@ class TestTransferRigorous:
         import warnings
         import neural_mi as nmi
         import neural_mi.analysis.rigorous as rigorous_module
-        import neural_mi.analysis.sweep as sweep_module
+        import neural_mi.analysis.runner as runner_module
         rng = np.random.default_rng(13)
         x = rng.normal(size=(800, 2)).astype(np.float32)
         y = (np.roll(x, 1, axis=0) + 0.3 * rng.normal(size=(800, 2))).astype(np.float32)
@@ -172,7 +172,7 @@ class TestTransferRigorous:
                 return original(task)
             return wrapper
 
-        with patch.object(sweep_module, 'run_training_task', counted(sweep_module.run_training_task)), \
+        with patch.object(runner_module, 'run_training_task', counted(runner_module.run_training_task)), \
                 patch.object(rigorous_module, 'run_training_task', counted(rigorous_module.run_training_task)), \
                 warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')

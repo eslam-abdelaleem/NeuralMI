@@ -24,7 +24,7 @@ from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.analysis.task import run_training_task
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
-from neural_mi.analysis.device import with_device
+from neural_mi.analysis.runner import with_device
 from neural_mi.estimators import trains_network
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels

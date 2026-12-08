@@ -24,7 +24,7 @@ import torch
 
 from .sweep import ParameterSweep
 from neural_mi.defaults import setting
-from neural_mi.analysis.device import with_device
+from neural_mi.analysis.runner import with_device
 from neural_mi.seeds import generator as seed_generator, network_seed
 from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel

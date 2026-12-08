@@ -36,7 +36,7 @@ def test_get_device(target_device: str):
     assert device.type == target_device
 
 def test_get_device_without_a_name_is_the_cpu():
-    """Which device a call trains on when it names none is chosen in neural_mi.analysis.device."""
+    """Which device a call trains on when it names none is chosen in neural_mi.analysis.runner."""
     assert get_device() == torch.device('cpu')
 
 # A dummy set of parameters for building models

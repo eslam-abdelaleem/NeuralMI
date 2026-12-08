@@ -9,18 +9,14 @@ import warnings
 import torch
 import uuid
 import numpy as np
-from tqdm.auto import tqdm
 from typing import List, Dict, Any, Optional, Sequence, Tuple
 
-from neural_mi.analysis.task import run_training_task
 from neural_mi.data.rows import IDENTITY_KEY, describe_rows, same_rows
 from neural_mi.exceptions import CombinationWarning
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.parallel import CapturedTask, released
-from neural_mi.analysis.device import with_device
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.estimators import ESTIMATORS
-from neural_mi.parallel import worker_pool
 from neural_mi.models.io import saved_paths, with_model_labels
 from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.models.embeddings import ENCODERS
@@ -72,56 +68,14 @@ class ParameterSweep:
             })
 
     def _run_parallel(self, tasks: List[tuple], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
-        """
-        Executes a list of prepared tasks in parallel.
-        """
+        """Run prepared training tasks with the runner (neural_mi/analysis/runner.py)."""
         if not tasks:
             warnings.warn("No tasks to run. Your sweep_grid might be empty.",
                           UserWarning, stacklevel=user_stacklevel())
             return []
+        return run_tasks(tasks, n_workers=n_workers or 1, desc="Sweep",
+                         show_progress=setting(self.base_params, 'show_progress'))
 
-        # Default to sequential if n_workers is not specified or is 1
-        effective_workers = n_workers if n_workers is not None else 1
-
-        show_progress = setting(self.base_params, 'show_progress')
-
-        if effective_workers <= 1:
-            logger.info("Starting parameter sweep sequentially (n_workers=1)...")
-            # Pre-flight memory warning: on-device dataset storage with many tasks
-            # can exhaust accelerator/unified memory (see dataset_device param).
-            _dd = setting(self.base_params, 'dataset_device')
-            _dd_str = str(_dd).lower()
-            if _dd_str not in ('cpu', 'none') and len(tasks) > 20:
-                _ds_bytes = 0
-                for _arr in (self.x_data, self.y_data):
-                    if _arr is None:
-                        continue
-                    for _part in (_arr if isinstance(_arr, tuple) else (_arr,)):
-                        if isinstance(_part, torch.Tensor):
-                            _ds_bytes += _part.element_size() * _part.nelement()
-                        elif hasattr(_part, 'nbytes'):
-                            _ds_bytes += _part.nbytes
-                if _ds_bytes > 0:
-                    warnings.warn(
-                        f"Running {len(tasks)} sequential tasks with "
-                        f"dataset_device='{_dd}' (dataset ≈ {_ds_bytes / 1e9:.2f} GB). "
-                        f"On accelerators, freed tensors may linger in the allocator "
-                        f"cache between tasks and exhaust system memory. If you "
-                        f"experience slowdown or a system freeze, set "
-                        f"Training(dataset_device='cpu').",
-                        UserWarning,
-                        stacklevel=user_stacklevel(),
-                    )
-            all_results = [run_training_task(task) for task in tqdm(tasks, desc="Sweep", disable=not show_progress or len(tasks) == 1)]
-        else:
-            logger.info(f"Starting parameter sweep with {effective_workers} workers...")
-            with worker_pool(effective_workers) as pool:
-                all_results = list(tqdm(
-                    released(pool.imap(CapturedTask(run_training_task), tasks)), total=len(tasks),
-                    desc="Sweep", unit="task", disable=not show_progress
-                ))
-        return all_results
-    
     def _prepare_tasks(self, sweep_grid: Dict[str, List]) -> List[tuple]:
         """One task per point of the grid: the data, the point's parameters and the task's label."""
         tasks = []
@@ -167,8 +121,7 @@ class ParameterSweep:
 
     def run(self, sweep_grid: Dict[str, List], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
         """Executes the hyperparameter sweep in parallel."""
-        tasks = with_device(self._prepare_tasks(sweep_grid), n_workers or 1)
-        results = self._run_parallel(tasks, n_workers)
+        results = self._run_parallel(self._prepare_tasks(sweep_grid), n_workers)
         logger.info("Parameter sweep finished.")
         return results
 
