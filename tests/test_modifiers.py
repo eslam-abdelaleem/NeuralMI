@@ -105,3 +105,50 @@ def test_a_call_warns_above_warn_networks_above_and_runs():
 def test_warn_networks_above_is_a_positive_int():
     with pytest.raises(ValueError, match="warn_networks_above must be an int of at least 1"):
         nmi.run(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)
+
+
+@pytest.fixture(scope='module')
+def corrected():
+    """A lag analysis and a pairwise analysis, each with the rigorous correction."""
+    import warnings
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((400, 2)).astype(np.float32)
+    y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
+    ladder = nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        lag = nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=[0, 1]), rigorous=ladder, **_FAST)
+        pairs = nmi.run(x, mode='pairwise', pairwise=nmi.Pairwise(pairs=[(0, 1)]), rigorous=ladder, **_FAST)
+    return lag, pairs
+
+
+def test_a_corrected_lag_draws_the_half_width_of_each_fit(corrected, monkeypatch):
+    import matplotlib
+    matplotlib.use('Agg')
+    from neural_mi.visualize import plot as plot_module
+    lag, _ = corrected
+    assert lag.params.get('rigorous') is True
+    # The tiny fits of the fixture resolve nothing, so the half-widths are set here.
+    lag.dataframe['mi_error'] = [0.01, 0.02]
+    seen = {}
+    monkeypatch.setattr(plot_module, 'plot_sweep_curve', lambda frame, **kwargs: seen.update(kwargs))
+    lag.plot(show=False)
+    assert seen['std_col'] == 'mi_error' and seen['param_col'] == 'lag'
+
+
+def test_a_corrected_pair_writes_the_half_width_of_its_fit(corrected, monkeypatch):
+    import matplotlib
+    matplotlib.use('Agg')
+    from neural_mi.visualize import plot as plot_module
+    _, pairs = corrected
+    pairs.dataframe['mi_error'] = [0.05]
+    seen = {}
+    real = plot_module._heatmap
+
+    def spy(ax, values, **kwargs):
+        seen['errors'] = kwargs.get('errors')
+        return real(ax, values, **kwargs)
+
+    monkeypatch.setattr(plot_module, '_heatmap', spy)
+    pairs.plot(show=False)
+    assert seen['errors'].shape == (2, 2) and seen['errors'][0, 1] == pytest.approx(0.05)

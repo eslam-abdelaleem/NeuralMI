@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the figures of a corrected lag or pair draw the error of each fit
+
+`Results.plot()` draws the ladder of a single estimate with the rigorous correction, as before. A lag or a pair with the correction keeps the figure of its analysis. The curve over the lags takes the half-width of each fit as its error bar when each lag has one repeat. The map of the pairs writes the half-width of each fit under its value. `Results._is_rigorous` reads the correction that the record of the call notes. Every call with the correction now records it.
+
 ### Added: the call says how many networks it trains, and `warn_networks_above`
 
 Every call logs how many networks it trains. `modes.networks_of` multiplies the configurations and repeats of the grid, the lags or pairs of the analysis, the terms of the quantity, the two directions of transfer entropy, the rungs of the gamma ladder and the runs of a permutation test. The dimensionality analysis chooses its grid from its reference fit unless the call gives `embedding_dims`, so its number is then a lower bound. Above the new setting `warn_networks_above` of `run()` (100 by default) the message is a warning. The call runs as asked. A call that trains one network is now known from this number. `Mode.one_network_per_repeat` is gone.

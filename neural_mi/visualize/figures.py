@@ -79,12 +79,21 @@ def _draw_training(result: 'Results', ax, view):
     return ax, False
 
 
+def _fit_errors(result: 'Results', frame) -> bool:
+    """Whether ``frame``, the rows of one configuration, holds the half-width of the fit of each value of its
+    axis: the call asked for the rigorous correction, and each value has one repeat."""
+    return result._is_rigorous() and 'mi_error' in frame and frame['mi_error'].notna().any()
+
+
 def _draw_axis_curve(result: 'Results', ax, view):
-    """The MI along the mode's axis, as a curve over a swept key."""
+    """The MI along the mode's axis, as a curve over a swept key. With the rigorous correction the error bars are
+    the half-widths of the fits when each value of the axis has one repeat, and the spread of the repeats
+    otherwise."""
     from neural_mi.analysis.modes import MODES
-    _plot.plot_sweep_curve(result.dataframe[result.dataframe['config_id'] == view.cid],
-                     param_col=MODES[result.mode].axis[0], units=view.units, ax=ax, show=view.show,
-                     **view.kwargs)
+    frame = result.dataframe[result.dataframe['config_id'] == view.cid]
+    _plot.plot_sweep_curve(frame, param_col=MODES[result.mode].axis[0],
+                           std_col='mi_error' if _fit_errors(result, frame) else 'mi_std',
+                           units=view.units, ax=ax, show=view.show, **view.kwargs)
     return ax, True
 
 
@@ -223,8 +232,17 @@ def _draw_matrix(result: 'Results', ax, view):
         np.fill_diagonal(mask, True)
     names_x = entry.get('variable_names_x') or [str(i) for i in range(n_cols)]
     names_y = entry.get('variable_names_y') or [str(i) for i in range(n_rows)]
+    # With the rigorous correction each cell also gives the half-width of the fit of its pair.
+    errors = None
+    frame = result.dataframe[result.dataframe['config_id'] == view.cid] if result.dataframe is not None else None
+    if frame is not None and _fit_errors(result, frame):
+        errors = np.full(matrix.shape, np.nan)
+        for _, row in frame.iterrows():
+            errors[int(row['ch_x']), int(row['ch_y'])] = row['mi_error']
+            if symmetric:
+                errors[int(row['ch_y']), int(row['ch_x'])] = row['mi_error']
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_x, yticklabels=names_y,
-             cbar_label=f'MI ({units})', **kwargs)
+             cbar_label=f'MI ({units})', errors=errors, **kwargs)
     ax.set_title(title, fontsize=13)
     ax.set_xlabel('Channel Y', fontsize=11)
     ax.set_ylabel('Channel X', fontsize=11)

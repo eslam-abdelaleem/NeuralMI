@@ -16,11 +16,12 @@ from neural_mi.messages import logger as _logger
 
 
 def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
-             yticklabels=None, cbar_label=None, cbar=True, **kwargs):
+             yticklabels=None, cbar_label=None, cbar=True, errors=None, **kwargs):
     """Draw a table of values as coloured cells, the first row at the top, and return the mesh.
 
     Each value is written in its cell with ``fmt``, in a dark or a light colour as the cell is light or dark. A
-    cell whose value is NaN or whose entry of ``mask`` is True stays empty. The labels of a DataFrame name the rows
+    finite entry of ``errors`` is written under its value as ``± error``. A cell whose value is NaN or whose
+    entry of ``mask`` is True stays empty. The labels of a DataFrame name the rows
     and the columns unless ``xticklabels`` or ``yticklabels`` are given. Other keyword arguments go to
     :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
     """
@@ -50,7 +51,10 @@ def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xt
         for row in range(n_rows):
             for col in range(n_cols):
                 if not hidden[row, col]:
-                    ax.text(col + 0.5, row + 0.5, format(data[row, col], fmt), ha='center', va='center',
+                    text = format(data[row, col], fmt)
+                    if errors is not None and np.isfinite(errors[row, col]):
+                        text += f"\n± {format(errors[row, col], fmt)}"
+                    ax.text(col + 0.5, row + 0.5, text, ha='center', va='center',
                             color='.15' if luminance[row, col] > 0.408 else 'w')
     return mesh
 

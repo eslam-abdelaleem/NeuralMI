@@ -219,7 +219,8 @@ class Results:
         return MODES.get(self.mode)
 
     def _is_rigorous(self) -> bool:
-        """Whether the result is an extrapolation: a mode that extrapolates, or a call with rigorous=True."""
+        """Whether the call asked for the rigorous correction: a mode that extrapolates, or the correction that
+        the record of the call notes (analysis/modes.py, correction_of)."""
         spec = self._spec()
         return spec is not None and (spec.extrapolates or bool((self.params or {}).get('rigorous')))
 
@@ -485,7 +486,7 @@ class Results:
             names the direction that dominates when the directionality index
             lies more than this from zero.
         """
-        from neural_mi.visualize.figures import _draw_extrapolation
+        from neural_mi.visualize.figures import _draw_extrapolation, _fit_errors
         from neural_mi.visualize.plot import plot_sweep_curve, plot_sweep_heatmap, plot_sweep_bar
 
         show = kwargs.pop('show', True)
@@ -510,8 +511,10 @@ class Results:
             if kind is None:
                 kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
             if kind == 'line':
+                # With the rigorous correction the error bars are the half-widths of the fits.
+                errors = {'std_col': 'mi_error'} if _fit_errors(self, self.dataframe) else {}
                 plot_sweep_curve(self.dataframe, param_col=grouped[0], units=units,
-                                 ax=ax, show=show, **kwargs)
+                                 ax=ax, show=show, **errors, **kwargs)
             elif kind == 'heatmap':
                 if len(grouped) != 2:
                     raise ValueError(
@@ -535,8 +538,9 @@ class Results:
         view = SimpleNamespace(cid=cid, row=row, runs=runs, entry=self.details.get(cid, {}),
                                colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
                                units=units, show=show, kwargs=kwargs)
-        # An extrapolated result draws its extrapolation, whatever its mode.
-        draw = _draw_extrapolation if self._is_rigorous() else spec.draw
+        # The ladder of a single estimate is its figure. A lag or a pair keeps the figure of its analysis, which
+        # draws the error of each fit.
+        draw = _draw_extrapolation if self._is_rigorous() and not spec.axis else spec.draw
         ax, shown = draw(self, ax, view)
         if show and not shown:
             plt.tight_layout()
