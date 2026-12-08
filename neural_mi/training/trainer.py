@@ -139,6 +139,74 @@ class _Checkpoints:
         return self.states[epoch]
 
 
+class _EmbeddingTracker:
+    """The embeddings of the first ``n_rows`` rows at every epoch (``track_embeddings``), for an animation after
+    training, and their rotation onto the axes of the cross-covariance of the two sides.
+
+    With ``rotate`` the history is rotated: at every epoch with ``per_epoch`` (``rotated_embeddings_per_epoch``),
+    else once, with the rotation of the best epoch applied to every epoch, so that the axes stay the same across
+    epochs. ``matrices`` also returns the rotations (``return_rotation_matrices``). ``whitening`` normalises the
+    embeddings before the rotation (:func:`neural_mi.training.spectrum.cross_covariance_svd`).
+    """
+
+    def __init__(self, n_rows: int, batch_size: int, rotate: bool, per_epoch: bool, matrices: bool,
+                 whitening: Optional[str]):
+        self.n_rows, self.batch_size, self.whitening = n_rows, batch_size, whitening
+        self.rotate, self.per_epoch, self.matrices = rotate, per_epoch, matrices
+        self.rows = np.arange(n_rows)
+        self.x, self.y = [], []
+        self.x_rotated, self.y_rotated, self.singular_values = [], [], []
+        self.rotation_x, self.rotation_y = [], []
+
+    def record(self, model: nn.Module, x_source, y_source, device: torch.device) -> None:
+        """Keep the embeddings of the tracked rows by the network as it is after an epoch, in batches."""
+        zx, zy = [], []
+        for start in range(0, self.n_rows, self.batch_size):
+            rows = self.rows[start:start + self.batch_size]
+            xb = _to_device(_index_batch(x_source, rows), device)
+            yb = y_source[rows, ...].to(device)
+            zx_b, zy_b = model.get_embeddings(xb, yb)
+            zx.append(zx_b.cpu().numpy())
+            zy.append(zy_b.cpu().numpy())
+        self.x.append(np.concatenate(zx, axis=0))
+        self.y.append(np.concatenate(zy, axis=0))
+        if self.rotate and self.per_epoch:
+            rotation = compute_cross_covariance_rotation(self.x[-1], self.y[-1], whitening=self.whitening)
+            self.x_rotated.append(rotation['zx_rotated'])
+            self.y_rotated.append(rotation['zy_rotated'])
+            self.singular_values.append(rotation['singular_values'])
+            if self.matrices:
+                self.rotation_x.append(rotation['rotation_x'])
+                self.rotation_y.append(rotation['rotation_y'])
+
+    def results(self, best_epoch: int) -> Dict[str, Any]:
+        """The history of the embeddings as the result of a run reports it, rotated when asked."""
+        out = {'embedding_history_x': self.x, 'embedding_history_y': self.y, 'embedding_track_n': self.n_rows}
+        if not self.rotate:
+            return out
+        if self.per_epoch:
+            # Per-epoch mode: rotation already computed at every epoch.
+            out.update(embedding_history_x_rotated=self.x_rotated, embedding_history_y_rotated=self.y_rotated,
+                       embedding_rotation_singular_values=self.singular_values)
+            if self.matrices:
+                out.update(embedding_rotation_history_x=self.rotation_x, embedding_rotation_history_y=self.rotation_y)
+            return out
+        # Global mode: derive one rotation from the best epoch's stored embeddings (best_epoch indexes into the
+        # history since both sides are kept every epoch), then apply it uniformly to every epoch's history so the
+        # coordinate system is consistent across epochs.
+        ref = min(best_epoch, len(self.x) - 1)
+        rotation = compute_cross_covariance_rotation(self.x[ref], self.y[ref], whitening=self.whitening)
+        U, V = rotation['rotation_x'], rotation['rotation_y']
+        for zx, zy in zip(self.x, self.y):
+            self.x_rotated.append((zx - zx.mean(axis=0, keepdims=True)) @ U)
+            self.y_rotated.append((zy - zy.mean(axis=0, keepdims=True)) @ V)
+        out.update(embedding_history_x_rotated=self.x_rotated, embedding_history_y_rotated=self.y_rotated,
+                   embedding_rotation_singular_values=rotation['singular_values'])
+        if self.matrices:
+            out.update(embedding_rotation_x=U, embedding_rotation_y=V)
+        return out
+
+
 class Trainer:
     """Manages the training loop for a critic model.
 
@@ -323,14 +391,9 @@ class Trainer:
         fast_epochs = setting(settings, 'fast_epochs')
         fall_noise = setting(settings, 'fall_noise')
         top_se = setting(settings, 'top_se')
-        band_share = setting(settings, 'band_share')
         clear_se = setting(settings, 'clear_se')
         rising_epochs = setting(settings, 'rising_epochs')
         rising_noise = setting(settings, 'rising_noise')
-        ceiling_fraction = setting(settings, 'ceiling_fraction')
-        saturation_fraction = setting(settings, 'saturation_fraction')
-        saturated_epoch_fraction = setting(settings, 'saturated_epoch_fraction')
-        gap_share = setting(settings, 'gap_share')
         nan_streak = setting(settings, 'nan_streak')
         train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
         rows = row_geometry(settings)
@@ -494,16 +557,15 @@ class Trainer:
                 UserWarning,
                 stacklevel=user_stacklevel(),
             )
-        if _do_embed_tracking:
-            embed_track_idx = np.arange(embed_track_n)
-
         # The trainer rotates the per-epoch history, so it has work only when
         # embeddings are tracked. The final embeddings are rotated after
         # training (analysis/task.py) whether or not they were tracked, and
         # run() warns up front about a rotation setting that nothing uses. A
         # critic without an embedding of each side has none to track, which
         # analysis/task.py says before it trains.
-        _do_rotation = bool(return_rotated_embeddings) and _do_embed_tracking
+        _tracker = (_EmbeddingTracker(embed_track_n, batch_size, bool(return_rotated_embeddings),
+                                      rotated_embeddings_per_epoch, return_rotation_matrices, self.whitening)
+                    if _do_embed_tracking else None)
 
         _scaler = self._amp_scaler()
 
@@ -543,13 +605,6 @@ class Trainer:
                 _eval_epoch_train_eval_idx = epoch_train_eval_indices
 
         history, train_history, metrics_tracked, best_mi, no_improve = [], [], [], -float('inf'), 0
-        embedding_history_x: list = []
-        embedding_history_y: list = []
-        embedding_history_x_rotated: list = []
-        embedding_history_y_rotated: list = []
-        _rotation_singular_values_history: list = []
-        _rotation_history_x: list = []
-        _rotation_history_y: list = []
         # Copies of the network at every epoch that can still turn out to be one that is evaluated (_Checkpoints).
         _reach = None if self.custom_smoothing_fn else self._smoothing_reach(smoothing_sigma, median_window)
         _states = _Checkpoints(lambda h: self._smooth(h, smoothing_sigma, median_window), _reach, median_window,
@@ -603,28 +658,8 @@ class Trainer:
                     metrics_tracked.append(metrics_during)
 
                 # Per-epoch embedding tracking
-                if _do_embed_tracking:
-                    _zx_list, _zy_list = [], []
-                    for _b_start in range(0, embed_track_n, batch_size):
-                        _b_idx = embed_track_idx[_b_start:_b_start + batch_size]
-                        _xb = _to_device(_index_batch(_eval_x_source, _b_idx), self.device)
-                        _yb = _eval_y_source[_b_idx, ...].to(self.device)
-                        _zx_b, _zy_b = self.model.get_embeddings(_xb, _yb)
-                        _zx_list.append(_zx_b.cpu().numpy())
-                        _zy_list.append(_zy_b.cpu().numpy())
-                    embedding_history_x.append(np.concatenate(_zx_list, axis=0))
-                    embedding_history_y.append(np.concatenate(_zy_list, axis=0))
-                    if _do_rotation and rotated_embeddings_per_epoch:
-                        _rot = compute_cross_covariance_rotation(
-                            embedding_history_x[-1], embedding_history_y[-1],
-                            whitening=self.whitening,
-                        )
-                        embedding_history_x_rotated.append(_rot['zx_rotated'])
-                        embedding_history_y_rotated.append(_rot['zy_rotated'])
-                        _rotation_singular_values_history.append(_rot['singular_values'])
-                        if return_rotation_matrices:
-                            _rotation_history_x.append(_rot['rotation_x'])
-                            _rotation_history_y.append(_rot['rotation_y'])
+                if _tracker is not None:
+                    _tracker.record(self.model, _eval_x_source, _eval_y_source, self.device)
 
             if np.isnan(mi_nats):
                 nan_count += 1
@@ -773,42 +808,8 @@ class Trainer:
         if track_spectral_history:
             results['spectral_metrics_history'] = metrics_tracked
 
-        if _do_embed_tracking:
-            results['embedding_history_x'] = embedding_history_x
-            results['embedding_history_y'] = embedding_history_y
-            results['embedding_track_n'] = embed_track_n
-
-        if _do_rotation:
-            if rotated_embeddings_per_epoch:
-                # Per-epoch mode: rotation already computed inside the loop.
-                results['embedding_history_x_rotated'] = embedding_history_x_rotated
-                results['embedding_history_y_rotated'] = embedding_history_y_rotated
-                results['embedding_rotation_singular_values'] = _rotation_singular_values_history
-                if return_rotation_matrices:
-                    results['embedding_rotation_history_x'] = _rotation_history_x
-                    results['embedding_rotation_history_y'] = _rotation_history_y
-            else:
-                # Global mode: derive one rotation from the best epoch's stored embeddings
-                # (best_ep indexes into embedding_history_x since both are populated every epoch),
-                # then apply it uniformly to every epoch's history so the coordinate system is
-                # consistent across epochs.
-                _ref_ep = min(best_ep, len(embedding_history_x) - 1)
-                _rot = compute_cross_covariance_rotation(
-                    embedding_history_x[_ref_ep], embedding_history_y[_ref_ep],
-                    whitening=self.whitening,
-                )
-                U, V = _rot['rotation_x'], _rot['rotation_y']
-                for _zx_ep, _zy_ep in zip(embedding_history_x, embedding_history_y):
-                    _zx_c = _zx_ep - _zx_ep.mean(axis=0, keepdims=True)
-                    _zy_c = _zy_ep - _zy_ep.mean(axis=0, keepdims=True)
-                    embedding_history_x_rotated.append(_zx_c @ U)
-                    embedding_history_y_rotated.append(_zy_c @ V)
-                results['embedding_history_x_rotated'] = embedding_history_x_rotated
-                results['embedding_history_y_rotated'] = embedding_history_y_rotated
-                results['embedding_rotation_singular_values'] = _rot['singular_values']
-                if return_rotation_matrices:
-                    results['embedding_rotation_x'] = U
-                    results['embedding_rotation_y'] = V
+        if _tracker is not None:
+            results.update(_tracker.results(best_ep))
 
         # Optionally evaluate reconstruction loss for decoder-augmented training
         if self.decoder_x is not None or self.decoder_y is not None:
