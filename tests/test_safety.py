@@ -449,11 +449,12 @@ def test_the_rows_of_every_processor_move():
     a shifter."""
     from neural_mi.data.plan import PAIR, RowPlan
     rng = np.random.default_rng(0)
-    params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'shift_windows': True}
+    params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'processor_type_y': 'spike',
+              'processor_params_y': {'window_size': 0.5}, 'shift_windows': True}
     dataset = pair_plan(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
     assert dataset.shifter is not None
     params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 20},
-              'shift_windows': False}
+              'processor_type_y': 'continuous', 'processor_params_y': {'window_size': 20}, 'shift_windows': False}
     x = rng.standard_normal((3000, 2))
     assert pair_plan(x, x.copy(), params).build(PAIR).shifter is None
 

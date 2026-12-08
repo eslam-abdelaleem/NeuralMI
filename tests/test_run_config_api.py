@@ -56,8 +56,8 @@ def test_processing_and_precision_route(capture_engine):
     )
     call = capture_engine['call']
     assert call.settings['processor_type_x'] == 'spike'
-    assert call.settings['processor_params_x'] == {'bin_size': 0.01}
-    assert call.streams['x']['processor'] == 'spike'
+    assert call.settings['processor_params_x']['bin_size'] == 0.01
+    assert call.streams['x'].processor == 'spike' and call.streams['x'].params['bin_size'] == 0.01
     assert call.mode_settings == {'tau_grid': [0.1, 0.2], 'corrupt_target': 'y'}
 
 
@@ -83,7 +83,7 @@ def test_conditional_w_split(capture_engine):
     nmi.run([[1]], [[1]], mode='conditional',
             conditional=Conditional(w_data=w, rigorous=True))
     call = capture_engine['call']
-    assert call.streams['w']['data'] == w
+    assert call.streams['w'].data == w
     # The call asks for the correction. Its settings are filled when the record is checked.
     assert call.rigorous == {}
 

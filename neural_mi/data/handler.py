@@ -4,7 +4,7 @@ import warnings
 import numpy as np
 from typing import Optional
 
-from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED
+from .processors import PROCESSORS
 from .shift_windowing import resolve_step_size
 from neural_mi.messages import user_stacklevel
 
@@ -21,7 +21,6 @@ _RETENTION_WARNED = set()
 def reset_retention_warnings() -> None:
     """Clear the retention-warning dedup cache, called once per ``run()``."""
     _RETENTION_WARNED.clear()
-    _UNUSED_SPIKE_WARNED.clear()
 
 
 
@@ -95,10 +94,7 @@ def create_single_dataset(stream, device=None, data_device='cpu'):
     """The windower of one stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`),
     from the form of its processor that its settings choose. ``data_device='auto'`` stores the windows on the
     compute device ``device``."""
-    processor = PROCESSORS[stream.processor]
-    if processor.warn is not None:
-        processor.warn(stream.params, stream.time)
-    return processor.form(stream.params).build(stream, device=device, data_device=data_device)
+    return PROCESSORS[stream.processor].form(stream.params).build(stream, device=device, data_device=data_device)
 
 
 def _written_step(prm) -> Optional[str]:

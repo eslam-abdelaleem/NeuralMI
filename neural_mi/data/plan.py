@@ -45,6 +45,7 @@ from neural_mi.data.grid import sample_clock, samples_in
 from neural_mi.data.processors import PROCESSORS, regular_clock
 from neural_mi.data.shift_windowing import RowPhaseShifter
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
+from neural_mi.defaults import stream_processing
 from neural_mi.messages import logger
 
 def refuse_mixed_streams(built, windowed) -> None:
@@ -97,14 +98,63 @@ def select_channels(stream: Stream, indices) -> Stream:
     return Stream(selected, stream.time, stream.processor, stream.params)
 
 
-def resolve_stream(data, time=None, processor=None, params=None) -> Stream:
-    """A stream with every setting its processor takes, from ``params`` or the schema's default."""
+# The settings of a stream that are positive numbers, with what the message adds about each.
+_POSITIVE = (('window_size', ''), ('sample_rate', ''),
+             ('step_size', ' (the distance between two window starts in the unit of window_size)'),
+             ('step_fraction', ' (the step as a fraction of window_size)'))
+
+
+def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the stream') -> Stream:
+    """A stream with every setting its processor takes, from ``params`` or the schema's default.
+
+    A setting that the processor does not take is refused, and so is a window, a rate or a step that is not a
+    positive number. ``where`` names the settings in the message.
+    """
     if processor is None:
         return Stream(data, time, None, dict(params or {}))
     record = PROCESSORS.get(processor)
     if record is None:
         raise ValueError(f"Unknown processor type: '{processor}'.")
-    return Stream(data, time, processor, record.resolve(params))
+    unknown = set(params or {}) - set(record.settings)
+    if unknown:
+        raise ValueError(f"Unknown parameters for the {processor} processor in {where}: {sorted(unknown)}. "
+                         f"Allowed: {sorted(record.settings)}.")
+    settings = record.resolve(params)
+    for key, meaning in _POSITIVE:
+        value = settings.get(key)
+        if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0):
+            raise ValueError(f"{key} in {where} must be a positive number{meaning}, got {value!r}.")
+    return Stream(data, time, processor, settings)
+
+
+def resolve_streams(entries, inheriting=('y', 'w'), where=None) -> 'OrderedDict[str, Stream]':
+    """Every stream of a call with every setting of its processor, resolved once.
+
+    ``entries`` maps the name of each stream to its data, its clock, its processor and the settings that the
+    caller gave, X first. This is the one place of the rule of the second streams. A stream named in
+    ``inheriting`` without a processor of its own reads with X's processor, and one without settings of its own
+    reads with X's settings, kept to the keys of its processor (:func:`neural_mi.defaults.stream_processing`).
+    A stream passed as rows built already inherits nothing. Each processor then warns about what it does not
+    read of the settings and the clock of a stream. Two streams with the same processor, settings and kind of
+    clock warn once. ``where(name)`` names the settings of a stream in a message.
+    """
+    entries = OrderedDict(entries)
+    first = next(iter(entries))
+    _, _, processor_x, params_x = entries[first]
+    streams = OrderedDict()
+    for name, (data, time, processor, params) in entries.items():
+        if name != first and name in inheriting:
+            processor, params = stream_processing(processor, params, processor_x, params_x, data)
+        streams[name] = resolve_stream(data, time, processor, params,
+                                       where(name) if where is not None else f"the settings of stream {name!r}")
+    warned = []
+    for stream in streams.values():
+        record = PROCESSORS.get(stream.processor)
+        key = (stream.processor, stream.params, stream.time is None)
+        if record is not None and record.warn is not None and key not in warned:
+            warned.append(key)
+            record.warn(stream.params, stream.time)
+    return streams
 
 
 @dataclass(frozen=True)

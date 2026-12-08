@@ -59,7 +59,8 @@ class Processor:
     the samples of a stream sit on a regular clock, one sample per period. The windows of streams on a regular
     clock can be cut by unfolding their samples (``RowPlan.route``). ``forms`` holds the forms in which the
     processor builds its rows (``Processor.form``). ``warn``, when it is set, gives the warnings of the
-    processor about the settings and the time vector of a stream.
+    processor about the settings and the time vector of a stream. The streams of a call are resolved once, and
+    each stream warns there (``data.plan.resolve_streams``).
     """
     name: str
     settings: Mapping[str, Any]
@@ -90,50 +91,28 @@ class Processor:
 # The spike processor has two forms, and each reads only some of its settings (Processor.unread). A value
 # that differs from the default counts as given by the caller, because run() fills in the defaults before the
 # data is built.
-# The spike warnings are given once per run. reset_retention_warnings (data/handler.py) clears this set.
-_UNUSED_SPIKE_WARNED = set()
-
-
-def _warn_unused_spike_settings(s):
-    """Warn once per run about the spike settings that the chosen form does not read."""
+def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
+    """Warn about what the spike processor does not read of a stream: the settings that only the other form
+    reads, when they differ from their defaults, and a time vector. Neither form reads a time vector."""
     binned = s['bin_size'] is not None
-    unread = PROCESSORS['spike'].unread(s)
-    given = [n for n in unread if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
-    if not given:
-        return
-    key = (binned, tuple(given))
-    if key in _UNUSED_SPIKE_WARNED:
-        return
-    _UNUSED_SPIKE_WARNED.add(key)
-    names = ', '.join(given)
-    verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
-    if binned:
-        advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
-                  f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
-                  f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
-    else:
-        advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
-                  f"{pronoun} {verb} read only with bin_size. "
-                  f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
-    warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
-                  UserWarning, stacklevel=user_stacklevel())
-
-
-def _warn_unread_spike_clock(time):
-    """Warn once per run about a time vector given for a spike stream, which neither form reads."""
-    if time is None or 'time' in _UNUSED_SPIKE_WARNED:
-        return
-    _UNUSED_SPIKE_WARNED.add('time')
-    warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
-                  "because its values are the spike times. Remove the time vector of this stream.",
-                  UserWarning, stacklevel=user_stacklevel())
-
-
-def _warn_spike_stream(settings: Mapping[str, Any], time) -> None:
-    """The warnings of the spike processor about a stream. One warns about the settings that the chosen form
-    does not read. The other warns about a time vector given for the stream. Neither form reads a time vector."""
-    _warn_unused_spike_settings(settings)
-    _warn_unread_spike_clock(time)
+    given = [n for n in PROCESSORS['spike'].unread(s) if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
+    if given:
+        names = ', '.join(given)
+        verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
+        if binned:
+            advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
+                      f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
+                      f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
+        else:
+            advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
+                      f"{pronoun} {verb} read only with bin_size. "
+                      f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
+        warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
+                      UserWarning, stacklevel=user_stacklevel())
+    if time is not None:
+        warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
+                      "because its values are the spike times. Remove the time vector of this stream.",
+                      UserWarning, stacklevel=user_stacklevel())
 
 
 # Silence is only discarded on the spike side. A continuous partner's own min_coverage_fraction is untouched

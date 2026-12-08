@@ -38,7 +38,7 @@ from neural_mi.data.shift_windowing import resolve_step_size, safe_n_windows
 from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import prepare
-from neural_mi.defaults import default_of, norm_layer_of, setting, stream_processing
+from neural_mi.defaults import default_of, norm_layer_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.factory import _encoders_scale, encoders_scale
@@ -56,13 +56,13 @@ def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
     if isinstance(x, RowPlan):
         return x
     if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
-        # Y without a processor or settings of its own reads with X's (defaults.stream_processing).
-        kind_x, params_x = params.get('processor_type_x'), params.get('processor_params_x') or {}
-        kind_y, params_y = stream_processing(params.get('processor_type_y'), params.get('processor_params_y'),
-                                             kind_x, params_x, y)
-        streams = OrderedDict(x=resolve_stream(x, params.get('x_time'), kind_x, params_x))
+        # The settings of a call carry Y's processor and settings as the call resolved them
+        # (data.plan.resolve_streams).
+        streams = OrderedDict(x=resolve_stream(x, params.get('x_time'), params['processor_type_x'],
+                                               params.get('processor_params_x')))
         if y is not None:
-            streams['y'] = resolve_stream(y, params.get('y_time'), kind_y, params_y)
+            streams['y'] = resolve_stream(y, params.get('y_time'), params.get('processor_type_y'),
+                                          params.get('processor_params_y'))
         return RowPlan(streams, shift=setting(params, 'shift_windows'))
     streams = OrderedDict(x=Stream(x))
     if y is not None:
@@ -561,14 +561,14 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     """
     kind, parameters = call.quantity, call.quantity_parameters
     streams = call.streams
-    processors = {name: entry['processor'] for name, entry in streams.items()}
+    processors = {name: stream.processor for name, stream in streams.items()}
     if any(processor is not None for processor in processors.values()):
         series = one_step_series(OrderedDict(
-            (name, dict(data=entry['data'], time=entry['time'], processor_type=entry['processor'],
-                        processor_params=entry['params'])) for name, entry in streams.items()), where)
+            (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
+                        processor_params=stream.params)) for name, stream in streams.items()), where)
     else:
-        series = OrderedDict((name, _series_of(entry['data'], name, where)) for name, entry in streams.items())
-    kinds = {name: stream_kind_of(processors[name], streams[name]['params']) for name in series}
+        series = OrderedDict((name, _series_of(stream.data, name, where)) for name, stream in streams.items())
+    kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
     params = call.settings
     reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
     series = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,

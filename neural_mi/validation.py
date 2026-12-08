@@ -198,7 +198,6 @@ class ParameterValidator:
     def validate(self):
         """Runs all parameter validation checks in sequence."""
         self._validate_base()
-        self._validate_processor()
         self._validate_mode_settings()
 
     def _validate_base(self):
@@ -224,37 +223,6 @@ class ParameterValidator:
             # optimizer type), skip the string-based lookup.
             if key in ALLOWED_VALUES and not isinstance(value, type) and value not in ALLOWED_VALUES[key]:
                 raise ValueError(f"Parameter '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
-
-    def _validate_processor(self):
-        """Check each stream's processor parameters against its processor."""
-        for name, entry in self.call.streams.items():
-            proc_type, proc_params = entry['processor'], entry['params']
-            if not proc_type or proc_params is None:
-                continue
-            where = f"Processing({name}_params=...)"
-            if proc_type in PROCESSOR_PARAMS_SCHEMA:
-                allowed = set(PROCESSOR_PARAMS_SCHEMA[proc_type])
-                unknown = set(proc_params.keys()) - allowed
-                if unknown:
-                    raise ValueError(
-                        f"Unknown parameters for the {proc_type} processor in {where}: "
-                        f"{sorted(unknown)}. Allowed: {sorted(allowed)}."
-                    )
-            ws = proc_params.get('window_size')
-            if ws is not None:
-                if not isinstance(ws, (int, float)) or not np.isfinite(ws) or ws <= 0:
-                    raise ValueError(f"window_size in {where} must be a positive number, got {ws!r}.")
-            sr = proc_params.get('sample_rate')
-            if sr is not None:
-                if not isinstance(sr, (int, float)) or not np.isfinite(sr) or sr <= 0:
-                    raise ValueError(f"sample_rate in {where} must be a positive number, got {sr!r}.")
-            for key, meaning in (('step_size', 'the distance between two window starts in the unit of '
-                                               'window_size'),
-                                 ('step_fraction', 'the step as a fraction of window_size')):
-                value = proc_params.get(key)
-                if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value)
-                                          or value <= 0):
-                    raise ValueError(f"{key} in {where} must be a positive number ({meaning}), got {value!r}.")
 
     def _validate_mode_settings(self):
         """The settings of the mode against its declaration (``Mode.settings``), the mode's own checks, and the

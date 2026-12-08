@@ -80,12 +80,18 @@ class TestOneGridForEveryStream:
 class TestSettingsResolvedOnce:
 
     def test_y_reads_with_xs_settings_in_every_task(self):
-        """A Y with a processor of its own and no settings reads with X's, inside a task as in run()."""
+        """A Y with a processor of its own and no settings reads with X's. The call resolves it once
+        (data.plan.resolve_streams), and a task reads the settings that the call recorded."""
+        from neural_mi.data.plan import resolve_streams
         rng = np.random.default_rng(0)
-        x = rng.standard_normal((2000, 2))
-        params = {'processor_type_x': 'continuous', 'processor_type_y': 'categorical',
-                  'processor_params_x': {'window_size': 0.2, 'sample_rate': 100.0}, 'shift_windows': True}
-        plan = pair_plan(x, rng.integers(0, 3, (2000, 1)), params)
+        x, y = rng.standard_normal((2000, 2)), rng.integers(0, 3, (2000, 1))
+        streams = resolve_streams(OrderedDict(x=(x, None, 'continuous', {'window_size': 0.2, 'sample_rate': 100.0}),
+                                              y=(y, None, 'categorical', None)))
+        assert streams['y'].params['sample_rate'] == 100.0
+        params = {'processor_type_x': 'continuous', 'processor_params_x': streams['x'].params,
+                  'processor_type_y': 'categorical', 'processor_params_y': streams['y'].params,
+                  'shift_windows': True}
+        plan = pair_plan(x, y, params)
         assert plan.streams['y'].params['sample_rate'] == 100.0
         assert plan.rows()['windows']['y'].shape[0] == len(plan)
 

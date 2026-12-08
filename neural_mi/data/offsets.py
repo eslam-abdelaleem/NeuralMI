@@ -17,11 +17,9 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.config import Processing
 from neural_mi.data.create import create_dataset
 from neural_mi.data.plan import RowPlan, Stream
 from neural_mi.data.rows import RowGeometry, offset_rows
-from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
 
 
@@ -253,24 +251,6 @@ def build_rows(series: Dict[str, Any], spec: Dict[str, Any],
     """
     a, b, c, _ = build_offset_arrays(series, spec, stride=stride)
     return a, b, c, spec_geometry(spec, stride)
-
-
-def resolve_stream_processing(processing) -> dict:
-    """Each stream's processor, parameters and clock from a ``Processing``.
-
-    A stream with no processor of its own reads with X's, and one with no
-    parameters of its own reads with X's parameters, kept to the keys its
-    processor takes. Returns ``{name: (processor_type, params, time)}`` for
-    ``'x'``, ``'y'`` and ``'w'``.
-    """
-    if isinstance(processing, dict):
-        processing = Processing(**processing)
-    out = {'x': (processing.x, dict(processing.x_params or {}), processing.x_time)}
-    for name in ('y', 'w'):
-        proc, params = stream_processing(getattr(processing, name), getattr(processing, f'{name}_params'),
-                                         processing.x, processing.x_params)
-        out[name] = (proc, dict(params or {}), getattr(processing, f'{name}_time'))
-    return out
 
 
 def grid_rows(specs):

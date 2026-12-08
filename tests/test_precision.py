@@ -255,6 +255,8 @@ def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
         'bidirectional': False, 'nhead': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
+        'processor_type_y': 'continuous',
+        'processor_params_y': {'window_size': window_size, 'step_size': window_size},
         'shift_windows': True,
     }
     results = run_precision_analysis(
@@ -308,6 +310,8 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
         'bidirectional': False, 'nhead': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
+        'processor_type_y': 'continuous',
+        'processor_params_y': {'window_size': window_size, 'step_size': window_size},
         'shift_windows': True,
     }
     run_precision_analysis(

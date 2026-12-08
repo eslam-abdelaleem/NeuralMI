@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from neural_mi.defaults import PREPARATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, stream_processing
+from neural_mi.defaults import PREPARATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA
 
 
 def _product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
@@ -80,12 +80,10 @@ def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Di
     with no processor accepts any processor key.
     """
     params = {**base_params, **values}
-    proc_type_x = base_params.get('processor_type_x', None)
-    # Y reads with X's processor and settings when it has none of its own.
-    proc_type_y, params_y = stream_processing(base_params.get('processor_type_y'),
-                                              base_params.get('processor_params_y'),
-                                              proc_type_x, base_params.get('processor_params_x'))
-    own = {'x': base_params.get('processor_params_x'), 'y': params_y}
+    # The settings of a call carry Y's processor and settings as the call resolved them
+    # (data.plan.resolve_streams).
+    proc_type_x, proc_type_y = base_params.get('processor_type_x'), base_params.get('processor_type_y')
+    own = {'x': base_params.get('processor_params_x'), 'y': base_params.get('processor_params_y')}
     all_keys = set().union(*PROCESSOR_PARAMS_SCHEMA.values())
     for side, proc_type in (('x', proc_type_x), ('y', proc_type_y)):
         accepted = set(PROCESSOR_PARAMS_SCHEMA.get(proc_type, all_keys if proc_type is None else []))

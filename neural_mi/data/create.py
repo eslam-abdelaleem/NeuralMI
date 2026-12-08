@@ -12,10 +12,9 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.plan import RowPlan, Stream, resolve_stream
+from neural_mi.data.plan import RowPlan, Stream, resolve_streams
 from neural_mi.data.processors import regular_clock
 from neural_mi.data.arrays import storage_device
-from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
 from neural_mi.repeats import groups_repeats
 
@@ -188,10 +187,11 @@ def create_dataset(x_data, y_data=None,
 
     if len(specs) > 1:
         _warn_on_mixed_units(specs)
-    streams = OrderedDict(
-        (name, resolve_stream(spec.get('data'), spec.get('time'), spec.get('processor_type'),
-                              spec.get('processor_params')))
-        for name, spec in specs.items())
+    streams = resolve_streams(
+        OrderedDict((name, (spec.get('data'), spec.get('time'), spec.get('processor_type'),
+                            spec.get('processor_params'))) for name, spec in specs.items()),
+        inheriting=('y',) if pair_form else (),
+        where=lambda name: f"processor_params_{name}" if pair_form else f"the processor_params of stream {name!r}")
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     return PreparedRows(plan, device=device, data_device=data_device)
 
@@ -199,19 +199,14 @@ def create_dataset(x_data, y_data=None,
 def _stream_specs_from_pair(x_data, y_data, x_time, y_time,
                             processor_type_x, processor_params_x,
                             processor_type_y, processor_params_y):
-    """The two-argument form, as an ordered stream mapping.
-
-    Y without a processor or settings of its own reads with X's
-    (:func:`neural_mi.defaults.stream_processing`), resolved here where the
-    pair is still visible.
-    """
+    """The two-argument form, as an ordered stream mapping. Y without a processor or settings of its own reads
+    with X's when the streams are resolved (:func:`neural_mi.data.plan.resolve_streams`)."""
     specs = OrderedDict()
     specs['x'] = dict(data=x_data, time=x_time, processor_type=processor_type_x,
                       processor_params=processor_params_x)
     if y_data is not None:
-        kind_y, params_y = stream_processing(processor_type_y, processor_params_y,
-                                             processor_type_x, processor_params_x, y_data)
-        specs['y'] = dict(data=y_data, time=y_time, processor_type=kind_y, processor_params=params_y)
+        specs['y'] = dict(data=y_data, time=y_time, processor_type=processor_type_y,
+                          processor_params=processor_params_y)
     return specs
 
 
