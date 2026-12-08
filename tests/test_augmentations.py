@@ -50,8 +50,8 @@ def test_non_spatial_preserves_shape_3d(batch_3d, aug_params):
     {'gaussian_noise': {'std': 0.1}},
     {'intensity_scale': {'lo': 0.8, 'hi': 1.2}},
     {'channel_dropout': {'p': 0.2}},
-    {'random_flip_h': True},
-    {'random_flip_v': True},
+    {'random_flip_vertical': True},
+    {'random_flip_horizontal': True},
     {'random_rotation_90': True},
     {'random_crop': {'padding': 2}},
     {'random_erase': {'prob': 1.0, 'scale': (0.05, 0.2)}},
@@ -71,7 +71,7 @@ def test_augmentation_preserves_shape_4d(batch_4d, aug_params):
 def test_spatial_aug_on_3d_emits_warning(batch_3d):
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        out = apply_augmentations(batch_3d, {'random_flip_h': True})
+        out = apply_augmentations(batch_3d, {'random_flip_vertical': True})
     assert any(issubclass(x.category, UserWarning) for x in w)
     assert out.shape == batch_3d.shape
 
@@ -113,17 +113,26 @@ def test_channel_dropout_p0_identity(batch_4d):
 
 
 # ---------------------------------------------------------------------------
-# random_flip_h flips along H axis
+# random_flip_vertical flips along the H axis, random_flip_horizontal along the W axis
 # ---------------------------------------------------------------------------
 
-def test_random_flip_h_flips_correctly(batch_4d):
+def test_random_flip_vertical_flips_correctly(batch_4d):
     # Force all samples to flip by using a seeded approach: set prob=1.0 via
     # patching isn't available; instead verify shape and that at least one
     # sample changed (statistically certain with prob=0.5, N=8).
-    out = apply_augmentations(batch_4d.clone(), {'random_flip_h': {'prob': 1.0}})
+    out = apply_augmentations(batch_4d.clone(), {'random_flip_vertical': {'prob': 1.0}})
     assert out.shape == batch_4d.shape
     # With prob=1.0 all samples must be flipped → not equal to original
     assert not torch.allclose(out, batch_4d)
+
+
+def test_the_two_flips_flip_the_axes_that_they_name(batch_4d):
+    """A vertical flip turns an image top to bottom (the height axis). A horizontal flip turns it left to right
+    (the width axis)."""
+    vertical = apply_augmentations(batch_4d.clone(), {'random_flip_vertical': {'prob': 1.0}})
+    horizontal = apply_augmentations(batch_4d.clone(), {'random_flip_horizontal': {'prob': 1.0}})
+    assert torch.equal(vertical, torch.flip(batch_4d, dims=[2]))
+    assert torch.equal(horizontal, torch.flip(batch_4d, dims=[3]))
 
 
 # ---------------------------------------------------------------------------
@@ -236,9 +245,9 @@ def test_application_order_custom_runs_last(batch_4d):
 # Default parameter values (bool True shortcuts)
 # ---------------------------------------------------------------------------
 
-def test_bool_true_shortcut_flip_h(batch_4d):
-    """random_flip_h: True should work (prob defaults to 0.5)."""
-    out = apply_augmentations(batch_4d.clone(), {'random_flip_h': True})
+def test_bool_true_shortcut_flip_vertical(batch_4d):
+    """random_flip_vertical: True should work (prob defaults to 0.5)."""
+    out = apply_augmentations(batch_4d.clone(), {'random_flip_vertical': True})
     assert out.shape == batch_4d.shape
 
 
@@ -246,3 +255,23 @@ def test_bool_true_shortcut_gaussian_noise(batch_3d):
     """gaussian_noise: True → std defaults to 0.1."""
     out = apply_augmentations(batch_3d.clone(), {'gaussian_noise': True})
     assert out.shape == batch_3d.shape
+
+
+@pytest.mark.parametrize('name', sorted(['random_flip_vertical', 'random_flip_horizontal', 'random_crop',
+                                         'random_erase', 'gaussian_blur', 'gaussian_noise', 'intensity_scale',
+                                         'channel_dropout']))
+def test_an_augmentation_given_as_true_takes_the_defaults_of_the_schema(name, monkeypatch):
+    """Every setting that an augmentation leaves out comes from AUGMENTATION_DEFAULTS, so the defaults are
+    written once."""
+    import neural_mi.training.augmentations as aug
+    from neural_mi.defaults import AUGMENTATION_DEFAULTS
+    seen = {}
+    real = aug._settings
+
+    def spy(key, given):
+        settings = real(key, given)
+        seen[key] = settings
+        return settings
+    monkeypatch.setattr(aug, '_settings', spy)
+    aug.apply_augmentations(torch.randn(4, 2, 6, 6), {name: True})
+    assert seen[name] == AUGMENTATION_DEFAULTS[name]

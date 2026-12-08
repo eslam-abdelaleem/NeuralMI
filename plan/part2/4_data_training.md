@@ -370,6 +370,8 @@ second axis and calls it the height.
 
 **Done when.** The test of S-05 lists no augmentation default.
 
+**As executed.** The schema of the augmentations is `AUGMENTATION_DEFAULTS` in `defaults.py`, one dict of settings for each augmentation. `gaussian_blur` read its `kernel_size` through `setting`. That function gave the `kernel_size` of the convolutional encoder. It now has its own default, 3, the value of today. A mask without a width or height keeps the quarter of the batch that it covered before, because a default of the schema cannot depend on the batch. `tests/test_augmentations.py` checks that an augmentation given as `True` takes the defaults of the schema, and that each flip flips the axis that its name says. No number of the snapshot changed.
+
 ### W-11 A spike at the start of a window gets a warning and a pad
 
 **Decided.** The owner asked for a message and for an option in the fifteenth answer and chose both

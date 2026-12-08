@@ -283,6 +283,23 @@ CHECK_SETTINGS = ('scale_band', 'predicted_share', 'check_rows', 'sample_rows', 
 # so that every configuration computes what a separate call with its settings computes (INTERNALS.md).
 PREPARATION_SETTINGS = ('input_scaling', 'shift_windows')
 
+# The settings of each augmentation (Training(augmentation_params=...)) with their defaults. An augmentation given
+# as True takes every default, and one given as a dict takes the defaults of the settings that it leaves out.
+# A mask of width or height None covers up to a quarter of the width or of the height of the batch.
+AUGMENTATION_DEFAULTS = {
+    'random_flip_vertical': {'prob': 0.5},
+    'random_flip_horizontal': {'prob': 0.5},
+    'random_rotation_90': {},
+    'random_crop': {'padding': 4},
+    'random_erase': {'prob': 0.5, 'scale': (0.02, 0.33)},
+    'time_mask': {'max_width': None},
+    'freq_mask': {'max_height': None},
+    'gaussian_blur': {'kernel_size': 3, 'sigma': 1.0},
+    'gaussian_noise': {'std': 0.1},
+    'intensity_scale': {'lo': 0.8, 'hi': 1.2},
+    'channel_dropout': {'p': 0.1},
+}
+
 # The processor settings' defaults, by processor. ``None`` means unset: a
 # window_size has to be given, a step_size of None is one window, and so on.
 PROCESSOR_DEFAULTS = {

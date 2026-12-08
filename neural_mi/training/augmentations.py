@@ -12,8 +12,8 @@ apply_augmentations(x, aug_params) -> torch.Tensor
 aug_params keys
 ---------------
 Spatial (4-D input only, warns and skips for lower-dimensional input):
-  random_flip_h        : True | {'prob': float}, flip along height axis
-  random_flip_v        : True | {'prob': float}, flip along width axis
+  random_flip_vertical : True | {'prob': float}, flip top to bottom (the height axis)
+  random_flip_horizontal : True | {'prob': float}, flip left to right (the width axis)
   random_rotation_90   : True, rotate by 0/90/180/270°
   random_crop          : {'padding': int}, pad-then-crop
   random_erase         : {'prob': float, 'scale': (min, max)}
@@ -31,7 +31,8 @@ Custom (any ndim):
                          Each callable receives a (N, ...) tensor and must
                          return a tensor of the same shape.
 
-Application order: spatial → non-spatial → custom.
+Application order: spatial → non-spatial → custom. The defaults of every setting are in
+``neural_mi.defaults.AUGMENTATION_DEFAULTS``.
 """
 
 import warnings
@@ -39,12 +40,12 @@ import torch
 import torch.nn.functional as F
 from typing import Any, Dict
 
-from neural_mi.defaults import setting
+from neural_mi.defaults import AUGMENTATION_DEFAULTS
 from neural_mi.messages import user_stacklevel
 
 # All keys that require 4-D input
 _SPATIAL_KEYS = frozenset({
-    'random_flip_h', 'random_flip_v', 'random_rotation_90',
+    'random_flip_vertical', 'random_flip_horizontal', 'random_rotation_90',
     'random_crop', 'random_erase', 'time_mask', 'freq_mask', 'gaussian_blur',
 })
 
@@ -58,6 +59,12 @@ _NON_SPATIAL_KEYS = frozenset({
 # augmentation it cannot apply. Skipping a typo in silence would disable the
 # augmentation you asked for while training carried on looking normal.
 _VALID_KEYS = _SPATIAL_KEYS | _NON_SPATIAL_KEYS
+
+
+def _settings(name: str, given) -> Dict[str, Any]:
+    """The settings of augmentation ``name``: those given as a dict, and the defaults of the schema for the rest
+    (``AUGMENTATION_DEFAULTS``). An augmentation given as True takes every default."""
+    return {**AUGMENTATION_DEFAULTS[name], **(given if isinstance(given, dict) else {})}
 
 
 def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Tensor:
@@ -89,7 +96,8 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
         scale_cfg = params.pop('intensity_scale', None)
         parts = tuple(apply_augmentations(part, params) if params else part for part in x)
         if scale_cfg is not None:
-            lo, hi = (scale_cfg.get('lo', 0.8), scale_cfg.get('hi', 1.2)) if isinstance(scale_cfg, dict) else (0.8, 1.2)
+            s = _settings('intensity_scale', scale_cfg)
+            lo, hi = s['lo'], s['hi']
             scale = torch.empty(parts[0].shape[0], device=parts[0].device, dtype=parts[0].dtype).uniform_(lo, hi)
             parts = tuple(part * scale.view(-1, *([1] * (part.ndim - 1))) for part in parts)
         return parts
@@ -115,73 +123,49 @@ def apply_augmentations(x: torch.Tensor, aug_params: Dict[str, Any]) -> torch.Te
 
     # --- Spatial augmentations (4-D only) ---
     if is_4d:
-        if 'random_flip_h' in aug_params:
-            cfg = aug_params['random_flip_h']
-            prob = cfg.get('prob', 0.5) if isinstance(cfg, dict) else 0.5
-            x = _random_flip(x, dim=2, prob=prob)
+        if 'random_flip_vertical' in aug_params:
+            x = _random_flip(x, dim=2, prob=_settings('random_flip_vertical', aug_params['random_flip_vertical'])['prob'])
 
-        if 'random_flip_v' in aug_params:
-            cfg = aug_params['random_flip_v']
-            prob = cfg.get('prob', 0.5) if isinstance(cfg, dict) else 0.5
-            x = _random_flip(x, dim=3, prob=prob)
+        if 'random_flip_horizontal' in aug_params:
+            x = _random_flip(x, dim=3,
+                             prob=_settings('random_flip_horizontal', aug_params['random_flip_horizontal'])['prob'])
 
         if 'random_rotation_90' in aug_params:
             x = _random_rotation_90(x)
 
         if 'random_crop' in aug_params:
-            cfg = aug_params['random_crop']
-            padding = cfg.get('padding', 4) if isinstance(cfg, dict) else 4
-            x = _random_crop(x, padding)
+            x = _random_crop(x, _settings('random_crop', aug_params['random_crop'])['padding'])
 
         if 'random_erase' in aug_params:
-            cfg = aug_params['random_erase']
-            if isinstance(cfg, dict):
-                prob = cfg.get('prob', 0.5)
-                scale = cfg.get('scale', (0.02, 0.33))
-            else:
-                prob, scale = 0.5, (0.02, 0.33)
-            x = _random_erase(x, prob, scale)
+            s = _settings('random_erase', aug_params['random_erase'])
+            x = _random_erase(x, s['prob'], s['scale'])
 
         if 'time_mask' in aug_params:
-            cfg = aug_params['time_mask']
-            max_width = cfg.get('max_width', max(1, x.shape[3] // 4)) if isinstance(cfg, dict) else max(1, x.shape[3] // 4)
-            x = _time_mask(x, max_width)
+            max_width = _settings('time_mask', aug_params['time_mask'])['max_width']
+            x = _time_mask(x, max_width if max_width is not None else max(1, x.shape[3] // 4))
 
         if 'freq_mask' in aug_params:
-            cfg = aug_params['freq_mask']
-            max_height = cfg.get('max_height', max(1, x.shape[2] // 4)) if isinstance(cfg, dict) else max(1, x.shape[2] // 4)
-            x = _freq_mask(x, max_height)
+            max_height = _settings('freq_mask', aug_params['freq_mask'])['max_height']
+            x = _freq_mask(x, max_height if max_height is not None else max(1, x.shape[2] // 4))
 
         if 'gaussian_blur' in aug_params:
-            cfg = aug_params['gaussian_blur']
-            if isinstance(cfg, dict):
-                kernel_size = setting(cfg, 'kernel_size')
-                sigma = cfg.get('sigma', 1.0)
-            else:
-                kernel_size, sigma = 3, 1.0
-            x = _gaussian_blur(x, kernel_size, sigma)
+            s = _settings('gaussian_blur', aug_params['gaussian_blur'])
+            x = _gaussian_blur(x, s['kernel_size'], s['sigma'])
 
     # --- Non-spatial augmentations (any ndim) ---
     if 'gaussian_noise' in aug_params:
-        cfg = aug_params['gaussian_noise']
-        std = cfg.get('std', 0.1) if isinstance(cfg, dict) else 0.1
-        x = x + torch.randn_like(x) * std
+        x = x + torch.randn_like(x) * _settings('gaussian_noise', aug_params['gaussian_noise'])['std']
 
     if 'intensity_scale' in aug_params:
-        cfg = aug_params['intensity_scale']
-        if isinstance(cfg, dict):
-            lo, hi = cfg.get('lo', 0.8), cfg.get('hi', 1.2)
-        else:
-            lo, hi = 0.8, 1.2
+        s = _settings('intensity_scale', aug_params['intensity_scale'])
+        lo, hi = s['lo'], s['hi']
         scale = torch.empty(
             x.shape[0], *([1] * (x.ndim - 1)), device=x.device, dtype=x.dtype
         ).uniform_(lo, hi)
         x = x * scale
 
     if 'channel_dropout' in aug_params:
-        cfg = aug_params['channel_dropout']
-        p = cfg.get('p', 0.1) if isinstance(cfg, dict) else 0.1
-        x = _channel_dropout(x, p)
+        x = _channel_dropout(x, _settings('channel_dropout', aug_params['channel_dropout'])['p'])
 
     # --- Custom augmentation(s) ---
     if 'custom' in aug_params:

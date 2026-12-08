@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the augmentations read their defaults from the schema
+
+`neural_mi.defaults.AUGMENTATION_DEFAULTS` holds the settings of every augmentation with their defaults. `apply_augmentations` reads them there, so an augmentation given as `True` takes every default and one given as a dict takes the defaults of the settings that it leaves out. `gaussian_blur` no longer reads the `kernel_size` of the convolutional encoder. Its own default is also 3. The two flips are named by what they do to an image. `random_flip_h` flips the height axis and is `random_flip_vertical`. `random_flip_v` flips the width axis and is `random_flip_horizontal`. The table of `reference/USING.md` gives every default. No number of the snapshot changed.
+
 ### Changed: the modules of data/ in layers
 
 The modules of `neural_mi/data/` sit in layers from the bottom up: `arrays`, `grid`, `processors/`, `rows`, `shifters`, `dataset`, `plan`, `offsets`, `check`, `streams` and `create`. Every import of `data/` is at the top of its module. `handler.py` is gone. `one_grid`, `WindowManager`, `resolve_step_size`, `stream_period`, `refuse_mixed_streams` and `rows_line_up` are in `grid.py`. `create_single_dataset` is in `processors/__init__.py`, and the report on the retention of the windows is in `plan.py`. `shift_windowing.py` became `shifters.py`. It also holds `GridShifter` and `RoleShifter`. `Roles`, `PAIR` and `pack` moved to `rows.py`. The layer test lists no import inside a function any more. No number of the snapshot changed.

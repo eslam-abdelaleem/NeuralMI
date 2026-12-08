@@ -1598,23 +1598,20 @@ training = Training(augmentation_params_x={'gaussian_noise': {'std': 0.1}},
                     augmentation_params_y={})
 ```
 
-| key | setting | effect |
+| key | settings and their defaults | effect |
 |---|---|---|
 | `gaussian_noise` | `{'std': 0.1}` | add Gaussian noise |
 | `intensity_scale` | `{'lo': 0.8, 'hi': 1.2}` | multiply each sample by a random factor |
 | `channel_dropout` | `{'p': 0.1}` | zero each channel with probability `p` |
-| `random_flip_h`, `random_flip_v` | `True` or `{'prob': 0.5}` | flip along height or width |
+| `random_flip_vertical`, `random_flip_horizontal` | `True` or `{'prob': 0.5}` | flip top to bottom (the height axis) or left to right (the width axis) |
 | `random_rotation_90` | `True` | rotate by a random multiple of 90° |
-| `random_crop` | `{'padding': int}` | pad by reflection and crop back at random |
-| `random_erase` | `{'prob': float, 'scale': (lo, hi)}` | zero a random rectangle |
-| `time_mask`, `freq_mask` | `{'max_width': int}`, `{'max_height': int}` | zero a band of columns or rows |
-| `gaussian_blur` | `{'kernel_size': int, 'sigma': float}` | blur each channel |
+| `random_crop` | `{'padding': 4}` | pad by reflection and crop back at random |
+| `random_erase` | `{'prob': 0.5, 'scale': (0.02, 0.33)}` | zero a random rectangle |
+| `time_mask`, `freq_mask` | `{'max_width': None}`, `{'max_height': None}` | zero a band of columns or rows |
+| `gaussian_blur` | `{'kernel_size': 3, 'sigma': 1.0}` | blur each channel |
 | `custom` | a callable or a list of them | any function from a batch to a batch of the same shape |
 
-The flips, the rotation, the crop, the erase, the masks and the blur need input
-of shape `(N, C, H, W)`. On any other input they are skipped with a warning.
-Within a batch, the image augmentations run first, then the others and then the
-custom ones.
+The flips, the rotation, the crop, the erase, the masks and the blur need input of shape `(N, C, H, W)`. On any other input they are skipped with a warning. Within a batch, the image augmentations run first, then the others and then the custom ones. An augmentation given as `True` takes the defaults that the table shows (`neural_mi.defaults.AUGMENTATION_DEFAULTS`). One given as a dict takes them for the settings that it leaves out. A mask without its width or height covers up to a quarter of the width or of the height.
 
 ---
 
