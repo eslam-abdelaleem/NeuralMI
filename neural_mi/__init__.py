@@ -14,7 +14,7 @@ from .config import (
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
     Interaction, Pairwise,
 )
-from .logger import logger, set_verbosity, set_verbose, grouped_warnings
+from .logger import logger, set_verbosity, grouped_warnings
 from .logger import _group_repeats_by_cell
 from .results import Results
 from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, TrainingError,
@@ -50,7 +50,6 @@ __all__ = [
     'Results',
     'logger',
     'set_verbosity',
-    'set_verbose',
     'grouped_warnings',
     'NeuralMIError',
     'DataShapeError',

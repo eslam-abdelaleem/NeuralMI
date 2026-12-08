@@ -245,7 +245,7 @@ def _logged_during_a_call(verbose):
                                             (True, ['INFO', 'WARNING'])])
 def test_set_verbosity_holds_unless_a_call_asks_for_a_level(verbose, shown):
     previous = logger.level
-    nmi.set_verbosity('ERROR')
+    nmi.set_verbosity('error')
     try:
         assert _logged_during_a_call(verbose) == shown
         assert logger.level == logging.ERROR          # restored after the call
@@ -253,6 +253,26 @@ def test_set_verbosity_holds_unless_a_call_asks_for_a_level(verbose, shown):
         logger.setLevel(previous)
         for handler in logger.handlers:
             handler.setLevel(previous)
+
+
+@pytest.mark.parametrize('level, expected', [('debug', logging.DEBUG), ('info', logging.INFO),
+                                             ('warning', logging.WARNING), ('error', logging.ERROR),
+                                             ('critical', logging.CRITICAL), ('INFO', logging.INFO),
+                                             (3, logging.INFO)])
+def test_set_verbosity_reads_a_level_in_lower_case_in_capitals_or_as_a_number(level, expected):
+    previous = logger.level
+    try:
+        nmi.set_verbosity(level)
+        assert logger.level == expected
+    finally:
+        logger.setLevel(previous)
+        for handler in logger.handlers:
+            handler.setLevel(previous)
+
+
+def test_set_verbosity_refuses_an_unknown_level_and_lists_the_levels():
+    with pytest.raises(ValueError, match="'critical', 'error', 'warning', 'info', 'debug'"):
+        nmi.set_verbosity('loud')
 
 
 def test_create_dataset_groups_its_repeats_like_run(monkeypatch):

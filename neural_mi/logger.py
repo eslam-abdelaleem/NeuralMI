@@ -1,9 +1,14 @@
 # neural_mi/logger.py
-"""Initialises and configures the library's logging system and its warnings.
+"""The library's messages: its logger, its warnings and the rule that separates them.
 
-This module sets up a centralized logger for the `neural_mi` library, so logging is consistent and controllable across every module. It
-provides a default logger instance and a function to easily adjust the
-verbosity level.
+The library reports through two channels. What the library is doing is a log message of the logger
+``neural_mi``. One switch sets how much of it is shown: :func:`set_verbosity` for the session, or ``verbose=``
+for one call. Anything that may change how a result should be read is a Python warning, whatever the level of
+the logger, so that a filter of the ``warnings`` module can silence it or turn it into an error. A call that
+cannot proceed raises an exception that gives the reason.
+
+A message is written for a person who uses the library for the first time. It says what the call received and
+what the library needs, in the names of the library. It names no earlier form of the library.
 """
 import concurrent.futures
 import importlib.util
@@ -57,8 +62,7 @@ def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.
 
     return logger
 
-# The library's logger. It shows warnings and errors until nmi.set_verbosity()
-# or nmi.set_verbose(True) asks for more.
+# The library's logger. It shows warnings and errors until nmi.set_verbosity() asks for more.
 logger = setup_logger(level=logging.WARNING)
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
@@ -101,8 +105,8 @@ def user_stacklevel() -> int:
 _VALID_VERBOSITY_LEVELS = {
     0: logging.CRITICAL, 1: logging.ERROR, 2: logging.WARNING,
     3: logging.INFO, 4: logging.DEBUG,
-    'CRITICAL': logging.CRITICAL, 'ERROR': logging.ERROR,
-    'WARNING': logging.WARNING, 'INFO': logging.INFO, 'DEBUG': logging.DEBUG
+    'critical': logging.CRITICAL, 'error': logging.ERROR,
+    'warning': logging.WARNING, 'info': logging.INFO, 'debug': logging.DEBUG
 }
 
 def set_verbosity(level: Union[int, str]):
@@ -114,21 +118,23 @@ def set_verbosity(level: Union[int, str]):
     Parameters
     ----------
     level : int or str
-        The desired verbosity level. Can be an integer from 0 (CRITICAL) to
-        4 (DEBUG), or a string ('CRITICAL', 'ERROR', 'WARNING', 'INFO', 'DEBUG').
+        The desired verbosity level: ``'critical'``, ``'error'``, ``'warning'``,
+        ``'info'`` or ``'debug'``, or an integer from 0 (``'critical'``) to 4
+        (``'debug'``). A level in capitals reads the same.
 
     Raises
     ------
     ValueError
         If `level` is not a recognised verbosity level.
     """
-    if level not in _VALID_VERBOSITY_LEVELS:
+    key = level.lower() if isinstance(level, str) else level
+    if key not in _VALID_VERBOSITY_LEVELS:
         raise ValueError(
             f"Invalid verbosity level: {level!r}. "
             f"Expected an integer from 0 to 4 or one of "
             f"{list(k for k in _VALID_VERBOSITY_LEVELS if isinstance(k, str))}."
         )
-    log_level = _VALID_VERBOSITY_LEVELS[level]
+    log_level = _VALID_VERBOSITY_LEVELS[key]
     logger.setLevel(log_level)
     for handler in logger.handlers:
         handler.setLevel(log_level)
@@ -145,19 +151,6 @@ def _worker_log_init(level: int) -> None:
     logger.setLevel(level)
     for handler in logger.handlers:
         handler.setLevel(level)
-
-
-def set_verbose(verbose: bool):
-    """Convenience wrapper: set logger to INFO (verbose=True) or WARNING (verbose=False).
-
-    Parameters
-    ----------
-    verbose : bool
-        If True, sets the logger to INFO level so informational messages are shown.
-        If False, sets the logger to WARNING level so only warnings and errors are logged.
-        Python warnings do not depend on the level.
-    """
-    set_verbosity(3 if verbose else 2)
 
 
 # ---------------------------------------------------------------------------

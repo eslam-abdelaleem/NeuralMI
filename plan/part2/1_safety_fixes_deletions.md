@@ -190,6 +190,8 @@ a log line at error level followed by a silent drop (analysis/rigorous.py:582-58
 
 **Done when.** `grep -rn "set_verbose\b\|logger.warning\|logger.error" neural_mi/` shows nothing.
 
+**As executed.** `set_verbosity` documents its levels in lower case and still reads a level in capitals, as the record of the names says (`names.md`, "`'error'`, with the capitals still accepted"). It also keeps the integers from 0 to 4. The one call of `logger.error` became a `UserWarning`, because the call goes on without the configuration whose ladder cannot be fitted. The warning names that configuration and says that the result leaves it out. `reference/MESSAGES.md` documents it under "Bias correction". `tests/public_surface.txt` loses `set_verbose`.
+
 ### X-11 Replace seaborn by matplotlib
 
 **Decided.** The owner decided on 4 Dec 2026, in the thirteenth answer, that seaborn goes and

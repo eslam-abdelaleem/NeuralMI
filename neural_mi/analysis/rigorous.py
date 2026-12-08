@@ -579,8 +579,13 @@ def _post_process_and_correct(df: pd.DataFrame, sweep_grid: Dict[str, Any],
             param_dict.update(per_gamma_diagnostics)
             param_dict.pop('dummy_group', None)
             corrected_results.append(param_dict)
-        except InsufficientDataError as e:
-            logger.error(f"Could not perform extrapolation for params {_fit_target(param_dict)}: {e}")
+        except InsufficientDataError:
+            # Fewer than two rungs are left for the line once the fit has pruned the curved end of the ladder.
+            warnings.warn(
+                f"Fit for {_fit_target(param_dict)} is left out of the result, because fewer than two rungs remain "
+                f"for the linear fit after pruning. Use a smaller gamma_range or more data.",
+                UserWarning, stacklevel=user_stacklevel()
+            )
 
     return corrected_results
 

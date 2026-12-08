@@ -463,6 +463,9 @@ $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller
 contain no dependence at all. `permutation_test=True` on a single estimate tests
 this.
 
+**`Fit for ... is left out of the result, because fewer than two rungs remain for the linear fit after pruning`**
+The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the configuration has no extrapolated value. The result has no row for it. Use a smaller `gamma_range` or more data.
+
 **`Fit for ... is unreliable (final gamma points < ...)`**
 `is_reliable` is `False` because the fit has fewer values of gamma than
 `min_gamma_points`. `mode='rigorous'` and a difference quantity with
@@ -911,7 +914,7 @@ Install ffmpeg to write MP4.
 ## Informational messages
 
 These messages report what the library did. They are logged at the info level and
-shown with `verbose=True` or `nmi.set_verbose(True)`. They need no action.
+shown with `verbose=True` or `nmi.set_verbosity('info')`. They need no action.
 
 
 **`Data check: ... reach the estimator, ...`**

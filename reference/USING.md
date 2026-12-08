@@ -1753,22 +1753,7 @@ size of the block of the score matrix that is computed at once. The default
 batch to the device. `'auto'` keeps the data on the device and is faster when the
 data fit in its memory.
 
-A message that needs your attention is a Python warning. Such a message reports a
-result that may be off, a setting that was not used as given or data that the
-library had to change. `warnings.filterwarnings` silences a category or turns it
-into an error. Each kind of warning is shown once per call, notebook cell or
-`nmi.grouped_warnings()` block, with a count of its repeats. What the library did
-as asked is logged at the info level and hidden by default.
-`nmi.set_verbosity(level)` sets the logging level for the session.
-`nmi.set_verbose(True)` shows the informational messages. A call keeps that level
-unless it passes `verbose=True` (informational messages for this call) or
-`verbose=False` (warnings and errors only). [MESSAGES.md](MESSAGES.md) explains each message
-under its text. The library's own exceptions derive from `nmi.NeuralMIError`:
-`nmi.DataShapeError` for a shape that a processor cannot read,
-`nmi.InsufficientDataError` for too little data for the request, and
-`nmi.TrainingError` for a training run that failed. The warnings about a quantity
-combined from several networks share the class `nmi.CombinationWarning`, so that
-`warnings.filterwarnings` can silence them as a group.
+The library reports through two channels. One rule decides the channel of a message. What the library is doing is logged. Anything that may change how a result should be read is a Python warning, whatever the level of the logger. Such a warning reports a result that may be off, a setting that was not used as given or data that the library had to change. A call that cannot proceed raises an exception that gives the reason. The logger hides its informational messages by default. `nmi.set_verbosity(level)` sets its level for the session, with the levels `'debug'`, `'info'`, `'warning'`, `'error'` and `'critical'`. A call keeps that level unless it passes `verbose`. `verbose=True` shows the informational messages of the call. `verbose=False` shows warnings and errors only. `warnings.filterwarnings` silences a category of warnings or turns it into an error. Each kind of warning is shown once per call, notebook cell or `nmi.grouped_warnings()` block, with a count of its repeats. [MESSAGES.md](MESSAGES.md) explains each message under its text. The library's own exceptions derive from `nmi.NeuralMIError`: `nmi.DataShapeError` for a shape that a processor cannot read, `nmi.InsufficientDataError` for too little data for the request, and `nmi.TrainingError` for a training run that failed. The warnings about a quantity combined from several networks share the class `nmi.CombinationWarning`, so that `warnings.filterwarnings` can silence them as a group.
 
 Within one call, each kind of warning or log message is shown the first time that
 it comes up. Later messages whose first sentence differs only in its numbers are

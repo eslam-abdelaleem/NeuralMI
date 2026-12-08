@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one switch for messages, and a warning for a fit that is left out
+
+`nmi.set_verbose` is gone. `nmi.set_verbosity(level)` sets the level of the logger for the session. `verbose=` sets it for one call. The levels are written in lower case, as in `nmi.set_verbosity('error')`. A level in capitals and an integer from 0 to 4 still read the same. A rigorous fit whose line had fewer than two rungs after pruning was dropped from the result with a log line at the error level. A filter of the `warnings` module could not see that line. It is now a `UserWarning` that names the configuration that the result leaves out. The docstring of the logger module and `reference/USING.md` state the rule once. What the library is doing is a log message. Anything that may change how a result should be read is a Python warning. A call that cannot proceed raises an exception. No number changes.
+
 ### Removed: two plots that nothing called
 
 `plot_cross_correlation` and `analyze_mi_heatmap` are gone from `neural_mi.visualize`. Nothing in the library, the tutorials or the README called them. `analyze_mi_heatmap` chose a configuration of a sweep by a rule that the library no longer supports. `Results.best` ranks the configurations of a sweep. The reference pages no longer list the two functions or the message of `analyze_mi_heatmap`. No number changes.

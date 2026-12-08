@@ -136,6 +136,22 @@ class TestDiagnosticsInCorrectedResults:
                     'max_abs_residual', 'loo_intercept_shift', 'is_reliable'):
             assert key in r, f"Key '{key}' missing from corrected result: {r.keys()}"
 
+    def test_a_fit_without_two_rungs_after_pruning_warns_and_is_left_out(self, monkeypatch):
+        """A configuration whose line has fewer than two rungs after pruning has no extrapolated value. The
+        result leaves it out and a warning says so, whatever the level of the logger."""
+        from neural_mi.analysis import rigorous
+        from neural_mi.exceptions import InsufficientDataError
+
+        def too_few(*args, **kwargs):
+            raise InsufficientDataError("Not enough points for a reliable linear fit after pruning.")
+
+        monkeypatch.setattr(rigorous, '_extrapolate_mi', too_few)
+        df = pd.DataFrame([{'gamma': g, 'train_mi': 1.5 + 0.1 * g} for g in range(1, 8) for _ in range(3)])
+        with pytest.warns(UserWarning, match='left out of the result, because fewer than two rungs remain'):
+            results = rigorous._post_process_and_correct(df, sweep_grid=None, curvature_t_threshold=2.0,
+                                                         min_gamma_points=5, confidence_level=0.68)
+        assert results == []
+
     def test_gamma1_outlier_sets_is_reliable_false(self):
         """When gamma=1 is a strong outlier, is_reliable should be False."""
         from neural_mi.analysis.rigorous import _post_process_and_correct

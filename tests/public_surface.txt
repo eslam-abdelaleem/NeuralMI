@@ -45,7 +45,6 @@ names
   preprocessing (module)
   results (module)
   run (function)
-  set_verbose (function)
   set_verbosity (function)
   transfer_entropy (function)
   utils (module)
@@ -206,9 +205,6 @@ functions
     _rows=None
     _row_phases=None
     _stream_kinds=None
-  )
-  set_verbose(
-    verbose
   )
   set_verbosity(
     level
