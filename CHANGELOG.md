@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: modes.py keeps the declaration only
+
+`analysis/modes.py` holds the declaration of the modes (`MODES`), the table of what each analysis accepts (`ANALYSES`), `mode_settings`, `view_of`, `networks_of`, `refusal`, `refuse` and `produce`. The producers and the hooks live in the modules of their procedures. `estimate.py` holds `estimates`, the producer of a single estimate and `prepare_offsets`. `lag.py`, `pairwise.py`, `dimensionality.py` and `precision.py` hold the producer and the hooks of their modes. `combine_results` and `rung_of` moved to `quantity.py` beside the other functions that combine the terms, so `ladder.py` and `estimate.py` import each other in one direction only. The engine names the call for the messages of `prepare_offsets`.
+
 ### Changed: the engine is engine.py
 
 `neural_mi/run.py` is now `neural_mi/engine.py`. The package exports `run` from there, so the attribute `run` of the package no longer hides a module of the same name. The tests import `neural_mi.engine` without the workaround through `importlib`. The API page says that each named quantity names its quantity and calls `run()`.

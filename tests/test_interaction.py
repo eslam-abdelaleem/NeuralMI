@@ -155,7 +155,8 @@ class TestInteractionInformationPlumbing:
     def test_a_w_of_one_value_per_row_runs(self):
         """A W with a collapsed (size-1) window axis, such as a per-window
         categorical summary, keeps it as its part of the pair."""
-        from neural_mi.analysis.estimate import combine_results, estimate_terms
+        from neural_mi.analysis.estimate import estimate_terms
+        from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
         plan = self._plan(torch.randn(50, 1, 4), torch.randn(50, 1, 4), torch.randn(50, 1, 1))
         combined = combine_results(QUANTITIES['interaction'], estimate_terms(plan, 'interaction', _PARAMS))

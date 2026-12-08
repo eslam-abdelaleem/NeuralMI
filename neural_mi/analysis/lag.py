@@ -12,7 +12,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import torch
 
+from neural_mi.analysis.estimate import Part, _plan_of, estimates
 from neural_mi.data.plan import RowPlan
+from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
 
 
@@ -169,3 +171,26 @@ def check_lag_settings(call) -> None:
                 f"Use range(-10, 11), a list of integers or np.arange(...) for "
                 f"time-based lags (for example spike trains)."
             )
+
+
+# ---------------------------------------------------------------------------
+# The producer of mode='lag' and its settings
+# ---------------------------------------------------------------------------
+
+def produce_lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """mode='lag': the estimate of the call's quantity at every lag of ``lag_range``, plain or with the rigorous
+    correction, for every configuration and repeat (:func:`estimates`). X moves against the other streams
+    (:func:`neural_mi.analysis.lag.lag_plans`)."""
+    kind = ctx['quantity']
+    parts = [Part(plan, with_model_labels({**base_params, 'lag': lag}, lag=lag), {'lag': lag})
+             for lag, plan in lag_plans(_plan_of(x, y, base_params), base_params, ctx['lag_range'],
+                                        bool(ctx.get('equalize_n')))]
+    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    if ctx.get('rigorous') is None and len(kind.terms) == 1:
+        produced['first_cols'] = ['n_windows_built']
+    return produced
+
+
+def _prepare_lag(call) -> Dict[str, Any]:
+    return {'lag_range': call.mode_settings['lag_range'], 'equalize_n': call.mode_settings['equalize_n']}
+

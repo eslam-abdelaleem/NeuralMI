@@ -26,7 +26,10 @@ with the rigorous correction. :func:`pair_plans` gives the plan of every pair.
 from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
-from neural_mi.analysis.estimate import pair_plan
+import numpy as np
+
+from neural_mi.analysis.estimate import Part, _streams_of, estimates, pair_plan
+from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
 from neural_mi.messages import logger
 
@@ -87,3 +90,51 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
         streams['y'] = select_channels(whole.streams['y'], [j])
         plans.append((i, j, RowPlan(streams, shift=whole.shift, phases=whole.phases)))
     return plans, shape, cross
+
+
+# ---------------------------------------------------------------------------
+# The producer of mode='pairwise' and its settings
+# ---------------------------------------------------------------------------
+
+def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """mode='pairwise': the estimate of the call's quantity for every channel pair, plain or with the rigorous
+    correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every pair.
+
+    ``details[config_id]['mi_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
+    quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
+    transfer entropy, is estimated from the channel with the smaller index to the other one and is not mirrored.
+    """
+    kind = ctx['quantity']
+    x_data, y_data = _streams_of(x, y)
+    plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
+                                     w=x.streams.get('w') if isinstance(x, RowPlan) else None)
+    parts = [Part(plan, with_model_labels(base_params, ch_x=i, ch_y=j), {'ch_x': i, 'ch_y': j})
+             for i, j, plan in plans]
+    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')
+    for cid, entry in produced['details'].items():
+        matrix = np.zeros(shape)
+        for i, j, _ in plans:
+            values = [row['mi'] for row in produced['rows']
+                      if row['config_id'] == cid and row['ch_x'] == i and row['ch_y'] == j and row['mi'] is not None]
+            matrix[i, j] = float(np.mean(values)) if values else float('nan')
+            if not cross and kind.reverse is None:
+                matrix[j, i] = matrix[i, j]
+        entry.update(mi_matrix=matrix, n_channels=shape if cross else shape[0])
+        if cross:
+            if names_x is not None:
+                entry['variable_names_y'] = list(names_x)[:shape[0]]
+            if names_y is not None:
+                entry['variable_names_x'] = list(names_y)[:shape[1]]
+        elif names_x is not None:
+            entry['variable_names_x'] = list(names_x)[:shape[0]]
+            entry['variable_names_y'] = list(names_x)[:shape[0]]
+    if ctx.get('rigorous') is None and len(kind.terms) == 1:
+        produced['first_cols'] = ['eval_size']
+    return produced
+
+
+def _prepare_pairwise(call) -> Dict[str, Any]:
+    return {'pairs': call.mode_settings.get('pairs'), 'channel_names_x': call.labels.get('channel_names_x'),
+            'channel_names_y': call.labels.get('channel_names_y')}
+

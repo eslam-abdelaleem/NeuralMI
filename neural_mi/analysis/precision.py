@@ -15,7 +15,11 @@ from typing import Dict, Any, List, Union
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.task import make_task, run_training_task
-from neural_mi.analysis.estimate import pair_plan
+from neural_mi.analysis.assemble import convert_record
+from neural_mi.analysis.estimate import _floor_at_zero, _produced, pair_plan
+from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.models.io import with_model_labels
+from neural_mi.units import NATS_TO_BITS
 from neural_mi.analysis.runner import with_device
 from neural_mi.data.plan import PAIR, TermRows
 from neural_mi.data.corruption import corrupt, METHODS
@@ -268,3 +272,56 @@ def check_precision_settings(call) -> None:
                     f"threshold_ratio must be a float in (0, 1] "
                     f"(or a list of such floats), got {r!r}."
                 )
+
+
+# ---------------------------------------------------------------------------
+# The producer of mode='precision' and its settings
+# ---------------------------------------------------------------------------
+
+def produce_precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """One baseline network for each configuration of the grid, evaluated at every tau."""
+    configs, _ = split_grid(grid)
+    config_keys = [k for k in (grid or {}) if k != 'run_id']
+    rows, details = [], {}
+    for cid, cfg in enumerate(configs):
+        params = with_model_labels(merge_grid_values(base_params, cfg), **cfg)
+        out = run_precision_analysis(x, y, params, **(ctx.get('precision_kwargs') or {}))
+        rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
+        details[cid] = _precision_details(out, to_bits)
+    return _produced(rows, details, config_keys, mean_cols=())
+
+
+def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
+    """The rows of one baseline network: its MI at every tau and noise sample."""
+    rows = []
+    for record in out['samples']:
+        value = convert_record({'mi': record['mi']}, to_bits)['mi']
+        row = {'config_id': cid, **values, 'tau': record['tau'], 'mi': value}
+        # Past the point where the curve crosses zero the frozen critic's bound
+        # has broken. Those values are reported as 0, measured ones kept, and
+        # precision.py's warning says so. The threshold is read off the
+        # measured curve, and a crossing of a positive threshold is the same
+        # either way.
+        _floor_at_zero(row, 'mi')
+        if 'noise_sample' in record:
+            row['noise_sample'] = record['noise_sample']
+        rows.append(row)
+    return rows
+
+
+def _precision_details(out, to_bits) -> Dict[str, Any]:
+    """The details of one baseline network: its MI and its thresholds, in the reported units."""
+    info = dict(out['details'])
+    scale = NATS_TO_BITS if to_bits else 1.0
+    for key in ('baseline_mi', 'threshold_value'):
+        if info.get(key) is not None:
+            info[key] = info[key] * scale
+    for entry in (info.get('precision_thresholds') or {}).values():
+        if entry.get('threshold_value') is not None:
+            entry['threshold_value'] = entry['threshold_value'] * scale
+    return info
+
+
+def _prepare_precision(call) -> Dict[str, Any]:
+    return {'precision_kwargs': dict(call.mode_settings)}
+

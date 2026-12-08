@@ -15,9 +15,8 @@ import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 
-from neural_mi.analysis.estimate import rung_of
 from neural_mi.analysis.grid import merge_grid_values, split_grid
-from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
+from neural_mi.analysis.quantity import QUANTITIES, QuantityKind, rung_of
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.plan import Roles, RowPlan, TermRows
 from neural_mi.data.rows import kept_rows, rows_in_time
@@ -612,7 +611,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
 def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: List[tuple]) -> List[pd.DataFrame]:
     """The table of the rungs of each ladder of :func:`ladder_tasks`, from the results of its trainings. The rung
     of a quantity of one term is the result of its network. The rung of a quantity of several terms combines
-    its terms (:func:`neural_mi.analysis.estimate.rung_of`)."""
+    its terms (:func:`neural_mi.analysis.quantity.rung_of`)."""
     tables = []
     for _, _, rungs in ladders:
         records = []
@@ -654,7 +653,7 @@ def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[
     each chunk with the role ``gamma{g}chunk{c}``. The terms of a rung therefore read the same rows. The rungs
     draw their seeds independently of each other (neural_mi/seeds.py). All the trainings of the call go to the
     runner in one list. The rung of a quantity of one term is the result of its network. The rung of a
-    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.estimate.rung_of`).
+    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.quantity.rung_of`).
     :func:`fit_ladder` then fits the rungs of each configuration and repeat.
 
     Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the

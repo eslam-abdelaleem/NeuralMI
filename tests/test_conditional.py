@@ -122,7 +122,8 @@ class TestConditionalMI:
         """Rows of X and W with different window lengths reach the joint term as the pair (X, W), each part
         on a branch of its own, so the parts need share only their rows."""
         from collections import OrderedDict
-        from neural_mi.analysis.estimate import combine_results, estimate_terms
+        from neural_mi.analysis.estimate import estimate_terms
+        from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
         from neural_mi.data.plan import RowPlan, Stream
         from neural_mi.defaults import BASE_PARAMS_SCHEMA

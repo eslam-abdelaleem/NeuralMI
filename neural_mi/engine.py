@@ -45,7 +45,8 @@ from .config import (
     Interaction, Pairwise, as_config, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
-from neural_mi.analysis.modes import networks_of, prepare_offsets, produce, refuse, view_of
+from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
+from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
@@ -942,7 +943,7 @@ def _estimate(call: Call) -> Results:
     settings['_scaled_streams'] = scaled_streams(settings, scaling_kinds)
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/preprocessing.py). A quantity defined by time offsets takes both on its series,
-    # once its streams are on one grid (modes.prepare_offsets).
+    # once its streams are on one grid (estimate.prepare_offsets).
     processor_of = {'x': processor_type_x, 'y': processor_type_y, 'w': w_processor_type}
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
@@ -1018,11 +1019,13 @@ def _estimate(call: Call) -> Results:
 
     record = _params_of(call)
     # The settings of the producer (its ctx): the correction, the quantity, the rows by offset of a quantity
-    # defined by time offsets (modes.prepare_offsets) and the mode's own settings. The declaration of the mode
+    # defined by time offsets (estimate.prepare_offsets) and the mode's own settings. The declaration of the mode
     # prepares its own settings from the record (analysis/modes.py, MODES).
     ctx = {'rigorous': call.rigorous, 'quantity': kind}
     if offsets:
-        plan, built_ctx = prepare_offsets(call)
+        # A quantity of the mode itself is named by the mode, and another one by its function.
+        where = f"mode='{call.mode}'" if spec.quantity is kind else f"{kind.name}()"
+        plan, built_ctx = prepare_offsets(call, where)
         ctx.update(built_ctx)
     if spec.prepare is not None:
         ctx.update(spec.prepare(call))

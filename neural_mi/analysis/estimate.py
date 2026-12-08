@@ -1,5 +1,5 @@
 # neural_mi/analysis/estimate.py
-"""The one function that trains the terms of a quantity.
+"""The estimates of a quantity: its tasks, its rows and its producer.
 
 A quantity is estimated from the terms of its kind (neural_mi/analysis/quantity.py). :func:`estimate_terms`
 trains every term on the rows of one row plan, once for every point of a grid, and returns the task results of
@@ -7,27 +7,41 @@ each term. All the tasks go to the runner in one list, so the workers serve the 
 Every term of a repeat shares the role and the seed of its repeat (neural_mi/seeds.py), so the order in which the
 tasks train changes no number.
 
-:func:`report_combination` gives the log line and the warnings of a combined quantity. :func:`rung_of` is one rung
-of the ladder of a quantity of several terms (neural_mi/analysis/ladder.py).
+:func:`estimates` makes the estimates that an analysis asks for, plain or as the fits of gamma ladders
+(neural_mi/analysis/ladder.py), and :func:`produce_estimates` is the producer of a single estimate.
+:func:`prepare_offsets` builds the rows of a quantity defined by time offsets. :func:`report_combination` gives the
+log line and the warnings of a combined quantity.
 """
 import inspect
 import math
+import warnings
 from collections import OrderedDict
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
-from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_terms, rung,
-                                         warn_combination)
+import numpy as np
+import pandas as pd
+
+from neural_mi.analysis.assemble import convert_record, network_values, single_network_rows
+from neural_mi.analysis.grid import _product, config_lookup, merge_grid_values, split_grid
+from neural_mi.analysis.ladder import fit_ladders, ladder_tables, ladder_tasks, refuse_valueless, rungs_left_out
+from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_results,
+                                         directionality_index, rung, warn_combination)
 from neural_mi.analysis.runner import run_tasks
-from neural_mi.data.arrays import _ensure_cpu
+from neural_mi.data import check as data_check
+from neural_mi.data.arrays import _as_tensor, _ensure_cpu
 from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows, resolve_stream
-from neural_mi.data.offsets import plan_by_offsets, spec_geometry
-from neural_mi.data.rows import PHASES_KEY, record_rows, row_geometry
-from neural_mi.defaults import setting, stream_processing
-from neural_mi.messages import logger
+from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
+from neural_mi.data.processors import stream_kind_of, stream_scaling
+from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
+from neural_mi.data.streams import prepare
+from neural_mi.defaults import default_of, setting, stream_processing
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.models.factory import _encoders_scale, encoders_scale
+from neural_mi.preprocessing import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
-from neural_mi.units import mi_report_units
+from neural_mi.units import NATS_TO_BITS, mi_report_units
 
 
 def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
@@ -148,15 +162,6 @@ def estimate_terms(plan: RowPlan, quantity, params: Dict[str, Any], grid: Option
     return results_by_term(kind, results, sizes)
 
 
-def combine_results(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]], *,
-                    warn: bool = False) -> Dict[str, Any]:
-    """The repeats of ``kind`` combined from the task results of its terms (:func:`estimate_terms`), by the
-    rule of :func:`neural_mi.analysis.quantity.combine_terms`. With ``warn`` it warns about the terms that
-    failed or learned nothing."""
-    return combine_terms([(term.label, term.key, results.get(term.key) or [], term.sign) for term in kind.terms],
-                         quantity_name=kind.label, warn=warn)
-
-
 def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dict[str, Any],
                        raw_key: str = 'mi_raw') -> None:
     """Log the terms of a combined quantity (:func:`combine_terms`) and warn when the combination cannot be read
@@ -175,12 +180,416 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
                          params, signed=kind.signed, raw_key=raw_key)
 
 
-def rung_of(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
-    """One rung of the ladder of ``kind`` from the task results of its terms: the terms combined
-    (:func:`combine_results`) and read as a rung (:func:`neural_mi.analysis.quantity.rung`).
+# ---------------------------------------------------------------------------
+# The estimates of a quantity, plain or with the rigorous correction, and the rows of a quantity defined by time offsets
+# ---------------------------------------------------------------------------
 
-    A rung is one point of the ladder and never the reported result, so its combination gives no warning. A
-    term that failed makes the rung NaN. The fit leaves such a rung out."""
-    combined = combine_results(kind, results)
-    raw = {**combined['means'], **{term.raw: results[term.key] for term in kind.terms}}
-    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)
+# Repeat-level fit values a rigorous extrapolation reports.
+_FIT_KEYS = (
+    'mi_error', 'mi_error_pred', 'slope', 'is_reliable', 'linear_region_found',
+    'enough_gamma_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
+    'curvature_slope', 'fit_quality_warning', 'leverage_warning', 'r_squared',
+    'max_abs_residual', 'loo_intercept_shift', 'gammas_used', 'chunking_mode',
+    'n_tasks_created', 'saturated_gammas', 'zero_rungs', 'unresolved_rungs',
+)
+
+
+def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
+    """Report a negative ``row[key]`` as 0 and keep the measured value as
+    ``row[key + '_raw']``. Returns whether the value was negative."""
+    value = row.get(key)
+    negative = value is not None and not (isinstance(value, float) and math.isnan(value)) and value < 0
+    row[f'{key}_raw'] = value
+    if negative:
+        row[key] = 0.0
+    return negative
+
+
+def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
+              first_cols=(), row_scalars=None) -> Dict[str, Any]:
+    """A producer's rows and how to aggregate them. The axis they run along within each configuration is
+    the mode's own, declared in MODES, which produce() adds."""
+    return dict(rows=rows, details=details, config_keys=list(config_keys),
+                mean_cols=list(mean_cols), first_cols=list(first_cols),
+                row_scalars=row_scalars or {})
+
+
+@dataclass(frozen=True)
+class Part:
+    """One estimate that an analysis asks for: the plan of its rows, the parameters of its tasks and the values
+    of the axis of the analysis that its rows carry, such as ``{'lag': 2}`` (none for a plain estimate).
+    ``reverse`` is the plan of the reverse direction of transfer entropy, with the roles of X and Y swapped."""
+    plan: Any
+    params: Dict[str, Any]
+    axis: Dict[str, Any] = field(default_factory=dict)
+    reverse: Any = None
+
+
+def estimates(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits, n_workers) -> Dict[str, Any]:
+    """The rows of the estimates of ``kind`` that an analysis asks for, one :class:`Part` each, for every
+    configuration and repeat of ``grid``.
+
+    Without ``ctx['rigorous']`` each part is a plain estimate (:func:`neural_mi.analysis.estimate.term_tasks`).
+    With it each part is the fit of its gamma ladder (:func:`neural_mi.analysis.ladder.ladder_tasks`), and
+    ``ctx['rigorous']`` holds the resolved settings of the correction. ``ctx['bidirectional']`` adds the reverse
+    direction of transfer entropy, which has its own estimates or its own ladder. All the trainings of the call
+    go to the runner in one list.
+    """
+    settings = ctx.get('rigorous')
+    directions = [(kind, 'plan')]
+    if ctx.get('bidirectional'):
+        directions.append((QUANTITIES[kind.reverse], 'reverse'))
+    jobs, tasks = [], []
+    for part in parts:
+        for direction, attribute in directions:
+            plan = getattr(part, attribute)
+            found, layout = (term_tasks(plan, direction, part.params, grid) if settings is None
+                             else ladder_tasks(plan, direction, part.params, grid, settings))
+            jobs.append((direction, len(tasks), len(found), layout))
+            tasks.extend(found)
+    if settings is not None:
+        logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks.")
+    for direction, _ in directions:
+        if settings is None and len(direction.terms) > 1:
+            logger.info(f"{direction.label}: estimating " + ", ".join(f"I({term.label})" for term in direction.terms)
+                        + "...")
+    results = run_tasks(tasks, n_workers=n_workers, desc=kind.label,
+                        show_progress=setting(parts[0].params, 'show_progress'))
+    read = [(direction, results[start:start + size], layout) for direction, start, size, layout in jobs]
+    by_part = [read[i * len(directions):(i + 1) * len(directions)] for i in range(len(parts))]
+    if settings is None:
+        return _plain_estimates(parts, by_part, kind, grid, to_bits)
+    return _ladder_estimates(parts, by_part, kind, grid, settings, to_bits)
+
+
+def _keyed(part: Part, key):
+    """A key of ``details`` or of the scalars of a configuration, with the values of the part's axis before it."""
+    return (*part.axis.values(), key) if part.axis else key
+
+
+def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
+    """The rows of plain estimates: one network per repeat for a quantity of one term, and the combination of
+    the terms of each repeat for a quantity of several terms."""
+    config_keys, configs, find = config_lookup(grid)
+    _, run_ids = split_grid(grid)
+    both = len(by_part[0]) > 1
+    rows, details, scalars = [], {cid: {} for cid in range(len(configs))}, {}
+    for part, read in zip(parts, by_part):
+        raw = {}
+        for direction, results, sizes in read:
+            by_term = results_by_term(direction, results, sizes)
+            raw.update({term.raw: by_term[term.key] for term in direction.terms})
+        if len(kind.terms) == 1:
+            found, entries, _ = single_network_rows(raw[kind.terms[0].raw], grid, to_bits)
+            rows.extend({**row, **part.axis} for row in found)
+            for cid, entry in entries.items():
+                for rid, values in (entry.get('embeddings') or {}).items():
+                    details[cid].setdefault('embeddings', {})[_keyed(part, rid)] = values
+            continue
+        for cid, cfg in enumerate(configs):
+            in_config = {key: [r for r in results if find(r) == cid] for key, results in raw.items()}
+            found, trainings = _difference_rows(kind, in_config, cid, cfg, config_keys, run_ids, to_bits,
+                                                bidirectional=both, report=merge_grid_values(part.params, cfg))
+            rows.extend({**row, **part.axis} for row in found)
+            details[cid].setdefault('trainings', []).extend({**part.axis, **record} for record in trainings)
+            scalars[_keyed(part, cid)] = _difference_scalars(kind, found, bidirectional=both)
+    for entry in details.values():
+        if 'trainings' in entry:
+            entry['trainings'] = pd.DataFrame(entry['trainings'])
+    if len(kind.terms) == 1:
+        return _produced(rows, details, config_keys)
+    mean_cols = [term.key for term in kind.terms]
+    if both:
+        mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['te_yx', 'directionality_index']
+    return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars)
+
+
+def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str, Any]:
+    """The rows of the fits of the gamma ladders: one fit per configuration and repeat of each part and
+    direction. ``details[config_id]['trainings']`` holds one row for each rung. For plain MI it is the network of
+    the rung with all its values. For a quantity of several terms it is the combined value of the rung with the
+    diagnosis of its joint term, under the component ``'combined'``, and ``'combined_yx'`` for the reverse
+    direction of transfer entropy."""
+    config_keys, configs, find = config_lookup(grid)
+    tables = [[ladder_tables(direction, results, ladders) for direction, results, ladders in read] for read in by_part]
+    refuse_valueless([table for found in tables for direction in found for table in direction])
+    several = len(kind.terms) > 1
+    rows, details = [], {cid: {} for cid in range(len(configs))}
+    trainings = {cid: [] for cid in range(len(configs))}
+    for part, read, found in zip(parts, by_part, tables):
+        fits = [fit_ladders(ladders, direction_tables, settings, direction=' (Y to X)' if at else '', axis=part.axis)
+                for at, ((_, _, ladders), direction_tables) in enumerate(zip(read, found))]
+        for i, fit in enumerate(fits[0]):
+            cid, rid = find(fit), fit.get('run_id', 0)
+            row = {'config_id': cid, **{k: fit.get(k) for k in config_keys}, **part.axis, 'run_id': rid,
+                   **_fit_row(fit, to_bits, kind)}
+            directions = [(fit, '', {'component': 'combined'} if several else {})]
+            if len(fits) > 1:
+                back = fits[1][i]
+                row.update(_reverse_fit_row(back, to_bits, QUANTITIES[kind.reverse]))
+                row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
+                directions.append((back, '_yx', {'component': 'combined_yx'}))
+            rows.append(row)
+            for direction, suffix, component in directions:
+                for key, values in _per_gamma(direction, to_bits).items():
+                    details[cid].setdefault(key + suffix, {})[_keyed(part, rid)] = values
+                # A rung that produced nothing or did not resolve is left out of every fit (left_out).
+                zero, unresolved = rungs_left_out(direction['rungs'])
+                for rung, left_out in zip(direction['rungs'].to_dict(orient='records'), zero | unresolved):
+                    trainings[cid].append({**part.axis, 'run_id': rid, 'gamma': rung['gamma'], 'chunk': rung['chunk'],
+                                           **component, **convert_record(network_values(rung), to_bits),
+                                           'left_out': bool(left_out)})
+    for cid, records in trainings.items():
+        details[cid]['trainings'] = pd.DataFrame(records)
+    produced = _rigorous_produced(rows, details, config_keys, axis_keys=tuple(parts[0].axis))
+    if len(by_part[0]) > 1:
+        produced['mean_cols'] = ['te_yx', 'directionality_index']
+    return produced
+
+
+# The diagnostics of each value of gamma that a fit gives (rigorous.fit_ladder), which details[config_id] keeps
+# for each repeat: the spread of the chunks and the mean ceiling, in the reported units, and the mean saturation.
+_PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gamma_saturation')
+
+
+def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]]:
+    """The diagnostics of each value of gamma of one fit, by key and value of gamma."""
+    scale = NATS_TO_BITS if to_bits else 1.0
+    return {key: {int(g): float(v) * (1.0 if key == 'per_gamma_saturation' else scale)
+                  for g, v in (fit.get(key) or {}).items()}
+            for key in _PER_GAMMA_KEYS}
+
+
+def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
+    """One fit as a row. An extrapolated value of a quantity that cannot be negative is reported as 0 when it
+    comes out below zero, with the extrapolated value kept as ``mi_raw``."""
+    row = {'mi': fit.get('mi_corrected')}
+    row.update({k: fit[k] for k in _FIT_KEYS if k in fit})
+    row = convert_record(row, to_bits)
+    if not kind.signed:
+        _floor_fit(row, 'mi', 'mi_error', kind, to_bits)
+    return row
+
+
+def _reverse_fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
+    """The columns of the reverse direction of transfer entropy from the fit of its own ladder: its value
+    ``te_yx``, the half-width ``te_yx_error`` and ``te_yx_is_reliable``."""
+    row = convert_record({'te_yx': fit.get('mi_corrected'), 'te_yx_error': fit.get('mi_error')}, to_bits)
+    row['te_yx_is_reliable'] = fit.get('is_reliable')
+    if not kind.signed:
+        _floor_fit(row, 'te_yx', 'te_yx_error', kind, to_bits)
+    return row
+
+
+def _floor_fit(row: Dict[str, Any], key: str, error_key: str, kind: QuantityKind, to_bits: bool) -> None:
+    """Report a negative extrapolated ``row[key]`` of a quantity that cannot be negative as 0, and say so."""
+    if not _floor_at_zero(row, key):
+        return
+    units = 'bits' if to_bits else 'nats'
+    error = row.get(error_key)
+    spread = f" ± {error:.4f}" if isinstance(error, (int, float)) and math.isfinite(error) else ""
+    warnings.warn(
+        f"The extrapolated {kind.label} is negative ({row[key + '_raw']:.4f}{spread} {units}). It cannot be "
+        f"negative. It is reported as 0 {units} and the extrapolated value is kept as {key}_raw in result.runs. A "
+        f"value this close to zero is not resolved at this sample size.",
+        UserWarning, stacklevel=user_stacklevel(),
+    )
+
+
+def _rigorous_produced(rows, details, config_keys, axis_keys=()):
+    """Per-configuration scalars of a rigorous result: the fit's half-width when there is one repeat, and how
+    many repeats' fits are reliable. With an axis, each value of the axis of a configuration has its own."""
+    by_group: Dict[Any, List[Dict[str, Any]]] = {}
+    for row in rows:
+        key = (*(row[k] for k in axis_keys), row['config_id']) if axis_keys else row['config_id']
+        by_group.setdefault(key, []).append(row)
+    scalars = {}
+    for key, reps in by_group.items():
+        scalars[key] = {
+            'mi_error': reps[0].get('mi_error') if len(reps) == 1 else math.nan,
+            'n_reliable': int(sum(bool(r.get('is_reliable')) for r in reps)),
+        }
+    return _produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
+
+
+def _combined(kind, raw, n_repeats, scale, report=None, raw_key='mi_raw'):
+    """One direction of a difference quantity, combined by the rule every combined quantity follows
+    (:func:`neural_mi.analysis.quantity.combine_results`), padded to ``n_repeats`` and in the reported units.
+    ``raw`` holds the task results of each term under its ``raw`` key. ``report``, the parameters of the
+    configuration, asks for the log line and the warnings of the combination (``report_combination``).
+    ``raw_key`` is where the row keeps the measured value."""
+    combined = combine_results(kind, {term.key: raw.get(term.raw) for term in kind.terms}, warn=report is not None)
+    if report is not None:
+        report_combination(kind, combined, report, raw_key=raw_key)
+
+    def padded(values):
+        return [v * scale for v in values] + [math.nan] * (n_repeats - len(values))
+
+    failed = combined['failed'] + [[term.key for term in kind.terms]] * (n_repeats - len(combined['failed']))
+    return (padded(combined['per_repeat']),
+            {term.key: padded(combined['components'][term.key]) for term in kind.terms}, failed)
+
+
+def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, bidirectional=default_of('bidirectional'),
+                     report=None):
+    """Pair the components' repeats by position and combine each pair.
+
+    A repeat in which a term failed has no value: its combination and its terms
+    are NaN, and ``failed_term`` names the terms that failed. ``report``, the
+    parameters of the configuration, asks for the log line and the warnings of
+    the combination.
+    """
+    scale = NATS_TO_BITS if to_bits else 1.0
+    n = len(run_ids)
+    values, components, failed = _combined(kind, raw, n, scale, report=report)
+    if bidirectional:
+        back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
+                                                              report=report, raw_key='te_yx_raw')
+    rows, trainings = [], []
+    for i, rid in enumerate(run_ids):
+        comp = {col: vals[i] for col, vals in components.items()}
+        row = {'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'run_id': rid,
+               'mi': values[i], **comp}
+        if not kind.signed:
+            _floor_at_zero(row, 'mi')
+        failed_terms = list(failed[i])
+        if bidirectional:
+            row.update({col: vals[i] for col, vals in back_components.items()})
+            row['te_yx'] = back_values[i]
+            _floor_at_zero(row, 'te_yx')
+            failed_terms += back_failed[i]
+            row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
+        row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
+        rows.append(row)
+    for term in kind.terms + (QUANTITIES[kind.reverse].terms if bidirectional else ()):
+        for i, result in enumerate(raw.get(term.raw) or []):
+            rid = run_ids[i] if i < len(run_ids) else i
+            trainings.append({'run_id': rid, 'component': term.key,
+                              **convert_record(network_values(result), to_bits)})
+    return rows, trainings
+
+
+def _mean_with_value(values) -> float:
+    """The mean of the values that are not NaN, or NaN when there are none."""
+    kept = [v for v in values if v is not None and not math.isnan(v)]
+    return float(np.mean(kept)) if kept else math.nan
+
+
+def _difference_scalars(kind, rows, bidirectional=default_of('bidirectional')) -> Dict[str, Any]:
+    """Amplification of the configuration's aggregate, from the component means.
+
+    It uses the measured combination, since a value reported as 0 would make
+    the factor infinite. Repeats without a value are left out of every mean."""
+    means = [_mean_with_value([r[term.key] for r in rows]) for term in kind.terms]
+    result = _mean_with_value([r.get('mi_raw', r['mi']) for r in rows])
+    scalars = {'amplification_factor': amplification_factor(means, result)}
+    if bidirectional:
+        back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]
+        te_yx = _mean_with_value([r.get('te_yx_raw', r['te_yx']) for r in rows])
+        scalars['amplification_factor_yx'] = amplification_factor(back, te_yx)
+    return scalars
+
+
+def _part(x, y, params, ctx, axis=None) -> Part:
+    """The part of an estimate of the streams of a call: the plan of the call, and for transfer entropy with
+    ``bidirectional`` the plan of the reverse direction (:func:`prepare_offsets`)."""
+    return Part(pair_plan(x, y, params), params, axis or {}, ctx.get('reverse'))
+
+
+def produce_estimates(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    """estimate, sweep, rigorous, conditional, interaction and transfer: the estimates of the mode's quantity for
+    every configuration and repeat, plain or with the rigorous correction (:func:`estimates`)."""
+    part = _part(x, y, base_params, ctx)
+    produced = estimates([part], ctx['quantity'], grid, ctx, to_bits=to_bits, n_workers=n_workers)
+    if ctx['quantity'] is QUANTITIES['transfer_entropy'] and ctx.get('rigorous') is None:
+        # The histories that every term of transfer entropy trains on.
+        for entry in produced['details'].values():
+            entry['n_samples'] = kept_rows(len(part.plan), part.params)
+    return produced
+
+
+def _streams_of(x, y):
+    """The data of the streams X and Y of a plan: the rows of a plan of rows built already, or the raw
+    streams of a plan that its tasks window. ``x`` and ``y`` that are no plan come as they are."""
+    if not isinstance(x, RowPlan):
+        return x, y
+    if x.route == 'rows':
+        windows = x.rows()['windows']
+        return windows['x'], windows.get('y')
+    return x.streams['x'].data, (x.streams['y'].data if 'y' in x.streams else None)
+
+
+def _plan_of(x, y, params) -> RowPlan:
+    """The plan of the streams of a call: ``x`` itself when it is a plan, or the plan of the pair."""
+    return x if isinstance(x, RowPlan) else pair_plan(x, y, params)
+
+
+def _series_of(data, name: str, where: str):
+    """One stream as a ``(T, C)`` series, or a one-dimensional one: the form that rows by offset are built
+    from. A ``(T, C, 1)`` array counts as ``(T, C)``."""
+    tensor = _as_tensor(data)
+    if tensor.ndim == 3 and tensor.shape[-1] == 1:
+        tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
+    if tensor.ndim not in (1, 2):
+        raise ValueError(
+            f"{where} builds its rows from (T, n_channels) series, and {name}_data has "
+            f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
+            f"streams on separate clocks onto one grid with processing=. Rows built elsewhere "
+            f"go to nmi.run()."
+        )
+    return tensor
+
+
+def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
+    """The second case of the plan of a call: a quantity defined by time offsets builds its rows by offset from
+    the series of its streams (:func:`neural_mi.analysis.estimate.offsets_plan`).
+
+    With a processor, every stream goes onto one grid of rows one step wide that tile time
+    (:func:`neural_mi.data.offsets.one_step_series`). Each stream is read with its own processor, and Y and W
+    read with X's when they have none. Without one, each stream is a regularly sampled series already,
+    ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
+    (:func:`neural_mi.data.streams.prepare`). A rate quantity (``preprocessing.RATE_QUANTITIES``) takes no time
+    transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
+    (its ctx). With ``bidirectional`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
+    A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
+    declaration says what it computes then. ``where`` names the call in messages.
+    """
+    kind, parameters = call.quantity, call.quantity_parameters
+    streams = call.streams
+    processors = {name: entry['processor'] for name, entry in streams.items()}
+    if any(processor is not None for processor in processors.values()):
+        series = one_step_series(OrderedDict(
+            (name, dict(data=entry['data'], time=entry['time'], processor_type=entry['processor'],
+                        processor_params=entry['params'])) for name, entry in streams.items()), where)
+    else:
+        series = OrderedDict((name, _series_of(entry['data'], name, where)) for name, entry in streams.items())
+    kinds = {name: stream_kind_of(processors[name], streams[name]['params']) for name in series}
+    params = call.settings
+    reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
+    series = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
+                     encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'), kinds[name])
+                                     is not None for name in series})
+    # The rows are built here, so the training tasks read them as given.
+    params['processor_type_x'] = None
+    params['processor_type_y'] = None
+    ctx = {'bidirectional': bool(parameters.get('bidirectional'))}
+    spec = offsets_of(kind, parameters, 'w' in series)
+    if len(kind.terms) > 1 and not spec.get('C'):
+        # Nothing to condition on: one MI estimate of the two groups.
+        if kind.unconditioned is not None:
+            name, computes = kind.unconditioned
+            warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
+                          f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
+        ctx['quantity'] = QUANTITIES['mi']
+    plan, built = offsets_plan(series, kind, parameters, params, kinds)
+    params.update(built)
+    if ctx['bidirectional']:
+        ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds)[0]
+    rows = plan.rows()
+    n_rows = kept_rows(len(plan), params)
+    logger.info(f"{kind.label}: {n_rows} valid samples.")
+    data_check._warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
+                                  processors=processors, sweep_grid=call.grid,
+                                  encoder_scales=_encoders_scale(params, processors))
+    return plan, ctx
+

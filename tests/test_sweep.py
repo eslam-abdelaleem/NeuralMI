@@ -82,7 +82,7 @@ class TestTwoTermDifference:
 
     @staticmethod
     def _combined(joint_vals, marginal_vals):
-        from neural_mi.analysis.estimate import combine_results
+        from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
         kind = QUANTITIES['conditional']
         results = {'mi_xw_y': [{'train_mi': v} for v in joint_vals],

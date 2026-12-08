@@ -640,3 +640,29 @@ def directionality_index(te_xy: float, te_yx: float) -> float:
     if math.isnan(total):
         return math.nan
     return (te_xy - te_yx) / total if total > 1e-10 else 0.0
+
+
+# ---------------------------------------------------------------------------
+# The terms of a quantity combined from the results of their tasks
+# ---------------------------------------------------------------------------
+
+def combine_results(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]], *,
+                    warn: bool = False) -> Dict[str, Any]:
+    """The repeats of ``kind`` combined from the task results of its terms
+    (:func:`neural_mi.analysis.estimate.estimate_terms`), by the
+    rule of :func:`neural_mi.analysis.quantity.combine_terms`. With ``warn`` it warns about the terms that
+    failed or learned nothing."""
+    return combine_terms([(term.label, term.key, results.get(term.key) or [], term.sign) for term in kind.terms],
+                         quantity_name=kind.label, warn=warn)
+
+
+def rung_of(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """One rung of the ladder of ``kind`` from the task results of its terms: the terms combined
+    (:func:`combine_results`) and read as a rung (:func:`neural_mi.analysis.quantity.rung`).
+
+    A rung is one point of the ladder and never the reported result, so its combination gives no warning. A
+    term that failed makes the rung NaN. The fit leaves such a rung out."""
+    combined = combine_results(kind, results)
+    raw = {**combined['means'], **{term.raw: results[term.key] for term in kind.terms}}
+    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)
+

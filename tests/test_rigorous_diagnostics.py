@@ -549,7 +549,7 @@ def test_a_flat_ladder_has_undefined_r_squared_and_says_nothing():
 def test_a_rung_keeps_its_combination_warnings_to_itself():
     """A rung's combined value is one point on the ladder. A term that learned nothing enters as 0, and a term
     that failed makes the rung NaN, without a warning of the combination."""
-    from neural_mi.analysis.estimate import rung_of
+    from neural_mi.analysis.quantity import rung_of
     from neural_mi.analysis.quantity import QUANTITIES
     kind = QUANTITIES['conditional']
     with warnings.catch_warnings(record=True) as caught:
@@ -630,7 +630,7 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
 def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypatch):
     """details[config_id]['trainings'] marks with left_out each rung that produced nothing or did not resolve,
     so that a figure of the ladder leaves them out of the mean of their gamma without the code of the fit."""
-    from neural_mi.analysis import modes
+    from neural_mi.analysis import estimate
     from neural_mi.analysis.quantity import QUANTITIES
 
     def run(tasks, **kwargs):
@@ -643,11 +643,11 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
                         'curve_diagnosis': 'not resolved' if rung == (3, 1) else 'ok'})
         return out
 
-    monkeypatch.setattr(modes, 'run_tasks', run)
+    monkeypatch.setattr(estimate, 'run_tasks', run)
     ctx = {'rigorous': rigorous_settings({'gamma_range': range(1, 6), 'min_gamma_points': 3})}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        produced = modes.estimates([modes.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx,
+        produced = estimate.estimates([estimate.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx,
                                    to_bits=False, n_workers=1)
     table = produced['details'][0]['trainings']
     marked = table[table['left_out']]

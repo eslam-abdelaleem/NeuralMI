@@ -198,7 +198,8 @@ class TestQuantitiesThatCannotBeNegative:
 
     @staticmethod
     def _rows(mode, joint, marginal, bidirectional=False, back=None):
-        from neural_mi.analysis.modes import MODES, _difference_rows
+        from neural_mi.analysis.modes import MODES
+        from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
         kind = MODES[mode].quantity
         terms = kind.terms
@@ -243,7 +244,8 @@ class TestQuantitiesThatCannotBeNegative:
     @pytest.mark.parametrize('quantity, floored', [('rigorous', True), ('conditional', True),
                                                    ('interaction', False)])
     def test_an_extrapolated_value(self, quantity, floored):
-        from neural_mi.analysis.modes import MODES, _fit_row
+        from neural_mi.analysis.modes import MODES
+        from neural_mi.analysis.estimate import _fit_row
         from neural_mi.analysis.quantity import QUANTITIES
         kind = MODES[quantity].quantity or QUANTITIES['mi']
         with warnings.catch_warnings(record=True) as caught:

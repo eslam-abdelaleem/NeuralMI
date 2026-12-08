@@ -23,7 +23,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import torch
 
-from neural_mi.analysis.estimate import grid_tasks, pair_plan
+from neural_mi.analysis.assemble import convert_record, embedding_values, network_values
+from neural_mi.analysis.estimate import _produced, _streams_of, grid_tasks, pair_plan
+from neural_mi.analysis.grid import merge_grid_values, split_grid
+from neural_mi.units import NATS_TO_BITS
 from neural_mi.defaults import setting
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
@@ -792,3 +795,65 @@ def check_dimensionality_settings(call) -> None:
             f"overrides unset unless you mean the halves to be encoded differently.",
             UserWarning, stacklevel=user_stacklevel()
         )
+
+
+# ---------------------------------------------------------------------------
+# The producer of mode='dimensionality' and its settings
+# ---------------------------------------------------------------------------
+
+def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_kwargs, user_set_keys=None):
+    """One curve of MI against embedding dimension per configuration.
+
+    A repeat is one network: a restart at one embedding dimension of one split.
+    Each ``dataframe`` row is one split and one embedding dimension, carrying
+    the best restart (``mi_best``) and the curve (``mi_curve``), the running
+    maximum of the best restarts over increasing dimension.
+    """
+    x, y = _streams_of(x, y)
+    configs, _ = split_grid(grid)
+    config_keys = [k for k in (grid or {}) if k != 'run_id']
+    user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)
+    scale = NATS_TO_BITS if to_bits else 1.0
+    rows, details = [], {}
+    for cid, cfg in enumerate(configs):
+        params = merge_grid_values(base_params, cfg)
+        fits, info = run_dimensionality_analysis(x, params, y_data=y, n_workers=n_workers,
+                                                 user_set_keys=user_set | set(cfg), **dim_kwargs)
+        best = {s: _best(fits, s) for s in {f['split_id'] for f in fits}}
+        curves = {s: _curve(b) for s, b in best.items()}
+        entry = dict(info, plateau={s: v * scale for s, v in info['plateau'].items()})
+        embeddings = {}
+        for f in fits:
+            s, k, r = f['split_id'], int(f['embedding_dim']), f['run_id']
+            values = convert_record(network_values(f), to_bits)
+            rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
+                         'split_id': s, 'embedding_dim': k, 'run_id': r,
+                         'mi': 0.0 if f.get('all_mi_negative') else values.get('train_mi'), **values,
+                         'mi_best': best[s][k] * scale, 'mi_curve': curves[s][k] * scale})
+            found = embedding_values(f)
+            if found:
+                embeddings[(s, k, r)] = found
+        if embeddings:
+            entry['embeddings'] = embeddings
+            at_bound = {}
+            for s, k in info['dimension_at_most_per_split'].items():
+                fits_at = [f for f in fits if f['split_id'] == s and int(f['embedding_dim']) == k]
+                if fits_at:
+                    top = max(fits_at, key=lambda f: f.get('train_mi') or -math.inf)
+                    at_bound[s] = embeddings.get((s, k, top['run_id']))
+            entry['embeddings_at_bound'] = at_bound
+        details[cid] = entry
+    rows.sort(key=lambda row: (row['config_id'], row['split_id'], row['embedding_dim'], row['run_id']))
+    return _produced(rows, details, config_keys,
+                     mean_cols=('test_mi', 'pr_eig', 'pr_singular'),
+                     first_cols=('mi_best', 'mi_curve'))
+
+
+def _prepare_dimensionality(call) -> Dict[str, Any]:
+    return {'dim_kwargs': dict(call.mode_settings), 'user_set_keys': call.set_by_caller}
+
+
+def _dimensionality(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
+    return produce_dimensionality(x, y, base_params, grid, to_bits=to_bits, n_workers=n_workers,
+                                  dim_kwargs=ctx.get('dim_kwargs'), user_set_keys=ctx.get('user_set_keys'))
+

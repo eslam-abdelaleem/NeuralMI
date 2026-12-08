@@ -148,11 +148,11 @@ class TestCombineTerms:
 
 class TestDifferenceOfTwoNetworks:
     """A difference of two terms, as conditional MI, transfer entropy and the quantities built on them, mi_rate
-    among them, combine it (estimate.combine_results)."""
+    among them, combine it (quantity.combine_results)."""
 
     @staticmethod
     def _difference(joint, marginal):
-        from neural_mi.analysis.estimate import combine_results
+        from neural_mi.analysis.quantity import combine_results
         from neural_mi.analysis.quantity import QUANTITIES
         combined, caught = _caught(combine_results, QUANTITIES['conditional'],
                                    {'mi_xw_y': joint, 'mi_w_y': marginal}, warn=True)
@@ -181,7 +181,7 @@ class TestInteractionInformation:
 
     def test_a_failed_term_fails_the_repeat(self, monkeypatch):
         from neural_mi.analysis import estimate
-        from neural_mi.analysis.quantity import QUANTITIES, combined_spread
+        from neural_mi.analysis.quantity import QUANTITIES, combine_results, combined_spread
         # The tasks of the terms in the order of the kind: I(X,W;Y), I(X;Y), I(W;Y), two repeats each.
         canned = [_net(0.9), _net(0.8), _net(0.1), _net(0.1), CONTRADICTING, _net(0.2)]
         monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: canned[:len(tasks)])
@@ -190,7 +190,7 @@ class TestInteractionInformation:
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         kind = QUANTITIES['interaction']
         results = estimate.estimate_terms(plan, kind, {'output_units': 'nats'}, {'run_id': [0, 1]})
-        out, caught = _caught(estimate.combine_results, kind, results, warn=True)
+        out, caught = _caught(combine_results, kind, results, warn=True)
         assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
         spread = combined_spread(out['per_run'], tuple(term.sign for term in kind.terms))
         assert spread is None or math.isnan(spread)
@@ -202,7 +202,8 @@ class TestRepeatRows:
 
     @staticmethod
     def _rows(mode, terms, back=None):
-        from neural_mi.analysis.modes import MODES, _difference_rows
+        from neural_mi.analysis.modes import MODES
+        from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
         kind = MODES[mode].quantity
         raw = {term.raw: results for term, results in zip(kind.terms, terms)}
