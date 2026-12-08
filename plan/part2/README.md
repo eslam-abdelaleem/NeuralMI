@@ -3071,7 +3071,7 @@ contain nothing.
 ## Index of steps
 
 **S. Safety net**
-- [ ] S-01 Record the baseline of the test suite
+- [x] S-01 Record the baseline of the test suite
 - [ ] S-02 Add a characterisation snapshot of every mode and named function
 - [ ] S-03 Add a test of the import layers
 - [ ] S-04 Add a snapshot of the public surface
