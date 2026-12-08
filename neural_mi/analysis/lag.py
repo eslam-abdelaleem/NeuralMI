@@ -11,7 +11,8 @@ from typing import List, Dict, Any, Optional
 import numpy as np
 import torch
 
-from neural_mi.analysis.sweep import ParameterSweep, _product_dict, merge_grid_values
+from neural_mi.analysis.grid import _product, merge_grid_values
+from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.device import with_device
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import with_model_labels
@@ -223,7 +224,7 @@ def run_lag_analysis(
     # run() refuses a grid over 'lag', which the mode sets itself.
     other_sweep_grid = sweep_grid.copy() if sweep_grid is not None else {}
 
-    param_combinations = _product_dict(**other_sweep_grid) if other_sweep_grid else [{}]
+    param_combinations = _product(other_sweep_grid or {})
 
     logger.info(f"Preparing {len(lag_range) * len(param_combinations)} tasks for lag analysis.")
     if sample_rate is not None:

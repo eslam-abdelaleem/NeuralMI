@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one module for grids
+
+`neural_mi/analysis/grid.py` holds `split_grid`, `config_lookup`, `split_preparation` and `merge_grid_values`, with one function for the product of a grid and one for the hashing of a grid value. The product was written four times, in `sweep.py`, `assemble.py` and twice in `rigorous.py`. The hashing was written twice. The one hashing turns an array into a tuple, which the copy of the training task did not do. No number changes.
+
 ### Changed: `logger.py` becomes `messages.py`, and its three jobs separate
 
 The module of the logger is `neural_mi/messages.py`. It keeps the logger, `set_verbosity`, `call_verbosity` and `user_stacklevel`. The grouping of repeated messages, with `grouped_warnings`, is in `neural_mi/repeats.py`. The capture of the warnings of a worker, `CapturedTask` and `released`, is in `neural_mi/parallel.py`. The name `nmi.logger` is the logger itself and no longer hides a module of the same name. `nmi.grouped_warnings` and `nmi.set_verbosity` stay as they are. No number changes.

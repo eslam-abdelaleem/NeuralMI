@@ -33,7 +33,8 @@ import torch
 from tqdm.auto import tqdm
 
 from neural_mi.defaults import setting
-from neural_mi.analysis.assemble import _hashable, aggregate
+from neural_mi.analysis.assemble import aggregate
+from neural_mi.analysis.grid import _hashable
 from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.shift_windowing import seconds_to_samples

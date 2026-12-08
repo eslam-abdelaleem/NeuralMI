@@ -19,18 +19,16 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.defaults import default_of
-from neural_mi.analysis.assemble import (
-    config_lookup, convert_record, embedding_values, network_values, single_network_rows,
-    split_grid, NETWORK_KEYS,
-)
+from neural_mi.analysis.assemble import (convert_record, embedding_values, network_values, single_network_rows,
+                                         NETWORK_KEYS)
+from neural_mi.analysis.grid import config_lookup, merge_grid_values, split_grid
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.data import check as data_check
 from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.models.factory import _encoders_scale
 from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
 from neural_mi.data.streams import prepare
-from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
-                                      merge_grid_values)
+from neural_mi.analysis.sweep import ParameterSweep, amplification_factor, combine_terms
 from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,

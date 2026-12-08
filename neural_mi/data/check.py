@@ -43,7 +43,7 @@ def _grid_settings(base_params: dict, sweep_grid: Optional[dict], names) -> List
     `base_params` with the grid's values of those settings in place. A check or a message made once per
     call reads its settings through this, so that it judges every configuration of a grid rather than the
     base configuration alone."""
-    from neural_mi.analysis.assemble import split_grid
+    from neural_mi.analysis.grid import split_grid
     varied = {k: v for k, v in (sweep_grid or {}).items() if k in names}
     return [{**base_params, **combo} for combo in split_grid(varied)[0]]
 

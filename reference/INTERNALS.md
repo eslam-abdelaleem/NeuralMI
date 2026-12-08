@@ -41,6 +41,7 @@ moved in time.
 |---|---|
 | `modes.py` | one producer per mode, and `MODES`. `MODES` declares each mode once: its producer, its config class, the axis it adds, what it accepts (repeats, a grid, `rigorous`, a permutation null, returned embeddings, custom split indices), the streams that it uses and the settings that it sets itself. `produce()` runs a mode's producer. A producer takes the prepared data and the grid and returns the repeat rows, the per-configuration details and the columns to aggregate |
 | `assemble.py` | `build_results` and `aggregate` (repeat rows into `runs` and `dataframe`), `merge_results` (the parts of a grid that is prepared once per value into one result), `convert_record` (the one conversion from nats), `NETWORK_KEYS` (what a trained network reports about itself) |
+| `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
 | `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
 | `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat; `amplification_factor` |
 | `task.py` | `run_training_task` (one training run from parameters to a record) and a small cache of static datasets |

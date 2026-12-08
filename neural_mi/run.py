@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
+from .analysis.grid import split_grid, split_preparation
 from collections import OrderedDict
 
 from .data.rows import PHASES_KEY, RowGeometry, kept_rows, record_rows
@@ -54,7 +55,6 @@ def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict) -> d
     Raises when the grid varies a processor parameter that no stream's
     processor reads.
     """
-    from .analysis.assemble import split_preparation
     if MODES[mode].one_network is not None or not sweep_grid:
         return {}
     keys = [k for k in sweep_grid if k in _PROCESSOR_KEYS]
@@ -80,7 +80,6 @@ def _announce_call(mode: str, sweep_grid: Optional[dict], permutation_test: bool
                    n_permutations: int, analysis_kwargs: dict, has_y: bool = True,
                    save_path: Optional[str] = None, min_permutations: int = 100) -> None:
     """Messages about the cost of the whole call, given once per call."""
-    from .analysis.assemble import split_grid
     configs, run_ids = split_grid(sweep_grid)
     n_configs = len(configs)
     if permutation_test:
@@ -118,7 +117,7 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
     what a separate call with its settings computes. The parts merge into one
     result whose configurations follow the full grid.
     """
-    from .analysis.assemble import merge_results, split_grid, split_preparation
+    from .analysis.assemble import merge_results
     args = dict(call_args)
     analysis_kwargs = args.pop('analysis_kwargs')
     full_grid = dict(args['sweep_grid'])

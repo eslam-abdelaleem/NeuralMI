@@ -12,7 +12,6 @@ configuration, the mode's axis keys (``lag``, ``tau``, ``ch_x``/``ch_y``), a
 repeat index (``run_id``), the repeat's value of the quantity
 under ``mi``, and whatever per-repeat diagnostics the mode reports.
 """
-import itertools
 import math
 import warnings
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -20,6 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from neural_mi.analysis.grid import _hashable, config_lookup, split_grid
 from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
 
@@ -75,23 +75,6 @@ def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:
     return out
 
 
-def config_lookup(sweep_grid: Optional[Dict[str, Sequence]]):
-    """Map a task's grid values back to its ``config_id``.
-
-    Returns ``(config_keys, configs, find)``, where ``find(task_params)`` reads
-    the configuration keys out of a task's parameter dict and returns the
-    ``config_id`` they belong to.
-    """
-    configs, _ = split_grid(sweep_grid)
-    config_keys = [k for k in (sweep_grid or {}) if k != 'run_id']
-    index = {tuple(_hashable(c[k]) for k in config_keys): i for i, c in enumerate(configs)}
-
-    def find(task_params: Dict[str, Any]) -> int:
-        return index[tuple(_hashable(task_params.get(k)) for k in config_keys)]
-
-    return config_keys, configs, find
-
-
 def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional[Dict[str, Sequence]],
                         to_bits: bool, axis: Sequence[str] = ()):
     """Repeat rows for modes whose repeat is one trained network.
@@ -121,36 +104,6 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
     return rows, details, config_keys
 
 
-def _product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
-    keys = list(grid)
-    return [dict(zip(keys, combo)) for combo in itertools.product(*(grid[k] for k in keys))]
-
-
-def split_grid(sweep_grid: Optional[Dict[str, Sequence]]) -> Tuple[List[Dict[str, Any]], List[Any]]:
-    """Split a ``sweep_grid`` into its configurations and its repeat indices.
-
-    Configurations are every combination of the grid's keys other than
-    ``run_id``, in the order :func:`itertools.product` produces them; their
-    position is their ``config_id``. Repeats are the ``run_id`` values, or
-    ``[0]`` when the grid has none.
-    """
-    grid = dict(sweep_grid or {})
-    run_ids = list(grid.pop('run_id', [0]))
-    configs = _product(grid) if grid else [{}]
-    return configs, run_ids
-
-
-def split_preparation(sweep_grid: Optional[Dict[str, Sequence]]
-                      ) -> Tuple[Dict[str, Sequence], Dict[str, Sequence]]:
-    """The keys of ``sweep_grid`` that a call reads while it prepares its data
-    (:data:`neural_mi.defaults.PREPARATION_SETTINGS`), and the rest of the grid, each in the grid's order.
-    Every value of the first needs a preparation of its own."""
-    from neural_mi.defaults import PREPARATION_SETTINGS
-    grid = dict(sweep_grid or {})
-    prepared = {key: grid.pop(key) for key in list(grid) if key in PREPARATION_SETTINGS}
-    return prepared, grid
-
-
 def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     """The per-network measurements out of one training task's result dict."""
     return {k: task_result[k] for k in NETWORK_KEYS if k in task_result}
@@ -159,14 +112,6 @@ def network_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
 def embedding_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     """The embedding arrays out of one training task's result dict, if any."""
     return {k: v for k, v in task_result.items() if k.startswith(EMBEDDING_PREFIXES)}
-
-
-def _hashable(value: Any) -> Any:
-    if isinstance(value, dict):
-        return tuple(sorted((k, _hashable(v)) for k, v in value.items()))
-    if isinstance(value, (list, tuple, np.ndarray)):
-        return tuple(_hashable(v) for v in value)
-    return value
 
 
 def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'mi',

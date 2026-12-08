@@ -7,7 +7,6 @@ parallel across a grid of hyperparameters.
 import math
 import warnings
 import torch
-import itertools
 import uuid
 import numpy as np
 from tqdm.auto import tqdm
@@ -23,41 +22,11 @@ from neural_mi.device import with_device
 from neural_mi.estimators import NONPARAMETRIC_CONDITIONAL
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import saved_paths, with_model_labels
+from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.defaults import PROCESSOR_PARAMS_SCHEMA, setting, stream_processing
 
-def _product_dict(**kwargs: Dict[str, List]) -> List[Dict[str, Any]]:
-    """Helper to create a list of dictionaries from a grid."""
-    keys = kwargs.keys()
-    vals = kwargs.values()
-    return [dict(zip(keys, instance)) for instance in itertools.product(*vals)]
-
-
-def merge_grid_values(base_params: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """One task's parameters: `base_params` with one grid point applied.
-
-    Every grid value lands at the top level. A value whose key is a processor
-    parameter (``window_size``, ``step_size``, ``bin_size``, ...) also lands in
-    ``processor_params_x``/``processor_params_y``, since that is where the
-    processors read it. Only keys the side's processor accepts are copied, so a
-    model setting such as ``embedding_dim`` never reaches a processor. A side
-    with no processor accepts any processor key.
-    """
-    params = {**base_params, **values}
-    proc_type_x = base_params.get('processor_type_x', None)
-    # Y reads with X's processor and settings when it has none of its own.
-    proc_type_y, params_y = stream_processing(base_params.get('processor_type_y'),
-                                              base_params.get('processor_params_y'),
-                                              proc_type_x, base_params.get('processor_params_x'))
-    own = {'x': base_params.get('processor_params_x'), 'y': params_y}
-    all_keys = set().union(*PROCESSOR_PARAMS_SCHEMA.values())
-    for side, proc_type in (('x', proc_type_x), ('y', proc_type_y)):
-        accepted = set(PROCESSOR_PARAMS_SCHEMA.get(proc_type, all_keys if proc_type is None else []))
-        merged = dict(own[side] or {})
-        merged.update({k: v for k, v in values.items() if k in accepted})
-        params[f'processor_params_{side}'] = merged
-    return params
 
 class ParameterSweep:
     """Manages the execution of a hyperparameter sweep.
@@ -156,7 +125,7 @@ class ParameterSweep:
         tasks = []
         run_id_base = str(uuid.uuid4())
         sweep_grid = sweep_grid or {}
-        param_combinations = _product_dict(**sweep_grid) if sweep_grid else [{}]
+        param_combinations = _product(sweep_grid or {})
 
         # When data has already been pre-processed (processor ran upstream in run()),
         # the sequential-model check below is not applicable, the tensor is already

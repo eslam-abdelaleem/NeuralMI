@@ -29,13 +29,12 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'config', 'parallel'),
     1: ('results', 'preprocessing', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.handler', 'data.plan',
-        'data.rows',
-        'data.offsets', 'data.shift_windowing', 'data.static', 'data.streams', 'data.temporal'),
+        'data.rows', 'data.offsets', 'data.shift_windowing', 'data.static', 'data.streams', 'data.temporal'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
-        'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim', 'training.spectrum',
-        'training.trainer', 'models.factory', 'models.io'),
-    3: ('analysis.task', 'analysis.assemble', 'analysis.permutation', 'analysis.sweep', 'analysis.rigorous',
-        'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
+        'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
+        'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),
+    3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation', 'analysis.sweep',
+        'analysis.rigorous', 'analysis.conditional', 'analysis.interaction', 'analysis.transfer', 'device'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'run'),
@@ -57,7 +56,7 @@ UPWARD = {
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
-    ('data.check', '_grid_settings', 'analysis.assemble'): 'E-14',
+    ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
     ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
     ('data.check', '_report_rows', 'estimators'): 'E-14',
     ('data.check', '_report_rows', 'training.trainer'): 'E-14',
@@ -78,7 +77,6 @@ INSIDE_FUNCTIONS = {
     # L-13 moves these imports to the top of their modules. They avoid no cycle today.
     ('analysis.assemble', 'build_results', 'results'): 'L-13',
     ('analysis.assemble', 'merge_results', 'results'): 'L-13',
-    ('analysis.assemble', 'split_preparation', 'defaults'): 'L-13',
     ('analysis.dimensionality', '_get_or_create_shared_split', 'data.rows'): 'L-13',
     ('analysis.dimensionality', '_get_or_create_shared_split', 'training.trainer'): 'L-13',
     ('analysis.dimensionality', '_n_samples_for_shared_split', 'data.plan'): 'L-13',
@@ -115,8 +113,6 @@ INSIDE_FUNCTIONS = {
     ('quantities', '_shifts_windows', 'defaults'): 'L-13',
     ('quantities', '_with_save_path', 'config'): 'L-13',
     ('quantities', '_with_settings', 'config'): 'L-13',
-    ('run', '_announce_call', 'analysis.assemble'): 'L-13',
-    ('run', '_preparation_grid', 'analysis.assemble'): 'L-13',
     ('run', '_run_flat', 'analysis.modes'): 'L-13',
     ('run', '_run_flat', 'analysis.permutation'): 'L-13',
     ('run', '_run_flat', 'data.handler'): 'L-13',
@@ -139,7 +135,7 @@ INSIDE_FUNCTIONS = {
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', 'run_precision_analysis', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
-    ('data.check', '_grid_settings', 'analysis.assemble'): 'E-14',
+    ('data.check', '_grid_settings', 'analysis.grid'): 'E-14',
     ('data.check', '_held_out_count', 'training.trainer'): 'E-14',
     ('data.check', '_report_rows', 'estimators'): 'E-14',
     ('data.check', '_report_rows', 'training.trainer'): 'E-14',

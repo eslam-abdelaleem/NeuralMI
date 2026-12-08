@@ -10,6 +10,7 @@ import torch
 import numpy as np
 from typing import Dict, Any
 
+from neural_mi.analysis.grid import _hashable
 from neural_mi.devices import get_device
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
@@ -68,15 +69,6 @@ _DATASET_CONSTRUCTION_KEYS = frozenset([
 ])
 
 
-def _make_hashable(v):
-    """Recursively convert dicts/lists to hashable tuples."""
-    if isinstance(v, dict):
-        return tuple(sorted((k, _make_hashable(w)) for k, w in v.items()))
-    if isinstance(v, (list, tuple)):
-        return tuple(_make_hashable(i) for i in v)
-    return v
-
-
 def _dataset_cache_key(x_data, y_data, params: dict):
     """Build a cache key from data identity + construction params."""
     dp_x = x_data.data_ptr() if isinstance(x_data, torch.Tensor) else id(x_data)
@@ -87,7 +79,7 @@ def _dataset_cache_key(x_data, y_data, params: dict):
     else:
         dp_y = id(y_data)
     construction = tuple(sorted(
-        (k, _make_hashable(params.get(k))) for k in _DATASET_CONSTRUCTION_KEYS
+        (k, _hashable(params.get(k))) for k in _DATASET_CONSTRUCTION_KEYS
     ))
     return (dp_x, dp_y, construction)
 

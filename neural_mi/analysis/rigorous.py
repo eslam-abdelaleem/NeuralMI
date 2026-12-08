@@ -14,14 +14,13 @@ checkpoint), consistent with every other analysis mode.
 import warnings
 import numpy as np
 import pandas as pd
-import itertools
 import uuid
 import statsmodels.api as sm
 from tqdm.auto import tqdm
 from typing import Any, Dict, List, Optional, Tuple
 
 from neural_mi.defaults import default_of, setting
-from neural_mi.analysis.sweep import merge_grid_values
+from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.analysis.task import run_training_task
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
@@ -782,8 +781,7 @@ class AnalysisWorkflow:
         # configuration. Checked, since a truncated ladder would invalidate
         # every extrapolation.
         expected_per_combo = sum(gamma_range)
-        n_combos = max(1, len(param_grid or {}) and len(list(itertools.product(
-            *(param_grid or {}).values()))) or 1)
+        n_combos = max(1, len(_product(param_grid or {})))
         expected_total = expected_per_combo * n_combos
         if len(tasks) != expected_total:
             warnings.warn(
@@ -839,8 +837,7 @@ class AnalysisWorkflow:
         run_id_base = str(uuid.uuid4())
         param_grid = param_grid or {}
 
-        keys, values = zip(*param_grid.items()) if param_grid else ([], [])
-        param_combinations = [dict(zip(keys, v)) for v in itertools.product(*values)] if param_grid else [{}]
+        param_combinations = _product(param_grid)
 
         # Raw data reach this path only when each chunk's task windows them,
         # whose rows move under shift_windows. run.py windows everything else
