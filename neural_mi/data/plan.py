@@ -151,7 +151,6 @@ class RowPlan:
     def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
                  row_geometry=None, phases: int = 1, kinds=None):
         from neural_mi.data.handler import one_grid
-        from neural_mi.data.shift_windowing import resolve_step_size
         self.streams = OrderedDict(streams)
         if not self.streams:
             raise ValueError("A row plan needs at least one stream.")
@@ -166,13 +165,12 @@ class RowPlan:
         self._rows = None
         windowed = OrderedDict((name, s.params) for name, s in self.streams.items() if s.processor is not None)
         refuse_mixed_streams(set(self.streams) - set(windowed), list(windowed))
-        self.window = self.step = self.step_size = None
+        self.window = self.step = None
         if windowed:
-            self.window, self.step_size = one_grid(windowed)
+            self.window, self.step = one_grid(windowed)
             if self.window is None:
                 raise ValueError("A windowed processor needs a window_size in at least one stream's "
                                  "processor_params.")
-            self.step = resolve_step_size(self.window, self.step_size)
 
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known."""
@@ -302,7 +300,7 @@ class RowPlan:
         for name, ds in datasets.items():
             if getattr(ds, 'period', None):
                 _say_samples(name, self.window, self.step, ds.period)
-        manager = WindowManager(self.window, step_size=self.step_size)
+        manager = WindowManager(self.window, step_size=self.step)
         if self._times is not None:
             times, origin = self._times, (float(self._times[0]) if len(self._times) else None)
         else:

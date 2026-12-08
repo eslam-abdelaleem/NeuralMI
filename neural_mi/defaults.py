@@ -286,14 +286,15 @@ PREPARATION_SETTINGS = ('input_scaling', 'shift_windows')
 # The processor settings' defaults, by processor. ``None`` means unset: a
 # window_size has to be given, a step_size of None is one window, and so on.
 PROCESSOR_DEFAULTS = {
-    'continuous': {'window_size': None, 'step_size': None, 'min_coverage_fraction': 0.2,
+    'continuous': {'window_size': None, 'step_size': None, 'step_fraction': None, 'min_coverage_fraction': 0.2,
                    'sample_rate': None, 'period_tolerance': 0.05, 'padded_share': 0.1, 'gap_multiple': 3.0,
                    'bridged_share': 0.3},
-    'spike': {'window_size': None, 'step_size': None, 'max_spikes_per_window': None, 'n_seconds': None,
+    'spike': {'window_size': None, 'step_size': None, 'step_fraction': None, 'max_spikes_per_window': None,
+              'n_seconds': None,
               'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
               'exclude_bursty_neurons': False, 'burst_threshold_multiplier': 5.0,
               'drop_empty_windows': True},
-    'categorical': {'window_size': None, 'step_size': None, 'sample_rate': None,
+    'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
                     'min_coverage_fraction': 0.2, 'encoding': 'majority_vote', 'max_encoding_width': 500},
 }
 

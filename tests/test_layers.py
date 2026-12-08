@@ -60,7 +60,6 @@ INSIDE_FUNCTIONS = {
     ('data.handler', '_stream_specs_from_pair', 'defaults'): 'W-09',
     ('data.handler', 'create_dataset', 'data.plan'): 'W-09',
     ('data.plan', 'RowPlan.__init__', 'data.handler'): 'W-09',
-    ('data.plan', 'RowPlan.__init__', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._period', 'data.shift_windowing'): 'W-09',
     ('data.plan', 'RowPlan._rows_grid', 'data.handler'): 'W-09',
     ('data.plan', 'RowPlan._rows_unfold', 'data.shift_windowing'): 'W-09',

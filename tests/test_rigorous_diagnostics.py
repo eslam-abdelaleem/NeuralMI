@@ -445,7 +445,7 @@ class TestAChunkIsThePlanOfItsRows:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((2000, 2)).astype('float32')
         regular = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', {'window_size': 20,
-                                                                               'step_size': 0.5}),
+                                                                               'step_fraction': 0.5}),
                                       y=resolve_stream(x[:, ::-1].copy(), None, 'continuous', {})),
                           shift=shift)
         spikes = [np.sort(rng.uniform(0, 60, 300)) for _ in range(3)]
@@ -560,14 +560,14 @@ def test_a_rung_keeps_its_combination_warnings_to_itself():
     assert not caught
 
 
-def test_a_fractional_step_cuts_each_chunk_with_the_step_the_windows_use():
-    """The step convention reaches the chunks: step_size=0.5 is half a 20-sample window, so each chunk's
+def test_a_step_fraction_cuts_each_chunk_with_the_step_the_windows_use():
+    """A step_fraction reaches the chunks: step_fraction=0.5 is half a 20-sample window, so each chunk's
     rows start 10 samples apart, as the whole plan's do."""
     from collections import OrderedDict
     from neural_mi.data.plan import RowPlan, resolve_stream
     rng = np.random.default_rng(0)
     x = rng.standard_normal((2000, 2)).astype(np.float32)
-    plan = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', {'window_size': 20, 'step_size': 0.5}),
+    plan = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', {'window_size': 20, 'step_fraction': 0.5}),
                                y=resolve_stream(x.copy(), None, 'continuous', {})), shift=True)
     chunk = plan.cut(np.arange(3, 40))
     assert chunk.step == 10 and len(chunk) == 37

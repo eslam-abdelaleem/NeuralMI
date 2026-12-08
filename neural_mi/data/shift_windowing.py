@@ -35,25 +35,26 @@ from neural_mi.data.grid import samples_in
 from neural_mi.data.rows import PHASES_KEY, kept_rows
 
 
-def resolve_step_size(window_size: float, step_size: Optional[float]) -> float:
-    """Apply the step-size convention and return an absolute step in time units.
+def resolve_step_size(window_size: float, step_size: Optional[float] = None,
+                      step_fraction: Optional[float] = None) -> float:
+    """The step between the starts of two windows, in the unit of ``window_size``.
 
-    - ``None``         : one whole window, so consecutive windows don't overlap.
-    - ``0 < step < 1`` : a fraction of ``window_size``, so ``0.25`` means a 75%
-      overlap at every window size.
-    - ``step >= 1``    : already absolute, used as given.
-
-    Shared with :meth:`neural_mi.data.handler.WindowManager.resolve_step` so
-    both windowing paths read a step the same way. Taking every value as
-    absolute would collapse a fractional step to ``max(1, round(step))`` = 1
-    sample and give a much larger overlap than the caller asked for.
+    ``step_size`` is that distance, for every value above 0. ``step_fraction`` writes the step as a fraction
+    of ``window_size``, so ``step_fraction=0.25`` is an overlap of 75 % at every window size. A fraction above
+    1 leaves samples between two windows unread. When neither is set, the step is one window and the windows
+    tile the recording. Both settings write the same step, so a call that sets both is refused.
     """
+    if step_size is not None and step_fraction is not None:
+        raise ValueError(f"step_size={step_size:g} and step_fraction={step_fraction:g} both write the step "
+                         f"between two windows. Pass one of them.")
+    if step_fraction is not None:
+        if step_fraction <= 0:
+            raise ValueError(f"step_fraction must be > 0, got {step_fraction}")
+        return float(step_fraction) * float(window_size)
     if step_size is None:
         return float(window_size)
     if step_size <= 0:
         raise ValueError(f"step_size must be > 0, got {step_size}")
-    if step_size < 1:
-        return float(step_size) * float(window_size)
     return float(step_size)
 
 

@@ -46,37 +46,68 @@ def test_a_bundle_keeps_every_sample_stamped_inside_the_shortest_stream():
 
 
 class TestResolveStepSize:
-    """One step convention for both windowing paths: a fractional step is a
-        fraction of the window on the shift path too.
-    """
+    """A step is a distance in the unit of the window (``step_size``) or a fraction of the window
+    (``step_fraction``), on both windowing paths."""
 
-    def test_conventions(self):
+    def test_a_step_size_is_a_distance(self):
+        assert resolve_step_size(0.5, 0.25) == 0.25
         assert resolve_step_size(10, None) == 10.0     # tile without overlap
-        assert resolve_step_size(10, 0.5) == 5.0       # fraction of the window
-        assert resolve_step_size(10, 0.25) == 2.5
-        assert resolve_step_size(10, 5) == 5.0         # already absolute
-        assert resolve_step_size(10, 1) == 1.0         # 1 is absolute, not a fraction
-        assert resolve_step_size(0.5, 0.5) == 0.25     # sub-second windows too
+        assert resolve_step_size(10, 0.5) == 0.5
+        assert resolve_step_size(10, 5) == 5.0
+        assert resolve_step_size(0.5, 0.75) == 0.75    # longer than the window
 
-    def test_rejects_non_positive(self):
-        with pytest.raises(ValueError, match="step_size must be > 0"):
-            resolve_step_size(10, 0)
-        with pytest.raises(ValueError, match="step_size must be > 0"):
-            resolve_step_size(10, -1)
+    def test_a_step_fraction_is_a_fraction_of_the_window(self):
+        assert resolve_step_size(10, step_fraction=0.25) == 2.5
+        assert resolve_step_size(0.5, step_fraction=0.5) == 0.25
+        assert resolve_step_size(10, step_fraction=1.5) == 15.0
+
+    def test_both_are_refused(self):
+        with pytest.raises(ValueError, match="step_size=0.5 and step_fraction=0.25 both write the step "
+                                             "between two windows. Pass one of them."):
+            resolve_step_size(10, 0.5, 0.25)
+
+    @pytest.mark.parametrize('kwargs', [{'step_size': 0}, {'step_size': -1}, {'step_fraction': 0},
+                                        {'step_fraction': -0.5}])
+    def test_rejects_non_positive(self, kwargs):
+        with pytest.raises(ValueError, match="must be > 0"):
+            resolve_step_size(10, **kwargs)
 
     def test_window_manager_agrees(self):
-        for window, step in [(10, None), (10, 0.5), (10, 0.25), (10, 5), (0.5, 0.5)]:
+        for window, step in [(10, None), (10, 0.5), (10, 5), (0.5, 0.25)]:
             wm = WindowManager(window_size=window, step_size=step)
             assert wm.resolve_step() == resolve_step_size(window, step)
 
 
-def test_fractional_step_reaches_the_shift_path():
-    """A fractional step_size must survive into the built windows.
+def test_a_step_fraction_steps_by_its_share_of_the_window():
+    """step_fraction=0.25 on a window of 8 samples steps by 2 samples, in create_dataset and in the plan
+    that run() builds."""
+    from neural_mi.data.handler import create_dataset
+    from neural_mi.data.plan import RowPlan, resolve_stream
+    ramp = np.arange(64, dtype=np.float32)[:, None]
+    params = {'window_size': 8, 'step_fraction': 0.25}
+    built = create_dataset(ramp, processor_type_x='continuous', processor_params_x=params)
+    plan = RowPlan(OrderedDict(x=resolve_stream(ramp, None, 'continuous', params)))
+    starts = [float(v) for v in np.asarray(built.x_data)[:, 0, 0]]
+    assert starts[:4] == [0.0, 2.0, 4.0, 6.0]
+    assert [float(v) for v in plan.rows()['windows']['x'][:, 0, 0]] == starts
 
-    Both paths are asked for a half-window step on the same raw series, and
-    both must report the same step and land within one window of each other on
-    the count. Before the shared convention the shift path stepped by 1 sample
-    and built roughly six times as many windows.
+
+def test_a_call_with_step_size_and_step_fraction_stops():
+    import neural_mi as nmi
+    x = np.random.default_rng(0).standard_normal((200, 2))
+    processing = nmi.Processing(x='continuous', x_params={'window_size': 10, 'step_size': 5,
+                                                          'step_fraction': 0.5})
+    with pytest.raises(ValueError, match="step_size=5 and step_fraction=0.5 both write the step between two "
+                                         "windows. Pass one of them."):
+        nmi.run(x, x, processing=processing, estimator='ksg', show_progress=False)
+
+
+def test_a_step_fraction_reaches_the_shift_path():
+    """A step_fraction must survive into the built windows.
+
+    Both paths are asked for a half-window step on the same raw series. Both
+    must report the same step and land within one window of each other on the
+    count.
     """
     import neural_mi as nmi
 
@@ -86,7 +117,7 @@ def test_fractional_step_reaches_the_shift_path():
     x = z + 0.5 * rng.standard_normal((T, 2))
     y = z + 0.5 * rng.standard_normal((T, 2))
     proc = nmi.Processing(x='continuous', y='continuous',
-                          x_params={'step_size': 0.5}, y_params={'step_size': 0.5})
+                          x_params={'step_fraction': 0.5}, y_params={'step_fraction': 0.5})
     counts = {}
     for shift in (True, False):
         result = nmi.block_mi(

@@ -4,6 +4,7 @@ import warnings
 import numpy as np
 from collections import OrderedDict
 from collections.abc import Mapping
+from typing import Optional
 
 from .processors import PROCESSORS, _UNUSED_SPIKE_WARNED, regular_clock
 from .static import StaticDataset
@@ -37,14 +38,7 @@ _RETENTION_WARNED = set()
 def reset_retention_warnings() -> None:
     """Clear the retention-warning dedup cache, called once per ``run()``."""
     _RETENTION_WARNED.clear()
-    _AMBIGUOUS_STEP_WARNED.clear()
     _UNUSED_SPIKE_WARNED.clear()
-
-
-# Warned once per (window_size, step_size) pair per process, for the same
-# reason as the retention warning above: the advice does not change between
-# tasks, and a sweep would otherwise repeat it once per task.
-_AMBIGUOUS_STEP_WARNED = set()
 
 
 
@@ -86,7 +80,6 @@ class WindowManager:
     def __init__(self, window_size, t_start=None, t_end=None, step_size=None):
         self.window_size = window_size
         self.step_size = step_size  # None = step of one whole window, so windows tile
-        self._warn_if_step_is_ambiguous()
         self.t_start = t_start
         self.t_end = t_end
         self.window_times = None
@@ -112,8 +105,6 @@ class WindowManager:
             self.window_size = window_size
         if step_size is not None:
             self.step_size = step_size
-        if window_size is not None or step_size is not None:
-            self._warn_if_step_is_ambiguous()
         if t_start is not None:
             self.t_start = t_start
         if t_end is not None:
@@ -123,66 +114,9 @@ class WindowManager:
             self.create_windows()
             self._notify_observers()
 
-    def _warn_if_step_is_ambiguous(self):
-        """Warn when ``step_size`` in ``(0, 1)`` meets ``window_size`` below 1.
-
-        ``step_size`` below 1 always means a fraction of the window, and that
-        rule is unambiguous while windows are counted in samples, because a
-        sample step is never below 1. Windows measured in seconds break the
-        assumption: sub-second windows and sub-second steps are both ordinary
-        there, so the same number reads either as a fraction or as a duration
-        and the two give different answers. Naming both readings is the only
-        way the caller can tell which one they got.
-        """
-        window, step = self.window_size, self.step_size
-        if window is None or step is None:
-            return
-        if not (0 < step < 1) or not (window < 1):
-            return
-        key = (float(window), float(step))
-        if key in _AMBIGUOUS_STEP_WARNED:
-            return
-        _AMBIGUOUS_STEP_WARNED.add(key)
-        applied = step * window
-        overlap = 100.0 * (1.0 - applied / window)
-        # Spell out how to reach the absolute step instead, which is not always
-        # possible: below 1 the fraction reading is the only one available, so
-        # an absolute step wider than the window cannot be expressed at all.
-        if step < window:
-            remedy = (f"pass step_size={step / window:g} to get {step:g} as a "
-                      f"fraction of the window")
-        elif step == window:
-            remedy = "pass step_size=None (the default) for a step of one window"
-        else:
-            remedy = (f"a {step:g} step cannot be expressed at "
-                      f"window_size={window:g} because every value below 1 is taken "
-                      f"as a fraction. Use a larger window_size or rescale your "
-                      f"time unit")
-        warnings.warn(
-            f"step_size={step:g} was taken as a fraction of window_size={window:g}. "
-            f"That gives a step of {applied:g} time units and {overlap:g}% overlap "
-            f"between consecutive windows. Every step_size below 1 is a fraction. "
-            f"If you meant {step:g} as an absolute duration, {remedy}. This is "
-            f"reported only when window_size is below 1, because a number below 1 "
-            f"can then mean either a fraction or a duration.",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
-
     def resolve_step(self):
-        """Return the actual step size in time units.
-
-        - None or step >= 1 : absolute step (None defaults to window_size).
-        - 0 < step < 1      : fraction of window_size used as step.
-
-        The fraction rule is what makes ``step_size=0.25`` mean 75% overlap at
-        any window size. It also means an absolute step below 1 time unit
-        cannot be requested directly: ask for it as a fraction. With
-        ``window_size`` below 1 the two readings differ and
-        :meth:`_warn_if_step_is_ambiguous` says which one was applied.
-
-        Delegates to :func:`neural_mi.data.shift_windowing.resolve_step_size`,
-        which the shift path calls too, so one convention covers both.
-        """
+        """The step between two window starts in time units: ``step_size`` as given, or one window when it
+        is ``None`` (:func:`neural_mi.data.shift_windowing.resolve_step_size`)."""
         return resolve_step_size(self.window_size, self.step_size)
 
     def create_windows(self):
@@ -487,15 +421,10 @@ class PairedTemporalDataset(StreamBundle):
             Whether to return/use only "valid" windows where data is present
             Akin to a conditional MI on the presence of data
         step_size : float or int, optional
-            Step between consecutive window starts.  ``None`` (default) gives
-            windows that tile without overlap (step = window_size), since a
-            window covers ``[t, t + window_size)``.  Values in ``(0, 1)``
-            are treated as a fraction of ``window_size`` (e.g. 0.25 → 75%
-            overlap).  Values ≥ 1 are used as an absolute step in the same
-            time units as ``window_size``.  An absolute step below 1 time unit
-            therefore has to be asked for as a fraction: with
-            ``window_size=0.5``, a 0.125 s step is ``step_size=0.25``.  A
-            warning names both readings when ``window_size`` is itself below 1.
+            Step between consecutive window starts, in the time units of
+            ``window_size``. ``None`` (default) gives windows that tile without
+            overlap (step = window_size), since a window covers
+            ``[t, t + window_size)``.
         """
         super().__init__(
             OrderedDict((('x', x_dataset), ('y', y_dataset))),
@@ -630,42 +559,52 @@ def _warn_on_mixed_units(specs):
             )
 
 
+def _written_step(prm) -> Optional[str]:
+    """The step that the settings ``prm`` of one stream write, as they write it, or ``None``."""
+    for key in ('step_size', 'step_fraction'):
+        if prm.get(key) is not None:
+            return f"{key}={prm[key]}"
+    return None
+
+
 def one_grid(params):
-    """``(window_size, step_size)`` of the one grid the streams with ``params`` share.
+    """``(window_size, step)`` of the one grid the streams with ``params`` share, the step as a distance in
+    the unit of the window.
 
     The grid's window and step are those of the first stream that names a
-    ``window_size``: its ``step_size``, or one window when it names none. A
-    stream asking for another window, or for a step that comes to another
-    length on that window, is refused: one grid has one window and one step,
-    and a stream cut otherwise would sit on rows of its own. ``step_size``
-    comes back as given, for the grid to read by its convention
-    (:func:`~neural_mi.data.shift_windowing.resolve_step_size`).
+    ``window_size``. Its step is its ``step_size``, its ``step_fraction`` of the
+    window, or one window when it names neither
+    (:func:`~neural_mi.data.shift_windowing.resolve_step_size`). A stream asking
+    for another window, or for a step that comes to another distance on that
+    window, is refused, because one grid has one window and one step. A stream
+    cut otherwise would sit on rows of its own. A step written as a distance and
+    a step written as a fraction that come to one distance share the grid.
     """
     named = [(name, prm or {}) for name, prm in params.items()]
     owner = next((name for name, prm in named if prm.get('window_size') is not None), None)
     if owner is None:
-        return None, next((prm.get('step_size') for _, prm in named if prm.get('step_size') is not None), None)
-    window_size, step_size = params[owner]['window_size'], (params[owner] or {}).get('step_size')
-    step = resolve_step_size(window_size, step_size)
+        return None, None
+    window_size = params[owner]['window_size']
+    step = resolve_step_size(window_size, params[owner].get('step_size'), params[owner].get('step_fraction'))
     for name, prm in named:
         if name == owner:
             continue
         clash = None
         if prm.get('window_size') is not None and prm['window_size'] != window_size:
-            clash = ('window_size', prm['window_size'], window_size)
-        elif (prm.get('step_size') is not None
-              and abs(resolve_step_size(window_size, prm['step_size']) - step) > 1e-12 * max(1.0, step)):
-            clash = ('step_size', prm['step_size'], step_size if step_size is not None else
-                     f"{step:g} (one window)")
+            clash = (f"window_size={prm['window_size']}", f"window_size={window_size}")
+        elif _written_step(prm) is not None and abs(
+                resolve_step_size(window_size, prm.get('step_size'), prm.get('step_fraction')) - step
+        ) > 1e-12 * max(1.0, step):
+            clash = (_written_step(prm), _written_step(params[owner]) or f"a step of one window ({step:g})")
         if clash is not None:
-            key, value, current = clash
+            asked, current = clash
             raise ValueError(
-                f"Stream {name!r} asks for {key}={value} and stream {owner!r} for "
-                f"{key}={current}. The streams of one quantity share one grid, with one "
+                f"Stream {name!r} asks for {asked} and stream {owner!r} for "
+                f"{current}. The streams of one quantity share one grid, with one "
                 f"window and one step. Set them equal, or place the stream yourself with "
                 f"nmi.offset_quantity, whose spec says where each group of rows sits."
             )
-    return window_size, step_size
+    return window_size, step
 
 
 @groups_repeats
@@ -771,6 +710,7 @@ def create_dataset(x_data, y_data=None,
     for prm in params.values():
         prm.pop('window_size', None)
         prm.pop('step_size', None)
+        prm.pop('step_fraction', None)
 
     datasets = OrderedDict()
     for name, spec in specs.items():

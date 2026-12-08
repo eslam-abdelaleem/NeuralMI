@@ -725,7 +725,7 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_window
     spikes = [np.sort(rng.uniform(t[0], t[-1], rng.poisson(8.0 * (t[-1] - t[0]))))
               for _ in range(6)]
 
-    win = {'window_size': 1.0, 'step_size': 0.5}
+    win = {'window_size': 1.0, 'step_fraction': 0.5}
     cont = dict(win, min_coverage_fraction=0.9)
 
     kwargs = dict(

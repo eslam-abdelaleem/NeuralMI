@@ -116,9 +116,9 @@ def active_information_storage(
         one of their samples. That is the densest sampling of the recording, and
         it overstates the InfoNCE ceiling the most, since the ceiling counts rows
         without knowing how many are near copies. Raising it thins the rows
-        without changing which quantity is measured. It counts whole samples:
-        unlike a processor's ``step_size`` it has no fractional reading, because
-        these quantities have no single window length for a fraction to refer to.
+        without changing which quantity is measured. It counts whole samples,
+        because these quantities have no single window length that a fraction
+        such as a processor's ``step_fraction`` could refer to.
     rigorous : bool or Rigorous, default=False
         Extrapolate each repeat to infinite data, as ``mode='rigorous'`` does.
         A :class:`~neural_mi.config.Rigorous` sets the fit.

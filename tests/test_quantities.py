@@ -799,10 +799,10 @@ class TestStride:
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)
 
-    def test_fractional_stride_names_the_difference_from_step_size(self):
-        """The message has to explain why 0.5 works for block_mi and not here."""
+    def test_fractional_stride_points_to_step_fraction(self):
+        """The message has to explain why a fraction works for block_mi and not here."""
         x, _y = self._oracle.sample(400, seed=5)
-        with pytest.raises(ValueError, match="no fractional reading"):
+        with pytest.raises(ValueError, match="no fractional reading(.|\n)*step_fraction"):
             nmi.active_information_storage(torch.from_numpy(x), k=3, stride=0.5,
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)

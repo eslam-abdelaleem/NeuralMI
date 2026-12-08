@@ -3156,7 +3156,7 @@ contain nothing.
 - [ ] W-09 The modules of `data/` in layers
 - [ ] W-10 The augmentations read their defaults from the schema
 - [ ] W-11 A spike at the start of a window gets a warning and a pad
-- [ ] W-12 A step is a distance or a fraction of the window
+- [x] W-12 A step is a distance or a fraction of the window
 - [ ] W-13 A window of a continuous stream contains recorded samples
 - [ ] W-14 A quantity over time reads recorded samples
 - [ ] W-15 A user can ask for an interpolation

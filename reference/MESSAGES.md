@@ -353,14 +353,6 @@ $I(X_{-L..L}; Y_0)$ with $L$ = `half_width`. At `half_width=0` this is
 `instantaneous_mi`. In a sweep that starts at 0, the first point is this
 quantity. It is the baseline against which the conditioned values are compared.
 
-**`step_size=... was taken as a fraction of window_size=...`**
-A `step_size` below 1 is always a fraction of the window, so `step_size=0.25` is
-75% overlap at any window size. In seconds, the rule also applies to ordinary
-values. `window_size=0.5, step_size=0.5` then gives a step of 0.25 s. The message
-names the step applied and says how to get the other meaning: `step_size=None`
-for touching windows or `step_size=a/window_size` for an absolute step `a`. It
-fires only when `window_size` is below 1.
-
 **`Window coverage validation kept ... of ... windows`**
 Windows were dropped because the stream that the message names had no valid data
 in them. The estimate describes only the retained windows and is in bits per

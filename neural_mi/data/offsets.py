@@ -30,20 +30,18 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
 
     ``stride`` is the offset family's analogue of a processor's ``step_size``:
     the distance in samples between the start of one row and the start of the
-    next. It is deliberately a separate parameter with a separate name, because
-    ``step_size`` reads any value below 1 as a fraction of ``window_size``, and
-    these quantities have no single window length for a fraction to refer to
-    (``cross_predictive_information`` has its own ``k``,
-    ``mi_rate`` has ``h`` and ``half_width``). Whole samples only, therefore, with no
-    fractional reading.
+    next. These quantities have no single window length
+    (``cross_predictive_information`` has its own ``k``, ``mi_rate`` has ``h``
+    and ``half_width``), so a stride cannot be a fraction of a window as a
+    processor's ``step_fraction`` is. It counts whole samples.
     """
     if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
         raise ValueError(
-            f"stride must be a whole number of samples, got {stride!r}. Unlike a "
-            f"processor's step_size, stride has no fractional reading: {quantity} "
-            f"has no single window length for a fraction to be taken of. For a "
-            f"fractional step over a raw series, use block_mi with a step_size in the "
-            f"x_params of its processing."
+            f"stride must be a whole number of samples, got {stride!r}. A stride has "
+            f"no fractional reading, because {quantity} has no single window length "
+            f"that a fraction could refer to. For a step that is a fraction of a window "
+            f"over a raw series, use block_mi with a step_fraction in the x_params of "
+            f"its processing."
         )
     if stride < 1:
         raise ValueError(f"stride must be >= 1, got {stride}.")
@@ -349,6 +347,7 @@ def one_step_series(specs, caller: str) -> 'OrderedDict[str, Any]':
         raise ValueError(
             f"{caller} needs a grid whose rows tile time. Its windows of {grid.span:g} start "
             f"every {grid.step:g}, so neighbouring rows share samples and an offset of one row "
-            f"reaches back into the row before. Leave step_size unset, which steps by one window."
+            f"reaches back into the row before. Leave step_size and step_fraction unset, so that the "
+            f"rows step by one window."
         )
     return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items())

@@ -494,6 +494,8 @@ a `step_size` below 1 steps by that distance, so its windows change.
 **Done when.** `grep -rn "taken as a fraction" neural_mi/` shows nothing. `resolve_step_size(0.5,
 0.25)` returns 0.25. The three tests pass.
 
+**As executed.** `resolve_step_size(window_size, step_size, step_fraction)` turns both forms into a distance and refuses a call that sets both. Its message names the two values, says that both write the step between two windows and asks for one of them. The message of `call_forms.py` names the arguments of a function, and A-15 takes it over with the decided form. `one_grid` returns the window and the step as a distance, so `RowPlan` keeps no `step_size` of its own. `create_dataset` drops `step_fraction` from the settings of its streams together with the window and the step. The validator checks `step_fraction` as it checks `step_size`. The tests of the deleted warning were a class of `tests/test_data_processors.py`. The three tests of this step are in `tests/test_shift_windowing.py`. The stored output of tutorial 04 lost the warning that the call no longer raises. The other outputs of that cell stay, because `step_fraction=0.25` gives the windows that `step_size=0.25` gave before this step. The message of `validate_stride` and the message about a grid whose rows overlap (`data/offsets.py`) name `step_fraction`. No number of the snapshot changed.
+
 ### W-13 A window of a continuous stream contains recorded samples
 
 **Decided.** The owner decided the rule on 3 Dec 2026 and the default reading on 4 Dec 2026, in the

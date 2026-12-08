@@ -825,22 +825,16 @@ give the widths directly.
 
 A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time, and each window is read at the rate of its stream, between samples where needed. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. The lags of `mode='lag'` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
 
-`step_size` sets how far each window moves on. Below 1, it is taken as a fraction
-of `window_size`:
+`step_size` sets how far each window moves on, in the unit of `window_size`. `step_fraction` sets the same step as a fraction of `window_size`. A call that sets both stops, because both write the step between two windows.
 
-| `step_size` | step at `window_size=0.5` |
+| setting | step at `window_size=0.5` |
 |---|---|
-| `None` (default) | 0.5: windows touch |
-| `0.25` | 0.125, a quarter of the window, 75% overlap |
-| `2.0` | 2.0, an absolute step |
+| neither (default) | 0.5: windows touch |
+| `step_size=0.25` | 0.25, half of the window, 50% overlap |
+| `step_fraction=0.25` | 0.125, a quarter of the window, 75% overlap |
+| `step_size=2.0` | 2.0, with 1.5 unread between two windows |
 
-The fraction rule keeps `step_size=0.25` at 75% overlap for every window size.
-In seconds, windows and steps below 1 are common, so the rule turns
-`window_size=0.5, step_size=0.5` into a step of 0.25 s. The library warns
-whenever `window_size` is below 1 and `step_size` falls between 0 and 1. The
-warning names the step that it applied. To request an absolute step `a` below 1,
-set `step_size=a /
-window_size`.
+`step_fraction=0.25` keeps an overlap of 75% at every window size. A step longer than the window leaves the samples between two windows unread.
 
 ### One grid for every stream
 

@@ -624,7 +624,7 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
         if window is None:
             return None
         t_start, t_end = _spike_population_extent(x_data, base_params, 'x')
-        step = resolve_step_size(window, wp.get('step_size'))
+        step = resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction'))
         # A plan that shifts leaves one step at its end (neural_mi/data/plan.py).
         span = t_end - t_start - largest_lag - (step if base_params.get('shift_windows') else 0.0)
         return max(0, int((span - window) // step) + 1), 'windows'
@@ -635,7 +635,7 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
     if getattr(x_data, 'ndim', None) != 2:
         return None
     period = 1.0 / wp['sample_rate'] if wp.get('sample_rate') else 1.0
-    step = samples_in(resolve_step_size(window, wp.get('step_size')), period)
+    step = samples_in(resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction')), period)
     n_rows = x_data.shape[0] - int(round(largest_lag / period))
     return safe_n_windows(max(n_rows, 0), samples_in(window, period), step,
                           step - 1 if base_params.get('shift_windows') else 0), 'windows'

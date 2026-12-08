@@ -93,7 +93,7 @@ class TestEveryBuilderRecordsItsRows:
 
     @pytest.mark.parametrize('x_params, message', [
         ({'window_size': 4}, 'one time step wide'),
-        ({'window_size': 1, 'step_size': 0.5}, 'tile time'),
+        ({'window_size': 1, 'step_fraction': 0.5}, 'tile time'),
     ], ids=['wide', 'overlapping'])
     def test_a_grid_whose_rows_are_not_single_steps_is_refused(self, x_params, message):
         x, y = _series()
@@ -273,11 +273,11 @@ class TestShiftingRowsAStrideThins:
             assert any('Blocked split may leak' in m for m in messages) == leaks
 
     @pytest.mark.parametrize('params', [{'window_size': 5, 'step_size': 3},
-                                        {'window_size': 0.005, 'step_size': 0.6, 'sample_rate': 1000.0}],
+                                        {'window_size': 0.005, 'step_fraction': 0.6, 'sample_rate': 1000.0}],
                              ids=['samples', 'seconds'])
     def test_the_step_a_shift_adds_does_not_depend_on_the_unit(self, params):
-        """The same rows cut by run(), counted in samples and in seconds (a step below 1 is a fraction of
-        the window): 200 rows of 5 samples every 3, whose gap of 2 rows clears a row that stays put and
+        """The same rows cut by run(), counted in samples and in seconds (a step_fraction of 0.6 is 3 of the
+        5 samples): 200 rows of 5 samples every 3, whose gap of 2 rows clears a row that stays put and
         is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
         x, y = _series(605)
         training = nmi.Training(n_epochs=2, batch_size=16)
@@ -299,7 +299,7 @@ class TestRowIdentity:
         from neural_mi.data.plan import PAIR, RowPlan
         x, y = _series()
         params = {'shift_windows': True, 'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
-                  'processor_params_x': {'window_size': 10, 'step_size': 0.5}}
+                  'processor_params_x': {'window_size': 10, 'step_fraction': 0.5}}
         plan = pair_plan(x, y, params)
         dataset = plan.build(PAIR)
         identity = row_identity(dataset, params)

@@ -79,7 +79,8 @@ n_channels)`.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
-| `step_size` | one window | Distance between window starts. Below 1 it is a fraction of `window_size`. |
+| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
+| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
 | `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
@@ -93,7 +94,8 @@ neuron.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `window_size` | required | Window length in seconds. |
-| `step_size` | one window | Distance between window starts. Below 1 it is a fraction of `window_size`. |
+| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
+| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
 | `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. |
 | `normalize_bins` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
@@ -109,7 +111,8 @@ Other values are mapped to consecutive integers with a warning.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
-| `step_size` | one window | Distance between window starts. Below 1 it is a fraction of `window_size`. |
+| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
+| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
 | `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |

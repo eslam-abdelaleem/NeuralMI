@@ -248,13 +248,13 @@ class ParameterValidator:
             if sr is not None:
                 if not isinstance(sr, (int, float)) or not np.isfinite(sr) or sr <= 0:
                     raise ValueError(f"sample_rate in {where} must be a positive number, got {sr!r}.")
-            ss = proc_params.get('step_size')
-            if ss is not None:
-                if not isinstance(ss, (int, float)) or not np.isfinite(ss) or ss <= 0:
-                    raise ValueError(
-                        f"step_size in {where} must be a positive number (a fraction of "
-                        f"window_size if below 1, absolute time units otherwise), got {ss!r}."
-                    )
+            for key, meaning in (('step_size', 'the distance between two window starts in the unit of '
+                                               'window_size'),
+                                 ('step_fraction', 'the step as a fraction of window_size')):
+                value = proc_params.get(key)
+                if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value)
+                                          or value <= 0):
+                    raise ValueError(f"{key} in {where} must be a positive number ({meaning}), got {value!r}.")
 
     def _validate_mode_settings(self):
         """The settings of the mode against its declaration (``Mode.settings``), the mode's own checks, and the
