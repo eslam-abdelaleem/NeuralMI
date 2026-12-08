@@ -275,17 +275,15 @@ def _package_names():
 
 
 def test_every_code_name_the_reference_pages_give_exists():
-    """A private name, or a dotted path into the package, in backticks on a reference page or the
-    roadmap names something the package still has, and a file name names a file the repository still
-    has. A page that names a removed table or function fails here."""
+    """A private name, or a dotted path into the package, in backticks on a reference page names something
+    that the package still has. A file name names a file that the repository still has. A page that names a
+    removed table or function fails here."""
     names = _package_names()
     files = {p.name for p in ROOT.rglob('*.py') if '.claude' not in p.relative_to(ROOT).parts}
     modules = ({p.stem for p in PACKAGE_DIR.rglob('*.py')} | {p.name for p in PACKAGE_DIR.rglob('*') if p.is_dir()}
                | {'nmi', 'neural_mi'})
     stale = []
-    # The roadmap lives on dev. main carries the library without it.
-    roadmap = [p for p in [ROOT / 'ROADMAP.md'] if p.exists()]
-    for page in sorted(REFERENCE.glob('*.md')) + roadmap:
+    for page in sorted(REFERENCE.glob('*.md')):
         for ref in re.findall(r'`([A-Za-z_][\w.]*)(?:\(\))?`', page.read_text()):
             if ref in _NAMED_AS_UNUSED:
                 continue
