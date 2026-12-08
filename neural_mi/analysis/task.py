@@ -22,7 +22,7 @@ from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, save_network
 from neural_mi.data.handler import create_dataset
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_geometry, row_identity
-from neural_mi.data.processors import side_scaling
+from neural_mi.data.processors import scaled_streams, side_scaling
 from neural_mi.defaults import CURVE_SETTINGS, default_of, setting
 from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import PAIR, RowPlan, TermRows
@@ -288,8 +288,14 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     # Which inputs the encoders scale (Model(input_scaling=...)): each part of X
     # and Y as the stream behind it decides, recorded with the network so that
     # it rebuilds the same way (data.processors.side_scaling).
-    _x_streams, _y_stream = ((x_data.roles.x, x_data.roles.y) if isinstance(x_data, TermRows)
-                             else params.get('_term_streams') or (PAIR.x, PAIR.y))
+    if isinstance(x_data, TermRows):
+        _x_streams, _y_stream = x_data.roles.x, x_data.roles.y
+        if x_data.plan.kinds is not None:
+            # Rows built from several series, such as the histories of transfer entropy, scale as the
+            # kinds of their groups ask, which the plan carries.
+            params['_scaled_streams'] = scaled_streams(params, x_data.plan.kinds)
+    else:
+        _x_streams, _y_stream = PAIR.x, PAIR.y
     params['input_scaling_x'], params['input_scaling_y'] = side_scaling(params, _x_streams, _y_stream)
     # A custom critic is the caller's recipe, built here under this task's seed
     # like every other critic (build_critic).

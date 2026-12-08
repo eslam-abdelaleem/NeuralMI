@@ -3132,7 +3132,7 @@ contain nothing.
 - [x] E-01 One function runs every list of tasks
 - [x] E-02 A quantity is declared once
 - [x] E-03 One function trains the terms of a quantity
-- [ ] E-04 Transfer entropy trains from a row plan
+- [x] E-04 Transfer entropy trains from a row plan
 - [ ] E-05 Every mode trains from a row plan (parts a to h)
 - [ ] E-06 One fit of the ladder
 - [ ] E-07 One ladder for every quantity

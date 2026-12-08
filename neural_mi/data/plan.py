@@ -41,6 +41,7 @@ import torch
 
 from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.data.processors import PROCESSORS, regular_clock
+from neural_mi.data.shift_windowing import RowPhaseShifter
 from neural_mi.messages import logger
 
 def refuse_mixed_streams(built, windowed) -> None:
@@ -120,9 +121,21 @@ class RowPlan:
         Each stream's seconds per sample, given instead of read from the
         stream: a chunk of a plan whose rows are cut by sample number is cut
         the same way, with its parent's periods.
+    row_geometry : RowGeometry, optional
+        How rows built already lie in time, when they were built in time order
+        (:func:`neural_mi.data.offsets.spec_geometry`). :meth:`geometry` returns it.
+    phases : int, optional
+        For rows built already at every step of their series: a term keeps one
+        row in every ``phases``, from a phase drawn each epoch
+        (:class:`~neural_mi.data.shift_windowing.RowPhaseShifter`). One keeps every row.
+    kinds : mapping of str to str, optional
+        The kind of the rows of each stream, which decides how its encoder
+        scales it (:func:`neural_mi.data.processors.stream_scaling`). A task
+        reads it instead of the kinds that the call decided for its raw streams.
     """
 
-    def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None):
+    def __init__(self, streams, *, shift: bool = False, times=None, identity=None, periods=None,
+                 row_geometry=None, phases: int = 1, kinds=None):
         from neural_mi.data.handler import one_grid
         from neural_mi.data.shift_windowing import resolve_step_size
         self.streams = OrderedDict(streams)
@@ -132,6 +145,9 @@ class RowPlan:
         self._times = None if times is None else np.asarray(times, dtype=float)
         self._periods = None if periods is None else dict(periods)
         self._identity = identity
+        self.row_geometry = row_geometry
+        self.phases = int(phases or 1)
+        self.kinds = None if kinds is None else dict(kinds)
         self._retention = None
         self._rows = None
         windowed = OrderedDict((name, s.params) for name, s in self.streams.items() if s.processor is not None)
@@ -161,6 +177,8 @@ class RowPlan:
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known."""
         from neural_mi.data.rows import RowGeometry
+        if self.row_geometry is not None:
+            return self.row_geometry
         if self.window is not None:
             return RowGeometry(float(self.step), float(self.window))
         identity = self._identity or {}
@@ -333,14 +351,21 @@ class RowPlan:
 
     def build(self, roles: Roles = PAIR, data_device: str = 'cpu'):
         """The dataset a term trains on: its roles' rows at offset 0, with a shifter attached when the
-        plan shifts. The dataset carries the rows' identity and retention."""
+        plan shifts. Rows built at every step keep one in every ``phases``, with the shifter that moves
+        the phase. The dataset carries the rows' identity and retention."""
         from neural_mi.data.handler import PairedDataset
         from neural_mi.data.static import StaticDataset
         rows = self.rows()
         x, y = pack(rows['windows'], roles)
+        phase_shifter = None
+        if self.phases > 1:
+            phase_shifter = RowPhaseShifter(x, y, self.phases)
+            x, y = phase_shifter.windows_at(0)
         dataset = PairedDataset(StaticDataset(x, data_device=data_device),
                                 StaticDataset(y, data_device=data_device))
-        if rows['shifter'] is not None:
+        if phase_shifter is not None:
+            dataset._window_shifter = phase_shifter
+        elif rows['shifter'] is not None:
             dataset._window_shifter = RoleShifter(rows['shifter'], roles)
         dataset._row_identity = self.identity()
         if rows['retention'] is not None:
@@ -353,7 +378,8 @@ class RowPlan:
         streams = OrderedDict(
             (name, Stream(window, None, None, {}))
             for name, window in rows['windows'].items())
-        plan = RowPlan(streams, identity=self.identity())
+        plan = RowPlan(streams, identity=self.identity(), row_geometry=self.row_geometry, phases=self.phases,
+                       kinds=self.kinds)
         plan._retention = rows['retention']
         return plan
 
@@ -367,7 +393,8 @@ class RowPlan:
         if self.route == 'rows':
             windows = self.rows()['windows']
             return RowPlan(OrderedDict((name, Stream(_take_rows(windows[name], rows), None, None, s.params))
-                                       for name, s in self.streams.items()))
+                                       for name, s in self.streams.items()),
+                           row_geometry=self.row_geometry, phases=self.phases, kinds=self.kinds)
         lo, hi = int(rows[0]), int(rows[-1]) + 1
         if hi - lo != len(rows) or np.any(np.diff(rows) != 1):
             raise ValueError("A chunk of a plan of raw streams is one contiguous stretch of its rows.")
@@ -401,7 +428,8 @@ class RowPlan:
         streams[name] = Stream(data, streams[name].time, streams[name].processor, streams[name].params)
         if self.route == 'grid':
             return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
-        return RowPlan(streams, shift=self.shift, periods=self._periods)
+        return RowPlan(streams, shift=self.shift, periods=self._periods, row_geometry=self.row_geometry,
+                       phases=self.phases, kinds=self.kinds)
 
 
 @dataclass(frozen=True)

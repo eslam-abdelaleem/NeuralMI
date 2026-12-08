@@ -758,16 +758,17 @@ class TestStride:
         import neural_mi.analysis.transfer as transfer_mod
         x, y = self._oracle.sample(1200, seed=4)
         seen = {}
-        real = transfer_mod._joint_marginal_difference
+        real = transfer_mod.estimate_terms
 
-        def spy(a, b, c, d, base_params, *args, **kwargs):
+        def spy(plan, kind, base_params, *args, **kwargs):
             seen.setdefault('step', base_params.get('row_step'))
             seen.setdefault('span', base_params.get('row_span'))
             seen.setdefault('phases', base_params.get('_row_phases'))
-            seen.setdefault('rows', a[0].shape[0])     # the joint term's X is the pair (X's past, Y's past)
-            return real(a, b, c, d, base_params, *args, **kwargs)
+            seen.setdefault('plan_phases', plan.phases)
+            seen.setdefault('rows', len(plan))     # every history built, at every step when they shift
+            return real(plan, kind, base_params, *args, **kwargs)
 
-        transfer_mod._joint_marginal_difference = spy
+        transfer_mod.estimate_terms = spy
         try:
             for shift in (False, True):
                 seen.clear()
@@ -779,11 +780,12 @@ class TestStride:
                 assert seen['span'] == 5 + 1      # the history and the step it predicts
                 if shift:
                     # Built at every step, each task keeping one in four from a shifting phase.
-                    assert seen['phases'] == 4 and seen['rows'] == 1200 - 5
+                    assert seen['phases'] == 4 and seen['plan_phases'] == 4 and seen['rows'] == 1200 - 5
                 else:
-                    assert seen['phases'] is None and seen['rows'] == (1200 - 5 - 1) // 4 + 1
+                    assert seen['phases'] is None and seen['plan_phases'] == 1
+                    assert seen['rows'] == (1200 - 5 - 1) // 4 + 1
         finally:
-            transfer_mod._joint_marginal_difference = real
+            transfer_mod.estimate_terms = real
 
     # ---- validation --------------------------------------------------------
 

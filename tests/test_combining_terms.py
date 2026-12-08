@@ -18,7 +18,6 @@ import torch
 
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.quantity import combine_terms, term_values
-from neural_mi.analysis.sweep import _joint_marginal_difference
 from neural_mi.exceptions import CombinationWarning
 from neural_mi.defaults import default_of
 from neural_mi.training.epochs import stands_above_zero
@@ -148,40 +147,34 @@ class TestCombineTerms:
 
 
 class TestDifferenceOfTwoNetworks:
-    """``_joint_marginal_difference``, behind conditional MI, transfer entropy and the quantities built on
-    them, mi_rate among them."""
+    """A difference of two terms, as conditional MI, transfer entropy and the quantities built on them, mi_rate
+    among them, combine it (estimate.combine_results)."""
 
     @staticmethod
-    def _difference(monkeypatch, joint, marginal):
-        from neural_mi.analysis import sweep as sweep_module
-        calls = {'n': 0}
+    def _difference(joint, marginal):
+        from neural_mi.analysis.estimate import combine_results
+        from neural_mi.analysis.quantity import QUANTITIES
+        combined, caught = _caught(combine_results, QUANTITIES['conditional'],
+                                   {'mi_xw_y': joint, 'mi_w_y': marginal}, warn=True)
+        return (combined['value'], combined['means']['mi_xw_y'], combined['means']['mi_w_y'],
+                combined['per_run']), caught
 
-        def fake_run(self, sweep_grid=None, n_workers=1, **kwargs):
-            calls['n'] += 1     # the conditioning term trains first
-            return marginal if calls['n'] == 1 else joint
-
-        monkeypatch.setattr(sweep_module.ParameterSweep, 'run', fake_run)
-        return _caught(_joint_marginal_difference, None, None, None, None, {'output_units': 'nats'}, None, 1,
-                       quantity_name='Rate', joint_label='J', marginal_label='M',
-                       joint_key='j', marginal_key='m')
-
-    def test_a_contradicting_conditioning_term_no_longer_leaves_the_joint_term_alone(self, monkeypatch):
-        (difference, mi_joint, mi_marginal, *_), caught = self._difference(
-            monkeypatch, [_net(2.41, test=2.46)], [CONTRADICTING])
+    def test_a_contradicting_conditioning_term_no_longer_leaves_the_joint_term_alone(self):
+        (difference, *_), caught = self._difference([_net(2.41, test=2.46)], [CONTRADICTING])
         assert math.isnan(difference)
         assert any('1 of 1 repeats are left out' in str(w.message) for w in caught)
 
-    def test_the_other_repeats_still_give_the_value(self, monkeypatch):
-        (difference, mi_joint, mi_marginal, *_, per_run), _ = self._difference(
-            monkeypatch, [_net(2.41), _net(4.83)], [CONTRADICTING, _net(4.66)])
+    def test_the_other_repeats_still_give_the_value(self):
+        (difference, mi_joint, mi_marginal, per_run), _ = self._difference(
+            [_net(2.41), _net(4.83)], [CONTRADICTING, _net(4.66)])
         assert difference == pytest.approx(0.17)
         assert (mi_joint, mi_marginal) == (pytest.approx(4.83), pytest.approx(4.66))
         assert per_run == ([4.83], [4.66])
 
-    def test_a_conditioning_term_that_learned_nothing_enters_as_zero_and_says_so(self, monkeypatch):
-        (difference, *_), caught = self._difference(monkeypatch, [_net(0.9)], [NOTHING])
+    def test_a_conditioning_term_that_learned_nothing_enters_as_zero_and_says_so(self):
+        (difference, *_), caught = self._difference([_net(0.9)], [NOTHING])
         assert difference == pytest.approx(0.9)
-        assert any('I(M) in 1' in str(w.message) and 'learned nothing' in str(w.message) for w in caught)
+        assert any('I(W;Y) in 1' in str(w.message) and 'learned nothing' in str(w.message) for w in caught)
 
 
 class TestInteractionInformation:

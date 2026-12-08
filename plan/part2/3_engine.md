@@ -215,6 +215,8 @@ path (quantities.py:367-371). Run both on one such case and record the outcome.
 
 **Done when.** `grep -rn "_term_streams\|joint_streams" neural_mi/` shows nothing.
 
+**As executed.** The field of the geometry is `row_geometry`, and `RowPlan.geometry()` returns it first. The plan also has `phases` and `kinds`, and `materialize`, `cut` and `replace` keep all three. `RowPlan.build` keeps one row in every phase with a `RowPhaseShifter`. Only transfer entropy gives its plan phases in this step. The conditional quantities at chosen times reach the engine as rows built already. Their plan gets phases in E-09. `run_transfer_entropy` still writes the geometry and the phases into `base_params` as well, because the data check, the count of samples and the permutation test read them there until E-09. A task of a plan with kinds decides the scaling of each stream from them. `_prepare_transfer` takes the kind of each series from the processors of the call, as `run()` does. `_joint_marginal_difference` had no other caller, so it went in this step. The field `Mode.run_terms` and `_transfer_terms` stay until E-09 moves the building of rows by offset into the engine. Established: with a continuous Y and a binned spike W, `conditional_transfer_entropy` gives 0.067927 bits before and after the step, the same to every digit (`plan/part2/established/e04_mixed_conditioning.py`). The old route left a part made of the histories of Y and W unscaled when their scalings differed. The new route gives the group the kind `'mixed'`. A group of that kind stays unscaled.
+
 ### E-05 Every mode trains from a row plan
 
 **After Part 1.** For part h, `RowPlan.of_pair` has a caller at analysis/rigorous.py:622 and

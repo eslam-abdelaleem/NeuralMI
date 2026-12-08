@@ -123,7 +123,12 @@ def terms_rung(plan: RowPlan, _y, params: Dict[str, Any], sweep_grid: Optional[D
     train in sequence inside its task, because the ladder takes the workers (``workers_for``).
     """
     kind = QUANTITIES[quantity]
-    results = estimate_terms(plan, kind, params, sweep_grid)
+    return rung_of(kind, estimate_terms(plan, kind, params, sweep_grid))
+
+
+def rung_of(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """One rung of the ladder of ``kind`` from the task results of its terms: the terms combined
+    (:func:`combine_results`) and read as a rung (:func:`neural_mi.analysis.quantity.rung`)."""
     combined = combine_results(kind, results, warn=True)
     raw = {**combined['means'], **{term.raw: results[term.key] for term in kind.terms}}
     return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)

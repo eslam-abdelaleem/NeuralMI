@@ -111,7 +111,6 @@ _REPEATED_DEFAULTS = {
     ('analysis/rigorous.py', 'run_rigorous_scalar_analysis'): ('E-12', (
         'gamma_range', 'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'residual_threshold',
         'leverage_threshold', 'left_out_share')),
-    ('analysis/transfer.py', 'run_transfer_entropy'): ('E-12', ('n_workers',)),
     ('run.py', '_run_flat'): ('E-12', (
         'output_units', 'show_progress', 'split_mode', 'train_fraction', 'n_test_blocks', 'split_gap_fraction',
         'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'max_eval_samples', 'track_spectral_history',

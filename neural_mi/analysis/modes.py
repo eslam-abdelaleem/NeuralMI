@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from neural_mi.data.processors import stream_kind_of
 from neural_mi.defaults import default_of
 from neural_mi.analysis.assemble import (convert_record, embedding_values, network_values, single_network_rows,
                                          NETWORK_KEYS)
@@ -192,14 +193,15 @@ def _rigorous_produced(rows, details, config_keys):
 # Difference quantities: conditional, transfer, interaction
 # ---------------------------------------------------------------------------
 
-def _combined(kind, raw, n_repeats, scale, report=None):
+def _combined(kind, raw, n_repeats, scale, report=None, raw_key='mi_raw'):
     """One direction of a difference quantity, combined by the rule every combined quantity follows
     (:func:`neural_mi.analysis.estimate.combine_results`), padded to ``n_repeats`` and in the reported units.
     ``raw`` holds the task results of each term under its ``raw`` key. ``report``, the parameters of the
-    configuration, asks for the log line and the warnings of the combination (``report_combination``)."""
+    configuration, asks for the log line and the warnings of the combination (``report_combination``).
+    ``raw_key`` is where the row keeps the measured value."""
     combined = combine_results(kind, {term.key: raw.get(term.raw) for term in kind.terms}, warn=report is not None)
     if report is not None:
-        report_combination(kind, combined, report)
+        report_combination(kind, combined, report, raw_key=raw_key)
 
     def padded(values):
         return [v * scale for v in values] + [math.nan] * (n_repeats - len(values))
@@ -223,7 +225,8 @@ def _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
     n = len(run_ids)
     values, components, failed = _combined(kind, raw, n, scale, report=report)
     if bidirectional:
-        back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale)
+        back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
+                                                              report=report, raw_key='te_yx_raw')
     rows, trainings = [], []
     for i, rid in enumerate(run_ids):
         comp = {col: vals[i] for col, vals in components.items()}
@@ -283,14 +286,14 @@ def produce_difference(mode, x, y, w, base_params, grid, *, to_bits, ctx, n_work
     for cid, cfg in enumerate(configs):
         params = merge_grid_values(base_params, cfg)
         if spec.run_terms is not None:
-            # Transfer entropy builds the rows of its terms itself and reports their combination.
-            raw, report = spec.run_terms(x, y, w, params, repeat_grid, ctx, n_workers), None
+            # Transfer entropy builds the plans of its histories from the series of the configuration.
+            raw = spec.run_terms(x, y, w, params, repeat_grid, ctx, n_workers)
         else:
             # x is the plan of X, W and Y, whose rows every term reads (neural_mi/data/plan.py).
             results = estimate_terms(x, kind, params, repeat_grid, n_workers)
-            raw, report = {term.raw: results[term.key] for term in kind.terms}, params
+            raw = {term.raw: results[term.key] for term in kind.terms}
         cfg_rows, trainings = _difference_rows(mode, raw, cid, cfg, config_keys, run_ids, to_bits,
-                                               bidirectional=bidirectional, report=report)
+                                               bidirectional=bidirectional, report=params)
         rows.extend(cfg_rows)
         details[cid] = {'trainings': pd.DataFrame(trainings)}
         if raw.get('n_samples') is not None:
@@ -605,8 +608,13 @@ def _prepare_transfer(call) -> Dict[str, Any]:
     base_params['processor_type_y'] = None
     for key in ('processor_params_x', 'processor_params_y'):
         base_params[key] = {**(base_params.get(key) or {}), 'preprocessed': True}
+    # The kind of the rows of each series, as run() decided it before the processors were cleared above. Each
+    # group of histories takes its kind from the series it reads (data.offsets.plan_by_offsets).
+    kinds = {'x': stream_kind_of(call.processor_type_x, call.processor_params_x),
+             'y': stream_kind_of(call.processor_type_y, call.processor_params_y),
+             'w': stream_kind_of(call.w_processor_type, call.w_processor_params)}
     ctx = {'history_window': history_window, 'prediction_horizon': prediction_horizon,
-           'stride': call.stride, 'bidirectional': call.bidirectional}
+           'stride': call.stride, 'bidirectional': call.bidirectional, 'kinds': kinds}
     call.record['history_window'] = history_window
     # The histories are rows in time order, recorded before anything reads
     # them: the ladder's chunks, the permutation's blocks.
@@ -631,7 +639,7 @@ def _prepare_transfer(call) -> Dict[str, Any]:
         ctx.update(_rigorous_terms(
             call, extra_data={'w_data': call.w_run} if call.w_run is not None else None,
             extra_kwargs={'history_window': history_window, 'prediction_horizon': prediction_horizon,
-                          'stride': call.stride}))
+                          'stride': call.stride, 'kinds': kinds}))
     return ctx
 
 
@@ -642,7 +650,7 @@ def _transfer_terms(x, y, w, params, repeat_grid, ctx, n_workers):
                                 prediction_horizon=ctx.get('prediction_horizon', 1),
                                 stride=ctx.get('stride', 1), sweep_grid=repeat_grid,
                                 n_workers=n_workers, bidirectional=bool(ctx.get('bidirectional')),
-                                w_data=w)
+                                w_data=w, kinds=ctx.get('kinds'))
 
 
 # ---------------------------------------------------------------------------

@@ -19,6 +19,7 @@ import torch
 
 from neural_mi.config import Processing
 from neural_mi.data.handler import create_dataset
+from neural_mi.data.plan import RowPlan, Stream
 from neural_mi.data.rows import RowGeometry, offset_rows, window_rows
 from neural_mi.defaults import stream_processing
 from neural_mi.messages import user_stacklevel
@@ -218,6 +219,31 @@ def spec_geometry(spec: Dict[str, Any], stride: int = 1) -> RowGeometry:
     group to the latest, and consecutive rows start ``stride`` steps apart."""
     offsets = [o for group in ('A', 'B', 'C') for (_, o) in (spec.get(group) or [])]
     return offset_rows(max(offsets) - min(offsets) + 1, stride)
+
+
+def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, shift: bool = False,
+                    kinds: Optional[Dict[str, str]] = None) -> RowPlan:
+    """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
+    (:func:`build_rows`) as the streams ``x``, ``y`` and ``w`` of one plan.
+
+    The plan carries the geometry of the rows. Rows that a stride thins and that shift are built at
+    every step, and a term keeps one in every ``stride`` (the plan's ``phases``). ``kinds`` gives the
+    kind of the rows of each series. A group of series of one kind has that kind, and a group that
+    mixes kinds is ``'mixed'``.
+    """
+    phases = stride if stride > 1 and shift else 1
+    a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride)
+    streams = OrderedDict(x=Stream(a), y=Stream(b))
+    if c is not None:
+        streams['w'] = Stream(c)
+    group_kinds = None
+    if kinds is not None:
+        def kind_of(group):
+            found = {kinds.get(name, 'continuous') for name, _ in (spec.get(group) or [])}
+            return found.pop() if len(found) == 1 else 'mixed'
+        group_kinds = {name: kind_of(group) for name, group in (('x', 'A'), ('y', 'B'), ('w', 'C'))
+                       if name in streams}
+    return RowPlan(streams, row_geometry=spec_geometry(spec, stride), phases=phases, kinds=group_kinds)
 
 
 def build_rows(series: Dict[str, Any], spec: Dict[str, Any],

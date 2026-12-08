@@ -147,78 +147,51 @@ class TestSweepMechanics:
         assert any('dataset_device' in m for m in warning_msgs)
 
 
-class TestJointMarginalDifference:
-    """The shared joint/marginal/difference helper used by conditional MI,
-        transfer entropy and interaction information.
-    """
+class TestTwoTermDifference:
+    """The difference of two terms, through the kind of conditional MI (neural_mi/analysis/estimate.py)."""
 
-    def _patch_sweep(self, monkeypatch, joint_vals, marginal_vals):
-        """Make ParameterSweep.run() return canned train_mi values in sequence: marginal_vals on the first call
-        (the conditioning term trains first), joint_vals on the second."""
-        from neural_mi.analysis import sweep as sweep_module
-        calls = {'n': 0}
+    @staticmethod
+    def _combined(joint_vals, marginal_vals):
+        from neural_mi.analysis.estimate import combine_results
+        from neural_mi.analysis.quantity import QUANTITIES
+        kind = QUANTITIES['conditional']
+        results = {'mi_xw_y': [{'train_mi': v} for v in joint_vals],
+                   'mi_w_y': [{'train_mi': v} for v in marginal_vals]}
+        return kind, combine_results(kind, results)
 
-        def fake_run(self, sweep_grid=None, n_workers=1, **kwargs):
-            calls['n'] += 1
-            return [{'train_mi': v} for v in (marginal_vals if calls['n'] == 1 else joint_vals)]
-
-        monkeypatch.setattr(sweep_module.ParameterSweep, 'run', fake_run)
-
-    def test_computes_correct_difference(self, monkeypatch):
-        from neural_mi.analysis.sweep import _joint_marginal_difference
-        self._patch_sweep(monkeypatch, joint_vals=[2.0, 2.2], marginal_vals=[0.5, 0.7])
-        diff, mi_joint, mi_marginal, res_j, res_m, per_run = _joint_marginal_difference(
-            None, None, None, None, {}, None, 1,
-            quantity_name="Test Quantity", joint_label="J", marginal_label="M",
-            joint_key="j_key", marginal_key="m_key",
-        )
-        assert mi_joint == pytest.approx(2.1)
-        assert mi_marginal == pytest.approx(0.6)
-        assert diff == pytest.approx(1.5)
-        assert len(res_j) == 2 and len(res_m) == 2
+    def test_computes_correct_difference(self):
+        _, combined = self._combined([2.0, 2.2], [0.5, 0.7])
+        assert combined['means']['mi_xw_y'] == pytest.approx(2.1)
+        assert combined['means']['mi_w_y'] == pytest.approx(0.6)
+        assert combined['value'] == pytest.approx(1.5)
         # The per-run values come back so callers can take the spread of the
         # difference, which averaging each component separately cannot give.
-        assert per_run == ([2.0, 2.2], [0.5, 0.7])
+        assert combined['per_run'] == ([2.0, 2.2], [0.5, 0.7])
 
     def test_raises_when_joint_runs_all_fail(self, monkeypatch):
-        from neural_mi.analysis.sweep import _joint_marginal_difference
-        from neural_mi.analysis import sweep as sweep_module
+        from collections import OrderedDict
+        from neural_mi.analysis import estimate
+        from neural_mi.data.plan import RowPlan, Stream
+        monkeypatch.setattr(estimate, 'run_tasks', lambda tasks, *a, **k: [{'no_mi_here': True}] * len(tasks))
+        plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
+        with pytest.raises(RuntimeError, match="Conditional MI.*I\\(X,W;Y\\)"):
+            estimate.estimate_terms(plan, 'conditional', {})
 
-        def fake_run(self, sweep_grid=None, n_workers=1, **kwargs):
-            return [{'no_mi_here': True}]  # no 'train_mi' key -> filtered out
+    def test_negative_difference_warns_with_the_keys_of_the_terms(self):
+        """The warning names the keys under which the terms are reported."""
+        from neural_mi.analysis.estimate import report_combination
+        kind, combined = self._combined([0.1], [0.9])
+        with pytest.warns(UserWarning, match="mi_xw_y.*mi_w_y"):
+            report_combination(kind, combined, {})
+        # The producer reports the negative value as 0 and keeps the measured value.
+        assert combined['value'] == pytest.approx(-0.8)
 
-        monkeypatch.setattr(sweep_module.ParameterSweep, 'run', fake_run)
-        with pytest.raises(RuntimeError, match="Test Quantity.*I\\(J\\)"):
-            _joint_marginal_difference(
-                None, None, None, None, {}, None, 1,
-                quantity_name="Test Quantity", joint_label="J", marginal_label="M",
-                joint_key="j_key", marginal_key="m_key",
-            )
-
-    def test_negative_difference_warns_with_correct_dict_keys(self, monkeypatch):
-        """The warning must name *this call's* joint_key/marginal_key, not a
-        hardcoded pair from one of the three original call sites."""
-        from neural_mi.analysis.sweep import _joint_marginal_difference
-        self._patch_sweep(monkeypatch, joint_vals=[0.1], marginal_vals=[0.9])
-        with pytest.warns(UserWarning, match="my_joint_key.*my_marginal_key"):
-            diff, *_ = _joint_marginal_difference(
-                None, None, None, None, {}, None, 1,
-                quantity_name="Test Quantity", joint_label="J", marginal_label="M",
-                joint_key="my_joint_key", marginal_key="my_marginal_key",
-            )
-        # The quantity cannot be negative, so it is reported as 0.
-        assert diff == 0.0
-
-    def test_positive_difference_does_not_warn(self, monkeypatch):
-        from neural_mi.analysis.sweep import _joint_marginal_difference
-        self._patch_sweep(monkeypatch, joint_vals=[0.9], marginal_vals=[0.1])
+    def test_positive_difference_does_not_warn(self):
+        from neural_mi.analysis.estimate import report_combination
+        kind, combined = self._combined([0.9], [0.1])
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            _joint_marginal_difference(
-                None, None, None, None, {}, None, 1,
-                quantity_name="Test Quantity", joint_label="J", marginal_label="M",
-                joint_key="j_key", marginal_key="m_key",
-            )
+            report_combination(kind, combined, {})
         assert not any(issubclass(w.category, UserWarning) for w in caught)
 
 

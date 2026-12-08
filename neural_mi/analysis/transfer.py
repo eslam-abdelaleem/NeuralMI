@@ -16,10 +16,9 @@ import torch
 from typing import Dict, Any, Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.analysis.quantity import (QUANTITIES, amplification_factor, combined_spread, directionality_index,
-                                         rung, te_spec)
-from neural_mi.analysis.sweep import _joint_marginal_difference
-from neural_mi.data.offsets import build_rows, spec_geometry, validate_stride
+from neural_mi.analysis.estimate import estimate_terms, rung_of
+from neural_mi.analysis.quantity import QUANTITIES, te_spec
+from neural_mi.data.offsets import plan_by_offsets, spec_geometry, validate_stride
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
 from neural_mi.messages import logger
 
@@ -31,25 +30,24 @@ def run_transfer_entropy(
     history_window: int,
     prediction_horizon: int = 1,
     sweep_grid: Optional[Dict[str, Any]] = None,
-    n_workers: int = 1,
+    n_workers: Optional[int] = None,
     bidirectional: bool = default_of('bidirectional'),
     w_data: Optional[torch.Tensor] = None,
     stride: int = 1,
+    kinds: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
-    """Estimates transfer entropy TE(X→Y), and optionally TE(Y→X).
+    """Train the terms of transfer entropy TE(X→Y), and with ``bidirectional`` those of TE(Y→X).
 
-    Uses the chain-rule identity:
-        TE(X→Y) = I(x_past, y_past ; y_future) - I(y_past ; y_future)
-
-    Both component MI values are estimated via ``ParameterSweep``.
+    TE(X→Y) = I(x_past, y_past ; y_future) - I(y_past ; y_future). The histories come from the raw series
+    through the one builder of rows by offset, as one row plan of the three groups of
+    :func:`neural_mi.analysis.quantity.te_spec` (:func:`neural_mi.data.offsets.plan_by_offsets`). The other
+    direction reads a second plan with the roles of X and Y swapped. Every term trains through
+    :func:`neural_mi.analysis.estimate.estimate_terms`, and the caller combines the terms.
 
     Parameters
     ----------
-    x_data : torch.Tensor
-        Raw time-series data for X, shape ``(T, n_channels_x)``.
-        2-D (no windowing dimension yet), windows are built internally.
-    y_data : torch.Tensor
-        Raw time-series data for Y, shape ``(T, n_channels_y)``.
+    x_data, y_data : torch.Tensor
+        The raw series of X and Y, of shape ``(T, n_channels)``.
     base_params : Dict[str, Any]
         Fixed parameters for the MI estimator. ``embedding_model`` should be
         compatible with temporal data, such as ``'tcn'``.
@@ -58,157 +56,60 @@ def run_transfer_entropy(
     prediction_horizon : int, optional
         Number of future samples to predict. Defaults to 1.
     sweep_grid : Dict[str, List], optional
-        Optional hyperparameter grid passed to both sweep runs.
+        Optional hyperparameter grid passed to every term.
     n_workers : int, optional
-        Number of parallel workers. Defaults to 1.
+        Number of parallel workers.
     bidirectional : bool, optional
-        If True, also compute TE(Y→X) and return a directionality index.
-        Defaults to False.
+        If True, also train the terms of TE(Y→X).
     w_data : torch.Tensor, optional
-        Raw time-series data for a third conditioning signal W, shape
-        ``(T, n_channels_w)``. When provided, computes *conditional* transfer
-        entropy TE(X→Y|W) = I(y_future; x_past | y_past, w_past) instead of
-        plain TE(X→Y). W_past (built the same way as X_past/Y_past, same
-        ``history_window``) is folded into both the joint and marginal
-        conditioning arrays. ``None`` (the default) gives plain TE. Applied to
-        both directions when ``bidirectional=True``.
+        The raw series of a third signal W. Its history joins the conditioning
+        set of both terms, which gives conditional transfer entropy
+        TE(X→Y|W) = I(y_future; x_past | y_past, w_past).
+    stride : int, optional
+        One history in every ``stride`` steps.
+    kinds : Dict[str, str], optional
+        The kind of the rows of each series, from which each group of histories
+        takes the kind that decides how its encoder scales it.
 
     Returns
     -------
     Dict[str, Any]
-        Dictionary with keys:
-
-        - ``'te_xy'`` (float): point estimate of TE(X→Y).
-        - ``'te_estimate'`` (float): alias for ``te_xy``.
-        - The key of each term of ``QUANTITIES['transfer_entropy']``: the mean of the term, I(x_past, y_past ;
-          y_future) and I(y_past ; y_future). Its ``raw`` key holds its task results.
-        - ``'amplification_factor'`` (float): error-amplification factor for
-          TE(X→Y), ``(|I(xy_past;y_future)| + |I(y_past;y_future)|) / |TE|``.
-          Transfer entropy is the most fragile quantity in the taxonomy on this
-          measure; a value >= 10 means the estimate is a small residual of two
-          much larger numbers.  ``'amplification_factor_yx'`` is the same for
-          TE(Y→X) when ``bidirectional=True``.  See
-          :func:`neural_mi.analysis.quantity.amplification_factor`.
-        - ``'n_samples'`` (int): number of valid sliding-window samples.
-        - ``'bidirectional'`` (bool): whether bidirectional TE was computed.
-
-        If ``bidirectional=True``, additionally:
-
-        - ``'te_yx'`` (float): point estimate of TE(Y→X).
-        - The key and the ``raw`` key of each term of ``QUANTITIES['transfer_entropy_reverse']``, as above.
-        - ``'directionality_index'`` (float): (TE_xy - TE_yx) / (|TE_xy| + |TE_yx|).
-          +1 = pure X→Y, -1 = pure Y→X, 0 = symmetric.
+        The task results of each term under its ``raw`` key (``QUANTITIES['transfer_entropy']`` and, with
+        ``bidirectional``, ``QUANTITIES['transfer_entropy_reverse']``), and ``'n_samples'``, the number of
+        histories that every term trains on.
     """
-    if x_data.ndim != 2 or y_data.ndim != 2:
-        raise ValueError(
-            "run_transfer_entropy expects 2-D inputs of shape (T, n_channels). "
-            f"Got x_data.ndim={x_data.ndim}, y_data.ndim={y_data.ndim}."
-        )
-    if x_data.shape[0] != y_data.shape[0]:
-        raise ValueError(
-            "x_data and y_data must have the same number of time points. "
-            f"Got {x_data.shape[0]} and {y_data.shape[0]}."
-        )
-
-    if not bidirectional:
-        logger.info(
-            "Computing TE(X→Y) only. In coupled systems, consider also computing TE(Y→X) "
-            "by swapping x_data and y_data and comparing both directions. Pass "
-            "bidirectional=True to compute both directions automatically and obtain "
-            "a directionality index."
-        )
-
-    logger.info(
-        f"Transfer Entropy: building windows "
-        f"(history_window={history_window}, prediction_horizon={prediction_horizon})..."
-    )
-    # The rows come from the one builder of rows by offset, which gives their
-    # geometry too, recorded for the leak check of every term's split
-    # (neural_mi/data/rows.py). The step is the real stride: at stride 1 a gap
-    # of one row buys one sample of separation.
     stride = validate_stride(stride, 'transfer entropy')
     series = {'x': x_data, 'y': y_data, **({'w': w_data} if w_data is not None else {})}
     with_w = w_data is not None
     base_params = dict(base_params)
     # Rows a stride thins shift under shift_windows: built at every step, of
     # which each task keeps one in every stride at a phase drawn each epoch.
-    phases = stride if stride > 1 and base_params.get('shift_windows') else 1
+    shift = bool(base_params.get('shift_windows'))
+    phases = stride if stride > 1 and shift else 1
     spec = te_spec(history_window, prediction_horizon, conditioned_on_w=with_w)
-    x_past, y_future, y_past_cond, _ = build_rows(series, spec, stride=1 if phases > 1 else stride)
+    plan = plan_by_offsets(series, spec, stride, shift, kinds)
     record_rows(base_params, spec_geometry(spec, stride))
     if phases > 1:
         base_params[PHASES_KEY] = phases
-    n_samples = kept_rows(x_past.shape[0], base_params)
+    n_samples = kept_rows(len(plan), base_params)
     logger.info(f"Transfer Entropy: {n_samples} valid samples.")
 
-    # The streams behind each term's inputs, which decide whether its encoder scales each part.
-    conditioning = ('y', 'w') if with_w else ('y',)
     forward = QUANTITIES['transfer_entropy']
-    joint, marginal = forward.terms
-    te, mi_joint, mi_marginal, results_joint, results_marginal, _per_run = _joint_marginal_difference(
-        (x_past, y_past_cond), y_future, y_past_cond, y_future,
-        base_params, sweep_grid, n_workers,
-        quantity_name=forward.label,
-        joint_label=joint.label, marginal_label=marginal.label,
-        joint_key=joint.key, marginal_key=marginal.key,
-        joint_streams=(('x', conditioning), 'y'), marginal_streams=((conditioning,), 'y'),
-    )
-
-    result = {
-        'te_xy': te,
-        'te_estimate': te,
-        joint.key: mi_joint,
-        marginal.key: mi_marginal,
-        'amplification_factor': amplification_factor([mi_joint, mi_marginal], te),
-        'mi_estimate_std': combined_spread(_per_run, (joint.sign, marginal.sign)),
-        joint.raw: results_joint,
-        marginal.raw: results_marginal,
-        'n_samples': n_samples,
-        'bidirectional': bidirectional,
-    }
-
+    results = estimate_terms(plan, forward, base_params, sweep_grid, n_workers)
+    raw = {term.raw: results[term.key] for term in forward.terms}
     if bidirectional:
         reverse = QUANTITIES[forward.reverse]
-        back_joint, back_marginal = reverse.terms
         logger.info(f"Transfer Entropy (bidirectional): estimating {reverse.label}...")
         # The same offsets with the roles of X and Y swapped, on the same rows.
-        y_past, x_future, x_past_cond, _ = build_rows(
-            series, te_spec(history_window, prediction_horizon, source='y', target='x',
-                            conditioned_on_w=with_w), stride=1 if phases > 1 else stride)
-
-        te_yx, mi_joint_yx, mi_marginal_yx, results_joint_yx, results_marginal_yx, _per_run_yx = _joint_marginal_difference(
-            (y_past, x_past_cond), x_future, x_past_cond, x_future,
-            base_params, sweep_grid, n_workers,
-            quantity_name=reverse.label,
-            joint_label=back_joint.label, marginal_label=back_marginal.label,
-            joint_key=back_joint.key, marginal_key=back_marginal.key, raw_key='te_yx_raw',
-            joint_streams=(('y', ('x', 'w') if with_w else ('x',)), 'x'),
-            marginal_streams=((('x', 'w') if with_w else ('x',),), 'x'),
-        )
-
-        # Directionality index: +1 = pure X→Y, -1 = pure Y→X, 0 = symmetric
-        index = directionality_index(te, te_yx)
-
-        logger.info(
-            f"TE(X→Y)={te:.4f}, TE(Y→X)={te_yx:.4f}, "
-            f"directionality_index={index:.4f}"
-        )
-        result.update({
-            'te_yx': te_yx,
-            back_joint.key: mi_joint_yx,
-            back_marginal.key: mi_marginal_yx,
-            'amplification_factor_yx': amplification_factor(
-                [mi_joint_yx, mi_marginal_yx], te_yx),
-            back_joint.raw: results_joint_yx,
-            back_marginal.raw: results_marginal_yx,
-            'directionality_index': index,
-        })
-
-    return result
+        back = plan_by_offsets(series, te_spec(history_window, prediction_horizon, source='y', target='x',
+                                               conditioned_on_w=with_w), stride, shift, kinds)
+        back_results = estimate_terms(back, reverse, base_params, sweep_grid, n_workers)
+        raw.update({term.raw: back_results[term.key] for term in reverse.terms})
+    return {**raw, 'n_samples': n_samples}
 
 
 def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
-                        prediction_horizon=1, w_data=None, stride=1) -> dict:
+                        prediction_horizon=1, w_data=None, stride=1, kinds=None) -> dict:
     """Top-level, picklable ``scalar_fn`` for rigorous bias correction of TE.
 
     ``run_rigorous_scalar_analysis`` dispatches many of these (one per
@@ -230,10 +131,10 @@ def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
         history_window=history_window,
         prediction_horizon=prediction_horizon,
         sweep_grid=sweep_grid,
-        n_workers=1,
         bidirectional=False,
         w_data=w_data,
         stride=stride,
+        kinds=kinds,
     )
     kind = QUANTITIES['transfer_entropy']
-    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)
+    return rung_of(kind, {term.key: raw[term.raw] for term in kind.terms})
