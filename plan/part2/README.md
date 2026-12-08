@@ -3126,7 +3126,7 @@ contain nothing.
 - [x] R-03 Estimators
 - [x] R-04 Processors
 - [x] R-05 The small sets of names
-- [ ] R-06 A test that the registries and the validator agree
+- [x] R-06 A test that the registries and the validator agree
 
 **E. Engine**
 - [ ] E-01 One function runs every list of tasks

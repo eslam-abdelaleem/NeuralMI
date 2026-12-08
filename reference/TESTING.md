@@ -58,6 +58,7 @@ Each file covers one functional area. Run
 | `test_characterisation.py` | the numbers of 60 small calls stay as they are. `tests/characterisation/cases.py` holds the calls: the ten modes, the twelve named functions, the three estimators, every form of data, a grid, the rigorous correction, the permutation test, the decoder, returned embeddings and a pool of two workers. Each call must give the numbers stored in `tests/characterisation/snapshot.json` within a relative tolerance of 1e-6. Training amplifies the rounding differences between machines, so the comparison skips on a machine with another platform or another version of Python, torch or numpy. `python -m tests.characterisation.record` writes the snapshot again |
 | `test_layers.py` | every module of the package sits in one layer of `LAYERS` and imports only from its own layer and the layers below it. No module of the package is imported inside a function. `UPWARD` and `INSIDE_FUNCTIONS` list the places where the package breaks these rules today, each with the step that removes it. An entry that no import matches fails the test, so both lists can only shrink |
 | `test_public_surface.py` | the public surface is the one recorded in `tests/public_surface.txt`. The surface is the names in `neural_mi.__all__`, the parameters of each public function with their defaults, and the fields of each public dataclass with their defaults. A change of the surface that is meant writes the file again with `python -m tests.test_public_surface`, so that the diff of the file shows the change |
+| `test_registries.py` | every value that the check of the settings allows comes from a table of the code, and every name of a table passes the check. The tables are those of the critics, encoders, estimators, optimisers, schedulers, activations and processors, and the constants of the split modes, the units, the norm layers and the input scaling. A name added to a table therefore needs no other edit to be accepted |
 
 ### The shared result and the reference pages
 
@@ -209,6 +210,7 @@ Each file covers one functional area. Run
 | a number that moved in a change that should keep every number | `test_characterisation.py` |
 | an import that points to a higher layer, or an import inside a function | `test_layers.py` |
 | a public name, parameter or default that changed | `test_public_surface.py` |
+| a name that a table has but the check of the settings refuses, or a list of allowed values written by hand | `test_registries.py` |
 | a column, row or field of `Results` missing or misplaced | `test_contract.py`, `test_results.py` |
 | a reference page that no longer matches the code | `test_docs_drift.py` |
 | a permutation null or p-value | `test_permutation.py` |

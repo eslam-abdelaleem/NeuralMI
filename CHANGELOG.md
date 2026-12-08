@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: the tables of names and the check of the settings agree
+
+`tests/test_registries.py` checks that every value that the check of the settings allows comes from a table of the code, and that every name of a table passes the check. It covers the tables of the critics, encoders, estimators, optimisers, schedulers, activations and processors, and the constants of the split modes, the units, the norm layers and the input scaling. A name added to a table is therefore accepted with no other edit.
+
 ### Changed: the allowed values of four settings are constants beside their code
 
 The check of the settings wrote the values of `split_mode`, `output_units`, `norm_layer` and `input_scaling` as lists of its own. Each set is now a constant beside the code that reads it: `SPLIT_MODES` in `training/trainer.py`, `UNITS` in `units.py`, `INPUT_SCALINGS` in `data/processors.py`, and for `norm_layer` the kinds `NORM_LAYERS` that `models/embeddings.py` builds with the values `NO_NORM_LAYER` that `defaults.py` reads as no norm layer. `ALLOWED_VALUES` is built from these constants and from the tables of the earlier steps. The refusal of an unknown kind of norm layer inside the encoders lists the kinds from the constant. No number changes.

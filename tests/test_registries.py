@@ -1,0 +1,70 @@
+"""Each table of names in the code is the one list of its names.
+
+The check of the settings (``ALLOWED_VALUES`` in ``neural_mi/validation.py``) limits ten settings to sets of
+values. It reads the names of the critics, encoders, estimators, optimisers, schedulers and activations from
+their tables, and the values of four more settings from constants beside the code that reads them. The
+processors are the records of ``PROCESSORS``. These tests check that every name of a table passes the check and
+that every value the check allows comes from a table. A name added to a table therefore needs no other edit to
+be accepted.
+"""
+import pytest
+
+from neural_mi.data.processors import INPUT_SCALINGS, PROCESSORS
+from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
+from neural_mi.estimators import ESTIMATORS
+from neural_mi.models.critics import CRITICS
+from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, NORM_LAYERS
+from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.trainer import SPLIT_MODES
+from neural_mi.units import UNITS
+from neural_mi.validation import ALLOWED_VALUES, ParameterValidator
+
+# Each setting whose values the check limits, with the tables of the code that hold the values, in the order
+# in which the check lists them.
+TABLES = {
+    'critic_type': (CRITICS,),
+    'embedding_model': (ENCODERS,),
+    'estimator_name': (ESTIMATORS,),
+    'optimizer': (_OPTIMIZERS,),
+    'scheduler': (_SCHEDULER_NAMES,),
+    'activation': (ACTIVATIONS,),
+    'split_mode': (SPLIT_MODES,),
+    'output_units': (UNITS,),
+    'norm_layer': (NO_NORM_LAYER, NORM_LAYERS),
+    'input_scaling': (INPUT_SCALINGS,),
+}
+
+
+def _names(key):
+    return [name for table in TABLES[key] for name in table]
+
+
+def test_every_limited_setting_reads_a_table():
+    """A setting that the check limits to a set of values names the tables of its values in TABLES."""
+    assert set(ALLOWED_VALUES) == set(TABLES)
+
+
+@pytest.mark.parametrize('key', sorted(TABLES))
+def test_the_check_allows_the_names_of_the_tables(key):
+    """The check allows the names of the tables in their order. It allows None as well where a setting can be
+    left unset."""
+    assert [value for value in ALLOWED_VALUES[key] if value is not None] == _names(key)
+
+
+@pytest.mark.parametrize('key,name', [(key, name) for key in sorted(TABLES) for name in _names(key)])
+def test_every_name_of_a_table_passes_the_check(key, name):
+    ParameterValidator({'base_params': {key: name}}).validate()
+
+
+def test_every_processor_has_a_record():
+    """The check reads the settings of a processor from PROCESSOR_DEFAULTS. Each processor there has a record,
+    and the record reads the same entry."""
+    assert set(PROCESSORS) == set(PROCESSOR_DEFAULTS)
+    for name, processor in PROCESSORS.items():
+        assert processor.settings is PROCESSOR_DEFAULTS[name]
+
+
+@pytest.mark.parametrize('processor', sorted(PROCESSORS))
+def test_every_processor_passes_the_check(processor):
+    ParameterValidator({'base_params': {}, 'processor_type_x': processor,
+                        'processor_params_x': dict(PROCESSOR_DEFAULTS[processor])}).validate()

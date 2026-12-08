@@ -438,3 +438,5 @@ allowed values for `reference/PARAMETERS.md`, and make it read the registries.
 
 **Done when.** The new test passes, and adding a name to a registry needs no other edit for
 validation to accept it.
+
+**As executed.** The test is `tests/test_registries.py`. It maps each of the ten settings of `ALLOWED_VALUES` to the tables of its values and fails when a setting has no entry there. It checks that the check allows exactly the names of the tables, in their order, and that each name passes `ParameterValidator`. It also checks that every processor of `PROCESSOR_DEFAULTS` has a record in `PROCESSORS` and passes the check of its settings. Two places still compare the processor of a stream with the names `'continuous'`, `'categorical'` and `'spike'`. `DataValidator` checks the form of the data with them and passes a processor that it does not name. `_shift_data` of `analysis/lag.py` shifts the data with them and refuses a processor that it does not name. E-10 moves the shift of a lag into the preparation loop of the engine.
