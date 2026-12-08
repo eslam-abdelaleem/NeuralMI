@@ -30,6 +30,7 @@ import torch
 from scipy.signal import lfilter
 from scipy.stats import norm
 
+from neural_mi.data.processors import stream_kind_of
 from neural_mi.messages import user_stacklevel
 
 # The rate quantities: their value is unchanged when each process is filtered invertibly by its own past.
@@ -300,16 +301,6 @@ def describe(preprocessing) -> Optional[Dict[str, str]]:
 # Applying them to the streams of a call
 # ---------------------------------------------------------------------------
 
-def stream_kind(data, processor: Optional[str]) -> str:
-    """``'spike'``, ``'categorical'``, ``'series'`` (a regularly sampled ``(T, C)`` stream) or ``'rows'``
-    (an array of rows built already, three or more dimensions)."""
-    if processor in ('spike', 'categorical'):
-        return processor
-    if isinstance(data, list):
-        return 'spike'
-    return 'series' if np.ndim(data) <= 2 else 'rows'
-
-
 def _as_array(data) -> np.ndarray:
     if torch.is_tensor(data):
         return data.detach().cpu().numpy().astype(float)
@@ -377,8 +368,11 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
     for name, data in streams.items():
         if data is None:
             continue
-        kind = stream_kind(data, processors.get(name))
-        if kind in ('spike', 'categorical'):
+        # A processor whose rows are not continuous builds them itself (data.processors.stream_kind_of). Spike
+        # times passed without a processor count as a spike stream.
+        processor = processors.get(name)
+        if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
+            kind = processor or 'spike'
             settings = ("its bin_size and normalize_bins" if kind == 'spike' else "its encoding")
             warnings.warn(
                 f"Preprocessing leaves {name}, a {kind} stream, as it is: its rows come from its "
@@ -388,14 +382,14 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 UserWarning, stacklevel=user_stacklevel())
             continue
         array = _as_array(data)
-        if kind == 'rows' and transforms['time'] is not None:
+        if array.ndim > 2 and transforms['time'] is not None:
             warnings.warn(
                 f"Preprocessing(time=...) leaves {name} as it is in time: it arrived as rows built "
                 f"already, {tuple(array.shape)}, and has no single series to filter. Pass the series, "
                 f"and let a processor or a named quantity build the rows.",
                 UserWarning, stacklevel=user_stacklevel())
         columns, layout = _channels_last(array)
-        if kind == 'series' and transforms['time'] is not None:
+        if array.ndim <= 2 and transforms['time'] is not None:
             columns = copy.deepcopy(transforms['time']).fit(columns).transform(columns)
         channel = transforms['channel']
         if channel is not None:

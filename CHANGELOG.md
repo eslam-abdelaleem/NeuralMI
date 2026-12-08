@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one vocabulary for the kind of a stream
+
+`preprocessing.stream_kind` is gone. The kind of a stream is the kind of the form of its processor (`stream_kind_of`): continuous, spike counts, spike times or categorical. The preprocessing and the data check leave a stream as it is when its processor gives rows that are not continuous. They tell a series from rows built already by the number of dimensions of the data. Spike times passed without a processor still count as a spike stream. No message and no number of the snapshot changed.
+
 ### Changed: the settings of a stream are resolved once
 
 `data.plan.resolve_streams` resolves the streams of a call once. It is the one place of the rule that Y and W read with X's processor and settings when they have none of their own (`defaults.stream_processing`). `run()` and `create_dataset` call it. It fills every setting of a stream from the schema. It refuses a setting that the processor does not take and a window, a rate or a step that is not a positive number. The validator no longer checks the settings of a stream, because their resolution does. The record of a call holds every stream as a resolved `Stream`, and the settings of the call hold every setting of X and Y, the defaults included. A task reads them there, so `pair_plan` and `merge_grid_values` no longer apply the rule again, and `offsets.resolve_stream_processing` is gone. Each windower takes a resolved stream in place of keyword arguments with their own defaults, and each form of a processor names the settings that its class reads. The spike processor warns about a setting or a time vector that it does not read where the streams are resolved, once for a call whatever its number of workers. The warning about a low retention is raised once where the call plans its rows, and by `create_dataset`. `reset_retention_warnings` and the sets that suppressed repeats inside one process are gone. `collect_repeats` groups every repeat. No number of the snapshot changed.

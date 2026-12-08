@@ -329,6 +329,8 @@ same property of a stream.
 
 **Done when.** `stream_kind` is defined once.
 
+**As executed.** `stream_kind` of `preprocessing.py` is gone, so the kind of a stream has one definition, `stream_kind_of` of the record. The kind of the record decides whether a processor builds the rows of a stream. The shape of the data decides whether a continuous stream is a series or rows built already, because no processor says that. The two callers derive both in two lines each. A list passed without a processor still counts as spike times, as before. No message and no number of the snapshot changed.
+
 ### W-09 The modules of `data/` in layers
 
 **Why.** `handler.py` and `plan.py` import each other (handler.py:531 and 866, plan.py:128, 289 and

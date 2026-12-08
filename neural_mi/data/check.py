@@ -14,7 +14,8 @@ import torch
 
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.preprocessing import ARWhitening, constant_channels, describe, stream_kind
+from neural_mi.data.processors import stream_kind_of
+from neural_mi.preprocessing import ARWhitening, constant_channels, describe
 
 
 def _spike_population_extent(spikes: list, base_params: dict, side: str = 'x') -> Tuple[float, float]:
@@ -137,10 +138,13 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     for name, data in streams.items():
         if data is None:
             continue
-        kind = stream_kind(data, processors.get(name))
-        if kind in ('spike', 'categorical'):
-            parts.append(f"{name}: {kind}, rows built by its processor")
+        # A processor whose rows are not continuous builds them itself (data.processors.stream_kind_of). Spike
+        # times passed without a processor count as a spike stream.
+        processor = processors.get(name)
+        if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
+            parts.append(f"{name}: {processor or 'spike'}, rows built by its processor")
             continue
+        series = np.ndim(data) <= 2
         scaled = bool(encoder_scales.get(name, False) if isinstance(encoder_scales, dict) else encoder_scales)
         finite, mean, std = _channel_moments(data, rows)
         if not finite.all():
@@ -202,7 +206,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"close together. Preprocessing(channel='copula') maps each channel through its ranks to a "
                     f"normal distribution before the rows are built, which leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
-        if rate and kind == 'series' and live.size and len(data) > 2:
+        if rate and series and live.size and len(data) > 2:
             columns = _channel_view(data[:rows]).astype(float)
             ar = ARWhitening().fit(columns[:, [j for j in range(columns.shape[1]) if j not in constant]])
             share = max(ar.predicted_)
