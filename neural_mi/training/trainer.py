@@ -23,15 +23,13 @@ from neural_mi.models.critics import _batch_size_of
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
-from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, falls_short, standard_error,
-                                     stands_above_zero, top_band, warn_about_ceiling, warn_about_curve,
-                                     warn_about_gap)
+from neural_mi.training.epochs import (EPOCH_RULES, EvalRows, Reading, band_floor, choose_epoch, diagnose,
+                                     standard_error, top_band)
 from neural_mi.training.spectrum import (compute_cross_covariance_rotation, compute_cross_covariance_spectrum,
                                          compute_spectral_metrics)
 from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.training.augmentations import apply_augmentations
-from neural_mi.training.split import (create_blocked_split, create_random_split, select_eval_indices,
-                                      too_few_held_out)
+from neural_mi.training.split import create_blocked_split, create_random_split, select_eval_indices
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
@@ -725,22 +723,23 @@ class Trainer:
                 _eval_y_source[_eval_test_idx, ...], max_eval_samples, all_rows=True)
             final_train_mi, _train_se = self._train_side(_train_x, _train_y, max_eval_samples)
         
-        _scale = nats_to_bits  # 1/ln(2) for bits, 1.0 for nats -- same scale as every other reported MI
-        _units = output_units
-
-        # Ceiling diagnostics, for every estimator: even one without a hard
-        # ceiling is informative about its distance from log(n_eval).
-        # `eval_size` is the held-out sample count, and `train_eval_size` the
-        # count behind the reported estimate (`train_mi`). They can differ, so
-        # each has its own name and ceiling. Each side evaluates every row of its
-        # subset, in blocks of at most max_eval_samples rows when the subset is
-        # larger. Each block's rows are its own negatives, so the rows of one
-        # block set the ceiling.
-        _eval_size = actual_test_subset_size if actual_test_subset_size > 0 else None
-        _train_eval_size = actual_train_subset_size if actual_train_subset_size > 0 else None
-        _test_ceiling_mi = (np.log(_test_block_size) * _scale) if _test_block_size and _test_block_size >= 2 else None
-        _train_ceiling_mi = (np.log(_train_block_size) * _scale) if _train_block_size and _train_block_size >= 2 else None
-        _test_saturation = (final_test_mi * _scale / _test_ceiling_mi) if _test_ceiling_mi else None
+        # The network at the conservative epoch: the first epoch whose smoothed test MI reaches peak_fraction of
+        # the maximum, when that is earlier than the epoch read. Its network is evaluated afresh, then the
+        # best-epoch network is restored.
+        _at_band.setdefault(best_ep, final_train_mi)
+        _conservative_ep = _conservative_train_mi = _conservative_se = None
+        if peak_fraction < 1.0:
+            _peak = _smoothed_history[peak_ep]
+            _conservative_ep = (min(best_ep, int(np.flatnonzero(_smoothed_history >= peak_fraction * _peak)[0]))
+                                if _peak > 0 else best_ep)
+            if _conservative_ep != best_ep:
+                self.model.load_state_dict(_states[_conservative_ep])
+                with torch.no_grad():
+                    _conservative_train_mi, _conservative_se = self._train_side(_train_x, _train_y,
+                                                                                max_eval_samples)
+                self.model.load_state_dict(best_model_state)
+            else:
+                _conservative_train_mi = final_train_mi
 
         _rows = max(actual_train_subset_size, epoch_train_n if _do_epoch_train_eval else 0)
         if _rows > max_eval_samples:
@@ -752,191 +751,22 @@ class Trainer:
                 f"and the precision is that of all {_rows} rows. Raise max_eval_samples to evaluate "
                 f"in fewer, larger blocks if memory allows."
             )
-        # Does peak-epoch selection distinguish epochs at all? When the
-        # smoothed test trace rides near its ceiling for most of training, the
-        # argmax is close to a coin flip over flat noise, and the reported
-        # best_epoch is arbitrary.
-        _test_trace_saturated_fraction = None
-        if _test_ceiling_mi is not None and _smoothed_history.size > 0:
-            _valid = _smoothed_history[~np.isnan(_smoothed_history)]
-            if _valid.size > 0:
-                _test_trace_saturated_fraction = float(
-                    np.mean((_valid * _scale) > saturation_fraction * _test_ceiling_mi)
-                )
-                if _test_trace_saturated_fraction > saturated_epoch_fraction:
-                    warnings.warn(
-                        f"The chosen epoch may be unreliable. "
-                        f"{_test_trace_saturated_fraction:.0%} of the epochs of the smoothed held-out "
-                        f"curve lie above Training(saturation_fraction={saturation_fraction:g}) of its "
-                        f"ceiling ({_test_ceiling_mi:.3f} {_units}). That share is above "
-                        f"Training(saturated_epoch_fraction={saturated_epoch_fraction:g}). With so much of "
-                        f"the curve near its ceiling, the epoch that Training(epoch_rule=...) chooses is "
-                        f"close to arbitrary. Raise max_eval_samples, or set peak_fraction below 1 to take "
-                        f"the value at an earlier epoch, before the curve reaches its ceiling.",
-                        UserWarning, stacklevel=user_stacklevel()
-                    )
 
-        # All-negative flag (from test MI history; warning deferred until _raw_train_mi is set)
-        valid_history = [v for v in history if not np.isnan(v)]
-        _all_mi_negative = bool(valid_history and max(valid_history) <= 0)
-
-        # At this point the model is loaded at best_ep; final_train_mi is the fresh eval there.
-        _best_ep_train_mi = final_train_mi  # save for train_mi_at_peak reporting
-        _at_band.setdefault(best_ep, final_train_mi)
-        _band = (_at_band[band_first], _at_band[band_last])
-
-        # Conservative epoch: the first epoch whose smoothed test MI reaches
-        # peak_fraction of the maximum, when that is earlier than the epoch read.
-        # Its network is evaluated afresh, then the best-epoch network is restored.
-        _conservative_ep = None
-        _conservative_train_mi = None
-        _read_se = None
-        if peak_fraction < 1.0:
-            _peak = _smoothed_history[peak_ep]
-            _conservative_ep = (min(best_ep, int(np.flatnonzero(_smoothed_history >= peak_fraction * _peak)[0]))
-                                if _peak > 0 else best_ep)
-            if _conservative_ep != best_ep:
-                self.model.load_state_dict(_states[_conservative_ep])
-                with torch.no_grad():
-                    _conservative_train_mi, _read_se = self._train_side(_train_x, _train_y, max_eval_samples)
-                self.model.load_state_dict(best_model_state)
-            else:
-                _conservative_train_mi = _best_ep_train_mi
-
-        # Assign final_train_mi and _raw_train_mi
-        if _conservative_train_mi is not None:
-            final_train_mi = _conservative_train_mi
-            _raw_train_mi = _conservative_train_mi
-        else:
-            _raw_train_mi = _best_ep_train_mi  # peak_fraction == 1.0 path
-
-        # What the held-out curve says about the epoch read: its shape, and
-        # whether the estimate read at the band's two ends differs by more than
-        # band_share of the estimate. A curve that never rose above zero has its
-        # own message below, and so does a reading at or below zero.
-        _read_ep = best_ep if _conservative_ep is None else _conservative_ep
-        # The standard error of the estimate read: at the conservative epoch when peak_fraction chose one.
-        _read_se = _train_se if _read_se is None else _read_se
-        if curve_diagnosis == 'ok' and _raw_train_mi > 0 and abs(_band[1] - _band[0]) > band_share * _raw_train_mi:
-            curve_diagnosis = 'flat top'
-        # The held-out value of the network read: the curve at the epoch read, on the rows every epoch scores.
-        _held_at_read = final_test_mi if _read_ep == best_ep else history[_read_ep]
-
-        # All-negative warning and zeroing (now that _raw_train_mi is correctly set)
-        if _all_mi_negative:
-            warnings.warn(
-                f"All test MI values in the training history are non-positive "
-                f"(max test MI = {max(valid_history) * _scale:.4f} {_units} at epoch {best_ep}). "
-                f"The model learned no representation that generalises. This usually "
-                f"means {'too few epochs, ' if _ran_to_limit else ''}too high a learning rate or degenerate data. "
-                f"Train MI is reported as 0 {_units}. The raw train MI was "
-                f"{_raw_train_mi * _scale:.4f} {_units} and most likely reflects overfitting. "
-                f"{'Raise n_epochs, lower' if _ran_to_limit else 'Lower'} learning_rate or inspect the data.",
-                UserWarning,
-                stacklevel=user_stacklevel(),
-            )
-            final_train_mi = 0.0
-        elif final_train_mi is not None and final_train_mi < 0:
-            # The training-side value at the reported epoch came out below zero.
-            # MI cannot be negative, so it is reported as 0 like the case above,
-            # with the measured value kept as raw_train_mi. Whether the network
-            # learned something decides what that means: a network that learned nothing
-            # gives a held-out value within noise of zero, and a held-out value clearly
-            # above zero contradicts the negative training value
-            # (stands_above_zero, the rule that combining terms follows too).
-            if stands_above_zero(_held_at_read, _eval_size, clear_se):
-                warnings.warn(
-                    f"The train MI at the reported epoch is negative "
-                    f"({final_train_mi * _scale:.4f} {_units}) while the test MI "
-                    f"({_held_at_read * _scale:.4f} {_units}) stands more than Training(clear_se={clear_se:g}) standard "
-                    f"errors above zero on its {_eval_size} rows. The two values of the network "
-                    f"contradict each other, and MI cannot be negative. Train MI is reported as 0 "
-                    f"{_units} and the measured value is kept as raw_train_mi. This usually means "
-                    f"{'too few epochs or ' if _ran_to_limit else ''}too few samples for the network to learn the "
-                    f"dependence. Data far from unit scale can also cause it when the encoders do not scale "
-                    f"their input.",
-                    UserWarning,
-                    stacklevel=user_stacklevel(),
-                )
-            else:
-                warnings.warn(
-                    f"The train MI at the reported epoch is negative "
-                    f"({final_train_mi * _scale:.4f} {_units}) while the test MI "
-                    f"({_held_at_read * _scale:.4f} {_units}) is within Training(clear_se={clear_se:g}) standard errors "
-                    f"of zero on its {_eval_size} rows. The network learned nothing distinguishable "
-                    f"from zero. A dependence of zero gives the same result. Train MI is reported as "
-                    f"0 {_units} and the measured value is kept as raw_train_mi. When the data should "
-                    f"hold a dependence, {'more epochs or samples' if _ran_to_limit else 'more samples'} may "
-                    f"resolve it.",
-                    UserWarning,
-                    stacklevel=user_stacklevel(),
-                )
-            final_train_mi = 0.0
-
-        # The warnings about the value the run reports, now that it is final: the curve's (which states the
-        # values when the curve did not resolve), each side's ceiling, and a held-out value far below the
-        # estimate. A curve that never rose above zero has had its own message.
-        if not (curve_diagnosis == 'not resolved' and _all_mi_negative):
-            warn_about_curve(curve_diagnosis, _read_ep, peak_ep, _reach, n_epochs, _units,
-                             held_out=_eval_size if too_few_held_out(_eval_size or 0, batch_size) else None,
-                             values=(final_train_mi * _scale, _raw_train_mi * _scale, _held_at_read * _scale),
-                             band=(band_first, band_last, _band[0] * _scale, _band[1] * _scale),
-                             resolved_noise=resolved_noise, clear_se=clear_se, rising_noise=rising_noise,
-                             rising_epochs=rising_epochs, fall_noise=fall_noise, fast_epochs=fast_epochs,
-                             top_se=top_se, band_share=band_share, ran_to_limit=_ran_to_limit)
-        _train_saturation = (final_train_mi * _scale / _train_ceiling_mi) if _train_ceiling_mi else None
-        _ceiling_side = None
-        if self.log_n_ceiling and final_train_mi > 0:
-            _ceiling_side = warn_about_ceiling(
-                final_train_mi * _scale, _held_at_read * _scale, _train_ceiling_mi, _test_ceiling_mi,
-                _train_block_size, _test_block_size, len(test_idx), _units, ceiling_fraction)
-        if (curve_diagnosis != 'not resolved' and _ceiling_side != 'training'
-                and falls_short(final_train_mi, _held_at_read, _read_se, _eval_size, gap_share, clear_se)):
-            warn_about_gap(final_train_mi * _scale, _held_at_read * _scale, _units, gap_share, clear_se)
-
-        results = {
-            'train_mi': final_train_mi,
-            'raw_train_mi': _raw_train_mi,
-            'test_mi': final_test_mi,
-            'best_epoch': best_ep,
-            'peak_epoch': peak_ep,
-            'curve_diagnosis': curve_diagnosis,
-            'band_first_epoch': band_first,
-            'band_last_epoch': band_last,
-            'band_low': min(_band),
-            'band_high': max(_band),
-            'test_mi_history': history,
-            'all_mi_negative': _all_mi_negative,
-        }
+        # The values that the run reports, their ceilings and the warnings about them (epochs.diagnose).
+        results, _read_ep = diagnose(
+            Reading(history, _smoothed_history, best_ep, peak_ep, curve_diagnosis, (band_first, band_last),
+                    (_at_band[band_first], _at_band[band_last]), final_test_mi, final_train_mi, _train_se,
+                    n_epochs, reach=_reach, conservative_epoch=_conservative_ep,
+                    conservative_train_mi=_conservative_train_mi, conservative_se=_conservative_se),
+            EvalRows(actual_test_subset_size, _test_blocks, _test_block_size, actual_train_subset_size,
+                     _train_blocks, _train_block_size, len(test_idx), batch_size),
+            settings, output_units, nats_to_bits, self.log_n_ceiling)
         if _shifting_active:
-            # Any post-training read of the dataset (e.g. task.py's
-            # return_embeddings extraction) must use this frozen, pre-shift
-            # snapshot instead of dataset.x_data/y_data directly -- those
-            # rows reflect whatever shift was last applied during
-            # training, not the canonical view best_model_state was scored
-            # against.
+            # Any post-training read of the dataset (e.g. task.py's return_embeddings extraction) must use this
+            # frozen, pre-shift snapshot instead of dataset.x_data/y_data directly. Those rows reflect whatever
+            # shift was last applied during training, not the canonical view best_model_state was scored against.
             results['_frozen_eval_x'] = _eval_x_source
             results['_frozen_eval_y'] = _eval_y_source
-        if _eval_size is not None:
-            # eval_size, the held-out rows every evaluation scores. Its ceiling
-            # is log(rows per block), not log(batch_size).
-            results['eval_size'] = _eval_size
-            results['test_eval_blocks'] = _test_blocks
-            results['test_ceiling_mi'] = _test_ceiling_mi
-            results['test_saturation'] = _test_saturation
-        if _train_eval_size is not None:
-            # train_eval_size, the sample count behind the reported estimate
-            # (train_mi). It can exceed eval_size, and it is the ceiling that
-            # applies to the number the caller is shown.
-            results['train_eval_size'] = _train_eval_size
-            results['train_eval_blocks'] = _train_blocks
-            results['train_ceiling_mi'] = _train_ceiling_mi
-            results['train_saturation'] = _train_saturation
-        if _test_trace_saturated_fraction is not None:
-            results['test_trace_saturated_fraction'] = _test_trace_saturated_fraction
-        if _conservative_ep is not None:
-            results['conservative_epoch'] = _conservative_ep
-            results['train_mi_at_peak'] = _best_ep_train_mi
         if _do_epoch_train_eval:
             results['train_mi_history'] = train_history
 

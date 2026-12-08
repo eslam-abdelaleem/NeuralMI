@@ -33,12 +33,14 @@ Every threshold here is a setting of ``Training(...)``, with its default in
 :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`.
 """
 import warnings
-from typing import Optional, Tuple
+from dataclasses import dataclass
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from neural_mi.defaults import default_of
+from neural_mi.defaults import default_of, setting
 from neural_mi.messages import user_stacklevel
+from neural_mi.training.split import too_few_held_out
 
 EPOCH_RULES = ('plateau_start', 'peak')
 
@@ -295,3 +297,233 @@ def warn_about_ceiling(estimate: float, held: Optional[float], train_ceiling: Op
             UserWarning, stacklevel=user_stacklevel())
         return 'training'
     return None
+
+
+@dataclass
+class Reading:
+    """What a training run measured for the diagnosis of its held-out curve (:func:`diagnose`), in nats.
+
+    ``history`` is the held-out value of every epoch and ``smoothed`` the curve smoothed after training.
+    ``best_epoch``, ``peak_epoch`` and ``diagnosis`` come from :func:`choose_epoch`. ``band`` holds the first and
+    the last epoch of the band (:func:`top_band`), and ``band_values`` the training-side values of the networks
+    at these two epochs. ``test_mi`` and ``train_mi`` are the held-out and the training-side value of the network
+    at the best epoch, and ``train_se`` the standard error of the training-side value. With ``peak_fraction``
+    below 1 the run also reads a conservative epoch: ``conservative_epoch``, the training-side value of its
+    network and that value's standard error, which is ``None`` when the conservative epoch is the best epoch.
+    ``reach`` is the number of epochs that the smoothing reaches, and ``n_epochs`` the most epochs allowed.
+    """
+    history: List[float]
+    smoothed: np.ndarray
+    best_epoch: int
+    peak_epoch: int
+    diagnosis: str
+    band: Tuple[int, int]
+    band_values: Tuple[float, float]
+    test_mi: float
+    train_mi: float
+    train_se: float
+    n_epochs: int
+    reach: Optional[int] = None
+    conservative_epoch: Optional[int] = None
+    conservative_train_mi: Optional[float] = None
+    conservative_se: Optional[float] = None
+
+
+@dataclass
+class EvalRows:
+    """The rows on which a run evaluates its networks: ``eval_size`` held-out rows in ``test_blocks`` blocks of
+    at most ``test_block_size`` rows, ``train_size`` training rows behind the estimate in ``train_blocks`` blocks
+    of at most ``train_block_size`` rows, ``n_held_out`` held-out rows in all, and the ``batch_size`` of
+    training."""
+    eval_size: int
+    test_blocks: int
+    test_block_size: Optional[int]
+    train_size: int
+    train_blocks: int
+    train_block_size: Optional[int]
+    n_held_out: int
+    batch_size: int
+
+
+def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str, scale: float,
+             log_n_ceiling: bool) -> Tuple[Dict[str, Any], int]:
+    """The values that a run reports and the warnings about them, from what it measured (:class:`Reading`).
+
+    The reported value is the training-side value at the epoch read: the conservative epoch when
+    ``peak_fraction`` chose one, else the best epoch. A value below zero is reported as 0, with the measured value
+    kept as ``raw_train_mi``. The ceilings are the logarithms of the rows of one evaluation block of each side.
+    The thresholds of the warnings come from ``settings``. ``scale`` converts nats into ``units``, and
+    ``log_n_ceiling`` says whether the estimator cannot exceed the logarithm of the rows that it scores.
+
+    Returns the entries of the result and the epoch read.
+    """
+    saturation_fraction = setting(settings, 'saturation_fraction')
+    saturated_epoch_fraction = setting(settings, 'saturated_epoch_fraction')
+    band_share, clear_se = setting(settings, 'band_share'), setting(settings, 'clear_se')
+    top_se = setting(settings, 'top_se')
+    resolved_noise, rising_noise = setting(settings, 'resolved_noise'), setting(settings, 'rising_noise')
+    rising_epochs, fall_noise = setting(settings, 'rising_epochs'), setting(settings, 'fall_noise')
+    fast_epochs, ceiling_fraction = setting(settings, 'fast_epochs'), setting(settings, 'ceiling_fraction')
+    gap_share = setting(settings, 'gap_share')
+    history, smoothed, best_ep, peak_ep = r.history, r.smoothed, r.best_epoch, r.peak_epoch
+    # Whether training ran to n_epochs. A run that stopped earlier had stopped improving, so the messages
+    # suggest more epochs only when it did not.
+    ran_to_limit = len(history) == r.n_epochs
+
+    # Ceiling diagnostics, for every estimator: even one without a hard ceiling is informative about its distance
+    # from log(n_eval). `eval_size` is the held-out sample count, and `train_eval_size` the count behind the
+    # reported estimate (`train_mi`). They can differ, so each has its own name and ceiling. Each side evaluates
+    # every row of its subset, in blocks of at most max_eval_samples rows when the subset is larger. Each block's
+    # rows are its own negatives, so the rows of one block set the ceiling.
+    eval_size = rows.eval_size if rows.eval_size > 0 else None
+    train_eval_size = rows.train_size if rows.train_size > 0 else None
+    test_ceiling = (np.log(rows.test_block_size) * scale
+                    if rows.test_block_size and rows.test_block_size >= 2 else None)
+    train_ceiling = (np.log(rows.train_block_size) * scale
+                     if rows.train_block_size and rows.train_block_size >= 2 else None)
+    test_saturation = (r.test_mi * scale / test_ceiling) if test_ceiling else None
+
+    # Does peak-epoch selection distinguish epochs at all? When the smoothed test trace rides near its ceiling for
+    # most of training, the argmax is close to a coin flip over flat noise, and the reported best_epoch is
+    # arbitrary.
+    trace_saturated = None
+    if test_ceiling is not None and smoothed.size > 0:
+        valid = smoothed[~np.isnan(smoothed)]
+        if valid.size > 0:
+            trace_saturated = float(np.mean((valid * scale) > saturation_fraction * test_ceiling))
+            if trace_saturated > saturated_epoch_fraction:
+                warnings.warn(
+                    f"The chosen epoch may be unreliable. "
+                    f"{trace_saturated:.0%} of the epochs of the smoothed held-out "
+                    f"curve lie above Training(saturation_fraction={saturation_fraction:g}) of its "
+                    f"ceiling ({test_ceiling:.3f} {units}). That share is above "
+                    f"Training(saturated_epoch_fraction={saturated_epoch_fraction:g}). With so much of "
+                    f"the curve near its ceiling, the epoch that Training(epoch_rule=...) chooses is "
+                    f"close to arbitrary. Raise max_eval_samples, or set peak_fraction below 1 to take "
+                    f"the value at an earlier epoch, before the curve reaches its ceiling.",
+                    UserWarning, stacklevel=user_stacklevel()
+                )
+
+    # All-negative flag (from test MI history; the warning comes once raw_train_mi is set).
+    valid_history = [v for v in history if not np.isnan(v)]
+    all_negative = bool(valid_history and max(valid_history) <= 0)
+    band = r.band_values
+
+    # The value at the conservative epoch, when peak_fraction chose one, replaces the value at the best epoch.
+    if r.conservative_train_mi is not None:
+        final_train_mi = raw_train_mi = r.conservative_train_mi
+    else:
+        final_train_mi = raw_train_mi = r.train_mi
+
+    # What the held-out curve says about the epoch read: its shape, and whether the estimate read at the band's
+    # two ends differs by more than band_share of the estimate. A curve that never rose above zero has its own
+    # message below, and so does a reading at or below zero.
+    read_ep = best_ep if r.conservative_epoch is None else r.conservative_epoch
+    # The standard error of the estimate read: at the conservative epoch when peak_fraction chose one.
+    read_se = r.train_se if r.conservative_se is None else r.conservative_se
+    diagnosis = r.diagnosis
+    if diagnosis == 'ok' and raw_train_mi > 0 and abs(band[1] - band[0]) > band_share * raw_train_mi:
+        diagnosis = 'flat top'
+    # The held-out value of the network read: the curve at the epoch read, on the rows every epoch scores.
+    held_at_read = r.test_mi if read_ep == best_ep else history[read_ep]
+
+    # All-negative warning and zeroing (now that raw_train_mi is set)
+    if all_negative:
+        warnings.warn(
+            f"All test MI values in the training history are non-positive "
+            f"(max test MI = {max(valid_history) * scale:.4f} {units} at epoch {best_ep}). "
+            f"The model learned no representation that generalises. This usually "
+            f"means {'too few epochs, ' if ran_to_limit else ''}too high a learning rate or degenerate data. "
+            f"Train MI is reported as 0 {units}. The raw train MI was "
+            f"{raw_train_mi * scale:.4f} {units} and most likely reflects overfitting. "
+            f"{'Raise n_epochs, lower' if ran_to_limit else 'Lower'} learning_rate or inspect the data.",
+            UserWarning,
+            stacklevel=user_stacklevel(),
+        )
+        final_train_mi = 0.0
+    elif final_train_mi is not None and final_train_mi < 0:
+        # The training-side value at the reported epoch came out below zero. MI cannot be negative, so it is
+        # reported as 0 like the case above, with the measured value kept as raw_train_mi. Whether the network
+        # learned something decides what that means: a network that learned nothing gives a held-out value within
+        # noise of zero, and a held-out value clearly above zero contradicts the negative training value
+        # (stands_above_zero, the rule that combining terms follows too).
+        if stands_above_zero(held_at_read, eval_size, clear_se):
+            warnings.warn(
+                f"The train MI at the reported epoch is negative "
+                f"({final_train_mi * scale:.4f} {units}) while the test MI "
+                f"({held_at_read * scale:.4f} {units}) stands more than Training(clear_se={clear_se:g}) standard "
+                f"errors above zero on its {eval_size} rows. The two values of the network "
+                f"contradict each other, and MI cannot be negative. Train MI is reported as 0 "
+                f"{units} and the measured value is kept as raw_train_mi. This usually means "
+                f"{'too few epochs or ' if ran_to_limit else ''}too few samples for the network to learn the "
+                f"dependence. Data far from unit scale can also cause it when the encoders do not scale "
+                f"their input.",
+                UserWarning,
+                stacklevel=user_stacklevel(),
+            )
+        else:
+            warnings.warn(
+                f"The train MI at the reported epoch is negative "
+                f"({final_train_mi * scale:.4f} {units}) while the test MI "
+                f"({held_at_read * scale:.4f} {units}) is within Training(clear_se={clear_se:g}) standard errors "
+                f"of zero on its {eval_size} rows. The network learned nothing distinguishable "
+                f"from zero. A dependence of zero gives the same result. Train MI is reported as "
+                f"0 {units} and the measured value is kept as raw_train_mi. When the data should "
+                f"hold a dependence, {'more epochs or samples' if ran_to_limit else 'more samples'} may "
+                f"resolve it.",
+                UserWarning,
+                stacklevel=user_stacklevel(),
+            )
+        final_train_mi = 0.0
+
+    # The warnings about the value the run reports, now that it is final: the curve's (which states the values when
+    # the curve did not resolve), each side's ceiling, and a held-out value far below the estimate. A curve that
+    # never rose above zero has had its own message.
+    if not (diagnosis == 'not resolved' and all_negative):
+        warn_about_curve(diagnosis, read_ep, peak_ep, r.reach, r.n_epochs, units,
+                         held_out=eval_size if too_few_held_out(eval_size or 0, rows.batch_size) else None,
+                         values=(final_train_mi * scale, raw_train_mi * scale, held_at_read * scale),
+                         band=(r.band[0], r.band[1], band[0] * scale, band[1] * scale),
+                         resolved_noise=resolved_noise, clear_se=clear_se, rising_noise=rising_noise,
+                         rising_epochs=rising_epochs, fall_noise=fall_noise, fast_epochs=fast_epochs,
+                         top_se=top_se, band_share=band_share, ran_to_limit=ran_to_limit)
+    train_saturation = (final_train_mi * scale / train_ceiling) if train_ceiling else None
+    ceiling_side = None
+    if log_n_ceiling and final_train_mi > 0:
+        ceiling_side = warn_about_ceiling(
+            final_train_mi * scale, held_at_read * scale, train_ceiling, test_ceiling,
+            rows.train_block_size, rows.test_block_size, rows.n_held_out, units, ceiling_fraction)
+    if (diagnosis != 'not resolved' and ceiling_side != 'training'
+            and falls_short(final_train_mi, held_at_read, read_se, eval_size, gap_share, clear_se)):
+        warn_about_gap(final_train_mi * scale, held_at_read * scale, units, gap_share, clear_se)
+
+    out = {
+        'train_mi': final_train_mi,
+        'raw_train_mi': raw_train_mi,
+        'test_mi': r.test_mi,
+        'best_epoch': best_ep,
+        'peak_epoch': peak_ep,
+        'curve_diagnosis': diagnosis,
+        'band_first_epoch': r.band[0],
+        'band_last_epoch': r.band[1],
+        'band_low': min(band),
+        'band_high': max(band),
+        'test_mi_history': history,
+        'all_mi_negative': all_negative,
+    }
+    if eval_size is not None:
+        # eval_size, the held-out rows every evaluation scores. Its ceiling is log(rows per block), not
+        # log(batch_size).
+        out.update(eval_size=eval_size, test_eval_blocks=rows.test_blocks, test_ceiling_mi=test_ceiling,
+                   test_saturation=test_saturation)
+    if train_eval_size is not None:
+        # train_eval_size, the sample count behind the reported estimate (train_mi). It can exceed eval_size, and
+        # it is the ceiling that applies to the number the caller is shown.
+        out.update(train_eval_size=train_eval_size, train_eval_blocks=rows.train_blocks,
+                   train_ceiling_mi=train_ceiling, train_saturation=train_saturation)
+    if trace_saturated is not None:
+        out['test_trace_saturated_fraction'] = trace_saturated
+    if r.conservative_epoch is not None:
+        out['conservative_epoch'] = r.conservative_epoch
+        out['train_mi_at_peak'] = r.train_mi
+    return out, read_ep

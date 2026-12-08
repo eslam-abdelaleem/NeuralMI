@@ -94,15 +94,15 @@ class TestTheCurveWarningsNameIt:
         assert 'scores only 29 held-out rows' in noted and 'held-out rows' not in plain
 
     def test_the_trainer_passes_the_count_only_when_it_is_small(self, monkeypatch):
-        from neural_mi.training import trainer as trainer_module
+        from neural_mi.training import epochs as epochs_module
         seen = []
-        real = trainer_module.warn_about_curve
+        real = epochs_module.warn_about_curve
 
         def spy(*args, **kwargs):
             seen.append(kwargs.get('held_out'))
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(trainer_module, 'warn_about_curve', spy)
+        monkeypatch.setattr(epochs_module, 'warn_about_curve', spy)
         # A curve that never rises above zero gets the message about non-positive
         # values instead of these, so the small run trains until its curve does.
         for n, epochs in ((300, 30), (3000, 3)):
