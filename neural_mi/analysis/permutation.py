@@ -30,7 +30,6 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import torch
-from tqdm.auto import tqdm
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.assemble import aggregate
@@ -39,8 +38,7 @@ from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.shift_windowing import seconds_to_samples
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.parallel import CapturedTask, released
-from neural_mi.parallel import worker_pool
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
 from neural_mi.data.plan import RowPlan
 
@@ -257,13 +255,7 @@ def permutation_nulls(mode: str, x, y, w, base_params: Dict[str, Any], grid, *, 
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials for mode='{mode}' across "
                 f"{n_workers} worker(s).")
-    if n_workers > 1 and n_permutations > 1:
-        with worker_pool(min(n_workers, n_permutations)) as pool:
-            trials = list(tqdm(released(pool.imap(CapturedTask(_trial), args)), total=n_permutations,
-                               desc="Permutation test", leave=False, disable=not show_progress))
-    else:
-        trials = [_trial(a) for a in tqdm(args, desc="Permutation test", leave=False,
-                                          disable=not show_progress)]
+    trials = run_tasks(args, _trial, n_workers=n_workers, desc="Permutation test", show_progress=show_progress)
     if trials and all(t is None for t in trials):
         warnings.warn(
             f"All {n_permutations} permutation trials for mode='{mode}' failed and left no "

@@ -189,9 +189,9 @@ class TestPermutationTestProgressBar:
 
     @pytest.mark.parametrize("show", [False, True])
     def test_show_progress_reaches_the_permutation_bar(self, show):
-        from neural_mi.analysis import permutation
+        from neural_mi.analysis import runner
         x, y = _pair()
-        with patch.object(permutation, 'tqdm', wraps=permutation.tqdm) as mock_tqdm:
+        with patch.object(runner, 'tqdm', wraps=runner.tqdm) as mock_tqdm:
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
                     permutation_test=True, n_permutations=2, n_workers=1, show_progress=show)
         calls = [c for c in mock_tqdm.call_args_list if c.kwargs.get('desc') == 'Permutation test']

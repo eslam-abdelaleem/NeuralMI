@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the trials of the permutation test run on the runner
+
+`permutation_nulls` hands its trials to `run_tasks` instead of its own loop. No number changes.
+
 ### Changed: the pairs of `mode='pairwise'` run on the runner
 
 The channel pairs go to `run_tasks` instead of `_dispatch_pairs`. The sweep of a pair asks for the workers of the call, and the rule of the runner gives them to it only when the call has one pair. `_dispatch_pairs` and `_run_pair_task_for_pool` are gone. No number changes.
