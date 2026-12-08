@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.sweep import amplification_factor
+from neural_mi.analysis.quantity import amplification_factor
 from neural_mi.defaults import default_of
 from neural_mi.generators.oracle import LatentGaussian
 
@@ -114,7 +114,7 @@ class TestCombinationWarnings:
     NATS = {'output_units': 'nats'}
 
     def _raised(self, *args, **kwargs):
-        from neural_mi.analysis.sweep import warn_combination
+        from neural_mi.analysis.quantity import warn_combination
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             warn_combination(*args, **kwargs)
@@ -251,7 +251,7 @@ class TestQuantitiesThatCannotBeNegative:
             assert row['mi'] == pytest.approx(-0.05) and caught == []
 
     def test_the_combined_check_says_what_is_reported(self):
-        from neural_mi.analysis.sweep import warn_combination
+        from neural_mi.analysis.quantity import warn_combination
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             warn_combination("TE(Y→X)", -0.03, ("yx_past;x_future", 0.0, 'i_yxpast_xfuture'),

@@ -58,7 +58,7 @@ def test_a_mode_that_trains_one_network_says_what_to_use_instead():
 def test_every_declaration_is_complete(name):
     mode = MODES[name]
     assert isinstance(mode, Mode) and callable(mode.produce)
-    assert (mode.terms is None) == (not mode.terms), name
+    assert mode.quantity is None or mode.quantity.terms, name
     if mode.reads_embeddings:
         assert mode.critic is not None, name
 

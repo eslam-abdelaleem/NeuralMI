@@ -534,7 +534,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
     if not embeds_each_side(critic):
         head_depth = x_depth
-    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].terms is not None:
+    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].quantity is not None:
         head_depth = 1
     else:
         head_depth = None

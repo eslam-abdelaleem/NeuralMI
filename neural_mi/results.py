@@ -416,10 +416,11 @@ class Results:
             spread = (f" ± {std:.4f} (spread over {over})"
                       if std is not None and not pd.isna(std) else "")
             spec = self._spec()
-            label = (spec.symbol if spec is not None else None) or 'MI estimate'
+            kind = spec.quantity if spec is not None else None
+            label = (kind.symbol if kind is not None else None) or 'MI estimate'
             print(f"  {label:<12}: {self.mi_estimate:.4f} {units}{spread}"
                   if self.mi_estimate is not None else f"  {label:<12}: (none)")
-            for col, label in (spec.components if spec is not None else ()):
+            for col, label in (kind.components if kind is not None else ()):
                 if f'{col}_mean' in df.columns:
                     print(f"  {label:<12}: {row[f'{col}_mean']:.4f} {units}")
             if 'amplification_factor' in df.columns and not pd.isna(row['amplification_factor']):

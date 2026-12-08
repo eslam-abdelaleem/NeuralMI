@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: each quantity is declared once
+
+What a quantity is was written in several places: its terms in `MODES`, in its training function and in its rigorous ladder, its offsets in a function of `quantities.py`, and its names in six fields of its mode. `QUANTITIES` in the new module `neural_mi/analysis/quantity.py` now holds one record for each quantity (`QuantityKind`). The record lists the terms with their keys, signs, streams and names (`Term`), the names of the quantity, its parameters with their bounds and defaults, and the offsets of a quantity at chosen times. `Quantity(name, **parameters)` asks for a kind, and `resolve_quantity` checks the request. A mode has one field `quantity` in place of the six. The functions that combine terms moved into the module from `sweep.py`, with `te_spec` and `directionality_index` from `transfer.py`. The named functions read their offsets and the minimum of each window from their kinds. The messages of conditional MI name the joint term `I(X,W;Y)`, as those of interaction information and the figures did. No number changes.
+
 ### Changed: the values of a quantity's window run on the runner, and `dispatch_tasks` is gone
 
 A named quantity that receives a list for one of its windows hands the values to `run_tasks`. The call of each value asks for the workers of the whole call, and the rule of the runner gives them to it only when the list has one value. `parallel.dispatch_tasks` had no other caller and is gone. Its tests became tests of `run_tasks`. No number changes.

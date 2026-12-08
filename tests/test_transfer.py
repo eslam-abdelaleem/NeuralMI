@@ -6,7 +6,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Model, Training, Transfer, Output
 from neural_mi.data.offsets import build_rows
-from neural_mi.analysis.transfer import te_spec
+from neural_mi.analysis.quantity import te_spec
 
 
 def _build_te_arrays(x, y, history_window, prediction_horizon=1, stride=1):
@@ -284,7 +284,7 @@ class TestConditionalTransferEntropy:
 
 def test_directionality_index_rule():
     import math
-    from neural_mi.analysis.transfer import directionality_index
+    from neural_mi.analysis.quantity import directionality_index
     assert math.isnan(directionality_index(math.nan, 0.5))
     assert math.isnan(directionality_index(0.5, math.nan))
     assert directionality_index(0.0, 0.0) == 0.0

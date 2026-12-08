@@ -245,9 +245,9 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float = 0.5,
 
     A rung produced nothing when it is 0, because the networks behind it learned
     nothing that generalises, or NaN, because a term of a difference failed
-    (:func:`neural_mi.analysis.sweep.combine_terms`). A rung did not resolve when
+    (:func:`neural_mi.analysis.quantity.combine_terms`). A rung did not resolve when
     the held-out curve of its network, or of the joint term of a difference
-    (:func:`neural_mi.analysis.sweep.rung`), does not rise clearly above its own
+    (:func:`neural_mi.analysis.quantity.rung`), does not rise clearly above its own
     noise (``curve_diagnosis`` is ``'not resolved'``,
     :func:`neural_mi.training.epochs.choose_epoch`). Its value then says nothing
     about the dependence, and it would enter the fit anyway: noisy rungs pass
@@ -932,7 +932,7 @@ def _run_scalar_fn_task(args: tuple) -> Dict[str, Any]:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', CombinationWarning)
             value = scalar_fn(x_sub, y_sub, params, **extra_sub, **(extra_kwargs or {}))
-        # A scalar_fn returns its value, or a rung (sweep.rung): the value with the
+        # A scalar_fn returns its value, or a rung (quantity.rung): the value with the
         # paths of the networks it saved and the diagnosis of its joint term's curve.
         rung = value if isinstance(value, dict) else {'train_mi': value}
         return {'gamma': gamma, 'chunk': chunk, 'train_mi': rung['train_mi'], '_error': None,
@@ -980,7 +980,7 @@ def run_rigorous_scalar_analysis(
         A **module-level, picklable** function with signature
         ``scalar_fn(x_sub, y_sub, params, **extra_sub, **extra_kwargs)``.
         It returns a single scalar MI (or MI-like) value, or a rung
-        (:func:`neural_mi.analysis.sweep.rung`): a dict with the value under
+        (:func:`neural_mi.analysis.quantity.rung`): a dict with the value under
         ``'train_mi'``, the saved networks under ``'model_path'`` and the
         diagnosis of the joint term's held-out curve under
         ``'curve_diagnosis'``. A rung whose diagnosis is ``'not resolved'`` is

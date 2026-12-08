@@ -45,6 +45,7 @@ from collections import OrderedDict
 from dataclasses import replace
 from typing import Any, Dict, Optional, Union
 
+from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.run import run
 from neural_mi.results import Results
 from neural_mi.messages import call_verbosity, user_stacklevel
@@ -293,17 +294,15 @@ def _prepared_series(series, processing, preprocessing, quantity: str, encoder_s
                    rate=quantity in RATE_QUANTITIES, encoder_scales=encoder_scales)
 
 
-def _steps(name: str, first: int, last: int) -> list:
-    """``(name, offset)`` for every offset from ``first`` to ``last``, both included."""
-    return [(name, s) for s in range(first, last + 1)]
-
-
-def _windows(quantity: str, **windows) -> None:
-    """Check every window parameter of a quantity, each ``name=(value, minimum)``: a whole number of
-    steps, or an iterable of them (:func:`neural_mi.data.offsets.validate_window`)."""
-    for name, (value, minimum) in windows.items():
+def _windows(quantity: str, kind: Optional[str] = None, **windows) -> None:
+    """Check every window parameter of a quantity: a whole number of steps of at least the minimum that
+    its kind declares (neural_mi/analysis/quantity.py), or an iterable of them
+    (:func:`neural_mi.data.offsets.validate_window`). ``kind`` names the kind when the function has
+    another name."""
+    parameters = QUANTITIES[kind or quantity].parameters
+    for name, value in windows.items():
         for v in (value if _is_sweep(value) else [value]):
-            validate_window(v, name, f"{quantity}()", minimum)
+            validate_window(v, name, f"{quantity}()", parameters[name]['min'])
 
 
 def _warn_if_unconditioned(quantity: str, name: str, value, computes: str) -> None:
@@ -392,49 +391,6 @@ def _by_offsets(quantity: str, streams: Dict[str, Any], spec_of, param: Optional
                   sweep_mode=sweep_mode, rows_are_the_input=own)
 
 
-def _spec_active_information_storage(k: int, future_k: int = 1) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, future_k - 1)}
-
-
-def _spec_predictive_information(k: int) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, k - 1)}
-
-
-def _spec_cross_predictive_information(k: int) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('y', 0, k - 1)}
-
-
-def _spec_instantaneous_mi() -> dict:
-    return {'A': [('x', 0)], 'B': [('y', 0)]}
-
-
-def _spec_mi_rate(h: int, half_width: int) -> dict:
-    """X_all, the steps from ``-half_width`` to ``half_width`` around Y_0, given Y's ``h`` steps before
-    Y_0. Without a history (``h=0``) it is one MI estimate."""
-    spec = {'A': _steps('x', -half_width, half_width), 'B': [('y', 0)]}
-    if h > 0:
-        spec['C'] = _steps('y', -h, -1)
-    return spec
-
-
-def _spec_instantaneous_exchange(k: int) -> dict:
-    """X_0 and Y_0 given both pasts of ``k`` steps, X's channels first. At ``k=0`` it is
-    instantaneous MI."""
-    spec = _spec_instantaneous_mi()
-    if k > 0:
-        spec['C'] = _steps('x', -k, -1) + _steps('y', -k, -1)
-    return spec
-
-
-def _spec_directed_information_rate(k: int) -> dict:
-    """X's past of ``k`` steps and X_0 against Y_0, given Y's past of ``k`` steps. At ``k=0`` it is
-    instantaneous MI."""
-    spec = {'A': _steps('x', -k, 0), 'B': [('y', 0)]}
-    if k > 0:
-        spec['C'] = _steps('y', -k, -1)
-    return spec
-
-
 # ---------------------------------------------------------------------------
 # Unconditioned quantities
 # ---------------------------------------------------------------------------
@@ -485,9 +441,9 @@ def active_information_storage(
     -------
     neural_mi.results.Results
     """
-    _windows('active_information_storage', k=(k, 1), future_k=(future_k, 1))
+    _windows('active_information_storage', k=k, future_k=future_k)
     return _by_offsets('active_information_storage', OrderedDict(x=x_data),
-                       lambda kv: _spec_active_information_storage(kv, future_k), 'k', k,
+                       lambda kv: QUANTITIES['active_information_storage'].offsets(kv, future_k), 'k', k,
                        stride=stride, rigorous=rigorous, n_workers=n_workers,
                        show_progress=show_progress, run_kwargs=run_kwargs,
                        construction={'future_k': future_k, 'stride': stride},
@@ -523,9 +479,9 @@ def predictive_information(
     -------
     neural_mi.results.Results
     """
-    _windows('predictive_information', k=(k, 1))
+    _windows('predictive_information', k=k)
     return _by_offsets('predictive_information', OrderedDict(x=x_data),
-                       _spec_predictive_information, 'k', k, stride=stride, rigorous=rigorous,
+                       QUANTITIES['predictive_information'].offsets, 'k', k, stride=stride, rigorous=rigorous,
                        n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
                        construction={'stride': stride}, sweep_mode=_sweep_label(rigorous))
 
@@ -557,7 +513,7 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     neural_mi.results.Results
     """
     return _by_offsets('instantaneous_mi', OrderedDict(x=x_data, y=y_data),
-                       lambda _: _spec_instantaneous_mi(), None, None, stride=stride,
+                       lambda _: QUANTITIES['instantaneous_mi'].offsets(), None, None, stride=stride,
                        rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
                        run_kwargs=run_kwargs, construction={'stride': stride},
                        sweep_mode=_sweep_label(rigorous))
@@ -592,9 +548,9 @@ def cross_predictive_information(
     -------
     neural_mi.results.Results
     """
-    _windows('cross_predictive_information', k=(k, 1))
+    _windows('cross_predictive_information', k=k)
     return _by_offsets('cross_predictive_information', OrderedDict(x=x_data, y=y_data),
-                       _spec_cross_predictive_information, 'k', k, stride=stride,
+                       QUANTITIES['cross_predictive_information'].offsets, 'k', k, stride=stride,
                        rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
                        run_kwargs=run_kwargs, construction={'stride': stride},
                        sweep_mode=_sweep_label(rigorous))
@@ -723,7 +679,7 @@ def transfer_entropy(
     conditional_transfer_entropy : the same quantity with a third signal's
         history folded into the conditioning side.
     """
-    _windows('transfer_entropy', history_window=(history_window, 1))
+    _windows('transfer_entropy', history_window=history_window)
     validate_window(prediction_horizon, 'prediction_horizon', 'transfer_entropy()')
 
     def build(hw):
@@ -774,7 +730,7 @@ def conditional_transfer_entropy(
     -------
     neural_mi.results.Results
     """
-    _windows('conditional_transfer_entropy', history_window=(history_window, 1))
+    _windows('conditional_transfer_entropy', 'transfer_entropy', history_window=history_window)
     validate_window(prediction_horizon, 'prediction_horizon', 'conditional_transfer_entropy()')
 
     def build(hw):
@@ -873,7 +829,7 @@ def mi_rate(
             "past its knee and then sweep the other. A grid over both costs "
             "len(h) * len(half_width) training runs for the same conclusion."
         )
-    _windows('mi_rate', h=(h, 0), half_width=(half_width, 0))
+    _windows('mi_rate', h=h, half_width=half_width)
     _warn_if_unconditioned('mi_rate', 'h', h,
                            'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '
                            'half_width=0')
@@ -881,12 +837,12 @@ def mi_rate(
         param, value, construction = 'half_width', half_width, {'h': h, 'stride': stride}
 
         def spec_of(v):
-            return _spec_mi_rate(h, v)
+            return QUANTITIES['mi_rate'].offsets(h, v)
     else:
         param, value, construction = 'h', h, {'half_width': half_width, 'stride': stride}
 
         def spec_of(v):
-            return _spec_mi_rate(v, half_width)
+            return QUANTITIES['mi_rate'].offsets(v, half_width)
     return _by_offsets('mi_rate', OrderedDict(x=x_data, y=y_data), spec_of, param, value,
                        stride=stride, rigorous=rigorous, n_workers=n_workers,
                        show_progress=show_progress, run_kwargs=run_kwargs,
@@ -923,10 +879,10 @@ def instantaneous_exchange(
     -------
     neural_mi.results.Results
     """
-    _windows('instantaneous_exchange', k=(k, 0))
+    _windows('instantaneous_exchange', k=k)
     _warn_if_unconditioned('instantaneous_exchange', 'k', k, 'instantaneous_mi, I(X_0; Y_0)')
     return _by_offsets('instantaneous_exchange', OrderedDict(x=x_data, y=y_data),
-                       _spec_instantaneous_exchange, 'k', k, stride=stride, rigorous=rigorous,
+                       QUANTITIES['instantaneous_exchange'].offsets, 'k', k, stride=stride, rigorous=rigorous,
                        n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
                        construction={'stride': stride}, sweep_mode='conditional')
 
@@ -963,10 +919,10 @@ def directed_information_rate(
     -------
     neural_mi.results.Results
     """
-    _windows('directed_information_rate', k=(k, 0))
+    _windows('directed_information_rate', k=k)
     _warn_if_unconditioned('directed_information_rate', 'k', k, 'instantaneous_mi, I(X_0; Y_0)')
     return _by_offsets('directed_information_rate', OrderedDict(x=x_data, y=y_data),
-                       _spec_directed_information_rate, 'k', k, stride=stride, rigorous=rigorous,
+                       QUANTITIES['directed_information_rate'].offsets, 'k', k, stride=stride, rigorous=rigorous,
                        n_workers=n_workers, show_progress=show_progress, run_kwargs=run_kwargs,
                        construction={'stride': stride}, sweep_mode='conditional')
 

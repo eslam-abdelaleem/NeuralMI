@@ -1,6 +1,6 @@
 """Every quantity combined from separately trained networks reads its terms by one rule.
 
-``sweep.combine_terms`` pairs the terms' repeats by position. A term whose
+``quantity.combine_terms`` pairs the terms' repeats by position. A term whose
 network measured something enters as measured. A term whose network learned
 nothing distinguishable from zero enters as 0, with a warning naming it. A term
 whose network read negative on its training rows while its held-out value
@@ -17,7 +17,8 @@ import pytest
 import torch
 
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.sweep import _joint_marginal_difference, combine_terms, term_values
+from neural_mi.analysis.quantity import combine_terms, term_values
+from neural_mi.analysis.sweep import _joint_marginal_difference
 from neural_mi.exceptions import CombinationWarning
 from neural_mi.defaults import default_of
 from neural_mi.training.epochs import stands_above_zero

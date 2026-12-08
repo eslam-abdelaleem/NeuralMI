@@ -36,7 +36,7 @@ LAYERS = {
         'training.spectrum', 'training.trainer', 'models.factory', 'models.io'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation', 'analysis.sweep',
         'analysis.rigorous', 'analysis.conditional', 'analysis.interaction', 'analysis.transfer',
-        'analysis.runner'),
+        'analysis.runner', 'analysis.quantity'),
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'run'),

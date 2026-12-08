@@ -15,18 +15,19 @@ import neural_mi as nmi
 from neural_mi import Model, Training
 from neural_mi.data.offsets import build_rows
 from neural_mi import quantities as _q
+from neural_mi.analysis.quantity import QUANTITIES, _steps
 
 
 def build_past_future(signal, past_len, future_len=1, stride=1):
     """X's past of ``past_len`` steps and its next ``future_len`` steps, through the one builder."""
-    return build_rows({'x': signal}, {'A': _q._steps('x', -past_len, -1),
-                                      'B': _q._steps('x', 0, future_len - 1)}, stride=stride)[:2]
+    return build_rows({'x': signal}, {'A': _steps('x', -past_len, -1),
+                                      'B': _steps('x', 0, future_len - 1)}, stride=stride)[:2]
 
 
 def build_cross_offset(x, y, past_len, future_len=1, stride=1):
     """X's past of ``past_len`` steps and Y's next ``future_len`` steps, through the one builder."""
-    return build_rows({'x': x, 'y': y}, {'A': _q._steps('x', -past_len, -1),
-                                         'B': _q._steps('y', 0, future_len - 1)}, stride=stride)[:2]
+    return build_rows({'x': x, 'y': y}, {'A': _steps('x', -past_len, -1),
+                                         'B': _steps('y', 0, future_len - 1)}, stride=stride)[:2]
 
 
 # --------------------------------------------------------------------------
@@ -523,14 +524,14 @@ class TestConditionalQuantitiesReportTheirSpread:
                     show_progress=False, seed=0)
 
     def test_combined_spread_matches_the_paired_difference(self):
-        from neural_mi.analysis.sweep import combined_spread
+        from neural_mi.analysis.quantity import combined_spread
         joint = [1.0, 2.0, 3.0]
         marginal = [0.5, 0.5, 0.5]
         expected = float(np.std([0.5, 1.5, 2.5], ddof=1))
         assert combined_spread((joint, marginal), (1, -1)) == pytest.approx(expected)
 
     def test_combined_spread_handles_three_terms(self):
-        from neural_mi.analysis.sweep import combined_spread
+        from neural_mi.analysis.quantity import combined_spread
         xw, x, w = [3.0, 4.0], [1.0, 1.0], [1.0, 2.0]
         expected = float(np.std([1.0, 1.0], ddof=1))
         assert combined_spread((xw, x, w), (1, -1, -1)) == pytest.approx(expected)
@@ -540,12 +541,12 @@ class TestConditionalQuantitiesReportTheirSpread:
         (([1.0, 2.0], [3.0]),),                 # a component lost a run
     ])
     def test_combined_spread_is_none_when_there_is_no_spread_to_report(self, lists):
-        from neural_mi.analysis.sweep import combined_spread
+        from neural_mi.analysis.quantity import combined_spread
         assert combined_spread(lists[0], (1, -1)) is None
 
     def test_the_point_estimate_is_untouched_by_the_pairing(self):
         """mean(a) - mean(b) == mean(a - b), so no existing number moves."""
-        from neural_mi.analysis.sweep import combined_spread
+        from neural_mi.analysis.quantity import combined_spread
         rng = np.random.default_rng(0)
         a, b = list(rng.normal(size=7)), list(rng.normal(size=7))
         assert np.mean(a) - np.mean(b) == pytest.approx(
@@ -709,22 +710,22 @@ class TestStride:
         y = x + 1000.0
         series = {'x': x, 'y': y}
 
-        x_all, y0, y_past, _ = build_rows(series, _q._spec_mi_rate(3, 2), stride=stride)
+        x_all, y0, y_past, _ = build_rows(series, QUANTITIES['mi_rate'].offsets(3, 2), stride=stride)
         for i in range(y0.shape[0]):
             centre = float(y0[i, 0, 0]) - 1000.0
             assert float(x_all[i, 0, 2]) == centre       # centre of the 2 * half_width + 1 window
             assert float(y_past[i, 0, -1]) == centre - 1 + 1000.0
 
-        x0, yf, _c, _ = build_rows(series, _q._spec_instantaneous_exchange(3), stride=stride)
+        x0, yf, _c, _ = build_rows(series, QUANTITIES['instantaneous_exchange'].offsets(3), stride=stride)
         for i in range(x0.shape[0]):
             assert float(x0[i, 0, 0]) == float(yf[i, 0, 0]) - 1000.0
 
-        a, yf2, _yp, _ = build_rows(series, _q._spec_directed_information_rate(3), stride=stride)
+        a, yf2, _yp, _ = build_rows(series, QUANTITIES['directed_information_rate'].offsets(3), stride=stride)
         for i in range(a.shape[0]):
             assert float(a[i, 0, -1]) == float(yf2[i, 0, 0]) - 1000.0
 
-    @pytest.mark.parametrize("spec_of", [_q._spec_instantaneous_exchange,
-                                         _q._spec_directed_information_rate],
+    @pytest.mark.parametrize("spec_of", [QUANTITIES['instantaneous_exchange'].offsets,
+                                         QUANTITIES['directed_information_rate'].offsets],
                              ids=['instantaneous_exchange', 'directed_information_rate'])
     def test_the_k_zero_forms_take_the_stride_too(self, spec_of):
         """At k=0 the rows used to be every row whatever the stride."""

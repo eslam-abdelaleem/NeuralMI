@@ -135,15 +135,15 @@ def _bars(ax, labels, values, colours, units, title):
 def _draw_components(result: 'Results', ax, view):
     """A difference quantity's terms and the quantity itself, as bars."""
     from neural_mi.analysis.modes import MODES
-    spec = MODES[result.mode]
+    kind = MODES[result.mode].quantity
     r = view.row.iloc[0]
-    labels = [label for _, label in spec.components] + [spec.symbol]
-    values = [r[f'{col}_mean'] for col, _ in spec.components] + [r['mi_mean']]
+    labels = [label for _, label in kind.components] + [kind.symbol]
+    values = [r[f'{col}_mean'] for col, _ in kind.components] + [r['mi_mean']]
     # A named function that runs this mode for another quantity (mi_rate through 'conditional') is
     # named in the title. The quantity that the mode itself estimates is in the title already.
     quantity = result.params.get('quantity')
-    own = quantity is None or quantity.replace('_', ' ').lower() == (spec.label or '').lower()
-    title = spec.title if own else f'{quantity} ({spec.title})'
+    own = quantity is None or quantity.replace('_', ' ').lower() == kind.label.lower()
+    title = kind.title if own else f'{quantity} ({kind.title})'
     _bars(ax, labels, values, view.colours, view.units, view.kwargs.pop('title', title))
     return ax, False
 
@@ -152,15 +152,15 @@ def _draw_directions(result: 'Results', ax, view):
     """Transfer entropy each way, with the directionality index when both were estimated. The title names
     the direction that dominates when the index lies more than ``direction_band`` from zero."""
     from neural_mi.analysis.modes import MODES
-    spec = MODES[result.mode]
+    kind = MODES[result.mode].quantity
     band = view.kwargs.pop('direction_band', 0.1)
     row = view.row
     r = row.iloc[0]
-    labels, values = [spec.symbol], [r['mi_mean']]
+    labels, values = [kind.symbol], [r['mi_mean']]
     if 'te_yx_mean' in row.columns:
         labels.append('TE(Y→X)')
         values.append(r['te_yx_mean'])
-    title = spec.title
+    title = kind.title
     if 'directionality_index_mean' in row.columns:
         di = r['directionality_index_mean']
         verdict = ('X → Y dominates' if di > band else

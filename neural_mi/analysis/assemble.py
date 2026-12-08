@@ -19,6 +19,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
+from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.analysis.grid import _hashable, config_lookup, split_grid
 from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
@@ -50,12 +51,12 @@ REPEAT_KEYS: Tuple[str, ...] = ('run_id', 'noise_sample')
 # Values a network or a combine step reports in nats, converted once when the
 # caller asked for bits. Ceilings arrive already in the requested units, and
 # saturations and participation ratios have none.
-MI_KEYS: Tuple[str, ...] = (
+# The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
+MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
     'mi', 'mi_raw', 'train_mi', 'test_mi', 'raw_train_mi', 'train_mi_at_peak', 'band_low', 'band_high',
-    'mi_error', 'mi_error_pred', 'slope',
-    'mi_xw_y', 'mi_w_y', 'mi_x_y', 'te_yx', 'te_yx_raw',
-    'i_xypast_yfuture', 'i_ypast_yfuture', 'i_yxpast_xfuture', 'i_xpast_xfuture',
-)
+    'mi_error', 'mi_error_pred', 'slope', 'te_yx', 'te_yx_raw',
+    *(term.key for kind in QUANTITIES.values() for term in kind.terms),
+)))
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
 
 
@@ -134,7 +135,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     ``first_cols`` are constant within a group and copied. ``n_runs`` counts
     every repeat, and ``n_failed`` those that could not produce a number (NaN),
     such as a repeat of a difference in which a term failed
-    (:func:`neural_mi.analysis.sweep.combine_terms`). They are left out of
+    (:func:`neural_mi.analysis.quantity.combine_terms`). They are left out of
     every mean and spread.
     Grid values that pandas cannot group on (dicts) are grouped by a hashable
     stand-in and restored afterwards.

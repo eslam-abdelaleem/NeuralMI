@@ -16,6 +16,7 @@ from neural_mi.generators import LatentGaussian, generate_shared_latent_gaussian
 import neural_mi as nmi
 from neural_mi import quantities
 from neural_mi.data.offsets import build_offset_arrays
+from neural_mi.analysis.quantity import QUANTITIES
 
 K = 25
 
@@ -260,7 +261,7 @@ class TestNamedQuantitiesRunTheirSpecs:
 
     def test_active_information_storage(self, monkeypatch, xy):
         printed = {'A': _past('x', 6), 'B': [('x', 0)]}
-        assert quantities._spec_active_information_storage(6) == printed
+        assert QUANTITIES['active_information_storage'].offsets(6) == printed
         assert self._spec_used(monkeypatch, lambda: nmi.active_information_storage(xy[0], k=6)) == printed
 
     def test_predictive_information(self, monkeypatch, xy):
@@ -294,7 +295,7 @@ class TestNamedQuantitiesRunTheirSpecs:
         assert self._spec_used(monkeypatch, lambda: nmi.directed_information_rate(*xy, k=k)) == printed
 
     def test_transfer_entropy(self):
-        from neural_mi.analysis.transfer import te_spec
+        from neural_mi.analysis.quantity import te_spec
         k = 6
         assert te_spec(k) == {'A': _past('x', k), 'B': [('y', 0)], 'C': _past('y', k)}
         assert te_spec(k, source='y', target='x', conditioned_on_w=True) == {

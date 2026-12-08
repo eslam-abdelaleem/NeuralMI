@@ -28,14 +28,16 @@ from neural_mi.data.arrays import float_tensor, with_window_axis
 from neural_mi.models.factory import _encoders_scale
 from neural_mi.data.offsets import one_step_series, spec_geometry, validate_window
 from neural_mi.data.streams import prepare
-from neural_mi.analysis.sweep import ParameterSweep, amplification_factor, combine_terms
+from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_terms,
+                                         directionality_index, te_spec)
+from neural_mi.analysis.sweep import ParameterSweep
 from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
                               Rigorous, Transfer)
 from neural_mi.analysis.conditional import _cmi_rigorous_scalar, run_conditional_mi
 from neural_mi.analysis.interaction import _ii_rigorous_scalar, run_interaction_information
-from neural_mi.analysis.transfer import _te_rigorous_scalar, directionality_index, run_transfer_entropy
+from neural_mi.analysis.transfer import _te_rigorous_scalar, run_transfer_entropy
 from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
 from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
                                          _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
@@ -49,7 +51,6 @@ from neural_mi.analysis.lag import run_lag_analysis
 from neural_mi.analysis.pairwise import run_pairwise_mi
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.analysis.rigorous import run_rigorous_analysis, run_rigorous_scalar_analysis
-from neural_mi.analysis.transfer import te_spec
 from neural_mi.data.rows import kept_rows, record_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
@@ -61,8 +62,8 @@ _FIT_KEYS = (
     'n_tasks_created', 'saturated_gammas', 'zero_rungs', 'unresolved_rungs',
 )
 
-_TRANSFER_REVERSE = [('i_yxpast_xfuture', 'raw_yxpast_xfuture', 1),
-                     ('i_xpast_xfuture', 'raw_xpast_xfuture', -1)]
+# The terms of the other direction of transfer entropy: (column, raw-results key, sign).
+_TRANSFER_REVERSE = [(term.key, term.raw, term.sign) for term in QUANTITIES['transfer_entropy_reverse'].terms]
 
 
 def _floor_at_zero(row: Dict[str, Any], key: str) -> bool:
@@ -196,7 +197,7 @@ def _rigorous_produced(rows, details, config_keys):
 
 def _combined(spec, raw, n_repeats, scale):
     """One direction of a difference quantity, combined by the rule every combined quantity follows
-    (:func:`neural_mi.analysis.sweep.combine_terms`), padded to ``n_repeats`` and in the reported units."""
+    (:func:`neural_mi.analysis.quantity.combine_terms`), padded to ``n_repeats`` and in the reported units."""
     combined = combine_terms([(col, col, raw.get(key) or [], sign) for col, key, sign in spec])
 
     def padded(values):
@@ -686,12 +687,9 @@ class Mode:
     reads_w: bool = False
     # It needs Y.
     needs_y: bool = True
-    # The terms of a difference quantity: (column, raw-results key, sign).
-    terms: Optional[Tuple[Tuple[str, str, int], ...]] = None
-    # The quantity can be negative.
-    signed: bool = False
-    # The quantity's name in messages.
-    label: Optional[str] = None
+    # The quantity it estimates when that is not plain MI: its terms, its names and the title of its
+    # figure (neural_mi/analysis/quantity.py).
+    quantity: Optional[QuantityKind] = None
     # It windows inside each training task.
     windows_in_task: bool = False
     # It builds its own rows from the raw series.
@@ -728,10 +726,6 @@ class Mode:
     groups_by_axis: bool = False
     # Each value of its axis is a network of its own. Precision's tau is one network evaluated many times.
     axis_is_networks: bool = False
-    # Its quantity's symbol, the components drawn beside it, and the title of its figure.
-    symbol: Optional[str] = None
-    components: Tuple[Tuple[str, str], ...] = ()
-    title: Optional[str] = None
 
 
 def _single(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
@@ -789,7 +783,7 @@ MODES: Dict[str, Mode] = {
                      table=('one extrapolation per repeat', 'yes', 'built in'),
                      permutation="The extrapolation reports its own error estimate.",
                      embeddings="every repeat trains a network on each chunk of the gamma ladder",
-                     rows_differ='trains on chunks of the data', label='MI', prepare=_prepare_rigorous,
+                     rows_differ='trains on chunks of the data', prepare=_prepare_rigorous,
                      check=check_rigorous_settings, extrapolates=True, draw=_draw_extrapolation,
                      overlay=_overlay_extrapolations),
     'lag': Mode(_lag, config=Lag, axis=('lag',),
@@ -814,27 +808,18 @@ MODES: Dict[str, Mode] = {
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       draw=_draw_precision, summarize=_summary_precision, draws_per_config=True),
     'conditional': Mode(_difference, config=Conditional, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
-                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True,
-                        terms=(('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)), label='Conditional MI',
+                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['conditional'],
                         prepare=_prepare_terms, run_terms=_conditional_terms,
-                        rigorous_scalar=_cmi_rigorous_scalar, draw=_draw_components, symbol='I(X;Y|W)',
-                        components=(('mi_xw_y', 'I(X,W;Y)'), ('mi_w_y', 'I(W;Y)')),
-                        title='Conditional MI components'),
+                        rigorous_scalar=_cmi_rigorous_scalar, draw=_draw_components),
     'interaction': Mode(_difference, config=Interaction, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
-                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True,
-                        terms=(('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)),
-                        signed=True, label='Interaction information', prepare=_prepare_terms,
-                        run_terms=_interaction_terms, rigorous_scalar=_ii_rigorous_scalar,
-                        draw=_draw_components, symbol='II',
-                        components=(('mi_xw_y', 'I(X,W;Y)'), ('mi_x_y', 'I(X;Y)'), ('mi_w_y', 'I(W;Y)')),
-                        title='Interaction information components'),
+                        embeddings=_TERMS_HOLD_NO_EMBEDDINGS, reads_w=True, quantity=QUANTITIES['interaction'],
+                        prepare=_prepare_terms, run_terms=_interaction_terms, rigorous_scalar=_ii_rigorous_scalar,
+                        draw=_draw_components),
     'transfer': Mode(_difference, config=Transfer, settings=_DIFFERENCE_SETTINGS, table=('yes', 'yes', "`rigorous=True` on the mode's config"),
                      embeddings=_TERMS_HOLD_NO_EMBEDDINGS, rows_differ='trains on histories built from the data',
-                     reads_w=True, terms=(('i_xypast_yfuture', 'raw_xypast_yfuture', 1),
-                                          ('i_ypast_yfuture', 'raw_ypast_yfuture', -1)),
-                     label='TE(X→Y)', builds_own_rows=True, prepare=_prepare_transfer,
-                     run_terms=_transfer_terms, rigorous_scalar=_te_rigorous_scalar, draw=_draw_directions,
-                     symbol='TE(X→Y)', title='Transfer entropy'),
+                     reads_w=True, quantity=QUANTITIES['transfer_entropy'], builds_own_rows=True,
+                     prepare=_prepare_transfer, run_terms=_transfer_terms, rigorous_scalar=_te_rigorous_scalar,
+                     draw=_draw_directions),
     'pairwise': Mode(_pairwise, config=Pairwise, axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, needs_y=False, prepare=_prepare_pairwise,
                      draw=_draw_matrix, summarize=_summary_matrix, own_figure=True, draws_per_config=True,
@@ -892,10 +877,12 @@ MODES: Dict[str, Mode] = {
                            axis_is_networks=True),
 }
 
-# The difference quantities' terms, read by the producers above.
-_DIFFERENCES = {name: list(mode.terms) for name, mode in MODES.items() if mode.terms}
-_SIGNED = tuple(name for name, mode in MODES.items() if mode.signed)
-_QUANTITY_NAMES = {name: mode.label for name, mode in MODES.items() if mode.label}
+# The terms of the difference quantities, read by the producers above: (column, raw-results key, sign).
+_DIFFERENCES = {name: [(term.key, term.raw, term.sign) for term in mode.quantity.terms]
+                for name, mode in MODES.items() if mode.quantity is not None}
+_SIGNED = tuple(name for name, mode in MODES.items() if mode.quantity is not None and mode.quantity.signed)
+# The name of each mode's quantity in messages. A mode without a quantity of its own estimates plain MI.
+_QUANTITY_NAMES = {name: (mode.quantity or QUANTITIES['mi']).label for name, mode in MODES.items()}
 
 
 def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers=1):

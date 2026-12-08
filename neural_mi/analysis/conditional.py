@@ -12,8 +12,8 @@ evaluated on the same rows.
 """
 from typing import Any, Dict, Optional
 
-from neural_mi.analysis.sweep import (combined_spread, rung, _joint_marginal_difference,
-                                      amplification_factor)
+from neural_mi.analysis.quantity import QUANTITIES, amplification_factor, combined_spread, rung
+from neural_mi.analysis.sweep import _joint_marginal_difference
 from neural_mi.data.plan import Roles, RowPlan, TermRows
 
 
@@ -48,34 +48,28 @@ def run_conditional_mi(
     Returns
     -------
     Dict[str, Any]
-        Dictionary with keys:
-        - ``'cmi_estimate'`` (float): point estimate of I(X;Y|W).
-        - ``'mi_xw_y'`` (float): mean training-side estimate of I(XW; Y), the value each network reports.
-        - ``'mi_w_y'`` (float): mean training-side estimate of I(W; Y).
-        - ``'amplification_factor'`` (float): error-amplification factor
-          ``(|I(XW;Y)| + |I(W;Y)|) / |CMI|``.  CMI is a difference of two
-          separately-trained estimates, so a relative error of ``eps`` on each
-          component becomes roughly ``amplification_factor * eps`` on the
-          result when their errors are independent.  Values near 1 are safe; values >= 10 mean the point
-          estimate should not be read without its components.  See
-          :func:`neural_mi.analysis.sweep.amplification_factor`.
-        - ``'raw_xw_y'`` : list of result dicts from the XW→Y sweep.
-        - ``'raw_w_y'`` : list of result dicts from the W→Y sweep.
+        ``'cmi_estimate'``, the point estimate of I(X;Y|W). Under the key of each term
+        (``QUANTITIES['conditional'].terms``) its mean estimate, and under its ``raw`` key its task results.
+        ``'amplification_factor'``, ``(|I(X,W;Y)| + |I(W;Y)|) / |CMI|``
+        (:func:`neural_mi.analysis.quantity.amplification_factor`). ``'mi_estimate_std'``, the spread of the
+        difference over the repeats.
     """
-    cmi, mi_xw_y, mi_w_y, results_xw_y, results_w_y, _per_run = _joint_marginal_difference(
-        TermRows(plan, Roles(x=('x', 'w'))), None, TermRows(plan, Roles(x=('w',))), None,
+    kind = QUANTITIES['conditional']
+    joint, marginal = kind.terms
+    cmi, mi_joint, mi_marginal, results_joint, results_marginal, per_run = _joint_marginal_difference(
+        TermRows(plan, Roles(x=joint.x)), None, TermRows(plan, Roles(x=marginal.x)), None,
         base_params, sweep_grid, n_workers,
-        quantity_name="Conditional MI", joint_label="XW;Y", marginal_label="W;Y",
-        joint_key="mi_xw_y", marginal_key="mi_w_y",
+        quantity_name=kind.label, joint_label=joint.label, marginal_label=marginal.label,
+        joint_key=joint.key, marginal_key=marginal.key,
     )
     return {
         'cmi_estimate': cmi,
-        'mi_xw_y': mi_xw_y,
-        'mi_w_y': mi_w_y,
-        'amplification_factor': amplification_factor([mi_xw_y, mi_w_y], cmi),
-        'mi_estimate_std': combined_spread(_per_run, (1, -1)),
-        'raw_xw_y': results_xw_y,
-        'raw_w_y': results_w_y,
+        joint.key: mi_joint,
+        marginal.key: mi_marginal,
+        'amplification_factor': amplification_factor([mi_joint, mi_marginal], cmi),
+        'mi_estimate_std': combined_spread(per_run, (joint.sign, marginal.sign)),
+        joint.raw: results_joint,
+        marginal.raw: results_marginal,
     }
 
 
@@ -91,4 +85,5 @@ def _cmi_rigorous_scalar(plan, _y, bp, sweep_grid=None) -> dict:
     (:meth:`neural_mi.data.plan.RowPlan.cut`), whose rows both terms read.
     """
     raw = run_conditional_mi(plan, bp, sweep_grid=sweep_grid, n_workers=1)
-    return rung(raw, (('mi_xw_y', 1), ('mi_w_y', -1)), joint='raw_xw_y')
+    kind = QUANTITIES['conditional']
+    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)

@@ -631,7 +631,7 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
     """The joint term holds every variable the others hold. On a chunk too small for it the difference says
     nothing, and the rung is 'not resolved'. A smaller term reads nothing when it is zero (W independent of
     Y), so its own curve does not decide."""
-    from neural_mi.analysis.sweep import rung
+    from neural_mi.analysis.quantity import rung
     terms = (('mi_xw_y', 1), ('mi_w_y', -1))
 
     def raw(joint, marginal):

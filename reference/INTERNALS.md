@@ -43,7 +43,8 @@ moved in time.
 | `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
 | `runner.py` | `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers, and `workers_for`, the rule that gives the workers to the outermost list with more than one task. `choose_device` and `with_device` give the device a call trains on when it names none. It is chosen once per call (`one_call`) by timing the first network on the CPU and, when the call is long enough, on the GPU |
 | `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
-| `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat; `amplification_factor` |
+| `sweep.py` | `ParameterSweep`, the engine that trains one network per grid point and repeat, and `_joint_marginal_difference`, the training of the two terms of a difference |
+| `quantity.py` | `QUANTITIES`, the one declaration of each quantity: its terms (`Term`), its names, its parameters and, for a quantity at chosen times, the offsets of its rows (`te_spec` among them). `Quantity` asks for a kind and `resolve_quantity` checks the request. The module also holds the functions that combine the terms: `combine_terms`, `rung`, `amplification_factor`, `warn_combination` and `directionality_index` |
 | `task.py` | `run_training_task` (one training run from parameters to a record) and a small cache of static datasets |
 | `rigorous.py` | the $\gamma$ ladder, `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics, for `mode='rigorous'` and for the rigorous difference quantities |
 | `lag.py`, `precision.py`, `pairwise.py`, `dimensionality.py` | the mode-specific procedures the producers call |
@@ -102,20 +103,20 @@ repeat has a measured value, `assemble.aggregate` averages the measured values
 0 when it is negative. Elsewhere, it leaves the values reported as 0 out of
 `mi_mean` and `mi_std` and counts them in `n_zero`. The permutation test also
 summarises each trial with `aggregate`. A rung of the rigorous ladder of a
-difference takes its signed measured value (`sweep.rung`).
+difference takes its signed measured value (`quantity.rung`).
 `rigorous._drop_rungs` leaves out only three kinds of rung: the rungs reported
 as 0 (their networks learned nothing), the NaN rungs (their term failed) and the
 rungs whose held-out curve did not resolve
 (`curve_diagnosis == 'not resolved'`). For a difference, this curve is the curve
-of the joint term (`sweep.rung`). The function also leaves out every $\gamma$
+of the joint term (`quantity.rung`). The function also leaves out every $\gamma$
 that loses `left_out_share` or more of its rungs for these reasons. Interaction
 information is signed and stays as measured.
 
 Every quantity combined from separately trained networks goes through
-`sweep.combine_terms`. Its callers are `_joint_marginal_difference` (conditional
+`quantity.combine_terms`. Its callers are `_joint_marginal_difference` (conditional
 MI, transfer entropy and the quantities built on them), interaction information
 and the `runs` rows of `modes._difference_rows`. The rungs of their rigorous
-ladders call the same functions on each chunk. `sweep.term_values` classifies
+ladders call the same functions on each chunk. `quantity.term_values` classifies
 each network as measured, as having learned nothing (it enters as 0) or as
 failed (its repeat is NaN). The line between the last two is
 `epochs.stands_above_zero`. The trainer uses the same test to word its warning
@@ -216,7 +217,7 @@ records the geometry of its windows (`run.py` when it windows once for the call,
 geometry from the spec that builds them (`offsets.build_rows` and
 `offsets.spec_geometry`). A named quantity or `offset_quantity` passes this
 geometry to `run()` through the private `_rows` argument. Transfer entropy
-records it for its histories (`transfer.te_spec`). When windows shift, rows that
+records it for its histories (`quantity.te_spec`). When windows shift, rows that
 a `stride` above one thins are built at every step. With `_row_phases`, each
 task then keeps one row in every `stride` (`shift_windowing.RowPhaseShifter`
 moves the phase each epoch). The record still gives the step of the kept rows.

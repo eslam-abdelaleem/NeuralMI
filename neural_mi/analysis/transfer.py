@@ -10,35 +10,18 @@ joint past with X, over Y's past alone:
 Both component MI values are estimated with ``ParameterSweep``. The past and
 future arrays come from the raw series through the one builder of rows by
 offset (:func:`neural_mi.data.offsets.build_rows`), with the offsets of
-:func:`te_spec`, set by ``history_window`` and ``prediction_horizon``.
+:func:`neural_mi.analysis.quantity.te_spec`, set by ``history_window`` and ``prediction_horizon``.
 """
-import math
 import torch
 from typing import Dict, Any, Optional
 
 from neural_mi.defaults import default_of
-from neural_mi.analysis.sweep import (combined_spread, rung, _joint_marginal_difference,
-                                      amplification_factor)
+from neural_mi.analysis.quantity import (QUANTITIES, amplification_factor, combined_spread, directionality_index,
+                                         rung, te_spec)
+from neural_mi.analysis.sweep import _joint_marginal_difference
 from neural_mi.data.offsets import build_rows, spec_geometry, validate_stride
 from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
 from neural_mi.messages import logger
-
-
-def te_spec(history_window: int, prediction_horizon: int = 1, *, source: str = 'x',
-            target: str = 'y', conditioned_on_w: bool = False) -> Dict[str, Any]:
-    """The offsets of transfer entropy from ``source`` to ``target``, as a spec for
-    :func:`neural_mi.data.offsets.build_rows`.
-
-    A is the source's ``history_window`` steps, the rest of the joint term's X.
-    B is the target's next ``prediction_horizon`` steps. C is the conditioning
-    past, the target's ``history_window`` steps (and W's when
-    ``conditioned_on_w``): the marginal term's X, and beside A the joint term's
-    pair.
-    """
-    past = range(-history_window, 0)
-    return {'A': [(source, s) for s in past],
-            'B': [(target, s) for s in range(prediction_horizon)],
-            'C': [(target, s) for s in past] + ([('w', s) for s in past] if conditioned_on_w else [])}
 
 
 def run_transfer_entropy(
@@ -97,27 +80,22 @@ def run_transfer_entropy(
 
         - ``'te_xy'`` (float): point estimate of TE(X→Y).
         - ``'te_estimate'`` (float): alias for ``te_xy``.
-        - ``'i_xypast_yfuture'`` (float): mean I(x_past, y_past ; y_future).
-        - ``'i_ypast_yfuture'`` (float): mean I(y_past ; y_future).
+        - The key of each term of ``QUANTITIES['transfer_entropy']``: the mean of the term, I(x_past, y_past ;
+          y_future) and I(y_past ; y_future). Its ``raw`` key holds its task results.
         - ``'amplification_factor'`` (float): error-amplification factor for
           TE(X→Y), ``(|I(xy_past;y_future)| + |I(y_past;y_future)|) / |TE|``.
           Transfer entropy is the most fragile quantity in the taxonomy on this
           measure; a value >= 10 means the estimate is a small residual of two
           much larger numbers.  ``'amplification_factor_yx'`` is the same for
           TE(Y→X) when ``bidirectional=True``.  See
-          :func:`neural_mi.analysis.sweep.amplification_factor`.
-        - ``'raw_xypast_yfuture'`` : list of result dicts.
-        - ``'raw_ypast_yfuture'`` : list of result dicts.
+          :func:`neural_mi.analysis.quantity.amplification_factor`.
         - ``'n_samples'`` (int): number of valid sliding-window samples.
         - ``'bidirectional'`` (bool): whether bidirectional TE was computed.
 
         If ``bidirectional=True``, additionally:
 
         - ``'te_yx'`` (float): point estimate of TE(Y→X).
-        - ``'i_yxpast_xfuture'`` (float): mean I(y_past, x_past ; x_future).
-        - ``'i_xpast_xfuture'`` (float): mean I(x_past ; x_future).
-        - ``'raw_yxpast_xfuture'`` : list of result dicts.
-        - ``'raw_xpast_xfuture'`` : list of result dicts.
+        - The key and the ``raw`` key of each term of ``QUANTITIES['transfer_entropy_reverse']``, as above.
         - ``'directionality_index'`` (float): (TE_xy - TE_yx) / (|TE_xy| + |TE_yx|).
           +1 = pure X→Y, -1 = pure Y→X, 0 = symmetric.
     """
@@ -165,30 +143,34 @@ def run_transfer_entropy(
 
     # The streams behind each term's inputs, which decide whether its encoder scales each part.
     conditioning = ('y', 'w') if with_w else ('y',)
+    forward = QUANTITIES['transfer_entropy']
+    joint, marginal = forward.terms
     te, mi_joint, mi_marginal, results_joint, results_marginal, _per_run = _joint_marginal_difference(
         (x_past, y_past_cond), y_future, y_past_cond, y_future,
         base_params, sweep_grid, n_workers,
-        quantity_name="TE(X→Y)",
-        joint_label="xy_past;y_future", marginal_label="y_past;y_future",
-        joint_key="i_xypast_yfuture", marginal_key="i_ypast_yfuture",
+        quantity_name=forward.label,
+        joint_label=joint.label, marginal_label=marginal.label,
+        joint_key=joint.key, marginal_key=marginal.key,
         joint_streams=(('x', conditioning), 'y'), marginal_streams=((conditioning,), 'y'),
     )
 
     result = {
         'te_xy': te,
         'te_estimate': te,
-        'i_xypast_yfuture': mi_joint,
-        'i_ypast_yfuture': mi_marginal,
+        joint.key: mi_joint,
+        marginal.key: mi_marginal,
         'amplification_factor': amplification_factor([mi_joint, mi_marginal], te),
-        'mi_estimate_std': combined_spread(_per_run, (1, -1)),
-        'raw_xypast_yfuture': results_joint,
-        'raw_ypast_yfuture': results_marginal,
+        'mi_estimate_std': combined_spread(_per_run, (joint.sign, marginal.sign)),
+        joint.raw: results_joint,
+        marginal.raw: results_marginal,
         'n_samples': n_samples,
         'bidirectional': bidirectional,
     }
 
     if bidirectional:
-        logger.info("Transfer Entropy (bidirectional): estimating TE(Y→X)...")
+        reverse = QUANTITIES[forward.reverse]
+        back_joint, back_marginal = reverse.terms
+        logger.info(f"Transfer Entropy (bidirectional): estimating {reverse.label}...")
         # The same offsets with the roles of X and Y swapped, on the same rows.
         y_past, x_future, x_past_cond, _ = build_rows(
             series, te_spec(history_window, prediction_horizon, source='y', target='x',
@@ -197,9 +179,9 @@ def run_transfer_entropy(
         te_yx, mi_joint_yx, mi_marginal_yx, results_joint_yx, results_marginal_yx, _per_run_yx = _joint_marginal_difference(
             (y_past, x_past_cond), x_future, x_past_cond, x_future,
             base_params, sweep_grid, n_workers,
-            quantity_name="TE(Y→X)",
-            joint_label="yx_past;x_future", marginal_label="x_past;x_future",
-            joint_key="i_yxpast_xfuture", marginal_key="i_xpast_xfuture", raw_key='te_yx_raw',
+            quantity_name=reverse.label,
+            joint_label=back_joint.label, marginal_label=back_marginal.label,
+            joint_key=back_joint.key, marginal_key=back_marginal.key, raw_key='te_yx_raw',
             joint_streams=(('y', ('x', 'w') if with_w else ('x',)), 'x'),
             marginal_streams=((('x', 'w') if with_w else ('x',),), 'x'),
         )
@@ -213,24 +195,16 @@ def run_transfer_entropy(
         )
         result.update({
             'te_yx': te_yx,
-            'i_yxpast_xfuture': mi_joint_yx,
-            'i_xpast_xfuture': mi_marginal_yx,
+            back_joint.key: mi_joint_yx,
+            back_marginal.key: mi_marginal_yx,
             'amplification_factor_yx': amplification_factor(
                 [mi_joint_yx, mi_marginal_yx], te_yx),
-            'raw_yxpast_xfuture': results_joint_yx,
-            'raw_xpast_xfuture': results_marginal_yx,
+            back_joint.raw: results_joint_yx,
+            back_marginal.raw: results_marginal_yx,
             'directionality_index': index,
         })
 
     return result
-
-
-def directionality_index(te_xy: float, te_yx: float) -> float:
-    """(TE_xy - TE_yx) / (|TE_xy| + |TE_yx|), NaN when either direction is NaN, 0.0 when both are zero."""
-    total = abs(te_xy) + abs(te_yx)
-    if math.isnan(total):
-        return math.nan
-    return (te_xy - te_yx) / total if total > 1e-10 else 0.0
 
 
 def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
@@ -261,4 +235,5 @@ def _te_rigorous_scalar(x_s, y_s, bp, sweep_grid=None, history_window=None,
         w_data=w_data,
         stride=stride,
     )
-    return rung(raw, (('i_xypast_yfuture', 1), ('i_ypast_yfuture', -1)), joint='raw_xypast_yfuture')
+    kind = QUANTITIES['transfer_entropy']
+    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)

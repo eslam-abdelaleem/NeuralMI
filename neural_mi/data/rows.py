@@ -17,7 +17,7 @@ checks of the split (``Trainer``), the chunks of a rigorous ladder
 
 Each training task also reports which rows it read (:func:`row_identity`), so
 that the terms of a difference, trained in separate tasks, can be checked to
-have read the same rows (:func:`neural_mi.analysis.sweep.combine_terms`).
+have read the same rows (:func:`neural_mi.analysis.quantity.combine_terms`).
 """
 import math
 import warnings

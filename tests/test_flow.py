@@ -25,7 +25,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi import Conditional, Interaction, Lag, Model, Output, Processing, Training
-from neural_mi.analysis.transfer import te_spec
+from neural_mi.analysis.quantity import te_spec
 from neural_mi.generators import generate_lagged_pair, generate_shared_latent_gaussian
 
 LN2 = math.log(2)

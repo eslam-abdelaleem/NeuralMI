@@ -227,7 +227,7 @@ def run_training_task(args: tuple) -> Dict[str, Any]:
     if _plan is not None and _plan.geometry() is not None:
         record_rows(params, _plan.geometry())
     # Which rows this task reads, for the terms of a difference to be checked
-    # against each other once they are all trained (sweep.combine_terms).
+    # against each other once they are all trained (quantity.combine_terms).
     _rows = row_identity(dataset, params)
 
     # An encoder whose class has image_input reads a 4-D input (N, C, H, W). One that reads its input as a

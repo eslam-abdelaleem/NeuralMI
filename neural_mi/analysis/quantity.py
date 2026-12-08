@@ -1,0 +1,615 @@
+# neural_mi/analysis/quantity.py
+"""What a quantity is, declared once, and how its terms combine.
+
+A quantity is estimated from one, two or three terms on the same rows. A term is one estimate
+I(X side; Y side), made by one trained network or by one KSG estimate. Conditional MI is the joint term
+I(X,W;Y) minus the term I(W;Y). Interaction information subtracts I(X;Y) as well. Transfer entropy is the
+conditional MI of the future of Y with the past of X, given the past of Y.
+
+``QUANTITIES`` holds one :class:`QuantityKind` for each quantity. It declares plain MI, conditional MI and
+interaction information for chosen signals, and one kind for each named quantity at chosen times, with the
+offsets of its rows. A kind lists its terms (:class:`Term`), the name and symbol under which messages, figures
+and summaries show it, and its parameters. A call asks for a kind with a :class:`Quantity`, and
+:func:`resolve_quantity` checks the request against the kind.
+
+The rows of a quantity at chosen times are built from offsets in three groups (``build_rows``). Group A is the
+X side, group B the Y side and group C the conditioning set. The terms of a kind name the streams of a row
+plan, and the groups enter the plan as the streams ``x``, ``y`` and ``w``. A kind whose offsets can give a
+group C declares the terms of conditional MI. With parameters that give no group C it is plain MI of A and B.
+
+The functions below the registry combine the estimates of the terms into the quantity and warn when the
+combination cannot be read as it stands.
+"""
+import math
+import warnings
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+
+from neural_mi.data.offsets import validate_stride, validate_window
+from neural_mi.data.rows import IDENTITY_KEY, describe_rows, same_rows
+from neural_mi.defaults import default_of, setting
+from neural_mi.estimators import ESTIMATORS
+from neural_mi.exceptions import CombinationWarning
+from neural_mi.messages import user_stacklevel
+from neural_mi.models.io import saved_paths
+from neural_mi.preprocessing import RATE_QUANTITIES
+from neural_mi.training.epochs import stands_above_zero
+from neural_mi.units import mi_report_units
+
+
+@dataclass(frozen=True)
+class Term:
+    """One estimate I(X side; Y side) of a quantity.
+
+    ``key`` is its column in ``result.runs``. ``sign`` is its sign in the combination. ``x`` names the streams
+    of the row plan on its X side, in the order in which the network reads them. ``y`` names the stream on its
+    Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``.
+    """
+    key: str
+    sign: int
+    x: Tuple[str, ...]
+    y: str = 'y'
+    label: str = ''
+
+    @property
+    def raw(self) -> str:
+        """The key under which a producer keeps the task results of the term: ``raw_`` and the key without its
+        first part, such as ``raw_xw_y`` for ``mi_xw_y``."""
+        return 'raw_' + self.key.split('_', 1)[-1]
+
+
+@dataclass(frozen=True)
+class QuantityKind:
+    """What a quantity is.
+
+    ``label`` names the quantity in messages, ``symbol`` in figures and summaries, and ``title`` is the title
+    of its figure. ``terms`` are the terms whose signed sum is the quantity, and ``joint`` is the key of the
+    term that contains every variable. ``signed`` says that the quantity can be negative. ``shows_terms`` says
+    that its figure and its summary show the terms beside the quantity (``components``). ``parameters`` gives
+    each parameter of the quantity with its type, its bounds and its default. ``offsets`` builds the offsets of
+    the rows of a quantity at chosen times from its parameters. ``reverse`` names the kind that measures the
+    other direction.
+    """
+    name: str
+    label: str
+    terms: Tuple[Term, ...]
+    symbol: str = ''
+    signed: bool = False
+    title: str = ''
+    joint: Optional[str] = None
+    shows_terms: bool = False
+    parameters: Mapping[str, Dict[str, Any]] = field(default_factory=dict)
+    offsets: Optional[Callable[..., Dict[str, Any]]] = None
+    reverse: Optional[str] = None
+
+    @property
+    def joint_term(self) -> Term:
+        """The term that contains every variable (``joint``)."""
+        return next(term for term in self.terms if term.key == self.joint)
+
+    @property
+    def components(self) -> Tuple[Tuple[str, str], ...]:
+        """The terms that the figure and the summary show beside the quantity, as ``(key, name)``."""
+        return tuple((term.key, f"I({term.label})") for term in self.terms) if self.shows_terms else ()
+
+    @property
+    def rate(self) -> bool:
+        """Whether a time transform leaves the quantity unchanged (``preprocessing.RATE_QUANTITIES``)."""
+        return self.name in RATE_QUANTITIES
+
+
+@dataclass(frozen=True, init=False)
+class Quantity:
+    """A request for one kind of quantity with values for its parameters, as in
+    ``Quantity('transfer_entropy', history_window=5)``. :func:`resolve_quantity` checks it against the kind."""
+    name: str
+    parameters: Mapping[str, Any]
+
+    def __init__(self, name: str, **parameters):
+        object.__setattr__(self, 'name', name)
+        object.__setattr__(self, 'parameters', dict(parameters))
+
+
+def resolve_quantity(quantity) -> Tuple[QuantityKind, Dict[str, Any]]:
+    """The kind that ``quantity`` asks for, a :class:`Quantity` or the name of a kind, with every parameter of
+    the kind: the value that the request gives, checked against its type and bounds, or else its default."""
+    request = quantity if isinstance(quantity, Quantity) else Quantity(quantity)
+    if request.name not in QUANTITIES:
+        raise ValueError(f"Unknown quantity '{request.name}'. The quantities are {', '.join(QUANTITIES)}.")
+    kind = QUANTITIES[request.name]
+    unknown = sorted(set(request.parameters) - set(kind.parameters))
+    if unknown:
+        accepted = ', '.join(kind.parameters) or 'none'
+        raise ValueError(f"The quantity '{kind.name}' takes no parameter {', '.join(unknown)}. "
+                         f"Its parameters are: {accepted}.")
+    resolved = {}
+    for name, schema in kind.parameters.items():
+        if name not in request.parameters:
+            if schema.get('required'):
+                raise ValueError(f"The quantity '{kind.name}' needs the parameter {name}.")
+            resolved[name] = schema.get('default')
+            continue
+        value = request.parameters[name]
+        if name == 'stride':
+            value = validate_stride(value, kind.name)
+        elif schema['type'] is int:
+            value = validate_window(value, name, kind.name, schema.get('min', 1))
+        elif not isinstance(value, schema['type']):
+            raise TypeError(f"The parameter {name} of the quantity '{kind.name}' must be of type "
+                            f"{schema['type'].__name__}, got {type(value).__name__}.")
+        resolved[name] = value
+    return kind, resolved
+
+
+# The offsets of the quantities at chosen times
+# ---------------------------------------------------------------------------
+
+def _steps(name: str, first: int, last: int) -> list:
+    """``(name, offset)`` for every offset from ``first`` to ``last``, both included."""
+    return [(name, s) for s in range(first, last + 1)]
+
+
+def te_spec(history_window: int, prediction_horizon: int = 1, *, source: str = 'x',
+            target: str = 'y', conditioned_on_w: bool = False) -> Dict[str, Any]:
+    """The offsets of transfer entropy from ``source`` to ``target``, as a spec for
+    :func:`neural_mi.data.offsets.build_rows`.
+
+    A is the source's ``history_window`` steps, the rest of the joint term's X.
+    B is the target's next ``prediction_horizon`` steps. C is the conditioning
+    past, the target's ``history_window`` steps (and W's when
+    ``conditioned_on_w``): the marginal term's X, and beside A the joint term's
+    pair.
+    """
+    past = range(-history_window, 0)
+    return {'A': [(source, s) for s in past],
+            'B': [(target, s) for s in range(prediction_horizon)],
+            'C': [(target, s) for s in past] + ([('w', s) for s in past] if conditioned_on_w else [])}
+
+
+def _spec_active_information_storage(k: int, future_k: int = 1) -> dict:
+    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, future_k - 1)}
+
+
+def _spec_predictive_information(k: int) -> dict:
+    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, k - 1)}
+
+
+def _spec_cross_predictive_information(k: int) -> dict:
+    return {'A': _steps('x', -k, -1), 'B': _steps('y', 0, k - 1)}
+
+
+def _spec_instantaneous_mi() -> dict:
+    return {'A': [('x', 0)], 'B': [('y', 0)]}
+
+
+def _spec_mi_rate(h: int, half_width: int) -> dict:
+    """X_all, the steps from ``-half_width`` to ``half_width`` around Y_0, given Y's ``h`` steps before
+    Y_0. Without a history (``h=0``) it is one MI estimate."""
+    spec = {'A': _steps('x', -half_width, half_width), 'B': [('y', 0)]}
+    if h > 0:
+        spec['C'] = _steps('y', -h, -1)
+    return spec
+
+
+def _spec_instantaneous_exchange(k: int) -> dict:
+    """X_0 and Y_0 given both pasts of ``k`` steps, X's channels first. At ``k=0`` it is
+    instantaneous MI."""
+    spec = _spec_instantaneous_mi()
+    if k > 0:
+        spec['C'] = _steps('x', -k, -1) + _steps('y', -k, -1)
+    return spec
+
+
+def _spec_directed_information_rate(k: int) -> dict:
+    """X's past of ``k`` steps and X_0 against Y_0, given Y's past of ``k`` steps. At ``k=0`` it is
+    instantaneous MI."""
+    spec = {'A': _steps('x', -k, 0), 'B': [('y', 0)]}
+    if k > 0:
+        spec['C'] = _steps('y', -k, -1)
+    return spec
+
+
+# The terms of plain MI, conditional MI and interaction information. Conditional MI reads the joint term's X
+# side as ('x', 'w') and interaction information as ('w', 'x'). The second stream of the pair is the
+# conditioning set of its difference, and KSG reads the pair in that order (neural_mi/analysis/task.py).
+_PLAIN = (Term('mi', 1, ('x',), label='X;Y'),)
+_CONDITIONAL = (Term('mi_xw_y', 1, ('x', 'w'), label='X,W;Y'), Term('mi_w_y', -1, ('w',), label='W;Y'))
+_INTERACTION = (Term('mi_xw_y', 1, ('w', 'x'), label='X,W;Y'), Term('mi_x_y', -1, ('x',), label='X;Y'),
+                Term('mi_w_y', -1, ('w',), label='W;Y'))
+
+# The parameters of the quantities at chosen times. A window is a whole number of steps of at least its 'min'.
+_STRIDE = {'stride': {'type': int, 'min': 1, 'default': 1}}
+
+
+def _window(minimum: int, default: Any = None) -> Dict[str, Any]:
+    return ({'type': int, 'min': minimum, 'required': True} if default is None
+            else {'type': int, 'min': minimum, 'default': default})
+
+
+QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
+    QuantityKind('mi', 'MI', _PLAIN, symbol='I(X;Y)', joint='mi'),
+    QuantityKind('conditional', 'Conditional MI', _CONDITIONAL, symbol='I(X;Y|W)',
+                 title='Conditional MI components', joint='mi_xw_y', shows_terms=True),
+    QuantityKind('interaction', 'Interaction information', _INTERACTION, symbol='II', signed=True,
+                 title='Interaction information components', joint='mi_xw_y', shows_terms=True),
+    QuantityKind('transfer_entropy', 'TE(X→Y)',
+                 (Term('i_xypast_yfuture', 1, ('x', 'w'), label='xy_past;y_future'),
+                  Term('i_ypast_yfuture', -1, ('w',), label='y_past;y_future')),
+                 symbol='TE(X→Y)', title='Transfer entropy', joint='i_xypast_yfuture',
+                 parameters={'history_window': _window(1), 'prediction_horizon': _window(1, 1), **_STRIDE,
+                             'bidirectional': {'type': bool, 'default': default_of('bidirectional')}},
+                 offsets=te_spec, reverse='transfer_entropy_reverse'),
+    # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.
+    QuantityKind('transfer_entropy_reverse', 'TE(Y→X)',
+                 (Term('i_yxpast_xfuture', 1, ('x', 'w'), label='yx_past;x_future'),
+                  Term('i_xpast_xfuture', -1, ('w',), label='x_past;x_future')),
+                 symbol='TE(Y→X)', joint='i_yxpast_xfuture',
+                 offsets=lambda history_window, prediction_horizon=1, conditioned_on_w=False: te_spec(
+                     history_window, prediction_horizon, source='y', target='x', conditioned_on_w=conditioned_on_w),
+                 reverse='transfer_entropy'),
+    QuantityKind('active_information_storage', 'active_information_storage', _PLAIN, joint='mi',
+                 parameters={'k': _window(1), 'future_k': _window(1, 1), **_STRIDE},
+                 offsets=_spec_active_information_storage),
+    QuantityKind('predictive_information', 'predictive_information', _PLAIN, joint='mi',
+                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_predictive_information),
+    QuantityKind('cross_predictive_information', 'cross_predictive_information', _PLAIN, joint='mi',
+                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information),
+    QuantityKind('instantaneous_mi', 'instantaneous_mi', _PLAIN, joint='mi', parameters=dict(_STRIDE),
+                 offsets=_spec_instantaneous_mi),
+    QuantityKind('mi_rate', 'mi_rate', _CONDITIONAL, joint='mi_xw_y',
+                 parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate),
+    QuantityKind('instantaneous_exchange', 'instantaneous_exchange', _CONDITIONAL, joint='mi_xw_y',
+                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange),
+    QuantityKind('directed_information_rate', 'directed_information_rate', _CONDITIONAL, joint='mi_xw_y',
+                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate),
+    QuantityKind('offset_quantity', 'offset_quantity', _CONDITIONAL, joint='mi_xw_y',
+                 parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),
+)}
+
+
+# How the terms combine
+# ---------------------------------------------------------------------------
+
+def amplification_factor(components: Sequence[float], result: float) -> float:
+    """Error-amplification factor for a quantity built by combining MI terms.
+
+    Every quantity with a conditioning variable is computed as a combination of
+    separately-trained MI estimates instead of being estimated directly, so
+    ``I(X;Y|W) = I(X,W;Y) - I(W;Y)`` and
+    ``II = I(X,W;Y) - I(X;Y) - I(W;Y)``.  Subtracting two similar numbers
+    cancels most of the signal and none of the error, so the *relative* error on
+    the answer is larger than the relative error on either component.  This
+    function returns the condition number of that combination,
+
+    .. math:: \\kappa = \\frac{\\sum_i |t_i|}{|\\text{result}|}
+
+    which for the two-term case is the ``(t1 + t2) / (t1 - t2)`` given in
+    ``THEORY.md``.  A component-wise relative error of ``eps`` becomes roughly
+    ``kappa * eps`` on the result when the components' errors are independent.
+
+    Interpreting it:
+
+    * ``kappa ~ 1`` means almost nothing cancels; the result is essentially one
+      of the components and errors pass through undamaged.
+    * ``kappa >= 10`` means a small residual is being extracted from large,
+      similar numbers.  A 1% component error becomes 10% or worse, and the
+      result can change sign.
+
+    The factor grows without bound as the result approaches zero, so it is
+    largest for exactly the conclusion people most want to draw ("W explains
+    away X").  A near-zero conditional quantity is the hardest value in the
+    taxonomy to defend.
+
+    Two caveats.  The components share data, architecture and estimator, so part
+    of their bias is common-mode and cancels; ``kappa`` is therefore an upper
+    bound on the damage instead of a prediction.  Working the other way, the
+    joint term is always the largest of the components and so saturates the
+    InfoNCE ceiling first, which biases the result toward zero.
+
+    Parameters
+    ----------
+    components : sequence of float
+        The component MI estimates being combined.
+    result : float
+        The combined quantity.
+
+    Returns
+    -------
+    float
+        The amplification factor, ``inf`` when ``result`` is exactly zero, or
+        ``nan`` when every component is zero, where nothing is combined.
+    """
+    total = sum(abs(c) for c in components)
+    if total == 0:
+        return float('nan')
+    if result == 0:
+        return float('inf')
+    return float(total / abs(result))
+
+
+def warn_combination(quantity_name: str, result: float, joint: tuple, marginals: Sequence[tuple],
+                     base_params: Dict[str, Any], *, signed: bool = False,
+                     raw_key: str = 'mi_raw') -> None:
+    """Warn when a quantity combined from MI estimates cannot be read as it stands.
+
+    ``joint`` and each of ``marginals`` are ``(label, value, key)``: the term's
+    name for the message, its estimate in nats, and the key it is reported
+    under. Each marginal is contained in the joint term, so the joint cannot
+    carry less information than any of them. A joint estimate that came out
+    below a marginal is reported first, and otherwise a high amplification
+    factor. ``signed`` marks a quantity whose negative values are meaningful,
+    such as interaction information. Any other quantity is reported as 0 when
+    it comes out negative, with the measured value kept under ``raw_key``.
+
+    A nonparametric estimator with a conditional form builds the joint term from
+    the conditioning term and the conditional estimate on the same rows, so the
+    terms do not err separately: only a negative value is reported.
+    """
+    _scale, _units = mi_report_units(base_params)
+    name = base_params.get('estimator_name')
+    if name in ESTIMATORS and ESTIMATORS[name].conditional_fn is not None:
+        if result < 0 and not signed:
+            warnings.warn(
+                f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
+                f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
+                f"is kept as {raw_key} in result.runs. With estimator='{name}' it is a single "
+                f"conditional estimate. A negative estimate is a value near zero that the estimator's "
+                f"bias and spread have moved below zero.",
+                CombinationWarning, stacklevel=user_stacklevel(),
+            )
+        return
+    # Amplification factors at or above Training(amplification_threshold=...) are warned about: a combination
+    # that carries that many times its terms' relative error should not be read on its own.
+    threshold = setting(base_params, 'amplification_threshold')
+    j_label, j_value, _ = joint
+    terms = [joint, *marginals]
+    keys = ', '.join(f"'{key}'" for _, _, key in terms)
+    short = [m for m in marginals if j_value < m[1]]
+    if short:
+        m_label, m_value, _ = max(short, key=lambda m: m[1])
+        pair_amp = amplification_factor([j_value, m_value], j_value - m_value)
+        order = (f"The joint term I({j_label})={j_value * _scale:.4f} came out below "
+                 f"the I({m_label})={m_value * _scale:.4f} it contains.")
+        if pair_amp >= threshold:
+            reading = (f"The two are close enough (error-amplification factor {pair_amp:.0f}x) "
+                       f"for an error of about {100.0 / pair_amp:.2g}% in either one to flip the "
+                       f"order. The true difference between them is most likely near zero. More "
+                       f"repeats (a longer sweep_grid run_id range) or more data narrow it.")
+        else:
+            reading = (f"At this error-amplification factor ({pair_amp:.1f}x) flipping the order "
+                       f"takes an error of more than {100.0 / pair_amp:.2g}% in a component. One "
+                       f"of the two networks most likely fell short. The joint network is the "
+                       f"usual one because its input is larger. Train longer or with more "
+                       f"capacity before reading the result.")
+        if signed:
+            warnings.warn(
+                f"The components of {quantity_name} ({result * _scale:.4f} {_units}) are in an "
+                f"impossible order. {order} {reading} The component estimates are in "
+                f"result.runs ({keys}).",
+                CombinationWarning, stacklevel=user_stacklevel(),
+            )
+        else:
+            warnings.warn(
+                f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
+                f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
+                f"is kept as {raw_key} in result.runs. {order} {reading} The component estimates "
+                f"are in result.runs ({keys}).",
+                CombinationWarning, stacklevel=user_stacklevel(),
+            )
+        return
+    amp = amplification_factor([value for _, value, _ in terms], result)
+    if amp >= threshold:
+        count = {2: 'two', 3: 'three'}.get(len(terms), str(len(terms)))
+        listing = ', '.join(f"I({label})={value * _scale:.4f}" for label, value, _ in terms)
+        warnings.warn(
+            f"{quantity_name} has an error-amplification factor of {amp:.1f}x, which reaches "
+            f"Training(amplification_threshold={threshold:g}). It is a "
+            f"small residual ({result * _scale:.4f} {_units}) of {count} much larger estimates "
+            f"({listing}). If their errors were independent, a relative error of eps on each "
+            f"would become roughly {amp:.0f}*eps on the result. The components are trained on "
+            f"the same rows and partly err together, which cancels some of that. Report the components ({keys}) beside the "
+            f"point estimate. Look for more data or more training before concluding that the "
+            f"true value is small.",
+            CombinationWarning, stacklevel=user_stacklevel(),
+        )
+
+
+def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
+    """One rung of a rigorous ladder of a difference quantity, from its call's result: the signed
+    combination of the ``(key, sign)`` terms as measured under ``'train_mi'``, a measurement whatever its
+    sign, the saved networks' paths under ``'model_path'`` when there are any, and under
+    ``'curve_diagnosis'`` whether the joint term resolved, whose networks' results are ``raw[joint]``.
+
+    The terms come combined by :func:`combine_terms`, so a rung whose term failed is NaN, and the fit
+    leaves it out. The joint term holds every variable the others hold. On a chunk too small for it, its
+    networks do not resolve and the difference says nothing, so the rung is ``'not resolved'`` when any of
+    them is, and the fit leaves it out too. A smaller term can read nothing because there is nothing there
+    (W independent of Y), so its own curve does not decide."""
+    value = float(sum(sign * raw[key] for key, sign in terms))
+    diagnoses = [r.get('curve_diagnosis') for r in raw.get(joint) or [] if isinstance(r, dict)]
+    out = {'train_mi': value, 'curve_diagnosis': 'not resolved' if 'not resolved' in diagnoses else
+           next((d for d in diagnoses if d), None)}
+    paths = saved_paths(raw)
+    if paths:
+        out['model_path'] = tuple(paths)
+    return out
+
+
+def combined_spread(value_lists, signs) -> Optional[float]:
+    """Run-to-run spread of a signed combination of component estimates.
+
+    A quantity built by subtraction reports the difference of the components'
+    means. Taking the same combination run by run instead leaves that number
+    exactly where it was, because for equal-length lists
+
+    .. math:: \\overline{a} - \\overline{b} = \\overline{(a - b)}
+
+    and it makes the spread of the combination available, which the mean of
+    each component separately cannot give. That spread is what says whether a
+    difference is resolved at all: a conditional quantity whose spread exceeds
+    its own value has neither a size nor a sign worth reading.
+
+    The pairing across components is arbitrary and that is correct here. Run
+    *r* of the joint and run *r* of the marginal are independent draws, so the
+    variance of their difference is the sum of their variances, the
+    quantity being asked for.
+
+    Returns ``None`` when there are fewer than two runs, or when a component
+    lost runs to failures and the lists no longer line up. Both cases mean
+    there is no spread to report instead of a spread of zero.
+    """
+    n = len(value_lists[0])
+    if n < 2 or any(len(values) != n for values in value_lists):
+        return None
+    combined = [sum(sign * values[i] for sign, values in zip(signs, value_lists))
+                for i in range(n)]
+    return float(np.std(combined, ddof=1))
+
+
+def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[str]]:
+    """One term's value in each repeat of a combined quantity, and what the term's network read there.
+
+    The value is the term's reported ``train_mi``: a network's training-side
+    value, 0 for a network that learned nothing, or a nonparametric estimate as
+    computed. The state is one of:
+
+    - ``'measured'``: the value is a measurement.
+    - ``'nothing'``: the network learned nothing distinguishable from zero. Its
+      held-out value never rose above zero, or its training-side value came out
+      negative while its held-out value stood within noise of zero
+      (:func:`neural_mi.training.epochs.stands_above_zero`). It enters as 0,
+      which is the value of a term that is zero. A term that is not zero but
+      that its network missed also enters as 0.
+    - ``'failed'``: the term has no value. Its training-side value came out
+      negative while its held-out value stood clearly above zero, so the two
+      values of one network contradict each other, or its repeat produced no
+      value at all.
+    """
+    values, states = [], []
+    for result in results:
+        value = result.get('train_mi')
+        raw = result.get('raw_train_mi')
+        if value is None or (isinstance(value, float) and math.isnan(value)):
+            values.append(math.nan)
+            states.append('failed')
+        elif result.get('all_mi_negative'):
+            values.append(float(value))
+            states.append('nothing')
+        elif raw is not None and raw < 0:
+            learned = stands_above_zero(result.get('test_mi'), result.get('eval_size'), setting(result, 'clear_se'))
+            values.append(math.nan if learned else float(value))
+            states.append('failed' if learned else 'nothing')
+        else:
+            values.append(float(value))
+            states.append('measured')
+    return values, states
+
+
+def _term_counts(keys_per_repeat, labels) -> str:
+    counts = {}
+    for keys in keys_per_repeat:
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+    return ', '.join(f"I({labels[key]}) in {count}" for key, count in counts.items())
+
+
+def _refuse_different_rows(terms: Sequence[tuple], n: int, quantity_name: str) -> None:
+    """Raise when the terms of one repeat read different rows (:func:`neural_mi.data.rows.same_rows`).
+
+    Each term is trained in a task of its own, which builds its rows from the
+    streams that term reads. A difference of values measured on different rows
+    compares different stretches of the data and has no meaning.
+    """
+    for i in range(n):
+        read = [(label, results[i][IDENTITY_KEY]) for label, _, results, _ in terms
+                if i < len(results) and isinstance(results[i], dict) and results[i].get(IDENTITY_KEY)]
+        for label, identity in read[1:]:
+            if not same_rows(read[0][1], identity):
+                raise ValueError(
+                    f"{quantity_name or 'A difference of trained terms'}: I({read[0][0]}) and "
+                    f"I({label}) read different rows ({describe_rows(read[0][1])}, against "
+                    f"{describe_rows(identity)}), so their difference would compare different "
+                    f"stretches of the data and has no value. Each term builds its rows from the "
+                    f"streams it reads. Spike times start the grid at the first spike of those "
+                    f"streams and drop the windows where one of them is silent, and a W with a window "
+                    f"or step of its own is cut on a grid of its own. Bin spike times on one clock and "
+                    f"pass the counts as continuous streams, or give W the window and step of X."
+                )
+
+
+def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
+                  warn: bool = False) -> Dict[str, Any]:
+    """The repeats of a quantity combined from separately trained terms, by one rule for every such quantity.
+
+    ``terms`` is a sequence of ``(label, key, results, sign)``: the term's name
+    in messages (``'C;Y'``), the key its values are reported under
+    (``'mi_w_y'``), its task results in repeat order and its sign in the
+    combination. Repeats are paired by position, and the terms of a repeat that
+    read different rows are refused. A repeat in which any term
+    failed (:func:`term_values`) has no value: its combination and every one of
+    its terms are NaN, and it is left out of the means and the spread. A term
+    that learned nothing enters as 0. With ``warn``, one warning names the terms
+    that failed and another the terms that learned nothing.
+
+    Returns a dict with ``per_repeat`` (the combination in each repeat),
+    ``components`` (``{key: values}``), ``failed`` and ``nothing`` (the keys of
+    the terms that failed, and that learned nothing, in each repeat), ``means``
+    (``{key: mean over the repeats with a value}``), ``value`` (the mean
+    combination over those repeats, NaN when there are none) and ``per_run``
+    (each term's values over those repeats, in the order of ``terms``, for
+    :func:`combined_spread`).
+    """
+    n = max((len(results) for _, _, results, _ in terms), default=0)
+    _refuse_different_rows(terms, n, quantity_name)
+    columns = []
+    for _, _, results, _ in terms:
+        values, states = term_values(results)
+        columns.append((values + [math.nan] * (n - len(values)),
+                        states + ['failed'] * (n - len(states))))
+    failed_keys = [[key for (_, key, _, _), (_, states) in zip(terms, columns) if states[i] == 'failed']
+                   for i in range(n)]
+    nothing_keys = [[key for (_, key, _, _), (_, states) in zip(terms, columns) if states[i] == 'nothing']
+                    for i in range(n)]
+    used = [i for i in range(n) if not failed_keys[i]]
+    components = {key: [values[i] if not failed_keys[i] else math.nan for i in range(n)]
+                  for (_, key, _, _), (values, _) in zip(terms, columns)}
+    per_repeat = [sum(sign * components[key][i] for _, key, _, sign in terms)
+                  if not failed_keys[i] else math.nan for i in range(n)]
+    means = {key: (float(np.mean([components[key][i] for i in used])) if used else math.nan)
+             for _, key, _, _ in terms}
+    value = float(np.mean([per_repeat[i] for i in used])) if used else math.nan
+    labels = {key: label for label, key, _, _ in terms}
+    if warn and len(used) < n:
+        warnings.warn(
+            f"{quantity_name}: {n - len(used)} of {n} repeats are left out of mi_mean and mi_std "
+            f"because a term came out negative on its training rows while its held-out value stood "
+            f"clearly above zero ({_term_counts(failed_keys, labels)}). The two values of that "
+            f"network contradict each other, so its repeat has no value. Those repeats are NaN in "
+            f"result.runs, where failed_term names the term, and each network's values are in "
+            f"details[config_id]['trainings']. The usual causes are too few epochs or samples. Data far "
+            f"from unit scale can also cause it when the encoders do not scale their input.",
+            CombinationWarning, stacklevel=user_stacklevel(),
+        )
+    if warn and any(nothing_keys[i] for i in used):
+        warnings.warn(
+            f"{quantity_name}: a term learned nothing distinguishable from zero and enters as 0 "
+            f"({_term_counts([nothing_keys[i] for i in used], labels)}). That is the value of a "
+            f"term that is zero. A term that is not zero but that its network missed also enters as 0. "
+            f"A missed term that is subtracted makes the result too high by the value of the term. "
+            f"A missed term that is added makes it too low by that value. Each network's values are in "
+            f"details[config_id]['trainings'].",
+            CombinationWarning, stacklevel=user_stacklevel(),
+        )
+    return {'per_repeat': per_repeat, 'components': components, 'failed': failed_keys,
+            'nothing': nothing_keys, 'means': means, 'value': value,
+            'per_run': tuple([components[key][i] for i in used] for _, key, _, _ in terms)}
+
+
+def directionality_index(te_xy: float, te_yx: float) -> float:
+    """(TE_xy - TE_yx) / (|TE_xy| + |TE_yx|), NaN when either direction is NaN, 0.0 when both are zero."""
+    total = abs(te_xy) + abs(te_yx)
+    if math.isnan(total):
+        return math.nan
+    return (te_xy - te_yx) / total if total > 1e-10 else 0.0

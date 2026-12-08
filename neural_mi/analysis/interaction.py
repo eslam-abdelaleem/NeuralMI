@@ -15,9 +15,9 @@ reused verbatim from ``analysis/sweep.py``/``analysis/conditional.py``.
 import math
 from typing import Dict, Any, Optional
 
-from neural_mi.analysis.sweep import (combined_spread, combine_terms, rung, ParameterSweep,
-                                      _joint_marginal_difference, warn_combination,
-                                      amplification_factor)
+from neural_mi.analysis.quantity import (QUANTITIES, amplification_factor, combine_terms, combined_spread,
+                                         rung, warn_combination)
+from neural_mi.analysis.sweep import ParameterSweep, _joint_marginal_difference
 from neural_mi.data.plan import Roles, RowPlan, TermRows
 from neural_mi.messages import logger
 from neural_mi.models.io import with_model_labels
@@ -34,7 +34,7 @@ def _train_single_term(
     The single-term counterpart to ``_joint_marginal_difference``'s
     joint/marginal pair, needed here for interaction information's
     standalone I(W;Y) term, which isn't itself a difference of two sweeps.
-    The caller combines the terms (:func:`neural_mi.analysis.sweep.combine_terms`).
+    The caller combines the terms (:func:`neural_mi.analysis.quantity.combine_terms`).
     """
     logger.info(f"{quantity_name}: estimating I({label})...")
     sweep = ParameterSweep(x_data=x, y_data=y, base_params=base_params.copy())
@@ -56,7 +56,7 @@ def run_interaction_information(
     pair, which yields both I(X,W;Y) and I(X;Y) for free, plus one standalone
     ``_train_single_term`` call for I(W;Y), three sweeps total, not four,
     avoiding a redundant recomputation of I(X;Y). The three are combined repeat
-    by repeat by :func:`neural_mi.analysis.sweep.combine_terms`. Every term
+    by repeat by :func:`neural_mi.analysis.quantity.combine_terms`. Every term
     selects its streams from ``plan``, so all three read the same rows.
 
     Parameters
@@ -75,64 +75,50 @@ def run_interaction_information(
     Returns
     -------
     Dict[str, Any]
-        Dictionary with keys:
-        - ``'interaction_info'`` (float): point estimate of II.
-        - ``'mi_xw_y'`` (float): mean I(X,W;Y).
-        - ``'mi_x_y'`` (float): mean I(X;Y).
-        - ``'mi_w_y'`` (float): mean I(W;Y).
-        - ``'amplification_factor'`` (float): error-amplification factor
-          ``(|I(XW;Y)| + |I(X;Y)| + |I(W;Y)|) / |II|``.  Interaction information
-          combines *three* separately-trained estimates, so it amplifies
-          component error more readily than a two-term difference; a relative
-          error of ``eps`` on each component becomes roughly
-          ``amplification_factor * eps`` on II when their errors are independent.  Values >= 10 mean the sign of
-          II may not be determined by the data.  See
-          :func:`neural_mi.analysis.sweep.amplification_factor`.
-        - ``'raw_xw_y'``, ``'raw_x_y'``, ``'raw_w_y'`` : list of result dicts.
+        ``'interaction_info'``, the point estimate of II. Under the key of each term
+        (``QUANTITIES['interaction'].terms``) its mean estimate, and under its ``raw`` key its task results.
+        ``'amplification_factor'``, ``(|I(X,W;Y)| + |I(X;Y)| + |I(W;Y)|) / |II|``. Interaction information
+        combines three separately trained estimates, so it amplifies the error of a term more readily than a
+        difference of two (:func:`neural_mi.analysis.quantity.amplification_factor`). ``'mi_estimate_std'``,
+        the spread of II over the repeats.
     """
-    _, _, _, raw_xw_y, raw_x_y, _ = _joint_marginal_difference(
-        TermRows(plan, Roles(x=('w', 'x'))), None, TermRows(plan, Roles(x=('x',))), None,
+    kind = QUANTITIES['interaction']
+    joint, pair, single = kind.terms
+    _, _, _, raw_joint, raw_pair, _ = _joint_marginal_difference(
+        TermRows(plan, Roles(x=joint.x)), None, TermRows(plan, Roles(x=pair.x)), None,
         base_params, sweep_grid, n_workers,
-        quantity_name="Interaction information",
-        joint_label="X,W;Y", marginal_label="X;Y",
-        joint_key="mi_xw_y", marginal_key="mi_x_y",
+        quantity_name=kind.label, joint_label=joint.label, marginal_label=pair.label,
+        joint_key=joint.key, marginal_key=pair.key,
         reported=False,
     )
-    raw_w_y = _train_single_term(
-        TermRows(plan, Roles(x=('w',))), None,
-        {**with_model_labels(base_params, component='mi_w_y'), '_difference_term': True},
+    raw_single = _train_single_term(
+        TermRows(plan, Roles(x=single.x)), None,
+        {**with_model_labels(base_params, component=single.key), '_difference_term': True},
         sweep_grid, n_workers,
-        quantity_name="Interaction information", label="W;Y",
+        quantity_name=kind.label, label=single.label,
     )
+    raws = {joint.key: raw_joint, pair.key: raw_pair, single.key: raw_single}
 
     # The three terms are combined repeat by repeat, by the rule every combined
     # quantity follows: a repeat in which any of them failed has no value.
-    combined = combine_terms([("X,W;Y", 'mi_xw_y', raw_xw_y, 1), ("X;Y", 'mi_x_y', raw_x_y, -1),
-                              ("W;Y", 'mi_w_y', raw_w_y, -1)],
-                             quantity_name="Interaction information", warn=True)
+    combined = combine_terms([(term.label, term.key, raws[term.key], term.sign) for term in kind.terms],
+                             quantity_name=kind.label, warn=True)
     ii = combined['value']
-    mi_xw_y, mi_x_y, mi_w_y = (combined['means'][k] for k in ('mi_xw_y', 'mi_x_y', 'mi_w_y'))
+    means = combined['means']
     _scale, _units = mi_report_units(base_params)
-    logger.info(
-        f"Interaction information: I(X,W;Y)={mi_xw_y * _scale:.4f}, "
-        f"I(X;Y)={mi_x_y * _scale:.4f}, I(W;Y)={mi_w_y * _scale:.4f}, "
-        f"II={ii * _scale:.4f} {_units}."
-    )
+    logger.info(f"{kind.label}: " + ", ".join(f"I({term.label})={means[term.key] * _scale:.4f}" for term in kind.terms)
+                + f", {kind.symbol}={ii * _scale:.4f} {_units}.")
     if not math.isnan(ii):
-        warn_combination("Interaction information", ii, ("X,W;Y", mi_xw_y, 'mi_xw_y'),
-                         [("X;Y", mi_x_y, 'mi_x_y'), ("W;Y", mi_w_y, 'mi_w_y')],
-                         base_params, signed=True)
+        warn_combination(kind.label, ii, (joint.label, means[joint.key], joint.key),
+                         [(term.label, means[term.key], term.key) for term in (pair, single)],
+                         base_params, signed=kind.signed)
 
     return {
         'interaction_info': ii,
-        'mi_xw_y': mi_xw_y,
-        'mi_x_y': mi_x_y,
-        'mi_w_y': mi_w_y,
-        'amplification_factor': amplification_factor([mi_xw_y, mi_x_y, mi_w_y], ii),
-        'mi_estimate_std': combined_spread(combined['per_run'], (1, -1, -1)),
-        'raw_xw_y': raw_xw_y,
-        'raw_x_y': raw_x_y,
-        'raw_w_y': raw_w_y,
+        **{term.key: means[term.key] for term in kind.terms},
+        'amplification_factor': amplification_factor([means[term.key] for term in kind.terms], ii),
+        'mi_estimate_std': combined_spread(combined['per_run'], tuple(term.sign for term in kind.terms)),
+        **{term.raw: raws[term.key] for term in kind.terms},
     }
 
 
@@ -147,4 +133,5 @@ def _ii_rigorous_scalar(plan, _y, bp, sweep_grid=None) -> dict:
     ``_cmi_rigorous_scalar``'s convention. ``plan`` is the chunk's plan.
     """
     raw = run_interaction_information(plan, bp, sweep_grid=sweep_grid, n_workers=1)
-    return rung(raw, (('mi_xw_y', 1), ('mi_x_y', -1), ('mi_w_y', -1)), joint='raw_xw_y')
+    kind = QUANTITIES['interaction']
+    return rung(raw, tuple((term.key, term.sign) for term in kind.terms), joint=kind.joint_term.raw)
