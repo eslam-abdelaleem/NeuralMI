@@ -477,40 +477,6 @@ def _accepts_kwarg(cls: type, name: str) -> bool:
     return any(prm.kind is inspect.Parameter.VAR_KEYWORD for prm in params.values())
 
 
-def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
-                    output_units: Optional[str] = None) -> Tuple[float, str]:
-    """Scale factor and label for reporting an internal MI value to the caller.
-
-    Every MI in this library is computed in nats and converted to the caller's
-    ``output_units`` at the boundary. Anything that prints a value before that
-    boundary, a warning or a log line, has to apply the same conversion, or the
-    number it shows will not match the number the caller reads back.
-
-    Parameters
-    ----------
-    base_params : dict, optional
-        The run's ``base_params``, which carries ``output_units``.
-    output_units : str, optional
-        Used directly when the caller has the value but not the dict.
-
-    Returns
-    -------
-    scale : float
-        Multiply a nats value by this before displaying it.
-    label : str
-        ``'bits'`` or ``'nats'``, for the message.
-
-    Examples
-    --------
-    >>> scale, units = mi_report_units({'output_units': 'bits'})
-    >>> f"{0.6931 * scale:.3f} {units}"
-    '1.000 bits'
-    """
-    units = output_units or setting(base_params or {}, 'output_units')
-    to_bits = units == 'bits'
-    return (1.0 / np.log(2) if to_bits else 1.0), ('bits' if to_bits else 'nats')
-
-
 # The encoders that build every layer at one width, so that a list for hidden_dim has no meaning for them.
 # DeepSets is one of them and refuses a list in its own constructor.
 _ONE_WIDTH_ENCODERS = ('gru', 'lstm', 'lru', 'transformer')

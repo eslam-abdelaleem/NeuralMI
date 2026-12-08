@@ -30,7 +30,7 @@ PACKAGE = Path(neural_mi.__file__).resolve().parent
 # layers 0 to 4 (L-01 to L-05), so `utils` sits in layer 0 until L-05 deletes it. The package itself holds the
 # public names and sits above every layer.
 LAYERS = {
-    0: ('exceptions', 'logger', 'seeds', 'defaults', 'config', 'parallel', 'utils'),
+    0: ('exceptions', 'logger', 'seeds', 'units', 'defaults', 'config', 'parallel', 'utils'),
     1: ('results', 'preprocessing', 'data', 'data.corruption', 'data.handler', 'data.plan', 'data.rows',
         'data.shift_windowing', 'data.static', 'data.temporal', 'analysis.offsets'),
     2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',

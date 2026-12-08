@@ -21,8 +21,9 @@ import pandas as pd
 from neural_mi.defaults import default_of
 from neural_mi.analysis.assemble import (
     config_lookup, convert_record, embedding_values, network_values, single_network_rows,
-    split_grid, NATS_TO_BITS, NETWORK_KEYS,
+    split_grid, NETWORK_KEYS,
 )
+from neural_mi.units import NATS_TO_BITS
 from neural_mi.analysis.sweep import (ParameterSweep, amplification_factor, combine_terms,
                                       merge_grid_values)
 from neural_mi.logger import user_stacklevel

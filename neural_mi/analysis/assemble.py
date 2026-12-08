@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.logger import user_stacklevel
+from neural_mi.units import NATS_TO_BITS
 
 # Values one trained network reports about itself. A single-network repeat
 # carries these as columns of ``runs``; a multi-network repeat keeps them per
@@ -55,7 +56,6 @@ MI_KEYS: Tuple[str, ...] = (
     'i_xypast_yfuture', 'i_ypast_yfuture', 'i_yxpast_xfuture', 'i_xpast_xfuture',
 )
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
-NATS_TO_BITS = 1.0 / math.log(2)
 
 
 def convert_record(record: Dict[str, Any], to_bits: bool) -> Dict[str, Any]:

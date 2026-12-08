@@ -3106,7 +3106,7 @@ contain nothing.
 - [x] X-11 Replace seaborn by matplotlib
 
 **L. Moves and layers**
-- [ ] L-01 One module for units
+- [x] L-01 One module for units
 - [ ] L-02 The tensor helpers and the device helper leave `utils.py`
 - [ ] L-03 The optimiser builder and the spectrum functions move to `training/`
 - [ ] L-04 The critic factory and the network files move to `models/`

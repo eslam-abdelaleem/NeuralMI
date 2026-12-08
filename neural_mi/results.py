@@ -21,6 +21,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
 from neural_mi.logger import logger
+from neural_mi.units import LN2
 
 
 
@@ -645,7 +646,7 @@ class Results:
         from neural_mi.training.epochs import band_floor
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
-        to_nats = math.log(2) if setting(self.params, 'output_units') == 'bits' else 1.0
+        to_nats = LN2 if setting(self.params, 'output_units') == 'bits' else 1.0
         rows = self.runs.loc[self.runs['config_id'] == top['config_id'], 'eval_size'].dropna()
         floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
                            setting(self.params, 'top_se')) / to_nats

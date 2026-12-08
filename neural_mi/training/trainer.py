@@ -22,6 +22,7 @@ from neural_mi.defaults import default_of
 from neural_mi.models.critics import _batch_size_of
 from neural_mi.logger import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
+from neural_mi.units import mi_report_units
 from neural_mi.training.epochs import (EPOCH_RULES, band_floor, choose_epoch, falls_short, standard_error,
                                      stands_above_zero, top_band, warn_about_ceiling, warn_about_curve,
                                      warn_about_gap)
@@ -490,7 +491,7 @@ class Trainer:
         """
         if epoch_rule not in EPOCH_RULES:
             raise ValueError(f"epoch_rule={epoch_rule!r} is not a recognised value. Use one of {EPOCH_RULES}.")
-        nats_to_bits = 1 / np.log(2) if output_units == 'bits' else 1.0
+        nats_to_bits, _ = mi_report_units(output_units=output_units)
         self._rng = np.random.RandomState(int(split_seed) % (2 ** 31)) if split_seed is not None else np.random
 
         # Move decoders to device and set to training mode

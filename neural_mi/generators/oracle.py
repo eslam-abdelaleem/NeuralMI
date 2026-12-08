@@ -38,7 +38,8 @@ import numpy as np
 import torch
 from scipy.linalg import solve_discrete_are, solve_discrete_lyapunov
 
-LOG2 = np.log(2.0)
+from neural_mi.units import LN2
+
 
 # numpy 2.x renamed trapz to trapezoid; support both.
 _TRAPZ = getattr(np, "trapezoid", None) or np.trapz
@@ -298,7 +299,7 @@ class LatentGaussian:
             return 0.0 if len(idx) == 0 else _slogdet(cov[np.ix_(idx, idx)])
 
         return (logdet(np.r_[idx_a, idx_c]) + logdet(np.r_[idx_b, idx_c])
-                - logdet(idx_c) - logdet(np.r_[idx_a, idx_b, idx_c])) / (2.0 * LOG2)
+                - logdet(idx_c) - logdet(np.r_[idx_a, idx_b, idx_c])) / (2.0 * LN2)
 
     # ------------------------------------------------------------------
     # named conveniences
@@ -322,8 +323,8 @@ class LatentGaussian:
         variance = self._C[tgt] @ self.Sigma_Z @ self._C[tgt].T + np.diag(self._r[tgt])
         own = self._innovation(tgt)
         joint = self._innovation(np.r_[tgt, src])[:len(tgt), :len(tgt)]
-        return ((_slogdet(variance) - _slogdet(own)) / (2.0 * LOG2),
-                (_slogdet(own) - _slogdet(joint)) / (2.0 * LOG2))
+        return ((_slogdet(variance) - _slogdet(own)) / (2.0 * LN2),
+                (_slogdet(own) - _slogdet(joint)) / (2.0 * LN2))
 
     def _innovation(self, channels: np.ndarray) -> np.ndarray:
         """One-step prediction-error covariance of ``channels`` given their whole joint past."""
@@ -365,7 +366,7 @@ class LatentGaussian:
             Sab = Ca @ S @ Cb.T
             joint = np.block([[Saa, Sab], [Sab.conj().T, Sbb]])
             vals[i] = _slogdet(Saa) + _slogdet(Sbb) - _slogdet(joint)
-        return float(_TRAPZ(vals, omega) / (4 * np.pi) / LOG2)
+        return float(_TRAPZ(vals, omega) / (4 * np.pi) / LN2)
 
     def affine_fit(self, w_lo: int, w_hi: int, a=None, b=None) -> Tuple[float, float]:
         """Fit ``block_mi(w) = rate * w + intercept`` over ``[w_lo, w_hi]``.
@@ -505,7 +506,7 @@ def mi_to_rho(dim: int, mi: float) -> float:
         The corresponding correlation coefficient `rho`.
     """
     # Convert MI from bits to nats for the formula
-    mi_nats = mi * np.log(2)
+    mi_nats = mi * LN2
     return np.sqrt(1 - np.exp(-2.0 / dim * mi_nats))
 
 

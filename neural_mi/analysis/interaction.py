@@ -21,7 +21,7 @@ from neural_mi.analysis.sweep import (combined_spread, combine_terms, rung, Para
 from neural_mi.data.plan import Roles, RowPlan, TermRows
 from neural_mi.logger import logger
 from neural_mi.embeddings_io import with_model_labels
-from neural_mi.utils import mi_report_units
+from neural_mi.units import mi_report_units
 
 
 def _train_single_term(

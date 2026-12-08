@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one module for the units of information
+
+`neural_mi/units.py` is new. It holds the factor between nats and bits and `mi_report_units`, which gives the scale and the name of the unit that a call reports in. Five modules wrote the factor before, each with its own copy of log(2). They now import it from `units.py`. The trainer reads its scale from `mi_report_units` as well. No number changes.
+
 ### Changed: seaborn is no longer a dependency
 
 The library used four functions of seaborn: `heatmap`, `stripplot`, `color_palette` and `despine`. matplotlib now does the work of each. `pyproject.toml` no longer requires seaborn. The figures look slightly different. The rungs of a rigorous ladder now stand at the place of their value of gamma. They therefore line up with the mean and the fit also when the values of gamma are not consecutive. A keyword argument of `plot_sweep_heatmap` that it does not read itself goes to `matplotlib.axes.Axes.pcolormesh`. No number changes.
