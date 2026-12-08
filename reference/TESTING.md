@@ -51,6 +51,12 @@ newer release fails there first.
 Each file covers one functional area. Run
 `pytest --collect-only -q` for the current totals.
 
+### Numbers and structure that a change keeps
+
+| file | covers |
+|---|---|
+| `test_characterisation.py` | the numbers of 60 small calls stay as they are. `tests/characterisation/cases.py` holds the calls: the ten modes, the twelve named functions, the three estimators, every form of data, a grid, the rigorous correction, the permutation test, the decoder, returned embeddings and a pool of two workers. Each call must give the numbers stored in `tests/characterisation/snapshot.json` within a relative tolerance of 1e-6. Training amplifies the rounding differences between machines, so the comparison skips on a machine with another platform or another version of Python, torch or numpy. `python -m tests.characterisation.record` writes the snapshot again |
+
 ### The shared result and the reference pages
 
 | file | covers |
@@ -198,6 +204,7 @@ Each file covers one functional area. Run
 | area | files |
 |---|---|
 | a wrong estimate or the estimator maths | `test_known_answers.py`, `test_estimators.py`, `test_ksg.py`, `test_oracle.py` |
+| a number that moved in a change that should keep every number | `test_characterisation.py` |
 | a column, row or field of `Results` missing or misplaced | `test_contract.py`, `test_results.py` |
 | a reference page that no longer matches the code | `test_docs_drift.py` |
 | a permutation null or p-value | `test_permutation.py` |

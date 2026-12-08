@@ -69,6 +69,8 @@ tests allow a tolerance, so they cannot show this.
 **Done when.** `python -m tests.characterisation.record` followed by `python -m pytest
 tests/test_characterisation.py` passes twice in a row.
 
+**As executed.** The 60 cases are the 49 calls of `numbers_guard.py` and 11 more: `estimator='infonce'` by name, a Y stream that starts 50.5 samples after X, a list for `k` of `active_information_storage`, the other seven named functions that the guard did not call, and `transfer_entropy` with the rigorous correction. Each case runs with one thread in torch, also in each worker of a pool, because the number of threads can change the order of a sum. Item 4 found no case to leave out. Each case gave the same numbers to the last digit in two runs in one process and in two fresh processes. `python -m tests.characterisation.record --twice` repeats the first of these checks. The snapshot stores three things that item 2 does not list: the text columns of both tables, every table in `details` (such as the networks of a rigorous ladder), and the sum of the absolute values of an embedding beside its sum. A step that moves code must leave these as they are too. A stored zero matches any value within 1e-12 of zero. The module runs in about 18 s with `-n auto` on the machine of `BASELINE.md`.
+
 ### S-03 Add a test of the import layers
 
 **Why.** Seven groups of imports point upward or form a cycle today. They work only because

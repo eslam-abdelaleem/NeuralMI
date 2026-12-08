@@ -3072,7 +3072,7 @@ contain nothing.
 
 **S. Safety net**
 - [x] S-01 Record the baseline of the test suite
-- [ ] S-02 Add a characterisation snapshot of every mode and named function
+- [x] S-02 Add a characterisation snapshot of every mode and named function
 - [ ] S-03 Add a test of the import layers
 - [ ] S-04 Add a snapshot of the public surface
 - [ ] S-05 Add a test that no signature repeats a default

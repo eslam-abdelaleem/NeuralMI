@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: a snapshot of the numbers of 60 small calls
+
+`tests/test_characterisation.py` is new. It runs 60 small calls of the library and compares every number of their results with `tests/characterisation/snapshot.json`, within a relative tolerance of 1e-6. The calls cover the ten modes, the twelve named functions, the three estimators, every form of data, a grid, the rigorous correction, the permutation test, the decoder, returned embeddings and a pool of two workers. The oracle tests allow a tolerance, so before this file no test showed that a change that only moves code leaves every number where it was. The snapshot holds the numbers of one machine. The test skips on a machine with another platform or with another version of Python, torch or numpy, because training amplifies the rounding differences between machines. `python -m tests.characterisation.record` writes the snapshot again. No number of the library changes.
+
 ### Fixed: a depth beside a list of widths warns for each network
 
 A network that takes a list of widths has one hidden layer for each width, so it
