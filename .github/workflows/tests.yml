@@ -2,7 +2,7 @@ name: Run Python Tests
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [ main, dev, streamlined ]
   pull_request:
     branches: [ main, dev ]
 

@@ -56,8 +56,9 @@ shows the file wraps the line. The rule applies to every text that the implement
 writes or edits: the pages of `reference/`, the tutorials, `README.md` and the new entries of
 `CHANGELOG.md` and of `IDEAS.md`. Eslam gave the rule for the implementation ("this is for after
 not now"), so this file and the files of `plan/` keep the line breaks that they have. Eslam
-named Markdown files and tutorials. The planning session read the rule so that a docstring and a
-comment of a Python file keep the line length of the code.
+named Markdown files and tutorials. A docstring and a comment of a Python file keep the line length
+of the code. The planning session read the rule this way. Eslam confirmed the reading on 7 Dec
+2026.
 
 ### A reply to Eslam in the chat
 
@@ -140,7 +141,9 @@ Eslam said on 7 Dec 2026 how the branches are used.
 | The branch of the implementation | Part 2 is implemented on a branch of its own that starts from `dev`. `plan/part2/HANDOVER.md` gives its name |
 
 A push to `dev` or to `main` runs the test suite on GitHub. A push to `main` also deploys the
-documentation site. A push to another branch runs no test there.
+documentation site. A push to `streamlined` runs the test suite as well, because Part 2 is
+implemented on that branch. Eslam agreed to this on 7 Dec 2026. A push to any other branch runs no
+test there.
 
 Eslam updates `main` from `dev` in one commit with the title "Update main from dev: ...". The
 commit contains the files of `dev` without the ones that `main` does not have. Never commit or
