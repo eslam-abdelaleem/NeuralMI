@@ -31,7 +31,7 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.check import _spike_population_extent
 from neural_mi.data.arrays import _as_tensor, _ensure_cpu
-from neural_mi.data.plan import RowPlan, Stream, TermRows, resolve_stream
+from neural_mi.data.plan import RowPlan, Stream, TermRows, drop_note, report_dropped, resolve_stream
 from neural_mi.data.offsets import one_step_series, plan_by_offsets, spec_geometry
 from neural_mi.data.grid import samples_in
 from neural_mi.data.grid import resolve_step_size
@@ -606,9 +606,12 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
     logger.info(f"{kind.label}: {n_rows} valid samples.")
+    # The rows that read a row of the grid without a sample of its own are dropped, and the call says so once.
+    report_dropped(rows, setting(params, 'warn_retained_window_fraction_below'), unit='rows', over_time=True)
     _warn_small_sample(n_rows, 'samples', params, call.mode, rows=dict(rows['windows']),
                                   processors=processors, sweep_grid=call.grid,
-                                  encoder_scales=_encoders_scale(params, processors))
+                                  encoder_scales=_encoders_scale(params, processors),
+                                  dropped=drop_note(rows, unit='rows'))
     return plan, ctx
 
 
@@ -719,7 +722,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
 def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
                        mode: str = 'estimate', rows: Optional[dict] = None,
                        processors: Optional[dict] = None, sweep_grid: Optional[dict] = None,
-                       encoder_scales: Optional[Dict[str, bool]] = None) -> None:
+                       encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
     """The warning for a small dataset, whether the caller passed arrays or the
     library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
     in all. The rows' part of the data check (:func:`_report_rows`) is reported
@@ -727,7 +730,9 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
     one training batch, which is not a warning of its own: it costs the curve
     only where the curve then cannot be read, and every warning about the curve
     names the count (:func:`neural_mi.training.epochs.warn_about_curve`). The
-    advice reads the settings of every configuration of `sweep_grid`."""
+    advice reads the settings of every configuration of `sweep_grid`. The warning
+    adds ``dropped``, the sentence about the windows that the call dropped
+    (:func:`neural_mi.data.plan.drop_note`)."""
     _report_rows(n_samples, unit, base_params, rows, processors, sweep_grid, encoder_scales)
     small_sample = setting(base_params, 'small_sample')
     if not 0 < n_samples < small_sample:
@@ -753,7 +758,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
         f"Neither is known before estimating. A few latent dimensions that carry several bits need "
         f"few samples. Many dimensions or little information need far more. "
         f"mode='rigorous' tests whether the estimate still moves with the sample size. At "
-        f"this size regularisation also helps: {'; '.join(tips)}.",
+        f"this size regularisation also helps: {'; '.join(tips)}." + (f" {dropped}" if dropped else ""),
         UserWarning, stacklevel=user_stacklevel(),
     )
 

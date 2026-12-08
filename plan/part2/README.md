@@ -3160,7 +3160,7 @@ contain nothing.
 - [x] W-13 A window of a continuous stream contains recorded samples
 - [x] W-14 A quantity over time reads recorded samples
 - [x] W-15 A user can ask for an interpolation
-- [ ] W-16 One message about the windows that a call dropped
+- [x] W-16 One message about the windows that a call dropped
 
 **T. Trainer and task**
 - [ ] T-01 The split helpers become functions

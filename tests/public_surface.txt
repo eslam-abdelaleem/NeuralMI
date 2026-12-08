@@ -415,6 +415,7 @@ dataclasses
     gap_share=None
     amplification_threshold=None
     small_sample=None
+    warn_retained_window_fraction_below=None
     nan_streak=None
   Transfer
     history_window=None

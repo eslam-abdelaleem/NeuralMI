@@ -45,7 +45,7 @@ from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, 
                                  samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
-from neural_mi.data.processors.continuous import SINC_HALF_WIDTH, interpolation_reach
+from neural_mi.data.processors.continuous import ContinuousWindowDataset, SINC_HALF_WIDTH, interpolation_reach
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
                                      _prep_shift_side, stream_spec)
@@ -188,6 +188,7 @@ class RowPlan:
         self.phases = int(phases or 1)
         self.kinds = None if kinds is None else dict(kinds)
         self._retention = None
+        self._drop = None
         self._rows = None
         windowed = OrderedDict((name, s.params) for name, s in self.streams.items() if s.processor is not None)
         refuse_mixed_streams(set(self.streams) - set(windowed), list(windowed))
@@ -308,7 +309,7 @@ class RowPlan:
             windows[name] = data
         n = rows_line_up({name: (w[0] if isinstance(w, tuple) else w).shape[0] for name, w in windows.items()})
         return {'windows': windows, 'times': np.arange(n, dtype=float), 'origin': None, 'spans': {},
-                'retention': self._retention, 'shifter': None}
+                'retention': self._retention, 'drop': self._drop, 'shifter': None}
 
     def _rows_unfold(self) -> Dict[str, Any]:
         specs = OrderedDict()
@@ -367,18 +368,15 @@ class RowPlan:
             if getattr(ds, 'period', None):
                 _say_samples(name, self.window, self.step, ds.period, distance=getattr(ds, 'start_distance', None),
                              fit=_fitting_step(periods))
-            if getattr(ds, 'slipped_windows', 0):
-                logger.info(f"{ds.slipped_windows} windows of stream '{name}' reach across a missing sample, "
-                            f"because gap_multiple={ds.gap_multiple:g} lets them. Their later values are one "
-                            f"slot early.")
-        retention, dropped = None, []
+        retention, drop = None, None
         if self._times is None and not self.keep_every_window:
             valid = OrderedDict((name, ds.validate_window_coverage()) for name, ds in datasets.items())
             kept = np.logical_and.reduce(list(valid.values()))
-            retention, dropped = report_retention(valid, kept)
+            built, retained = int(kept.size), int(kept.sum())
+            retention, drop = (built, retained, retained / built if built else 0.0), _drops(datasets, valid, kept)
             if not kept.any():
-                raise ValueError("No valid windows after checking data coverage")
-            _say_interpolated(datasets, kept)
+                raise ValueError(f"No window is left. {drop_message(retention, drop)}")
+            _warn_filled(datasets, kept)
             times = times[kept]
             # Each processor keeps its own rows and reports what it keeps
             # (a continuous window mostly bridged across a gap, for one).
@@ -390,7 +388,7 @@ class RowPlan:
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         else:
             if self._times is None:
-                _say_interpolated(datasets)
+                _warn_filled(datasets)
             windows = OrderedDict((name, ds.data) for name, ds in datasets.items())
         # The spikes that each stream of spike times stores as its padding value, counted on the rows at
         # offset 0, before any shift moves them (warn_spikes_at_window_start).
@@ -398,13 +396,27 @@ class RowPlan:
                                if hasattr(ds, 'spikes_at_window_start'))
         shifter = GridShifter(datasets, manager, times, windows, self.step) if self.shift else None
         # A grid that keeps every window marks the windows of a stream that have no sample of their own
-        # (ContinuousWindowDataset.missing), with the period of that stream.
+        # (ContinuousWindowDataset.missing), with the period of that stream, the marks that reach outside the
+        # recording, its holes, the interpolation that fills them and the windows that it reads between samples.
         missing = OrderedDict((name, ds.missing) for name, ds in datasets.items()
                               if getattr(ds, 'missing', None) is not None and ds.missing.any())
+        created = OrderedDict((name, int(ds.created_values[~ds.missing].sum())) for name, ds in datasets.items()
+                              if getattr(ds, 'created_values', None) is not None and ds.missing is not None
+                              and ds.created_values[~ds.missing].any())
+        marked = list(OrderedDict.fromkeys([*missing, *created]))
         return {'windows': windows, 'times': times, 'origin': origin,
                 'spans': {name: float(self.window) for name in datasets},
-                'retention': retention, 'dropped': dropped, 'at_start': at_start, 'shifter': shifter,
-                'missing': missing, 'periods': OrderedDict((name, datasets[name].period) for name in missing)}
+                'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
+                'missing': missing, 'created': created,
+                'periods': OrderedDict((name, datasets[name].period) for name in marked),
+                'outside': OrderedDict((name, datasets[name].outside & missing[name]) for name in missing),
+                'between': OrderedDict((name, datasets[name].unowned & missing[name]) for name in missing),
+                'pauses': OrderedDict((name, (datasets[name].common_hole, datasets[name].longest_pause))
+                                      for name in missing),
+                'remedy': OrderedDict((name, datasets[name].remedy()) for name in missing
+                                      if datasets[name].remedy() is not None),
+                'gaps': OrderedDict((name, datasets[name].gap_multiple) for name in marked),
+                'methods': OrderedDict((name, datasets[name].interpolation_method) for name in marked)}
 
     # ------------------------------------------------------------------
     # What a task does with it
@@ -434,7 +446,7 @@ class RowPlan:
             for name, window in rows['windows'].items())
         plan = RowPlan(streams, identity=self.identity(), row_geometry=self.geometry(), phases=self.phases,
                        kinds=self.kinds)
-        plan._retention = rows['retention']
+        plan._retention, plan._drop = rows['retention'], rows.get('drop')
         return plan
 
     def cut(self, rows) -> 'RowPlan':
@@ -580,11 +592,10 @@ def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1)
     return max(0, int(a) - margin), min(len(time), int(b) + margin)
 
 
-def _say_interpolated(datasets, kept: Optional[np.ndarray] = None) -> None:
-    """For each stream read with an interpolation: log how many values of the kept windows are no recorded
-    sample, and warn when more than ``bridged_share`` of the values of a kept window are filled. A value is
-    filled when it lies in a pause longer than 1.5 periods. ``kept`` marks the windows that every stream keeps.
-    A plan that keeps every window counts the windows that are not missing."""
+def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
+    """Warn for each stream read with an interpolation when more than ``bridged_share`` of the values of a kept
+    window are filled. A value is filled when it lies in a pause longer than 1.5 periods. ``kept`` marks the
+    windows that every stream keeps. A plan that keeps every window counts the windows that are not missing."""
     for name, ds in datasets.items():
         created = getattr(ds, 'created_values', None)
         if created is None:
@@ -592,12 +603,7 @@ def _say_interpolated(datasets, kept: Optional[np.ndarray] = None) -> None:
         rows = kept if kept is not None else (np.ones(len(created), dtype=bool) if ds.missing is None
                                               else ~ds.missing)
         n_rows, n = int(rows.sum()), ds.max_samples_per_window
-        if not n_rows:
-            continue
-        logger.info(f"{int(created[rows].sum())} of the {n_rows * n} values that stream '{name}' gives to the kept "
-                    f"windows are no recorded sample. interpolation_method={ds.interpolation_method!r} reads them "
-                    f"between samples.")
-        bridged = int(np.sum(ds.filled_values[rows] > ds.bridged_share * n))
+        bridged = int(np.sum(ds.filled_values[rows] > ds.bridged_share * n)) if n_rows else 0
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of stream '{name}' have more than "
@@ -609,48 +615,177 @@ def _say_interpolated(datasets, kept: Optional[np.ndarray] = None) -> None:
                 UserWarning, stacklevel=user_stacklevel())
 
 
+@dataclass
+class StreamDrop:
+    """What one stream dropped from the windows (or rows) of a call, and why.
+
+    ``hole`` counts the windows that meet a hole of a continuous stream, ``outside`` those that reach outside
+    its recording, ``empty`` the windows of a spike stream without a spike and ``labels`` the windows of a
+    categorical stream with too few labels. ``between`` counts the rows of a quantity over time that read a row
+    between the samples of a stream that is slower than the grid. Its ``period`` and the ``step`` of the grid
+    name the fix. A window can fail in several streams. ``common`` is the most
+    frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_multiple`` with which
+    ``'linear'`` fills the most frequent hole, and ``rescued`` the windows that the call keeps with it.
+    ``slipped`` counts the kept windows that reach across a missing sample, and ``created`` the values of the
+    kept windows that are no recorded sample.
+    """
+    name: str
+    hole: int = 0
+    outside: int = 0
+    empty: int = 0
+    labels: int = 0
+    between: int = 0
+    period: Optional[float] = None
+    step: Optional[float] = None
+    linear_keeps: Optional[int] = None
+    common: Optional[float] = None
+    longest: Optional[float] = None
+    gap: Optional[float] = None
+    rescued: Optional[int] = None
+    slipped: int = 0
+    created: int = 0
+    gap_multiple: Optional[float] = None
+    interpolation: Any = None
+    min_coverage: Optional[float] = None
+
+    @property
+    def any(self) -> bool:
+        return bool(self.hole or self.outside or self.empty or self.labels or self.between or self.slipped
+                    or self.created)
+
+
+def _drops(datasets, valid, kept) -> list:
+    """The :class:`StreamDrop` of each stream of a grid in time: why the windows that it is not valid on were
+    dropped, and what fills its holes. ``valid`` holds the windows that each stream is valid on and ``kept``
+    those that every stream is valid on."""
+    out = []
+    for name, ds in datasets.items():
+        invalid = ~np.asarray(valid[name], dtype=bool)
+        drop = StreamDrop(name)
+        if isinstance(ds, ContinuousWindowDataset):
+            outside = invalid & ds.outside
+            drop.outside, drop.hole = int(outside.sum()), int((invalid & ~outside).sum())
+            drop.common, drop.longest = ds.common_hole, ds.longest_pause
+            drop.gap_multiple, drop.interpolation = ds.gap_multiple, ds.interpolation_method
+            drop.slipped = int((ds.slipped & kept).sum()) if ds.slipped is not None else 0
+            drop.created = int(ds.created_values[kept].sum()) if ds.created_values is not None else 0
+            remedy = ds.remedy() if drop.hole else None
+            if remedy is not None:
+                others = np.logical_and.reduce([np.asarray(v, dtype=bool) for other, v in valid.items()
+                                                if other != name] or [np.ones(len(kept), dtype=bool)])
+                drop.gap, drop.rescued = remedy[0], int((remedy[1] & others).sum())
+        elif getattr(ds, 'min_coverage_fraction', None) is not None:
+            drop.labels, drop.min_coverage = int(invalid.sum()), ds.min_coverage_fraction
+        else:
+            drop.empty = int(invalid.sum())
+        if drop.any:
+            out.append(drop)
+    return out
+
+
+def _settings_text(name: str, settings: str) -> str:
+    """How a call writes settings of stream ``name``: the parameters of a stream of a call, or of a stream of a
+    mapping of ``create_dataset``."""
+    return f"{name}_params={settings}" if name in ('x', 'y', 'w') else f"processor_params={settings} of stream '{name}'"
+
+
+def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
+    """The message about the windows (or rows) that a call dropped: how many, and the details of
+    :func:`drop_details`."""
+    built, retained, share = retention
+    head = (f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%})." if retained < built
+            else f"The call keeps all {built} {unit}.")
+    return f"{head} {drop_details(retention, drops, unit, over_time)}".strip()
+
+
+def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
+    """For each stream, the number of the dropped windows (or rows) with its cause and the setting that brings
+    them back. The details also give the kept windows that reach across a missing sample and the values that
+    an interpolation read. For a quantity over time they add that a filled row changes the quantity."""
+    built = retention[0]
+    parts, fills = [], False
+    for d in drops:
+        if d.hole:
+            parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_multiple:g} sample periods "
+                         f"(gap_multiple) inside {d.hole} of them.")
+            if d.common is not None:
+                parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
+                             f"{d.longest:.3g} periods.")
+            if d.rescued is not None:
+                settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
+                parts.append(f"An interpolation fills the most frequent of them. "
+                             f"{_settings_text(d.name, settings)} keeps {d.rescued} of the {built} {unit}.")
+                fills = True
+        if d.between:
+            parts.append(f"Stream '{d.name}' has one sample every {d.period:g}, where the grid steps by "
+                         f"{d.step:g}. {d.between} of them read a row of the grid between its samples. Such a row has "
+                         f"no sample of its own. A step of {d.period:g} gives every row a sample.")
+            if d.linear_keeps is not None:
+                parts.append(f"{_settings_text(d.name, repr({'interpolation_method': 'linear'}))} reads a value for "
+                             f"each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")
+                fills = True
+        if d.outside:
+            parts.append(f"{d.outside} of them reach outside the recording of stream '{d.name}'.")
+        if d.empty:
+            parts.append(f"Stream '{d.name}' has no spike in {d.empty} of them. "
+                         f"{_settings_text(d.name, repr({'drop_empty_windows': False}))} keeps silent {unit} and "
+                         f"estimates the unrestricted quantity.")
+        if d.labels:
+            parts.append(f"Stream '{d.name}' has labels in less than min_coverage_fraction={d.min_coverage:g} of "
+                         f"{d.labels} of them. A lower min_coverage_fraction in the settings of stream "
+                         f"'{d.name}' keeps them.")
+        if d.slipped:
+            parts.append(f"{d.slipped} kept {unit} of stream '{d.name}' reach across a missing sample, because "
+                         f"gap_multiple={d.gap_multiple:g} lets them. Their later values are one slot early.")
+        if d.created:
+            parts.append(f"{d.created} values of the kept {unit} of stream '{d.name}' are no recorded sample. "
+                         f"interpolation_method={d.interpolation!r} reads them between samples.")
+            fills = True
+    if over_time and fills:
+        parts.append("A filled row changes a quantity over time. In a test with 5 % of the samples filled by a "
+                     "line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %.")
+    return ' '.join(parts)
+
+
+def drop_note(rows, unit: str = 'windows') -> Optional[str]:
+    """The sentence about the dropped windows that the small-sample warning adds, or ``None`` when no window
+    was dropped. It names the interpolation that fills the most frequent hole."""
+    retention = rows.get('retention')
+    if retention is None or retention[1] >= retention[0]:
+        return None
+    note = f"{retention[0] - retention[1]} {unit} were dropped before they reached the estimator."
+    for d in rows.get('drop') or []:
+        if d.rescued is not None:
+            settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
+            note += f" {_settings_text(d.name, settings)} keeps {d.rescued} of the {retention[0]} {unit}."
+    return note
+
+
+def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False) -> None:
+    """Say once for a call which windows (or rows) it dropped (:func:`drop_message`). ``rows`` are the rows of a
+    plan (``RowPlan.rows``). The message is a line of the log, and a warning when the share of the kept
+    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). A call plans its
+    rows once and reports there."""
+    retention = rows.get('retention')
+    if retention is None:
+        return
+    drops = rows.get('drop') or []
+    if retention[1] == retention[0] and not drops:
+        return
+    built, retained, share = retention
+    threshold = 0.5 if threshold is None else threshold
+    if built and share < threshold:
+        warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
+                      f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this warning with "
+                      f"Training(warn_retained_window_fraction_below=...).", UserWarning,
+                      stacklevel=user_stacklevel())
+    else:
+        logger.info(f"{drop_message(retention, drops, unit, over_time)}")
+
+
 def _clock(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
-
-
-def report_retention(per_stream_valid, kept):
-    """``(built, retained, retention)`` for windows kept where every stream is valid, and the streams that
-    dropped windows, each with the number of windows it dropped.
-
-    Retention is part of the result, not just an internal detail: it says what
-    fraction of the recording the estimate covers, and so whether a per-window
-    figure is per window or per kept window.
-    """
-    built, retained = int(kept.size), int(kept.sum())
-    retention = retained / built if built else 0.0
-    # Named per stream, so a bundle of three says which of the three did the dropping.
-    dropped_by = [f"{name.upper()} ({int((~valid).sum())})"
-                  for name, valid in per_stream_valid.items() if not valid.all()]
-    return (built, retained, retention), dropped_by
-
-
-def warn_low_retention(rows) -> None:
-    """Warn when the windows that every stream is valid on are fewer than half of the windows of the grid.
-    ``rows`` are the rows of a plan (``RowPlan.rows``). A call plans its rows once and warns there."""
-    if rows.get('retention') is None:
-        return
-    built, retained, retention = rows['retention']
-    dropped_by = rows.get('dropped') or []
-    if retention < 0.5 and built:
-        warnings.warn(
-            f"Window coverage validation kept {retained} of "
-            f"{built} windows ({retention:.1%}). "
-            f"Dropped per stream: {' and '.join(dropped_by) or 'coverage rules'}. "
-            f"The estimate describes the retained windows only. A per-window "
-            f"figure is per retained window. For spike data, "
-            f"{{'drop_empty_windows': False}} in the stream's processor "
-            f"parameters keeps silent windows and estimates the unrestricted "
-            f"quantity. Retention falls quickly as more variables are required "
-            f"to be simultaneously valid. This is reported once per run. The "
-            f"per-task values are in result.runs as 'window_retention'.",
-            UserWarning, stacklevel=user_stacklevel()
-        )
 
 
 def warn_spikes_at_window_start(plan: 'RowPlan') -> None:

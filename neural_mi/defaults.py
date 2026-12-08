@@ -246,6 +246,9 @@ BASE_PARAMS_SCHEMA = {
     # A call with fewer than small_sample rows reaching the estimator warns that the
     # dataset is small (read from Training(...)).
     'small_sample': {'type': int, 'min': 0, 'default': 200},
+    # A call that keeps a smaller share of its windows than this warns about the windows that it dropped
+    # (read from Training(...)). Above it the call says so in a line of the log.
+    'warn_retained_window_fraction_below': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
     # Training stops with TrainingError after nan_streak epochs in a row whose held-out
     # evaluation is NaN.
     'nan_streak': {'type': int, 'min': 1, 'default': 3},

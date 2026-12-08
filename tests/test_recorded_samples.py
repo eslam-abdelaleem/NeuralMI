@@ -141,7 +141,7 @@ def test_a_larger_gap_multiple_keeps_a_window_across_one_missing_sample(caplog):
     crossing = [int(np.sum((w[:, 0] < 100) & (w[:, -1] >= 100))) for w in (windows[1.5], windows[2.5])]
     assert crossing[0] == 0 and crossing[1] > 0
     lines = [r.message for r in caplog.records if 'reach across a missing sample' in r.message]
-    assert len(lines) == 1 and lines[0].startswith(f"{crossing[1]} windows of stream 'x'")
+    assert len(lines) == 1 and f"{crossing[1]} kept windows of stream 'x' reach across a missing sample" in lines[0]
 
 
 def test_a_hole_beside_a_sample_rate_sends_the_stream_to_the_grid():

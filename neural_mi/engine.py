@@ -50,7 +50,7 @@ from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
 from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
 from neural_mi.data.grid import refuse_mixed_streams
-from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, warn_low_retention,
+from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
                                  warn_spikes_at_window_start)
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
@@ -1003,19 +1003,21 @@ def _estimate(call: Call) -> Results:
                 # Filters that remove windows later (drop_empty_windows) are not in the prediction, so those rows
                 # bound it from above.
                 at_zero = plan.rows()['windows']
-                warn_low_retention(plan.rows())
+                report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
                 warn_spikes_at_window_start(plan)
                 n_counted, unit = counted
                 n_counted = min(n_counted, next(iter(at_zero.values())).shape[0])
                 estimate._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
                                               rows=dict(at_zero), processors=processors, sweep_grid=grid,
-                                              encoder_scales=_encoders_scale(settings, processors))
+                                              encoder_scales=_encoders_scale(settings, processors),
+                                              dropped=drop_note(plan.rows()))
         else:
             # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
             # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
             # process.
             n_rows = kept_rows(len(plan), settings)
-            warn_low_retention(plan.rows())
+            report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
+            dropped = drop_note(plan.rows())
             warn_spikes_at_window_start(plan)
             if not shifts and plan.route != 'rows':
                 plan = plan.materialize()
@@ -1024,7 +1026,7 @@ def _estimate(call: Call) -> Results:
                 record_rows(settings, plan.geometry())
             estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
                                           rows=dict(built['windows']), processors=processors, sweep_grid=grid,
-                                          encoder_scales=_encoders_scale(settings, processors))
+                                          encoder_scales=_encoders_scale(settings, processors), dropped=dropped)
     estimate._warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 

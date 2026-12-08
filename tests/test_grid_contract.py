@@ -88,6 +88,7 @@ NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', '
              'custom_embedding_cls', 'custom_embedding_cls_y', 'train_indices', 'test_indices', 'gamma', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'pytorch_predefined', 'pretrained',
              'random_seed', 'output_units', 'min_reliable_samples', 'small_sample', 'warn_networks_above',
+             'warn_retained_window_fraction_below',
              *CHECK_SETTINGS}
 
 

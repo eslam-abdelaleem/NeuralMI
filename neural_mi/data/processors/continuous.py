@@ -91,6 +91,11 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     ``SINC_HALF_WIDTH`` samples of the stretch on each side of a value. ``created_values`` counts the values of
     each window that are no recorded sample, and ``filled_values`` those that lie in a pause longer than 1.5
     periods.
+
+    ``outside`` marks the invalid windows that reach outside the recording. The other invalid windows meet a
+    hole. ``common_hole`` is the most frequent length of a hole in whole periods and ``longest_pause`` the
+    longest pause, both ``None`` for a stream without a hole. :meth:`remedy` gives the windows that
+    ``'linear'`` keeps with a ``gap_multiple`` half a period above the most frequent hole.
     """
 
     def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
@@ -157,6 +162,12 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"gap_multiple={self.gap_multiple:g} lets a value lie in a pause of {self.gap_multiple:g} periods. "
                 f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_multiple below 2.")
         self._stretch = stretches(self.time_vector, self.period, self.gap_multiple)
+        pauses = np.diff(self.time_vector) / self.period
+        holes = pauses[pauses > self.gap_multiple + _PAUSE_TOLERANCE]
+        self.common_hole = self.longest_pause = None
+        if len(holes):
+            lengths, counts = np.unique(np.round(holes), return_counts=True)
+            self.common_hole, self.longest_pause = float(lengths[np.argmax(counts)]), float(pauses.max())
         if self.interpolation_method == 'sinc' and len(self.time_vector) > 1:
             off = float(np.max(np.abs(self.time_vector - _fitted_clock(self.time_vector, self._stretch,
                                                                          self.period)))) / self.period
@@ -169,7 +180,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                     f"tolerates a clock with jitter.",
                     UserWarning, stacklevel=user_stacklevel())
         self._valid = None
-        self.missing = None
+        self.missing = self.outside = self.slipped = self.unowned = None
         self.created_values = self.filled_values = None
         self.start_distance, self.slipped_windows = 0.0, 0
 
@@ -186,13 +197,12 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def window_starts_end(self, window_size: float) -> float:
         """A window starts no later than half a period after the sample from which the stream still holds a full
-        window of samples. On a regular clock this is one window before the end of the extent. With an
-        interpolation the last slot of a window lies on the last sample at the latest."""
+        window of samples. On a regular clock this is one window before the end of the extent. The end is the same
+        with an interpolation, so a call that asks for one builds the windows of the default reading. A window
+        whose last slot then lies after the last sample reaches outside the recording."""
         n = samples_in(window_size, self.period)
         if n > len(self.time_vector):
             return -np.inf
-        if self._kind is not None:
-            return float(self.time_vector[-1] - (n - 1) * self.period) + _PAUSE_TOLERANCE * self.period
         return float(self.time_vector[len(self.time_vector) - n]) + 0.5 * self.period
 
     def move_data_to_windows(self):
@@ -217,14 +227,21 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
+        reach = (0.5 + _PAUSE_TOLERANCE) * self.period
+        self.outside = ~valid & ((starts < self.time_vector[0] - reach) | (last > size - 1)
+                                 | (starts > self.time_vector[-1] + reach))
         rows = np.clip(np.clip(first, 0, max(size - n, 0))[:, None] + np.arange(n)[None, :], 0, size - 1)
         data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(np.float32)
         if getattr(self.window_manager, 'keep_every_window', False):
-            valid &= owned_samples(self.time_vector, starts, self.period, self._stretch, first_at, found)
+            # A window whose first sample belongs to another window lies between the samples of a stream that is
+            # slower than the grid (unowned). Such a window lies in no hole.
+            owned = owned_samples(self.time_vector, starts, self.period, self._stretch, first_at, found)
+            self.unowned = valid & ~owned
+            valid &= owned
             data[~valid] = np.nan
             self.missing, self._valid = ~valid, np.ones(len(starts), dtype=bool)
         else:
-            self.missing, self._valid = None, valid
+            self.missing, self._valid, self.unowned = None, valid, None
         self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
         # How far the first sample of a kept window lies from its start, and how many kept windows reach across
         # a missing sample because gap_multiple lets them (their later values are one slot early).
@@ -233,33 +250,60 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         if self.gap_multiple > _ONE_MISSING:
             skipped = np.diff(self.time_vector) > (_ONE_MISSING + 1e-6) * self.period
             count = np.concatenate([[0], np.cumsum(skipped)])
-            self.slipped_windows = int(np.sum(valid & (count[last_at] > count[first_at])))
+            self.slipped = valid & (count[last_at] > count[first_at])
         else:
-            self.slipped_windows = 0
+            self.slipped = np.zeros(len(starts), dtype=bool)
+        self.slipped_windows = int(self.slipped.sum())
+
+    def _slot_reading(self, starts: np.ndarray, stretch: np.ndarray, method) -> dict:
+        """Where the slots of the windows at ``starts`` lie for a reading with the interpolation ``method`` over
+        the stretches ``stretch``. Returns the ``valid`` windows, the invalid windows that reach ``outside`` the
+        recording, the time of each slot, whether it lies ``on_sample``, the samples before (``left_at``) and
+        after it (``right_at``) and the stretch of each slot of each window."""
+        stamps, period, n = self.time_vector, self.period, self.max_samples_per_window
+        last = len(stamps) - 1
+        slots = (starts[:, None] + np.arange(n)[None, :] * period).ravel()
+        tolerance = _PAUSE_TOLERANCE * period
+        left = np.searchsorted(stamps, slots + tolerance, side='right') - 1
+        left_at, right_at = np.clip(left, 0, last), np.clip(left + 1, 0, last)
+        on_sample = (left >= 0) & (np.abs(slots - stamps[left_at]) <= tolerance)
+        inside = on_sample | ((left >= 0) & (left < last) & (stretch[left_at] == stretch[right_at]))
+        outside = (left < 0) | ((left >= last) & ~on_sample)
+        slot_stretch = stretch[left_at]
+        if method == 'sinc':
+            # The kernel reads SINC_HALF_WIDTH samples of the stretch on each side of a value.
+            begins = np.searchsorted(stretch, np.arange(stretch[-1] + 1), side='left')
+            ends = np.searchsorted(stretch, np.arange(stretch[-1] + 1), side='right') - 1
+            before, after = left_at - (SINC_HALF_WIDTH - 1), left_at + SINC_HALF_WIDTH
+            inside &= (before >= begins[slot_stretch]) & (after <= ends[slot_stretch])
+            outside |= (before < 0) | (after > last)
+        shape = (len(starts), n)
+        inside, slot_stretch = inside.reshape(shape), slot_stretch.reshape(shape)
+        valid = inside.all(axis=1) & (slot_stretch == slot_stretch[:, :1]).all(axis=1)
+        return {'valid': valid, 'outside': ~valid & outside.reshape(shape).any(axis=1), 'slots': slots,
+                'on_sample': on_sample, 'left_at': left_at, 'right_at': right_at, 'stretch': slot_stretch}
+
+    def remedy(self):
+        """The interpolation that fills the most frequent hole of the stream: ``(gap_multiple, valid)``, where
+        ``'linear'`` with that ``gap_multiple``, half a period above the hole, keeps the windows ``valid`` at the
+        current starts. ``None`` for a stream without a hole. It reads the time stamps only."""
+        if self.common_hole is None or self.window_manager is None:
+            return None
+        gap = self.common_hole + 0.5
+        starts = np.asarray(self.window_manager.window_times, dtype=float)
+        return gap, self._slot_reading(starts, stretches(self.time_vector, self.period, gap), 'linear')['valid']
 
     def _move_with_kind(self, starts: np.ndarray):
         """The windows read with the kind of ``interpolation_method`` at the times of their slots. The kind is
         called once for each stretch, with the slots of the valid windows of that stretch. A slot that lies on a
         sample, within the tolerance of the stretches, reads at the time of that sample."""
         stamps, period, n = self.time_vector, self.period, self.max_samples_per_window
-        n_windows, channels, last = len(starts), self.data_orig.shape[1], len(stamps) - 1
-        slots = (starts[:, None] + np.arange(n)[None, :] * period).ravel()
-        tolerance = _PAUSE_TOLERANCE * period
-        left = np.searchsorted(stamps, slots + tolerance, side='right') - 1
-        left_at, right_at = np.clip(left, 0, last), np.clip(left + 1, 0, last)
-        on_sample = (left >= 0) & (np.abs(slots - stamps[left_at]) <= tolerance)
-        between = (left >= 0) & (left < last) & (self._stretch[left_at] == self._stretch[right_at])
-        inside = on_sample | between
-        stretch = self._stretch[left_at]
-        if self.interpolation_method == 'sinc':
-            # The kernel reads SINC_HALF_WIDTH samples of the stretch on each side of a value.
-            begins = np.searchsorted(self._stretch, np.arange(self._stretch[-1] + 1), side='left')
-            ends = np.searchsorted(self._stretch, np.arange(self._stretch[-1] + 1), side='right') - 1
-            inside &= ((left_at - (SINC_HALF_WIDTH - 1) >= begins[stretch])
-                       & (left_at + SINC_HALF_WIDTH <= ends[stretch]))
-        inside, stretch = inside.reshape(n_windows, n), stretch.reshape(n_windows, n)
-        valid = inside.all(axis=1) & (stretch == stretch[:, :1]).all(axis=1)
-        times = np.where(on_sample, stamps[left_at], slots).reshape(n_windows, n)
+        n_windows, channels = len(starts), self.data_orig.shape[1]
+        reading = self._slot_reading(starts, self._stretch, self.interpolation_method)
+        valid, on_sample, stretch = reading['valid'], reading['on_sample'], reading['stretch']
+        left_at, right_at = reading['left_at'], reading['right_at']
+        self.outside = reading['outside']
+        times = np.where(on_sample, stamps[left_at], reading['slots']).reshape(n_windows, n)
         data = np.full((n_windows, channels, n), np.nan, dtype=np.float32)
         for s in np.unique(stretch[valid, 0]):
             rows = np.flatnonzero(valid & (stretch[:, 0] == s))
@@ -281,8 +325,10 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             self.missing, self._valid = ~valid, np.ones(n_windows, dtype=bool)
         else:
             self.missing, self._valid = None, valid
+        self.unowned = np.zeros(n_windows, dtype=bool)
         self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
         self.start_distance, self.slipped_windows = 0.0, 0
+        self.slipped = np.zeros(n_windows, dtype=bool)
 
     def validate_window_coverage(self):
         """Which windows their stretch fills, from a start within half a period of a sample."""

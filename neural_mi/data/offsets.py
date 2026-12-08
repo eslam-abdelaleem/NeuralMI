@@ -21,9 +21,9 @@ import numpy as np
 import torch
 
 from neural_mi.data.create import create_dataset
-from neural_mi.data.plan import RowPlan, Stream
+from neural_mi.data.plan import RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import user_stacklevel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -32,11 +32,26 @@ class MissingRows:
 
     ``rows`` marks them for each stream that has one. ``periods`` gives the
     period of each of these streams and ``step`` the step of the grid, so that a
-    message can name the step at which every row of a stream has a sample.
+    message can name the step at which every row of a stream has a sample. The
+    message about the dropped rows reads the rest (``ContinuousWindowDataset``):
+    ``outside`` marks the missing rows outside the recording, ``pauses`` gives
+    the most frequent hole and the longest pause in periods, ``remedy`` the
+    ``gap_multiple`` with which ``'linear'`` fills the most frequent hole and the
+    rows that it keeps, ``created`` the rows that an interpolation read between
+    samples, ``gaps`` the ``gap_multiple`` and ``methods`` the
+    ``interpolation_method`` of each stream. ``between`` marks the missing rows
+    between the samples of a stream that is slower than the grid.
     """
     rows: Dict[str, np.ndarray]
     periods: Dict[str, float]
     step: float
+    outside: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
+    pauses: Dict[str, Tuple[Optional[float], Optional[float]]] = dataclasses.field(default_factory=dict)
+    remedy: Dict[str, Tuple[float, np.ndarray]] = dataclasses.field(default_factory=dict)
+    created: Dict[str, int] = dataclasses.field(default_factory=dict)
+    gaps: Dict[str, float] = dataclasses.field(default_factory=dict)
+    between: Dict[str, np.ndarray] = dataclasses.field(default_factory=dict)
+    methods: Dict[str, Any] = dataclasses.field(default_factory=dict)
 
     def with_rows(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
         """The same grid with other marks, such as the marks after a preprocessing."""
@@ -48,30 +63,87 @@ def _named(names) -> str:
     return f"stream {names[0]}" if len(names) == 1 else f"streams {', '.join(names[:-1])} and {names[-1]}"
 
 
-def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows', start: int, n_positions: int,
-                    stride: int, phases: int) -> np.ndarray:
-    """The reference positions whose row reads no missing row. With ``phases`` above one the rows are kept or
-    dropped in groups of ``phases`` positions that follow each other, so that every phase of a kept row
-    exists. The call logs how many rows it drops and stops when none is left."""
+def _reads(groups) -> 'OrderedDict[str, set]':
+    """The offsets at which a spec reads each process."""
     read = OrderedDict()
     for entries in groups.values():
         for name, offset in entries:
             read.setdefault(name, set()).add(offset)
+    return read
+
+
+def _touches(read, marks: Dict[str, np.ndarray], start: int, n_positions: int) -> np.ndarray:
+    """Whether the row at each reference position reads a marked row of a process."""
     touches = np.zeros(n_positions, dtype=bool)
     for name, offsets in read.items():
         if name in marks:
             rows = np.asarray(marks[name], dtype=bool)
             for offset in offsets:
                 touches |= rows[start + offset:start + offset + n_positions]
+    return touches
+
+
+def _rows_left(touches: np.ndarray, stride: int, phases: int) -> Tuple[np.ndarray, int, int]:
+    """The reference positions that read no marked row, with the count of the rows of the quantity and of
+    those kept. With ``phases`` above one the rows are kept or dropped in groups of ``phases`` positions that
+    follow each other, so that every phase of a kept row exists."""
+    n_positions = len(touches)
     if phases > 1:
         n_groups = n_positions // phases
         whole = ~touches[:n_groups * phases].reshape(n_groups, phases).any(axis=1)
         positions = (np.flatnonzero(whole)[:, None] * phases + np.arange(phases)[None, :]).ravel()
-        total, kept = n_groups, int(whole.sum())
-    else:
-        positions = np.arange(0, n_positions, stride)
-        positions = positions[~touches[positions]]
-        total, kept = len(range(0, n_positions, stride)), len(positions)
+        return positions, n_groups, int(whole.sum())
+    positions = np.arange(0, n_positions, stride)
+    total = len(positions)
+    positions = positions[~touches[positions]]
+    return positions, total, len(positions)
+
+
+def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', stride: int = 1,
+                 phases: int = 1) -> Tuple[Tuple[int, int, float], list]:
+    """The rows of a quantity over time that read a missing row (:class:`MissingRows`): their count as
+    ``(built, kept, share)`` and the :class:`~neural_mi.data.plan.StreamDrop` of each stream, with the rows that
+    ``'linear'`` keeps when it fills the most frequent hole of that stream. ``total_rows`` is the length of
+    the series."""
+    groups = {g: list(spec.get(g) or []) for g in ('A', 'B', 'C')}
+    read = _reads(groups)
+    offsets = [o for entries in groups.values() for _, o in entries]
+    start, n_positions = -min(offsets), total_rows - max(offsets) + min(offsets)
+    marks = {name: rows for name, rows in missing.rows.items() if name in read}
+    _, built, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
+    drops = []
+    for name in read:
+        drop = StreamDrop(name, created=int(missing.created.get(name, 0)), gap_multiple=missing.gaps.get(name),
+                          interpolation=missing.methods.get(name))
+        if name in marks:
+            none = np.zeros(total_rows, dtype=bool)
+            outside = np.asarray(missing.outside.get(name, none), dtype=bool)
+            between = np.asarray(missing.between.get(name, none), dtype=bool)
+            in_hole = np.asarray(marks[name], dtype=bool) & ~outside & ~between
+            drop.hole = built - _rows_left(_touches(read, {name: in_hole}, start, n_positions), stride, phases)[2]
+            drop.outside = built - _rows_left(_touches(read, {name: outside}, start, n_positions), stride, phases)[2]
+            drop.between = built - _rows_left(_touches(read, {name: between}, start, n_positions), stride, phases)[2]
+            if drop.between:
+                drop.period, drop.step = missing.periods.get(name), missing.step
+                fixed = dict(marks, **{name: np.asarray(marks[name], dtype=bool) & ~between})
+                drop.linear_keeps = _rows_left(_touches(read, fixed, start, n_positions), stride, phases)[2]
+            drop.common, drop.longest = missing.pauses.get(name, (None, None))
+            if name in missing.remedy and drop.hole:
+                gap, filled = missing.remedy[name]
+                fixed = dict(marks, **{name: ~np.asarray(filled, dtype=bool)})
+                drop.gap = gap
+                drop.rescued = _rows_left(_touches(read, fixed, start, n_positions), stride, phases)[2]
+        if drop.any:
+            drops.append(drop)
+    return (built, kept, kept / built if built else 0.0), drops
+
+
+def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows', start: int, n_positions: int,
+                    stride: int, phases: int) -> np.ndarray:
+    """The reference positions whose row reads no missing row (:func:`_rows_left`). The call stops when none
+    is left."""
+    read = _reads(groups)
+    positions, total, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
     streams = _named([name for name in read if name in marks])
     if kept == 0:
         span = max(o for entries in groups.values() for _, o in entries) \
@@ -90,9 +162,6 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
                    f"holes is that long.")
         raise ValueError(f"No row of the quantity is left, because every row reads a row of the grid that has "
                          f"no sample of its own in {streams}. {fix}")
-    if kept < total:
-        logger.info(f"{total - kept} of {total} rows of the quantity read a row of the grid that has no sample of "
-                    f"its own in {streams}, so they are dropped.")
     return positions
 
 
@@ -319,6 +388,10 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     """
     phases = stride if stride > 1 and shift else 1
     a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
+    drop = None
+    if missing is not None:
+        total = len(next(iter(series.values())))
+        drop = offset_drops(spec, total, missing, stride=1 if phases > 1 else stride, phases=phases)
     streams = OrderedDict(x=Stream(a), y=Stream(b))
     if c is not None:
         streams['w'] = Stream(c)
@@ -329,7 +402,10 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
             return found.pop() if len(found) == 1 else 'mixed'
         group_kinds = {name: kind_of(group) for name, group in (('x', 'A'), ('y', 'B'), ('w', 'C'))
                        if name in streams}
-    return RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
+    plan = RowPlan(streams, row_geometry=spec_geometry(spec, stride, reach), phases=phases, kinds=group_kinds)
+    if drop is not None:
+        plan._retention, plan._drop = drop
+    return plan
 
 
 def build_rows(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
@@ -392,9 +468,14 @@ def grid_rows(specs):
     built = create_dataset(specs, validate_windows=False)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
-    marks = plan_rows.get('missing') or {}
-    missing = MissingRows(OrderedDict(marks), OrderedDict(plan_rows['periods']), float(built.plan.step)) \
-        if marks else None
+    marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}
+    missing = None
+    if marks or created:
+        missing = MissingRows(OrderedDict(marks), OrderedDict(plan_rows['periods']), float(built.plan.step),
+                              outside=OrderedDict(plan_rows['outside']), pauses=OrderedDict(plan_rows['pauses']),
+                              remedy=OrderedDict(plan_rows['remedy']), created=OrderedDict(created),
+                              gaps=OrderedDict(plan_rows['gaps']), methods=OrderedDict(plan_rows['methods']),
+                              between=OrderedDict(plan_rows['between']))
     plan = built.plan
     geometry = RowGeometry(float(plan.step), float(plan.window)) if plan.window is not None else plan.geometry()
     return rows, geometry, missing, plan.reach()

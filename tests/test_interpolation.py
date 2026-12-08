@@ -12,6 +12,7 @@ import pytest
 import neural_mi as nmi
 from neural_mi.data.grid import WindowManager
 from neural_mi.data.offsets import one_step_series
+from neural_mi.data import create_dataset
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset
 
@@ -133,22 +134,27 @@ def test_the_span_of_a_row_counts_the_reach_of_the_kind():
     assert spans == {None: 4.0, 'linear': 5.0, 'sinc': 36.0}
 
 
-def test_the_log_counts_the_values_that_are_no_recorded_sample(caplog):
-    x = np.arange(400.0)
-    with caplog.at_level(logging.INFO, logger='neural_mi'):
-        RowPlan(OrderedDict(x=resolve_stream(x[:, None], x, 'continuous', {'window_size': 4.0}),
-                            y=resolve_stream(x[:, None], x + 0.6, 'continuous',
-                                             {'window_size': 4.0, 'interpolation_method': 'linear'}))).rows()
-    between = [r.message for r in caplog.records if 'are no recorded sample' in r.message]
-    assert between and between[0].split(' of the ')[0] == between[0].split(' of the ')[1].split(' values')[0]
+def _logged(caplog, x, x_time, y, y_time, **y_settings):
+    """The kept windows of a call of create_dataset and the line of the log about its windows."""
     caplog.clear()
-    stamps = np.delete(np.arange(400.0), [100, 200, 300])
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        RowPlan(OrderedDict(x=resolve_stream(x[:, None], x, 'continuous', {'window_size': 4.0}),
-                            y=resolve_stream(stamps[:, None], stamps, 'continuous',
-                                             {'window_size': 4.0, 'interpolation_method': 'linear',
-                                              'gap_multiple': 2.5}))).rows()
-    assert any(r.message.startswith('3 of the ') and 'are no recorded sample' in r.message for r in caplog.records)
+        built = create_dataset(OrderedDict(
+            x=dict(data=x, time=x_time, processor_type='continuous', processor_params={'window_size': 4.0}),
+            y=dict(data=y, time=y_time, processor_type='continuous',
+                   processor_params=dict(window_size=4.0, **y_settings))))
+    return built, [r.message for r in caplog.records if 'are no recorded sample' in r.message]
+
+
+def test_the_log_counts_the_values_that_are_no_recorded_sample(caplog):
+    """On a grid between the samples of Y no value of Y is a recorded sample. On a grid on its samples the
+    values that 'linear' fills are the values of the three missing samples."""
+    x = np.arange(400.0)[:, None]
+    built, lines = _logged(caplog, x, x[:, 0], x, x[:, 0] + 0.6, interpolation_method='linear')
+    assert len(lines) == 1 and f"{4 * len(built)} values of the kept windows of stream 'y'" in lines[0]
+    stamps = np.delete(np.arange(400.0), [100, 200, 300])
+    built, lines = _logged(caplog, x, x[:, 0], stamps[:, None], stamps, interpolation_method='linear',
+                           gap_multiple=2.5)
+    assert len(lines) == 1 and "3 values of the kept windows of stream 'y'" in lines[0]
 
 
 def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog):
@@ -160,10 +166,11 @@ def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog)
             y=dict(data=t30[:, None], time=t30, processor_type='continuous',
                    processor_params={'window_size': 0.01, 'interpolation_method': 'linear'})), 'test')
     y = series['y'].numpy().ravel()
-    assert missing is None and reach == 4
-    np.testing.assert_allclose(y, np.arange(len(y)) / 100.0, atol=1e-6)
-    assert any(f"of the {len(y)} values that stream 'y' gives to the kept windows are no recorded sample" in r.message
-               for r in caplog.records)
+    after = np.arange(len(y)) / 100.0 > t30[-1] + 1e-9       # the rows after the last sample of Y
+    assert reach == 4 and after.sum() <= 2
+    np.testing.assert_array_equal(missing.rows['y'], after)
+    np.testing.assert_allclose(y[~after], np.arange(len(y))[~after] / 100.0, atol=1e-6)
+    assert missing.created['y'] == int((~after).sum()) - 300     # every row but one in ten is between samples
 
 
 def test_an_unknown_kind_is_refused():

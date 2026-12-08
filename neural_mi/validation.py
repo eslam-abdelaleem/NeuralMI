@@ -277,7 +277,7 @@ class ParameterValidator:
 
 # Settings the data check reads once per call, before any configuration or network: a nonparametric
 # estimate keeps them, and a sweep_grid cannot vary them.
-_CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'small_sample')
+_CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'small_sample', 'warn_retained_window_fraction_below')
 
 
 _PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())

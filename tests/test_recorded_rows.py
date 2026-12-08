@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.data.offsets import build_offset_arrays, one_step_series, plan_by_offsets
+from neural_mi.data.offsets import build_offset_arrays, offset_drops, one_step_series, plan_by_offsets
+from neural_mi.data.plan import report_dropped
 from neural_mi.data.streams import missing_after
 from neural_mi.preprocessing import apply_preprocessing
 
@@ -117,13 +118,16 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
                                                   y=_continuous(rng.standard_normal((2000, 1)),
                                                                 np.arange(2000) / 100.0, 0.01)), 'test')
     spec = {'A': [('x', -1)], 'B': [('y', 0)], 'C': [('y', -1)]}
-    with caplog.at_level(logging.INFO, logger='neural_mi'):
-        a, _, _, n = build_offset_arrays(series, spec, missing=missing)
+    a, _, _, n = build_offset_arrays(series, spec, missing=missing)
     history = a.numpy()[:, 0, 0]
     assert n == int((~missing.rows['x'][:-1]).sum())
     np.testing.assert_array_equal(history, np.arange(len(history), dtype=float))
-    assert any('rows of the quantity read a row of the grid that has no sample of its own' in r.message
-               for r in caplog.records)
+    retention, drops = offset_drops(spec, len(series['x']), missing)
+    assert retention[1] == n and drops[0].between == retention[0] - n and drops[0].hole == 0
+    with caplog.at_level(logging.INFO, logger='neural_mi'):
+        report_dropped({'retention': retention, 'drop': drops}, unit='rows', over_time=True)
+    assert any("Stream 'x' has one sample every 0.02, where the grid steps by 0.01" in r.message
+               and "{'interpolation_method': 'linear'}" in r.message for r in caplog.records)
 
 
 def test_a_row_that_a_time_filter_computes_from_a_missing_row_is_missing():

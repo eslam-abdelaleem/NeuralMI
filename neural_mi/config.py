@@ -187,6 +187,8 @@ class Training:
     amplification_threshold: Optional[float] = None
     # A call with fewer rows than this reaching the estimator warns that the dataset is small.
     small_sample: Optional[int] = None
+    # A call that keeps a smaller share of its windows than this warns about the windows that it dropped.
+    warn_retained_window_fraction_below: Optional[float] = None
     # Training stops after this many epochs in a row whose held-out evaluation is NaN.
     nan_streak: Optional[int] = None
 

@@ -221,6 +221,7 @@ after any transform, whether or not it asks for one.
 | `saturated_epoch_fraction` | `0.5` | The share of epochs above `saturation_fraction` of the ceiling at which the call warns. |
 | `amplification_threshold` | `10.0` | The call warns when a quantity combined from several terms has an error-amplification factor of this or more. |
 | `small_sample` | `200` | The call warns that the dataset is small when fewer rows than this reach the estimator. |
+| `warn_retained_window_fraction_below` | `0.5` | The call warns about the windows that it dropped when it keeps a smaller share of them than this. Above it, the call says so in a line of the log. |
 | `nan_streak` | `3` | Training stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping. |
 | `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
 | `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |

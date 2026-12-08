@@ -115,6 +115,14 @@ def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
     return {'train_mi': value, 'eval_size': len(y), 'train_eval_size': len(y)}
 
 
+def _retention(dataset) -> Dict[str, Any]:
+    """The share of the windows of the grid that the rows of a task keep, with the counts behind it. Rows passed
+    in built already, and the rows that a shift moves, drop nothing, so 1.0 is the truthful share when the
+    dataset carries none. Every result reports it, a nonparametric estimate included."""
+    built, retained, share = dataset.retention or (None, None, None)
+    return {'window_retention': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+
+
 # The settings that read the critic's embedding of each side.
 _READ_EMBEDDINGS = ('use_decoder', 'return_embeddings', 'track_embeddings', 'track_spectral_history')
 
@@ -210,7 +218,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
             sizes['input_dim_y'] = _y.shape[1] * _y.shape[2]
 
     if not trains_network(params.get('estimator_name')):
-        return {**_reported(params), **_nonparametric(dataset, task), IDENTITY_KEY: _rows}
+        return {**_reported(params), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: _rows}
 
     # Which inputs the encoders scale (Model(input_scaling=...)): each part of X
     # and Y as the stream behind it decides, recorded with the network so that
@@ -487,10 +495,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     # The plan that a processor windowed carries the retention of its rows. Rows
     # passed in built already, and the shift_windows reslice path, drop nothing,
     # so 1.0 is the truthful value when the dataset carries none.
-    built, retained, share = dataset.retention or (None, None, None)
-    final_result['window_retention'] = share or 1.0
-    final_result['n_windows_built'] = built
-    final_result['n_windows_retained'] = retained
+    final_result.update(_retention(dataset))
 
     # ------------------------------------------------------------------
     # Release device-bound objects so the backend allocator can reclaim

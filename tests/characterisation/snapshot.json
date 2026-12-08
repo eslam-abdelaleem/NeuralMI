@@ -7992,6 +7992,14 @@
      900,
      900
     ],
+    "0.trainings.n_windows_built": [
+     null,
+     null
+    ],
+    "0.trainings.n_windows_retained": [
+     null,
+     null
+    ],
     "0.trainings.run_id": [
      0,
      0
@@ -8003,6 +8011,10 @@
     "0.trainings.train_mi": [
      0.947290665034647,
      0.0692872434531026
+    ],
+    "0.trainings.window_retention": [
+     1.0,
+     1.0
     ]
    },
    "embeddings": {},
@@ -8076,9 +8088,12 @@
      "device",
      "eval_size",
      "mi",
+     "n_windows_built",
+     "n_windows_retained",
      "run_id",
      "train_eval_size",
-     "train_mi"
+     "train_mi",
+     "window_retention"
     ]
    },
    "details": {},
@@ -8115,6 +8130,12 @@
     "runs.mi": [
      0.9958908156488016
     ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
     "runs.run_id": [
      0
     ],
@@ -8123,6 +8144,9 @@
     ],
     "runs.train_mi": [
      0.9958908156488016
+    ],
+    "runs.window_retention": [
+     1.0
     ]
    }
   },
@@ -8164,6 +8188,14 @@
      898,
      898
     ],
+    "0.trainings.n_windows_built": [
+     null,
+     null
+    ],
+    "0.trainings.n_windows_retained": [
+     null,
+     null
+    ],
     "0.trainings.row_span": [
      3.0,
      3.0
@@ -8183,6 +8215,10 @@
     "0.trainings.train_mi": [
      0.005385217715465905,
      0.023969794376784235
+    ],
+    "0.trainings.window_retention": [
+     1.0,
+     1.0
     ]
    },
    "embeddings": {},
@@ -12170,6 +12206,14 @@
      897,
      897
     ],
+    "0.trainings.n_windows_built": [
+     null,
+     null
+    ],
+    "0.trainings.n_windows_retained": [
+     null,
+     null
+    ],
     "0.trainings.row_span": [
      4.0,
      4.0
@@ -12189,6 +12233,10 @@
     "0.trainings.train_mi": [
      0.8387172107543079,
      0.025302769440454384
+    ],
+    "0.trainings.window_retention": [
+     1.0,
+     1.0
     ]
    },
    "embeddings": {},

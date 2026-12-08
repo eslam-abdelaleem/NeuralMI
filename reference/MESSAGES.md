@@ -205,6 +205,8 @@ information nor the information $I$ itself is known before estimating.
 regularisation that the call does not use yet and suggests smaller networks,
 giving their current sizes.
 
+When the call dropped windows, the message adds their number and the interpolation that fills the most frequent hole of a continuous stream, with the number of the windows that it keeps. A short recording that keeps 180 of 300 windows then hears about the drop, although more than half of its windows are left.
+
 **`The held-out MI was still rising when training reached n_epochs=...`**
 Training used every epoch that it was allowed, and the smoothed held-out curve
 rose by more than `Training(rising_noise=...)` times its own noise over the last
@@ -362,14 +364,8 @@ The sinc kernel weighs the samples around a value as samples of a regular clock.
 **`... of the ... kept windows of stream '...' have more than bridged_share=... of their values filled across a pause longer than 1.5 periods`**
 With `interpolation_method` and a `gap_multiple` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_multiple` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `bridged_share` of their values filled and the number of the kept windows that hold no recorded value. A `gap_multiple` that is shorter than a window keeps the windows that consist of filled values out.
 
-**`Window coverage validation kept ... of ... windows`**
-Windows were dropped because the stream that the message names could not fill
-them. A continuous stream cannot fill a window whose samples would reach across a
-hole or outside the recording. The estimate describes only the retained windows and is in bits per
-retained window. Report the retention beside any estimate on real data. For spike
-data, `{'drop_empty_windows': False}` in the processor parameters keeps silent
-windows and estimates the unrestricted quantity
-([USING.md](USING.md#silent-spike-windows)).
+**`... were dropped (...). ... Change the threshold of this warning with Training(warn_retained_window_fraction_below=...)`**
+The call dropped windows, and fewer than the share `Training(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_multiple` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_multiple` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_multiple`, and the values that an interpolation reads between samples. The estimate describes the kept windows only. Every result reports their share (`window_retention`). For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %.
 
 **`Blocked split may leak raw samples between train and test`**
 The gap around each test block is shorter than the stretch that one row covers,
@@ -918,15 +914,6 @@ by channel is marked as such. The line then ends by naming
 
 **`A window of ... and a step of ... are ... and ... samples of stream '...'`**
 A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start. A window of a continuous stream on the grid starts with the sample nearest to its start. The line gives the largest distance between the start of a window and its first sample. It also gives the smallest step that is a whole number of samples of every stream.
-
-**`... windows of stream '...' reach across a missing sample, because gap_multiple=... lets them`**
-With `gap_multiple` above 1.5 a pause of two periods is no hole, so a window can reach across one missing sample. The later values of such a window are then one slot early. The line gives the number of such windows among the windows that the call keeps.
-
-**`... of the ... values that stream '...' gives to the kept windows are no recorded sample`**
-With `interpolation_method` each value is read at the time of its slot. A value whose slot lies on a sample is that sample. The line counts the other values of the windows that the call keeps. On a grid between the samples of a stream, none of its values is a recorded sample.
-
-**`... of ... rows of the quantity read a row of the grid that has no sample of its own in ...`**
-A quantity defined by time offsets reads its streams on a grid with one row for each step ([USING.md](USING.md#calling-them)). A row of the grid is missing when it has no sample of its own. Such rows lie inside a hole of the recording and between the samples of a stream that is slower than the grid. A row of the quantity that reads a missing row at one of its offsets is dropped. The line gives the number of the dropped rows and names the streams with missing rows. The estimate describes the rows that are kept.
 
 **`Dimensionality: the grid runs over embedding_dim 1 to ... because the reference fit has a participation ratio of ...`**, **`Dimensionality: the grid runs over ... values of embedding_dim from 1 to ... on a log scale`**
 The default grid reaches `Dimensionality(grid_reach=...)` times the participation
