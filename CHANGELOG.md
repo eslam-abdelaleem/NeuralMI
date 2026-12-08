@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the permutation test moves X inside its plan
+
+`shift_x` moves the X stream of a plan with one helper, `_move_stream`, which moves a spike population in time and any other data along its first axis. The bare data of a mode that is not yet on a plan takes the same helper. The size of a block of a block shuffle comes from the geometry and the phases of the plan for rows built already, and from the window and the clock of a raw stream. The plan of a pair records the geometry of rows built already. No number changes.
+
 ### Changed: the baseline of the precision mode trains from the plan of its pair
 
 The baseline network of `mode='precision'` reads `TermRows(plan, PAIR)`. The plan is built before the task when its rows do not shift. Rows that shift stay unbuilt, and the corruption reads the rows at offset 0 that the trainer keeps, as before. No number changes.

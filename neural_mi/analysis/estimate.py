@@ -21,7 +21,7 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows
-from neural_mi.data.rows import PHASES_KEY
+from neural_mi.data.rows import PHASES_KEY, row_geometry
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
 from neural_mi.models.embeddings import ENCODERS
@@ -40,7 +40,7 @@ def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
     streams = OrderedDict(x=Stream(x))
     if y is not None:
         streams['y'] = Stream(y)
-    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1))
+    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1), row_geometry=row_geometry(params))
 
 
 def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None) -> List[tuple]:

@@ -122,8 +122,20 @@ def _window_rows(x: Any, base_params: Dict[str, Any]) -> int:
     A raw series that is windowed later moves in blocks of one window, its
     ``window_size`` converted to samples with the stream's sample rate or
     clock. Transfer entropy's raw series move in blocks of one of its rows,
-    whose recorded span is in samples.
+    whose recorded span is in samples. For X in a plan, the geometry and the
+    phases of rows built already come from the plan, and a raw stream reads
+    its own window and clock.
     """
+    if isinstance(x, RowPlan):
+        stream = x.streams['x']
+        if stream.processor is None:
+            rows = x.geometry() or row_geometry(base_params)
+            if rows is None:
+                return 1
+            # Rows built at every step for shifting are one step apart, not one row step.
+            phases = x.phases if x.phases > 1 else int(base_params.get(PHASES_KEY) or 1)
+            return RowGeometry(rows.step / phases, rows.span).rows_per_span
+        x, base_params = stream.data, {**base_params, 'processor_params_x': stream.params, 'x_time': stream.time}
     rows = row_geometry(base_params)
     if getattr(x, 'ndim', 2) != 2:
         if rows is None:
@@ -166,29 +178,38 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
     See the module docstring for the two shuffles. A spike population is moved
     in time; any other X is moved along its first (time or sample) axis.
     """
-    ctx = ctx or {}
     if isinstance(x_data, RowPlan):
         # X moves inside the quantity's plan, whose grid stays where it is, so
         # every term of the trial reads the same rows as every other.
         stream = x_data.streams['x']
         side = ({**base_params, 'processor_params_x': stream.params, 'x_time': stream.time}
                 if stream.processor is not None else base_params)
-        return x_data.replace('x', shift_x(stream.data, side, permutation_shuffle, ctx, min_shift=min_shift))
-    if _is_spike_list(x_data):
-        t_start, t_end = _spike_population_extent(x_data, base_params, 'x')
+        return x_data.replace('x', _move_stream(stream.data, side, permutation_shuffle, min_shift,
+                                                lambda: _window_rows(x_data, base_params)))
+    # The raw series of transfer entropy, which builds its rows itself.
+    return _move_stream(x_data, base_params, permutation_shuffle, min_shift,
+                        lambda: _window_rows(x_data, base_params))
+
+
+def _move_stream(data: Any, params: Dict[str, Any], permutation_shuffle: str, min_shift: float,
+                 block_rows) -> Any:
+    """The data of one stream moved: a spike population in time, anything else along its first (time or
+    sample) axis. ``block_rows`` gives the rows of one block of a block shuffle."""
+    if _is_spike_list(data):
+        t_start, t_end = _spike_population_extent(data, params, 'x')
         if permutation_shuffle == 'block':
-            block = ((base_params.get('processor_params_x') or {}).get('window_size')
+            block = ((params.get('processor_params_x') or {}).get('window_size')
                      or (t_end - t_start) / 10.0)
-            return _block_shuffle_spike_population(x_data, t_start, t_end, block)
-        return _circular_shift_spike_population(x_data, t_start, t_end, min_shift)
-    n = x_data.shape[0] if hasattr(x_data, 'shape') else len(x_data)
+            return _block_shuffle_spike_population(data, t_start, t_end, block)
+        return _circular_shift_spike_population(data, t_start, t_end, min_shift)
+    n = data.shape[0] if hasattr(data, 'shape') else len(data)
     if permutation_shuffle == 'block':
-        rows = _window_rows(x_data, base_params)
+        rows = block_rows()
         starts = np.arange(0, n, rows)
         order = np.concatenate([np.arange(s, min(s + rows, n))
                                 for s in starts[np.random.permutation(len(starts))]])
-        return _reorder_rows(x_data, order)
-    return _roll_rows(x_data, _circular_offset(n, integer=True, min_shift=min_shift))
+        return _reorder_rows(data, order)
+    return _roll_rows(data, _circular_offset(n, integer=True, min_shift=min_shift))
 
 
 # ---------------------------------------------------------------------------
