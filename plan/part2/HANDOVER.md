@@ -327,4 +327,18 @@ message.
 Add one entry at the end of each session: the date, the phase, the last step that is committed,
 whether the commits are pushed, what is half done, and the questions that wait for the owner.
 
-No implementing session has run yet.
+### 7 Dec 2026: phase S
+
+Phase S is done. Its five steps are committed, from S-01 (`af2eb3c`) to S-05 (`1c94398`), after the set-up commit `4b3446f`. This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+The session ran on the owner's Apple M3 Pro with 12 cores. The environment is `.venv` in the root of the repository. Its Python 3.13.18 comes from the conda environment `py313`. Its packages have the versions of `constraints.txt`. The snapshot of S-02 holds the numbers of this machine and this environment. A later session activates the environment with `source .venv/bin/activate` and works on the same machine.
+
+At the end of the phase the whole suite gives 2899 passed and 2 skipped tests. The fast part gives 2877 passed and 2 skipped tests.
+
+Three notes are for later steps. The paragraphs **As executed** of S-02 to S-05 give the details.
+
+1. A step that changes the public surface on purpose writes `tests/public_surface.txt` again with `python -m tests.test_public_surface`. L-05 and X-09 do so outside phase A.
+2. L-07 adds one entry to `UPWARD` in `tests/test_layers.py`, for the import of the figures in `modes.py`, as item 5 of L-07 says.
+3. Four upward imports have no step that removes them: those in `Results.plot`, `Results.animate`, `Results.best` and `permutation._trial`. They are tagged E-14. The **Done when** of E-14 empties both lists of S-03. Moving them to the top of their modules does not end them, so E-14 needs a decision for them.
+
+No question blocks the next phase. The next phase is X, the code that nothing reaches (X-08, X-09 and X-11).
