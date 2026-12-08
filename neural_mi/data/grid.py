@@ -57,8 +57,8 @@ class WindowManager:
     def __init__(self, window_size, t_start=None, t_end=None, step_size=None, keep_every_window=False):
         self.window_size = window_size
         self.step_size = step_size  # None = step of one whole window, so windows tile
-        # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to fill
-        # every window.
+        # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to keep
+        # every window. A continuous windower marks a window without a sample of its own as missing.
         self.keep_every_window = keep_every_window
         self.t_start = t_start
         self.t_end = t_end
@@ -213,6 +213,32 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
     on_left = np.where(within, share <= 0.55, to_left <= to_right)
     return np.where(on_left, left, right), found
+
+
+def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: np.ndarray,
+                  first: np.ndarray, found: np.ndarray) -> np.ndarray:
+    """Whether each of ``times`` owns the sample ``first`` that it reads (:func:`nearest_samples`, whose
+    ``found`` says which times lie on the recording).
+
+    A sample belongs to one time only, the time nearest to it on the clock of its stretch. A sample midway
+    between two times belongs to the later one, as a time midway between two samples reads the earlier one.
+    The times of a grid that is faster than a stream therefore share its samples out, and every sample is
+    read once. Distances within a millionth of a period count as equal.
+    """
+    times = np.asarray(times, dtype=float)
+    first = np.asarray(first)
+    candidates = np.flatnonzero(np.asarray(found, dtype=bool))
+    owned = np.zeros(len(times), dtype=bool)
+    if not len(candidates):
+        return owned
+    clock = _fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period)
+    sample = first[candidates]
+    distance = np.round(np.abs(times[candidates] - clock[sample]) / (1e-6 * period))
+    order = np.lexsort((-candidates, distance, sample))
+    ranked = sample[order]
+    owners = candidates[order][np.r_[True, ranked[1:] != ranked[:-1]]]
+    owned[owners] = True
+    return owned
 
 
 def stream_period(proc_params, time_vector):

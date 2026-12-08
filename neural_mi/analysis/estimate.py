@@ -38,7 +38,7 @@ from neural_mi.data.grid import resolve_step_size
 from neural_mi.data.shifters import safe_n_windows
 from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, record_rows, row_geometry
-from neural_mi.data.streams import prepare
+from neural_mi.data.streams import missing_after, prepare
 from neural_mi.defaults import default_of, norm_layer_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
@@ -82,7 +82,7 @@ def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = Fa
 
 
 def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[str, Any], params: Dict[str, Any],
-                 kinds: Optional[Dict[str, str]] = None) -> Tuple[RowPlan, Dict[str, Any]]:
+                 kinds: Optional[Dict[str, str]] = None, missing=None) -> Tuple[RowPlan, Dict[str, Any]]:
     """The plan of the rows that ``kind`` defines by time offsets on the ``series`` of its streams, and the
     parameters that its tasks read: the second case of the plan of a call, beside :func:`pair_plan`.
 
@@ -90,13 +90,15 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     the offsets of the kind (:func:`offsets_of`) and the stride of ``parameters``. ``kinds`` gives the kind of the
     rows of each series. The parameters record the geometry of the rows. Rows that a stride thins and that shift
     under ``shift_windows`` are built at every step. Each task keeps one of them in every ``stride`` at a phase
-    drawn each epoch, and the parameters then record these phases as well.
+    drawn each epoch, and the parameters then record these phases as well. ``missing`` marks the rows of
+    the series without a sample of their own (:class:`neural_mi.data.offsets.MissingRows`), and a row of the
+    quantity that reads one of them is dropped.
     """
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
     shift = bool(params.get('shift_windows'))
     spec = offsets_of(kind, parameters, 'w' in series)
-    plan = plan_by_offsets(series, spec, stride, shift, kinds)
+    plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing)
     record_rows(params, spec_geometry(spec, stride))
     if stride > 1 and shift:
         params[PHASES_KEY] = stride
@@ -563,8 +565,9 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     kind, parameters = call.quantity, call.quantity_parameters
     streams = call.streams
     processors = {name: stream.processor for name, stream in streams.items()}
+    missing = None
     if any(processor is not None for processor in processors.values()):
-        series = one_step_series(OrderedDict(
+        series, missing = one_step_series(OrderedDict(
             (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
                         processor_params=stream.params)) for name, stream in streams.items()), where)
     else:
@@ -572,9 +575,15 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
     params = call.settings
     reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
-    series = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
-                     encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'), kinds[name])
-                                     is not None for name in series})
+    # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
+    # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
+    prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
+                       encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'),
+                                                                        kinds[name]) is not None for name in series},
+                       missing=None if missing is None else missing.rows)
+    if missing is not None:
+        missing = missing.with_rows(missing_after(series, prepared, missing.rows))
+    series = prepared
     # The rows are built here, so the training tasks read them as given.
     params['processor_type_x'] = None
     params['processor_type_y'] = None
@@ -587,10 +596,11 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
             warnings.warn(f"At {name}=0, {kind.name}() has nothing to condition on and computes {computes}, with "
                           f"one network instead of a difference of two.", UserWarning, stacklevel=user_stacklevel())
         ctx['quantity'] = QUANTITIES['mi']
-    plan, built = offsets_plan(series, kind, parameters, params, kinds)
+    plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing)
     params.update(built)
     if ctx['bidirectional']:
-        ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds)[0]
+        ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
+                                      missing=missing)[0]
     rows = plan.rows()
     n_rows = kept_rows(len(plan), params)
     logger.info(f"{kind.label}: {n_rows} valid samples.")

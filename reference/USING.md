@@ -1133,10 +1133,7 @@ into the row before. `instantaneous_mi` builds its rows the same way as the
 `k=0` forms of `instantaneous_exchange` and `directed_information_rate`. Pass
 rows built in any other way to `nmi.run()`.
 
-Window validation is off on this route, so every window is kept. Dropping a
-window would put two distant windows next to each other and change what an
-offset means. Gaps stay visible through the coverage warnings. For the same
-reason, keep `drop_empty_windows=False` on spike streams.
+The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike streams. A row of a continuous stream holds the sample of that stream that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the step at which every row of the slower stream has a sample. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time='ar')` a row whose filter reads a missing row is missing as well.
 
 `block_mi` is the one quantity that windows the data itself. It sets
 `window_size`, merges it into the given `Processing` and treats the data as

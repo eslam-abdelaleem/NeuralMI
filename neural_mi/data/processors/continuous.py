@@ -5,7 +5,7 @@ import warnings
 import numpy as np
 import torch
 
-from neural_mi.data.grid import nearest_samples, sample_clock, samples_in, stretches
+from neural_mi.data.grid import nearest_samples, owned_samples, sample_clock, samples_in, stretches
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import user_stacklevel
 
@@ -23,8 +23,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     each other, from the sample nearest to its start (:func:`neural_mi.data.grid.nearest_samples`). A window
     that its stretch cannot fill is invalid, and so is a window whose start lies in a hole or outside the
     recording. No value of a window is created. A plan that keeps every window of its grid, as the rows of a
-    quantity over time need, reads each value on the line between two samples instead, with zeros outside the
-    recording.
+    quantity over time need, keeps the invalid windows as missing. ``missing`` marks them, and their values
+    are NaN.
     """
 
     def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
@@ -84,6 +84,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             )
         self._stretch = stretches(self.time_vector, self.period, self.gap_multiple)
         self._valid = None
+        self.missing = None
         self.start_distance, self.slipped_windows = 0.0, 0
 
         if window_manager is not None:
@@ -107,12 +108,15 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def move_data_to_windows(self):
         """The windows of the stream, of shape ``(n_windows, n_channels, n)``, read at the starts of the window
-        manager. Requires an attached window manager."""
+        manager. Requires an attached window manager.
+
+        A plan that keeps every window of its grid (``keep_every_window`` of the window manager) keeps the
+        invalid windows as missing. Each sample then starts one window at most, the window whose start is
+        nearest to it (:func:`neural_mi.data.grid.owned_samples`), so the rows of a grid that is faster than
+        the stream share its samples out. A window that starts with no sample of its own is missing as well.
+        """
         if self.window_manager is None:
             raise RuntimeError("Cannot move data to windows: Window manager not initialized")
-        if getattr(self.window_manager, 'keep_every_window', False):
-            self._move_on_the_line()
-            return
         starts = np.asarray(self.window_manager.window_times, dtype=float)
         n, size = self.max_samples_per_window, len(self.time_vector)
         first, found = nearest_samples(self.time_vector, starts, self.period, self._stretch)
@@ -121,35 +125,25 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
-        self._valid = valid
         rows = np.clip(np.clip(first, 0, max(size - n, 0))[:, None] + np.arange(n)[None, :], 0, size - 1)
-        self.data = torch.tensor(np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)),
-                                 dtype=torch.float32, device=self.data_device)
+        data = np.ascontiguousarray(self.data_orig[rows].transpose(0, 2, 1)).astype(np.float32)
+        if getattr(self.window_manager, 'keep_every_window', False):
+            valid &= owned_samples(self.time_vector, starts, self.period, self._stretch, first_at, found)
+            data[~valid] = np.nan
+            self.missing, self._valid = ~valid, np.ones(len(starts), dtype=bool)
+        else:
+            self.missing, self._valid = None, valid
+        self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
         # How far the first sample of a kept window lies from its start, and how many kept windows reach across
         # a missing sample because gap_multiple lets them (their later values are one slot early).
         self.start_distance = float(np.max(np.abs(self.time_vector[first_at] - starts)[valid])) if valid.any() \
             else 0.0
         if self.gap_multiple > _ONE_MISSING:
-            missing = np.diff(self.time_vector) > (_ONE_MISSING + 1e-6) * self.period
-            count = np.concatenate([[0], np.cumsum(missing)])
+            skipped = np.diff(self.time_vector) > (_ONE_MISSING + 1e-6) * self.period
+            count = np.concatenate([[0], np.cumsum(skipped)])
             self.slipped_windows = int(np.sum(valid & (count[last_at] > count[first_at])))
         else:
             self.slipped_windows = 0
-
-    def _move_on_the_line(self):
-        """Every window of the grid, each value read on the line between the two samples around its time
-        (:func:`numpy.interp`) and zero outside the recording. A plan that keeps every window reads its rows so."""
-        n_windows, n = self.window_manager.n_windows, self.max_samples_per_window
-        times = (np.asarray(self.window_manager.window_times, dtype=float)[:, None]
-                 + np.arange(n)[None, :] * self.period).ravel()
-        outside = (times < self.time_vector[0]) | (times > self.time_vector[-1])
-        data = np.zeros((n_windows, self.data_orig.shape[1], n), dtype=np.float32)
-        for i in range(self.data_orig.shape[1]):
-            values = np.interp(times, self.time_vector, self.data_orig[:, i]).astype(np.float32)
-            values[outside] = 0.0
-            data[:, i, :] = values.reshape(n_windows, n)
-        self._valid = np.ones(n_windows, dtype=bool)
-        self.data = torch.tensor(data, device=self.data_device)
 
     def validate_window_coverage(self):
         """Which windows their stretch fills, from a start within half a period of a sample."""

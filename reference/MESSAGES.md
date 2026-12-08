@@ -911,7 +911,13 @@ by channel is marked as such. The line then ends by naming
 `Model(input_scaling='none')` as the setting that turns this off.
 
 **`A window of ... and a step of ... are ... and ... samples of stream '...'`**
-A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start.
+A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start. A window of a continuous stream on the grid starts with the sample nearest to its start. The line gives the largest distance between the start of a window and its first sample. It also gives the smallest step that is a whole number of samples of every stream.
+
+**`... windows of stream '...' reach across a missing sample, because gap_multiple=... lets them`**
+With `gap_multiple` above 1.5 a pause of two periods is no hole, so a window can reach across one missing sample. The later values of such a window are then one slot early. The line gives the number of such windows among the windows that the call keeps.
+
+**`... of ... rows of the quantity read a row of the grid that has no sample of its own in ...`**
+A quantity defined by time offsets reads its streams on a grid with one row for each step ([USING.md](USING.md#calling-them)). A row of the grid is missing when it has no sample of its own. Such rows lie inside a hole of the recording and between the samples of a stream that is slower than the grid. A row of the quantity that reads a missing row at one of its offsets is dropped. The line gives the number of the dropped rows and names the streams with missing rows. The estimate describes the rows that are kept.
 
 **`Dimensionality: the grid runs over embedding_dim 1 to ... because the reference fit has a participation ratio of ...`**, **`Dimensionality: the grid runs over ... values of embedding_dim from 1 to ... on a log scale`**
 The default grid reaches `Dimensionality(grid_reach=...)` times the participation

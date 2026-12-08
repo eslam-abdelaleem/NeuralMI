@@ -106,7 +106,7 @@ def _channels(indices) -> str:
 
 
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
-                  rate: bool, preprocessing=None, encoder_scales=False) -> None:
+                  rate: bool, preprocessing=None, encoder_scales=False, missing=None) -> None:
     """Report what the streams of a call look like before any network sees them, and change nothing.
 
     For each regularly sampled stream or array of rows: its channels, their
@@ -126,7 +126,8 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     ``check_rows`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows`` rows, and reads quartiles and repeated values from
     the first ``sample_rows``. Its thresholds come from ``preprocessing``
-    (:func:`check_settings`).
+    (:func:`check_settings`). ``missing`` marks the rows of a series that have
+    no sample of their own, and the check reads the other rows.
     """
     asked = describe(preprocessing) or {}
     checks = check_settings(preprocessing)
@@ -145,6 +146,10 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             parts.append(f"{name}: {processor or 'spike'}, rows built by its processor")
             continue
         series = np.ndim(data) <= 2
+        marks = None if missing is None else missing.get(name)
+        if marks is not None:
+            kept = ~np.asarray(marks, dtype=bool)
+            data = data[torch.as_tensor(kept)] if torch.is_tensor(data) else np.asarray(data)[kept]
         scaled = bool(encoder_scales.get(name, False) if isinstance(encoder_scales, dict) else encoder_scales)
         finite, mean, std = _channel_moments(data, rows)
         if not finite.all():

@@ -177,11 +177,15 @@ class Copula(Transform):
 
 
 def _autocovariance(x: np.ndarray, max_lag: int) -> np.ndarray:
-    """The biased autocovariance of a centred series at lags 0 to ``max_lag``, by FFT."""
-    n = len(x)
-    size = 1 << (2 * n - 1).bit_length()
+    """The biased autocovariance of a centred series at lags 0 to ``max_lag``, by FFT. A NaN marks a row
+    without a value: the sums skip every pair that contains one, and the count of the rows with a value
+    divides them."""
+    present = np.isfinite(x)
+    n = int(present.sum()) if not present.all() else len(x)
+    x = np.where(present, x, 0.0)
+    size = 1 << (2 * len(x) - 1).bit_length()
     spectrum = np.fft.rfft(x, size)
-    return np.fft.irfft(spectrum * np.conj(spectrum), size)[:max_lag + 1] / n
+    return np.fft.irfft(spectrum * np.conj(spectrum), size)[:max_lag + 1] / max(n, 1)
 
 
 def _levinson(r: np.ndarray) -> Tuple[list, np.ndarray]:
@@ -215,7 +219,8 @@ class ARWhitening(Transform):
     to :func:`max_ar_order`, unless ``order`` fixes it. The filter starts from
     rest, so the series keeps its length and every stream stays aligned with
     the others and with its clock. Its first ``order`` samples are predicted
-    from a partial past.
+    from a partial past. A row without a value (NaN) takes no part in the fit,
+    and the filter gives NaN to each row whose past reaches it.
 
     Filtering each process invertibly by its own past leaves the rate
     quantities unchanged in the limit of long windows (``mi_rate``, transfer
@@ -235,8 +240,9 @@ class ARWhitening(Transform):
         return 'ar' if self.order is None else f'ar(order={self.order})'
 
     def fit(self, data):
-        self.mean_ = data.mean(axis=0)
-        n = len(data)
+        present = np.isfinite(data).all(axis=1)
+        self.mean_ = data.mean(axis=0) if present.all() else data[present].mean(axis=0)
+        n = int(present.sum())
         cap = max_ar_order(n) if self.order is None else min(self.order, n - 1)
         self.coefficients_, self.predicted_ = [], []
         for j in range(data.shape[1]):
@@ -335,7 +341,8 @@ def _restore(columns: np.ndarray, layout: tuple) -> np.ndarray:
 
 
 def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *,
-                        quantity: str, rate: bool) -> 'OrderedDict[str, Any]':
+                        quantity: str, rate: bool,
+                        missing: Optional[Dict[str, np.ndarray]] = None) -> 'OrderedDict[str, Any]':
     """The streams of a call, each transformed as ``preprocessing`` asks before rows are built from it.
 
     ``processors`` names each stream's processor (``None`` for a regularly
@@ -345,6 +352,12 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
     built take the channel transform only; both say so. ``quantity`` names the
     call in messages and ``rate`` says whether it is a rate quantity, which a
     time transform leaves unchanged; any other quantity warns.
+
+    ``missing`` marks the rows of a series that have no sample of their own,
+    whose values are NaN (:func:`neural_mi.data.offsets.grid_rows`). A time
+    transform reads them as NaN, and a row that it computes from one of them is
+    missing as well. The channel transform is fitted on the other rows. Every
+    missing row is NaN in the result.
     """
     out = OrderedDict(streams)
     if preprocessing is None:
@@ -389,11 +402,16 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 f"and let a processor or a named quantity build the rows.",
                 UserWarning, stacklevel=user_stacklevel())
         columns, layout = _channels_last(array)
+        marks = None if missing is None or missing.get(name) is None else np.asarray(missing[name], dtype=bool)
         if array.ndim <= 2 and transforms['time'] is not None:
+            recorded = np.isfinite(columns).all(axis=1)
             columns = copy.deepcopy(transforms['time']).fit(columns).transform(columns)
+            if marks is not None:
+                # A row whose filter reads a missing row has no value of its own either.
+                marks = marks | (recorded & ~np.isfinite(columns).all(axis=1))
         channel = transforms['channel']
         if channel is not None:
-            fitted = copy.deepcopy(channel).fit(columns)
+            fitted = copy.deepcopy(channel).fit(columns if marks is None else columns[~marks])
             if isinstance(fitted, PCA) and not fitted.invertible:
                 warnings.warn(
                     f"PCA keeps {fitted.components_.shape[1]} of the {columns.shape[1]} components of "
@@ -402,5 +420,8 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                     f"component and leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
             columns = fitted.transform(columns)
+        if marks is not None:
+            columns = np.array(columns, dtype=float)
+            columns[marks] = np.nan
         out[name] = _like(data, _restore(columns, layout))
     return out

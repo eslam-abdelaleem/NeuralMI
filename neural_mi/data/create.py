@@ -134,7 +134,9 @@ def create_dataset(x_data, y_data=None,
     validate_windows : bool, optional
         Keep only the windows every stream is valid on. ``False`` keeps every
         window of the grid, so that the grid stays evenly spaced, as the
-        quantities defined by time offsets need.
+        quantities defined by time offsets need. A window of a continuous stream
+        without a sample of its own is then NaN, and ``plan.rows()['missing']``
+        marks it.
     device, data_device
         ``data_device='auto'`` stores the rows on the compute device ``device``.
         The default keeps them on the CPU.

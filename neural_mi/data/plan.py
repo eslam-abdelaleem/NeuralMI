@@ -168,7 +168,8 @@ class RowPlan:
         reads it instead of the kinds that the call decided for its raw streams.
     keep_every_window : bool, optional
         Keep every window of the grid, also a window that a stream has no valid
-        data in, so that the rows stay one step apart. The quantities defined by
+        data in, so that the rows stay one step apart. A continuous stream marks
+        such a window as missing (``rows()['missing']``). The quantities defined by
         time offsets read such a grid (:func:`neural_mi.data.offsets.grid_rows`).
     """
 
@@ -269,7 +270,9 @@ class RowPlan:
 
     def rows(self) -> Dict[str, Any]:
         """The rows at offset 0, built once per process: ``windows`` by stream name, ``times`` (each
-        row's start), ``origin``, ``spans``, ``retention`` and, for a plan that shifts, ``shifter``."""
+        row's start), ``origin``, ``spans``, ``retention`` and, for a plan that shifts, ``shifter``. A plan
+        that keeps every window of a grid in time also gives ``missing``, the rows of each stream without a
+        sample of their own, and ``periods``, the period of each of these streams."""
         if self._rows is None:
             self._rows = {'rows': self._rows_given, 'unfold': self._rows_unfold,
                           'grid': self._rows_grid}[self.route]()
@@ -375,9 +378,14 @@ class RowPlan:
         at_start = OrderedDict((name, ds.spikes_at_window_start()) for name, ds in datasets.items()
                                if hasattr(ds, 'spikes_at_window_start'))
         shifter = GridShifter(datasets, manager, times, windows, self.step) if self.shift else None
+        # A grid that keeps every window marks the windows of a stream that have no sample of their own
+        # (ContinuousWindowDataset.missing), with the period of that stream.
+        missing = OrderedDict((name, ds.missing) for name, ds in datasets.items()
+                              if getattr(ds, 'missing', None) is not None and ds.missing.any())
         return {'windows': windows, 'times': times, 'origin': origin,
                 'spans': {name: float(self.window) for name in datasets},
-                'retention': retention, 'dropped': dropped, 'at_start': at_start, 'shifter': shifter}
+                'retention': retention, 'dropped': dropped, 'at_start': at_start, 'shifter': shifter,
+                'missing': missing, 'periods': OrderedDict((name, datasets[name].period) for name in missing)}
 
     # ------------------------------------------------------------------
     # What a task does with it
@@ -539,9 +547,9 @@ def _cut_time(stream: Stream, start: float, end: float):
 
 
 def _samples_around(time: np.ndarray, start: float, end: float) -> Tuple[int, int]:
-    """The samples stamped in ``[start, end)`` and one on each side. A continuous window is read by
-    interpolation between samples, so the window at an edge of a chunk needs the sample outside it
-    to hold what it held in the whole recording."""
+    """The samples stamped in ``[start, end)`` and one on each side. A continuous window starts with the
+    sample nearest to its start, which can lie before the start, so the window at an edge of a chunk needs
+    the sample outside it to hold what it held in the whole recording."""
     a, b = np.searchsorted(time, start, side='left'), np.searchsorted(time, end, side='left')
     return max(0, int(a) - 1), min(len(time), int(b) + 1)
 

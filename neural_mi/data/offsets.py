@@ -6,10 +6,13 @@ offsets in each group, a spec (:func:`build_offset_arrays`).
 Its streams reach the builder as ``(T, C)`` series in one of two ways: as
 given, when they are regularly sampled already, or through ``processing=``,
 which puts every stream on one grid of rows one step wide that tile time
-(:func:`one_step_series`). The rows a spec builds carry their geometry
+(:func:`one_step_series`). A row of that grid without a sample of its own is
+missing (:class:`MissingRows`), and a row of a quantity that reads a missing row
+is dropped. The rows a spec builds carry their geometry
 (:func:`spec_geometry`), which :func:`neural_mi.run` records for everything
 that depends on the rows' time order (:mod:`neural_mi.data.rows`).
 """
+import dataclasses
 import warnings
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
@@ -20,7 +23,76 @@ import torch
 from neural_mi.data.create import create_dataset
 from neural_mi.data.plan import RowPlan, Stream
 from neural_mi.data.rows import RowGeometry, offset_rows
-from neural_mi.messages import user_stacklevel
+from neural_mi.messages import logger, user_stacklevel
+
+
+@dataclasses.dataclass(frozen=True)
+class MissingRows:
+    """The rows of a grid without a sample of their own (:func:`grid_rows`).
+
+    ``rows`` marks them for each stream that has one. ``periods`` gives the
+    period of each of these streams and ``step`` the step of the grid, so that a
+    message can name the step at which every row of a stream has a sample.
+    """
+    rows: Dict[str, np.ndarray]
+    periods: Dict[str, float]
+    step: float
+
+    def with_rows(self, rows: Dict[str, np.ndarray]) -> 'MissingRows':
+        """The same grid with other marks, such as the marks after a preprocessing."""
+        return dataclasses.replace(self, rows=rows)
+
+
+def _named(names) -> str:
+    names = [f"'{name}'" for name in names]
+    return f"stream {names[0]}" if len(names) == 1 else f"streams {', '.join(names[:-1])} and {names[-1]}"
+
+
+def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows', start: int, n_positions: int,
+                    stride: int, phases: int) -> np.ndarray:
+    """The reference positions whose row reads no missing row. With ``phases`` above one the rows are kept or
+    dropped in groups of ``phases`` positions that follow each other, so that every phase of a kept row
+    exists. The call logs how many rows it drops and stops when none is left."""
+    read = OrderedDict()
+    for entries in groups.values():
+        for name, offset in entries:
+            read.setdefault(name, set()).add(offset)
+    touches = np.zeros(n_positions, dtype=bool)
+    for name, offsets in read.items():
+        if name in marks:
+            rows = np.asarray(marks[name], dtype=bool)
+            for offset in offsets:
+                touches |= rows[start + offset:start + offset + n_positions]
+    if phases > 1:
+        n_groups = n_positions // phases
+        whole = ~touches[:n_groups * phases].reshape(n_groups, phases).any(axis=1)
+        positions = (np.flatnonzero(whole)[:, None] * phases + np.arange(phases)[None, :]).ravel()
+        total, kept = n_groups, int(whole.sum())
+    else:
+        positions = np.arange(0, n_positions, stride)
+        positions = positions[~touches[positions]]
+        total, kept = len(range(0, n_positions, stride)), len(positions)
+    streams = _named([name for name in read if name in marks])
+    if kept == 0:
+        span = max(o for entries in groups.values() for _, o in entries) \
+            - min(o for entries in groups.values() for _, o in entries) + 1
+        slower = {name: period for name, period in missing.periods.items()
+                  if name in read and name in marks and period > missing.step * (1 + 1e-6)}
+        if slower:
+            name, period = max(slower.items(), key=lambda item: item[1])
+            fix = (f"Stream '{name}' has one sample every {period:g}. The grid steps by {missing.step:g}, so only "
+                   f"some of its rows have a sample of their own. A step of {period:g} gives every row of stream "
+                   f"'{name}' a sample. It needs a window_size of {period:g} for every stream and a bin_size of "
+                   f"{period:g} for a spike stream.")
+        else:
+            fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
+                   f"holes is that long.")
+        raise ValueError(f"No row of the quantity is left, because every row reads a row of the grid that has "
+                         f"no sample of its own in {streams}. {fix}")
+    if kept < total:
+        logger.info(f"{total - kept} of {total} rows of the quantity read a row of the grid that has no sample of "
+                    f"its own in {streams}, so they are dropped.")
+    return positions
 
 
 def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
@@ -66,7 +138,8 @@ def validate_window(value: Any, name: str, quantity: str = "this quantity", mini
 
 def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
                         dtype: torch.dtype = torch.float32,
-                        stride: int = 1) -> Tuple[Any, Any, Any, int]:
+                        stride: int = 1, missing: Optional[MissingRows] = None,
+                        phases: int = 1) -> Tuple[Any, Any, Any, int]:
     """Turn an offset specification into aligned, trainable arrays.
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
@@ -85,6 +158,12 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     ``stride`` thins that range, keeping every ``stride``-th reference position
     instead of all of them. It applies to the shared reference, never to the
     offsets themselves, so every group stays aligned on the same time points.
+
+    ``missing`` marks the rows of each process that have no sample of their own
+    (:class:`MissingRows`). A reference position whose row reads such a row at
+    any of its offsets is dropped. With ``phases`` above one the positions are
+    kept or dropped in groups of ``phases`` that follow each other, so that each
+    phase of a kept row exists (:class:`~neural_mi.data.shifters.RowPhaseShifter`).
 
     Parameters
     ----------
@@ -181,6 +260,11 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     # Reference positions are start, start+stride, ... within n_positions, so
     # the count is the number of strided steps that still fit.
     n_valid = (n_positions - 1) // stride + 1
+    marks = {} if missing is None else {name: rows for name, rows in missing.rows.items() if name in requested}
+    positions = None
+    if marks:
+        positions = torch.as_tensor(_kept_positions(groups, marks, missing, start, n_positions, stride, phases))
+        n_valid = len(positions)
 
     out = {}
     for group_name, entries in groups.items():
@@ -194,7 +278,8 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
         for v, offs in by_process.items():
             # Stride the shared reference, not each offset: every column is
             # the same n_valid reference positions, read at its own offset.
-            cols = [tensors[v][start + o::stride][:n_valid] for o in offs]
+            cols = ([tensors[v][start + o::stride][:n_valid] for o in offs] if positions is None
+                    else [tensors[v][start + o + positions] for o in offs])
             blocks.append(torch.stack(cols, dim=-1))
         widths = {b.shape[-1] for b in blocks}
         if len(widths) > 1:
@@ -218,17 +303,18 @@ def spec_geometry(spec: Dict[str, Any], stride: int = 1) -> RowGeometry:
 
 
 def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, shift: bool = False,
-                    kinds: Optional[Dict[str, str]] = None) -> RowPlan:
+                    kinds: Optional[Dict[str, str]] = None, missing: Optional[MissingRows] = None) -> RowPlan:
     """The row plan of a quantity at chosen times: the rows of the groups A, B and C of ``spec``
     (:func:`build_rows`) as the streams ``x``, ``y`` and ``w`` of one plan.
 
     The plan carries the geometry of the rows. Rows that a stride thins and that shift are built at
     every step, and a term keeps one in every ``stride`` (the plan's ``phases``). ``kinds`` gives the
     kind of the rows of each series. A group of series of one kind has that kind, and a group that
-    mixes kinds is ``'mixed'``.
+    mixes kinds is ``'mixed'``. ``missing`` marks the rows of the series without a sample of their own, and
+    a row that reads one of them is dropped (:func:`build_offset_arrays`).
     """
     phases = stride if stride > 1 and shift else 1
-    a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride)
+    a, b, c, _ = build_rows(series, spec, stride=1 if phases > 1 else stride, missing=missing, phases=phases)
     streams = OrderedDict(x=Stream(a), y=Stream(b))
     if c is not None:
         streams['w'] = Stream(c)
@@ -242,19 +328,20 @@ def plan_by_offsets(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 
     return RowPlan(streams, row_geometry=spec_geometry(spec, stride), phases=phases, kinds=group_kinds)
 
 
-def build_rows(series: Dict[str, Any], spec: Dict[str, Any],
-               stride: int = 1) -> Tuple[Any, Any, Optional[Any], RowGeometry]:
+def build_rows(series: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
+               missing: Optional[MissingRows] = None,
+               phases: int = 1) -> Tuple[Any, Any, Optional[Any], RowGeometry]:
     """The rows a spec defines on ``series``, and their geometry: the one builder of rows by offset.
 
     Returns ``(a, b, c, geometry)``, with ``c`` None when the spec has no C
     group (:func:`build_offset_arrays`, :func:`spec_geometry`).
     """
-    a, b, c, _ = build_offset_arrays(series, spec, stride=stride)
+    a, b, c, _ = build_offset_arrays(series, spec, stride=stride, missing=missing, phases=phases)
     return a, b, c, spec_geometry(spec, stride)
 
 
 def grid_rows(specs):
-    """Put every stream on one grid and hand back its rows.
+    """Put every stream on one grid and hand back its rows, with the rows that have no sample of their own.
 
     Offsets index rows and read a fixed interval into each step, which holds
     only while the rows are uniformly spaced and mean the same instant in every
@@ -264,10 +351,13 @@ def grid_rows(specs):
     built onto one shared grid by their processors and handed back as
     ``(N, C, w)`` rows.
 
-    Validation is off on purpose. Dropping windows compacts the row axis and so
+    The grid keeps every row. Dropping windows compacts the row axis and so
     destroys the uniform spacing offsets depend on: a 40 s gap in a 1 s grid
     turns the steps into ``{1.0, 41.0}``, and an offset of five rows then means
-    five seconds in one place and forty-five in another.
+    five seconds in one place and forty-five in another. A row of a continuous
+    stream holds the sample nearest to its time. A row without a sample of its
+    own is missing instead: its values are NaN, and the marks travel to the
+    builder of the rows by offset, which drops every row that reads one.
 
     Parameters
     ----------
@@ -279,8 +369,10 @@ def grid_rows(specs):
     Returns
     -------
     tuple
-        ``(rows, geometry)``: the rows by stream name, and the geometry of the
-        grid's windows (:mod:`neural_mi.data.rows`) in the grid's own unit.
+        ``(rows, geometry, missing)``: the rows by stream name, the geometry of
+        the grid's windows (:mod:`neural_mi.data.rows`) in the grid's own unit,
+        and the rows without a sample of their own (:class:`MissingRows`), or
+        ``None`` when every row has its sample.
     """
     specs = OrderedDict((n, s) for n, s in specs.items() if s.get('data') is not None)
     for name, spec in specs.items():
@@ -294,12 +386,17 @@ def grid_rows(specs):
             )
     built = create_dataset(specs, validate_windows=False)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
-    return rows, built.plan.geometry()
+    plan_rows = built.plan.rows()
+    marks = plan_rows.get('missing') or {}
+    missing = MissingRows(OrderedDict(marks), OrderedDict(plan_rows['periods']), float(built.plan.step)) \
+        if marks else None
+    return rows, built.plan.geometry(), missing
 
 
-def one_step_series(specs, caller: str) -> 'OrderedDict[str, Any]':
-    """Every stream on one grid of rows one step wide that tile time, as ``(T, C)`` series: the one way
-    ``processing=`` reaches a quantity defined by time offsets.
+def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows]]:
+    """Every stream on one grid of rows one step wide that tile time, as ``(T, C)`` series, with the rows
+    that have no sample of their own (:class:`MissingRows`): the one way ``processing=`` reaches a quantity
+    defined by time offsets.
 
     An offset counts rows, so a row has to be one time step, and the rows have
     to tile time. With rows wider than one step an offset of one row would skip
@@ -310,7 +407,7 @@ def one_step_series(specs, caller: str) -> 'OrderedDict[str, Any]':
     categories, which cannot be flattened without changing what a lag means, so
     it is refused.
     """
-    rows, grid = grid_rows(specs)
+    rows, grid, missing = grid_rows(specs)
     wide = {n: r.shape[-1] for n, r in rows.items() if r.shape[-1] != 1}
     if wide:
         raise ValueError(
@@ -327,4 +424,4 @@ def one_step_series(specs, caller: str) -> 'OrderedDict[str, Any]':
             f"reaches back into the row before. Leave step_size and step_fraction unset, so that the "
             f"rows step by one window."
         )
-    return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items())
+    return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing

@@ -190,7 +190,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     """A window of a stream sampled on a regular clock lies within its samples, on every route: the
     plan's unfold and grid routes, create_dataset, and the one-step grid of a quantity defined by
     offsets. A one-sample window on the last sample is cut, and a window that would run past the last
-    sample is not, whatever min_coverage_fraction allows inside the recording."""
+    sample is not."""
     from neural_mi.data.offsets import one_step_series
     from neural_mi.data import create_dataset
     x = np.arange(1200, dtype='float32')[:, None]
@@ -209,8 +209,8 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     assert grid.route == 'grid' and len(grid) == int((1200 - window - 0.6) // stride) + 1
     if window == 1:
         stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
-        series = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
-        assert len(series['x']) == 1200
+        series, missing = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
+        assert len(series['x']) == 1200 and missing is None
 
 
 class TestAWindowContainsEverySampleStampedInsideIt:
