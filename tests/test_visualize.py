@@ -617,7 +617,7 @@ class TestPlotSweepHeatmap:
         ax = plot_sweep_heatmap(sweep_df_2param, param_x='embedding_dim',
                                 param_y='hidden_dim', show=False)
         assert isinstance(ax, plt.Axes)
-        assert len(ax.collections) > 0  # seaborn heatmap draws a QuadMesh
+        assert len(ax.collections) > 0  # pcolormesh draws a QuadMesh
         plt.close('all')
 
     def test_axis_labels_from_param_names(self, sweep_df_2param):

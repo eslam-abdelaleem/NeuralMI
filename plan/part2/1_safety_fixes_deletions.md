@@ -207,3 +207,5 @@ that this step is executed with the plan. The step was optional before.
 and the tutorials must be drawn again in P-13.
 
 **Done when.** `grep -rn seaborn neural_mi/ pyproject.toml` shows nothing.
+
+**As executed.** `results.py` holds the new `_heatmap`, beside the other drawing functions that L-07 moves to `visualize/figures.py`. `plot_sweep_heatmap` imports it from there. `_heatmap` keeps the first row at the top, writes each value in a dark or a light colour by the luminance of its cell, and leaves masked and NaN cells empty, as seaborn did. `visualize/plot.py` has `_despine` and `_colours` for the other two functions. The rungs of a ladder were drawn by `stripplot` at the places 0 to k-1, while the mean and the fit stand at gamma - 1. The two agree only when the values of gamma are 1 to k. The rungs now stand at gamma - 1 too, with a jitter from a generator of their own. A run with seaborn blocked from import drew a pairwise matrix, a sweep heatmap and a ladder.

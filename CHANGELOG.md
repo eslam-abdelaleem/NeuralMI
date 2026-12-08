@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: seaborn is no longer a dependency
+
+The library used four functions of seaborn: `heatmap`, `stripplot`, `color_palette` and `despine`. matplotlib now does the work of each. `pyproject.toml` no longer requires seaborn. The figures look slightly different. The rungs of a rigorous ladder now stand at the place of their value of gamma. They therefore line up with the mean and the fit also when the values of gamma are not consecutive. A keyword argument of `plot_sweep_heatmap` that it does not read itself goes to `matplotlib.axes.Axes.pcolormesh`. No number changes.
+
 ### Changed: one switch for messages, and a warning for a fit that is left out
 
 `nmi.set_verbose` is gone. `nmi.set_verbosity(level)` sets the level of the logger for the session. `verbose=` sets it for one call. The levels are written in lower case, as in `nmi.set_verbosity('error')`. A level in capitals and an integer from 0 to 4 still read the same. A rigorous fit whose line had fewer than two rungs after pruning was dropped from the result with a log line at the error level. A filter of the `warnings` module could not see that line. It is now a `UserWarning` that names the configuration that the result leaves out. The docstring of the logger module and `reference/USING.md` state the rule once. What the library is doing is a log message. Anything that may change how a result should be read is a Python warning. A call that cannot proceed raises an exception. No number changes.

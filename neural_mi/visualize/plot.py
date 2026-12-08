@@ -7,13 +7,25 @@ called via the `.plot()` method of the `Results` object.
 """
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
-import seaborn as sns
 import pandas as pd
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any
 from matplotlib.lines import Line2D
 from neural_mi.logger import logger as _logger
+from neural_mi.results import _heatmap
+
+
+def _despine(ax):
+    """Hide the top and the right spines of ``ax``."""
+    ax.spines['top'].set_visible(False)
+    ax.spines['right'].set_visible(False)
+
+
+def _colours(n):
+    """``n`` colours of the current colour cycle of matplotlib, repeating the cycle when ``n`` exceeds it."""
+    cycle = plt.rcParams['axes.prop_cycle'].by_key()['color']
+    return [cycle[i % len(cycle)] for i in range(n)]
 
 def set_publication_style():
     """Applies a professional, publication-ready style to matplotlib plots.
@@ -98,7 +110,7 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
 
     ax.set_xlabel(param_col.replace('_', ' ').title()); ax.set_ylabel(f"MI ({units})")
     ax.set_title(f"MI vs. {param_col.replace('_', ' ').title()}"); ax.legend()
-    ax.grid(True, linestyle=':'); sns.despine(ax=ax)
+    ax.grid(True, linestyle=':'); _despine(ax)
 
     if pd.api.types.is_numeric_dtype(summary_df[param_col]) and all(summary_df[param_col] == np.floor(summary_df[param_col])):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
@@ -136,8 +148,9 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     show : bool, optional
         Whether to call ``plt.show()`` at the end. Defaults to ``True``.
     **kwargs
-        Additional keyword arguments forwarded to ``sns.heatmap`` (e.g.
-        ``cmap``, ``fmt``, ``annot``).
+        ``cmap``, ``fmt`` and ``annot`` set the colour map, the format of the
+        values and whether the values are written. Other keyword arguments go
+        to :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
 
     Returns
     -------
@@ -161,8 +174,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     fmt = kwargs.pop('fmt', '.3f')
     cmap = kwargs.pop('cmap', 'viridis')
 
-    sns.heatmap(pivot, annot=annot, fmt=fmt, cmap=cmap,
-               cbar_kws={'label': f'MI ({units})'}, ax=ax, **kwargs)
+    _heatmap(ax, pivot, annot=annot, fmt=fmt, cmap=cmap, cbar_label=f'MI ({units})', **kwargs)
     ax.set_xlabel(param_x.replace('_', ' ').title(), fontsize=12)
     ax.set_ylabel(param_y.replace('_', ' ').title(), fontsize=12)
     ax.set_title(f"MI vs. {param_x.replace('_', ' ').title()} × "
@@ -238,7 +250,7 @@ def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = '
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=45, ha='right', fontsize=8)
     ax.grid(True, axis='y', linestyle=':')
-    sns.despine(ax=ax)
+    _despine(ax)
 
     if created_fig: plt.tight_layout()
     if show: plt.show()
@@ -286,7 +298,7 @@ def plot_dimensionality_curve(
         _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
     ratio = details.get('saturation_ratio', 0.95)
     splits = sorted(runs['split_id'].unique())
-    colours = sns.color_palette(n_colors=max(len(splits), 1))
+    colours = _colours(max(len(splits), 1))
     for colour, split in zip(colours, splits):
         fits = runs[runs['split_id'] == split]
         ax.scatter(fits['embedding_dim'], fits['mi'], color=colour, alpha=0.35, s=18,
@@ -313,7 +325,7 @@ def plot_dimensionality_curve(
     ax.plot([], [], color='grey', linestyle='--', label='reading')
     ax.legend(fontsize=8)
     ax.grid(True, linestyle=':')
-    sns.despine(ax=ax)
+    _despine(ax)
     if created_fig:
         plt.tight_layout()
     if show:
@@ -373,7 +385,12 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     mean_color = 'black' if color is None else color
     fit_color = 'red' if color is None else color
 
-    sns.stripplot(x='gamma', y='train_mi', data=raw_results_df, ax=ax, color=raw_color, alpha=0.5)
+    # Every rung is a point at gamma - 1, the place of its value of gamma on this axis. A small horizontal jitter
+    # keeps the rungs of one gamma apart. It is drawn from a generator of its own, so the figure is the same on
+    # every call and the global random state stays as it was.
+    jitter = np.random.default_rng(0).uniform(-0.1, 0.1, len(raw_results_df))
+    ax.scatter(raw_results_df['gamma'] - 1 + jitter, raw_results_df['train_mi'], s=25, color=raw_color,
+               alpha=0.5, linewidths=0, label='_nolegend_')
     # The mean per gamma uses the rungs the fit used: not those that produced
     # nothing or did not resolve, and only at the values of gamma the fit kept
     # (analysis/rigorous.py). Every rung still shows as a point.
@@ -409,7 +426,7 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     ax.set_xticklabels(np.unique(raw_results_df['gamma']))
     ax.set_xlabel(r"Number of Subsets ($\gamma$)"); ax.set_ylabel(f"MI Estimate ({units})")
     ax.set_title("Bias Correction via Extrapolation"); ax.legend()
-    ax.grid(True, linestyle=':'); sns.despine(ax=ax)
+    ax.grid(True, linestyle=':'); _despine(ax)
 
     if created_fig:
         plt.tight_layout()
@@ -595,7 +612,7 @@ def plot_embeddings(
     if title:
         ax.set_title(title)
 
-    sns.despine(ax=ax)
+    _despine(ax)
     if created_fig:
         plt.tight_layout()
     if show:

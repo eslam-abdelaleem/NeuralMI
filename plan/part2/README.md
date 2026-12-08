@@ -3103,7 +3103,7 @@ contain nothing.
 - [x] X-08 Delete the two plots that nothing calls
 - [x] X-09 One switch for messages, and a warning for what needs attention
 - [x] X-10 Correct the comments that name things that are gone
-- [ ] X-11 Replace seaborn by matplotlib
+- [x] X-11 Replace seaborn by matplotlib
 
 **L. Moves and layers**
 - [ ] L-01 One module for units

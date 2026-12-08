@@ -201,6 +201,46 @@ def _draw_extrapolation(result: 'Results', ax, view):
     return ax, False
 
 
+def _heatmap(ax, values, *, annot=True, fmt='.3f', cmap='viridis', mask=None, xticklabels=None,
+             yticklabels=None, cbar_label=None, cbar=True, **kwargs):
+    """Draw a table of values as coloured cells, the first row at the top, and return the mesh.
+
+    Each value is written in its cell with ``fmt``, in a dark or a light colour as the cell is light or dark. A
+    cell whose value is NaN or whose entry of ``mask`` is True stays empty. The labels of a DataFrame name the rows
+    and the columns unless ``xticklabels`` or ``yticklabels`` are given. Other keyword arguments go to
+    :meth:`matplotlib.axes.Axes.pcolormesh`, as ``vmin`` and ``vmax`` do.
+    """
+    table = values if isinstance(values, pd.DataFrame) else None
+    data = np.asarray(values, dtype=float)
+    hidden = np.isnan(data) if mask is None else np.asarray(mask, dtype=bool) | np.isnan(data)
+    n_rows, n_cols = data.shape
+    mesh = ax.pcolormesh(np.arange(n_cols + 1), np.arange(n_rows + 1), np.ma.masked_array(data, mask=hidden),
+                         cmap=cmap, **kwargs)
+    ax.set_xlim(0, n_cols)
+    ax.set_ylim(n_rows, 0)
+    if xticklabels is None:
+        xticklabels = list(table.columns) if table is not None else list(range(n_cols))
+    if yticklabels is None:
+        yticklabels = list(table.index) if table is not None else list(range(n_rows))
+    ax.set_xticks(np.arange(n_cols) + 0.5, labels=xticklabels)
+    ax.set_yticks(np.arange(n_rows) + 0.5, labels=yticklabels)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    if cbar:
+        ax.figure.colorbar(mesh, ax=ax, label=cbar_label)
+    if annot:
+        # The relative luminance of a cell's colour chooses the colour of its text.
+        rgb = mesh.cmap(mesh.norm(data))[..., :3]
+        rgb = np.where(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+        luminance = rgb @ np.array([0.2126, 0.7152, 0.0722])
+        for row in range(n_rows):
+            for col in range(n_cols):
+                if not hidden[row, col]:
+                    ax.text(col + 0.5, row + 0.5, format(data[row, col], fmt), ha='center', va='center',
+                            color='.15' if luminance[row, col] > 0.408 else 'w')
+    return mesh
+
+
 def _bars(ax, labels, values, colours, units, title):
     bars = ax.bar(labels, values, color=colours[:len(values)], width=0.5, edgecolor='white')
     ax.axhline(0, color='black', linewidth=0.8)
@@ -286,7 +326,6 @@ def _draw_precision(result: 'Results', ax, view):
 
 def _draw_matrix(result: 'Results', ax, view):
     """The MI of every pair of channels, as a heatmap."""
-    import seaborn as sns
     entry, units, kwargs = view.entry, view.units, view.kwargs
     matrix = entry.get('mi_matrix')
     if matrix is None:
@@ -306,9 +345,8 @@ def _draw_matrix(result: 'Results', ax, view):
         np.fill_diagonal(mask, True)
     names_x = entry.get('variable_names_x') or [str(i) for i in range(n_cols)]
     names_y = entry.get('variable_names_y') or [str(i) for i in range(n_rows)]
-    sns.heatmap(matrix, mask=mask, annot=True, fmt=fmt, cmap=cmap,
-                xticklabels=names_x, yticklabels=names_y,
-                cbar_kws={'label': f'MI ({units})'}, ax=ax, **kwargs)
+    _heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_x, yticklabels=names_y,
+             cbar_label=f'MI ({units})', **kwargs)
     ax.set_title(title, fontsize=13)
     ax.set_xlabel('Channel Y', fontsize=11)
     ax.set_ylabel('Channel X', fontsize=11)
