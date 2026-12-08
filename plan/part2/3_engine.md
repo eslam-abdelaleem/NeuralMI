@@ -61,6 +61,8 @@ may now train on it, as the other modes do.
 
 **Done when.** `grep -rn "worker_pool(" neural_mi/` shows only `runner.py` and `parallel.py`.
 
+**As executed.** Eight commits, one for each place. `run_tasks` takes no argument `device`. A list without a `worker` holds training tasks, and the runner gives them the device of the call. `one_call` keeps the device that the first trainings of a call chose. `run()` opens it. The outermost `run_tasks` opens it too. A conditional call and a lag call therefore each time the device once. The runner applies the rule for nested lists itself (`workers_for`). Every caller passes the `n_workers` of the call, and a list inside a task of a list with several tasks runs in sequence. A list of one task leaves the workers to the list inside it, as `_dispatch_pairs` did for one pair. A pool has at most one worker for each task. `parallel.dispatch_tasks` had no caller after the last commit, so it went in E-01 instead of E-10. Its tests became tests of `run_tasks`. The warning for an empty grid stays in `ParameterSweep`. The memory warning moved into the runner.
+
 ### E-02 A quantity is declared once
 
 **After Part 1.** The two strings of Done when also appear in `analysis/assemble.py:54-55`. That

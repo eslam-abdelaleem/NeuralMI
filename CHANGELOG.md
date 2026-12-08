@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the values of a quantity's window run on the runner, and `dispatch_tasks` is gone
+
+A named quantity that receives a list for one of its windows hands the values to `run_tasks`. The call of each value asks for the workers of the whole call, and the rule of the runner gives them to it only when the list has one value. `parallel.dispatch_tasks` had no other caller and is gone. Its tests became tests of `run_tasks`. No number changes.
+
 ### Changed: the trials of the permutation test run on the runner
 
 `permutation_nulls` hands its trials to `run_tasks` instead of its own loop. No number changes.

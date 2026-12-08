@@ -14,13 +14,10 @@ import platform
 import sys
 import tempfile
 import warnings as _warnings
-from typing import Any, Callable, List
 
 import torch
 import torch.multiprocessing as mp
-from tqdm.auto import tqdm
 
-from neural_mi.defaults import default_of
 from neural_mi.messages import _PASS_THROUGH, _file, _worker_log_init, logger
 from neural_mi.repeats import _enter_worker
 
@@ -77,60 +74,6 @@ def worker_pool(n_processes: int):
     _configure_multiprocessing()
     return mp.get_context('spawn').Pool(processes=n_processes, initializer=_init_worker,
                                         initargs=(logger.level, threads_per_worker(n_processes)))
-
-
-def dispatch_tasks(
-    tasks: List[Any],
-    fn: Callable[[Any], Any],
-    n_workers: int = 1,
-    show_progress: bool = default_of('show_progress'),
-    desc: str = "Dispatching tasks",
-) -> List[Any]:
-    """Run ``fn`` over every item in *tasks*, in parallel when it pays off.
-
-    Sequential (optionally ``tqdm``-wrapped) when ``n_workers <= 1`` or there
-    is only one task, since a pool has nothing to gain in either case.
-    Otherwise dispatches to a :func:`worker_pool` of ``n_workers``, using
-    ``imap`` to preserve task order.
-
-    Parameters
-    ----------
-    tasks : list
-        One entry per unit of work. Each entry is passed as the single
-        argument to *fn*; callers with multiple pieces of data per task
-        should bundle them into one tuple/dict per task themselves (matching
-        the convention already used by ``_run_pair_task_for_pool`` etc.).
-    fn : Callable[[Any], Any]
-        Must be a module-level function (not a closure or lambda) to be
-        picklable across the ``spawn`` boundary. Receives one task and
-        returns its result.
-    n_workers : int, default=1
-        Number of worker processes. ``<= 1`` runs sequentially in-process.
-    show_progress : bool, default=True
-        Show a ``tqdm`` progress bar.
-    desc : str
-        Progress bar label.
-
-    Returns
-    -------
-    list
-        Results in the same order as *tasks*.
-    """
-    n_tasks = len(tasks)
-    if n_tasks == 0:
-        return []
-
-    if n_workers <= 1 or n_tasks <= 1:
-        return [
-            fn(task)
-            for task in tqdm(tasks, desc=desc, disable=not show_progress or n_tasks == 1)
-        ]
-
-    logger.info(f"Dispatching {n_tasks} tasks across {n_workers} workers...")
-    with worker_pool(n_workers) as pool:
-        return list(tqdm(
-            released(pool.imap(CapturedTask(fn), tasks)), total=n_tasks, desc=desc, disable=not show_progress
-        ))
 
 
 # ---------------------------------------------------------------------------

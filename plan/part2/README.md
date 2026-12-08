@@ -3129,7 +3129,7 @@ contain nothing.
 - [x] R-06 A test that the registries and the validator agree
 
 **E. Engine**
-- [ ] E-01 One function runs every list of tasks
+- [x] E-01 One function runs every list of tasks
 - [ ] E-02 A quantity is declared once
 - [ ] E-03 One function trains the terms of a quantity
 - [ ] E-04 Transfer entropy trains from a row plan

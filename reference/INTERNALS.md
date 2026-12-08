@@ -27,7 +27,7 @@ moved in time.
 | `neural_mi/validation.py` | `ParameterValidator`, the allowed values (`ALLOWED_VALUES`, read from the tables and the constants beside the code of each setting), the per-stream processor checks, and the checks of the settings that `run()` runs before any work (`_check_grid`, `_warn_ineffective_settings`, `_check_requests` and the others). Each mode's own check is in the module of its procedure, and `MODES` names it |
 | `neural_mi/results.py` | the `Results` object: `get`, `summary`, `plot`, `compare`, `animate`, `save`, `load`, `to_dict`, `to_json` |
 | `neural_mi/quantities.py` | the named quantities, on one engine: `_named` expands an iterable parameter into configurations, `_call` runs one configuration through `run()`, `_task` is the unit sent to a worker |
-| `neural_mi/parallel.py` | `worker_pool`, the one worker pool every parallel loop opens (`spawn` context, the parent's logging level, a share of the CPU threads per worker), and `dispatch_tasks` |
+| `neural_mi/parallel.py` | `worker_pool`, the one worker pool that `run_tasks` opens (`spawn` context, the parent's logging level, a share of the CPU threads per worker), and `CapturedTask` and `released`, which carry the warnings and log messages of a worker back to the calling process |
 | `neural_mi/units.py` | `NATS_TO_BITS`, `LN2` and `mi_report_units`: the one conversion between nats and bits |
 | `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
 | `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`run_id`) and the role of a network or a draw in its estimate |
@@ -157,25 +157,11 @@ A null trial reruns the mode's producer, with X moved in time, through the same
 `produce()` call as the observed value. The null is therefore built from exactly
 the rows that the observed value was built from. Moving the source leaves Y and
 W in place, so Y's history in transfer entropy and the link between Y and W in
-the conditional quantities are kept. The trials run in a pool opened by `parallel.worker_pool`, like
-every other loop of independent work.
+the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
 
 ### Parallelism and seeds
 
-Every loop of independent work runs in a `spawn` pool when `n_workers` is above
-1, whether it loops over configurations, repeats, lags, pairs, rigorous chunks,
-splits or permutation trials. Every pool opens through `parallel.worker_pool`.
-The named quantities dispatch to such a pool with `parallel.dispatch_tasks`.
-Each pool wraps its task function in `logger.CapturedTask` and collects the
-results through `logger.released`. A worker then hands back the warnings and log
-messages of its task so that they are raised again in the calling process at the
-caller's line. `logger.collect_repeats` wraps every `run()`, named quantity and
-`create_dataset()`. It shows each kind of message once per call and counts the
-rest. In IPython, every call of a cell shares the count. On import,
-`logger._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell`
-hooks that open and close it. `grouped_warnings()` opens the same shared count
-over a block. The count of a repeated warning is raised as a warning of the same
-category. The count of a log message is logged at its level.
+Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). Every pool opens through `parallel.worker_pool`. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every `run()`, named quantity and `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
 
 A message that needs the user's attention (a result that may be off, a setting
 not used as given, data that the library changed) is a `warnings.warn` with a

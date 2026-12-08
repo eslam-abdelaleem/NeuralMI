@@ -49,7 +49,7 @@ from neural_mi.run import run
 from neural_mi.results import Results
 from neural_mi.messages import call_verbosity, user_stacklevel
 from neural_mi.repeats import collect_repeats
-from neural_mi.parallel import dispatch_tasks
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.grid import split_grid, split_preparation
 from neural_mi.data.offsets import (build_rows, one_step_series, resolve_stream_processing,
@@ -155,9 +155,10 @@ def _with_save_path(run_kwargs: Dict[str, Any], quantity: str, **labels) -> Dict
 
 
 def _task(task) -> Results:
-    """Module-level dispatch target: one value of a quantity's parameter."""
-    kind, a, b, c, transfer, rows, phases, run_kwargs, rigorous, show_progress = task
-    return _call(kind, a, b, c, run_kwargs=run_kwargs, rigorous=rigorous, n_workers=1,
+    """One value of a quantity's parameter, as a task of :func:`run_tasks`. Its call asks for the workers of
+    the whole call and gets them only when the list has one value (``workers_for``)."""
+    kind, a, b, c, transfer, rows, phases, run_kwargs, rigorous, show_progress, n_workers = task
+    return _call(kind, a, b, c, run_kwargs=run_kwargs, rigorous=rigorous, n_workers=n_workers,
                  show_progress=show_progress, transfer=transfer, rows=rows, phases=phases)
 
 
@@ -219,10 +220,9 @@ def _named_run(quantity: str, param: str, value, build, *, run_kwargs: Dict[str,
     if save_path:
         root, ext = os.path.splitext(save_path)
         announce_saving_several(f"{root}_{param}-<value>{ext}")
-    tasks = [(*build(v), _with_save_path(run_kwargs, quantity, **{param: v}), rigorous, show_progress)
+    tasks = [(*build(v), _with_save_path(run_kwargs, quantity, **{param: v}), rigorous, show_progress, n_workers)
              for v in values]
-    parts = dispatch_tasks(tasks, _task, n_workers=n_workers, show_progress=show_progress,
-                           desc=f"{quantity} sweep")
+    parts = run_tasks(tasks, _task, n_workers=n_workers, desc=f"{quantity} sweep", show_progress=show_progress)
     params = {**parts[0].params, **record}
     return merge_results([({param: v}, part) for v, part in zip(values, parts)],
                          {param: values, **grid}, params, mode=sweep_mode)
