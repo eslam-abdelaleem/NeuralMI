@@ -18,6 +18,7 @@ import uuid
 import statsmodels.api as sm
 from typing import Any, Dict, List, Optional, Tuple
 
+from neural_mi.analysis.estimate import pair_plan
 from neural_mi.defaults import default_of, setting
 from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.messages import logger, user_stacklevel
@@ -708,7 +709,8 @@ class AnalysisWorkflow:
         **kwargs : Dict[str, Any]
             Additional keyword arguments to be added to ``base_params``.
         """
-        self.x_data, self.y_data = x_data, y_data
+        # The plan of the pair (estimate.pair_plan), whose chunks the tasks read.
+        self.x_data, self.y_data = pair_plan(x_data, y_data, base_params), None
         # Copy so callers of run_rigorous_analysis() (or AnalysisWorkflow
         # directly) never see their base_params dict mutated in place.
         self.base_params = dict(base_params)
@@ -837,16 +839,14 @@ class AnalysisWorkflow:
                 chunks = chunker.chunks(gamma)
                 _warn_if_chunks_small(gamma, chunks, current_params)
                 for i_subset, subset_indices in enumerate(chunks):
-                    cut = chunker.cut(subset_indices, {'x': self.x_data, 'y': self.y_data})
-                    if isinstance(cut['x'], RowPlan):
-                        cut = {'x': TermRows(cut['x'], PAIR), 'y': None}
+                    rows = TermRows(chunker.cut(subset_indices, {'x': self.x_data})['x'], PAIR)
                     task_run_id = f"{run_id_base}_c{i_combo}_g{gamma}_s{i_subset}"
                     # A rung's network has a role of its own in its repeat, so the
                     # rungs draw independently (neural_mi/seeds.py).
                     chunk_params = {**current_params, '_role': f"gamma{gamma}chunk{i_subset}",
                                     'chunk': i_subset}
                     task_params = with_model_labels(chunk_params, **params, gamma=gamma, chunk=i_subset)
-                    tasks.append((cut['x'], cut['y'], task_params.copy(), task_run_id))
+                    tasks.append((rows, None, task_params.copy(), task_run_id))
 
         self.n_tasks_created = len(tasks)
         logger.info(

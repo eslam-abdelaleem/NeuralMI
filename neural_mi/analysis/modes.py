@@ -36,7 +36,8 @@ from neural_mi.messages import user_stacklevel
 from neural_mi.analysis.dimensionality import mode_defaults as dimensionality_defaults
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
                               Rigorous, Transfer)
-from neural_mi.analysis.estimate import combine_results, estimate_terms, report_combination, terms_rung
+from neural_mi.analysis.estimate import (combine_results, estimate_terms, pair_plan, report_combination,
+                                         terms_rung)
 from neural_mi.analysis.transfer import _te_rigorous_scalar, run_transfer_entropy
 from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
 from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
@@ -51,8 +52,7 @@ from neural_mi.analysis.lag import run_lag_analysis
 from neural_mi.analysis.pairwise import run_pairwise_mi
 from neural_mi.analysis.precision import run_precision_analysis
 from neural_mi.analysis.rigorous import run_rigorous_analysis, run_rigorous_scalar_analysis
-from neural_mi.data.plan import RowPlan, Stream
-from neural_mi.data.rows import PHASES_KEY, kept_rows, record_rows
+from neural_mi.data.rows import kept_rows, record_rows
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
@@ -97,23 +97,9 @@ def _repeat_params(params: Dict[str, Any], run_id: Any, has_run_id: bool) -> Dic
 # Modes whose repeat is one network
 # ---------------------------------------------------------------------------
 
-def _pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
-    """The plan of the pair that a producer receives: a plan as it is, raw streams that each task windows
-    with the processors in ``params``, or rows built already, of which a task keeps one in every phase
-    when a stride thins them and they shift (``_row_phases``)."""
-    if isinstance(x, RowPlan):
-        return x
-    if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
-        return RowPlan.of_pair(x, y, params)
-    streams = OrderedDict(x=Stream(x))
-    if y is not None:
-        streams['y'] = Stream(y)
-    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1))
-
-
 def produce_single_network(x, y, base_params, grid, *, to_bits, n_workers=1):
     """estimate and sweep: one network per repeat, the one term of plain MI on the rows of the pair."""
-    results = estimate_terms(_pair_plan(x, y, base_params), 'mi', base_params, grid, n_workers)['mi']
+    results = estimate_terms(pair_plan(x, y, base_params), 'mi', base_params, grid, n_workers)['mi']
     rows, details, config_keys = single_network_rows(results, grid, to_bits)
     return _produced(rows, details, config_keys)
 

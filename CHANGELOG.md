@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the ladder of plain MI cuts the plan of its pair
+
+`AnalysisWorkflow` receives the plan of X and Y (`estimate.pair_plan`) in every form of data, and each chunk of its gamma ladder is the plan of the chunk's rows (`RowPlan.cut`), which a task reads as `TermRows(cut, PAIR)`. Before, only raw streams that each task windowed came as a plan, and rows built already were cut as arrays. No number changes.
+
 ### Changed: the estimate and the sweep train from the plan of their pair
 
 `mode='estimate'` and `mode='sweep'` hand their repeats and their grid to `estimate_terms` with the kind `mi`, whose one term reads the plan of X and Y. The plan holds the rows built already, or the raw streams that each task windows, and a task keeps one row in every phase when a stride thins the rows and they shift. The tasks of a call share the plan, which builds its rows once in a process. The memory warning of a long run in sequence reads the size of the data from the streams of the plan. No number changes.

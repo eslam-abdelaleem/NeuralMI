@@ -12,6 +12,7 @@ is one rung of the ladder of a quantity of several terms.
 """
 import math
 import uuid
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 
 from neural_mi.analysis.grid import _product, merge_grid_values
@@ -19,12 +20,27 @@ from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification
                                          warn_combination)
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.arrays import _ensure_cpu
-from neural_mi.data.plan import Roles, RowPlan, TermRows
+from neural_mi.data.plan import Roles, RowPlan, Stream, TermRows
+from neural_mi.data.rows import PHASES_KEY
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units
+
+
+def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
+    """The plan of the pair that a producer receives: a plan as it is, raw streams that each task windows
+    with the processors in ``params``, or rows built already, of which a task keeps one in every phase
+    when a stride thins them and they shift (``_row_phases``)."""
+    if isinstance(x, RowPlan):
+        return x
+    if params.get('processor_type_x') is not None and getattr(x, 'ndim', None) != 3:
+        return RowPlan.of_pair(x, y, params)
+    streams = OrderedDict(x=Stream(x))
+    if y is not None:
+        streams['y'] = Stream(y)
+    return RowPlan(streams, phases=int(params.get(PHASES_KEY) or 1))
 
 
 def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None) -> List[tuple]:
