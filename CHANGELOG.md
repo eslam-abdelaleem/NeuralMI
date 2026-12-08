@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: train() is the epoch loop with calls to its parts
+
+`Trainer.train()` had 774 lines. Besides the epoch loop it kept copies of the network, diagnosed the held-out curve, tracked the embeddings, drew the split and the evaluated rows and evaluated the networks at the epochs that the curve names. Each part is now a function or a small class. `train()` has 210 lines, including its docstring of 26 lines. The class `_Checkpoints` keeps the copies of the network that can still turn out to be evaluated. The function `diagnose` of `training/epochs.py` computes the values that a run reports, their ceilings and the warnings about them, beside the rule for the reported epoch. The class `_EmbeddingTracker` records the embeddings of the tracked rows after each epoch and rotates them. The functions `split_rows` and `evaluated_rows` of `training/split.py` draw the split and the evaluated rows in the same order as before, so the same seed gives the same rows. The method `_read_curve` reads the held-out curve after training and evaluates the networks that the reading names. Three tests that spy on the split now spy on `training/split.py`. No number of the snapshot changed.
+
 ### Changed: one parser for eval_train and track_embeddings
 
 The trainer read `eval_train` and `track_embeddings` with two nearly identical blocks of code. Both now go through one parser (`_subset_rows`). It turns `False`, `True`, `'full'`, a fraction or a count into a number of rows. The number of evaluation blocks of the held-out rows and of the training rows is counted once, where each set is drawn, and every later use reads that count. The message of an unknown value names the meaning of `True` and `'full'` for each setting, as before. An unknown value of `eval_train` now stops the call also when no row trains. No number of the snapshot changed.

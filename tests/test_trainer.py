@@ -8,7 +8,7 @@ import numpy as np
 
 from tests.train_settings import train_settings
 from neural_mi.training.trainer import Trainer
-import neural_mi.training.trainer as trainer_module
+import neural_mi.training.split as split_module
 from neural_mi.training.split import select_eval_indices
 from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
@@ -193,13 +193,13 @@ class TestEvalTrain:
         """
         trainer = self._trainer()
         seen = []
-        original = trainer_module.select_eval_indices
+        original = split_module.select_eval_indices
 
         def spy(train_idx, n, is_temporal, rng):
             seen.append((len(train_idx), n))
             return original(train_idx, n, is_temporal, rng)
 
-        monkeypatch.setattr(trainer_module, 'select_eval_indices', spy)
+        monkeypatch.setattr(split_module, 'select_eval_indices', spy)
         trainer.train(self._dataset(), train_settings(n_epochs=2, batch_size=20, eval_train=value, verbose=False))
 
         # The last call is the per-epoch tracking subset.

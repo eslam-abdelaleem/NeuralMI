@@ -6,11 +6,12 @@ generator of a caller that trains no network, such as the fits of ``mode='dimens
 (neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere.
 """
 import warnings
-from typing import List, Optional, Tuple
+from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.rows import warn_if_blocked_split_leaks
+from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_split_leaks
+from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
 
 # How the trainer holds out rows (Split(mode=...)). 'blocked' holds out contiguous blocks of rows.
@@ -189,3 +190,146 @@ def select_eval_indices(idx: np.ndarray, target_size: int, contiguous: bool, rng
         offset = rng.randint(0, len(seg) - n_take + 1)
         chosen.append(seg[offset:offset + n_take])
     return np.concatenate(chosen) if chosen else np.array([], dtype=idx.dtype)
+
+
+def subset_rows(value, pool: int, true_rows: int, name: str, true_text: str, pool_text: str) -> int:
+    """How many of ``pool`` rows a setting of the form of ``eval_train`` and ``track_embeddings`` asks for. False, None
+    and 0 ask for none, True for ``true_rows``, 'full' and 1.0 for every row, a float in (0, 1) for that share (at
+    least 2), and an int of 1 or more for that many, never more than the pool. ``true_text`` and ``pool_text`` say
+    in the message of an unknown value what True and 'full' mean for the setting ``name``."""
+    if value is False or value is None or (not isinstance(value, str) and value == 0):
+        return 0
+    # True must be tested before the numbers: True == 1.0, and isinstance(True, int) holds.
+    if value is True:
+        return min(true_rows, pool)
+    if value == 'full' or (isinstance(value, float) and value == 1.0):
+        return pool
+    if isinstance(value, float) and 0.0 < value < 1.0:
+        return max(2, min(int(pool * value), pool))
+    if isinstance(value, int) and value >= 1:
+        return min(value, pool)
+    raise ValueError(
+        f"{name}={value!r} is not a recognised value. Use False to disable, True for {true_text}, 'full' or 1.0 "
+        f"for {pool_text}, a float in (0, 1) for a fraction of them, or an int >= 1 for that many.")
+
+
+def blocks_of(n_rows: int, max_rows: int) -> Tuple[int, Optional[int]]:
+    """The number of blocks of at most ``max_rows`` rows in which ``n_rows`` rows are evaluated, and the rows of the
+    largest block. No rows make one block without a size, ``(1, None)``."""
+    if not n_rows:
+        return 1, None
+    n_blocks = -(-n_rows // max_rows)
+    return n_blocks, -(-n_rows // n_blocks)
+
+
+def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None,
+               rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
+    """The training and the held-out rows of the ``n_rows`` rows of a task, as its settings ask.
+
+    ``train_indices`` and ``test_indices`` give the split when both are set. Otherwise ``split_mode`` chooses
+    :func:`create_random_split` or :func:`create_blocked_split`. ``rows`` is the geometry of the rows
+    (:func:`neural_mi.data.rows.row_geometry`), or None for rows without one. With it the split warns when a
+    training row and a held-out row share samples. ``shifter`` moves the training rows between epochs when
+    ``shift_windows`` is on, so that a training row then reaches one row step further.
+    """
+    train_indices, test_indices = settings.get('train_indices'), settings.get('test_indices')
+    if train_indices is not None and test_indices is not None:
+        return train_indices, test_indices
+    train_fraction = setting(settings, 'train_fraction')
+    if setting(settings, 'split_mode') == 'random':
+        if rows is not None and rows.overlapping:
+            warn_if_random_split_leaks(rows)
+        return create_random_split(n_rows, train_fraction, rng)
+    leak = {}
+    if rows is not None:
+        # The rows' geometry is recorded where they were built: a processor
+        # (the engine, or the task for windowing done there), an offset builder
+        # of a named quantity, transfer entropy (neural_mi/data/rows.py).
+        leak = {'span': rows.span, 'step': rows.step}
+        if setting(settings, 'shift_windows') and shifter is not None and getattr(shifter, 'moves', True):
+            # A shift moves a training row by less than one row step, so a
+            # row reaches that much further. Whether it can move is the
+            # shifter's to say: the step is in the rows' own unit, seconds
+            # or samples.
+            leak['span'] = rows.span + rows.step
+    return create_blocked_split(n_rows, train_fraction, setting(settings, 'n_test_blocks'), rng,
+                                gap_fraction=setting(settings, 'split_gap_fraction'), **leak)
+
+
+def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mapping[str, Any], rows=None,
+                   rng=np.random) -> Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]:
+    """The rows that the trainer evaluates, drawn once right after the split, so that every epoch scores the same
+    rows.
+
+    Returns three sets of rows. The held-out rows are scored at every epoch (``test_subset_size``). The training rows
+    are behind the reported estimate (``train_subset_size``). The rows of the training curve (``eval_train``) are
+    None when the run keeps no training curve. ``max_eval_samples`` bounds the first two sets when their setting is
+    None. Each set follows the split (:func:`select_eval_indices`): one contiguous stretch per segment for a blocked
+    split and for rows in time order (``rows`` is their geometry), random rows for a random split of rows in no order.
+    """
+    max_eval_samples = setting(settings, 'max_eval_samples')
+    test_subset_size = setting(settings, 'test_subset_size')
+    train_subset_size = setting(settings, 'train_subset_size')
+    contiguous = rows is not None or setting(settings, 'split_mode') != 'random'
+
+    if isinstance(test_subset_size, str):
+        if test_subset_size != 'full':
+            raise ValueError(
+                f"test_subset_size={test_subset_size!r} is not a recognised value. Use an int >= 1, "
+                f"'full' for the whole held-out set, or None for min(n_test, max_eval_samples)."
+            )
+        test_subset_size = len(test_idx)
+    if test_subset_size is not None and test_subset_size > len(test_idx):
+        warnings.warn(
+            f"test_subset_size={test_subset_size} exceeds the number of held-out samples "
+            f"({len(test_idx)}). Clamping to {len(test_idx)}.",
+            UserWarning,
+            stacklevel=user_stacklevel(),
+        )
+    n_test = min(test_subset_size or max_eval_samples, len(test_idx))
+    test_rows = select_eval_indices(test_idx, n_test, contiguous, rng)
+    if n_test > max_eval_samples:
+        n_blocks, per_block = blocks_of(n_test, max_eval_samples)
+        logger.info(
+            f"Held-out MI evaluated on all {n_test} rows in {n_blocks} blocks of at most "
+            f"{per_block} rows at every epoch, averaged. A single evaluation is limited to "
+            f"max_eval_samples={max_eval_samples}. Each block uses its own rows as negatives, so the "
+            f"ceiling is log({per_block}) and the precision is that of all {n_test} rows. "
+            f"Every epoch costs {n_blocks} evaluations. Raise max_eval_samples to evaluate in fewer, "
+            f"larger blocks if memory allows."
+        )
+
+    # The training rows behind the estimate are deliberately NOT coupled to
+    # len(test_idx): the reported train-side MI's ceiling is
+    # log(n_train), and there is no statistical reason to let a small test
+    # split (e.g. 10-20% of windows by default) needlessly shrink that
+    # ceiling. Only max_eval_samples and the available training pool bound it.
+    if isinstance(train_subset_size, str):
+        if train_subset_size != 'full':
+            raise ValueError(
+                f"train_subset_size={train_subset_size!r} is not a recognised value. Use an int >= 1, "
+                f"'full' for the whole training set, or None for min(n_train, max_eval_samples)."
+            )
+        train_subset_size = len(train_idx)
+    n_train = train_subset_size or min(len(train_idx), max_eval_samples)
+    if train_subset_size is not None and train_subset_size > len(train_idx):
+        warnings.warn(
+            f"train_subset_size={train_subset_size} exceeds the number of available "
+            f"training samples ({len(train_idx)}). Clamping to {len(train_idx)}. "
+            f"Evaluation metrics may be less stable than expected.",
+            UserWarning,
+            stacklevel=user_stacklevel(),
+        )
+    # Clamp to available training samples to avoid ValueError from np.random.choice
+    n_train = min(n_train, len(train_idx))
+    train_rows = select_eval_indices(train_idx, n_train, contiguous, rng)
+
+    # The rows of the training curve (eval_train). 'full' or 1.0 is the whole training set, deliberately not
+    # capped by max_eval_samples, so the curve can be read against the reported estimate instead of sitting
+    # below it on a smaller set with a lower InfoNCE ceiling.
+    n_curve = subset_rows(setting(settings, 'eval_train'), len(train_idx), min(len(train_idx), max_eval_samples),
+                          'eval_train', f"a fixed subset of up to max_eval_samples={max_eval_samples} "
+                          f"training rows", "every training row")
+    curve_rows = (select_eval_indices(train_idx, n_curve, contiguous, rng)
+                  if n_curve > 0 and len(train_idx) > 0 else None)
+    return test_rows, train_rows, curve_rows

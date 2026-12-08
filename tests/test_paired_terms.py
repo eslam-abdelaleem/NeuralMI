@@ -14,7 +14,7 @@ import torch
 import neural_mi as nmi
 from tests.train_settings import train_settings
 from neural_mi.training.trainer import Trainer
-import neural_mi.training.trainer as trainer_module
+import neural_mi.training.split as split_module
 from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
@@ -36,7 +36,7 @@ def _data(n=1200, seed=0):
 def rows(monkeypatch):
     """Every split and every set of evaluation rows the trainer draws, in order."""
     seen = {'split': [], 'eval': []}
-    split, select = trainer_module.create_blocked_split, trainer_module.select_eval_indices
+    split, select = split_module.create_blocked_split, split_module.select_eval_indices
 
     def spy_split(*args, **kwargs):
         out = split(*args, **kwargs)
@@ -48,8 +48,8 @@ def rows(monkeypatch):
         seen['eval'].append(out.copy())
         return out
 
-    monkeypatch.setattr(trainer_module, 'create_blocked_split', spy_split)
-    monkeypatch.setattr(trainer_module, 'select_eval_indices', spy_select)
+    monkeypatch.setattr(split_module, 'create_blocked_split', spy_split)
+    monkeypatch.setattr(split_module, 'select_eval_indices', spy_select)
     return seen
 
 

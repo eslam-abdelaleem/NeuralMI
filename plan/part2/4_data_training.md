@@ -1007,6 +1007,8 @@ diagnosis in `training/epochs.py`, beside the rule for the reported epoch.
 
 **Done when.** `train()` is the epoch loop with calls to these parts, in under about 200 lines.
 
+**As executed.** The three parts of the step left `train()` in three commits. `_Checkpoints` keeps the copies of the network (h1). `diagnose` of `training/epochs.py` takes the reading of the curve (`Reading`) and the counts of the evaluated rows (`EvalRows`) and returns the results together with the epoch whose network gives the estimate (h2). `_EmbeddingTracker` records and rotates the embeddings (h3). These three parts alone left `train()` with 513 lines. A fourth commit (h4) therefore moved the split, the evaluated rows and the reading of the networks after training. `split_rows` and `evaluated_rows` of `training/split.py` draw from the generator of the run in the same order as before. The parser `subset_rows` and the count `blocks_of` moved with them. The method `_read_curve` reads the curve and evaluates the networks that the reading names. Small functions of the module take the cap of the batch size, the count of epochs with a NaN value and the step of the scheduler. `train()` has 210 lines, including its docstring of 26 lines. It still moves the decoders to the device, because item 2 of T-07 removes one of the two moves. Five settings that `train()` read after h2 without using them are now read only by `diagnose`. The tests that spy on the split now replace the functions in `training/split.py`. No number of the snapshot changed.
+
 ### T-05 Precision and dimensionality use public hooks of the trainer
 
 **Why.** `run_precision_analysis` reads `trainer._safe_eval_mi` and
