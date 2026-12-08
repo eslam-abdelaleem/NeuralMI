@@ -21,10 +21,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from neural_mi.defaults import default_of, setting
 from neural_mi.analysis.grid import _product, merge_grid_values
-from neural_mi.analysis.task import run_training_task
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.parallel import CapturedTask, released
-from neural_mi.analysis.runner import with_device
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.estimators import trains_network
 from neural_mi.parallel import worker_pool
 from neural_mi.models.io import with_model_labels
@@ -772,8 +771,7 @@ class AnalysisWorkflow:
         n_workers = n_workers if n_workers is not None else 1
         show_progress = setting(self.base_params, 'show_progress')
         logger.info(f"Starting rigorous analysis with {n_workers} workers...")
-        tasks = with_device(self._prepare_tasks(param_grid, gamma_range, temporal_chunking=temporal_chunking),
-                            n_workers)
+        tasks = self._prepare_tasks(param_grid, gamma_range, temporal_chunking=temporal_chunking)
         if not tasks:
             return {"corrected_results": [], "raw_results_df": pd.DataFrame()}
 
@@ -792,19 +790,7 @@ class AnalysisWorkflow:
                 UserWarning, stacklevel=user_stacklevel()
             )
 
-        if n_workers <= 1:
-            logger.info("Running rigorous analysis sequentially (n_workers=1)...")
-            raw_results = [
-                run_training_task(task)
-                for task in tqdm(tasks, desc="Rigorous analysis",
-                                 unit="task", disable=not show_progress)
-            ]
-        else:
-            with worker_pool(n_workers) as pool:
-                raw_results = list(tqdm(
-                    released(pool.imap(CapturedTask(run_training_task), tasks)), total=len(tasks),
-                    desc="Rigorous analysis", unit="task", disable=not show_progress
-                ))
+        raw_results = run_tasks(tasks, n_workers=n_workers, desc="Rigorous analysis", show_progress=show_progress)
 
         logger.info("All training tasks finished. Performing bias correction...")
         raw_results_df = pd.DataFrame(raw_results)

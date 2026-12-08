@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the ladder of plain MI runs on the runner
+
+`AnalysisWorkflow.run` hands the tasks of every gamma and chunk to `run_tasks` instead of its own loop. No number changes.
+
 ### Changed: the dimensionality analysis runs on the runner
 
 The fits of `mode='dimensionality'` go to `run_tasks` in one list instead of the private loop of `ParameterSweep`. `ParameterSweep` still builds the tasks of each view. No number changes.
