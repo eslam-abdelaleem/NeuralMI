@@ -45,7 +45,8 @@ from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, 
                                  samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
-from neural_mi.data.processors.continuous import ContinuousWindowDataset, SINC_HALF_WIDTH, interpolation_reach
+from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
+                                                  interpolation_reach)
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
                                      _prep_shift_side, stream_spec)
@@ -104,6 +105,8 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
         value = settings.get(key)
         if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0):
             raise ValueError(f"{key} in {where} must be a positive number{meaning}, got {value!r}.")
+    if processor == 'continuous':
+        check_interpolation(settings['interpolation_method'], settings['gap_multiple'])
     return Stream(data, time, processor, settings)
 
 
@@ -212,17 +215,20 @@ class RowPlan:
         return None
 
     def reach(self) -> float:
-        """How far the windows of a grid in time read beyond their slots, in the unit of the window: the
-        longest reach of the interpolation of a continuous stream (:func:`interpolation_reach`), or 0. A plan
-        cut by sample number reads every value at a sample and reaches nowhere."""
+        """How far the windows of a grid in time read beyond the window, in the unit of the window. A window of n
+        slots of a stream with an interpolation reads n periods and the reach of its kind
+        (:func:`interpolation_reach`). On a grid that is faster than the stream a window of one slot reads more
+        than the window, a period and the reach. The plan returns the longest such excess, or 0. A plan cut by
+        sample number reads every value at a sample and reaches nowhere."""
         if self.window is None or self.route != 'grid':
             return 0.0
         reach = 0.0
         for s in self.streams.values():
             method = s.params.get('interpolation_method') if s.processor == 'continuous' else None
             if isinstance(method, str):
-                reach = max(reach, interpolation_reach(method, sample_clock(len(s.data), s.time,
-                                                                            s.params.get('sample_rate'))[1]))
+                period = sample_clock(len(s.data), s.time, s.params.get('sample_rate'))[1]
+                read = samples_in(self.window, period) * period + interpolation_reach(method, period)
+                reach = max(reach, read - float(self.window))
         return reach
 
     # ------------------------------------------------------------------
@@ -239,6 +245,11 @@ class RowPlan:
             return 'rows'
         if self._periods is not None:
             return 'unfold'
+        if any(s.processor == 'continuous' and s.params.get('interpolation_method') is not None
+               for s in self.streams.values()):
+            # An interpolation reads each value at the time of its slot. Only the grid in time reads a slot
+            # between two samples, so a stream with one never takes the unfold route.
+            return 'grid'
         if self._times is not None or not all(regular_clock(kind) for kind in kinds):
             return 'grid'
         periods, starts, steps, lengths = [], [], [], []

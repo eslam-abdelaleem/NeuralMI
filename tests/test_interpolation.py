@@ -167,7 +167,7 @@ def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog)
                    processor_params={'window_size': 0.01, 'interpolation_method': 'linear'})), 'test')
     y = series['y'].numpy().ravel()
     after = np.arange(len(y)) / 100.0 > t30[-1] + 1e-9       # the rows after the last sample of Y
-    assert reach == 4 and after.sum() <= 2
+    assert reach == 6 and after.sum() <= 2
     np.testing.assert_array_equal(missing.rows['y'], after)
     np.testing.assert_allclose(y[~after], np.arange(len(y))[~after] / 100.0, atol=1e-6)
     assert missing.created['y'] == int((~after).sum()) - 300     # every row but one in ten is between samples
@@ -189,3 +189,47 @@ def test_a_call_with_linear_runs():
             y='continuous', y_time=t + 0.004, y_params={'window_size': 0.05, 'interpolation_method': 'linear'}),
             estimator='ksg', seed=0, show_progress=False, verbose=False)
     assert np.isfinite(result.dataframe['mi_mean'].iloc[0])
+
+
+# The review of phase W (W-15 h2) --------------------------------------------------------------------------------
+
+@pytest.mark.parametrize('offset', [0.0, 0.3])
+def test_a_stream_with_a_kind_takes_the_grid_route_also_when_the_clocks_start_together(offset):
+    x = np.arange(200.0)
+    plan = RowPlan(OrderedDict(x=resolve_stream(x[:, None], x, 'continuous', {'window_size': 5.0, 'step_size': 5.0}),
+                               y=resolve_stream((x + offset)[:, None], x + offset, 'continuous',
+                                                {'window_size': 5.0, 'step_size': 5.0,
+                                                 'interpolation_method': 'linear'})))
+    rows = plan.rows()
+    assert plan.route == 'grid'
+    expected = rows['times'][:, None] + np.arange(5)[None, :]
+    np.testing.assert_allclose(rows['windows']['y'][:, 0, :].numpy(), expected, atol=1e-5)
+
+
+@pytest.mark.parametrize('settings', [{'interpolation_method': 'cubic'},
+                                      {'interpolation_method': 'sinc', 'gap_multiple': 2.5}])
+def test_a_kind_that_the_windower_cannot_read_stops_where_the_settings_are_resolved(settings):
+    with pytest.raises(ValueError, match='interpolation_method'):
+        resolve_stream(np.zeros((100, 1)), np.arange(100.0), 'continuous', dict(window_size=5.0, **settings))
+
+
+def test_the_reach_of_linear_covers_the_rows_that_share_a_sample_of_a_slower_stream():
+    """A row of a 100 Hz grid reads the two samples of a 30 Hz stream around it, so one sample changes the rows
+    within one period of it on each side. The span of a row of one offset covers all of them."""
+    t100, t30 = np.arange(3000) / 100.0, np.arange(900) / 30.0
+    values = np.random.default_rng(7).standard_normal((900, 1))
+
+    def series(y):
+        rows, _, reach = one_step_series(OrderedDict(
+            x=dict(data=np.zeros((3000, 1)), time=t100, processor_type='continuous',
+                   processor_params={'window_size': 0.01}),
+            y=dict(data=y, time=t30, processor_type='continuous',
+                   processor_params={'window_size': 0.01, 'interpolation_method': 'linear'})), 'test')
+        return rows['y'].numpy().ravel(), reach
+
+    before, reach = series(values)
+    moved = values.copy()
+    moved[300] += 1.0
+    after, _ = series(moved)
+    changed = np.flatnonzero(~np.isclose(before, after, equal_nan=True))
+    assert changed.max() - changed.min() + 1 <= 1 + reach

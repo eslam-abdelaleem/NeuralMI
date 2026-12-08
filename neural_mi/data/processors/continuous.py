@@ -67,6 +67,19 @@ def interpolation_kind(method):
         f"f(timestamps, values, target_times), got {method!r}.")
 
 
+def check_interpolation(method, gap_multiple: float) -> None:
+    """Refuse an interpolation that the windower cannot read: a name that is no kind of the library
+    (:func:`interpolation_kind`), and ``'sinc'`` with a ``gap_multiple`` of 2 or more, because its kernel cannot
+    read around a missing sample. A call checks it where it resolves the settings of a stream."""
+    interpolation_kind(method)
+    if method == 'sinc' and gap_multiple >= 2:
+        raise ValueError(
+            f"interpolation_method='sinc' cannot read around a missing sample, because its kernel weighs "
+            f"{SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
+            f"gap_multiple={gap_multiple:g} lets a value lie in a pause of {gap_multiple:g} periods. "
+            f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_multiple below 2.")
+
+
 def interpolation_reach(method, period: float) -> float:
     """How far a window of a stream read with ``method`` reaches beyond its slots, in the unit of ``period``. The
     library cannot know the reach of a function of the user's own and counts none."""
@@ -154,13 +167,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"data time points ({self.data_orig.shape[0]})."
             )
         self.interpolation_method = settings['interpolation_method']
+        check_interpolation(self.interpolation_method, self.gap_multiple)
         self._kind = interpolation_kind(self.interpolation_method)
-        if self.interpolation_method == 'sinc' and self.gap_multiple >= 2:
-            raise ValueError(
-                f"interpolation_method='sinc' cannot read around a missing sample, because its kernel weighs "
-                f"{SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
-                f"gap_multiple={self.gap_multiple:g} lets a value lie in a pause of {self.gap_multiple:g} periods. "
-                f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_multiple below 2.")
         self._stretch = stretches(self.time_vector, self.period, self.gap_multiple)
         pauses = np.diff(self.time_vector) / self.period
         holes = pauses[pauses > self.gap_multiple + _PAUSE_TOLERANCE]
@@ -305,9 +313,18 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.outside = reading['outside']
         times = np.where(on_sample, stamps[left_at], reading['slots']).reshape(n_windows, n)
         data = np.full((n_windows, channels, n), np.nan, dtype=np.float32)
-        for s in np.unique(stretch[valid, 0]):
-            rows = np.flatnonzero(valid & (stretch[:, 0] == s))
-            members = np.flatnonzero(self._stretch == s)
+        # The samples of each stretch are one slice, because the stretch of a sample never falls. The valid
+        # windows are grouped by their stretch once, so the reading costs time in proportion to the recording.
+        number = np.arange(self._stretch[-1] + 1)
+        begins = np.searchsorted(self._stretch, number, side='left')
+        ends = np.searchsorted(self._stretch, number, side='right')
+        kept = np.flatnonzero(valid)
+        kept = kept[np.argsort(stretch[kept, 0], kind='stable')]
+        groups, at = np.unique(stretch[kept, 0], return_index=True)
+        bounds = np.append(at, len(kept))
+        for g, s in enumerate(groups):
+            rows = kept[bounds[g]:bounds[g + 1]]
+            members = slice(begins[s], ends[s])
             targets = times[rows].ravel()
             values = np.asarray(self._kind(stamps[members], self.data_orig[members].astype(float), targets),
                                 dtype=float)
