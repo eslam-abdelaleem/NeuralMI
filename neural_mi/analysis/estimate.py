@@ -13,7 +13,7 @@ of the ladder of a quantity of several terms (neural_mi/analysis/ladder.py).
 import math
 import uuid
 from collections import OrderedDict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from neural_mi.analysis.grid import _product, merge_grid_values
 from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_terms, rung,
@@ -66,35 +66,52 @@ def grid_tasks(x, y, params: Dict[str, Any], grid: Optional[Dict[str, List]] = N
     return tasks
 
 
-def estimate_terms(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None,
-                   n_workers: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
-    """Train every term of ``quantity`` on the rows of ``plan``, for every point of ``grid``.
-    Return the task results by term key, in the order of the grid.
+def term_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any],
+               grid: Optional[Dict[str, List]] = None) -> Tuple[List[tuple], List[int]]:
+    """The tasks of every term of ``kind`` on the rows of ``plan``, for every point of ``grid``, and the number of
+    tasks of each term.
 
-    ``quantity`` is a kind of ``QUANTITIES`` or its name. Each term reads its streams of the plan
-    (``TermRows``). The network of a term of a quantity of several terms is labelled with the term
-    (``component``) and marked as such a term, so that a pair on its X side gets one encoder for each part.
-    A term that failed in every repeat is refused, because the quantity then has no value.
+    Each term reads its streams of the plan (``TermRows``). The network of a term of a quantity of several terms
+    is labelled with the term (``component``) and marked as such a term, so that a pair on its X side gets one
+    encoder for each part.
     """
-    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
     several = len(kind.terms) > 1
     tasks, sizes = [], []
     for term in kind.terms:
         term_params = ({**with_model_labels(params, component=term.key), '_difference_term': True}
                        if several else dict(params))
-        term_tasks = grid_tasks(TermRows(plan, Roles(x=term.x, y=term.y)), None, term_params, grid)
-        tasks.extend(term_tasks)
-        sizes.append(len(term_tasks))
-    if several:
-        logger.info(f"{kind.label}: estimating " + ", ".join(f"I({term.label})" for term in kind.terms) + "...")
-    results = run_tasks(tasks, n_workers=n_workers, desc=kind.label, show_progress=setting(params, 'show_progress'))
+        found = grid_tasks(TermRows(plan, Roles(x=term.x, y=term.y)), None, term_params, grid)
+        tasks.extend(found)
+        sizes.append(len(found))
+    return tasks, sizes
+
+
+def results_by_term(kind: QuantityKind, results: List[Dict[str, Any]],
+                    sizes: List[int]) -> Dict[str, List[Dict[str, Any]]]:
+    """The task results of :func:`term_tasks` by term key, in the order of the grid. A term of a quantity of
+    several terms that failed in every repeat is refused, because the quantity then has no value."""
     by_term, start = {}, 0
     for term, size in zip(kind.terms, sizes):
         by_term[term.key] = results[start:start + size]
         start += size
-        if several and not any('train_mi' in r for r in by_term[term.key]):
+        if len(kind.terms) > 1 and not any('train_mi' in r for r in by_term[term.key]):
             raise RuntimeError(f"{kind.label}: all I({term.label}) runs failed, no valid train_mi values.")
     return by_term
+
+
+def estimate_terms(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]] = None,
+                   n_workers: Optional[int] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """Train every term of ``quantity`` on the rows of ``plan``, for every point of ``grid``.
+    Return the task results by term key, in the order of the grid (:func:`term_tasks`, :func:`results_by_term`).
+
+    ``quantity`` is a kind of ``QUANTITIES`` or its name.
+    """
+    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
+    tasks, sizes = term_tasks(plan, kind, params, grid)
+    if len(kind.terms) > 1:
+        logger.info(f"{kind.label}: estimating " + ", ".join(f"I({term.label})" for term in kind.terms) + "...")
+    results = run_tasks(tasks, n_workers=n_workers, desc=kind.label, show_progress=setting(params, 'show_progress'))
+    return results_by_term(kind, results, sizes)
 
 
 def combine_results(kind: QuantityKind, results: Dict[str, List[Dict[str, Any]]], *,

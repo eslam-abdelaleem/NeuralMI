@@ -477,12 +477,6 @@ Enough rungs remain, but they never met the curvature criterion. The fit uses th
 **`...fit diagnostics triggered: leverage_warning=...`**
 Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `leverage_threshold`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
 
-**`Transfer entropy with rigorous=True and bidirectional=True corrects the direction from X to Y only`**
-The gamma ladder of transfer entropy trains the networks of one direction. The
-corrected value and its fit describe the direction from X to Y, and the reverse
-direction is not in the result. For the other direction, call `run()` again with
-the two signals swapped.
-
 ---
 
 ## Preprocessing and the data check

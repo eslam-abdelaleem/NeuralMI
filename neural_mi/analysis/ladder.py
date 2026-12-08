@@ -173,9 +173,9 @@ def _fit_target(param_dict: Dict[str, Any]) -> str:
     return str(param_dict) if param_dict else "this call"
 
 
-def _fit_label(param_dict: Dict[str, Any]) -> str:
-    """The prefix of a message about one fit."""
-    return f"Fit for {_fit_target(param_dict)}: "
+def _fit_label(param_dict: Dict[str, Any], direction: str = '') -> str:
+    """The prefix of a message about one fit. ``direction`` names the reverse direction of transfer entropy."""
+    return f"Fit for {_fit_target(param_dict)}{direction}: "
 
 
 def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -> Optional[Dict[str, Any]]:
@@ -574,25 +574,13 @@ class _Chunker:
         return self.plan.cut(chunk)
 
 
-def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]],
-           settings: Mapping[str, Any], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
-    """One fit for every configuration and repeat of ``grid``.
+def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid: Optional[Dict[str, List]],
+                 settings: Mapping[str, Any]) -> Tuple[List[tuple], List[tuple]]:
+    """The trainings of the ladder of every configuration and repeat of ``grid``, and the ladders that read them.
 
-    ``quantity`` is a kind of ``QUANTITIES`` or its name. ``settings`` are the resolved settings of the
-    correction (:func:`neural_mi.defaults.rigorous_settings`). For every configuration, repeat and value of
-    gamma, :class:`_Chunker` cuts the rows of ``plan`` into gamma chunks. Every term of the quantity trains on
-    each chunk with the role ``gamma{g}chunk{c}``. The terms of a rung therefore read the same rows. The rungs
-    draw their seeds independently of each other (neural_mi/seeds.py). All the trainings of the call go to the
-    runner in one list. The rung of a quantity of one term is the result of its network. The rung of a
-    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.estimate.rung_of`).
-    :func:`fit_ladder` then fits the rungs of each configuration and repeat.
-
-    Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the
-    grid, the fit, ``chunking_mode``, ``n_tasks_created`` (the number of rungs of the ladder) and ``rungs``
-    (the table of the rungs that the fit read). Raises ``InsufficientDataError`` when no rung of the call has
-    a value.
+    Each ladder is ``(values of the grid, chunking mode, rungs)``. Each rung is ``(gamma, chunk, index of its
+    first training)``. See :func:`ladder`.
     """
-    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
     several = len(kind.terms) > 1
     configs, run_ids = split_grid(grid)
     tasks, ladders = [], []
@@ -621,25 +609,70 @@ def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[
                         tasks.append((TermRows(chunk_plan, Roles(x=term.x, y=term.y)), None, task_params,
                                       f"{role}_{term.key}"))
             ladders.append((values, chunker.mode, rungs))
-    logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks for {len(ladders)} "
-                f"configuration(s) and repeat(s).")
-    results = run_tasks(tasks, n_workers=n_workers, desc="Gamma ladder", show_progress=setting(params, 'show_progress'))
+    return tasks, ladders
+
+
+def ladder_tables(kind: QuantityKind, results: List[Dict[str, Any]], ladders: List[tuple]) -> List[pd.DataFrame]:
+    """The table of the rungs of each ladder of :func:`ladder_tasks`, from the results of its trainings. The rung
+    of a quantity of one term is the result of its network. The rung of a quantity of several terms combines
+    its terms (:func:`neural_mi.analysis.estimate.rung_of`)."""
     tables = []
-    for values, mode, rungs in ladders:
+    for _, _, rungs in ladders:
         records = []
         for gamma, c, first in rungs:
             trained = results[first:first + len(kind.terms)]
             record = (rung_of(kind, {term.key: [result] for term, result in zip(kind.terms, trained)})
-                      if several else dict(trained[0]))
+                      if len(kind.terms) > 1 else dict(trained[0]))
             records.append({**record, 'gamma': gamma, 'chunk': c})
         tables.append(pd.DataFrame(records))
+    return tables
+
+
+def refuse_valueless(tables: List[pd.DataFrame]) -> None:
+    """Raise when no rung of the tables of a call has a value, because the call has nothing to extrapolate."""
     if not any('train_mi' in table and pd.to_numeric(table['train_mi'], errors='coerce').notna().any()
                for table in tables):
         raise InsufficientDataError("The rigorous fit has no rung with a value, because every training of the "
                                     "ladder failed. It has nothing to extrapolate.")
-    return [{**values, **fit_ladder(table, settings, _fit_label(values)), 'chunking_mode': mode,
-             'n_tasks_created': len(rungs), 'rungs': table}
+
+
+def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapping[str, Any],
+                direction: str = '', axis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """One fit (:func:`fit_ladder`) for each ladder of :func:`ladder_tasks`, with the values of its grid,
+    ``chunking_mode``, ``n_tasks_created`` (the number of its rungs) and ``rungs`` (the table that the fit
+    read). The messages of a fit name the values of its grid and of ``axis``, such as its lag. ``direction``
+    names the reverse direction of transfer entropy."""
+    return [{**values, **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction)),
+             'chunking_mode': mode, 'n_tasks_created': len(rungs), 'rungs': table}
             for (values, mode, rungs), table in zip(ladders, tables)]
+
+
+def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[str, List]],
+           settings: Mapping[str, Any], n_workers: Optional[int] = None) -> List[Dict[str, Any]]:
+    """One fit for every configuration and repeat of ``grid``.
+
+    ``quantity`` is a kind of ``QUANTITIES`` or its name. ``settings`` are the resolved settings of the
+    correction (:func:`neural_mi.defaults.rigorous_settings`). For every configuration, repeat and value of
+    gamma, :class:`_Chunker` cuts the rows of ``plan`` into gamma chunks. Every term of the quantity trains on
+    each chunk with the role ``gamma{g}chunk{c}``. The terms of a rung therefore read the same rows. The rungs
+    draw their seeds independently of each other (neural_mi/seeds.py). All the trainings of the call go to the
+    runner in one list. The rung of a quantity of one term is the result of its network. The rung of a
+    quantity of several terms is the combination of its terms (:func:`neural_mi.analysis.estimate.rung_of`).
+    :func:`fit_ladder` then fits the rungs of each configuration and repeat.
+
+    Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the
+    grid, the fit, ``chunking_mode``, ``n_tasks_created`` (the number of rungs of the ladder) and ``rungs``
+    (the table of the rungs that the fit read). Raises ``InsufficientDataError`` when no rung of the call has
+    a value.
+    """
+    kind = quantity if isinstance(quantity, QuantityKind) else QUANTITIES[quantity]
+    tasks, ladders = ladder_tasks(plan, kind, params, grid, settings)
+    logger.info(f"{kind.label}: the gamma ladder trains {len(tasks)} networks for {len(ladders)} "
+                f"configuration(s) and repeat(s).")
+    results = run_tasks(tasks, n_workers=n_workers, desc="Gamma ladder", show_progress=setting(params, 'show_progress'))
+    tables = ladder_tables(kind, results, ladders)
+    refuse_valueless(tables)
+    return fit_ladders(ladders, tables, settings)
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any]) -> None:

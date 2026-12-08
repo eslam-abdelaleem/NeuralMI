@@ -755,10 +755,10 @@ class TestStride:
         """At stride 1 a one-row gap buys one sample of separation, so a
         wrong value here waves through a split that shares almost a whole
         row."""
-        import neural_mi.analysis.transfer as transfer_mod
+        import neural_mi.analysis.modes as modes_mod
         x, y = self._oracle.sample(1200, seed=4)
         seen = {}
-        real = transfer_mod.estimate_terms
+        real = modes_mod.term_tasks
 
         def spy(plan, kind, base_params, *args, **kwargs):
             seen.setdefault('step', base_params.get('row_step'))
@@ -768,7 +768,7 @@ class TestStride:
             seen.setdefault('rows', len(plan))     # every history built, at every step when they shift
             return real(plan, kind, base_params, *args, **kwargs)
 
-        transfer_mod.estimate_terms = spy
+        modes_mod.term_tasks = spy
         try:
             for shift in (False, True):
                 seen.clear()
@@ -785,7 +785,7 @@ class TestStride:
                     assert seen['phases'] is None and seen['plan_phases'] == 1
                     assert seen['rows'] == (1200 - 5 - 1) // 4 + 1
         finally:
-            transfer_mod.estimate_terms = real
+            modes_mod.term_tasks = real
 
     # ---- validation --------------------------------------------------------
 

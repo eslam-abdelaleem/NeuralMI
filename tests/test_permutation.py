@@ -100,13 +100,13 @@ class TestPermutationTest:
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((400, 1)).astype(np.float32) for _ in range(3))
         seen = []
-        original = modes.run_transfer_entropy
+        original = modes.transfer_plan
 
-        def spy(*args, **kwargs):
-            seen.append(kwargs.get('w_data') is not None)
-            return original(*args, **kwargs)
+        def spy(series, *args, **kwargs):
+            seen.append('w' in series)
+            return original(series, *args, **kwargs)
 
-        with patch.object(modes, 'run_transfer_entropy', side_effect=spy):
+        with patch.object(modes, 'transfer_plan', side_effect=spy):
             nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, w_data=w),
                     model=_MODEL, training=_TRAINING, permutation_test=True, n_permutations=2,
                     n_workers=1, show_progress=False)

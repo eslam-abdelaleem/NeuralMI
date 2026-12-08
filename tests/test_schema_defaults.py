@@ -91,11 +91,9 @@ _REPEATED_DEFAULTS = {
         'n_workers')),
     ('analysis/lag.py', 'run_lag_analysis'): ('E-12', ('n_workers', 'equalize_n')),
     ('analysis/modes.py', 'produce'): ('E-12', ('n_workers',)),
-    ('analysis/modes.py', 'produce_difference'): ('E-12', ('n_workers',)),
     ('analysis/modes.py', 'produce_dimensionality'): ('E-12', ('n_workers',)),
     ('analysis/modes.py', 'produce_lag'): ('E-12', ('n_workers', 'equalize_n')),
     ('analysis/modes.py', 'produce_pairwise'): ('E-12', ('n_workers',)),
-    ('analysis/modes.py', 'produce_single_network'): ('E-12', ('n_workers',)),
     ('analysis/pairwise.py', 'run_pairwise_mi'): ('E-12', ('n_workers',)),
     ('analysis/permutation.py', 'permutation_nulls'): ('E-12', ('n_workers',)),
     ('analysis/precision.py', 'run_precision_analysis'): ('E-12', (

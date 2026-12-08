@@ -54,7 +54,7 @@ REPEAT_KEYS: Tuple[str, ...] = ('run_id', 'noise_sample')
 # The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
 MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
     'mi', 'mi_raw', 'train_mi', 'test_mi', 'raw_train_mi', 'train_mi_at_peak', 'band_low', 'band_high',
-    'mi_error', 'mi_error_pred', 'slope', 'te_yx', 'te_yx_raw',
+    'mi_error', 'mi_error_pred', 'slope', 'te_yx', 'te_yx_raw', 'te_yx_error',
     *(term.key for kind in QUANTITIES.values() for term in kind.terms),
 )))
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')

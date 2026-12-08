@@ -101,9 +101,10 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     x_data, y_data = gaussian_data
 
     # A fixed fit of the ladder, so that the test checks how run() reports it and trains nothing.
-    with patch('neural_mi.analysis.modes.ladder') as mock_ladder:
-        mock_ladder.return_value = [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05, 'is_reliable': True,
-                                     'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
+    with patch('neural_mi.analysis.modes.run_tasks', side_effect=lambda tasks, **kw: [{'train_mi': 2.0}] * len(tasks)), \
+            patch('neural_mi.analysis.modes.fit_ladders') as mock_fits:
+        mock_fits.return_value = [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05, 'is_reliable': True,
+                                   'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
 
         result = nmi.run(
             x_data, y_data,

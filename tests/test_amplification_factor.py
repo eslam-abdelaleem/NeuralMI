@@ -212,7 +212,7 @@ class TestQuantitiesThatCannotBeNegative:
             raw[back_terms[1].raw] = [{'train_mi': v} for v in back[1]]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            rows, _ = _difference_rows(mode, raw, 0, {}, [], list(range(len(joint))), False,
+            rows, _ = _difference_rows(kind, raw, 0, {}, [], list(range(len(joint))), False,
                                        bidirectional=bidirectional)
         return rows, [str(w.message) for w in caught]
 
@@ -243,10 +243,12 @@ class TestQuantitiesThatCannotBeNegative:
     @pytest.mark.parametrize('quantity, floored', [('rigorous', True), ('conditional', True),
                                                    ('interaction', False)])
     def test_an_extrapolated_value(self, quantity, floored):
-        from neural_mi.analysis.modes import _fit_row
+        from neural_mi.analysis.modes import MODES, _fit_row
+        from neural_mi.analysis.quantity import QUANTITIES
+        kind = MODES[quantity].quantity or QUANTITIES['mi']
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            row = _fit_row({'mi_corrected': -0.05, 'mi_error': 0.08}, False, quantity=quantity)
+            row = _fit_row({'mi_corrected': -0.05, 'mi_error': 0.08}, False, kind)
         if floored:
             assert row['mi'] == 0.0 and row['mi_raw'] == pytest.approx(-0.05)
             assert len(caught) == 1 and "reported as 0" in str(caught[0].message)

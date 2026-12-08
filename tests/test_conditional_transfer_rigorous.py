@@ -167,7 +167,9 @@ class TestTransferRigorous:
 
         def counted(original):
             def wrapper(task):
-                calls.append(1)
+                # The trainings of the ladder. A device may be timed on one of them first.
+                if not task[2].get('_time_steps'):
+                    calls.append(1)
                 return original(task)
             return wrapper
 
@@ -183,15 +185,16 @@ class TestTransferRigorous:
             )
         return len(calls), result, [str(w.message) for w in caught]
 
-    def test_transfer_rigorous_bidirectional_trains_one_direction(self):
-        """A bidirectional ladder trains the forward networks only and says so once."""
-        n_forward, forward, forward_messages = self._bidirectional_run(False)
+    def test_transfer_rigorous_bidirectional_gives_each_direction_its_own_ladder(self):
+        """A bidirectional ladder trains the reverse direction on a ladder of its own. The forward direction
+        keeps its value, and the reverse direction is reported with its own fit."""
+        n_forward, forward, _ = self._bidirectional_run(False)
         n_both, both, both_messages = self._bidirectional_run(True)
-        assert n_both == n_forward
+        assert n_both == 2 * n_forward
         assert both.mi_estimate == forward.mi_estimate
-        said = [m for m in both_messages if 'from X to Y only' in m]
-        assert len(said) == 1
-        assert not [m for m in forward_messages if 'from X to Y only' in m]
+        assert {'te_yx', 'te_yx_error', 'te_yx_is_reliable', 'directionality_index'} <= set(both.runs.columns)
+        assert set(both.details[0]['trainings']['component']) == {'combined', 'combined_yx'}
+        assert not [m for m in both_messages if 'from X to Y only' in m]
 
     def test_transfer_standard_path_unaffected(self):
         """Ensure rigorous=False (default) still works for transfer mode."""
@@ -252,6 +255,11 @@ def _fixed_rig_result():
                  rungs=pd.DataFrame({'gamma': [1, 2, 3], 'chunk': [0, 0, 0], 'train_mi': [1.2, 1.1, 1.0]}))]
 
 
+def _untrained(tasks, **kwargs):
+    """A runner that trains nothing: every task gives the same value."""
+    return [{'train_mi': 1.0} for _ in tasks]
+
+
 class TestRigorousConditionalTransferUnitConversion:
     """result.mi_estimate / details['mi_error'] and dataframe['train_mi'] must be
     converted to bits exactly once, matching every other mode's convention.
@@ -275,8 +283,8 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.modes.ladder',
-                  return_value=_fixed_rig_result()):
+        with patch('neural_mi.analysis.modes.run_tasks', side_effect=_untrained), \
+                patch('neural_mi.analysis.modes.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='conditional', output=Output(units='bits'),
                              conditional=Conditional(w_data=w, rigorous=True, min_gamma_points=3),
                              n_workers=1, **common)
@@ -299,8 +307,8 @@ class TestRigorousConditionalTransferUnitConversion:
                      training=_Training(n_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
-        with patch('neural_mi.analysis.modes.ladder',
-                  return_value=_fixed_rig_result()):
+        with patch('neural_mi.analysis.modes.run_tasks', side_effect=_untrained), \
+                patch('neural_mi.analysis.modes.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='transfer', output=Output(units='bits'),
                              transfer=Transfer(history_window=4, rigorous=True, min_gamma_points=3),
                              n_workers=1, **common)
