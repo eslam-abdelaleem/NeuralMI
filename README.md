@@ -120,7 +120,7 @@ Please cite the library in addition to the paper behind each part of NeuralMI th
 
 | you used | please cite |
 |-|-----|
-| the estimators, `mode='rigorous'` | Eslam Abdelaleem\*, K. Michael Martini\* and Ilya Nemenman. [Accurate estimation of mutual information in high dimensional data](https://arxiv.org/abs/2506.00330). arXiv:2506.00330, 2025. |
+| the estimators, `rigorous=True` | Eslam Abdelaleem\*, K. Michael Martini\* and Ilya Nemenman. [Accurate estimation of mutual information in high dimensional data](https://arxiv.org/abs/2506.00330). arXiv:2506.00330, 2025. |
 | `mode='dimensionality'` | Paarth Gulati\*, Eslam Abdelaleem\*, Audrey Sederberg and Ilya Nemenman. [Mutual information and task-relevant latent dimensionality](https://proceedings.mlr.press/v326/gulati26a.html). *Proceedings of GRaM*, PMLR 326:262-293, 2026. |
 | variational encoders and decoders | Eslam Abdelaleem*, Ilya Nemenman and K. Michael Martini*. [Deep variational multivariate information bottleneck: a framework for variational losses](http://jmlr.org/papers/v26/24-0204.html). *Journal of Machine Learning Research* 26, 2025. |
 | `mode='precision'` | Leo Wood, Eslam Abdelaleem, Audrey Sederberg and Simon Sponberg. Hawkmoth descending neurons carry motor information in spike timing across synergistic populations. In preparation. |

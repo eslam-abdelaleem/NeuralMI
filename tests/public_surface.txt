@@ -185,7 +185,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
-    rigorous=None
+    rigorous=False
     precision=None
     lag=None
     transfer=None
@@ -225,14 +225,6 @@ functions
 dataclasses
   Conditional
     w_data=None
-    rigorous=None
-    gamma_range=None
-    curvature_t_threshold=None
-    min_gamma_points=None
-    confidence_level=None
-    residual_threshold=None
-    leverage_threshold=None
-    left_out_share=None
   Dimensionality
     embedding_dims=None
     n_restarts=None
@@ -257,14 +249,6 @@ dataclasses
     params=None
   Interaction
     w_data=None
-    rigorous=None
-    gamma_range=None
-    curvature_t_threshold=None
-    min_gamma_points=None
-    confidence_level=None
-    residual_threshold=None
-    leverage_threshold=None
-    left_out_share=None
   Lag
     lag_range=None
     equalize_n=None
@@ -424,11 +408,3 @@ dataclasses
     stride=None
     bidirectional=None
     w_data=None
-    rigorous=None
-    gamma_range=None
-    curvature_t_threshold=None
-    min_gamma_points=None
-    confidence_level=None
-    residual_threshold=None
-    leverage_threshold=None
-    left_out_share=None

@@ -4,6 +4,7 @@ import pytest
 import numpy as np
 import torch
 import neural_mi as nmi
+from neural_mi import Rigorous
 from neural_mi import Model, Training, Transfer, Output
 from neural_mi.data.offsets import build_rows
 from neural_mi.analysis.quantity import te_spec
@@ -275,8 +276,7 @@ class TestConditionalTransferEntropy:
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(1500, seed=3)
         r = nmi.run(x, y, mode='transfer',
-                   transfer=Transfer(history_window=5, w_data=w, rigorous=True,
-                                     gamma_range=range(1, 4)),
+                   transfer=Transfer(history_window=5, w_data=w), rigorous=Rigorous(gamma_range=range(1, 4)),
                    model=_MODEL, training=_TRAINING, n_workers=1, show_progress=False)
         assert r.runs['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
 

@@ -20,7 +20,7 @@ RNG = np.random.default_rng(0)
 X = RNG.standard_normal((400, 2)).astype(np.float32)
 Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
 QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
-MODE_CONFIGS = {'sweep': {}, 'rigorous': {}, 'lag': {'lag': nmi.Lag(lag_range=[0, 1])}, 'pairwise': {}}
+MODE_CONFIGS = {'sweep': {}, 'estimate': {'rigorous': True}, 'lag': {'lag': nmi.Lag(lag_range=[0, 1])}, 'pairwise': {}}
 
 
 def _quietly(*args, **kwargs):

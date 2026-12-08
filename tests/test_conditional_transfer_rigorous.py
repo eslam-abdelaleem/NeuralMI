@@ -15,7 +15,7 @@ def _make_random_3d(N, C, W, seed=0):
     return rng.normal(size=(N, C, W)).astype(np.float32)
 
 
-from neural_mi import Model, Training, Conditional, Transfer
+from neural_mi import Model, Training, Conditional, Transfer, Rigorous
 
 _MODEL = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
 _TRAINING = Training(n_epochs=3, batch_size=64, patience=1000, learning_rate=1e-3)
@@ -41,8 +41,7 @@ class TestConditionalRigorous:
         result = nmi.run(
             x, y,
             mode='conditional',
-            conditional=Conditional(w_data=w, rigorous=True,
-                                    gamma_range=range(1, 4), min_gamma_points=2),
+            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3),
             verbose=False, show_progress=False, seed=0,
@@ -60,8 +59,7 @@ class TestConditionalRigorous:
         result = nmi.run(
             x, y,
             mode='conditional',
-            conditional=Conditional(w_data=w, rigorous=True,
-                                    gamma_range=range(1, 4), min_gamma_points=2),
+            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=_TRAINING,
             verbose=False, show_progress=False,
         )
@@ -81,8 +79,7 @@ class TestConditionalRigorous:
         result = nmi.run(
             x, y,
             mode='conditional',
-            conditional=Conditional(w_data=w, rigorous=True,
-                                    gamma_range=range(1, 4), min_gamma_points=2),
+            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=_TRAINING,
             verbose=False, show_progress=False,
         )
@@ -128,8 +125,7 @@ class TestTransferRigorous:
         result = nmi.run(
             x, y,
             mode='transfer',
-            transfer=Transfer(history_window=5, rigorous=True,
-                              gamma_range=range(1, 4), min_gamma_points=2),
+            transfer=Transfer(history_window=5), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
             verbose=False, show_progress=False, seed=0,
         )
@@ -146,8 +142,7 @@ class TestTransferRigorous:
         result = nmi.run(
             x, y,
             mode='transfer',
-            transfer=Transfer(history_window=4, rigorous=True,
-                              gamma_range=range(1, 4), min_gamma_points=2),
+            transfer=Transfer(history_window=4), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=_TRAINING,
             verbose=False, show_progress=False,
         )
@@ -178,8 +173,7 @@ class TestTransferRigorous:
             warnings.simplefilter('always')
             result = nmi.run(
                 x, y, mode='transfer',
-                transfer=Transfer(history_window=5, rigorous=True, bidirectional=bidirectional,
-                                  gamma_range=range(1, 4), min_gamma_points=2),
+                transfer=Transfer(history_window=5, bidirectional=bidirectional), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
                 model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
                 verbose=False, show_progress=False, seed=0,
             )
@@ -224,8 +218,7 @@ class TestTransferRigorous:
         result = nmi.run(
             x, y,
             mode='transfer',
-            transfer=Transfer(history_window=4, rigorous=True,
-                              gamma_range=range(1, 4), min_gamma_points=2),
+            transfer=Transfer(history_window=4), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=_TRAINING,
             verbose=False, show_progress=False,
         )
@@ -286,7 +279,7 @@ class TestRigorousConditionalTransferUnitConversion:
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='conditional', output=Output(units='bits'),
-                             conditional=Conditional(w_data=w, rigorous=True, min_gamma_points=3),
+                             conditional=Conditional(w_data=w), rigorous=Rigorous(min_gamma_points=3),
                              n_workers=1, **common)
 
         assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)
@@ -310,7 +303,7 @@ class TestRigorousConditionalTransferUnitConversion:
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
             r_bits = nmi.run(x, y, mode='transfer', output=Output(units='bits'),
-                             transfer=Transfer(history_window=4, rigorous=True, min_gamma_points=3),
+                             transfer=Transfer(history_window=4), rigorous=Rigorous(min_gamma_points=3),
                              n_workers=1, **common)
 
         assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)

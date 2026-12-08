@@ -362,26 +362,26 @@ def transfer_both_directions_and_w():
 @case
 def rigorous():
     d = _data()
-    return nmi.run(d.x, d.y, mode='rigorous', rigorous=Rigorous(**_ladder()), **_fast())
+    return nmi.run(d.x, d.y, rigorous=Rigorous(**_ladder()), **_fast())
 
 
 @case
 def rigorous_windows():
     d = _data()
-    return nmi.run(d.x, d.y, mode='rigorous', processing=_windows(4), rigorous=Rigorous(**_ladder()), **_fast())
+    return nmi.run(d.x, d.y, processing=_windows(4), rigorous=Rigorous(**_ladder()), **_fast())
 
 
 @case
 def conditional_rigorous():
     d = _data()
-    return nmi.run(d.x, d.y, mode='conditional', conditional=Conditional(w_data=d.w, rigorous=True, **_ladder()),
+    return nmi.run(d.x, d.y, mode='conditional', conditional=Conditional(w_data=d.w), rigorous=Rigorous(**_ladder()),
                    **_fast())
 
 
 @case
 def transfer_rigorous():
     d = _data()
-    return nmi.run(d.x, d.y, mode='transfer', transfer=Transfer(history_window=3, rigorous=True, **_ladder()),
+    return nmi.run(d.x, d.y, mode='transfer', transfer=Transfer(history_window=3), rigorous=Rigorous(**_ladder()),
                    **_fast())
 
 

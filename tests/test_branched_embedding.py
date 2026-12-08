@@ -10,6 +10,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from neural_mi import Rigorous
 from neural_mi import Model, Training, Conditional
 from neural_mi.analysis import task as task_module
 from neural_mi.models.embeddings import BranchedEmbedding, GRU, InputScaling, MLP
@@ -206,7 +207,7 @@ class TestPairOfDifferentLengths:
         np.random.seed(0)
         a, c, y = self._mismatched_data()
         r = nmi.run(a, y, mode='conditional',
-                    conditional=Conditional(w_data=c, rigorous=True, gamma_range=range(1, 4)),
+                    conditional=Conditional(w_data=c), rigorous=Rigorous(gamma_range=range(1, 4)),
                     model=_DB_MODEL, training=_TRAINING, show_progress=False)
         fit = r.runs.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
@@ -417,8 +418,7 @@ class TestPairUnderShiftWindows:
                                     y='continuous', y_params={'window_size': 20, 'step_size': 20})
         result = nmi.run(
             x, y, mode='conditional',
-            conditional=Conditional(w_data=c, rigorous=True,
-                                    gamma_range=range(1, 4), min_gamma_points=2),
+            conditional=Conditional(w_data=c), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': 20, 'step_size': 20}),
             model=_DB_MODEL,
             training=Training(n_epochs=1, patience=1, shift_windows=True, min_reliable_samples=1),

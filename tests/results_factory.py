@@ -69,8 +69,8 @@ def rigorous(fits=None, gammas=range(1, 6), units='bits', seed=0):
                                + 0.01 * rng.standard_normal(), 'left_out': False})
     scalars = {0: {'mi_error': fits[0].get('mi_error') if len(fits) == 1 else float('nan'),
                    'n_reliable': sum(bool(f.get('is_reliable')) for f in fits)}}
-    return make_results('rigorous', rows, details={0: {'trainings': pd.DataFrame(ladder)}},
-                        row_scalars=scalars, units=units)
+    return make_results('estimate', rows, details={0: {'trainings': pd.DataFrame(ladder)}},
+                        row_scalars=scalars, units=units, rigorous=True)
 
 
 def difference(mode, components, mi, *, n_runs=1, units='bits', scalars=None, **params):

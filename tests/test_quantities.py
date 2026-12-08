@@ -496,7 +496,7 @@ class TestIterableAndGridCompose:
         result = nmi.active_information_storage(
             x, k=2, rigorous=nmi.Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
             **self._cheap())
-        assert result.mode == 'rigorous'
+        assert result.mode == 'estimate' and result.view['extrapolates']
         assert 'trainings' in result.details[0]
 
 

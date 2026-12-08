@@ -170,7 +170,7 @@ class TestThroughRun:
         x, y = _pair(4000, rho=0.8)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.run(x[:, None], y[:, None], mode='rigorous', estimator='ksg',
+            r = nmi.run(x[:, None], y[:, None], estimator='ksg',
                         rigorous=nmi.Rigorous(gamma_range=range(1, 6)), seed=0, **QUIET)
         assert not [m for m in caught if "evaluation batch" in str(m.message)]         # KSG holds nothing out
         assert r.mi_estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)

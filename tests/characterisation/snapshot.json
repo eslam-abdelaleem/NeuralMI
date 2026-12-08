@@ -15226,7 +15226,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "rigorous",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -15698,7 +15698,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "rigorous",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0

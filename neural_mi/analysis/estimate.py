@@ -765,7 +765,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
         f"dimensions that carry the shared information and I is the information itself. "
         f"Neither is known before estimating. A few latent dimensions that carry several bits need "
         f"few samples. Many dimensions or little information need far more. "
-        f"mode='rigorous' tests whether the estimate still moves with the sample size. At "
+        f"rigorous=True tests whether the estimate still moves with the sample size. At "
         f"this size regularisation also helps: {'; '.join(tips)}." + (f" {dropped}" if dropped else ""),
         UserWarning, stacklevel=user_stacklevel(),
     )

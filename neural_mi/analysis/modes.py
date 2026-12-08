@@ -22,7 +22,7 @@ from neural_mi.analysis.pairwise import _prepare_pairwise, produce_pairwise
 from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
 from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
-                              Rigorous, Transfer)
+                              Transfer)
 from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 
@@ -32,10 +32,6 @@ from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 # The settings a mode's config gives run(), each with its type, bounds and default.
 _WORKERS = {'n_workers': {'type': int, 'default': 1}}
-# The fit of a rigorous ladder, in mode='rigorous' and in a difference quantity run with rigorous=True.
-_FIT = {name: schema for name, schema in RIGOROUS_SETTINGS.items() if name not in ('gamma_range', 'temporal_chunking')}
-_DIFFERENCE_SETTINGS = {**_WORKERS, 'rigorous': {'type': bool, 'default': False},
-                        'gamma_range': RIGOROUS_SETTINGS['gamma_range'], **_FIT}
 
 
 # ---------------------------------------------------------------------------
@@ -80,8 +76,6 @@ class Mode:
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
     # Checks its own settings in the record of the call (validation.ParameterValidator).
     check: Optional[Callable[[Any], None]] = None
-    # Its result is an extrapolation.
-    extrapolates: bool = False
     # Its configurations are ranked by their held-out MI (Results.best).
     ranks: bool = False
     # The names of its figure of one configuration and of the figure in which compare() overlays results
@@ -106,10 +100,6 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
 MODES: Dict[str, Mode] = {
     'estimate': Mode(produce_estimates, figure='training', overlay='training'),
     'sweep': Mode(produce_estimates, ranks=True, figure='training', summary='sweep'),
-    'rigorous': Mode(produce_estimates, config=Rigorous,
-                     settings={**_WORKERS, **RIGOROUS_SETTINGS},
-                     extrapolates=True, figure='extrapolation',
-                     overlay='extrapolations'),
     'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
                 settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
                           'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},
@@ -126,11 +116,11 @@ MODES: Dict[str, Mode] = {
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, quantity=QUANTITIES['conditional'],
+    'conditional': Mode(produce_estimates, config=Conditional, settings=_WORKERS, quantity=QUANTITIES['conditional'],
                         figure='components'),
-    'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, quantity=QUANTITIES['interaction'],
+    'interaction': Mode(produce_estimates, config=Interaction, settings=_WORKERS, quantity=QUANTITIES['interaction'],
                         figure='components'),
-    'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS,
+    'transfer': Mode(produce_estimates, config=Transfer, settings=_WORKERS,
                      quantity=QUANTITIES['transfer_entropy'],
                      figure='directions', summary='directions'),
     'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
@@ -210,11 +200,12 @@ def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[b
     """
     spec = MODES[mode]
     kind = kind or spec.quantity or QUANTITIES['mi']
-    extrapolates = spec.extrapolates or bool(rigorous)
+    extrapolates = bool(rigorous)
     return {
         'figure': 'extrapolation' if extrapolates and not spec.axis else spec.figure,
         'summary': spec.summary,
-        'overlay': spec.overlay,
+        # Extrapolated estimates overlay their fits in place of their training curves.
+        'overlay': 'extrapolations' if extrapolates and spec.overlay == 'training' else spec.overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
         'axis': list(spec.axis),
@@ -318,7 +309,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
         exact, estimates_of_a_repeat = dims is not None, 1
     else:
         per_estimate = len(kind.terms) * (2 if settings.get('bidirectional') else 1)
-        if settings.get('rigorous') or spec.extrapolates:
+        if settings.get('rigorous'):
             per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
                                 ['gamma_range'])
         lags = settings.get('lag_range')

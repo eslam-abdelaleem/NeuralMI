@@ -5,6 +5,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import torch
+from neural_mi import Rigorous
 from neural_mi.defaults import rigorous_settings
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -490,7 +491,7 @@ class TestRigorousShiftWindowsEndToEnd:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             results = nmi.run(
-                x, y, mode='rigorous', processing=proc,
+                x, y, processing=proc,
                 training=Training(n_epochs=1, batch_size=16, shift_windows=True,
                                   min_reliable_samples=1),
                 rigorous=Rigorous(gamma_range=range(1, 4)),
@@ -517,8 +518,7 @@ class TestRigorousShiftingSpikesEndToEnd:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             results = nmi.run(
-                x_spikes, y_spikes, mode='rigorous',
-                processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
+                x_spikes, y_spikes, processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
                 model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),
                 training=Training(n_epochs=1, batch_size=16, shift_windows=True,
                                   min_reliable_samples=1),

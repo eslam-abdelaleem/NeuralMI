@@ -195,15 +195,7 @@ evaluated at every epoch, in blocks of at most `max_eval_samples` when there are
 more samples than that.
 
 **`Only ... reach the estimator, which is fewer than Training(small_sample=...)`**
-Whether these few samples or windows are enough depends on the data. The number
-of samples that an estimate needs grows roughly as $N \sim d^2/I$
-([tutorial 02](https://eslam-abdelaleem.github.io/NeuralMI/tutorials/02_Your_First_Number.html),
-section 2). Neither the number $d$ of latent dimensions that carry the shared
-information nor the information $I$ itself is known before estimating.
-`mode='rigorous'` tests whether the estimate still changes with the sample size
-([THEORY.md](THEORY.md#finite-sampling-bias)). The message also lists the
-regularisation that the call does not use yet and suggests smaller networks,
-giving their current sizes.
+Whether these few samples or windows are enough depends on the data. The number of samples that an estimate needs grows roughly as $N \sim d^2/I$ ([tutorial 02](https://eslam-abdelaleem.github.io/NeuralMI/tutorials/02_Your_First_Number.html), section 2). Neither the number $d$ of latent dimensions that carry the shared information nor the information $I$ itself is known before estimating. `rigorous=True` tests whether the estimate still changes with the sample size ([THEORY.md](THEORY.md#finite-sampling-bias)). The message also lists the regularisation that the call does not use yet and suggests smaller networks, giving their current sizes.
 
 When the call dropped windows, the message adds their number and the setting that brings back the windows of each cause. For a hole of a continuous stream that is the interpolation that fills the most frequent pause, with the number of the windows that it keeps. A short recording that keeps 180 of 300 windows then hears about the drop, although more than half of its windows are left.
 

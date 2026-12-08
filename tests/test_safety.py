@@ -9,6 +9,7 @@ import pytest
 import torch
 
 import neural_mi as nmi
+from neural_mi import Rigorous
 from tests.train_settings import train_settings
 from neural_mi import Model, Training, Transfer, Processing, Dimensionality, Split
 from neural_mi.analysis.estimate import grid_tasks
@@ -198,13 +199,13 @@ def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatc
 # ValueError for ConcatCritic + embedding_dim in sweep
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize('mode', ['sweep', 'rigorous'])
-def test_concat_critic_embedding_dim_sweep_raises(mode):
+@pytest.mark.parametrize('rigorous', [False, True])
+def test_concat_critic_embedding_dim_sweep_raises(rigorous):
     """The concat critic reads no embedding_dim, so a grid over it would train the same networks in
-    every configuration. run() refuses it before any work, the same way in every mode."""
+    every configuration. run() refuses it before any work, with the correction as without it."""
     x, y = np.random.randn(80, 4), np.random.randn(80, 4)
     with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', which nothing in this call reads"):
-        nmi.run(x, y, mode=mode, sweep_grid={'embedding_dim': [4, 8]},
+        nmi.run(x, y, mode='sweep', sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous,
                 model=Model(critic_type='concat'), show_progress=False)
 
 
@@ -592,10 +593,10 @@ def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
     from neural_mi import Rigorous, Lag, Conditional
     x, y, w = _custom_split_data()
     calls = {
-        'rigorous': dict(mode='rigorous', rigorous=Rigorous(gamma_range=range(1, 3))),
+        'rigorous': dict(rigorous=Rigorous(gamma_range=range(1, 3))),
         'lag': dict(mode='lag', lag=Lag(lag_range=[0, 1])),
         'transfer': dict(mode='transfer', transfer=Transfer(history_window=2)),
-        'conditional_rigorous': dict(mode='conditional', conditional=Conditional(w_data=w, rigorous=True)),
+        'conditional_rigorous': dict(mode='conditional', conditional=Conditional(w_data=w), rigorous=True),
         'dimensionality_lag': dict(mode='dimensionality', dimensionality=Dimensionality(lag=2)),
         'processing': dict(mode='estimate', processing=Processing(x='continuous', x_params={'window_size': 5},
                                                                    y='continuous', y_params={'window_size': 5})),

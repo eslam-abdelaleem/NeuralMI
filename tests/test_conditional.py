@@ -5,6 +5,7 @@ import pytest
 import numpy as np
 import torch
 import neural_mi as nmi
+from neural_mi import Rigorous
 from neural_mi import Model, Training, Conditional, Output
 
 
@@ -330,8 +331,7 @@ class TestConditionalShiftWindowsRigorous:
             warnings.simplefilter('always')
             nmi.run(
                 x, y, mode='conditional',
-                conditional=Conditional(w_data=w,
-                                       rigorous=True, gamma_range=range(1, 4)),
+                conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4)),
                 processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
                 training=Training(n_epochs=1, patience=1, shift_windows=True),
                 n_workers=1, show_progress=False, seed=0,
@@ -354,8 +354,7 @@ class TestConditionalShiftWindowsRigorous:
                                     y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.run(
             x, y, mode='conditional',
-            conditional=Conditional(w_data=w,
-                                   rigorous=True, gamma_range=range(1, 4)),
+            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4)),
             processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=10, patience=5, batch_size=32, shift_windows=True),
@@ -609,8 +608,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
         results = nmi.run(
             x_spikes, y_spikes, mode='conditional',
-            conditional=Conditional(w_data=w_spikes,
-                                   rigorous=True, gamma_range=range(1, 4)),
+            conditional=Conditional(w_data=w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)),
             processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=1, patience=1, shift_windows=True),
@@ -647,8 +645,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
         results = nmi.run(
             x_spikes, y_spikes, mode='conditional',
-            conditional=Conditional(w_data=w_spikes,
-                                   rigorous=True, gamma_range=range(1, 4), min_gamma_points=2),
+            conditional=Conditional(w_data=w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
             training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16),

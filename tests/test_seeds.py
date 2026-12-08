@@ -113,7 +113,7 @@ def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
 def test_the_rungs_of_a_ladder_draw_apart_and_configurations_share_them(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair(n=400)
-    nmi.run(x, y, mode='rigorous', sweep_grid={'embedding_dim': [4, 8]},
+    nmi.run(x, y, mode='sweep', sweep_grid={'embedding_dim': [4, 8]},
             rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
     rungs = {}
     for s in seen:
@@ -129,7 +129,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
     x, y = _pair(n=400)
     w = np.random.default_rng(1).normal(size=(len(x), 1)).astype(np.float32)
     nmi.run(x, y, mode='conditional',
-            conditional=Conditional(w_data=w, rigorous=True, gamma_range=range(1, 3), min_gamma_points=2),
+            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
             **_KW)
     rungs = {}
     for s in seen:

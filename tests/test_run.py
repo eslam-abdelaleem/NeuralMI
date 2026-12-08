@@ -95,7 +95,7 @@ def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
 
 def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     """
-    Verifies that mode='rigorous' returns a Results object with mi_estimate, dataframe, and details.
+    Verifies that rigorous=True returns a Results object with mi_estimate, dataframe, and details.
     """
     # We can use the smaller, faster gaussian_data fixture now
     x_data, y_data = gaussian_data
@@ -108,7 +108,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
 
         result = nmi.run(
             x_data, y_data,
-            mode='rigorous',
+            rigorous=True,
             model=MODEL, training=TRAINING,
             output=NATS,
             n_workers=1
@@ -285,8 +285,7 @@ def test_rigorous_mode_with_spike_data():
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
     results = nmi.run(
-        x_spikes, y_spikes, mode='rigorous',
-        processing=Processing(x='spike', x_params={'window_size': 1.0},
+        x_spikes, y_spikes, processing=Processing(x='spike', x_params={'window_size': 1.0},
                               y='spike', y_params={'window_size': 1.0}),
         model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
         training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
@@ -379,7 +378,7 @@ def test_one_small_data_warning_for_both_routes(route):
     unit = 'samples' if route == 'arrays' else 'windows'
     # Shifted windows keep a one-window margin, so 1,500 samples give 149.
     assert len(small) == 1 and small[0].startswith(f"Only {150 if route == 'arrays' else 149} {unit} reach")
-    assert "N ~ d^2/I" in small[0] and "mode='rigorous'" in small[0]
+    assert "N ~ d^2/I" in small[0] and "rigorous=True" in small[0]
 
 
 def test_no_small_data_warning_from_two_hundred_up():

@@ -315,8 +315,9 @@ class Preprocessing:
 
 @dataclass
 class Rigorous:
-    """The settings of the rigorous correction: the config of ``mode='rigorous'``, and the correction of every
-    other mode whose analysis accepts it (``analysis.modes.ANALYSES``)."""
+    """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
+    it with ``rigorous=Rigorous(...)``, or with ``rigorous=True`` for the defaults, in every analysis that accepts
+    it (``analysis.modes.ANALYSES``)."""
     gamma_range: Optional[Any] = None
     curvature_t_threshold: Optional[float] = None
     min_gamma_points: Optional[int] = None
@@ -329,6 +330,23 @@ class Rigorous:
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""
         return _non_none(self)
+
+
+# The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
+STEPS: Dict[str, type] = {'rigorous': Rigorous}
+
+
+def check_form(function: str, name: str, value) -> None:
+    """Refuse a step that is not written in its one form, and show that form. A step is ``True`` for its defaults,
+    ``False`` to leave it out, or an object of its class (``STEPS``)."""
+    step = STEPS[name]
+    if value is True or value is False or isinstance(value, step):
+        return
+    message = f"{function}() takes `{name}` as True, for the defaults, or as nmi.{step.__name__}(...)."
+    if isinstance(value, dict):
+        inside = ', '.join(f"{key}={item!r}" for key, item in value.items())
+        message += f" Write {name}=nmi.{step.__name__}({inside})."
+    raise TypeError(message)
 
 
 @dataclass
@@ -374,14 +392,6 @@ class Transfer:
     stride: Optional[int] = None
     bidirectional: Optional[bool] = None
     w_data: Optional[Any] = None
-    rigorous: Optional[bool] = None
-    gamma_range: Optional[Any] = None
-    curvature_t_threshold: Optional[float] = None
-    min_gamma_points: Optional[int] = None
-    confidence_level: Optional[float] = None
-    residual_threshold: Optional[float] = None
-    leverage_threshold: Optional[float] = None
-    left_out_share: Optional[float] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
@@ -428,14 +438,6 @@ class Conditional:
     and at its own window length.
     """
     w_data: Optional[Any] = None
-    rigorous: Optional[bool] = None
-    gamma_range: Optional[Any] = None
-    curvature_t_threshold: Optional[float] = None
-    min_gamma_points: Optional[int] = None
-    confidence_level: Optional[float] = None
-    residual_threshold: Optional[float] = None
-    leverage_threshold: Optional[float] = None
-    left_out_share: Optional[float] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
@@ -452,14 +454,6 @@ class Interaction:
     by a formula instead of a single conditional MI call. See ``THEORY.md``.
     """
     w_data: Optional[Any] = None
-    rigorous: Optional[bool] = None
-    gamma_range: Optional[Any] = None
-    curvature_t_threshold: Optional[float] = None
-    min_gamma_points: Optional[int] = None
-    confidence_level: Optional[float] = None
-    residual_threshold: Optional[float] = None
-    leverage_threshold: Optional[float] = None
-    left_out_share: Optional[float] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""

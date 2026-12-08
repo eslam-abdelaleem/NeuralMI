@@ -196,7 +196,7 @@ def test_run_validates_the_settings_of_the_correction(small_data):
     """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of a mode."""
     x, y = small_data
     with pytest.raises(TypeError, match="residual_threshold"):
-        nmi.run(x, y, mode='rigorous', rigorous=Rigorous(residual_threshold='bad'),
+        nmi.run(x, y, rigorous=Rigorous(residual_threshold='bad'),
                 training=Training(n_epochs=1), n_workers=1)
 
 

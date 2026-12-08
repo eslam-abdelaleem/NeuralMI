@@ -180,10 +180,7 @@ embeddings of the best restart at the dimension that the split reports, in
 0 has the most variance shared between X and Y. `Output(track_embeddings=True)`
 keeps the embeddings at every epoch for `result.animate()`.
 
-Embeddings are available in the modes in which a repeat trains one network:
-`estimate`, `sweep`, `lag`, `pairwise` and `dimensionality`. The difference
-quantities, `rigorous` and `precision` refuse the setting, because they train
-several networks per repeat or evaluate one network many times.
+Embeddings are available in the modes in which a repeat trains one network: `estimate`, `sweep`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
 ### Saving the trained networks
 
@@ -226,7 +223,6 @@ Each mode reports one kind of quantity:
 |---|---|---|
 | `'estimate'` | $I(X;Y)$ from one trained network | `mi_estimate` |
 | `'sweep'` | $I(X;Y)$ for every configuration of `sweep_grid` | `dataframe` |
-| `'rigorous'` | $I(X;Y)$ extrapolated to infinite data | `mi_estimate`, `runs['is_reliable']` |
 | `'lag'` | $I(X;Y)$ with Y shifted by each lag | `dataframe` over `lag` |
 | `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
 | `'conditional'` | $I(X;Y \mid W)$ | `mi_estimate` |
@@ -289,13 +285,15 @@ configuration whose estimate no longer changes.
 ```python
 from neural_mi import Rigorous
 
-result = nmi.run(x, y, mode='rigorous',
+result = nmi.run(x, y,
                  rigorous=Rigorous(gamma_range=range(1, 11), confidence_level=0.95),
                  n_workers=4)
 print(f"{result.mi_estimate:.3f} ± {result.get('mi_error'):.3f} bits,"
       f" reliable: {result.get('is_reliable')}")
 result.plot()          # the ladder, the fit and the extrapolated point
 ```
+
+`rigorous=True` takes the defaults of the fit, and `rigorous=Rigorous(...)` sets them. Every analysis that accepts the correction takes it in this one form ([What each analysis accepts](#what-each-analysis-accepts)).
 
 For each $\gamma$ in `gamma_range`, the library cuts the data into $\gamma$
 chunks and trains one network per chunk. It then fits the MI against $\gamma$
@@ -322,8 +320,7 @@ Each row of `runs` describes the fit of one repeat:
 - the fit used fewer than `min_gamma_points` values of $\gamma$
 - no linear region was found
 - leaving out $\gamma = 1$ shifts the intercept by more than `leverage_threshold`
-- in `mode='rigorous'`, a value of $\gamma$ in the fit lies at the ceiling of its
-  estimator
+- for plain MI, a value of $\gamma$ in the fit lies at the ceiling of its estimator
 
 The rungs that are left out are removed before these checks, so a ladder whose
 deep chunks are too small for their networks ends up with too few values of
@@ -639,11 +636,11 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The modes `estimate`, `sweep`, `rigorous`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The modes `estimate`, `sweep`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
 | analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
-| estimate | `estimate`, `sweep`, `rigorous`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
+| estimate | `estimate`, `sweep`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
 | lag | `lag` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | refused: it trains on copies of the data shifted by each lag |
 | pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
 | dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
@@ -656,21 +653,16 @@ there is nothing to run in parallel.
 
 ### Bias correction for the difference quantities
 
-`rigorous=True` on `Conditional`, `Interaction` or `Transfer` extrapolates the
-quantity itself. At every chunk the components are trained on the same samples,
-so part of their shared noise cancels when they are combined. The library then
-fits the combined values against $\gamma$.
+`rigorous=True` on a difference quantity extrapolates the quantity itself. At every chunk the components are trained on the same samples, so part of their shared noise cancels when they are combined. The library then fits the combined values against $\gamma$.
 
 ```python
 result = nmi.run(x, y, mode='conditional',
-                 conditional=Conditional(w_data=w, rigorous=True, gamma_range=range(1, 11)),
+                 conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 11)),
                  n_workers=8)
 result.get('is_reliable'), result.get('mi_error')
 ```
 
-You set the fit with the fields of `Rigorous` on the config of the mode. `runs`
-has the same fit columns as in `mode='rigorous'`.
-`details[config_id]['trainings']` has one row per chunk with the combined value.
+You set the fit with `rigorous=Rigorous(...)`, as for plain MI. `runs` has the same fit columns as for plain MI. `details[config_id]['trainings']` has one row per chunk with the combined value.
 
 ### Permutation tests
 
@@ -710,10 +702,7 @@ The smallest p-value that $n$ trials can give is $1/(n+1)$, so a test with fewer
 than 100 trials warns. Every trial reruns the whole call with every configuration
 of the grid, so the test costs $n$ times as much as the call.
 
-`rigorous`, `precision` and `rigorous=True` refuse a permutation test before
-doing any work. So does `dimensionality`, because its result is a curve rather
-than a single value that a null could be compared with. So does `pairwise`
-without `y_data`, because moving X would move both sides of each pair.
+`precision` and `dimensionality` refuse a permutation test before doing any work, because their result is a curve rather than a single value that a null could be compared with. So does `pairwise` without `y_data`, because moving X would move both sides of each pair.
 
 ### Workers and seeds
 
@@ -1288,7 +1277,7 @@ the same rows. `Estimator(name='ksg', params=...)` takes three parameters:
   are never neighbours. `'auto'` uses the autocorrelation time of the rows.
 
 `runs` reports the value as `train_mi`. Repeats on the same rows return the same
-value. `mode='rigorous'` gives the spread and corrects the bias. The neighbour
+value. `rigorous=True` gives the spread and corrects the bias. The neighbour
 search uses a k-d tree up to 20 dimensions and compares every pair of rows beyond
 that. The cost then grows with the square of the number of rows. Thousands of
 rows with a thousand dimensions take seconds on a laptop CPU.
@@ -1595,7 +1584,7 @@ The flips, the rotation, the crop, the erase, the masks and the blur need input 
 ## Plotting and animation
 
 `result.plot()` draws the figure of the result's mode: the held-out MI against
-epoch for `estimate`, the ladder and fit for `rigorous`, the components beside the
+epoch for `estimate`, the ladder and fit for a rigorous result, the components beside the
 difference for the difference quantities, MI against $\tau$ for `precision`, the
 matrix for `pairwise` and MI against embedding size for `dimensionality`. An
 estimate that trained no network (`estimator='ksg'`) has no curve, so its figure
@@ -1613,7 +1602,7 @@ default).
 
 `Results.compare([r1, r2], labels=[...])` overlays results of one mode: the
 training curves of `estimate` results, the curves of results over one swept key,
-and the extrapolations of `rigorous` results. The overlays of training curves and
+and the extrapolations of rigorous results. The overlays of training curves and
 of extrapolations take one repeat per result.
 
 `result.animate(output_path='training.gif')` animates the recorded training of

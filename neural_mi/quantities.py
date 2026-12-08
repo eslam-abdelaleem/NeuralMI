@@ -40,10 +40,10 @@ compose the same way:
   settings, extrapolates each repeat to infinite data.
 """
 from dataclasses import replace
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Union
 
 from neural_mi.analysis.quantity import Quantity
-from neural_mi.config import Processing, Rigorous, as_config
+from neural_mi.config import Processing, check_form
 from neural_mi.results import Results
 from neural_mi.engine import run
 
@@ -120,7 +120,7 @@ def active_information_storage(
         because these quantities have no single window length that a fraction
         such as a processor's ``step_fraction`` could refer to.
     rigorous : bool or Rigorous, default=False
-        Extrapolate each repeat to infinite data, as ``mode='rigorous'`` does.
+        Extrapolate each repeat to infinite data (the rigorous correction).
         A :class:`~neural_mi.config.Rigorous` sets the fit.
     n_workers : int, default=1
         Worker processes. An iterable ``k`` runs its values in parallel;
@@ -137,7 +137,7 @@ def active_information_storage(
     neural_mi.results.Results
     """
     return run(x_data, _quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'active_information_storage'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def predictive_information(
@@ -170,7 +170,7 @@ def predictive_information(
     neural_mi.results.Results
     """
     return run(x_data, _quantity=Quantity('predictive_information', k=k, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers: int = 1,
@@ -200,7 +200,7 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('instantaneous_mi', stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'instantaneous_mi'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def cross_predictive_information(
@@ -233,15 +233,14 @@ def cross_predictive_information(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('cross_predictive_information', k=k, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'cross_predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
-def _correction(rigorous) -> Optional[Rigorous]:
-    """The rigorous correction that a named function asks for: ``rigorous=True``, a ``Rigorous(...)`` with the
-    settings of the fit, or none."""
-    if rigorous is None or rigorous is False:
-        return None
-    return Rigorous() if rigorous is True else as_config(rigorous, Rigorous)
+def _correction(rigorous, function: str):
+    """The rigorous correction that the named function ``function`` asks for, checked in its one form: ``True`` for
+    the defaults, ``False`` for none, or a ``Rigorous(...)`` with the settings of the fit (``config.check_form``)."""
+    check_form(function, 'rigorous', rigorous)
+    return rigorous
 
 
 def _processing_with_window(processing, window_size):
@@ -293,8 +292,7 @@ def block_mi(
     -------
     neural_mi.results.Results
     """
-    config = _correction(rigorous)
-    on = config is not None
+    rigorous = _correction(rigorous, 'block_mi')
     grid = dict(run_kwargs.pop('sweep_grid', None) or {})
     if 'window_size' in grid:
         raise ValueError(
@@ -305,10 +303,9 @@ def block_mi(
     processing = _processing_with_window(run_kwargs.pop('processing', None), values[0])
     if _is_sweep(window_size):
         grid = {'window_size': values, **grid}
-    extra = {'rigorous': config} if on else {}
-    mode = 'rigorous' if on else ('sweep' if grid else 'estimate')
-    result = run(x_data, y_data, mode=mode, processing=processing, sweep_grid=grid or None,
-                 n_workers=n_workers, show_progress=show_progress, **extra, **run_kwargs)
+    result = run(x_data, y_data, mode='sweep' if grid else 'estimate', processing=processing,
+                 sweep_grid=grid or None, rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
+                 **run_kwargs)
     result.params['quantity'] = 'block_mi'
     if not _is_sweep(window_size):
         result.params['window_size'] = window_size
@@ -371,7 +368,7 @@ def transfer_entropy(
     return run(x_data, y_data, _quantity=Quantity('transfer_entropy', history_window=history_window,
                                                  prediction_horizon=prediction_horizon, stride=stride,
                                                  bidirectional=bidirectional),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def conditional_transfer_entropy(
@@ -412,7 +409,7 @@ def conditional_transfer_entropy(
     result = run({'x': x_data, 'y': y_data, 'w': w_data},
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
                                    prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
-                 rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+                 rigorous=_correction(rigorous, 'conditional_transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result
 
@@ -437,7 +434,7 @@ def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: i
     neural_mi.results.Results
     """
     result = run({'x': x_data, 'y': y_data, 'w': w_data}, _quantity='interaction',
-                 rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+                 rigorous=_correction(rigorous, 'interaction_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'interaction_information'
     return result
 
@@ -495,7 +492,7 @@ def mi_rate(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'mi_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def instantaneous_exchange(
@@ -529,7 +526,7 @@ def instantaneous_exchange(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('instantaneous_exchange', k=k, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'instantaneous_exchange'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def directed_information_rate(
@@ -565,7 +562,7 @@ def directed_information_rate(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('directed_information_rate', k=k, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'directed_information_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -611,4 +608,4 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
             f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
         )
     return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride),
-               rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'offset_quantity'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)

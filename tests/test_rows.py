@@ -180,8 +180,7 @@ class TestRigorousChunks:
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
-        result, _ = _quiet(nmi.run, x, x + rng.standard_normal(x.shape).astype(np.float32), mode='rigorous',
-                           rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
+        result, _ = _quiet(nmi.run, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
         assert set(result.runs['chunking_mode']) == {'permuted'}
 
 

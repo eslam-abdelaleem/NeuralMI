@@ -73,9 +73,21 @@ def test_processing_renames():
     assert d == {"processor_type_x": "continuous", "processor_params_x": {"window_size": 1}}
 
 
-def test_conditional_gives_w_with_its_settings():
-    c = cfg.Conditional(w_data=[1, 2], rigorous=True, confidence_level=0.9)
-    assert c.settings() == {"w_data": [1, 2], "rigorous": True, "confidence_level": 0.9}
+def test_conditional_gives_w_and_the_correction_is_an_argument_of_its_own():
+    """Conditional holds W only. The rigorous correction is the argument rigorous of the call."""
+    assert cfg.Conditional(w_data=[1, 2]).settings() == {"w_data": [1, 2]}
+    with pytest.raises(TypeError):
+        cfg.Conditional(w_data=[1, 2], rigorous=True)
+
+
+@pytest.mark.parametrize("value", [{"confidence_level": 0.9}, "yes", None])
+def test_a_correction_in_another_form_is_refused_with_the_form_to_write(value):
+    """rigorous takes True, for the defaults, or a Rigorous(...). A dict stops the call with the object to write."""
+    with pytest.raises(TypeError, match=r"run\(\) takes `rigorous` as True, for the defaults, or as nmi\.Rigorous"):
+        cfg.check_form('run', 'rigorous', value)
+    if isinstance(value, dict):
+        with pytest.raises(TypeError, match=r"Write rigorous=nmi\.Rigorous\(confidence_level=0\.9\)"):
+            cfg.check_form('run', 'rigorous', value)
 
 
 # ---------------------------------------------------------------------------

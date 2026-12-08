@@ -29,8 +29,9 @@ The arguments of `nmi.run()` itself, beside the config objects.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `x_data`, `y_data` | required | The two variables. `y_data` is optional for `mode='pairwise'` (pairs within X) and `mode='dimensionality'` (two halves of X). |
-| `mode` | `'estimate'` | The analysis: `'estimate'`, `'sweep'`, `'rigorous'`, `'lag'`, `'precision'`, `'conditional'`, `'interaction'`, `'transfer'`, `'pairwise'` or `'dimensionality'`. |
+| `mode` | `'estimate'` | The analysis: `'estimate'`, `'sweep'`, `'lag'`, `'precision'`, `'conditional'`, `'interaction'`, `'transfer'`, `'pairwise'` or `'dimensionality'`. |
 | `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters, the windows of a transfer entropy and `lag`, which shifts X against the other streams by each value as `mode='lag'` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `rigorous` | `False` | Extrapolate each repeat to infinite data (the rigorous correction) in every analysis that accepts it ([USING.md](USING.md#what-each-analysis-accepts)). `True` takes the fit settings of `Rigorous` at their defaults, and `rigorous=Rigorous(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 | `n_workers` | `1` | Worker processes. Tasks run in parallel across repeats, configurations, chunks, pairs or permutation trials. Each worker gets an equal share of the CPU threads. Results do not depend on the count. |
 | `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder and the runs of a permutation test. The log gives the number for every call. |
 | `seed` | `None` | Seed for Python, NumPy and PyTorch. Each network seeds itself from it, from its repeat (`run_id`) and from its role in the estimate, but not from its place in a grid. Every configuration runs a given repeat from the same seeds. A seeded call gives the same result at any `n_workers`. Without a seed, one is drawn from NumPy's global state and recorded in `Results.params['random_seed']`. |
@@ -43,7 +44,7 @@ The arguments of `nmi.run()` itself, beside the config objects.
 | `permutation_min_shift` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
 | `min_permutations` | `100` | The call warns when a permutation test runs fewer trials than this, since the smallest p-value that the test can report is `1 / (n_permutations + 1)`. |
 
-The mode configs are passed under the mode's own name: `run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a warning. `rigorous=Rigorous(...)` is the exception, because it asks for the rigorous correction in every mode whose analysis accepts it.
+The mode configs are passed under the mode's own name: `run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a warning.
 
 ## `Processing`
 
@@ -284,7 +285,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 
 ### `Rigorous`
 
-These settings are for `mode='rigorous'`. In every other mode whose analysis accepts the correction, `rigorous=Rigorous(...)` asks for it with these settings ([USING.md](USING.md#what-each-analysis-accepts)). The fit settings are also fields of `Conditional`, `Interaction` and `Transfer`, for `rigorous=True`.
+These settings are the fit of the rigorous correction. A call asks for the correction with `rigorous=Rigorous(...)`, or with `rigorous=True` for these defaults, in every analysis that accepts it ([USING.md](USING.md#what-each-analysis-accepts)).
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -329,8 +330,6 @@ For `mode='transfer'`.
 | `stride` | `1` | Rows between consecutive history windows. |
 | `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. With `rigorous=True` each direction has its own ladder, and `runs` reports the corrected value from Y to X as `te_yx` with `te_yx_error` and `te_yx_is_reliable`. |
 | `w_data` | `None` | A third process whose history is conditioned on, for conditional transfer entropy. |
-| `rigorous` | `False` | Extrapolate each repeat to infinite data. |
-| `gamma_range`, `curvature_t_threshold`, `min_gamma_points`, `confidence_level`, `residual_threshold`, `leverage_threshold`, `left_out_share` | as in `Rigorous` | The fit of `rigorous=True` with the meanings and defaults of [`Rigorous`](#rigorous). |
 
 ### `Conditional`
 
@@ -339,8 +338,6 @@ For `mode='conditional'`.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `w_data` | required | The conditioning variable $W$ in $I(X;Y \mid W)$. |
-| `rigorous` | `False` | Extrapolate each repeat to infinite data. |
-| `gamma_range`, `curvature_t_threshold`, `min_gamma_points`, `confidence_level`, `residual_threshold`, `leverage_threshold`, `left_out_share` | as in `Rigorous` | The fit of `rigorous=True` with the meanings and defaults of [`Rigorous`](#rigorous). |
 
 ### `Interaction`
 
@@ -349,8 +346,6 @@ For `mode='interaction'`.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `w_data` | required | The third population $W$. |
-| `rigorous` | `False` | Extrapolate each repeat to infinite data. |
-| `gamma_range`, `curvature_t_threshold`, `min_gamma_points`, `confidence_level`, `residual_threshold`, `leverage_threshold`, `left_out_share` | as in `Rigorous` | The fit of `rigorous=True` with the meanings and defaults of [`Rigorous`](#rigorous). |
 
 ### `Pairwise`
 

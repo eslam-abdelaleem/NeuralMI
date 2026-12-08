@@ -173,7 +173,7 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     the exact value, and is_reliable was True. Without them too few values of gamma are left."""
     x, y = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
-    r = _quiet(nmi.run, x, y, mode='rigorous', split=nmi.Split(mode='random'), seed=0)
+    r = _quiet(nmi.run, x, y, rigorous=True, split=nmi.Split(mode='random'), seed=0)
     fit = r.runs.iloc[0]
     assert not fit['is_reliable'] and not fit['enough_gamma_points']
     assert fit['zero_rungs'] + fit['unresolved_rungs'] >= sum(range(5, 11))

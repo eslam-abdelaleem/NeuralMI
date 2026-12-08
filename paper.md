@@ -159,7 +159,7 @@ partitions after every epoch. The smoothed held-out curve selects the epoch, at
 the start of its top. The training-side estimate at that epoch is reported with its ceiling
 [@abdelaleem2025accurate]. The default split holds out contiguous blocks with a
 gap because overlapping windows are near copies of one another.
-`mode='rigorous'` estimates the MI on the data cut into $\gamma = 1, \ldots, 10$
+`rigorous=True` estimates the MI on the data cut into $\gamma = 1, \ldots, 10$
 equal parts and extrapolates linearly in $\gamma$ to infinite data
 [@strong1998entropy; @holmes2019estimation; @abdelaleem2025accurate]. A
 quantity built as a difference of estimates reports an amplification factor for

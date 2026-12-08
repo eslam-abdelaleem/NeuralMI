@@ -189,11 +189,7 @@ estimate is noisy whatever the window.
 
 ### Spread and bias
 
-KSG is deterministic on a given set of rows, so repeats of one call return the
-same value. `mode='rigorous'` estimates on $\gamma$ disjoint subsets of the rows
-and extrapolates in $1/N$. This gives both the spread and the bias correction.
-Holmes and Nemenman (2019) use such subsets to obtain error bars for KSG. The
-permutation test works as for the critic estimators.
+KSG is deterministic on a given set of rows, so repeats of one call return the same value. `rigorous=True` estimates on $\gamma$ disjoint subsets of the rows and extrapolates in $1/N$. This gives both the spread and the bias correction. Holmes and Nemenman (2019) use such subsets to obtain error bars for KSG. The permutation test works as for the critic estimators.
 
 :::{admonition} Choosing
 :class: tip
@@ -261,16 +257,7 @@ and `band_high` keep the lower and the higher of these two values. The curve is
 diagnosed `'flat top'` when they differ by more than `band_share` of the
 estimate. `top_se` and `band_share` are settings of `Training(...)`.
 
-The held-out curve plays the part that the choice of a bandwidth plays in kernel
-density estimation. The critic can fit ever finer structure in the training
-rows, while the held-out rows set the scale of structure that the data support.
-The MI is a property of the dataset. Once the held-out curve has fixed the
-epoch, the library therefore evaluates the MI on the training rows, because they
-are the larger sample ([Abdelaleem et al.,
-2025a](https://arxiv.org/abs/2506.00330)). Evaluating on more rows also raises
-the $\log N$ ceiling of the estimate and lowers its variance. `mode='rigorous'`
-extrapolates the same training values, so every mode reports the same kind of
-number.
+The held-out curve plays the part that the choice of a bandwidth plays in kernel density estimation. The critic can fit ever finer structure in the training rows, while the held-out rows set the scale of structure that the data support. The MI is a property of the dataset. Once the held-out curve has fixed the epoch, the library therefore evaluates the MI on the training rows, because they are the larger sample ([Abdelaleem et al., 2025a](https://arxiv.org/abs/2506.00330)). Evaluating on more rows also raises the $\log N$ ceiling of the estimate and lowers its variance. The rigorous correction (`rigorous=True`) extrapolates the same training values, so every mode reports the same kind of number.
 
 At the picked epoch, the training value and the held-out value differ. The
 difference widens as the data shrink, because a critic of fixed capacity fits a
@@ -281,19 +268,7 @@ over more than an order of magnitude. The reported numbers come from separate
 computations (the smoothed curve, the picked epoch and the final evaluation on
 the training rows), so they need not agree exactly.
 
-A quantity that cannot be negative is never reported below zero. A network's
-value is reported as 0 when its held-out MI never rose above zero or when its
-training value at the picked epoch came out negative. A conditional MI or
-transfer entropy formed from two networks, an extrapolated value from
-`mode='rigorous'` and a point of a precision curve are reported as 0 when they
-come out negative. The library warns in every case. It keeps the measured value
-in `runs`, under `raw_train_mi` for a network and under `mi_raw` or `te_yx_raw`
-otherwise. Interaction information is signed and is reported as measured. An
-average over repeats of a single network treats a value reported as 0 as a run
-that produced nothing and leaves it out. A repeat of a combination or of a fit
-is a measurement whatever its sign, so the average of such repeats uses the
-measured value of every repeat ([the spread over
-repeats](#the-spread-over-repeats)).
+A quantity that cannot be negative is never reported below zero. A network's value is reported as 0 when its held-out MI never rose above zero or when its training value at the picked epoch came out negative. A conditional MI or transfer entropy formed from two networks, an extrapolated value of the rigorous correction and a point of a precision curve are reported as 0 when they come out negative. The library warns in every case. It keeps the measured value in `runs`, under `raw_train_mi` for a network and under `mi_raw` or `te_yx_raw` otherwise. Interaction information is signed and is reported as measured. An average over repeats of a single network treats a value reported as 0 as a run that produced nothing and leaves it out. A repeat of a combination or of a fit is a measurement whatever its sign, so the average of such repeats uses the measured value of every repeat ([the spread over repeats](#the-spread-over-repeats)).
 
 A quantity combined from separately trained networks takes the value of each
 term from the training and held-out values of that term's network, repeat by
@@ -332,11 +307,7 @@ in $1/N$ to remove the bias of plug-in estimates of the entropy of spike trains.
 
 ### Correcting it
 
-`mode='rigorous'` computes the estimate on disjoint subsets of several sizes and
-extrapolates it to infinite data ([Abdelaleem et al.,
-2025a](https://arxiv.org/abs/2506.00330)). [Holmes and Nemenman
-(2019)](https://doi.org/10.1103/PhysRevE.100.022404) use such subsets to obtain
-error bars for KSG.
+The rigorous correction (`rigorous=True`) computes the estimate on disjoint subsets of several sizes and extrapolates it to infinite data ([Abdelaleem et al., 2025a](https://arxiv.org/abs/2506.00330)). [Holmes and Nemenman (2019)](https://doi.org/10.1103/PhysRevE.100.022404) use such subsets to obtain error bars for KSG.
 
 1. At $\gamma = 1$ the whole dataset is one chunk. Each larger $\gamma$ cuts it
    into $\gamma$ chunks that do not overlap and are estimated on their own. The
@@ -383,19 +354,7 @@ left-out rung and about every value of $\gamma$ that it drops. A ladder with
 fewer than two values of $\gamma$ left reports NaN, or 0 when every rung
 produced nothing.
 
-A fit is reliable when it used at least `min_gamma_points` values of $\gamma$,
-found a linear region and does not move by more than `leverage_threshold` when
-the $\gamma = 1$ points are left out. In `mode='rigorous'`, it must also use no
-$\gamma$ whose estimates are at their ceiling. The leave-one-out check tests
-whether the extrapolation depends on the full-data anchor, independently of the
-scale of the estimates. $R^2$ and the studentised residuals depend on that scale
-and behave badly under this weighted fit, so they are reported beside the fit
-but do not enter the test of reliability. With many samples, the estimates at
-different values of $\gamma$ lie close together. The total variance is then
-small, so $R^2 = 1 - SS_\text{res}/SS_\text{tot}$ becomes small as well. The
-rungs at small $\gamma$ have little noise and dominate the mean squared error.
-Those at large $\gamma$ are noisier by construction and have a large residual
-ratio $e_i/s$ even when the fit is valid.
+A fit is reliable when it used at least `min_gamma_points` values of $\gamma$, found a linear region and does not move by more than `leverage_threshold` when the $\gamma = 1$ points are left out. For plain MI, it must also use no $\gamma$ whose estimates are at their ceiling. The leave-one-out check tests whether the extrapolation depends on the full-data anchor, independently of the scale of the estimates. $R^2$ and the studentised residuals depend on that scale and behave badly under this weighted fit, so they are reported beside the fit but do not enter the test of reliability. With many samples, the estimates at different values of $\gamma$ lie close together. The total variance is then small, so $R^2 = 1 - SS_\text{res}/SS_\text{tot}$ becomes small as well. The rungs at small $\gamma$ have little noise and dominate the mean squared error. Those at large $\gamma$ are noisier by construction and have a large residual ratio $e_i/s$ even when the fit is valid.
 
 The extrapolation removes the part of the bias that changes with the sample
 size. Bias that is the same at every chunk size stays in the intercept. A flat

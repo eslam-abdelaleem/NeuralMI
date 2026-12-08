@@ -3173,7 +3173,7 @@ contain nothing.
 - [x] T-08 The encoders share what they repeat
 
 **A. Public API**
-- [ ] A-01 `rigorous` is one argument of every quantity
+- [x] A-01 `rigorous` is one argument of every quantity
 - [ ] A-02 Each quantity is a function of its own
 - [ ] A-03 `lag` and `pairwise` are arguments of the functions that allow them
 - [ ] A-04 `permutation` is one argument

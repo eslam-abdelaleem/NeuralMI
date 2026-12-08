@@ -1037,6 +1037,11 @@ def _translate_run(node: ast.Call, names):
     if mode == 'lag' and 'lag' not in keywords:
         notes.append("mode='lag' without its config is an error today, and the new form has no such call")
     for name in list(keywords):
+        if name == 'rigorous':
+            # A step of every function since A-01: rigorous=True or rigorous=Rigorous(...), whatever the mode.
+            keywords.pop(name)
+            new.add('rigorous')
+            continue
         if name in MODE_CONFIGS:
             fields = _fields(keywords.pop(name), names)
             if name != mode:

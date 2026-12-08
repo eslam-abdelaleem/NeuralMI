@@ -86,7 +86,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     for 21 corrected lags. The runs of a permutation test count, and the grid of dimensionality that the reference
     fit chooses makes its number a lower bound."""
     from neural_mi.analysis.modes import networks_of
-    assert networks_of('rigorous', None, {}) == (55, True)
+    assert networks_of('estimate', None, {'rigorous': True}) == (55, True)
     assert networks_of('conditional', None, {'rigorous': True}) == (110, True)
     assert networks_of('lag', None, {'lag_range': range(-10, 11), 'rigorous': True}) == (1155, True)
     assert networks_of('transfer', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True}) == (24, True)

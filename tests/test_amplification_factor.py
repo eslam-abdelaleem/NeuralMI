@@ -241,7 +241,7 @@ class TestQuantitiesThatCannotBeNegative:
         assert rows[0]['te_yx'] == 0.0 and rows[0]['te_yx_raw'] == pytest.approx(-0.2)
         assert rows[0]['directionality_index'] == pytest.approx(1.0)
 
-    @pytest.mark.parametrize('quantity, floored', [('rigorous', True), ('conditional', True),
+    @pytest.mark.parametrize('quantity, floored', [('estimate', True), ('conditional', True),
                                                    ('interaction', False)])
     def test_an_extrapolated_value(self, quantity, floored):
         from neural_mi.analysis.modes import MODES

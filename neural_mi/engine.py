@@ -40,7 +40,7 @@ from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
-    Interaction, Pairwise, as_config, LABELS,
+    Interaction, Pairwise, as_config, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
@@ -203,15 +203,15 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     return merge_results(parts, full_grid, params)
 
 
-def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dict], rigorous):
+def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dict]):
     """The streams and the quantity of a call that names its quantity (``run(_quantity=...)``, which the named
     functions set).
 
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
     the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid.
     When ``mode`` names a single estimate of plain MI, the quantity sets it. A quantity of several terms runs the mode of
-    its terms, and a quantity of one term runs ``'rigorous'`` with the correction, ``'sweep'`` with a grid and
-    ``'estimate'`` otherwise. A mode that names its own quantity refuses another one.
+    its terms, and a quantity of one term runs ``'sweep'`` with a grid and ``'estimate'`` otherwise. A mode that
+    names its own quantity refuses another one.
     Returns ``(x_data, y_data, w_data, streams, quantity, mode, sweep_grid)``.
     """
     streams = None
@@ -244,7 +244,7 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
             mode = next(name for name, spec in MODES.items() if spec.quantity is not None
                         and spec.quantity.terms == kind.terms)
         else:
-            mode = 'rigorous' if rigorous is not None else ('sweep' if sweep_grid else 'estimate')
+            mode = 'sweep' if sweep_grid else 'estimate'
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
         mode, sweep_grid
 
@@ -437,7 +437,7 @@ def run(
     estimator: Optional[Union[Estimator, str, Dict[str, Any]]] = None,
     output: Optional[Union[Output, Dict[str, Any]]] = None,
     sweep_grid: Optional[Dict[str, list]] = None,
-    rigorous: Optional[Union[Rigorous, Dict[str, Any]]] = None,
+    rigorous: Union[bool, Rigorous] = False,
     precision: Optional[Union[Precision, Dict[str, Any]]] = None,
     lag: Optional[Union[Lag, Dict[str, Any]]] = None,
     transfer: Optional[Union[Transfer, Dict[str, Any]]] = None,
@@ -483,7 +483,7 @@ def run(
         that consecutive rows are consecutive steps, so their chunks are contiguous and the
         leak checks of the split apply. On the same arrays and seed the two can therefore
         differ with a random split and an evaluation subset.
-    mode : {'estimate', 'sweep', 'rigorous', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
+    mode : {'estimate', 'sweep', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
     processing : Processing or dict, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
@@ -508,11 +508,13 @@ def run(
         setting. Every combination of values is one configuration and
         ``run_id`` repeats each one. What each analysis accepts is its row of
         ``analysis.modes.ANALYSES``.
-    rigorous, precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config or dict, optional
-        Mode-specific parameters. Only the one matching ``mode`` is used, except
-        ``rigorous``, which asks for the rigorous correction in every other mode
-        whose analysis accepts it. E.g.
-        ``rigorous=Rigorous(confidence_level=0.68)``,
+    rigorous : bool or Rigorous, default=False
+        Extrapolates each repeat to infinite data (the rigorous correction) in
+        every analysis that accepts it (``analysis.modes.ANALYSES``). ``True``
+        takes the defaults of the fit, and ``Rigorous(...)`` sets them, e.g.
+        ``rigorous=Rigorous(confidence_level=0.68)``.
+    precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config or dict, optional
+        Mode-specific parameters. Only the one matching ``mode`` is used. E.g.
         ``precision=Precision(tau_grid=[...])``,
         ``transfer=Transfer(history_window=10)`` (or ``Transfer(history_window=10, w_data=w)`` for conditional TE),
         ``conditional=Conditional(w_data=w)``,
@@ -574,7 +576,7 @@ def run(
     >>> import neural_mi as nmi
     >>> from neural_mi import Model, Training, Split, Processing, Rigorous
     >>> results = nmi.run(
-    ...     x_raw, y_raw, mode='rigorous',
+    ...     x_raw, y_raw,
     ...     processing=Processing(x='continuous', x_params={'window_size': 1}),
     ...     model=Model(embedding_dim=16, hidden_dim=64),
     ...     training=Training(batch_size=128),
@@ -584,11 +586,13 @@ def run(
     ... )
     """
     started = time.time()
+    check_form('run', 'rigorous', rigorous)
+    correction = Rigorous() if rigorous is True else (rigorous or None)
     with call_verbosity(verbose), collect_repeats(), one_call():
         call = resolve_call(
             x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
-            configs={'rigorous': rigorous, 'precision': precision, 'lag': lag, 'transfer': transfer,
+            configs={'rigorous': correction, 'precision': precision, 'lag': lag, 'transfer': transfer,
                      'dimensionality': dimensionality, 'conditional': conditional, 'interaction': interaction,
                      'pairwise': pairwise},
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
@@ -695,7 +699,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     estimator = Estimator(name=estimator) if isinstance(estimator, str) else as_config(estimator, Estimator)
     grid = _normalise_grid(sweep_grid)
     x_data, y_data, w_given, named_streams, request, mode, grid = _call_quantity(
-        x_data, y_data, quantity, mode, grid, configs.get('rigorous'))
+        x_data, y_data, quantity, mode, grid)
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
@@ -720,12 +724,9 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         settings.update(_check_settings(preprocessing))
     reading = processing.settings() if processing is not None else {}
 
-    # The config of the mode. Rigorous(...) is the config of mode='rigorous' and the rigorous correction of every
-    # other mode.
-    correction = (as_config(configs['rigorous'], Rigorous)
-                  if configs.get('rigorous') is not None and not spec.extrapolates else None)
-    stray = [name for name, cfg in configs.items()
-             if cfg is not None and name != mode and not (name == 'rigorous' and correction is not None)]
+    # The config of the mode, and the rigorous correction (Rigorous), which every analysis that accepts it reads.
+    correction = configs.get('rigorous')
+    stray = [name for name, cfg in configs.items() if cfg is not None and name != mode and name != 'rigorous']
     if stray:
         warnings.warn(
             f"Mode config(s) {stray} were provided for a call with mode='{mode}' and are "
@@ -736,17 +737,12 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     given_mode = mode_cfg.settings() if mode_cfg is not None else {}
     w_data = given_mode.pop('w_data', None)
     if correction is not None:
-        if given_mode.get('rigorous'):
-            raise ValueError(
-                f"The call asks for the rigorous correction twice, with rigorous=Rigorous(...) and with "
-                f"{type(mode_cfg).__name__}(rigorous=True). Give its settings in one of the two."
-            )
         given_mode.update(correction.settings(), rigorous=True)
     if request is None and spec.quantity is not None and spec.quantity.offsets is not None:
         # mode='transfer' estimates transfer entropy with the windows of its config or of the grid.
         request = _config_quantity(spec.quantity, mode_cfg, grid, mode)
     kind, parameters = resolve_quantity(request) if request is not None else (spec.quantity or QUANTITIES['mi'], {})
-    corrected = spec.extrapolates or bool(given_mode.get('rigorous'))
+    corrected = bool(given_mode.get('rigorous'))
     fit = {name: value for name, value in given_mode.items() if name in RIGOROUS_SETTINGS}
     own = {name: value for name, value in given_mode.items()
            if name in spec.settings and name not in RIGOROUS_SETTINGS and name != 'rigorous'}

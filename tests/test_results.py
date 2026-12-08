@@ -53,7 +53,7 @@ class TestResults:
 
     @patch('matplotlib.pyplot.show')
     def test_plot_rigorous_without_a_ladder_raises(self, mock_show):
-        r = rf.make_results('rigorous', [{'config_id': 0, 'run_id': 0, 'mi': 0.5}])
+        r = rf.make_results('estimate', [{'config_id': 0, 'run_id': 0, 'mi': 0.5}], rigorous=True)
         with pytest.raises(ValueError, match="no extrapolation to draw"):
             r.plot()
 
@@ -94,7 +94,7 @@ class TestResults:
                                'is_reliable': True}], units='nats')
         r.summary()
         captured = capsys.readouterr().out
-        assert "rigorous" in captured
+        assert "mode = 'estimate', rigorous=True" in captured
         assert "0.8000" in captured
         assert "0.0500" in captured   # CI half-width
         assert "0.0900" in captured   # PI half-width

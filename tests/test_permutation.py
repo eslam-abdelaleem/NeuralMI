@@ -173,7 +173,7 @@ class TestNPermutationsDefault:
         x, y = _pair()
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = nmi.run(x, y, mode='rigorous', model=_MODEL, training=_TRAINING, permutation_test=True,
+            result = nmi.run(x, y, model=_MODEL, training=_TRAINING, permutation_test=True,
                              n_permutations=2, rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
                              n_workers=1, show_progress=False)
         assert 'p_value' in result.dataframe.columns
@@ -182,14 +182,14 @@ class TestNPermutationsDefault:
     def test_rigorous_difference_quantities_run_a_permutation_test(self, mode):
         rng = np.random.default_rng(0)
         x, y, w = (rng.standard_normal((300, 1)).astype(np.float32) for _ in range(3))
-        ladder = dict(rigorous=True, gamma_range=range(1, 3), min_gamma_points=2)
-        cfg = {'conditional': {'conditional': nmi.Conditional(w_data=w, **ladder)},
-               'interaction': {'interaction': nmi.Interaction(w_data=w, **ladder)},
-               'transfer': {'transfer': nmi.Transfer(history_window=2, **ladder)}}[mode]
+        cfg = {'conditional': {'conditional': nmi.Conditional(w_data=w)},
+               'interaction': {'interaction': nmi.Interaction(w_data=w)},
+               'transfer': {'transfer': nmi.Transfer(history_window=2)}}[mode]
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             result = nmi.run(x, y, mode=mode, model=_MODEL, training=_TRAINING, permutation_test=True,
-                             n_permutations=2, n_workers=1, show_progress=False, **cfg)
+                             n_permutations=2, n_workers=1, show_progress=False,
+                             rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **cfg)
         assert 'p_value' in result.dataframe.columns
 
 

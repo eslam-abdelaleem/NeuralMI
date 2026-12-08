@@ -223,7 +223,7 @@ def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
     x, t_x, y, t_y = _pair(n_windows=2000, broken=(0, 1, 2))
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='rigorous', processing=_processing(t_x, t_y), estimator='ksg', seed=0,
+        result = nmi.run(x, y, rigorous=True, processing=_processing(t_x, t_y), estimator='ksg', seed=0,
                          show_progress=False)
     assert result.runs['window_retention'].iloc[0] == pytest.approx(0.4, abs=0.01)
     assert {'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)

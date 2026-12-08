@@ -35,16 +35,15 @@ def _data():
 
 
 def _mode_kwargs(mode, w, rigorous=False):
-    fit = dict(rigorous=True, **_RIGOROUS_FIT) if rigorous else {}
-    return {
+    correction = {'rigorous': nmi.Rigorous(**_RIGOROUS_FIT)} if rigorous else {}
+    return correction | {
         'estimate': {},
         'sweep': {},
-        'rigorous': {'rigorous': nmi.Rigorous(**_RIGOROUS_FIT)},
         'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
         'precision': {'precision': nmi.Precision(tau_grid=[0.0, 0.5])},
-        'conditional': {'conditional': nmi.Conditional(w_data=w, **fit)},
-        'interaction': {'interaction': nmi.Interaction(w_data=w, **fit)},
-        'transfer': {'transfer': nmi.Transfer(history_window=2, **fit)},
+        'conditional': {'conditional': nmi.Conditional(w_data=w)},
+        'interaction': {'interaction': nmi.Interaction(w_data=w)},
+        'transfer': {'transfer': nmi.Transfer(history_window=2)},
         'pairwise': {},
         'dimensionality': {'dimensionality': nmi.Dimensionality(n_restarts=2, reference_dim=4,
                                                                 embedding_dims=[1, 2])},
@@ -162,8 +161,8 @@ def test_every_mode_follows_the_contract(mode, grid_name):
 
 
 @pytest.mark.parametrize('grid_name', ['none', 'repeats', 'configs'])
-@pytest.mark.parametrize('mode', ['conditional', 'interaction', 'transfer'])
-def test_rigorous_difference_quantities_follow_the_contract(mode, grid_name):
+@pytest.mark.parametrize('mode', ['estimate', 'conditional', 'interaction', 'transfer'])
+def test_rigorous_quantities_follow_the_contract(mode, grid_name):
     result = _run(mode, grid_name, rigorous=True)
     _check(result, mode, grid_name)
     config_keys, n_configs, _, n_repeats = _expected_shape(mode, grid_name)
@@ -181,20 +180,20 @@ def test_rigorous_difference_quantities_follow_the_contract(mode, grid_name):
 
 
 def test_rigorous_repeats_are_separate_extrapolations():
-    result = _run('rigorous', 'repeats')
+    result = _run('estimate', 'repeats', rigorous=True)
     assert len(result.runs) == 2
     ladder = result.details[0]['trainings']
     assert sorted(ladder['run_id'].unique()) == [0, 1]
     assert math.isnan(result.dataframe['mi_error'].iloc[0])
 
 
-@pytest.mark.parametrize('mode', ['rigorous', 'conditional', 'sweep', 'lag', 'pairwise',
-                                  'dimensionality'])
-def test_a_processor_grid_windows_each_setting(mode):
+@pytest.mark.parametrize('mode, rigorous', [('estimate', True), ('conditional', False), ('sweep', False),
+                                            ('lag', False), ('pairwise', False), ('dimensionality', False)])
+def test_a_processor_grid_windows_each_setting(mode, rigorous):
     """Each processor setting windows the data its own way: at window_size=2 the
     networks see half as many windows as at 1. A mode that windowed once and
     only relabelled the rows would report the same sizes for both."""
-    result = _run(mode, 'processor')
+    result = _run(mode, 'processor', rigorous=rigorous)
     assert list(result.dataframe['window_size'].unique()) == [1, 2]
     if 'eval_size' in result.runs.columns:
         sizes = result.runs.groupby('window_size')['eval_size'].max()
@@ -215,10 +214,10 @@ def test_a_processor_key_without_a_processor_is_refused():
 
 def test_rigorous_difference_quantities_refuse_embeddings():
     x, y, w = _data()
-    for mode in ('conditional', 'rigorous'):
+    for mode, rigorous in (('conditional', False), ('estimate', True)):
         with pytest.raises(ValueError, match="not available"):
             nmi.run(x, y, mode=mode, output=nmi.Output(return_embeddings=True),
-                    **_COMMON, **_mode_kwargs(mode, w))
+                    **_COMMON, **_mode_kwargs(mode, w, rigorous))
 
 
 @pytest.mark.parametrize('mode', ['estimate', 'sweep', 'lag', 'dimensionality'])

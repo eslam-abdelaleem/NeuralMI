@@ -81,7 +81,7 @@ def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
 def test_conditional_w_split(capture_engine):
     w = [[0.0]]
     nmi.run([[1]], [[1]], mode='conditional',
-            conditional=Conditional(w_data=w, rigorous=True))
+            conditional=Conditional(w_data=w), rigorous=True)
     call = capture_engine['call']
     assert call.streams['w'].data == w
     # The call asks for the correction. Its settings are filled when the record is checked.

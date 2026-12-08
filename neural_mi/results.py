@@ -389,7 +389,8 @@ class Results:
         units = setting(self.params, 'output_units')
         df = self.dataframe
         print(sep)
-        print(f"  NeuralMI Results  |  mode = '{self.mode}'")
+        # A result of the rigorous correction says so beside its mode, as the call asked for it.
+        print(f"  NeuralMI Results  |  mode = '{self.mode}'" + (", rigorous=True" if self._is_rigorous() else ""))
         print(sep)
         quantity = self.params.get('quantity')
         if quantity:
