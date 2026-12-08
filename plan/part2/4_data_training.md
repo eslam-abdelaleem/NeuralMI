@@ -1028,6 +1028,8 @@ out of the result dict under the keys `_trainer`, `_dataset`, `_frozen_eval_x` a
 
 **Done when.** `grep -rn "trainer\._" neural_mi/analysis/` shows nothing.
 
+**As executed.** `evaluate` is `_safe_eval_mi` under a public name, with `max_rows` in place of `max_samples`. It keeps `all_rows`. The trainer evaluates every row in blocks, but the sweep of `mode='precision'` draws one random subset of `max_rows` rows when its rows are more. The record is `TrainingRun` of `training/trainer.py`. Its field `trainer` holds the trainer when the task keeps its network. `run_training_task` then returns the record under `TRAINED_KEY` of `analysis/task.py`. The attribute `last_train_indices` and the keys `_trainer`, `_dataset`, `_frozen_eval_x` and `_frozen_eval_y` are gone. The tests that call `train()` read the field `results` of the record. `mode='dimensionality'` reads no private part of the trainer since T-01.
+
 ### T-06 `run_training_task` becomes a short function
 
 **Why.** After E-05 and E-13 the function still infers the sizes of the inputs (task.py:244-289),

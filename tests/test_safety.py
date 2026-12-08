@@ -114,7 +114,7 @@ def test_nan_streak_raises_training_error(streak):
     """Training(nan_streak=...) consecutive NaN epochs, 3 by default, must raise TrainingError, and each
     epoch before it warns.
 
-    We mock Trainer._safe_eval_mi() to return NaN so that the real PyTorch
+    We mock Trainer.evaluate() to return NaN so that the real PyTorch
     training step can still run (and compute valid gradients) while the
     *evaluation* path always reports NaN MI — triggering the streak counter.
     """
@@ -141,12 +141,12 @@ def test_nan_streak_raises_training_error(streak):
 
     limit = streak or default_of('nan_streak')
     settings = {} if streak is None else {'nan_streak': streak}
-    with patch.object(Trainer, '_safe_eval_mi', return_value=float('nan')), \
+    with patch.object(Trainer, 'evaluate', return_value=float('nan')), \
             warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 1 to {limit}\).*"
                                                 rf"Training\(nan_streak={limit}\)"):
-            trainer.train(ds, train_settings(n_epochs=10, batch_size=32, patience=100, show_progress=False, **settings))
+            trainer.train(ds, train_settings(n_epochs=10, batch_size=32, patience=100, show_progress=False, **settings)).results
     streaks = [str(w.message) for w in caught if 'consecutive NaN streak' in str(w.message)]
     assert len(streaks) == limit - 1 and f'of Training(nan_streak={limit})' in streaks[0]
 

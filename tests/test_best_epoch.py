@@ -45,7 +45,7 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
     """Train with the held-out values replaced by `curve`. Returns the results, the network's
     fingerprint at every epoch, and the fingerprints behind every train-side evaluation, in order."""
     at_epoch, train_side = [], []
-    evaluate, blocks = Trainer._safe_eval_mi, Trainer._eval_blocks
+    evaluate, blocks = Trainer.evaluate, Trainer._eval_blocks
 
     def held_out(trainer, x, y, max_samples, all_rows=False):
         if len(y) == N_TEST and len(at_epoch) < len(curve):
@@ -58,7 +58,7 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
             train_side.append(_fingerprint(trainer.model))
         return blocks(trainer, x, y, max_samples)
 
-    monkeypatch.setattr(Trainer, '_safe_eval_mi', held_out)
+    monkeypatch.setattr(Trainer, 'evaluate', held_out)
     monkeypatch.setattr(Trainer, '_eval_blocks', train)
     torch.manual_seed(0)
     net = MLP(input_dim=3, hidden_dim=8, embedding_dim=4, n_layers=1)
@@ -66,7 +66,7 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
                       torch.optim.Adam(net.parameters(), lr=1e-2), torch.device('cpu'),
                       custom_smoothing_fn=custom_smoothing_fn, split_seed=0)
     x = torch.randn(N, 3)
-    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), train_settings(n_epochs=len(curve), batch_size=32, patience=1000, split_mode='random', verbose=False, show_progress=False, **kwargs))
+    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), train_settings(n_epochs=len(curve), batch_size=32, patience=1000, split_mode='random', verbose=False, show_progress=False, **kwargs)).results
     return results, at_epoch, train_side
 
 

@@ -103,7 +103,7 @@ def test_split_seed_isolates_the_split_from_other_draws():
         trainer = Trainer(SeparableCritic(embedding_net_x=net), lambda s, **k: s.mean(),
                           torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'), split_seed=11)
         data = RowsDataset(torch.randn(300, 3), torch.randn(300, 3))
-        trainer.train(data, train_settings(n_epochs=1, batch_size=32, verbose=False, show_progress=False))
-        return trainer.last_train_indices
+        return trainer.train(data, train_settings(n_epochs=1, batch_size=32, verbose=False,
+                                                  show_progress=False)).train_rows
 
     assert np.array_equal(split_of(0), split_of(17))

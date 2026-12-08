@@ -14,7 +14,7 @@ import pandas as pd
 from typing import Dict, Any, List, Union
 
 from neural_mi.defaults import setting
-from neural_mi.analysis.task import make_task, run_training_task
+from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
 from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import _floor_at_zero, _produced, pair_plan
 from neural_mi.analysis.grid import merge_grid_values, split_grid
@@ -129,14 +129,13 @@ def run_precision_analysis(
     # The settings arrive resolved, as for every analysis.
     params = dict(base_params)
     # The plan of the pair, built here when its rows do not shift. Rows that shift stay unbuilt, and the
-    # trainer keeps the rows at offset 0 for the corruption below (_frozen_eval_x).
+    # record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
     plan = pair_plan(x_data, y_data, params)
     plan = plan if plan.shift else plan.materialize()
     [task] = with_device([make_task(TermRows(plan, PAIR), params, keep_trained=True)], 1)
     baseline_results = run_training_task(task)
-    trainer = baseline_results.pop('_trainer')
-    dataset = baseline_results.pop('_dataset')
-    train_idx = trainer.last_train_indices
+    run = baseline_results.pop(TRAINED_KEY)
+    trainer = run.trainer
     device = trainer.device
     baseline_mi = baseline_results['train_mi']
     model_path = baseline_results.get('model_path')
@@ -147,14 +146,11 @@ def run_precision_analysis(
     # the reported MI consistent with every other mode, which also uses train_mi.
     logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupt_target}'...")
     trainer.model.eval()
-    # Read through the frozen pre-shift snapshot when shifting was active
-    # (dataset.x_data/.y_data would otherwise reflect whichever shift was
-    # last applied during training, not the canonical original data this
-    # sweep corrupts).
-    _corrupt_x_source = baseline_results.get('_frozen_eval_x', dataset.x_data)
-    _corrupt_y_source = baseline_results.get('_frozen_eval_y', dataset.y_data)
-    x_train_raw = _corrupt_x_source[train_idx, ...]
-    y_train_raw = _corrupt_y_source[train_idx, ...]
+    # The rows that the network was scored on (TrainingRun): after a shift the
+    # rows of the dataset hold the windows of the last shift drawn, not the
+    # rows that this sweep corrupts.
+    x_train_raw = run.x[run.train_rows, ...]
+    y_train_raw = run.y[run.train_rows, ...]
     max_eval = setting(base_params, 'max_eval_samples')
 
     results_list = []
@@ -186,7 +182,7 @@ def run_precision_analysis(
                        if corrupt_target in ('x', 'both') else x_train_raw)
                 y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws, offset=pad_y)
                        if corrupt_target in ('y', 'both') else y_train_raw)
-                mis.append(trainer._safe_eval_mi(x_c.to(device), y_c.to(device), max_eval))
+                mis.append(trainer.evaluate(x_c.to(device), y_c.to(device), max_eval))
                 sample = {'tau': tau, 'mi': mis[-1]}
                 if noise:
                     sample['noise_sample'] = len(mis) - 1

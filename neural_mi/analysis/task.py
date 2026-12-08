@@ -44,7 +44,8 @@ class Task:
     settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``run_id``
     give the seed of its network (neural_mi/seeds.py). ``labels`` name the file of its saved network.
     ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
-    ``keep_trained`` returns the trainer and the dataset with the result, for ``mode='precision'``.
+    ``keep_trained`` returns the record of the training run with the trainer under ``TRAINED_KEY``, for
+    ``mode='precision'``.
     ``time_steps`` times training steps instead of training (:func:`neural_mi.analysis.runner.choose_device`).
     """
     rows: Any
@@ -55,6 +56,11 @@ class Task:
     term: bool = False
     keep_trained: bool = False
     time_steps: bool = False
+
+
+# The key of the result of a task that keeps its network (Task.keep_trained): the record of its training run
+# (neural_mi.training.trainer.TrainingRun), with the trainer.
+TRAINED_KEY = '_trained'
 
 
 def make_task(rows: Any, params: Dict[str, Any], *, role: str = '', term: bool = False,
@@ -373,7 +379,8 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     _save_path = params.get('save_best_model_path')
 
     # The trainer reads every setting of the task from its settings, with the defaults of the schema.
-    results = trainer.train(dataset, params)
+    run = trainer.train(dataset, params)
+    results = run.results
     results['device'] = str(device)
 
     # Save the best epoch's network with what rebuilding it needs, under a name
@@ -384,13 +391,11 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     # Optionally extract embeddings from the trained model.
     # Uses the full dataset in original sample order, no capping, no shuffling —
     # so the returned arrays align index-for-index with the caller's raw data.
-    # Reads through the frozen pre-shift snapshot when one was taken (the rows
-    # shifted): dataset.x_data/.y_data reflect whatever shift was last applied
-    # during training, not the canonical view best_model_state was scored
-    # against.
+    # Reads the rows that evaluation read (TrainingRun): after a shift, the rows
+    # of the dataset hold the windows of the last shift drawn, not the rows
+    # that the network was scored on.
     if setting(params, 'return_embeddings'):
-        _all_x = results.get('_frozen_eval_x', dataset.x_data)
-        _all_y = results.get('_frozen_eval_y', dataset.y_data)
+        _all_x, _all_y = run.x, run.y
         if _all_y is None:
             # Unreachable through run(). Only 'dimensionality' and 'pairwise'
             # accept y_data=None, and both build their own second side before
@@ -440,20 +445,13 @@ def run_training_task(task: Task) -> Dict[str, Any]:
                     results['embeddings_rotation_y'] = _rot['rotation_y']
                 logger.debug("Computed rotated embeddings (whitening=%r).", _whitening)
 
-    frozen_x = results.pop('_frozen_eval_x', None)
-    frozen_y = results.pop('_frozen_eval_y', None)
-
     final_result = {**_reported(params), **results, IDENTITY_KEY: _rows}
     if task.keep_trained:
         # mode='precision' evaluates this network again on corrupted copies of
-        # its training rows, so it needs the trainer, the dataset and, when the
-        # windows were shifted during training, the pre-shift snapshot the
-        # network was scored on.
-        final_result['_trainer'] = trainer
-        final_result['_dataset'] = dataset
-        if frozen_x is not None:
-            final_result['_frozen_eval_x'] = frozen_x
-            final_result['_frozen_eval_y'] = frozen_y
+        # its training rows, so it needs the trainer, the training rows and the
+        # rows that the network was scored on.
+        run.trainer = trainer
+        final_result[TRAINED_KEY] = run
 
     # Window retention belongs with the per-task numbers instead of on the run
     # as a whole: it varies per task, systematically so across a window_size

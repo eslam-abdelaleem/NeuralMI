@@ -3167,7 +3167,7 @@ contain nothing.
 - [x] T-02 `train()` takes the settings as one object
 - [x] T-03 Evaluation in blocks is one function
 - [x] T-04 The checkpoint keeper, the diagnosis and the embedding tracker leave `train()`
-- [ ] T-05 Precision and dimensionality use public hooks of the trainer
+- [x] T-05 Precision and dimensionality use public hooks of the trainer
 - [ ] T-06 `run_training_task` becomes a short function
 - [ ] T-07 Small repairs in the trainer and the critics
 - [ ] T-08 The encoders share what they repeat

@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: precision mode uses public hooks of the trainer
+
+`mode='precision'` evaluates its trained network again on corrupted copies of its training rows. It read the private method `_safe_eval_mi` and the attribute `last_train_indices` of the trainer. It took the trainer, the dataset and the frozen evaluation rows out of the result of the task under four private keys. The trainer now has the public method `evaluate(x, y, max_rows, all_rows=False)`. `train()` returns a record (`TrainingRun`) with the results, the training rows of the split and the rows that evaluation read. A task that keeps its network returns this record with the trainer under one key (`TRAINED_KEY`). The embeddings of `return_embeddings` read the same rows. No number of the snapshot changed.
+
 ### Changed: a strided row whose moved row is missing stays unmoved
 
 Rows of a quantity over time that a `stride` thins and that shift are built at every step, in groups of `stride` rows, one for each phase. The builder kept or dropped such rows in whole groups, so a group was dropped when any of its phases read a missing row of the grid. With scattered missing samples this dropped more rows than needed. At 5 % of the samples missing one by one, storage over a history of 3 rows with `stride=3` kept 73.9 % of its rows (`plan/part2/established/strided_rows_next_to_a_hole.py`). A group is now kept when its unmoved row reads no missing row. At a phase whose moved row reads a missing row, the row stays unmoved for that epoch. The same call now keeps 81.6 % of its rows. A moved window on a grid in time follows the same rule. The owner decided this on 8 Dec 2026. A call whose rows do not shift, or whose stream has no missing row, keeps the rows that it kept before.

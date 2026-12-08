@@ -44,21 +44,21 @@ class TestSafeEvalMi:
     def test_small_sets_are_one_evaluation(self):
         trainer = _trainer()
         x, y = _rows(40)
-        assert trainer._safe_eval_mi(x, y, 40, all_rows=True) == pytest.approx(trainer._eval_mi(x, y))
+        assert trainer.evaluate(x, y, 40, all_rows=True) == pytest.approx(trainer._eval_mi(x, y))
 
     def test_large_train_side_sets_average_interleaved_blocks(self):
         trainer = _trainer()
         x, y = _rows(10)
         blocks = [torch.arange(b, 10, 3) for b in range(3)]           # sizes 4, 3, 3
         expected = np.average([trainer._eval_mi(x[i], y[i]) for i in blocks], weights=[len(i) for i in blocks])
-        assert trainer._safe_eval_mi(x, y, 4, all_rows=True) == pytest.approx(expected)
+        assert trainer.evaluate(x, y, 4, all_rows=True) == pytest.approx(expected)
 
     def test_without_all_rows_one_random_subset(self, monkeypatch):
         trainer = _trainer()
         sizes = []
         evaluate = trainer._eval_mi
         monkeypatch.setattr(trainer, '_eval_mi', lambda x, y: sizes.append(len(x)) or evaluate(x, y))
-        trainer._safe_eval_mi(*_rows(10), 4)
+        trainer.evaluate(*_rows(10), 4)
         assert sizes == [4]
 
 
@@ -66,7 +66,7 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(RowsDataset(x, y), train_settings(n_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs))
+        return _trainer().train(RowsDataset(x, y), train_settings(n_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs)).results
 
     def test_default_is_unchanged(self):
         results = self._train(max_eval_samples=50)
@@ -117,8 +117,8 @@ class TestHeldOutRows:
                           torch.device('cpu'), split_seed=3)
         kwargs = {'n_epochs': 3, 'batch_size': 64, 'max_eval_samples': 100,
                   'output_units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
-        results = trainer.train(self._data(), train_settings(**kwargs))
-        return seen, results, trainer
+        run = trainer.train(self._data(), train_settings(**kwargs))
+        return seen, run.results, run
 
     def test_every_epoch_scores_the_same_rows(self, monkeypatch):
         seen, _, _ = self._held_out_rows(monkeypatch, 100, train_subset_size=150)
@@ -138,9 +138,9 @@ class TestHeldOutRows:
 
     @pytest.mark.parametrize('split_mode, contiguous', [('blocked', True), ('random', False)])
     def test_training_subset_follows_the_split_too(self, monkeypatch, split_mode, contiguous):
-        seen, _, trainer = self._held_out_rows(monkeypatch, 150, train_subset_size=150, split_mode=split_mode)
+        seen, _, run = self._held_out_rows(monkeypatch, 150, train_subset_size=150, split_mode=split_mode)
         runs = np.sum(np.diff(seen[-1]) > 1) + 1                        # the reported value's rows
-        train = np.sort(trainer.last_train_indices)
+        train = np.sort(run.train_rows)
         starts = train[np.r_[0, np.flatnonzero(np.diff(train) > 1) + 1]]
         drawn_from = len(np.unique(np.searchsorted(starts, seen[-1], side='right')))
         # One stretch per training segment it draws from. A segment of a few rows

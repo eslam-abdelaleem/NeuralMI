@@ -8,6 +8,7 @@ import torch
 from unittest.mock import patch
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import PAIR, TermRows
+from neural_mi.training.trainer import TrainingRun
 
 # Window shifting disabled so the tests see fixed rows.
 MODEL_TEST = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
@@ -184,7 +185,8 @@ def test_task_parameter_routing():
     # We patch Trainer.train to intercept the call and check the settings it receives
     with patch('neural_mi.analysis.task.Trainer.train') as mock_train:
         # Mock train to return dummy results
-        mock_train.return_value = {'train_mi': 1.0, 'test_mi': 1.0, 'test_mi_history': [1.0]}
+        mock_train.return_value = TrainingRun({'train_mi': 1.0, 'test_mi': 1.0, 'test_mi_history': [1.0]},
+                                              np.arange(1), None, None)
         
         # Run the task
         run_training_task(Task(TermRows(pair_plan(x_data, y_data, params), PAIR), params))
