@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the dimensionality mode trains every view from the plan of its pair
+
+Each pair of views of `mode='dimensionality'` becomes the plan of its pair (`estimate.pair_plan`): rows built already, or the raw streams that each task windows when `shift_windows` is on. The fits of every view go to the runner in one list, with the grid handling of `estimate.grid_tasks` in place of the private method of `ParameterSweep`. The shared split counts the rows of the plan. No number changes.
+
 ### Changed: pairwise trains from one plan of two channels for each pair
 
 `run_pairwise_mi` builds the plan of X and Y once and gives each channel pair the plan of its two channels (`select_channels` in `data/plan.py`). The tasks of every pair and every repeat go to the runner in one list, so the workers serve them together. The self map and the cross map share one path, and the self map still writes each value on both sides of the diagonal. No number changes.

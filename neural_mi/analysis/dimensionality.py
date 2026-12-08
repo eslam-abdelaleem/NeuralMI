@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 import torch
 
-from .sweep import ParameterSweep
+from neural_mi.analysis.estimate import grid_tasks, pair_plan
 from neural_mi.defaults import setting
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import generator as seed_generator, network_seed
@@ -32,7 +32,7 @@ from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
-from neural_mi.data.plan import count_rows
+from neural_mi.data.plan import PAIR, TermRows
 from neural_mi.data.rows import row_geometry
 from neural_mi.training.trainer import Trainer
 
@@ -82,13 +82,10 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_mi_fraction: float
 # ---------------------------------------------------------------------------
 
 def _n_samples_for_shared_split(x_data, y_data, analysis_params: Dict[str, Any]) -> int:
-    """Number of rows the shared train/test split is computed over.
-
-    For windowed data it is ``x_data.shape[0]``. When each fit windows raw
-    streams itself it is the count of rows their plan holds
-    (:func:`~neural_mi.data.plan.count_rows`).
-    """
-    return count_rows(x_data, y_data, analysis_params)
+    """Number of rows the shared train/test split is computed over: the rows of the plan of the pair
+    (:func:`neural_mi.analysis.estimate.pair_plan`), the rows given or those that each fit windows from
+    raw streams."""
+    return len(pair_plan(x_data, y_data, analysis_params))
 
 
 def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int) -> Tuple[np.ndarray, np.ndarray]:
@@ -300,13 +297,15 @@ def _default_grid(pr: float, *, grid_reach: float, grid_small: int, grid_medium:
 
 def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n_restarts: int,
          n_workers: int) -> List[Dict[str, Any]]:
-    """Train ``n_restarts`` networks at every k of every view, all in one list of tasks."""
+    """Train ``n_restarts`` networks at every k of every view, all in one list of tasks. Each view is the
+    plan of its pair (:func:`neural_mi.analysis.estimate.pair_plan`): rows built already, or raw streams that
+    each task windows."""
     tasks = []
     for split_id, x_a, x_b, params in views:
-        sweep = ParameterSweep(x_data=x_a, y_data=x_b,
-                               base_params=with_model_labels(params, split_id=split_id))
+        labelled = with_model_labels(params, split_id=split_id)
+        rows = TermRows(pair_plan(x_a, x_b, labelled), PAIR)
         grid = {'embedding_dim': list(ks), 'run_id': list(range(n_restarts))}
-        for task_x, task_y, task_params, task_id in sweep._prepare_tasks(grid):
+        for task_x, task_y, task_params, task_id in grid_tasks(rows, None, labelled, grid):
             # A restart is a repeat (its run_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             task_params = dict(task_params, split_id=split_id,
