@@ -92,7 +92,7 @@ class _Marker:
 
 
 def _config_settings():
-    """(class, field, key) for every key a config class lowers a field into."""
+    """(class, field, key) for every key under which the settings() of a config class give a field."""
     out = []
     for name, cls in inspect.getmembers(config, inspect.isclass):
         if not dataclasses.is_dataclass(cls) or cls.__module__ != config.__name__:
@@ -100,12 +100,10 @@ def _config_settings():
         marks = {f.name: _Marker() for f in dataclasses.fields(cls)}
         obj = cls(**marks)
         lowered = {}
-        for method, fn in inspect.getmembers(obj, callable):
-            if method.startswith('to_'):
-                for key, value in (fn() or {}).items():
-                    for field, mark in marks.items():
-                        if value is mark:
-                            lowered.setdefault(field, set()).add(key)
+        for key, value in obj.settings().items():
+            for field, mark in marks.items():
+                if value is mark:
+                    lowered.setdefault(field, set()).add(key)
         for field in marks:
             for key in sorted(lowered.get(field, {None})):
                 out.append((name, field, key))
@@ -130,7 +128,7 @@ def test_every_declared_setting_is_read(where, key):
 @pytest.mark.parametrize('cls, field, key', CONFIG_SETTINGS,
                          ids=[f'{c}.{f}' for c, f, _ in CONFIG_SETTINGS])
 def test_every_config_field_reaches_the_engine(cls, field, key):
-    assert key is not None, f"{cls}.{field} is dropped by every to_* method of {cls}."
+    assert key is not None, f"{cls}.{field} is dropped by {cls}.settings()."
     assert key in READ, (
         f"{cls}.{field} becomes '{key}', and nothing in the engine reads it. Wire it up "
         f"or remove the field and its row in PARAMETERS.md."

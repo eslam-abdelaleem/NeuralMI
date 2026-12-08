@@ -43,41 +43,39 @@ def test_as_config_wrong_type_raises():
 
 
 # ---------------------------------------------------------------------------
-# Lowering mechanics: drop unset (None) fields, apply renames
+# settings(): the fields that are set, under their schema names
 # ---------------------------------------------------------------------------
 
 def test_unset_fields_dropped():
     # Only explicitly-set fields should appear; everything else defers to schema defaults.
-    assert cfg.Model(embedding_dim=16).to_base_params() == {"embedding_dim": 16}
-    assert cfg.Training().to_base_params() == {}
+    assert cfg.Model(embedding_dim=16).settings() == {"embedding_dim": 16}
+    assert cfg.Training().settings() == {}
 
 
 def test_split_renames():
-    d = cfg.Split(mode="random", gap_fraction=0.0).to_base_params()
+    d = cfg.Split(mode="random", gap_fraction=0.0).settings()
     assert d == {"split_mode": "random", "split_gap_fraction": 0.0}
 
 
 def test_estimator_renames():
-    d = cfg.Estimator(name="smile", params={"clip": 5.0}).to_base_params()
+    d = cfg.Estimator(name="smile", params={"clip": 5.0}).settings()
     assert d == {"estimator_name": "smile", "estimator_params": {"clip": 5.0}}
 
 
-def test_output_units_and_labels_split():
+def test_output_units_are_renamed_and_labels_keep_their_names():
     o = cfg.Output(units="nats", channel_names_x=["a", "b"])
-    bp = o.to_base_params()
-    assert bp == {"output_units": "nats"}          # units renamed, labels excluded
-    assert o.to_labels() == {"channel_names_x": ["a", "b"]}
+    assert o.settings() == {"output_units": "nats", "channel_names_x": ["a", "b"]}
+    assert cfg.LABELS == ("channel_names_x", "channel_names_y")
 
 
 def test_processing_renames():
-    d = cfg.Processing(x="continuous", x_params={"window_size": 1}).to_kwargs()
+    d = cfg.Processing(x="continuous", x_params={"window_size": 1}).settings()
     assert d == {"processor_type_x": "continuous", "processor_params_x": {"window_size": 1}}
 
 
-def test_conditional_splits_w_from_analysis():
+def test_conditional_gives_w_with_its_settings():
     c = cfg.Conditional(w_data=[1, 2], rigorous=True, confidence_level=0.9)
-    assert c.to_w_kwargs() == {"w_data": [1, 2]}
-    assert c.to_analysis_kwargs() == {"rigorous": True, "confidence_level": 0.9}
+    assert c.settings() == {"w_data": [1, 2], "rigorous": True, "confidence_level": 0.9}
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +84,7 @@ def test_conditional_splits_w_from_analysis():
 
 @pytest.mark.parametrize("cls", [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output])
 def test_shared_config_keys_are_valid_schema_keys(cls):
-    emitted = set(_fill_all(cls).to_base_params())
+    emitted = set(_fill_all(cls).settings()) - set(cfg.LABELS)
     unknown = emitted - set(BASE_PARAMS_SCHEMA)
     assert not unknown, (
         f"{cls.__name__} emits base_params keys not in BASE_PARAMS_SCHEMA: {sorted(unknown)}"
@@ -94,7 +92,7 @@ def test_shared_config_keys_are_valid_schema_keys(cls):
 
 
 def test_processing_keys_are_run_processor_keys():
-    emitted = set(_fill_all(cfg.Processing).to_kwargs())
+    emitted = set(_fill_all(cfg.Processing).settings())
     expected = {"processor_type_x", "processor_params_x",
                 "processor_type_y", "processor_params_y", "x_time", "y_time",
                 "w_processor_type", "w_processor_params", "w_time"}
@@ -111,7 +109,7 @@ def test_mode_config_keys_are_valid_mode_kwargs(cls, mode):
     # (Rigorous/Transfer/Conditional also carry keys consumed directly by their
     # analysis functions, such as gamma_range, so they are not asserted against
     # the schema here; their lowering is covered above.)
-    emitted = set(_fill_all(cls).to_analysis_kwargs())
+    emitted = set(_fill_all(cls).settings())
     allowed = set(MODES[mode].settings)
     unknown = emitted - allowed
     assert not unknown, f"{cls.__name__} emits unknown {mode} kwargs: {sorted(unknown)}"

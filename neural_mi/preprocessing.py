@@ -283,7 +283,7 @@ def _resolve(value, table: Dict[str, type], domain: str) -> Optional[Transform]:
 
 def resolve(preprocessing) -> Dict[str, Optional[Transform]]:
     """The transforms a ``Preprocessing`` asks for, by domain: ``{'time': ..., 'channel': ...}``."""
-    settings = preprocessing.to_kwargs() if hasattr(preprocessing, 'to_kwargs') else dict(preprocessing or {})
+    settings = preprocessing.settings() if hasattr(preprocessing, 'settings') else dict(preprocessing or {})
     return {'time': _resolve(settings.get('time'), TIME_TRANSFORMS, 'time'),
             'channel': _resolve(settings.get('channel'), CHANNEL_TRANSFORMS, 'channel')}
 

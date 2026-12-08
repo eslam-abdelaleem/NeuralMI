@@ -45,7 +45,7 @@ import inspect as _inspect
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
     Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
-    Interaction, Pairwise, as_config,
+    Interaction, Pairwise, as_config, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import (correction_of, networks_of, prepare_offsets, produce, quantity_of, refuse,
@@ -657,21 +657,23 @@ def run(
             (flat if k in _named else analysis_kwargs)[k] = v
 
     if model is not None:
-        _route_base(model.to_base_params())
+        _route_base(model.settings())
     if training is not None:
-        _route_base(training.to_base_params())
+        _route_base(training.settings())
     if split is not None:
-        _route_base(split.to_base_params())
+        _route_base(split.settings())
     if output is not None:
-        _route_base(output.to_base_params())
-        flat.update(output.to_labels())
+        given = output.settings()
+        # The channel names label the result.
+        flat.update({name: given.pop(name) for name in LABELS if name in given})
+        _route_base(given)
     if estimator is not None:
         if estimator.name is not None:
             flat['estimator'] = estimator.name
         if estimator.params is not None:
             flat['estimator_params'] = estimator.params
     if processing is not None:
-        _route_analysis(processing.to_kwargs())
+        _route_analysis(processing.settings())
     if preprocessing is not None:
         # The data check's settings, which every task reads where it checks rows.
         _route_base(_check_settings(preprocessing))
@@ -694,16 +696,20 @@ def run(
         )
     mode_cfg = as_config(_provided[mode], _spec.config) if _spec.config is not None else None
     if mode_cfg is not None:
-        if _spec.reads_w:
-            flat.update(mode_cfg.to_w_kwargs())
-        _route_analysis(mode_cfg.to_analysis_kwargs())
+        given = mode_cfg.settings()
+        if 'w_data' in given:
+            flat['w_data'] = given.pop('w_data')
+        if 'bidirectional' in given:
+            # The engine knows it as bidirectional_te, apart from Model(bidirectional) of a recurrent encoder.
+            given['bidirectional_te'] = given.pop('bidirectional')
+        _route_analysis(given)
     if _correction is not None:
         if getattr(mode_cfg, 'rigorous', None):
             raise ValueError(
                 f"The call asks for the rigorous correction twice, with rigorous=Rigorous(...) and with "
                 f"{type(mode_cfg).__name__}(rigorous=True). Give its settings in one of the two."
             )
-        _route_analysis({**_correction.to_analysis_kwargs(), 'rigorous': True})
+        _route_analysis({**_correction.settings(), 'rigorous': True})
     if quantity is None and _spec.quantity is not None and _spec.quantity.offsets is not None:
         # mode='transfer' estimates transfer entropy with the windows of its config or of the grid.
         quantity = _config_quantity(_spec.quantity, mode_cfg, sweep_grid, mode)

@@ -11,7 +11,7 @@ plus one config per analysis mode (:class:`Rigorous`, :class:`Precision`,
 Design notes
 ------------
 * **Single source of defaults.** Every field defaults to ``None`` meaning
-  "unset". Lowering drops unset fields so that
+  "unset". ``settings()`` returns the fields that are set, so that
   :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA` (via ``apply_defaults``) remains
   the *only* place default values live. The config layer never duplicates a
   default value, so the two cannot drift.
@@ -36,6 +36,9 @@ __all__ = [
 ]
 
 _UNSET = None
+
+# The fields of Output that label a result and are no setting of the schema.
+LABELS = ("channel_names_x", "channel_names_y")
 
 
 def _non_none(obj: Any, rename: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
@@ -129,7 +132,8 @@ class Model:
     decoder_output_activation_x: Optional[str] = None
     decoder_output_activation_y: Optional[str] = None
 
-    def to_base_params(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -186,7 +190,8 @@ class Training:
     # Training stops after this many epochs in a row whose held-out evaluation is NaN.
     nan_streak: Optional[int] = None
 
-    def to_base_params(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -200,9 +205,10 @@ class Split:
     train_indices: Optional[Any] = None
     test_indices: Optional[Any] = None
 
-    def to_base_params(self) -> Dict[str, Any]:
-        return _non_none(self, rename={"mode": "split_mode",
-                                       "gap_fraction": "split_gap_fraction"})
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names: ``mode`` is ``split_mode`` and ``gap_fraction`` is
+        ``split_gap_fraction``."""
+        return _non_none(self, rename={"mode": "split_mode", "gap_fraction": "split_gap_fraction"})
 
 
 @dataclass
@@ -211,9 +217,10 @@ class Estimator:
     name: Optional[str] = None                     # 'infonce'|'smile'|'ksg'
     params: Optional[Dict[str, Any]] = None
 
-    def to_base_params(self) -> Dict[str, Any]:
-        return _non_none(self, rename={"name": "estimator_name",
-                                       "params": "estimator_params"})
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names: ``name`` is ``estimator_name`` and ``params`` is
+        ``estimator_params``."""
+        return _non_none(self, rename={"name": "estimator_name", "params": "estimator_params"})
 
 
 @dataclass
@@ -227,23 +234,14 @@ class Output:
     whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
     rotated_embeddings_per_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
-    # Channel labels for the pairwise heatmap (not part of base_params)
+    # Channel labels for the pairwise heatmap (LABELS), which are no setting of the schema.
     channel_names_x: Optional[List[str]] = None
     channel_names_y: Optional[List[str]] = None
 
-    _LABEL_FIELDS = ("channel_names_x", "channel_names_y")
-
-    def to_base_params(self) -> Dict[str, Any]:
-        d = _non_none(self)
-        # 'units' lowers to the schema key 'output_units'
-        if "units" in d:
-            d["output_units"] = d.pop("units")
-        for k in self._LABEL_FIELDS:
-            d.pop(k, None)
-        return d
-
-    def to_labels(self) -> Dict[str, Any]:
-        return {k: getattr(self, k) for k in self._LABEL_FIELDS if getattr(self, k) is not None}
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names: ``units`` is ``output_units``. The channel names
+        keep their names (:data:`LABELS`)."""
+        return _non_none(self, rename={"units": "output_units"})
 
 
 @dataclass
@@ -267,7 +265,9 @@ class Processing:
     y_time: Optional[Any] = None
     w_time: Optional[Any] = None
 
-    def to_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names: ``x`` is ``processor_type_x``, ``x_params`` is
+        ``processor_params_x``, and so on for Y and W."""
         return _non_none(self, rename={
             "x": "processor_type_x", "x_params": "processor_params_x",
             "y": "processor_type_y", "y_params": "processor_params_y",
@@ -302,7 +302,8 @@ class Preprocessing:
     tail_band: Optional[float] = None
     tie_share: Optional[float] = None
 
-    def to_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -323,7 +324,8 @@ class Rigorous:
     left_out_share: Optional[float] = None
     temporal_chunking: Optional[bool] = None
 
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -336,7 +338,8 @@ class Precision:
     n_noise_samples: Optional[int] = None
     threshold_ratio: Optional[Union[float, List[float]]] = None
 
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -346,7 +349,8 @@ class Lag:
     lag_range: Optional[Any] = None
     equalize_n: Optional[bool] = None
 
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -377,21 +381,9 @@ class Transfer:
     leverage_threshold: Optional[float] = None
     left_out_share: Optional[float] = None
 
-    # w_data is a dedicated run argument; the rest are analysis kwargs. How W
-    # is read (processor, parameters, clock) belongs to Processing.
-    _W_FIELDS = ("w_data",)
-
-    def to_w_kwargs(self) -> Dict[str, Any]:
-        return {k: getattr(self, k) for k in self._W_FIELDS if getattr(self, k) is not None}
-
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
-        d = _non_none(self)
-        for k in self._W_FIELDS:
-            d.pop(k, None)
-        # The engine knows it as bidirectional_te, apart from Model(bidirectional) of a recurrent encoder.
-        if 'bidirectional' in d:
-            d['bidirectional_te'] = d.pop('bidirectional')
-        return d
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
+        return _non_none(self)
 
 
 @dataclass
@@ -421,7 +413,8 @@ class Dimensionality:
     restart_spread: Optional[float] = None
     held_out_gap: Optional[float] = None
 
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 
@@ -442,18 +435,9 @@ class Conditional:
     leverage_threshold: Optional[float] = None
     left_out_share: Optional[float] = None
 
-    # w_data is a dedicated run argument; the rest are analysis kwargs. How W
-    # is read (processor, parameters, clock) belongs to Processing.
-    _W_FIELDS = ("w_data",)
-
-    def to_w_kwargs(self) -> Dict[str, Any]:
-        return {k: getattr(self, k) for k in self._W_FIELDS if getattr(self, k) is not None}
-
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
-        d = _non_none(self)
-        for k in self._W_FIELDS:
-            d.pop(k, None)
-        return d
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
+        return _non_none(self)
 
 
 @dataclass
@@ -475,18 +459,9 @@ class Interaction:
     leverage_threshold: Optional[float] = None
     left_out_share: Optional[float] = None
 
-    # w_data is a dedicated run argument; the rest are analysis kwargs. How W
-    # is read (processor, parameters, clock) belongs to Processing.
-    _W_FIELDS = ("w_data",)
-
-    def to_w_kwargs(self) -> Dict[str, Any]:
-        return {k: getattr(self, k) for k in self._W_FIELDS if getattr(self, k) is not None}
-
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
-        d = _non_none(self)
-        for k in self._W_FIELDS:
-            d.pop(k, None)
-        return d
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
+        return _non_none(self)
 
 
 @dataclass
@@ -494,7 +469,8 @@ class Pairwise:
     """Parameters for ``mode='pairwise'`` channel-pair MI matrix."""
     pairs: Optional[List[Tuple[int, int]]] = None
 
-    def to_analysis_kwargs(self) -> Dict[str, Any]:
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
         return _non_none(self)
 
 

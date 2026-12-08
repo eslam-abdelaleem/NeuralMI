@@ -712,8 +712,6 @@ class Mode:
     analysis: str = 'estimate'
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
-    # It reads a third stream, W.
-    reads_w: bool = False
     # The quantity it estimates when that is not plain MI: its terms, its names and the title of its
     # figure (neural_mi/analysis/quantity.py).
     quantity: Optional[QuantityKind] = None
@@ -782,12 +780,12 @@ MODES: Dict[str, Mode] = {
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['conditional'],
+    'conditional': Mode(produce_estimates, config=Conditional, settings=_DIFFERENCE_SETTINGS, quantity=QUANTITIES['conditional'],
                         figure='components'),
-    'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, reads_w=True, quantity=QUANTITIES['interaction'],
+    'interaction': Mode(produce_estimates, config=Interaction, settings=_DIFFERENCE_SETTINGS, quantity=QUANTITIES['interaction'],
                         figure='components'),
     'transfer': Mode(produce_estimates, config=Transfer, settings=_DIFFERENCE_SETTINGS,
-                     reads_w=True, quantity=QUANTITIES['transfer_entropy'],
+                     quantity=QUANTITIES['transfer_entropy'],
                      figure='directions', summary='directions'),
     'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,

@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: one method gives the settings of a config
+
+Each config has one method `settings()`, which returns the fields that are set under their schema names. It replaces `to_base_params`, `to_kwargs`, `to_analysis_kwargs`, `to_w_kwargs` and `to_labels`. `Split` names its fields `split_mode` and `split_gap_fraction`, `Estimator` names them `estimator_name` and `estimator_params`, `Output` names `units` as `output_units`, and `Processing` names its fields `processor_type_x`, `processor_params_x` and so on. The channel names of `Output` keep their names, and `config.LABELS` lists them. `w_data` is a field like the others in `Transfer`, `Conditional` and `Interaction`. `run()` takes the channel names and W from the settings that it reads. `Mode.reads_w` is gone, because the quantity of a call says whether it reads W (`QuantityKind.streams_read`).
+
 ### Changed: every analysis function receives its resolved settings
 
 `run_dimensionality_analysis`, `run_precision_analysis`, `_drop_rungs`, `_compute_fit_diagnostics`, `produce`, `produce_dimensionality` and `permutation_nulls` give their settings no literal default. Each caller passes the resolved value. `defaults.resolved` resolves a schema of settings (the value given, or else its default), and `rigorous_settings` uses it. `modes.mode_settings` resolves the settings of a mode from its declaration, so `mode='dimensionality'` and `mode='precision'` pass every setting of their config to their analysis. The test of S-05 lists only `_run_flat` now.

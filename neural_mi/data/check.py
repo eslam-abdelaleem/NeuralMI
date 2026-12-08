@@ -230,7 +230,7 @@ def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
 def check_settings(preprocessing) -> Dict[str, Any]:
     """The settings of the data check (:data:`neural_mi.defaults.CHECK_SETTINGS`) that ``preprocessing``, a
     ``Preprocessing`` or a dict, sets. :func:`neural_mi.defaults.setting` reads each, or its default."""
-    given = preprocessing.to_kwargs() if hasattr(preprocessing, 'to_kwargs') else dict(preprocessing or {})
+    given = preprocessing.settings() if hasattr(preprocessing, 'settings') else dict(preprocessing or {})
     checks = {name: value for name, value in given.items() if name in CHECK_SETTINGS and value is not None}
     # Checked here, where every path first reads them, so a named quantity refuses a bad value before its
     # own data check runs, as run() does.
