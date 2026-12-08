@@ -136,7 +136,7 @@ def active_information_storage(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride),
+    return run(x_data, _quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -169,7 +169,7 @@ def predictive_information(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, quantity=Quantity('predictive_information', k=k, stride=stride),
+    return run(x_data, _quantity=Quantity('predictive_information', k=k, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -199,7 +199,7 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     -------
     neural_mi.results.Results
     """
-    return run(x_data, y_data, quantity=Quantity('instantaneous_mi', stride=stride),
+    return run(x_data, y_data, _quantity=Quantity('instantaneous_mi', stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -232,7 +232,7 @@ def cross_predictive_information(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, y_data, quantity=Quantity('cross_predictive_information', k=k, stride=stride),
+    return run(x_data, y_data, _quantity=Quantity('cross_predictive_information', k=k, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -368,7 +368,7 @@ def transfer_entropy(
     conditional_transfer_entropy : the same quantity with a third signal's
         history folded into the conditioning side.
     """
-    return run(x_data, y_data, quantity=Quantity('transfer_entropy', history_window=history_window,
+    return run(x_data, y_data, _quantity=Quantity('transfer_entropy', history_window=history_window,
                                                  prediction_horizon=prediction_horizon, stride=stride,
                                                  bidirectional=bidirectional),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
@@ -410,7 +410,7 @@ def conditional_transfer_entropy(
     neural_mi.results.Results
     """
     result = run({'x': x_data, 'y': y_data, 'w': w_data},
-                 quantity=Quantity('transfer_entropy', history_window=history_window,
+                 _quantity=Quantity('transfer_entropy', history_window=history_window,
                                    prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
                  rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'conditional_transfer_entropy'
@@ -436,7 +436,7 @@ def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: i
     -------
     neural_mi.results.Results
     """
-    result = run({'x': x_data, 'y': y_data, 'w': w_data}, quantity='interaction',
+    result = run({'x': x_data, 'y': y_data, 'w': w_data}, _quantity='interaction',
                  rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'interaction_information'
     return result
@@ -494,7 +494,7 @@ def mi_rate(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, y_data, quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride),
+    return run(x_data, y_data, _quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -528,7 +528,7 @@ def instantaneous_exchange(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, y_data, quantity=Quantity('instantaneous_exchange', k=k, stride=stride),
+    return run(x_data, y_data, _quantity=Quantity('instantaneous_exchange', k=k, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -564,7 +564,7 @@ def directed_information_rate(
     -------
     neural_mi.results.Results
     """
-    return run(x_data, y_data, quantity=Quantity('directed_information_rate', k=k, stride=stride),
+    return run(x_data, y_data, _quantity=Quantity('directed_information_rate', k=k, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
@@ -610,5 +610,5 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
             f"'x', 'y' and 'w', and data names {sorted(set(data) - {'x', 'y', 'w'})}. Name the "
             f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
         )
-    return run(dict(data), quantity=Quantity('offset_quantity', spec=spec, stride=stride),
+    return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride),
                rigorous=_correction(rigorous), n_workers=n_workers, show_progress=show_progress, **run_kwargs)

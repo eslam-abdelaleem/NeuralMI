@@ -195,7 +195,8 @@ def _run_preparation_grid(call_args: dict, prep_grid: dict, streams: dict) -> Re
 
 
 def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dict], rigorous):
-    """The streams and the quantity of a call that names its quantity (``run(quantity=...)``).
+    """The streams and the quantity of a call that names its quantity (``run(_quantity=...)``, which the named
+    functions set).
 
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
     the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid.
@@ -387,7 +388,8 @@ def run(
     y_data: Optional[Union[np.ndarray, torch.Tensor, List]] = None,
     *,
     mode: str = 'estimate',
-    quantity: Optional[Union[str, Quantity]] = None,
+    # The quantity that a named function sets (analysis.quantity.Quantity). No page documents it.
+    _quantity: Optional[Union[str, Quantity]] = None,
     processing: Optional[Union[Processing, Dict[str, Any]]] = None,
     preprocessing: Optional[Union[Preprocessing, Dict[str, Any]]] = None,
     model: Optional[Union[Model, Dict[str, Any]]] = None,
@@ -444,13 +446,6 @@ def run(
         differ with a random split and an evaluation subset.
     mode : {'estimate', 'sweep', 'rigorous', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run.
-    quantity : str or Quantity, optional
-        The quantity to estimate: a name of ``analysis.quantity.QUANTITIES`` or
-        a ``Quantity`` with its parameters. A quantity defined by time offsets
-        builds its rows from the series of its streams. A list for a window
-        that the quantity needs runs every value. A mapping in place of
-        ``x_data`` gives the streams by name. Left unset, the call estimates the
-        quantity of its mode, or plain MI.
     processing : Processing or dict, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
     preprocessing : Preprocessing or dict, optional
@@ -571,7 +566,7 @@ def run(
         estimator = as_config(estimator, Estimator)
     sweep_grid = _normalise_grid(sweep_grid)
     x_data, y_data, _w_given, _streams_given, quantity, mode, sweep_grid = _call_quantity(
-        x_data, y_data, quantity, mode, sweep_grid, rigorous)
+        x_data, y_data, _quantity, mode, sweep_grid, rigorous)
     _warn_ineffective_settings(mode, model, training, output, split, estimator)
     _check_estimator_params(estimator)
     _check_grid(mode, sweep_grid, model, training, output, split, estimator,
@@ -648,9 +643,10 @@ def run(
             )
         _route_analysis({**_correction.to_analysis_kwargs(), 'rigorous': True})
     # A quantity defined by time offsets builds both of its groups from its streams.
-    _offset_quantity = quantity is not None and resolve_quantity(quantity)[0].offsets is not None
-    _check_requests(mode, model, output, sweep_grid, y_data is not None or _offset_quantity, permutation_test,
-                    _spec.extrapolates or bool(analysis_kwargs.get('rigorous')))
+    _call_kind = resolve_quantity(quantity)[0] if quantity is not None else (_spec.quantity or QUANTITIES['mi'])
+    _check_requests(mode, model, output, sweep_grid, y_data is not None or _call_kind.offsets is not None,
+                    permutation_test, _spec.extrapolates or bool(analysis_kwargs.get('rigorous')),
+                    several_terms=len(_call_kind.terms) > 1)
     if _w_given is not None and flat.get('w_data') is None:
         flat['w_data'] = _w_given
 
@@ -814,7 +810,13 @@ def _run_flat(
     # the rows cut here, the tasks that cut their own, and a processor grid's
     # parts. A stream passed as rows built already (3-D) inherits nothing.
     _spec = MODES[mode]
-    _w_reads_x = _spec.reads_w and w_data is not None
+    # The quantity of the call (_quantity_of_flat). One defined by time offsets builds its rows from the
+    # series of its streams (modes.prepare_offsets). A quantity whose terms read W reads the stream W.
+    _kind, _qparams = _quantity_of_flat(quantity, _spec, history_window, prediction_horizon, stride,
+                                        bidirectional_te)
+    _offsets = _kind.offsets is not None
+    _quantity_reads_w = 'w' in _kind.streams_read()
+    _w_reads_x = _quantity_reads_w and w_data is not None
     _w_named = w_processor_type
     processor_type_y, processor_params_y = stream_processing(
         processor_type_y, processor_params_y, processor_type_x, processor_params_x, y_data)
@@ -847,7 +849,7 @@ def _run_flat(
             torch.backends.cudnn.benchmark = False
 
         if _grid_part is None:
-            _streams = _stream_processors(mode, processor_type_x, processor_type_y,
+            _streams = _stream_processors(_quantity_reads_w, processor_type_x, processor_type_y,
                                           w_processor_type, w_data)
             _prep_grid = _preparation_grid(mode, sweep_grid, _streams,
                                            quantity_keys=(tuple(resolve_quantity(quantity)[0].parameters)
@@ -908,11 +910,6 @@ def _run_flat(
         # receives indices the library chose itself (precision reuses one split
         # for its whole sweep, dimensionality shares one across its fits), and
         # those are no reason to warn.
-        # The quantity of the call (_quantity_of_flat). One defined by time offsets builds its rows from the
-        # series of its streams (modes.prepare_offsets).
-        _kind, _qparams = _quantity_of_flat(quantity, _spec, history_window, prediction_horizon, stride,
-                                            bidirectional_te)
-        _offsets = _kind.offsets is not None
         if train_indices is not None or test_indices is not None:
             _check_custom_split(mode, train_indices, test_indices,
                                 processed=any(p is not None for p in
@@ -972,10 +969,10 @@ def _run_flat(
         # w_data is the shared "third variable" slot for all three modes
         # (Conditional/Interaction/Transfer all name it identically, see
         # config.py) -- one variable, three possible roles, dispatched by mode.
-        if w_data is not None and not _spec.reads_w:
+        if w_data is not None and not _quantity_reads_w:
             warnings.warn(
-                f"w_data was provided but mode='{mode}' does not use it. Only "
-                f"{', '.join(repr(m) for m, s in MODES.items() if s.reads_w)} use it.",
+                f"w_data was provided but {_kind.label} does not use it. A quantity of several terms, such as "
+                f"conditional MI, reads it.",
                 UserWarning, stacklevel=user_stacklevel()
             )
 
@@ -1085,7 +1082,7 @@ def _run_flat(
         # each with its own data check.
         # Every stream is read by a processor, its own or X's, or arrives as
         # rows built already, and the two cannot share a call.
-        _reads_w = _spec.reads_w and not _offsets and w_data is not None
+        _reads_w = _quantity_reads_w and not _offsets and w_data is not None
         _kinds = OrderedDict([('x', processor_type_x)] + ([('w', w_processor_type)] if _reads_w else [])
                              + ([('y', _effective_processor_type_y)] if y_data is not None else []))
         if not _offsets:
@@ -1107,8 +1104,9 @@ def _run_flat(
             # call is resolved (modes.prepare_offsets).
             x_run_data, y_run_data = None, None
         else:
-            if _spec.reads_w and w_data is None:
-                raise ValueError(f"`w_data` must be provided for mode='{mode}'.")
+            if _quantity_reads_w and w_data is None:
+                raise ValueError(f"`w_data` must be provided for "
+                                 f"{f'mode={mode!r}' if _spec.quantity is _kind else _kind.label}.")
             if y_data is None:
                 refuse(mode, 'without_y', 'A call without y_data')
             # One plan of every stream of the call (neural_mi/data/plan.py): the streams that a processor

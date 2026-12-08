@@ -86,6 +86,10 @@ class QuantityKind:
     # The parameter that leaves the conditioning group empty at 0, and what the kind computes then.
     unconditioned: Optional[Tuple[str, str]] = None
 
+    def streams_read(self) -> set:
+        """The streams of a plan that the terms of the kind read: ``'x'``, ``'y'`` and ``'w'``."""
+        return {name for term in self.terms for name in (*term.x, term.y)}
+
     @property
     def joint_term(self) -> Term:
         """The term that contains every variable (``joint``)."""

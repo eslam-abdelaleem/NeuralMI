@@ -386,6 +386,22 @@ def transfer_rigorous():
 
 
 @case
+def lag_conditional():
+    """A lag of conditional MI moves X against Y and W."""
+    d = _data()
+    return nmi.run({'x': d.x, 'y': d.y, 'w': d.w}, mode='lag', _quantity='conditional', lag=Lag(lag_range=[0, 1]),
+                   **_fast())
+
+
+@case
+def pairwise_conditional():
+    """Each pair of channels of conditional MI keeps W whole."""
+    d = _data()
+    return nmi.run({'x': d.x, 'w': d.w}, mode='pairwise', _quantity='conditional', pairwise=Pairwise(pairs=[(0, 1)]),
+                   **_fast())
+
+
+@case
 def lag_rigorous():
     """Each lag has a ladder of its own."""
     d = _data()

@@ -356,11 +356,11 @@ _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'small_sample')
 _PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
 
 
-def _stream_processors(mode, processor_type_x, processor_type_y, w_processor_type, w_data) -> dict:
+def _stream_processors(reads_w: bool, processor_type_x, processor_type_y, w_processor_type, w_data) -> dict:
     """Each stream's parameter slot, mapped to the processor that reads it, Y's and W's as _run_flat
     resolved them."""
     streams = {'processor_params_x': processor_type_x, 'processor_params_y': processor_type_y}
-    if MODES[mode].reads_w and w_data is not None:
+    if reads_w and w_data is not None:
         streams['w_processor_params'] = w_processor_type
     return streams
 
@@ -712,12 +712,14 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
 
 
 def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
-                    has_y: bool, permutation_test: bool, rigorous: bool) -> None:
+                    has_y: bool, permutation_test: bool, rigorous: bool, several_terms: bool = False) -> None:
     """Refuse, before any work, what the call asks of a mode or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
     analysis accepts is its row of analysis/modes.py, ANALYSES."""
     spec = MODES[mode]
-    several = spec.quantity is not None and len(spec.quantity.terms) > 1
+    several = several_terms
+    if several:
+        refuse(mode, 'several_terms', 'A quantity of several terms')
     if rigorous:
         refuse(mode, 'rigorous', 'The rigorous correction')
     if permutation_test:

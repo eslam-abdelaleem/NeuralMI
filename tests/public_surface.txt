@@ -175,7 +175,7 @@ functions
     y_data=None
     *
     mode='estimate'
-    quantity=None
+    _quantity=None
     processing=None
     preprocessing=None
     model=None

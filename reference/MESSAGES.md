@@ -719,8 +719,8 @@ so the run did something other than what was asked.
 **`Mode config(s) ... were provided for a call with mode='...'`**
 Only the config of the active mode is used.
 
-**`w_data was provided but mode='...' does not use it`**
-Only `conditional`, `interaction` and `transfer` use a third variable.
+**`w_data was provided but ... does not use it`**
+The quantity of the call has one term and reads no third variable. A quantity of several terms reads one: conditional MI, interaction information and transfer entropy.
 
 **`... is a list, so ... one hidden layer for each of its widths and ... not read ...`**
 A network that takes a list of widths has one hidden layer for each width, so it does not read its

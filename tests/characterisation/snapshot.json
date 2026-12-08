@@ -8619,6 +8619,337 @@
     ]
    }
   },
+  "lag_conditional": {
+   "columns": {
+    "dataframe": [
+     "amplification_factor",
+     "config_id",
+     "lag",
+     "mi_mean",
+     "mi_raw_mean",
+     "mi_std",
+     "mi_w_y_mean",
+     "mi_xw_y_mean",
+     "n_failed",
+     "n_runs",
+     "n_zero"
+    ],
+    "runs": [
+     "config_id",
+     "failed_term",
+     "lag",
+     "mi",
+     "mi_raw",
+     "mi_w_y",
+     "mi_xw_y",
+     "run_id"
+    ]
+   },
+   "details": {
+    "0.trainings.all_mi_negative": [
+     false,
+     false,
+     false,
+     false
+    ],
+    "0.trainings.band_first_epoch": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "0.trainings.band_high": [
+     0.0025914345832008003,
+     0.0004684807409502907,
+     0.00045541005948471723,
+     0.0006507823508648679
+    ],
+    "0.trainings.band_last_epoch": [
+     2,
+     2,
+     2,
+     2
+    ],
+    "0.trainings.band_low": [
+     0.00020844297284572407,
+     2.407757112079321e-05,
+     1.9262056896634566e-05,
+     3.714825258636666e-05
+    ],
+    "0.trainings.best_epoch": [
+     2,
+     2,
+     2,
+     2
+    ],
+    "0.trainings.component": [
+     "mi_xw_y",
+     "mi_w_y",
+     "mi_xw_y",
+     "mi_w_y"
+    ],
+    "0.trainings.curve_diagnosis": [
+     "not resolved",
+     "not resolved",
+     "not resolved",
+     "not resolved"
+    ],
+    "0.trainings.device": [
+     "cpu",
+     "cpu",
+     "cpu",
+     "cpu"
+    ],
+    "0.trainings.eval_size": [
+     90,
+     90,
+     90,
+     90
+    ],
+    "0.trainings.lag": [
+     0,
+     0,
+     1,
+     1
+    ],
+    "0.trainings.n_windows_built": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "0.trainings.n_windows_retained": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "0.trainings.peak_epoch": [
+     2,
+     2,
+     2,
+     2
+    ],
+    "0.trainings.pr_eig": [
+     1.0031165230964822,
+     1.0007454138702594,
+     1.1469063752280184,
+     1.0743012994276218
+    ],
+    "0.trainings.pr_singular": [
+     1.0814682182846922,
+     1.0439101227307932,
+     1.5196761642752918,
+     1.3864625121063066
+    ],
+    "0.trainings.raw_train_mi": [
+     0.0025914345832008003,
+     0.0004684807409502907,
+     0.00045541005948471723,
+     0.0006507823508648679
+    ],
+    "0.trainings.run_id": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "0.trainings.spectrum": [
+     [
+      2.1210277555330643,
+      0.08369221946898081,
+      0.0023981940467864803,
+      0.0003342000892122224
+     ],
+     [
+      1.0122614700385386,
+      0.01933523423309016,
+      0.002837011596124882,
+      5.979135833333287e-06
+     ],
+     [
+      0.7266032406500124,
+      0.1974187661484494,
+      0.003966021854155372,
+      0.00021915298135630968
+     ],
+     [
+      0.9439297387334907,
+      0.18195923411540746,
+      0.00604481227984162,
+      1.0568424678972875e-05
+     ]
+    ],
+    "0.trainings.test_ceiling_mi": [
+     6.491853096329675,
+     6.491853096329675,
+     6.491853096329675,
+     6.491853096329675
+    ],
+    "0.trainings.test_eval_blocks": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "0.trainings.test_mi": [
+     0.003041341197857908,
+     0.0008041908754344931,
+     0.0005489686215540852,
+     0.0006342720163820383
+    ],
+    "0.trainings.test_mi_history": [
+     [
+      0.00024421536422518825,
+      0.001020889015521632,
+      0.003041341197857908
+     ],
+     [
+      3.646032198291543e-05,
+      0.00022770502974235862,
+      0.0008041908754344931
+     ],
+     [
+      2.2013779310439505e-05,
+      0.00015616024698343023,
+      0.0005489686215540852
+     ],
+     [
+      3.98999750001716e-05,
+      0.0002070671116388216,
+      0.0006342720163820383
+     ]
+    ],
+    "0.trainings.test_saturation": [
+     0.00046848583181548014,
+     0.0001238769367546474,
+     8.456269934149584e-05,
+     9.77027679108511e-05
+    ],
+    "0.trainings.test_trace_saturated_fraction": [
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "0.trainings.train_ceiling_mi": [
+     9.491853096329676,
+     9.491853096329676,
+     9.523561956057014,
+     9.523561956057014
+    ],
+    "0.trainings.train_eval_blocks": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "0.trainings.train_eval_size": [
+     720,
+     720,
+     736,
+     736
+    ],
+    "0.trainings.train_mi": [
+     0.0025914345832008003,
+     0.0004684807409502907,
+     0.00045541005948471723,
+     0.0006507823508648679
+    ],
+    "0.trainings.train_saturation": [
+     0.0002730167183268839,
+     4.935608844720148e-05,
+     4.781929929012275e-05,
+     6.833392315476757e-05
+    ],
+    "0.trainings.window_retention": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "embeddings": {},
+   "mode": "lag",
+   "tables": {
+    "dataframe.amplification_factor": [
+     1.4413480233311728,
+     5.661971830985916
+    ],
+    "dataframe.config_id": [
+     0,
+     0
+    ],
+    "dataframe.lag": [
+     0,
+     1
+    ],
+    "dataframe.mi_mean": [
+     0.0021229538422505097,
+     0.0
+    ],
+    "dataframe.mi_raw_mean": [
+     0.0021229538422505097,
+     -0.0001953722913801506
+    ],
+    "dataframe.mi_std": [
+     NaN,
+     NaN
+    ],
+    "dataframe.mi_w_y_mean": [
+     0.0004684807409502907,
+     0.0006507823508648679
+    ],
+    "dataframe.mi_xw_y_mean": [
+     0.0025914345832008003,
+     0.00045541005948471723
+    ],
+    "dataframe.n_failed": [
+     0,
+     0
+    ],
+    "dataframe.n_runs": [
+     1,
+     1
+    ],
+    "dataframe.n_zero": [
+     0,
+     0
+    ],
+    "runs.config_id": [
+     0,
+     0
+    ],
+    "runs.failed_term": [
+     null,
+     null
+    ],
+    "runs.lag": [
+     0,
+     1
+    ],
+    "runs.mi": [
+     0.0021229538422505097,
+     0.0
+    ],
+    "runs.mi_raw": [
+     0.0021229538422505097,
+     -0.0001953722913801506
+    ],
+    "runs.mi_w_y": [
+     0.0004684807409502907,
+     0.0006507823508648679
+    ],
+    "runs.mi_xw_y": [
+     0.0025914345832008003,
+     0.00045541005948471723
+    ],
+    "runs.run_id": [
+     0,
+     0
+    ]
+   }
+  },
   "lag_rigorous": {
    "columns": {
     "dataframe": [
@@ -12977,6 +13308,262 @@
      1.0,
      1.0,
      1.0
+    ]
+   }
+  },
+  "pairwise_conditional": {
+   "columns": {
+    "dataframe": [
+     "amplification_factor",
+     "ch_x",
+     "ch_y",
+     "config_id",
+     "mi_mean",
+     "mi_raw_mean",
+     "mi_std",
+     "mi_w_y_mean",
+     "mi_xw_y_mean",
+     "n_failed",
+     "n_runs",
+     "n_zero"
+    ],
+    "runs": [
+     "ch_x",
+     "ch_y",
+     "config_id",
+     "failed_term",
+     "mi",
+     "mi_raw",
+     "mi_w_y",
+     "mi_xw_y",
+     "run_id"
+    ]
+   },
+   "details": {
+    "0.mi_matrix": [
+     0.0,
+     0.0014419025448337876,
+     0.0,
+     0.0014419025448337876,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "0.n_channels": 3,
+    "0.trainings.all_mi_negative": [
+     false,
+     false
+    ],
+    "0.trainings.band_first_epoch": [
+     0,
+     0
+    ],
+    "0.trainings.band_high": [
+     0.0021979382780266945,
+     0.0007560357331929067
+    ],
+    "0.trainings.band_last_epoch": [
+     2,
+     2
+    ],
+    "0.trainings.band_low": [
+     0.00025797397629421295,
+     5.090686465539136e-05
+    ],
+    "0.trainings.best_epoch": [
+     2,
+     2
+    ],
+    "0.trainings.ch_x": [
+     0,
+     0
+    ],
+    "0.trainings.ch_y": [
+     1,
+     1
+    ],
+    "0.trainings.component": [
+     "mi_xw_y",
+     "mi_w_y"
+    ],
+    "0.trainings.curve_diagnosis": [
+     "not resolved",
+     "not resolved"
+    ],
+    "0.trainings.device": [
+     "cpu",
+     "cpu"
+    ],
+    "0.trainings.eval_size": [
+     90,
+     90
+    ],
+    "0.trainings.n_windows_built": [
+     null,
+     null
+    ],
+    "0.trainings.n_windows_retained": [
+     null,
+     null
+    ],
+    "0.trainings.peak_epoch": [
+     2,
+     2
+    ],
+    "0.trainings.pr_eig": [
+     1.000011658677337,
+     1.0000172161082508
+    ],
+    "0.trainings.pr_singular": [
+     1.005294877496465,
+     1.0065294572963204
+    ],
+    "0.trainings.raw_train_mi": [
+     0.0021979382780266945,
+     0.0007560357331929067
+    ],
+    "0.trainings.run_id": [
+     0,
+     0
+    ],
+    "0.trainings.spectrum": [
+     [
+      1.1097503633299057,
+      0.0026655651209651536,
+      0.0002717721752744647,
+      2.309870567295684e-08
+     ],
+     [
+      1.2763846211218182,
+      0.003717981663128389,
+      0.000447759221476696,
+      4.001547448409397e-08
+     ]
+    ],
+    "0.trainings.test_ceiling_mi": [
+     6.491853096329675,
+     6.491853096329675
+    ],
+    "0.trainings.test_eval_blocks": [
+     1,
+     1
+    ],
+    "0.trainings.test_mi": [
+     0.00333233584311778,
+     0.0011309579120738296
+    ],
+    "0.trainings.test_mi_history": [
+     [
+      0.00040725491724313086,
+      0.0013490319133678708,
+      0.00333233584311778
+     ],
+     [
+      7.77361581899895e-05,
+      0.0003687308034498617,
+      0.0011309579120738296
+     ]
+    ],
+    "0.trainings.test_saturation": [
+     0.0005133104205641678,
+     0.00017421187683887114
+    ],
+    "0.trainings.test_trace_saturated_fraction": [
+     0.0,
+     0.0
+    ],
+    "0.trainings.train_ceiling_mi": [
+     9.491853096329676,
+     9.491853096329676
+    ],
+    "0.trainings.train_eval_blocks": [
+     1,
+     1
+    ],
+    "0.trainings.train_eval_size": [
+     720,
+     720
+    ],
+    "0.trainings.train_mi": [
+     0.0021979382780266945,
+     0.0007560357331929067
+    ],
+    "0.trainings.train_saturation": [
+     0.0002315605030672669,
+     7.965101498307552e-05
+    ],
+    "0.trainings.window_retention": [
+     1.0,
+     1.0
+    ]
+   },
+   "embeddings": {},
+   "mode": "pairwise",
+   "tables": {
+    "dataframe.amplification_factor": [
+     2.0486641221374047
+    ],
+    "dataframe.ch_x": [
+     0
+    ],
+    "dataframe.ch_y": [
+     1
+    ],
+    "dataframe.config_id": [
+     0
+    ],
+    "dataframe.mi_mean": [
+     0.0014419025448337876
+    ],
+    "dataframe.mi_raw_mean": [
+     0.0014419025448337876
+    ],
+    "dataframe.mi_std": [
+     NaN
+    ],
+    "dataframe.mi_w_y_mean": [
+     0.0007560357331929067
+    ],
+    "dataframe.mi_xw_y_mean": [
+     0.0021979382780266945
+    ],
+    "dataframe.n_failed": [
+     0
+    ],
+    "dataframe.n_runs": [
+     1
+    ],
+    "dataframe.n_zero": [
+     0
+    ],
+    "runs.ch_x": [
+     0
+    ],
+    "runs.ch_y": [
+     1
+    ],
+    "runs.config_id": [
+     0
+    ],
+    "runs.failed_term": [
+     null
+    ],
+    "runs.mi": [
+     0.0014419025448337876
+    ],
+    "runs.mi_raw": [
+     0.0014419025448337876
+    ],
+    "runs.mi_w_y": [
+     0.0007560357331929067
+    ],
+    "runs.mi_xw_y": [
+     0.0021979382780266945
+    ],
+    "runs.run_id": [
+     0
     ]
    }
   },
