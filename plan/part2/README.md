@@ -3075,7 +3075,7 @@ contain nothing.
 - [x] S-02 Add a characterisation snapshot of every mode and named function
 - [x] S-03 Add a test of the import layers
 - [x] S-04 Add a snapshot of the public surface
-- [ ] S-05 Add a test that no signature repeats a default
+- [x] S-05 Add a test that no signature repeats a default
 
 **B. Wrong behaviours fixed on their own** (done in Part 1, with B-14 to B-21 and C-01 to C-05 of `plan/part1/fixes.md`)
 - [x] B-01 Sort spike times before they are binned

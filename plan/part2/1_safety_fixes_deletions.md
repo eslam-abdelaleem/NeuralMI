@@ -122,6 +122,8 @@ the imports sit inside functions (35 of them in `analysis/`). Without a test the
 
 **Done when.** The test passes with the allowlist and fails without it.
 
+**As executed.** The test is `test_no_signature_repeats_a_default` in `tests/test_schema_defaults.py`. That file already checked the defaults of the parameters below the public signatures, for the keys of the schema only and for literals only. The new test checks the settings of the modes as well and allows only `None` and `default_of()`, so it replaces the older check of the parameters. The older test keeps its check of the fallbacks of `.get`. The test leaves out `run()`, the named quantities and the functions of the generators. Their signatures write the defaults for the person who calls them, and the signatures of the end keep such defaults (`call_forms.py`). The list holds 73 parameters in 24 signatures, 22 of them in `_run_flat`. Every entry names E-12, because item 5 of E-12 removes every literal default that this list holds, and its **Done when** asks for an empty list. A step before E-12 that deletes one of these functions deletes its entry. The test fails without the list, on a parameter that the list does not name, and on a listed parameter that no signature repeats any more.
+
 ## Phase B: wrong behaviours fixed on their own
 
 Part 1 took over this phase. The steps B-01 to B-15 are in `plan/part1/fixes.md`. The steps C-01 to

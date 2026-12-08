@@ -1145,9 +1145,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Tests: no signature below the public ones repeats a default
+
+`tests/test_schema_defaults.py` has a new test. Below the public signatures, a parameter named after a setting of the schema or of a mode must default to `None` or to `default_of()`. A literal in a signature is a second home of the default, free to drift from the schema. The test reads every signature of the package with `ast`. It leaves out `run()`, the named quantities and the generators. Their signatures write the defaults for the person who calls them. Today 73 parameters in 24 signatures repeat a default, 22 of them in `_run_flat`. A list in the test names each of them with the step that removes it. The test fails on a parameter that the list does not name. It also fails on a listed parameter that no signature repeats any more. The test checks the settings of the modes as well, so it replaces the half of the older test that checked the defaults of parameters. No number of the library changes.
+
 ### Tests: a record of the public surface
 
-`tests/test_public_surface.py` is new. It writes the public surface of the package as text and compares it with `tests/public_surface.txt`. The surface is the names in `neural_mi.__all__`, the parameters of each public function with their defaults, and the fields of each public dataclass with their defaults. A renamed argument of `run` makes the test fail, and its message shows the changed line. A change of the surface that is meant writes the file again with `python -m tests.test_public_surface`. No number of the library changes.
+`tests/test_public_surface.py` is new. It writes the public surface of the package as text and compares it with `tests/public_surface.txt`. The surface is the names in `neural_mi.__all__`, the parameters of each public function with their defaults, and the fields of each public dataclass with their defaults. A renamed argument of `run` makes the test fail. The message of the failure shows the changed line. A change of the surface that is meant writes the file again with `python -m tests.test_public_surface`. No number of the library changes.
 
 ### Tests: the import layers of the package
 
