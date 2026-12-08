@@ -56,6 +56,7 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_characterisation.py` | the numbers of 60 small calls stay as they are. `tests/characterisation/cases.py` holds the calls: the ten modes, the twelve named functions, the three estimators, every form of data, a grid, the rigorous correction, the permutation test, the decoder, returned embeddings and a pool of two workers. Each call must give the numbers stored in `tests/characterisation/snapshot.json` within a relative tolerance of 1e-6. Training amplifies the rounding differences between machines, so the comparison skips on a machine with another platform or another version of Python, torch or numpy. `python -m tests.characterisation.record` writes the snapshot again |
+| `test_layers.py` | every module of the package sits in one layer of `LAYERS` and imports only from its own layer and the layers below it. No module of the package is imported inside a function. `UPWARD` and `INSIDE_FUNCTIONS` list the places where the package breaks these rules today, each with the step that removes it. An entry that no import matches fails the test, so both lists can only shrink |
 
 ### The shared result and the reference pages
 
@@ -205,6 +206,7 @@ Each file covers one functional area. Run
 |---|---|
 | a wrong estimate or the estimator maths | `test_known_answers.py`, `test_estimators.py`, `test_ksg.py`, `test_oracle.py` |
 | a number that moved in a change that should keep every number | `test_characterisation.py` |
+| an import that points to a higher layer, or an import inside a function | `test_layers.py` |
 | a column, row or field of `Results` missing or misplaced | `test_contract.py`, `test_results.py` |
 | a reference page that no longer matches the code | `test_docs_drift.py` |
 | a permutation null or p-value | `test_permutation.py` |

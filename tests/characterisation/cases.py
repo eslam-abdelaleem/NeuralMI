@@ -377,7 +377,7 @@ def transfer_rigorous():
                    **_fast())
 
 
-# KSG, which trains nothing.
+# KSG trains no network.
 
 @case
 def ksg_estimate():

@@ -89,6 +89,8 @@ the imports sit inside functions (35 of them in `analysis/`). Without a test the
 
 **Done when.** The test passes, and removing one entry of the allowlist makes it fail.
 
+**As executed.** The test maps the 54 modules of today onto the seven layers. `utils` sits in layer 0 until L-05 deletes it, because its code goes to layers 0 to 4. An entry of an allowlist names the module, the function and the imported module, so a new import in another function fails the test. `UPWARD` has 20 entries. `INSIDE_FUNCTIONS` has 120. Only 9 of the 120 imports avoid a cycle today. 85 avoid none and are tagged L-13. The 20 imports inside functions of `data/` are tagged W-09. The test reads the imports of the package only, so an import of torchvision, scikit-learn or umap inside a function needs no entry. Four upward imports have no step that removes them. `Results.plot` and `Results.animate` import `visualize` (layer 6). `Results.best` imports `training.epochs` (layer 2). `permutation._trial` imports `analysis.modes` (layer 4). They are tagged E-14, the step whose **Done when** empties both lists. Moving them to the top of their modules does not end them, so E-14 needs a decision for them. L-07 changes the import of the figures in `modes.py`. The import then points from layer 4 to layer 6, so L-07 adds an entry for it with the tag E-11, as item 5 of L-07 says. The test fails when one entry of either list is removed. It also fails on an entry that no import matches.
+
 ### S-04 Add a snapshot of the public surface
 
 **Why.** Phase A changes the API on purpose. Every other phase must leave it alone.
