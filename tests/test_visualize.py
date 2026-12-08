@@ -511,6 +511,19 @@ class TestRigorousReliabilityAnnotation:
         plt.close('all')
 
 
+def test_a_ladder_of_several_terms_keeps_the_rungs_of_the_combined_value():
+    """The figures read the ladder of one repeat from details. A quantity of several terms records a rung for each
+    term and one for the combined value. The figure of one result and the overlay of several both draw the rungs of
+    the combined value, the value that the fit extrapolates."""
+    from neural_mi.visualize.figures import _ladder_and_fit
+    trainings = pd.DataFrame([{'run_id': 0, 'gamma': g, 'chunk': 0, 'train_mi': mi, 'component': component}
+                              for g in (1, 2) for component, mi in (('joint', 2.0), ('marginal', 1.0), ('combined', 1.0))])
+    rep = pd.Series({'run_id': 0, 'mi': 1.0, 'mi_raw': 1.1, 'slope': -0.1, 'gammas_used': [1, 2]})
+    ladder, fit = _ladder_and_fit(trainings, rep)
+    assert set(ladder['component']) == {'combined'} and len(ladder) == 2
+    assert fit['mi_corrected'] == 1.1
+
+
 class TestRigorousCompareReliability:
 
     def test_per_result_reliability_lines(self):

@@ -167,6 +167,8 @@ drawing function.
 
 **Done when.** `grep -n "^def _draw\|^def _overlay" neural_mi/results.py` shows nothing.
 
+**As executed.** Item 4 is dropped, as "After Part 1" says. The helper of item 3, `_ladder_and_fit`, also keeps the rungs of the combined value of a quantity of several terms. `_draw_extrapolation` did this before and `_overlay_extrapolations` did not, so the overlay of such results drew and averaged the rungs of every term. `_heatmap` of X-11 is in `visualize/plot.py` beside `plot_sweep_heatmap`, because `figures.py` imports `plot.py` at its top and the two would otherwise import each other. `figures.py` calls the public plots through the module `plot`, so that the tests that patch them keep working. `Results.plot` and `Results.compare` import a figure inside the method, and `modes.py` imports the figures at its top, as item 5 says. These three imports point upward. They are new entries of `tests/test_layers.py`: the one of `modes.py` with the tag E-11, the two of `Results` with the tag E-14 like the other imports of `Results.plot`. Thirteen entries of the moved figures leave the lists.
+
 ### L-08 The setting checks and the data reports leave `run.py`
 
 **After Part 1.** `tests/test_data_check_routes.py` patches `_warn_small_sample` on the `run` module

@@ -35,10 +35,10 @@ from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pai
 from neural_mi.analysis.conditional import _cmi_rigorous_scalar, run_conditional_mi
 from neural_mi.analysis.interaction import _ii_rigorous_scalar, run_interaction_information
 from neural_mi.analysis.transfer import _te_rigorous_scalar, directionality_index, run_transfer_entropy
-from neural_mi.results import (_draw_axis_curve, _draw_components, _draw_dimensionality,
-                               _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
-                               _draw_training, _overlay_extrapolations, _overlay_training,
-                               _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep)
+from neural_mi.results import _summary_dimensionality, _summary_matrix, _summary_precision, _summary_sweep
+from neural_mi.visualize.figures import (_draw_axis_curve, _draw_components, _draw_dimensionality,
+                                         _draw_directions, _draw_extrapolation, _draw_matrix, _draw_precision,
+                                         _draw_training, _overlay_extrapolations, _overlay_training)
 from neural_mi.validation import (check_dimensionality_settings, check_lag_settings,
                                   check_precision_settings, check_rigorous_settings)
 

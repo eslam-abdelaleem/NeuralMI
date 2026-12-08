@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the figures of a result leave `results.py`
+
+The thirteen functions that draw the figures of `Results.plot` and `Results.compare` are in `neural_mi/visualize/figures.py`. `results.py` keeps the `Results` class and the functions that write its summary. The figure of one rigorous result and the overlay of several share one helper that reads the ladder and the fit of a repeat. The overlay of rigorous results of a quantity of several terms, such as conditional MI with `rigorous=True`, drew the rungs of every term and averaged them. It now draws the rungs of the combined value, as the figure of one result does. No number changes.
+
 ### Changed: `augmentations.py` moves to `training/`
 
 Only the trainer applies the augmentations, so the module is `neural_mi/training/augmentations.py`. No number changes.

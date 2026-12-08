@@ -38,7 +38,8 @@ LAYERS = {
     4: ('analysis', 'analysis.modes', 'analysis.lag', 'analysis.pairwise', 'analysis.dimensionality',
         'analysis.precision'),
     5: ('validation', 'run'),
-    6: ('quantities', 'visualize', 'visualize.plot', 'visualize.animate', 'generators', 'generators.oracle'),
+    6: ('quantities', 'visualize', 'visualize.figures', 'visualize.plot', 'visualize.animate', 'generators',
+        'generators.oracle'),
     7: ('neural_mi',),
 }
 LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in modules}
@@ -48,24 +49,18 @@ LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in mod
 # takes the entries that no earlier step names.
 UPWARD = {
     # L-03 moves the spectrum functions to `training/`.
-    # L-07 moves the figures out of `results.py`.
-    ('results', '_draw_axis_curve', 'analysis.modes'): 'L-07',
-    ('results', '_draw_axis_curve', 'visualize.plot'): 'L-07',
-    ('results', '_draw_components', 'analysis.modes'): 'L-07',
-    ('results', '_draw_dimensionality', 'visualize.plot'): 'L-07',
-    ('results', '_draw_directions', 'analysis.modes'): 'L-07',
-    ('results', '_draw_extrapolation', 'visualize.plot'): 'L-07',
-    ('results', '_overlay_curves', 'visualize.plot'): 'L-07',
-    ('results', '_overlay_extrapolations', 'visualize.plot'): 'L-07',
     # L-08 moves the checks out of `run.py` and the check of each mode into the module of its procedure.
     ('analysis.modes', '', 'validation'): 'L-08',
     ('analysis.modes', '_prepare_transfer', 'run'): 'L-08',
     # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
+    ('analysis.modes', '', 'visualize.figures'): 'E-11',
     ('results', 'Results._spec', 'analysis.modes'): 'E-11',
     ('results', 'Results.best', 'analysis.modes'): 'E-11',
     # E-12 gives each analysis function its resolved settings.
     ('analysis.precision', '', 'validation'): 'E-12',
     # E-14 empties both lists. No earlier step names these imports.
+    ('results', 'Results.compare', 'visualize.figures'): 'E-14',
+    ('results', 'Results.plot', 'visualize.figures'): 'E-14',
     ('analysis.permutation', '_trial', 'analysis.modes'): 'E-14',
     ('results', 'Results.animate', 'visualize.animate'): 'E-14',
     ('results', 'Results.best', 'training.epochs'): 'E-14',
@@ -124,11 +119,6 @@ INSIDE_FUNCTIONS = {
     ('quantities', '_shifts_windows', 'defaults'): 'L-13',
     ('quantities', '_with_save_path', 'config'): 'L-13',
     ('quantities', '_with_settings', 'config'): 'L-13',
-    ('results', '_draw_axis_curve', 'visualize.plot'): 'L-13',
-    ('results', '_draw_dimensionality', 'visualize.plot'): 'L-13',
-    ('results', '_draw_extrapolation', 'visualize.plot'): 'L-13',
-    ('results', '_overlay_curves', 'visualize.plot'): 'L-13',
-    ('results', '_overlay_extrapolations', 'visualize.plot'): 'L-13',
     ('run', '_announce_call', 'analysis.assemble'): 'L-13',
     ('run', '_check_estimator_params', 'estimators'): 'L-13',
     ('run', '_check_requests', 'models.critics'): 'L-13',
@@ -157,11 +147,13 @@ INSIDE_FUNCTIONS = {
     # E-11 lets a result describe itself, so that it needs no lookup in `MODES`.
     ('results', 'Results._spec', 'analysis.modes'): 'E-11',
     ('results', 'Results.best', 'analysis.modes'): 'E-11',
-    ('results', '_draw_axis_curve', 'analysis.modes'): 'E-11',
-    ('results', '_draw_components', 'analysis.modes'): 'E-11',
-    ('results', '_draw_directions', 'analysis.modes'): 'E-11',
+    ('visualize.figures', '_draw_axis_curve', 'analysis.modes'): 'E-11',
+    ('visualize.figures', '_draw_components', 'analysis.modes'): 'E-11',
+    ('visualize.figures', '_draw_directions', 'analysis.modes'): 'E-11',
     ('visualize.plot', 'plot_bias_correction_fit', 'analysis.rigorous'): 'E-11',
     # E-14 empties both lists. No earlier step names these imports.
+    ('results', 'Results.compare', 'visualize.figures'): 'E-14',
+    ('results', 'Results.plot', 'visualize.figures'): 'E-14',
     ('analysis.permutation', '_trial', 'analysis.modes'): 'E-14',
     ('results', 'Results.animate', 'visualize.animate'): 'E-14',
     ('results', 'Results.best', 'training.epochs'): 'E-14',
