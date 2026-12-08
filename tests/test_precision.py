@@ -6,7 +6,12 @@ import torch
 import pandas as pd
 
 import neural_mi.analysis.precision as precision_module
-from neural_mi.analysis.precision import run_precision_analysis
+from neural_mi.analysis.modes import mode_settings
+
+
+def run_precision_analysis(x, y, params, **given):
+    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them."""
+    return precision_module.run_precision_analysis(x, y, params, **mode_settings('precision', given))
 from neural_mi.data.corruption import corrupt
 from neural_mi.data.shift_windowing import WindowShifter
 from neural_mi.training.trainer import Trainer
@@ -354,7 +359,7 @@ def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
         'processor_params_y': {'window_size': 1.0, 'step_size': 1.0},
     }
     with pytest.raises(Built):
-        precision_module.run_precision_analysis(x, y, base_params, tau_grid=[0.1])
+        run_precision_analysis(x, y, base_params, tau_grid=[0.1])
 
     plan = seen['plan']
     windows = plan.rows()['windows']

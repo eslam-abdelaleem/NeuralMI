@@ -85,17 +85,6 @@ _MODE_SETTINGS = {name for mode in MODES.values() for name in mode.settings}
 # (parameter, ...))}. E-12 gives each analysis function its resolved settings and removes every default that this
 # list holds, so each entry names E-12. A step before E-12 that deletes one of these functions deletes its entry.
 _REPEATED_DEFAULTS = {
-    ('analysis/dimensionality.py', 'run_dimensionality_analysis'): ('E-12', (
-        'n_restarts', 'saturation_ratio', 'split_method', 'ceiling_mi_fraction', 'grid_reach', 'refit_reach',
-        'reference_fill', 'grid_small', 'grid_medium', 'grid_points', 'confirm_steps', 'restart_spread', 'held_out_gap',
-        'n_workers')),
-    ('analysis/modes.py', 'produce'): ('E-12', ('n_workers',)),
-    ('analysis/modes.py', 'produce_dimensionality'): ('E-12', ('n_workers',)),
-    ('analysis/permutation.py', 'permutation_nulls'): ('E-12', ('n_workers',)),
-    ('analysis/precision.py', 'run_precision_analysis'): ('E-12', (
-        'corrupt_target', 'corruption_method', 'n_noise_samples', 'threshold_ratio')),
-    ('analysis/ladder.py', '_compute_fit_diagnostics'): ('E-12', ('residual_threshold', 'leverage_threshold')),
-    ('analysis/ladder.py', '_drop_rungs'): ('E-12', ('left_out_share', 'min_gamma_points')),
     ('run.py', '_run_flat'): ('E-12', (
         'output_units', 'show_progress', 'split_mode', 'train_fraction', 'n_test_blocks', 'split_gap_fraction',
         'curvature_t_threshold', 'min_gamma_points', 'confidence_level', 'max_eval_samples', 'track_spectral_history',

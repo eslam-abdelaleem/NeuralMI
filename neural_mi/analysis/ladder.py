@@ -229,8 +229,8 @@ def rungs_left_out(group: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:
     return zero, unresolved
 
 
-def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float = 0.5,
-                min_gamma_points: int = 5) -> Tuple[pd.DataFrame, int, int]:
+def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
+                min_gamma_points: int) -> Tuple[pd.DataFrame, int, int]:
     """The ladder without the rungs the fit cannot use, and how many of them produced nothing and how
     many did not resolve.
 
@@ -286,8 +286,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float = 0.5,
 
 
 def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
-                               residual_threshold: float = 2.5,
-                               leverage_threshold: float = 0.20) -> Dict[str, Any]:
+                               residual_threshold: float, leverage_threshold: float) -> Dict[str, Any]:
     """Computes fit diagnostics for the WLS linear extrapolation.
 
     Performs two checks:

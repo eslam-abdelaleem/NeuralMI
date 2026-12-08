@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: every analysis function receives its resolved settings
+
+`run_dimensionality_analysis`, `run_precision_analysis`, `_drop_rungs`, `_compute_fit_diagnostics`, `produce`, `produce_dimensionality` and `permutation_nulls` give their settings no literal default. Each caller passes the resolved value. `defaults.resolved` resolves a schema of settings (the value given, or else its default), and `rigorous_settings` uses it. `modes.mode_settings` resolves the settings of a mode from its declaration, so `mode='dimensionality'` and `mode='precision'` pass every setting of their config to their analysis. The test of S-05 lists only `_run_flat` now.
+
 ### Changed: a result describes itself
 
 A result carries a field `view`. `build_results` writes it from the declaration of its mode and the quantity of the call (`modes.view_of`). The view names the figure, the summary and the overlay of the result. It gives the name, the symbol and the title of the quantity, the keys and labels of the terms that the figure and the summary show, the keys of the axis and the flags of the figure. `Results.plot`, `summary`, `compare`, `best` and the choice of a network read the view instead of the registry of the modes. `FIGURES` and `OVERLAYS` in `visualize/figures.py` and `SUMMARIES` in `results.py` hold the function under each name, and `Mode` holds the names (`figure`, `summary`, `overlay`). `modes.py` imports nothing from `results` or `visualize`. `results.py` and `visualize/` import nothing from `neural_mi.analysis`. A saved result therefore loads, draws and prints its summary without the analysis package (`tests/test_results.py`). `save`, `load`, `to_dict` and `to_json` carry the view.

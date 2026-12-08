@@ -254,9 +254,8 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
 # ---------------------------------------------------------------------------
 
 def permutation_nulls(mode: str, x, y, w, base_params: Dict[str, Any], grid, *, ctx: Dict[str, Any],
-                      to_bits: bool, n_permutations: int, n_workers: int = 1,
-                      permutation_shuffle: str = 'circular',
-                      permutation_min_shift: float = 0.1) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
+                      to_bits: bool, n_permutations: int, n_workers: int, permutation_shuffle: str,
+                      permutation_min_shift: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
     """Run `n_permutations` trials, in parallel across `n_workers`.
 
     Returns one entry per trial: its ``{row key: (mi, mi_raw)}``, or ``None``

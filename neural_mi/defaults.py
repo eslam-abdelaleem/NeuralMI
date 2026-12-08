@@ -3,7 +3,7 @@
 Centralized definition of default parameters and allowed keys for validation.
 """
 import copy
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 import torch
 
@@ -323,12 +323,18 @@ RIGOROUS_SETTINGS = {
 }
 
 
+def resolved(schema: Mapping[str, Dict[str, Any]], given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Every setting of ``schema``: the value in ``given`` that is not None, or else its default. A setting
+    without a default, such as a required one, is None when ``given`` has no value for it."""
+    given = given or {}
+    return {name: (given[name] if given.get(name) is not None else copy.copy(entry.get('default')))
+            for name, entry in schema.items()}
+
+
 def rigorous_settings(given: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Every setting of the rigorous correction (:data:`RIGOROUS_SETTINGS`): the value in ``given`` that is
     not None, or else its default."""
-    given = given or {}
-    return {name: (given[name] if given.get(name) is not None else copy.copy(schema['default']))
-            for name, schema in RIGOROUS_SETTINGS.items()}
+    return resolved(RIGOROUS_SETTINGS, given)
 
 
 def stream_processing(processor: Optional[str], params: Optional[Dict[str, Any]], x_processor: Optional[str],

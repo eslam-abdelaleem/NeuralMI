@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.data.processors import stream_kind_of, stream_scaling
-from neural_mi.defaults import RIGOROUS_SETTINGS, default_of, rigorous_settings, setting
+from neural_mi.defaults import RIGOROUS_SETTINGS, default_of, rigorous_settings, setting, resolved
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_values, single_network_rows
 from neural_mi.analysis.grid import config_lookup, merge_grid_values, split_grid
 from neural_mi.units import NATS_TO_BITS
@@ -471,8 +471,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
     return produced
 
 
-def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim_kwargs=None,
-                           user_set_keys=None):
+def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_kwargs, user_set_keys=None):
     """One curve of MI against embedding dimension per configuration.
 
     A repeat is one network: a restart at one embedding dimension of one split.
@@ -483,7 +482,6 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers=1, dim
     x, y = _streams_of(x, y)
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'run_id']
-    dim_kwargs = dict(dim_kwargs or {})
     user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)
     scale = NATS_TO_BITS if to_bits else 1.0
     rows, details = [], {}
@@ -602,15 +600,13 @@ def _prepare_precision(call) -> Dict[str, Any]:
     if call.tau_grid is None:
         raise ValueError("`tau_grid` must be provided for mode='precision'.")
     call.record['tau_grid'] = list(call.tau_grid)
-    return {'precision_kwargs': dict(tau_grid=call.tau_grid, corrupt_target=call.corrupt_target,
-                                     corruption_method=call.corruption_method,
-                                     n_noise_samples=call.n_noise_samples,
-                                     threshold_ratio=call.threshold_ratio)}
+    return {'precision_kwargs': mode_settings('precision', dict(
+        tau_grid=call.tau_grid, corrupt_target=call.corrupt_target, corruption_method=call.corruption_method,
+        n_noise_samples=call.n_noise_samples, threshold_ratio=call.threshold_ratio))}
 
 
 def _prepare_dimensionality(call) -> Dict[str, Any]:
-    return {'dim_kwargs': {k: v for k, v in call.analysis_kwargs.items() if k != 'n_workers'},
-            'user_set_keys': call.user_set_keys}
+    return {'dim_kwargs': mode_settings('dimensionality', call.analysis_kwargs), 'user_set_keys': call.user_set_keys}
 
 
 def _prepare_pairwise(call) -> Dict[str, Any]:
@@ -850,6 +846,13 @@ MODES: Dict[str, Mode] = {
 
 
 
+def mode_settings(mode: str, given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """Every setting of ``mode`` (``Mode.settings``) but the number of workers: the value in ``given`` that is
+    not None, or else its default (:func:`neural_mi.defaults.resolved`). The analysis function of the mode
+    receives them all."""
+    return {name: value for name, value in resolved(MODES[mode].settings, given).items() if name != 'n_workers'}
+
+
 def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[bool] = None) -> Dict[str, Any]:
     """How a result of ``mode`` shows itself. :func:`neural_mi.analysis.assemble.build_results` writes it on the
     result as ``Results.view``.
@@ -987,7 +990,7 @@ def refuse(mode: str, request: str, asked: str, advice: str = '', **context) -> 
         raise ValueError(f"{asked} is not available for mode='{mode}', because {reason}." + (f" {advice}" if advice else ''))
 
 
-def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers=1):
+def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     """Run `mode`'s producer. The observed call and every permutation trial come
     through here with the same arguments, except that a trial's `x` is moved in
     time (see :mod:`neural_mi.analysis.permutation`).

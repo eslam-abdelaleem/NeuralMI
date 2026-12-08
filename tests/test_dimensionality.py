@@ -16,7 +16,14 @@ import torch
 
 import neural_mi as nmi
 from neural_mi.analysis import dimensionality as dim
-from neural_mi.analysis.dimensionality import run_dimensionality_analysis
+from neural_mi.analysis.dimensionality import run_dimensionality_analysis as _run_dimensionality_analysis
+from neural_mi.analysis.modes import mode_settings
+
+
+def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **given):
+    """The analysis with the settings of the mode resolved from ``given``, as a call resolves them."""
+    return _run_dimensionality_analysis(x, params, y_data=y_data, n_workers=1, user_set_keys=user_set_keys,
+                                        **mode_settings('dimensionality', given))
 from neural_mi.analysis.modes import MODES
 
 # The grid settings at their defaults (Dimensionality(...), declared in MODES).

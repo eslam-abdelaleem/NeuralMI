@@ -426,27 +426,30 @@ def run_dimensionality_analysis(
     base_params: Dict[str, Any],
     y_data: Optional[torch.Tensor] = None,
     *,
-    embedding_dims: Optional[Sequence[int]] = None,
-    n_restarts: int = 4,
-    saturation_ratio: float = 0.95,
-    reference_dim: Optional[int] = None,
-    split_method: str = 'random',
-    n_splits: Optional[int] = None,
-    ceiling_mi_fraction: float = 0.85,
-    grid_reach: float = 2.0,
-    refit_reach: float = 4.0,
-    reference_fill: float = 0.75,
-    grid_small: int = 10,
-    grid_medium: int = 20,
-    grid_points: int = 10,
-    confirm_steps: int = 3,
-    restart_spread: float = 0.1,
-    held_out_gap: float = 0.1,
-    n_workers: int = 1,
+    embedding_dims: Optional[Sequence[int]],
+    n_restarts: int,
+    saturation_ratio: float,
+    reference_dim: Optional[int],
+    split_method: str,
+    n_splits: Optional[int],
+    ceiling_mi_fraction: float,
+    grid_reach: float,
+    refit_reach: float,
+    reference_fill: float,
+    grid_small: int,
+    grid_medium: int,
+    grid_points: int,
+    confirm_steps: int,
+    restart_spread: float,
+    held_out_gap: float,
+    n_workers: int,
     user_set_keys: Optional[set] = None,
     **kwargs,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The MI against embedding dimension and the smallest dimension that carries it.
+
+    The settings of the mode arrive resolved (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults
+    of ``Dimensionality``.
 
     Parameters
     ----------
@@ -460,39 +463,39 @@ def run_dimensionality_analysis(
         The values of ``embedding_dim`` to fit. By default the grid is chosen
         from the reference fit, and each split stops once consecutive values
         confirm its reported dimension.
-    n_restarts : int, default=4
+    n_restarts : int
         Networks trained at every ``embedding_dim`` of every split.
-    saturation_ratio : float, default=0.95
+    saturation_ratio : float
         The fraction of the plateau the curve must reach.
     reference_dim : int, optional
         The embedding dimension of the large reference fit. By default it is 64,
         refitted larger when its participation ratio comes close to that.
-    split_method : str, default='random'
+    split_method : str
         How X is split when ``y_data`` is not given.
     n_splits : int, optional
         Random channel splits of X (5 by default). Only ``'random'`` draws more
         than one. No two of its splits divide the channels the same way.
-    ceiling_mi_fraction : float, default=0.85
+    ceiling_mi_fraction : float
         Warn when the reference MI is this close to its evaluation ceiling.
-    grid_reach, grid_small, grid_medium, grid_points : default=2.0, 10, 20, 10
+    grid_reach, grid_small, grid_medium, grid_points : float, int, int, int
         The default grid reaches ``grid_reach`` times the reference fit's
         participation ratio: every value up to ``grid_small`` or ``grid_medium``,
         or ``grid_points`` values on a log scale beyond that.
-    reference_fill, refit_reach : float, default=0.75, 4.0
+    reference_fill, refit_reach : float
         When ``grid_reach`` times the reference fit's participation ratio reaches
         ``reference_fill`` of its embedding dimension, the reference is refitted
         at ``refit_reach`` times the ratio. The product of the two must exceed
         ``grid_reach``, so that the refitted reference is larger.
-    confirm_steps : int, default=3
+    confirm_steps : int
         Each split's default grid stops once this many consecutive values reach
         the threshold. The call warns when fewer values confirm a reported
         dimension.
-    restart_spread, held_out_gap : float, default=0.1, 0.1
+    restart_spread, held_out_gap : float
         Warn when restarts below the reported dimension differ by more than
         ``restart_spread`` of the plateau, and when the held-out MI of the
         reference networks falls short of their training MI by more than
         ``held_out_gap`` of it.
-    n_workers : int, default=1
+    n_workers : int
         Worker processes for the fits.
     user_set_keys : set, optional
         The keys of ``base_params`` the caller set before defaults were filled,

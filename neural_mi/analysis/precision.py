@@ -42,17 +42,17 @@ def _empty_value(base_params: Dict[str, Any], side: str) -> float:
     return 0.0
 
 def run_precision_analysis(
-    x_data: Any, y_data: Any, base_params: Dict[str, Any],
-    tau_grid: List[float], corrupt_target: str = 'x',
-    corruption_method: str = 'rounding', n_noise_samples: int = 50,
-    threshold_ratio: Union[float, List[float]] = 0.9,
+    x_data: Any, y_data: Any, base_params: Dict[str, Any], *,
+    tau_grid: List[float], corrupt_target: str, corruption_method: str, n_noise_samples: int,
+    threshold_ratio: Union[float, List[float]],
 ) -> Dict[str, Any]:
     """Estimate spike-timing precision via a "Train Once, Evaluate Many" sweep.
 
     Trains a single baseline MI estimator at full precision (zero corruption),
     then freezes the network and evaluates it across a grid of corruption levels
     (*tau*).  The precision threshold is defined as the smallest *tau* at which
-    the MI drops below ``threshold_ratio`` × baseline MI.
+    the MI drops below ``threshold_ratio`` × baseline MI. The settings of the mode arrive resolved
+    (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of ``Precision``.
 
     Parameters
     ----------
@@ -66,20 +66,20 @@ def run_precision_analysis(
     tau_grid : list of float
         Corruption levels to sweep over (ascending order recommended).  Each value
         is applied to the target variable according to *corruption_method*.
-    corrupt_target : {'x', 'y', 'both'}, default='x'
+    corrupt_target : {'x', 'y', 'both'}
         Which variable to corrupt during the sweep.  Use ``'both'`` to apply
         the same corruption level simultaneously to X and Y (e.g. to measure
         shared temporal precision).
-    corruption_method : {'rounding', 'noise'}, default='rounding'
+    corruption_method : {'rounding', 'noise'}
         How corruption is applied. ``'rounding'`` moves every value to the
         centre of its bin of width *tau* (deterministic). ``'noise'`` adds
         uniform noise drawn from U(-tau/2, tau/2). Either way, entries that
         hold no measurement (unused spike-time slots, empty bins, zero-padded
         gaps) are left as they are, so no spike is created or deleted.
-    n_noise_samples : int, default=50
+    n_noise_samples : int
         Number of independent noise realizations to average when
         ``corruption_method='noise'``.  Ignored for ``'rounding'``.
-    threshold_ratio : float or list of float, default=0.9
+    threshold_ratio : float or list of float
         The precision threshold is the smallest *tau* at which MI falls below
         ``threshold_ratio × baseline_MI``.  Each value must be in (0, 1].
         If a list is provided, thresholds are computed for all ratios and

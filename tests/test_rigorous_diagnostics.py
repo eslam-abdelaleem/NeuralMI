@@ -28,7 +28,14 @@ class TestComputeFitDiagnostics:
 
     def setup_method(self):
         from neural_mi.analysis.ladder import _compute_fit_diagnostics
-        self._fn = _compute_fit_diagnostics
+        # The thresholds of the fit, resolved as a call resolves them.
+        settings = rigorous_settings()
+
+        def fn(group, gammas_used, **given):
+            thresholds = {name: given.get(name, settings[name]) for name in ('residual_threshold',
+                                                                                'leverage_threshold')}
+            return _compute_fit_diagnostics(group, gammas_used, **thresholds)
+        self._fn = fn
 
     def test_clean_linear_fit_no_warnings(self):
         """A perfect linear relationship should not trigger any warnings."""
@@ -535,7 +542,7 @@ def test_a_flat_ladder_has_undefined_r_squared_and_says_nothing():
     gammas = [1, 2, 3, 4, 5]
     with warnings.catch_warnings():
         warnings.simplefilter('error', RuntimeWarning)
-        result = _compute_fit_diagnostics(_make_df(gammas, [0.0] * len(gammas)), gammas)
+        result = _compute_fit_diagnostics(_make_df(gammas, [0.0] * len(gammas)), gammas, 2.5, 0.20)
     assert np.isnan(result['r_squared'])
 
 
@@ -575,7 +582,7 @@ def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
     ladder = _make_df([1, 2, 2, 3, 3, 3, 3], [0.5, 0.4, 0.0, 0.3, 0.0, 0.35, 0.32])
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, n, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ")
+        kept, n, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ", 0.5, 5)
     assert n == 2 and n_unresolved == 0 and list(kept['train_mi']) == [0.5, 0.3, 0.35, 0.32]
     messages = [str(w.message) for w in caught]
     assert any(m.startswith("Rigorous fit: 2 of 7 rungs") and "gamma 2: 1 of 2, gamma 3: 1 of 4" in m
@@ -586,12 +593,12 @@ def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
     # A larger share keeps gamma 2, whose one rung of two left out no longer reaches it.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, _, _ = _drop_rungs(ladder, "Rigorous fit: ", left_out_share=0.75)
+        kept, _, _ = _drop_rungs(ladder, "Rigorous fit: ", left_out_share=0.75, min_gamma_points=5)
     assert list(kept['train_mi']) == [0.5, 0.4, 0.3, 0.35, 0.32]
     assert not any('left_out_share' in str(w.message) for w in caught)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, n, n_unresolved = _drop_rungs(_make_df([1, 2], [0.5, 0.4]), "")
+        kept, n, n_unresolved = _drop_rungs(_make_df([1, 2], [0.5, 0.4]), "", 0.5, 5)
     assert n == 0 and n_unresolved == 0 and len(kept) == 2 and not caught
 
 
@@ -610,7 +617,7 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
                                                'flat top', 'not resolved', 'ok']})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, n_zero, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ")
+        kept, n_zero, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ", 0.5, 5)
     assert (n_zero, n_unresolved) == (1, 2)
     # gamma 2 lost one of its two rungs, so its resolved one goes with it.
     assert list(kept['train_mi']) == [0.5, 0.3, 0.35, 0.32]
