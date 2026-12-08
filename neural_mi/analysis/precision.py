@@ -11,7 +11,7 @@ measurement, such as unused spike-time slots, are never corrupted.
 import torch
 import numpy as np
 import pandas as pd
-from typing import Dict, Any, List, Union
+from typing import Any, Dict, List, Optional, Union
 
 from neural_mi.defaults import setting
 from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
@@ -134,6 +134,11 @@ def run_precision_analysis(
     plan = plan if plan.shift else plan.materialize()
     [task] = with_device([make_task(TermRows(plan, PAIR), params, keep_trained=True)], 1)
     baseline_results = run_training_task(task)
+    if TRAINED_KEY not in baseline_results:
+        # The baseline network failed to train, and run_training_task warned with the cause. The configuration
+        # has no curve, so its values are NaN, as for any network that failed, and the call goes on.
+        return _without_baseline(tau_grid, threshold_ratio, corruption_method, corrupt_target,
+                                 baseline_results.get('training_error'))
     run = baseline_results.pop(TRAINED_KEY)
     trainer = run.trainer
     device = trainer.device
@@ -266,6 +271,30 @@ def run_precision_analysis(
             'corrupt_target': corrupt_target,
             **({'model_path': model_path} if model_path else {}),
         }
+    }
+
+
+def _without_baseline(tau_grid, threshold_ratio, corruption_method: str, corrupt_target: str,
+                      error: Optional[str]) -> Dict[str, Any]:
+    """The result of a configuration whose baseline network failed to train: NaN at every tau and no threshold,
+    with the message of the error as ``training_error`` in the details."""
+    taus = sorted(set([0.0] + list(tau_grid)))
+    ratios = ([float(threshold_ratio)] if isinstance(threshold_ratio, (int, float))
+              else sorted((float(r) for r in threshold_ratio), reverse=True))
+    nan = float('nan')
+    return {
+        'samples': [{'tau': tau, 'mi': nan} for tau in taus],
+        'dataframe': pd.DataFrame({'tau': taus, 'train_mi': nan, 'train_mi_std': nan, 'eval_size': nan}),
+        'details': {
+            'baseline_mi': nan,
+            'precision_tau': None,
+            'threshold_ratio': threshold_ratio,
+            'threshold_value': None,
+            'precision_thresholds': {r: {'precision_tau': None, 'threshold_value': None} for r in ratios},
+            'corruption_method': corruption_method,
+            'corrupt_target': corrupt_target,
+            'training_error': error,
+        },
     }
 
 

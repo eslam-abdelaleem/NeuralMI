@@ -405,3 +405,28 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     assert seen['train']['eval_train'] is True
     assert seen['init']['shift_seed'] is not None
     assert seen['init']['decoder_x'] is not None
+
+
+def test_a_baseline_that_fails_to_train_leaves_its_configuration_without_a_curve(monkeypatch):
+    """A baseline network that stops with TrainingError is recorded as failed, as every network is. Its
+    configuration has NaN at every tau and no threshold, and the call warns with the cause instead of stopping."""
+    import warnings
+    import neural_mi as nmi
+    from neural_mi.exceptions import TrainingError
+
+    def train(self, dataset, settings):
+        raise TrainingError("Training aborted: the test stops this network.")
+
+    monkeypatch.setattr(Trainer, 'train', train)
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((300, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
+                         precision=nmi.Precision(tau_grid=[0.5, 1.0]),
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False)
+    assert any('failed to train' in str(w.message) and 'the test stops this network' in str(w.message)
+               for w in caught)
+    assert result.dataframe['mi_mean'].isna().all()
+    assert result.details[0]['training_error'] == "Training aborted: the test stops this network."
