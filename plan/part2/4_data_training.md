@@ -1099,3 +1099,5 @@ initialisation is written five times. Every built-in encoder except `MLP` and `C
 
 **Done when.** `grep -n "\*\*kwargs" neural_mi/models/embeddings.py` shows only the custom
 classes that need it.
+
+**As executed.** The recurrent encoder is `_Recurrent`. Its cell type is the class attribute `cell` of `GRU` and `LSTM`, because the factory passes an encoder only its own settings and would never set an argument of `__init__` for the cell. `_Recurrent` stores its layers under the name of the cell, so the names of the parameters stay. `_xavier(module, kinds)` replaces the six methods `_initialize_weights` and `_initialize_final_layers` of the MLP, the CNN1D, the transformer and the CNN2D. Without `kinds` it draws every parameter of more than one dimension, as the transformer did. The six `**kwargs` of the other built-in encoders are gone. `BranchedEmbedding` keeps `**branch_kwargs`, because it passes the settings of its branches through. A script compared the state dicts of nine encoders built under one seed before and after the step. Every name and every value was the same.

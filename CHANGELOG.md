@@ -1145,6 +1145,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the encoders share what they repeated
+
+`GRU` and `LSTM` were two nearly identical classes. They are now the two registered names of one recurrent encoder (`_Recurrent`), and the cell is a class attribute of each name. The parameters keep the name of the cell (`gru.` and `lstm.`), so a saved network loads as before. One helper (`_xavier`) draws the initial weights that six methods drew. The built-in encoders no longer accept `**kwargs`, so a mistyped setting raises a `TypeError` that names it. A script compared the initial weights of nine of the ten built-in encoders under one seed before and after the change. The names and the values of every parameter are the same. The tenth, the pretrained backbone, changed only in its signature. No number of the snapshot changed.
+
 ### Changed: small repairs in the trainer and the critics
 
 `help(Trainer)` shows the arguments of the trainer, because the docstring of `__init__` now comes before its first statement. The trainer moves the decoders to the device once, when it is built. A critic gives its embeddings through one method, `get_embeddings(x, y)`. `get_training_embeddings` ran the same lines and is gone. A custom critic gives the embedding of each side by defining `get_embeddings`. `max_n_batches` is now the most rows that a network of the critic reads at once in evaluation. A row is a sample for an encoder and a pair for a network that scores pairs. In training a network reads the whole batch at once. A script showed that chunks in training changed the embeddings of an encoder with a batch-norm layer by up to 2.77, because each chunk was normalised by its own statistics. The chunks also kept more bytes for the backward pass than one pass (1,172,992 against 926,080, `plan/part2/established/chunking_in_training.py`). An encoder that trains on batches of at most `max_n_batches` rows trains as before. A variational concat critic scored its pairs in chunks also in training, so its random draws now fall differently. A short call gave 0.000465 bits in place of 0.000485 with batches of 64. No number of the snapshot changed.

@@ -183,14 +183,26 @@ class BaseEmbedding(nn.Module):
         """
         raise NotImplementedError
 
+def _xavier(module: nn.Module, kinds: Optional[Tuple[type, ...]] = None) -> None:
+    """Draw the initial weights of ``module`` from the Xavier uniform distribution.
+
+    With ``kinds`` the weight of every layer of one of these kinds is drawn and its bias is set to zero. Without
+    ``kinds`` every parameter of more than one dimension is drawn, as the transformer does for its attention.
+    """
+    if kinds is None:
+        for p in module.parameters():
+            if p.dim() > 1:
+                nn.init.xavier_uniform_(p)
+        return
+    for m in module.modules():
+        if isinstance(m, kinds):
+            nn.init.xavier_uniform_(m.weight)
+            if m.bias is not None:
+                nn.init.zeros_(m.bias)
+
+
 class _BaseMLP(BaseEmbedding):
-    """Internal base class for MLP-style networks to share weight initialization."""
-    def _initialize_weights(self):
-        """Initializes the weights of the network using Xavier uniform initialization."""
-        for m in self.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None: nn.init.zeros_(m.bias)
+    """Internal base class for MLP-style networks."""
 
 class MLP(_BaseMLP):
     """A standard Multi-Layer Perceptron (MLP) embedding network.
@@ -297,7 +309,7 @@ class MLP(_BaseMLP):
         linear_path = linear_path and len(widths) > 1
         self.path = _spectral_norm(nn.Linear(input_dim, embedding_dim, bias=False)) if linear_path else None
         self.path_scale = nn.Parameter(torch.zeros(1)) if linear_path else None
-        self._initialize_weights()
+        _xavier(self, (nn.Linear,))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Flattens the input and passes it through the MLP, adding the linear path when it has one."""
@@ -400,8 +412,8 @@ class CNN1D(BaseEmbedding):
         )
         self.embedding_dim = embedding_dim
         self.hidden_dim = ch[-1]
-        self._initialize_weights()
-        self._initialize_final_layers()
+        _xavier(self.conv_layers, (nn.Conv1d,))
+        _xavier(self.final_layers, (nn.Linear,))
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -411,126 +423,80 @@ class CNN1D(BaseEmbedding):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.final_layers(self.conv_layers(x))
 
-    def _initialize_weights(self):
-        for m in self.conv_layers.modules():
-            if isinstance(m, nn.Conv1d):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None: nn.init.zeros_(m.bias)
-
-    def _initialize_final_layers(self):
-        for m in self.final_layers.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None: nn.init.zeros_(m.bias)
 
 def _recurrent_reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
     """A recurrent network applies dropout between stacked layers only, so one layer has none."""
     return setting in cls.settings and (setting != 'dropout' or n_layers is None or n_layers > 1)
 
 
-class GRU(BaseEmbedding):
+class _Recurrent(BaseEmbedding):
+    """A recurrent embedding network for sequential data. A stack of recurrent layers of the kind ``cell`` reads
+    the window, and the output layer maps the last hidden state to the embedding. ``GRU`` and ``LSTM`` are its two
+    registered names (``cell`` 'gru' and 'lstm')."""
+    input_style = 'channels'
+    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
+    needs_time_axis = True
+    hidden_dim_list = False
+    reads = classmethod(_recurrent_reads)
+    cell = 'gru'
+    _layers = {'gru': nn.GRU, 'lstm': nn.LSTM}
+
+    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
+                 bidirectional: bool = default_of('bidirectional'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
+                 norm_layer: Optional[str] = None):
+        """
+        Parameters
+        ----------
+        input_dim : int
+            The number of input channels.
+        hidden_dim : int
+            The number of features in the hidden state of the recurrent layers.
+        embedding_dim : int
+            The dimensionality of the output embedding.
+        n_layers : int
+            The number of recurrent layers.
+        bidirectional : bool, optional
+            If True, the layers read the window in both directions. Defaults to False.
+        dropout : float, optional
+            Dropout between stacked layers, which a single layer does not have.
+        norm_layer : {None, 'batch', 'layer'}, optional
+            Normalisation of the features that the output layer maps to the
+            embedding. ``None`` (default) adds none.
+        """
+        super().__init__()
+        # The layers keep the name of their cell (self.gru or self.lstm), so the names of the parameters and of a
+        # saved network stay those of the two classes that this one replaces.
+        setattr(self, self.cell, self._layers[self.cell](
+            input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=bias, batch_first=True,
+            bidirectional=bidirectional, dropout=dropout if n_layers > 1 else 0.0))
+        num_directions = 2 if bidirectional else 1
+        self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, bias)
+        self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=bias)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # The layers expect (batch, seq, features), but our data is (batch, features, seq)
+        layers = getattr(self, self.cell)
+        _, h_n = layers(x.permute(0, 2, 1))
+        if isinstance(h_n, tuple):
+            # An LSTM returns its cell state beside the hidden state.
+            h_n = h_n[0]
+        # h_n is of shape (num_layers * num_directions, batch, hidden_size). The last layer gives the embedding,
+        # with the final forward and backward states concatenated when the layers are bidirectional.
+        if layers.bidirectional:
+            last_hidden = torch.cat((h_n[-2, :, :], h_n[-1, :, :]), dim=1)
+        else:
+            last_hidden = h_n[-1, :, :]
+        return self.output_layer(self.norm(last_hidden))
+
+
+class GRU(_Recurrent):
     """A Gated Recurrent Unit (GRU) embedding network for sequential data."""
-    input_style = 'channels'
-    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
-    needs_time_axis = True
-    hidden_dim_list = False
-    reads = classmethod(_recurrent_reads)
+    cell = 'gru'
 
-    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 bidirectional: bool = default_of('bidirectional'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
-                 norm_layer: Optional[str] = None, **kwargs):
-        """
-        Parameters
-        ----------
-        input_dim : int
-            The number of input channels.
-        hidden_dim : int
-            The number of features in the hidden state of the GRU.
-        embedding_dim : int
-            The dimensionality of the output embedding.
-        n_layers : int
-            The number of recurrent layers.
-        bidirectional : bool, optional
-            If True, becomes a bidirectional GRU. Defaults to False.
-        dropout : float, optional
-            Dropout between stacked layers, which a single layer does not have.
-        norm_layer : {None, 'batch', 'layer'}, optional
-            Normalisation of the features that the output layer maps to the
-            embedding. ``None`` (default) adds none.
-        """
-        super().__init__()
-        self.gru = nn.GRU(input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=bias,
-                          batch_first=True, bidirectional=bidirectional,
-                          dropout=dropout if n_layers > 1 else 0.0)
-        
-        num_directions = 2 if bidirectional else 1
-        self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, bias)
-        self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=bias)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # GRU expects (batch, seq, features), but our data is (batch, features, seq)
-        x = x.permute(0, 2, 1)  # Reshape to (batch_size, sequence_length, input_dim)
-        _, h_n = self.gru(x)
-        
-        # h_n is of shape (num_layers * num_directions, batch, hidden_size)
-        # We take the hidden state of the last layer
-        if self.gru.bidirectional:
-            # Concatenate the final forward and backward hidden states
-            last_hidden = torch.cat((h_n[-2,:,:], h_n[-1,:,:]), dim=1)
-        else:
-            last_hidden = h_n[-1,:,:]
-            
-        return self.output_layer(self.norm(last_hidden))
-
-class LSTM(BaseEmbedding):
+class LSTM(_Recurrent):
     """An LSTM (Long Short-Term Memory) embedding network for sequential data."""
-    input_style = 'channels'
-    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
-    needs_time_axis = True
-    hidden_dim_list = False
-    reads = classmethod(_recurrent_reads)
-
-    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 bidirectional: bool = default_of('bidirectional'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
-                 norm_layer: Optional[str] = None, **kwargs):
-        """
-        Parameters
-        ----------
-        input_dim : int
-            The number of input channels.
-        hidden_dim : int
-            The number of features in the hidden state of the LSTM.
-        embedding_dim : int
-            The dimensionality of the output embedding.
-        n_layers : int
-            The number of recurrent layers.
-        bidirectional : bool, optional
-            If True, becomes a bidirectional LSTM. Defaults to False.
-        dropout : float, optional
-            Dropout between stacked layers, which a single layer does not have.
-        norm_layer : {None, 'batch', 'layer'}, optional
-            Normalisation of the features that the output layer maps to the
-            embedding. ``None`` (default) adds none.
-        """
-        super().__init__()
-        self.lstm = nn.LSTM(input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=bias,
-                            batch_first=True, bidirectional=bidirectional,
-                            dropout=dropout if n_layers > 1 else 0.0)
-        
-        num_directions = 2 if bidirectional else 1
-        self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, bias)
-        self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=bias)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        x = x.permute(0, 2, 1)
-        _, (h_n, _) = self.lstm(x)
-        
-        if self.lstm.bidirectional:
-            last_hidden = torch.cat((h_n[-2,:,:], h_n[-1,:,:]), dim=1)
-        else:
-            last_hidden = h_n[-1,:,:]
-            
-        return self.output_layer(self.norm(last_hidden))
+    cell = 'lstm'
 
 
 class LockedDropout(nn.Module):
@@ -621,7 +587,7 @@ class LRUEmbedding(BaseEmbedding):
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int = default_of('n_layers'),
                  dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
-                 norm_layer: Optional[str] = None, **kwargs):
+                 norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -706,7 +672,7 @@ class TCN(BaseEmbedding):
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  kernel_size: int = default_of('kernel_size'), dropout: float = default_of('dropout'),
                  bias: bool = default_of('bias'), activation: str = default_of('activation'),
-                 norm_layer: Optional[str] = None, **kwargs):
+                 norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -780,7 +746,7 @@ class Transformer(BaseEmbedding):
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
                  nhead: int = default_of('nhead'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
-                 activation: str = default_of('activation'), norm_layer: Optional[str] = None, **kwargs):
+                 activation: str = default_of('activation'), norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -821,7 +787,7 @@ class Transformer(BaseEmbedding):
             encoder_layers, num_layers=n_layers, enable_nested_tensor=bias and activation in ('relu', 'gelu'))
         self.norm = _norm_or_identity(norm_layer, hidden_dim, bias)
         self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=bias)
-        self._initialize_weights()
+        _xavier(self)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = x.permute(0, 2, 1) # (batch, seq, features)
@@ -831,10 +797,6 @@ class Transformer(BaseEmbedding):
         # Use the output of the first token '[CLS]'-style for the embedding
         return self.output_layer(self.norm(output[:, 0, :]))
 
-    def _initialize_weights(self):
-        for p in self.parameters():
-            if p.dim() > 1:
-                nn.init.xavier_uniform_(p)
 
 
 class DeepSets(BaseEmbedding):
@@ -897,7 +859,7 @@ class DeepSets(BaseEmbedding):
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int,
                  n_layers: int = default_of('n_layers'), bias: bool = default_of('bias'),
                  no_spike_value: float = 0.0, activation: str = default_of('activation'),
-                 norm_layer: Optional[str] = None, **kwargs):
+                 norm_layer: Optional[str] = None):
         super().__init__()
         self.no_spike_value = float(no_spike_value)
         if isinstance(hidden_dim, (list, tuple)):
@@ -955,7 +917,7 @@ class CNN2D(BaseEmbedding):
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
-                 bias: bool = default_of('bias'), norm_layer: Optional[str] = None, **kwargs):
+                 bias: bool = default_of('bias'), norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -1002,8 +964,8 @@ class CNN2D(BaseEmbedding):
         )
         self.embedding_dim = embedding_dim
         self.hidden_dim = ch[-1]
-        self._initialize_weights()
-        self._initialize_final_layers()
+        _xavier(self.conv_layers, (nn.Conv2d,))
+        _xavier(self.final_layers, (nn.Linear,))
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -1014,19 +976,6 @@ class CNN2D(BaseEmbedding):
         """Passes (N, C, H, W) input through conv blocks then the projection head."""
         return self.final_layers(self.conv_layers(x))
 
-    def _initialize_weights(self):
-        for m in self.conv_layers.modules():
-            if isinstance(m, nn.Conv2d):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
-
-    def _initialize_final_layers(self):
-        for m in self.final_layers.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.zeros_(m.bias)
 
 
 class PretrainedBackboneEmbedding(BaseEmbedding):
@@ -1089,7 +1038,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
                  pytorch_predefined: Optional[str] = None,
                  pretrained: bool = default_of('pretrained'), use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
                  norm_layer: Optional[str] = None, bias: bool = default_of('bias'),
-                 activation: str = default_of('activation'), **kwargs):
+                 activation: str = default_of('activation')):
         super().__init__()
         try:
             import torchvision.models as _tv_models

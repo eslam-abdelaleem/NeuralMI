@@ -11,6 +11,7 @@ from neural_mi.models.critics import (
     HybridCritic,
 )
 from neural_mi.models.embeddings import (
+    ENCODERS,
     MLP,
     CNN1D,
     VariationalWrapper,
@@ -768,3 +769,22 @@ class TestWindowPositions:
         assert net.branches[0].final_layers[1].in_features == 8 * 5
         assert net.branches[1].final_layers[1].in_features == 8 * 7
         assert net((torch.randn(4, 2, 5), torch.randn(4, 3, 7))).shape == (4, 4)
+
+
+def test_gru_and_lstm_are_one_recurrent_encoder_with_the_names_of_their_cell():
+    """GRU and LSTM are the two registered names of one recurrent encoder. Their parameters keep the name of the
+    cell, so a saved network loads as before."""
+    from neural_mi.models.embeddings import GRU, LSTM, _Recurrent
+    gru, lstm = GRU(2, 8, 4, 1), LSTM(2, 8, 4, 1, bidirectional=True)
+    assert isinstance(gru, _Recurrent) and isinstance(lstm, _Recurrent)
+    assert next(iter(gru.state_dict())).startswith('gru.') and next(iter(lstm.state_dict())).startswith('lstm.')
+    x = torch.randn(5, 2, 10)
+    assert gru(x).shape == lstm(x).shape == (5, 4)
+
+
+@pytest.mark.parametrize('name', sorted(ENCODERS))
+def test_a_built_in_encoder_refuses_a_mistyped_setting(name):
+    """A built-in encoder takes its settings by name and refuses any other, so a mistyped setting does not pass
+    unnoticed."""
+    with pytest.raises(TypeError, match='hiden_dim'):
+        ENCODERS[name](2, 8, 4, 1, hiden_dim=16)
