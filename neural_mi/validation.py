@@ -644,7 +644,7 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
 
 
 def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
-                    has_y: bool, permutation_test: bool, rigorous: bool, several_terms: bool = False) -> None:
+                    has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False) -> None:
     """Refuse, before any work, what the call asks of a mode or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
     analysis accepts is its row of analysis/modes.py, ANALYSES."""
@@ -654,13 +654,13 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
         refuse(mode, 'several_terms', 'A quantity of several terms')
     if rigorous:
         refuse(mode, 'rigorous', 'The rigorous correction')
-    if permutation_test:
-        refuse(mode, 'permutation', 'permutation_test=True',
+    if permutation:
+        refuse(mode, 'permutation', 'permutation=True',
                advice=f"Permutation testing is available for "
                       f"{', '.join(repr(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
-                f"permutation_test=True needs y_data for mode='{mode}'. The null moves X against Y. "
+                f"permutation=True needs y_data for mode='{mode}'. The null moves X against Y. "
                 f"Without Y every pair is two channels of X, which move together and leave no null "
                 f"to compute."
             )

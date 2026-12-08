@@ -174,8 +174,8 @@ class TestThroughRun:
                         rigorous=nmi.Rigorous(gamma_range=range(1, 6)), seed=0, **QUIET)
         assert not [m for m in caught if "evaluation batch" in str(m.message)]         # KSG holds nothing out
         assert r.mi_estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)
-        p = nmi.run(x[:, None], y[:, None], mode='estimate', estimator='ksg', permutation_test=True, n_permutations=5,
-                    seed=0, **QUIET)
+        p = nmi.run(x[:, None], y[:, None], mode='estimate', estimator='ksg',
+                    permutation=nmi.Permutation(n_permutations=5), seed=0, **QUIET)
         assert p.get('p_value') == pytest.approx(1 / 6)
 
     @pytest.mark.parametrize('mode', ['dimensionality', 'precision'])

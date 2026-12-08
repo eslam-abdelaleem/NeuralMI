@@ -240,14 +240,14 @@ def estimate_embeddings_tracked():
 @case
 def estimate_permutation_test():
     d = _data()
-    return nmi.run(d.x, d.y, permutation_test=True, n_permutations=3, min_permutations=3, **_fast())
+    return nmi.run(d.x, d.y, permutation=nmi.Permutation(n_permutations=3, warn_permutations_below=3), **_fast())
 
 
 @case
 def estimate_permutation_test_on_windows():
     d = _data()
-    return nmi.run(d.x, d.y, processing=_windows(8), permutation_test=True, n_permutations=3, min_permutations=3,
-                   **_fast())
+    return nmi.run(d.x, d.y, processing=_windows(8),
+                   permutation=nmi.Permutation(n_permutations=3, warn_permutations_below=3), **_fast())
 
 
 # A grid over settings.

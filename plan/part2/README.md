@@ -3176,7 +3176,7 @@ contain nothing.
 - [x] A-01 `rigorous` is one argument of every quantity
 - [ ] A-02 Each quantity is a function of its own
 - [ ] A-03 `lag` and `pairwise` are arguments of the functions that allow them
-- [ ] A-04 `permutation` is one argument
+- [x] A-04 `permutation` is one argument
 - [ ] A-05 `history_window` and `future_window` name every window in time
 - [ ] A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes
 - [ ] A-07 A result names its quantity, lists its keys and shows what separates its best configurations

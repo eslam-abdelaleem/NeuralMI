@@ -549,13 +549,10 @@ class TestPermutationAndProcessingGuards:
         """mode='transfer' is listed as supporting permutation_test, so it must
         produce a null distribution rather than silently skipping one."""
         x, y = self._lagged_pair()
-        r = nmi.run(
-            x, y, mode='transfer', transfer=Transfer(history_window=4),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, batch_size=64, patience=1),
-            permutation_test=True, n_permutations=2,
-            n_workers=1, show_progress=False,
-        )
+        r = nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=4),
+                    model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                    training=Training(n_epochs=1, batch_size=64, patience=1),
+                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         assert len(r.get('null_distribution')) == 2
 
     def test_permutation_test_is_refused_for_dimensionality(self):
@@ -568,8 +565,8 @@ class TestPermutationAndProcessingGuards:
                     dimensionality=Dimensionality(n_splits=2, n_restarts=1, reference_dim=2,
                                                   embedding_dims=[1]),
                     model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-                    training=Training(n_epochs=1, batch_size=64, patience=1),
-                    permutation_test=True, n_workers=1, show_progress=False)
+                    training=Training(n_epochs=1, batch_size=64, patience=1), permutation=True, n_workers=1,
+                    show_progress=False)
 
 
 # ---------------------------------------------------------------------------

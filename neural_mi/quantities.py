@@ -38,6 +38,8 @@ compose the same way:
 * ``sweep_grid`` adds repeats (``run_id``) and further settings at every value.
 * ``rigorous=True``, or a :class:`~neural_mi.config.Rigorous` with the fit
   settings, extrapolates each repeat to infinite data.
+* ``permutation=True``, or a :class:`~neural_mi.config.Permutation` with its
+  settings, tests every row of the result against a null.
 """
 from dataclasses import replace
 from typing import Any, Dict, Union
@@ -91,7 +93,7 @@ def _is_sweep(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 def active_information_storage(
-    x_data, k: Union[int, list], future_k: int = 1, stride: int = 1, rigorous=False,
+    x_data, k: Union[int, list], future_k: int = 1, stride: int = 1, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Active information storage :math:`I(X_{past}; X_0)`.
@@ -119,6 +121,9 @@ def active_information_storage(
         without changing which quantity is measured. It counts whole samples,
         because these quantities have no single window length that a fraction
         such as a processor's ``step_fraction`` could refer to.
+    permutation : bool or Permutation, default=False
+        Test every row of the result against a null built by rerunning the call
+        with X moved in time. A :class:`~neural_mi.config.Permutation` sets the test.
     rigorous : bool or Rigorous, default=False
         Extrapolate each repeat to infinite data (the rigorous correction).
         A :class:`~neural_mi.config.Rigorous` sets the fit.
@@ -128,7 +133,7 @@ def active_information_storage(
     **run_kwargs
         Forwarded to :func:`neural_mi.run`: ``model=``, ``training=``,
         ``sweep_grid=`` (repeats and settings at every ``k``),
-        ``permutation_test=``, and so on. ``processing=`` puts a stream that is
+        ``processing=``, and so on. ``processing=`` puts a stream that is
         not already a regular series (spike times, a separate clock) on a grid
         of rows one step wide first.
 
@@ -137,11 +142,11 @@ def active_information_storage(
     neural_mi.results.Results
     """
     return run(x_data, _quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride),
-               rigorous=_correction(rigorous, 'active_information_storage'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'active_information_storage'), permutation=_test(permutation, 'active_information_storage'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def predictive_information(
-    x_data, k: Union[int, list], stride: int = 1, rigorous=False,
+    x_data, k: Union[int, list], stride: int = 1, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Predictive information :math:`I(X_{past}(k); X_{fut}(k))`.
@@ -170,10 +175,10 @@ def predictive_information(
     neural_mi.results.Results
     """
     return run(x_data, _quantity=Quantity('predictive_information', k=k, stride=stride),
-               rigorous=_correction(rigorous, 'predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'predictive_information'), permutation=_test(permutation, 'predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
-def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers: int = 1,
+def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, permutation=False, n_workers: int = 1,
                      show_progress: bool = True, **run_kwargs) -> Results:
     r"""Instantaneous mutual information :math:`I(X_0; Y_0)`.
 
@@ -200,11 +205,11 @@ def instantaneous_mi(x_data, y_data, stride: int = 1, rigorous=False, n_workers:
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('instantaneous_mi', stride=stride),
-               rigorous=_correction(rigorous, 'instantaneous_mi'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'instantaneous_mi'), permutation=_test(permutation, 'instantaneous_mi'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def cross_predictive_information(
-    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False,
+    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Cross-predictive information :math:`I(X_{past}(k); Y_{fut}(k))`.
@@ -233,7 +238,14 @@ def cross_predictive_information(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('cross_predictive_information', k=k, stride=stride),
-               rigorous=_correction(rigorous, 'cross_predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'cross_predictive_information'), permutation=_test(permutation, 'cross_predictive_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+
+
+def _test(permutation, function: str):
+    """The permutation test that the named function ``function`` asks for, checked in its one form: ``True`` for
+    the defaults, ``False`` for none, or a ``Permutation(...)`` with its settings (``config.check_form``)."""
+    check_form(function, 'permutation', permutation)
+    return permutation
 
 
 def _correction(rigorous, function: str):
@@ -266,7 +278,7 @@ def _processing_with_window(processing, window_size):
 
 
 def block_mi(
-    x_data, y_data, window_size: Union[float, list], rigorous=False,
+    x_data, y_data, window_size: Union[float, list], rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Block mutual information :math:`I(X_{1:w}; Y_{1:w})`.
@@ -293,6 +305,7 @@ def block_mi(
     neural_mi.results.Results
     """
     rigorous = _correction(rigorous, 'block_mi')
+    permutation = _test(permutation, 'block_mi')
     grid = dict(run_kwargs.pop('sweep_grid', None) or {})
     if 'window_size' in grid:
         raise ValueError(
@@ -304,7 +317,8 @@ def block_mi(
     if _is_sweep(window_size):
         grid = {'window_size': values, **grid}
     result = run(x_data, y_data, mode='sweep' if grid else 'estimate', processing=processing,
-                 sweep_grid=grid or None, rigorous=rigorous, n_workers=n_workers, show_progress=show_progress,
+                 sweep_grid=grid or None, rigorous=rigorous, permutation=permutation, n_workers=n_workers,
+                 show_progress=show_progress,
                  **run_kwargs)
     result.params['quantity'] = 'block_mi'
     if not _is_sweep(window_size):
@@ -318,7 +332,7 @@ def block_mi(
 
 def transfer_entropy(
     x_data, y_data, history_window: Union[int, list], stride: int = 1,
-    bidirectional: bool = False, rigorous=False,
+    bidirectional: bool = False, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})`.
@@ -368,12 +382,12 @@ def transfer_entropy(
     return run(x_data, y_data, _quantity=Quantity('transfer_entropy', history_window=history_window,
                                                  prediction_horizon=prediction_horizon, stride=stride,
                                                  bidirectional=bidirectional),
-               rigorous=_correction(rigorous, 'transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'transfer_entropy'), permutation=_test(permutation, 'transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def conditional_transfer_entropy(
     x_data, y_data, w_data, history_window: Union[int, list], stride: int = 1,
-    bidirectional: bool = False, rigorous=False,
+    bidirectional: bool = False, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, *, prediction_horizon: int = 1, **run_kwargs
 ) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})`.
@@ -409,12 +423,12 @@ def conditional_transfer_entropy(
     result = run({'x': x_data, 'y': y_data, 'w': w_data},
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
                                    prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
-                 rigorous=_correction(rigorous, 'conditional_transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+                 rigorous=_correction(rigorous, 'conditional_transfer_entropy'), permutation=_test(permutation, 'conditional_transfer_entropy'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result
 
 
-def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: int = 1,
+def interaction_information(x_data, y_data, w_data, rigorous=False, permutation=False, n_workers: int = 1,
                             show_progress: bool = True, **run_kwargs) -> Results:
     r"""Interaction information :math:`II = I(X,W;Y) - I(X;Y) - I(W;Y)`.
 
@@ -434,7 +448,7 @@ def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: i
     neural_mi.results.Results
     """
     result = run({'x': x_data, 'y': y_data, 'w': w_data}, _quantity='interaction',
-                 rigorous=_correction(rigorous, 'interaction_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+                 rigorous=_correction(rigorous, 'interaction_information'), permutation=_test(permutation, 'interaction_information'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
     result.params['quantity'] = 'interaction_information'
     return result
 
@@ -448,7 +462,7 @@ def interaction_information(x_data, y_data, w_data, rigorous=False, n_workers: i
 
 def mi_rate(
     x_data, y_data, h: Union[int, list], half_width: Union[int, list], stride: int = 1,
-    rigorous=False, n_workers: int = 1, show_progress: bool = True, **run_kwargs
+    rigorous=False, permutation=False, n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past}(h))`, the two-sided,
     per-sample information rate as :math:`h \to \infty`.
@@ -492,11 +506,11 @@ def mi_rate(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride),
-               rigorous=_correction(rigorous, 'mi_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'mi_rate'), permutation=_test(permutation, 'mi_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def instantaneous_exchange(
-    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False,
+    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Instantaneous exchange :math:`I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))`.
@@ -526,11 +540,11 @@ def instantaneous_exchange(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('instantaneous_exchange', k=k, stride=stride),
-               rigorous=_correction(rigorous, 'instantaneous_exchange'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'instantaneous_exchange'), permutation=_test(permutation, 'instantaneous_exchange'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 def directed_information_rate(
-    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False,
+    x_data, y_data, k: Union[int, list], stride: int = 1, rigorous=False, permutation=False,
     n_workers: int = 1, show_progress: bool = True, **run_kwargs
 ) -> Results:
     r"""Directed information rate :math:`I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))`.
@@ -562,14 +576,14 @@ def directed_information_rate(
     neural_mi.results.Results
     """
     return run(x_data, y_data, _quantity=Quantity('directed_information_rate', k=k, stride=stride),
-               rigorous=_correction(rigorous, 'directed_information_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'directed_information_rate'), permutation=_test(permutation, 'directed_information_rate'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
 
 
 # ---------------------------------------------------------------------------
 # Any quantity defined by time offsets
 # ---------------------------------------------------------------------------
 
-def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, rigorous=False,
+def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1, rigorous=False, permutation=False,
                     n_workers: int = 1, show_progress: bool = True, **run_kwargs) -> Results:
     r"""The quantity a spec of time offsets defines, :math:`I(A; B \mid C)`, for one with no
     function of its own.
@@ -608,4 +622,4 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], stride: int = 1,
             f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
         )
     return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride),
-               rigorous=_correction(rigorous, 'offset_quantity'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)
+               rigorous=_correction(rigorous, 'offset_quantity'), permutation=_test(permutation, 'offset_quantity'), n_workers=n_workers, show_progress=show_progress, **run_kwargs)

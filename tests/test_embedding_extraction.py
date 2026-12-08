@@ -341,7 +341,7 @@ def test_a_directory_gets_generated_names(tmp_path):
 
 def test_permutation_trials_save_nothing(tmp_path):
     import neural_mi as nmi
-    _save_call(tmp_path, mode='estimate', permutation_test=True, n_permutations=2,
+    _save_call(tmp_path, mode='estimate', permutation=nmi.Permutation(n_permutations=2),
                training=nmi.Training(n_epochs=1, batch_size=64,
                                      save_best_model_path=str(tmp_path / 'm.pt')))
     assert [p.name for p in tmp_path.iterdir()] == ['m.pt']

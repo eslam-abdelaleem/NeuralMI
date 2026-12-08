@@ -35,11 +35,11 @@ from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
 from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from .data.processors import scaled_streams, stream_kind_of
-from .defaults import PROCESSOR_PARAMS_SCHEMA, RIGOROUS_SETTINGS, default_of, setting
+from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, resolved as resolved_settings, RIGOROUS_SETTINGS, setting
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Precision, Lag, Transfer, Dimensionality, Conditional,
+    Rigorous, Permutation, Precision, Lag, Transfer, Dimensionality, Conditional,
     Interaction, Pairwise, as_config, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
@@ -48,7 +48,7 @@ from neural_mi.analysis import estimate
 from neural_mi.analysis.estimate import prepare_offsets
 from neural_mi.analysis.estimate import offsets_of
 from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, resolve_quantity
-from neural_mi.analysis.permutation import attach_nulls, permutation_nulls
+from neural_mi.analysis.permutation import attach_nulls, check_permutation_settings, permutation_nulls
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
                                  warn_spikes_at_window_start)
@@ -122,16 +122,16 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
     else:
         logger.info(f"This call trains {trained}.")
     if call.permutation is not None:
-        n_permutations, min_permutations = call.permutation['n_permutations'], call.permutation['min_permutations']
+        n_permutations, below = call.permutation['n_permutations'], call.permutation['warn_permutations_below']
         across = (f" with all {n_configs} configurations of sweep_grid"
                   if n_configs > 1 else "")
         cost = (f"Each permutation reruns the whole call{across}. The test costs "
                 f"{n_permutations} times the call itself.")
-        if n_permutations < min_permutations:
+        if n_permutations < below:
             warnings.warn(
                 f"With n_permutations={n_permutations} the smallest p-value the permutation "
                 f"test can report is 1/{n_permutations + 1} = {1 / (n_permutations + 1):.2g}. The call "
-                f"warns when n_permutations is below min_permutations={min_permutations}. {cost}",
+                f"warns when n_permutations is below Permutation(warn_permutations_below={below}). {cost}",
                 UserWarning, stacklevel=user_stacklevel(),
             )
         else:
@@ -451,11 +451,7 @@ def run(
     verbose: Optional[bool] = None,
     show_progress: bool = True,
     device: Optional[str] = None,
-    permutation_test: bool = False,
-    n_permutations: int = 10,
-    permutation_shuffle: str = 'circular',
-    permutation_min_shift: float = 0.1,
-    min_permutations: int = 100,
+    permutation: Union[bool, Permutation] = False,
 ) -> Results:
     """Unified entry point for all NeuralMI analyses (config-based API).
 
@@ -543,29 +539,11 @@ def run(
         Progress bars.
     device : str, optional
         Compute device ('cpu'/'cuda'/'mps'); auto-detected if None.
-    permutation_test : bool, default=False
-        Test every ``dataframe`` row against a null built by rerunning the call
-        with X moved in time. The move breaks X's alignment with Y (and W) and
-        leaves every other relation in place. Adds a ``p_value`` column and
-        stores each row's null under ``details[config_id]['null_distribution']``.
-    n_permutations : int, default=10
-        Number of shifts when ``permutation_test=True``. Each one reruns the
-        whole call. The smallest p-value reachable is ``1 / (n_permutations + 1)``,
-        and a call with fewer than ``min_permutations`` warns.
-    permutation_shuffle : {'circular', 'block'}, default='circular'
-        How X is moved. ``'circular'`` shifts it by one random offset along
-        its time axis, wrapping at the end, with offsets within
-        ``permutation_min_shift`` of the recording's length of zero excluded.
-        ``'block'`` cuts it into contiguous blocks one window long and reorders
-        them.
-    permutation_min_shift : float, default=0.1
-        The share of the recording's length within which a circular shift is
-        too close to zero, in either direction, to break the dependence. It
-        must be at least 0 and below 0.5.
-    min_permutations : int, default=100
-        The call warns when a permutation test runs fewer trials than this,
-        since the smallest p-value that the test can report is
-        ``1 / (n_permutations + 1)``.
+    permutation : bool or Permutation, default=False
+        Tests every row of the result against a null built by rerunning the
+        call with X moved in time, and adds a ``p_value`` column. ``True``
+        takes the defaults of the test, and ``Permutation(...)`` sets them, e.g.
+        ``permutation=Permutation(n_permutations=100)``.
 
     Returns
     -------
@@ -587,7 +565,9 @@ def run(
     """
     started = time.time()
     check_form('run', 'rigorous', rigorous)
+    check_form('run', 'permutation', permutation)
     correction = Rigorous() if rigorous is True else (rigorous or None)
+    test = Permutation() if permutation is True else (permutation or None)
     with call_verbosity(verbose), collect_repeats(), one_call():
         call = resolve_call(
             x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
@@ -596,9 +576,7 @@ def run(
                      'dimensionality': dimensionality, 'conditional': conditional, 'interaction': interaction,
                      'pairwise': pairwise},
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
-            show_progress=show_progress, device=device, permutation_test=permutation_test,
-            n_permutations=n_permutations, permutation_shuffle=permutation_shuffle,
-            permutation_min_shift=permutation_min_shift, min_permutations=min_permutations)
+            show_progress=show_progress, device=device, permutation=test)
         result = _run(call)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
@@ -643,7 +621,7 @@ class Call:
     mode_settings: Dict[str, Any]
     # The settings of the rigorous correction when the call asks for it, or None.
     rigorous: Optional[Dict[str, Any]]
-    # The permutation test: n_permutations, shuffle, min_shift and min_permutations, or None without a test.
+    # The settings of the permutation test (defaults.PERMUTATION_SETTINGS), or None without a test.
     permutation: Optional[Dict[str, Any]]
     grid: Dict[str, list]
     # Each stream by name with every setting of its processor (data.plan.resolve_streams). Y and W read with X's
@@ -673,8 +651,7 @@ class Call:
 def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessing, model, training, split,
                  estimator, output, sweep_grid, configs: Dict[str, Any], n_workers: int, warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
-                 permutation_test: bool, n_permutations: int, permutation_shuffle: str, permutation_min_shift: float,
-                 min_permutations: int) -> Call:
+                 permutation: Optional[Permutation]) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
     Each config is read through ``settings()``. The fields of the shared configs are base settings, the channel
@@ -749,7 +726,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     _check_grid(mode, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else ())
     _check_requests(mode, model, output, grid, y_data is not None or kind.offsets is not None,
-                    permutation_test, corrected, several_terms=len(kind.terms) > 1)
+                    permutation is not None, corrected, several_terms=len(kind.terms) > 1)
     if w_data is None:
         w_data = w_given
 
@@ -763,16 +740,10 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         logger.info(f"No seed was given: using seed={seed}, recorded in Results.params['random_seed'].")
     if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < 1:
         raise ValueError(f"warn_networks_above must be an int of at least 1, got {warn_networks_above!r}.")
-    for name, value in (('min_permutations', min_permutations), ('n_permutations', n_permutations)):
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise ValueError(f"{name} must be a positive integer, got {value!r}.")
-    if permutation_shuffle not in ('circular', 'block'):
-        raise ValueError(f"permutation_shuffle must be 'circular' or 'block', got {permutation_shuffle!r}.")
-    if not 0.0 <= permutation_min_shift < 0.5:
-        raise ValueError(
-            f"permutation_min_shift must be at least 0 and below 0.5, got {permutation_min_shift!r}. A "
-            f"circular shift is drawn between that share of the recording and one minus it."
-        )
+    # The settings of the permutation test, resolved and checked in one place, or None without a test.
+    tested = resolved_settings(PERMUTATION_SETTINGS, permutation.settings()) if permutation is not None else None
+    if tested is not None:
+        check_permutation_settings(tested)
 
     # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y and
     # W read with X's processor and settings when they have none of their own. Y is resolved without data too,
@@ -832,12 +803,9 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     save_path = resolve_model_path(settings.get('save_best_model_path'), request.name if request is not None else mode)
     if save_path:
         settings['save_best_model_path'] = save_path
-    permutation = (dict(n_permutations=n_permutations, shuffle=permutation_shuffle,
-                        min_shift=permutation_min_shift, min_permutations=min_permutations)
-                   if permutation_test else None)
     return Call(mode=mode, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
                 settings=settings, set_by_caller=set_by_caller, mode_settings=own,
-                rigorous=fit if corrected else None, permutation=permutation, grid=dict(grid or {}),
+                rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
                 warn_networks_above=warn_networks_above)
@@ -1053,7 +1021,8 @@ def _estimate(call: Call) -> Results:
         trials = permutation_nulls(
             produce, call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits,
             n_permutations=call.permutation['n_permutations'], n_workers=call.n_workers,
-            permutation_shuffle=call.permutation['shuffle'], permutation_min_shift=call.permutation['min_shift'])
+            shuffle_method=call.permutation['shuffle_method'],
+            min_shift_fraction=call.permutation['min_shift_fraction'])
         attach_nulls(result, trials, produced['axis_keys'])
     return result
 

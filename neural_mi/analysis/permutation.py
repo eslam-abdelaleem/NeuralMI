@@ -10,7 +10,7 @@ the rest is broken. The trial's repeats are averaged into one value per
 ``dataframe`` row, so the observed value and every null value are built the
 same way, and each row gets its own null and its own ``p_value``.
 
-Two shuffles are available through ``permutation_shuffle``:
+Two shuffles are available through ``shuffle_method``:
 
 ``'circular'`` (default)
     X is shifted by one random offset along its time axis, wrapping at the
@@ -25,13 +25,13 @@ Two shuffles are available through ``permutation_shuffle``:
 """
 import math
 import warnings
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 import torch
 
-from neural_mi.defaults import setting
+from neural_mi.defaults import PERMUTATION_SETTINGS, SHUFFLE_METHODS, setting
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.grid import _hashable
 from neural_mi.data.check import _spike_population_extent
@@ -53,7 +53,7 @@ def _is_spike_list(data: Any) -> bool:
 
 def _circular_offset(length: float, integer: bool, min_shift: float) -> float:
     """A random offset in ``[m, length - m]``, with ``m`` the share ``min_shift`` of `length`
-    (``run(permutation_min_shift=...)``): offsets closer to zero, in either direction, are excluded."""
+    (``run(min_shift_fraction=...)``): offsets closer to zero, in either direction, are excluded."""
     lo, hi = min_shift * length, (1.0 - min_shift) * length
     if integer:
         lo, hi = max(1, int(math.ceil(lo))), min(int(length) - 1, int(math.floor(hi)))
@@ -171,7 +171,7 @@ def _reorder_rows(x: Any, order: np.ndarray) -> Any:
     return np.asarray(x)[order]
 
 
-def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
+def shift_x(x_data: Any, base_params: Dict[str, Any], shuffle_method: str,
             ctx: Optional[Dict[str, Any]] = None, *, min_shift: float) -> Any:
     """One shifted copy of X, drawn from numpy's global generator.
 
@@ -184,26 +184,26 @@ def shift_x(x_data: Any, base_params: Dict[str, Any], permutation_shuffle: str,
         stream = x_data.streams['x']
         side = ({**base_params, 'processor_params_x': stream.params, 'x_time': stream.time}
                 if stream.processor is not None else base_params)
-        return x_data.replace('x', _move_stream(stream.data, side, permutation_shuffle, min_shift,
+        return x_data.replace('x', _move_stream(stream.data, side, shuffle_method, min_shift,
                                                 lambda: _window_rows(x_data, base_params)))
     # The raw series of transfer entropy, which builds its rows itself.
-    return _move_stream(x_data, base_params, permutation_shuffle, min_shift,
+    return _move_stream(x_data, base_params, shuffle_method, min_shift,
                         lambda: _window_rows(x_data, base_params))
 
 
-def _move_stream(data: Any, params: Dict[str, Any], permutation_shuffle: str, min_shift: float,
+def _move_stream(data: Any, params: Dict[str, Any], shuffle_method: str, min_shift: float,
                  block_rows) -> Any:
     """The data of one stream moved: a spike population in time, anything else along its first (time or
     sample) axis. ``block_rows`` gives the rows of one block of a block shuffle."""
     if _is_spike_list(data):
         t_start, t_end = _spike_population_extent(data, params, 'x')
-        if permutation_shuffle == 'block':
+        if shuffle_method == 'block':
             block = ((params.get('processor_params_x') or {}).get('window_size')
                      or (t_end - t_start) / 10.0)
             return _block_shuffle_spike_population(data, t_start, t_end, block)
         return _circular_shift_spike_population(data, t_start, t_end, min_shift)
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
-    if permutation_shuffle == 'block':
+    if shuffle_method == 'block':
         rows = block_rows()
         starts = np.arange(0, n, rows)
         order = np.concatenate([np.arange(s, min(s + rows, n))
@@ -231,9 +231,9 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
 def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
     """One permutation trial: the producer of the mode on the data with X moved. Module-level, so that it can run
     in a worker process."""
-    produce, mode, x, y, w, base_params, grid, ctx, to_bits, seed, permutation_shuffle, min_shift = args
+    produce, mode, x, y, w, base_params, grid, ctx, to_bits, seed, shuffle_method, min_shift = args
     np.random.seed(seed)
-    x_null = shift_x(x, base_params, permutation_shuffle, ctx, min_shift=min_shift)
+    x_null = shift_x(x, base_params, shuffle_method, ctx, min_shift=min_shift)
     try:
         # A trial's networks train on data whose dependence was destroyed on
         # purpose, so the warnings they raise (an estimate near or below zero,
@@ -253,10 +253,28 @@ def _trial(args) -> Optional[Dict[tuple, Tuple[float, float]]]:
 # The null of every row
 # ---------------------------------------------------------------------------
 
+def check_permutation_settings(settings: Mapping[str, Any]) -> None:
+    """Refuse settings of the permutation test (``defaults.PERMUTATION_SETTINGS``) that the test cannot run: a
+    count below 1, an unknown shuffle, or a share of the recording outside [0, 0.5)."""
+    for name in ('n_permutations', 'warn_permutations_below'):
+        value = settings[name]
+        if isinstance(value, bool) or not isinstance(value, int) or value < PERMUTATION_SETTINGS[name]['min']:
+            raise ValueError(f"Permutation({name}=...) must be a positive integer, got {value!r}.")
+    if settings['shuffle_method'] not in SHUFFLE_METHODS:
+        raise ValueError(f"Permutation(shuffle_method=...) must be 'circular' or 'block', got "
+                         f"{settings['shuffle_method']!r}.")
+    share = settings['min_shift_fraction']
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0.0 <= share < 0.5:
+        raise ValueError(
+            f"Permutation(min_shift_fraction=...) must be at least 0 and below 0.5, got {share!r}. A circular "
+            f"shift is drawn between that share of the recording and one minus it."
+        )
+
+
 def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w, base_params: Dict[str, Any],
                       grid, *, ctx: Dict[str, Any], to_bits: bool, n_permutations: int, n_workers: int,
-                      permutation_shuffle: str,
-                      permutation_min_shift: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
+                      shuffle_method: str,
+                      min_shift_fraction: float) -> List[Optional[Dict[tuple, Tuple[float, float]]]]:
     """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
     runs the producer of a mode (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
 
@@ -275,8 +293,8 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
     trial_ctx = {**ctx, 'bidirectional': False, 'reverse': None}
-    args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, permutation_shuffle,
-             permutation_min_shift) for seed in seeds]
+    args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
+             min_shift_fraction) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
     logger.info(f"Permutation test: {n_permutations} trials for mode='{mode}' across "
                 f"{n_workers} worker(s).")

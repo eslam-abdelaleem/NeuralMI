@@ -322,8 +322,7 @@ lambda`.
 ## Permutation tests
 
 **`With n_permutations=... the smallest p-value the permutation test can report is 1/...`**
-With $n$ trials, no p-value can fall below $1/(n+1)$. The call warns when $n$ is
-below `min_permutations`. The message also states what the test costs.
+With $n$ trials, no p-value can fall below $1/(n+1)$. The call warns when $n$ is below `Permutation(warn_permutations_below=...)`, 20 by default. The message also states what the test costs.
 
 **`Permutation trial failed`**, **`All ... permutation trials for mode='...' failed and left no null distribution`**
 One trial or every trial raised an exception. Without a null distribution, the
@@ -431,14 +430,7 @@ rungs. With fewer than `min_gamma_points` values of $\gamma$ left, the fit is
 unreliable. Use a smaller `gamma_range` or more data.
 
 **`...every rung of the gamma ladder produced nothing`**, **`...no value of gamma is left`**, **`...only gamma=... has rungs left`**
-A line needs two values of $\gamma$. The fit reports 0 when every rung produced
-nothing, because then no network learned anything at any chunk size. It reports
-NaN when no value of $\gamma$ is left for another reason, because nothing then
-shows that the dependence is 0. It also reports NaN when only one value of
-$\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller
-`gamma_range`, more data or more training. With no rung left, the data may
-contain no dependence at all. `permutation_test=True` on a single estimate tests
-this.
+A line needs two values of $\gamma$. The fit reports 0 when every rung produced nothing, because then no network learned anything at any chunk size. It reports NaN when no value of $\gamma$ is left for another reason, because nothing then shows that the dependence is 0. It also reports NaN when only one value of $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller `gamma_range`, more data or more training. With no rung left, the data may contain no dependence at all. `permutation=True` on a single estimate tests this.
 
 Every message of a fit begins with the configuration and repeat that the fit is about. That beginning is `Fit for` and the values of the grid, or `Fit for this call` when the call has no grid. The fit of a quantity of several terms, such as conditional MI with `rigorous=True`, reads the combined value of each rung.
 
@@ -996,5 +988,4 @@ A trainable channel adapter or an upsampling layer was inserted so that the
 backbone can run. Both add parameters that are not part of the pretrained model.
 
 **`Each permutation reruns the whole call`**
-Every null trial repeats the full call with every configuration of the grid, so
-the test costs `n_permutations` times as much as the call.
+Every null trial repeats the full call with every configuration of the grid, so the test costs `n_permutations` times as much as the call. 

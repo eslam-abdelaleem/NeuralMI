@@ -332,8 +332,23 @@ class Rigorous:
         return _non_none(self)
 
 
+@dataclass
+class Permutation:
+    """The settings of the permutation test, which compares every row of the result with a null built by rerunning
+    the call with X moved in time. A call asks for it with ``permutation=Permutation(...)``, or with
+    ``permutation=True`` for the defaults (``defaults.PERMUTATION_SETTINGS``)."""
+    n_permutations: Optional[int] = None
+    shuffle_method: Optional[str] = None
+    min_shift_fraction: Optional[float] = None
+    warn_permutations_below: Optional[int] = None
+
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
+        return _non_none(self)
+
+
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
-STEPS: Dict[str, type] = {'rigorous': Rigorous}
+STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}
 
 
 def check_form(function: str, name: str, value) -> None:

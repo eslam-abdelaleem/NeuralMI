@@ -15,6 +15,7 @@ names
   NeuralMIError (class)
   Output (dataclass)
   Pairwise (dataclass)
+  Permutation (dataclass)
   Precision (dataclass)
   Preprocessing (dataclass)
   Processing (dataclass)
@@ -58,6 +59,7 @@ functions
     future_k=1
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -67,6 +69,7 @@ functions
     y_data
     window_size
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -79,6 +82,7 @@ functions
     stride=1
     bidirectional=False
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     *
@@ -91,6 +95,7 @@ functions
     k
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -101,6 +106,7 @@ functions
     k
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -120,6 +126,7 @@ functions
     k
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -129,6 +136,7 @@ functions
     y_data
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -138,6 +146,7 @@ functions
     y_data
     w_data
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -149,6 +158,7 @@ functions
     half_width
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -158,6 +168,7 @@ functions
     spec
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -167,6 +178,7 @@ functions
     k
     stride=1
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     **run_kwargs
@@ -199,11 +211,7 @@ functions
     verbose=None
     show_progress=True
     device=None
-    permutation_test=False
-    n_permutations=10
-    permutation_shuffle='circular'
-    permutation_min_shift=0.1
-    min_permutations=100
+    permutation=False
   )
   set_verbosity(
     level
@@ -215,6 +223,7 @@ functions
     stride=1
     bidirectional=False
     rigorous=False
+    permutation=False
     n_workers=1
     show_progress=True
     *
@@ -305,6 +314,11 @@ dataclasses
     channel_names_y=None
   Pairwise
     pairs=None
+  Permutation
+    n_permutations=None
+    shuffle_method=None
+    min_shift_fraction=None
+    warn_permutations_below=None
   Precision
     tau_grid=None
     corrupt_target=None

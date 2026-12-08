@@ -195,9 +195,9 @@ class TestInteractionInformationPlumbing:
 
     def test_permutation_test_runs(self):
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)
-        r = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=w),
-                    model=_MODEL, training=_TRAINING, n_workers=1, show_progress=False,
-                    permutation_test=True, n_permutations=3)
+        r = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=w), model=_MODEL,
+                    training=_TRAINING, n_workers=1, show_progress=False,
+                    permutation=nmi.Permutation(n_permutations=3))
         assert len(r.get('null_distribution')) == 3
         assert 0 < r.get('p_value') <= 1
 

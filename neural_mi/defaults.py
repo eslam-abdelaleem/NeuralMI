@@ -341,6 +341,24 @@ RIGOROUS_SETTINGS = {
 }
 
 
+# The settings of the permutation test (config.Permutation, analysis/permutation.py). The owner chose the two
+# defaults on 4 Dec 2026: 25 permutations, and a warning below 20, from which on the smallest p-value that the test
+# can report, 1/(n_permutations + 1), lies below 0.05.
+PERMUTATION_SETTINGS = {
+    # The null trials. Each reruns the whole call.
+    'n_permutations': {'type': int, 'min': 1, 'default': 25},
+    # How X moves: 'circular' shifts it by one offset with wrap-around, 'block' reorders blocks of it.
+    'shuffle_method': {'type': str, 'default': 'circular'},
+    # The share of the recording within which a circular shift counts as too close to zero. It lies below 0.5.
+    'min_shift_fraction': {'type': float, 'min': 0.0, 'default': 0.1},
+    # The call warns when a test runs fewer trials than this.
+    'warn_permutations_below': {'type': int, 'min': 1, 'default': 20},
+}
+
+# The ways in which a permutation test moves X (PERMUTATION_SETTINGS['shuffle_method']).
+SHUFFLE_METHODS = ('circular', 'block')
+
+
 def resolved(schema: Mapping[str, Dict[str, Any]], given: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Every setting of ``schema``: the value in ``given`` that is not None, or else its default. A setting
     without a default, such as a required one, is None when ``given`` has no value for it."""

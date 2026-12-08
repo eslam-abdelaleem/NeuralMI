@@ -219,9 +219,9 @@ class TestPairOfDifferentLengths:
 
     def test_a_permutation_null_moves_x_of_the_pair(self):
         a, c, y = self._mismatched_data(N=300)
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),
-                    model=_DB_MODEL, training=_TRAINING, show_progress=False, seed=0,
-                    permutation_test=True, n_permutations=2)
+        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c), model=_DB_MODEL,
+                    training=_TRAINING, show_progress=False, seed=0,
+                    permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
 
     @pytest.mark.parametrize('extra', [{'use_decoder': True}, {'use_variational': True}],
@@ -241,7 +241,7 @@ class TestPairOfDifferentLengths:
         x, y = torch.randn(400, 1), torch.randn(400, 1)
         r = nmi.mi_rate(x, y, h=3, half_width=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                         training=Training(n_epochs=1, patience=1), show_progress=False, seed=0,
-                        permutation_test=True, n_permutations=2)
+                        permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
 
     def test_the_concat_critic_takes_the_pair(self):

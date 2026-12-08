@@ -199,7 +199,7 @@ def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -
         warnings.warn(f"{where}no value of gamma is left once the rungs that produced nothing or did "
                       f"not resolve are left out. The networks resolved no dependence on enough chunks, "
                       f"either because there is none or because the chunks are too small for it. The fit "
-                      f"reports NaN and is unreliable. permutation_test=True on a single estimate tests "
+                      f"reports NaN and is unreliable. permutation=True on a single estimate tests "
                       f"whether there is any.", UserWarning, stacklevel=user_stacklevel())
         value = float('nan')
     else:

@@ -325,6 +325,8 @@ permutations the smallest p-value that the test can report is 1/(n + 1). It is b
 
 **Done when.** `inspect.signature(nmi.run)` has no parameter that starts with `permutation_`.
 
+**As executed.** `config.STEPS` gained the step `permutation`, so `check_form` refuses a dict in its place with the message of `call_forms.py`. `None` stops the call as well, as for `rigorous`. Every named function takes `permutation=False` beside `rigorous` and checks both under its own name. `SHUFFLE_METHODS` in `defaults.py` names the two shuffles. The schema keeps the keys of the other schemas (type, bound and default), and `check_permutation_settings` adds the two rules that a bound cannot state: the known shuffles and a share below 0.5. The engine resolves the settings with `resolved` and checks them before any work. The record of a call, `Call.permutation`, holds them under the names of the group, and `permutation_nulls` takes `shuffle_method` and `min_shift_fraction`. Two library messages named `permutation_test=True` and now name `permutation=True`. The cases of the snapshot set `n_permutations=3`, so the new default changed none of them.
+
 ### A-05 `history_window` and `future_window` name every window in time
 
 **Why.** The length of the past is called `k` in five functions, `history_window` in two and

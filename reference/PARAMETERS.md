@@ -38,11 +38,7 @@ The arguments of `nmi.run()` itself, beside the config objects.
 | `verbose` | `None` | `True` logs informational messages for the call and `False` only warnings and errors. `None` keeps the level set by `nmi.set_verbosity()`. |
 | `show_progress` | `True` | Show progress bars. |
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
-| `permutation_test` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time. Adds a `p_value` column. |
-| `n_permutations` | `10` | Number of null trials. The smallest p-value reachable is `1 / (n_permutations + 1)`. |
-| `permutation_shuffle` | `'circular'` | How X is moved. `'circular'` shifts it by one random offset with wrap-around and excludes offsets that lie within `permutation_min_shift` of the length of the recording from zero. `'block'` reorders contiguous blocks that are one window long. |
-| `permutation_min_shift` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
-| `min_permutations` | `100` | The call warns when a permutation test runs fewer trials than this, since the smallest p-value that the test can report is `1 / (n_permutations + 1)`. |
+| `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 
 The mode configs are passed under the mode's own name: `run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a warning.
 
@@ -297,6 +293,17 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 | `leverage_threshold` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `leverage_warning` is set. |
 | `left_out_share` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
 | `temporal_chunking` | `None` | Cut chunks as contiguous stretches (`True`) or random subsets (`False`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a named quantity, the histories of transfer entropy) and random subsets from other rows. |
+
+### `Permutation`
+
+These settings are those of the permutation test. A call asks for the test with `permutation=Permutation(...)`, or with `permutation=True` for these defaults ([USING.md](USING.md#permutation-tests)).
+
+| Parameter | Default | Meaning |
+|--|--|----|
+| `n_permutations` | `25` | The null trials. Each one reruns the whole call. The smallest p-value that the test can report is `1 / (n_permutations + 1)`. It lies below 0.05 from 20 trials on. |
+| `shuffle_method` | `'circular'` | How X is moved. `'circular'` shifts it by one random offset with wrap-around and excludes offsets that lie within `min_shift_fraction` of the length of the recording from zero. `'block'` reorders contiguous blocks that are one window long. |
+| `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
+| `warn_permutations_below` | `20` | The call warns when a permutation test runs fewer trials than this. |
 
 ### `Precision`
 

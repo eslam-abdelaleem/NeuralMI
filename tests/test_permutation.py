@@ -1,7 +1,6 @@
 # tests/test_permutation.py
 """Tests for permutation_test: one null per dataframe row, built the way the
 observed value was built, with X moved in time and everything else left in place."""
-import inspect
 import math
 import warnings
 from unittest.mock import patch
@@ -11,13 +10,14 @@ import torch
 import pytest
 
 import neural_mi as nmi
+from neural_mi.defaults import PERMUTATION_SETTINGS
 from neural_mi import Model, Training, Rigorous, Lag
 
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 _TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 # The share of the recording within which a circular shift is too close to zero, at its default.
-MIN_SHIFT = inspect.signature(nmi.run).parameters['permutation_min_shift'].default
+MIN_SHIFT = PERMUTATION_SETTINGS['min_shift_fraction']['default']
 
 N = 500
 
@@ -31,8 +31,7 @@ class TestPermutationTest:
     def test_permutation_adds_a_null_and_a_p_value(self):
         x, y = _pair()
         result = nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                         permutation_test=True, n_permutations=3, n_workers=1,
-                         show_progress=False)
+                         permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False)
         null = result.get('null_distribution')
         assert isinstance(null, list) and len(null) == 3
         assert all(isinstance(v, float) for v in null)
@@ -42,8 +41,7 @@ class TestPermutationTest:
     def test_the_p_value_follows_its_definition(self):
         x, y = _pair()
         result = nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                         permutation_test=True, n_permutations=3, n_workers=1,
-                         show_progress=False)
+                         permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False)
         null = [v for v in result.get('null_distribution') if not math.isnan(v)]
         expected = (1 + sum(v >= result.mi_estimate for v in null)) / (1 + len(null))
         assert result.get('p_value') == pytest.approx(expected)
@@ -59,17 +57,16 @@ class TestPermutationTest:
         x, y = _pair(0.5)
         with pytest.warns(UserWarning, match="with all 2 configurations of sweep_grid"):
             result = nmi.run(x, y, mode='sweep', model=_MODEL, training=_TRAINING,
-                             sweep_grid={'embedding_dim': [4, 8]}, permutation_test=True,
-                             n_permutations=2, n_workers=1, show_progress=False)
+                             sweep_grid={'embedding_dim': [4, 8]}, permutation=nmi.Permutation(n_permutations=2),
+                             n_workers=1, show_progress=False)
         for cid in (0, 1):
             assert len(result.details[cid]['null_distribution']) == 2
         assert result.dataframe['p_value'].notna().all()
 
     def test_every_lag_gets_its_own_null(self):
         x, y = _pair(0.5)
-        result = nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(-1, 2)), model=_MODEL,
-                         training=_TRAINING, permutation_test=True, n_permutations=2,
-                         n_workers=1, show_progress=False)
+        result = nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(-1, 2)), model=_MODEL, training=_TRAINING,
+                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = result.details[0]['null_distribution']
         assert sorted(null) == [-1, 0, 1]
         assert all(len(v) == 2 for v in null.values())
@@ -78,8 +75,8 @@ class TestPermutationTest:
     def test_the_null_is_in_the_output_units(self):
         """The null is compared with mi_mean, so both carry the caller's units."""
         x, y = _pair()
-        kw = dict(mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
-                  n_permutations=2, n_workers=1, show_progress=False, seed=0)
+        kw = dict(mode='estimate', model=_MODEL, training=_TRAINING,
+                  permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False, seed=0)
         bits = nmi.run(x, y, output=nmi.Output(units='bits'), **kw)
         nats = nmi.run(x, y, output=nmi.Output(units='nats'), **kw)
         assert bits.mi_estimate == pytest.approx(nats.mi_estimate / math.log(2))
@@ -89,8 +86,7 @@ class TestPermutationTest:
     def test_raw_null_is_kept_beside_the_reported_one(self):
         x, y = _pair(0.5)
         result = nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                         permutation_test=True, n_permutations=2, n_workers=1,
-                         show_progress=False)
+                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         raw = result.get('null_distribution_raw')
         assert len(raw) == 2 and all(isinstance(v, float) for v in raw)
 
@@ -108,9 +104,9 @@ class TestPermutationTest:
 
         # The engine hands its producer to the trials, so the observed call and each trial reach it.
         with patch.object(engine, 'produce', side_effect=spy):
-            nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, w_data=w),
-                    model=_MODEL, training=_TRAINING, permutation_test=True, n_permutations=2,
-                    n_workers=1, show_progress=False)
+            nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, w_data=w), model=_MODEL,
+                    training=_TRAINING, permutation=nmi.Permutation(n_permutations=2), n_workers=1,
+                    show_progress=False)
         # Each trial moves X in the plan of X, W and Y, which keeps W.
         assert len(seen) == 3 and all(seen)
 
@@ -120,52 +116,56 @@ class TestNPermutationsDefault:
     def test_the_minimum_shift_must_stay_below_half(self):
         x, y = _pair()
         with pytest.raises(ValueError, match='must be at least 0 and below 0.5'):
-            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
-                    permutation_min_shift=0.5, show_progress=False)
+            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
+                    permutation=nmi.Permutation(min_shift_fraction=0.5), show_progress=False)
 
-    def test_n_permutations_default_is_10(self):
-        assert inspect.signature(nmi.run).parameters['n_permutations'].default == 10
+    def test_the_defaults_are_25_permutations_and_a_warning_below_20(self):
+        """The owner chose both on 4 Dec 2026. From 20 permutations on, the smallest p-value that the test can
+        report, 1/(n_permutations + 1), lies below 0.05."""
+        assert PERMUTATION_SETTINGS['n_permutations']['default'] == 25
+        assert PERMUTATION_SETTINGS['warn_permutations_below']['default'] == 20
+        assert nmi.Permutation().settings() == {}
 
     def test_a_small_n_permutations_says_what_it_can_resolve_and_costs(self):
         x, y = _pair()
         with pytest.warns(UserWarning) as caught:
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                    permutation_test=True, n_permutations=2, n_workers=1, show_progress=False)
+                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         text = ' '.join(str(w.message) for w in caught)
         assert "n_permutations=2" in text
         assert "1/3" in text
-        assert "min_permutations=100" in text
+        assert "Permutation(warn_permutations_below=20)" in text
         assert "2 times the call itself" in text
 
     @pytest.mark.parametrize('n_permutations, settings, warned', [
-        (100, {}, False),                          # the default min_permutations
-        (5, {'min_permutations': 5}, False),
-        (5, {'min_permutations': 6}, True),
+        (25, {}, False),                           # the defaults
+        (5, {'warn_permutations_below': 5}, False),
+        (5, {'warn_permutations_below': 6}, True),
     ])
-    def test_the_resolution_warning_follows_min_permutations(self, n_permutations, settings, warned):
+    def test_the_resolution_warning_follows_warn_permutations_below(self, n_permutations, settings, warned):
         """The message is given before any trial runs, so the trials are skipped here."""
         x, y = _pair()
         with patch('neural_mi.analysis.permutation.permutation_nulls', return_value=[]):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter("always")
                 nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                        permutation_test=True, n_permutations=n_permutations, n_workers=1,
-                        show_progress=False, **settings)
-        assert bool([w for w in caught if "min_permutations=" in str(w.message)]) == warned
+                        permutation=nmi.Permutation(n_permutations=n_permutations, **settings), n_workers=1,
+                        show_progress=False)
+        assert bool([w for w in caught if "warn_permutations_below=" in str(w.message)]) == warned
 
     @pytest.mark.parametrize('value', [0, 2.5, True])
-    def test_min_permutations_must_be_a_positive_integer(self, value):
+    def test_warn_permutations_below_must_be_a_positive_integer(self, value):
         x, y = _pair()
-        with pytest.raises(ValueError, match='min_permutations must be a positive integer'):
-            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
-                    min_permutations=value, show_progress=False)
+        with pytest.raises(ValueError, match=r'Permutation\(warn_permutations_below=...\) must be a positive integer'):
+            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
+                    permutation=nmi.Permutation(warn_permutations_below=value), show_progress=False)
 
     @pytest.mark.parametrize('value', [0, -1, 2.5])
     def test_n_permutations_must_be_a_positive_integer(self, value):
         x, y = _pair()
-        with pytest.raises(ValueError, match='n_permutations must be a positive integer'):
-            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, permutation_test=True,
-                    n_permutations=value, show_progress=False)
+        with pytest.raises(ValueError, match=r'Permutation\(n_permutations=...\) must be a positive integer'):
+            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
+                    permutation=nmi.Permutation(n_permutations=value), show_progress=False)
 
     def test_the_correction_runs_with_a_permutation_test(self):
         """A permutation test of a corrected estimate costs a ladder for every trial. The call runs it, and
@@ -173,9 +173,10 @@ class TestNPermutationsDefault:
         x, y = _pair()
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = nmi.run(x, y, model=_MODEL, training=_TRAINING, permutation_test=True,
-                             n_permutations=2, rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
-                             n_workers=1, show_progress=False)
+            result = nmi.run(x, y, model=_MODEL, training=_TRAINING,
+                             permutation=nmi.Permutation(n_permutations=2),
+                             rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), n_workers=1,
+                             show_progress=False)
         assert 'p_value' in result.dataframe.columns
 
     @pytest.mark.parametrize("mode", ['conditional', 'interaction', 'transfer'])
@@ -187,8 +188,8 @@ class TestNPermutationsDefault:
                'transfer': {'transfer': nmi.Transfer(history_window=2)}}[mode]
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = nmi.run(x, y, mode=mode, model=_MODEL, training=_TRAINING, permutation_test=True,
-                             n_permutations=2, n_workers=1, show_progress=False,
+            result = nmi.run(x, y, mode=mode, model=_MODEL, training=_TRAINING,
+                             permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False,
                              rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **cfg)
         assert 'p_value' in result.dataframe.columns
 
@@ -202,7 +203,7 @@ class TestPermutationTestProgressBar:
         x, y = _pair()
         with patch.object(runner, 'tqdm', wraps=runner.tqdm) as mock_tqdm:
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                    permutation_test=True, n_permutations=2, n_workers=1, show_progress=show)
+                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=show)
         calls = [c for c in mock_tqdm.call_args_list if c.kwargs.get('desc') == 'Permutation test']
         assert calls
         assert all(c.kwargs.get('disable') is (not show) for c in calls)
@@ -220,8 +221,7 @@ class TestPairwisePermutation:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             res = nmi.run(x, y, mode='pairwise', model=self._MODEL_P, training=self._TRAINING_P,
-                          permutation_test=True, n_permutations=2, n_workers=1,
-                          show_progress=False)
+                          permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.details[0]['null_distribution']
         assert sorted(null) == [(i, j) for i in range(3) for j in range(2)]
         assert all(len(v) == 2 and not all(np.isnan(v)) for v in null.values())
@@ -234,9 +234,9 @@ class TestPairwisePermutation:
         so the request is refused before any work, as every request a mode cannot serve."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 3)).astype('float32')
-        with pytest.raises(ValueError, match="permutation_test=True needs y_data for mode='pairwise'"):
+        with pytest.raises(ValueError, match="permutation=True needs y_data for mode='pairwise'"):
             nmi.run(x, mode='pairwise', model=self._MODEL_P, training=self._TRAINING_P,
-                    permutation_test=True, n_permutations=2, n_workers=1, show_progress=False)
+                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
 
 
 class TestConditionalInteractionRawDeferredPermutation:
@@ -265,8 +265,7 @@ class TestConditionalInteractionRawDeferredPermutation:
                else {'interaction': nmi.Interaction(w_data=w)})
         res = nmi.run(x, y, mode=mode, processing=processing, model=self._MODEL_P,
                       training=Training(n_epochs=2, patience=1, shift_windows=True, batch_size=32),
-                      permutation_test=True, n_permutations=2, n_workers=1, show_progress=False,
-                      **cfg)
+                      permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False, **cfg)
         null = res.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)
@@ -276,13 +275,10 @@ class TestConditionalInteractionRawDeferredPermutation:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        res = nmi.run(
-            x_spikes, y_spikes, mode='conditional',
-            conditional=nmi.Conditional(w_data=w_spikes),
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
-            model=self._MODEL_P, training=self._TRAINING_P,
-            permutation_test=True, n_permutations=2, n_workers=1, show_progress=False,
-        )
+        res = nmi.run(x_spikes, y_spikes, mode='conditional', conditional=nmi.Conditional(w_data=w_spikes),
+                      processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}), model=self._MODEL_P,
+                      training=self._TRAINING_P, permutation=nmi.Permutation(n_permutations=2), n_workers=1,
+                      show_progress=False)
         null = res.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)
@@ -345,12 +341,11 @@ class TestSpikePermutationShuffle:
         y_data = [np.array([1.0, 2.0]), np.array([3.0, 4.5])]
         assert _spike_population_extent(y_data, {}) == (1.0, 4.5)
 
-    def test_invalid_permutation_shuffle_raises(self):
+    def test_an_unknown_shuffle_method_raises(self):
         x, y = np.random.randn(200, 1).astype('float32'), np.random.randn(200, 1).astype('float32')
-        with pytest.raises(ValueError, match="permutation_shuffle"):
+        with pytest.raises(ValueError, match="shuffle_method"):
             nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                    permutation_test=True, n_permutations=2, permutation_shuffle='jitter',
-                    show_progress=False)
+                    permutation=nmi.Permutation(n_permutations=2, shuffle_method='jitter'), show_progress=False)
 
     @pytest.mark.slow
     def test_circular_null_sits_below_a_real_estimate(self):
@@ -361,29 +356,25 @@ class TestSpikePermutationShuffle:
         # no_spike_value is pinned: the test needs a real estimate for the null
         # to sit below, and the signal that survives the spike representation
         # depends on the padding sentinel.
-        r = nmi.run(
-            x_spikes, y_spikes, mode='estimate',
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05,
+        r = nmi.run(x_spikes, y_spikes, mode='estimate',
+                    processing=nmi.Processing(x='spike', x_params={'window_size': 0.05,
                                                            'no_spike_value': -1.0}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32),
-            permutation_test=True, n_permutations=5, permutation_shuffle='circular',
-            n_workers=1, show_progress=False, seed=0,
-        )
+                    model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                    training=Training(n_epochs=15, patience=5, batch_size=32),
+                    permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1,
+                    show_progress=False, seed=0)
         null_mean = np.nanmean(r.get('null_distribution'))
         assert null_mean < r.mi_estimate - 0.02, (null_mean, r.mi_estimate)
 
     def test_block_shuffle_end_to_end(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
-        r = nmi.run(
-            x_spikes, y_spikes, mode='estimate',
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=2, patience=1),
-            permutation_test=True, n_permutations=2, permutation_shuffle='block',
-            n_workers=1, show_progress=False, seed=0,
-        )
+        r = nmi.run(x_spikes, y_spikes, mode='estimate',
+                    processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
+                    model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                    training=Training(n_epochs=2, patience=1),
+                    permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1,
+                    show_progress=False, seed=0)
         null = r.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)
@@ -403,18 +394,16 @@ class TestModesWithoutANullDistribution:
         with pytest.raises(ValueError, match="not available for mode='dimensionality', because its curve has no null"):
             nmi.run(x_data=self._x(), mode='dimensionality',
                     dimensionality=Dimensionality(n_restarts=1, reference_dim=2, embedding_dims=[1]),
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                    training=Training(n_epochs=1), permutation_test=True,
-                    n_permutations=3, n_workers=1, show_progress=False, **y)
+                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=1),
+                    permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False, **y)
 
     def test_the_refusal_names_the_modes_that_do_test(self):
         from neural_mi.config import Precision
         cfg = {'precision': Precision(tau_grid=[0.1])}
         with pytest.raises(ValueError) as exc:
             nmi.run(x_data=self._x(), y_data=self._x(), mode='precision',
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                    training=Training(n_epochs=1), permutation_test=True,
-                    n_permutations=3, n_workers=1, show_progress=False, **cfg)
+                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=1),
+                    permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False, **cfg)
         msg = str(exc.value)
         assert 'not available' in msg and 'its curve has no null distribution' in msg
         assert "'dimensionality'" not in msg
@@ -541,8 +530,9 @@ def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeyp
     x = rng.standard_normal((300, 2))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='estimate', permutation_test=True,
-                         n_permutations=3, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+        result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='estimate',
+                         permutation=nmi.Permutation(n_permutations=3),
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                          training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False,
                          seed=0)
     assert any('Permutation test: 1 of the 3 trials gave no value' in str(w.message) for w in caught)

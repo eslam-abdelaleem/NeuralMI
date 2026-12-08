@@ -394,9 +394,7 @@ InfoNCE can fall arbitrarily far below zero on the corrupted inputs. Points belo
 zero are reported as 0 with a warning and keep their measured values in
 `mi_raw`. The precision is the $\tau$ at which the curve crosses the threshold.
 
-`mode='precision'` runs one configuration once and ignores `sweep_grid` and
-repeats with a warning. It refuses `rigorous=True`, `permutation_test=True` and
-`return_embeddings`.
+`mode='precision'` runs one configuration once and ignores `sweep_grid` and repeats with a warning. It refuses `rigorous=True`, `permutation=True` and `return_embeddings`.
 
 ### `conditional`
 
@@ -643,27 +641,16 @@ You set the fit with `rigorous=Rigorous(...)`, as for plain MI. `runs` has the s
 
 ### Permutation tests
 
-`permutation_test=True` tests every row of the result against a null
-distribution. Each null trial reruns the call with the source X shifted in time
-while Y and W stay in place. Shifting X breaks its link with Y. Y, W, the link
-between them and the history of Y in transfer entropy stay as recorded. X keeps
-its own temporal structure except at the seams where it wraps around or where
-blocks meet.
+`permutation=True` tests every row of the result against a null distribution. Each null trial reruns the call with the source X shifted in time while Y and W stay in place. Shifting X breaks its link with Y. Y, W, the link between them and the history of Y in transfer entropy stay as recorded. X keeps its own temporal structure except at the seams where it wraps around or where blocks meet.
 
 ```python
-result = nmi.run(x, y, mode='estimate', permutation_test=True, n_permutations=200,
+result = nmi.run(x, y, mode='estimate', permutation=nmi.Permutation(n_permutations=200),
                  n_workers=8, seed=0)
 result.get('p_value')
 result.get('null_distribution')
 ```
 
-The default `permutation_shuffle='circular'` shifts X by one random offset with
-wrap-around. The offset is at least 10% of the length of the recording away from
-zero, so that no trial leaves X nearly aligned. `permutation_shuffle='block'` cuts
-X into blocks as long as the span of one row and reorders them, so rows that
-share samples move together. Both work on windowed rows, raw series and spike
-times. A spike population moves as a whole and keeps the structure among its
-neurons.
+The default `Permutation(shuffle_method='circular')` shifts X by one random offset with wrap-around. The offset is at least 10% of the length of the recording away from zero, so that no trial leaves X nearly aligned. `Permutation(shuffle_method='block')` cuts X into blocks as long as the span of one row and reorders them, so rows that share samples move together. Both work on windowed rows, raw series and spike times. A spike population moves as a whole and keeps the structure among its neurons.
 
 The null has one set of trials per row of `dataframe`. A lag scan gets a null at
 every lag, and a pairwise matrix gets one for every pair.
