@@ -582,9 +582,10 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
     return ignored
 
 
-# The settings that choose the encoder of each side and how it is loaded and trained (check_encoders).
-ENCODER_CHOICES = ('critic', 'custom_critic', 'encoder', 'custom_encoder', 'use_pretrained_weights', 'freeze_encoder',
-                   'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
+# The settings that choose the encoder of each side and how it is loaded and trained, and the estimator, which
+# decides whether any encoder is built (check_encoders).
+ENCODER_CHOICES = ('estimator', 'critic', 'custom_critic', 'encoder', 'custom_encoder', 'use_pretrained_weights',
+                   'freeze_encoder', 'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
 def check_encoders(params: Dict[str, Any], mode: str) -> None:

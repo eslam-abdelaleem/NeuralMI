@@ -286,6 +286,14 @@ class TestMessages:
             assert not [t for t in texts if 'random weights' in t]
             assert [t for t in texts if "estimator='ksg' trains no network" in t]
 
+    def test_a_grid_of_estimators_without_a_network_skips_the_checks_of_the_switches(self):
+        """Each configuration of a grid is checked with its own estimator."""
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((200, 3))
+        result = nmi.mi(x, x + rng.standard_normal((200, 3)), model=Model(use_pretrained_weights=True),
+                        sweep_grid={'estimator': ['ksg', 'gaussian']}, show_progress=False)
+        assert len(result.dataframe) == 2
+
     def test_the_head_of_a_frozen_encoder_reads_the_settings_of_an_mlp(self):
         """A GRU reads no activation, and the MLP head on top of a frozen GRU does."""
         rng = np.random.default_rng(0)

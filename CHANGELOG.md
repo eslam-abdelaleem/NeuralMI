@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a grid over estimators that train no network skips the checks of the encoder switches
+
+`check_encoders` checked each configuration of a grid that differs in the settings of the encoders, with the estimator of the fixed settings. A grid `sweep_grid={'estimator': ['ksg', 'gaussian']}` beside `Model(use_pretrained_weights=True)` therefore stopped the call, because the fixed estimator was the default `'infonce'`. No configuration of that grid trains a network. The estimator is now one of the settings by which the configurations are checked, so each configuration is checked with its own estimator.
+
 ### Changed: the tutorial data are NumPy archives with their source (P-08)
 
 Tutorial 04 loaded its two hippocampal sessions from pickles. A pickle can run code when it is loaded, and both files named the module `numpy.core.multiarray`. The sessions are now `tutorials/data/hippocampus_linear.npz` and `hippocampus_circular.npz`, loaded with `allow_pickle=False`. Every array and every number loads back exactly as the pickle held it. The two files take 5.0 MB in place of 8.1 MB. `tutorials/data/README.md` names the data set hc-11 of CRCNS and the two sessions of the rat Achilles. It says how the subset was made and gives the two citations that CRCNS asks for. `.gitignore` ignores every pickle of the folder.
