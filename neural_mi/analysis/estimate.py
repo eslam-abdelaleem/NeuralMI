@@ -710,9 +710,9 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     processor's rows are one-hot or probabilities, with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
     warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
-    trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator_name', 'train_fraction',
+    trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator', 'train_fraction',
                                                                    'batch_size'))
-               if trains_network(p.get('estimator_name'))]
+               if trains_network(p.get('estimator'))]
     counts = sorted({_held_out_count(n_samples, p) for p in trained})
     if not trained:
         held = "a nonparametric estimate holds none out"

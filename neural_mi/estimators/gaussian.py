@@ -19,6 +19,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
+from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 
 
@@ -55,7 +56,7 @@ def _logdet(matrix: np.ndarray, *blocks: np.ndarray) -> float:
     if sign <= 0:
         raise ValueError("The covariance of the rows is singular, because some channels are linear combinations of "
                          "the others. ridge_fraction=0 adds no ridge. A ridge_fraction above 0, as in "
-                         "nmi.Estimator('gaussian', params={'ridge_fraction': 1e-6}), keeps every log-determinant "
+                         "nmi.Estimator('gaussian', ridge_fraction=1e-6), keeps every log-determinant "
                          "finite.")
     return float(value)
 
@@ -81,7 +82,8 @@ def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: floa
             f"dimensions.", UserWarning, stacklevel=user_stacklevel())
 
 
-def gaussian_mi(x, y, ridge_fraction: float = 1e-6, warn_rows_per_dimension_below: float = 10.0,
+def gaussian_mi(x, y, ridge_fraction: float = default_of('ridge_fraction'),
+                warn_rows_per_dimension_below: float = default_of('warn_rows_per_dimension_below'),
                 seed: Optional[int] = None) -> float:
     """``I(X; Y)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 
@@ -97,7 +99,8 @@ def gaussian_mi(x, y, ridge_fraction: float = 1e-6, warn_rows_per_dimension_belo
     return 0.5 * (_logdet(matrix, ix) + _logdet(matrix, iy) - _logdet(matrix, ix, iy))
 
 
-def gaussian_cmi(x, y, z, ridge_fraction: float = 1e-6, warn_rows_per_dimension_below: float = 10.0,
+def gaussian_cmi(x, y, z, ridge_fraction: float = default_of('ridge_fraction'),
+                 warn_rows_per_dimension_below: float = default_of('warn_rows_per_dimension_below'),
                  seed: Optional[int] = None) -> float:
     """``I(X; Y | Z)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 

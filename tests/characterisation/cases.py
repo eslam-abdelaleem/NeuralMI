@@ -64,7 +64,7 @@ def _fast(**more):
 
 
 def _ksg(**more):
-    return dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False, **more)
+    return dict(estimator=nmi.Estimator('ksg'), seed=0, verbose=False, show_progress=False, **more)
 
 
 def _spike_times(spikes):
@@ -92,13 +92,13 @@ def estimate_rows():
 @case
 def estimate_infonce():
     d = _data()
-    return nmi.mi(d.x, d.y, estimator=nmi.Estimator(name='infonce'), **_fast())
+    return nmi.mi(d.x, d.y, estimator=nmi.Estimator('infonce'), **_fast())
 
 
 @case
 def estimate_smile():
     d = _data()
-    return nmi.mi(d.x, d.y, estimator=nmi.Estimator(name='smile'), **_fast())
+    return nmi.mi(d.x, d.y, estimator=nmi.Estimator('smile'), **_fast())
 
 
 @case

@@ -24,7 +24,7 @@ from .data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, kept_rows, record_rows, row
 from neural_mi.analysis.lag import _shift_streams
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
-                         _check_estimator_params, _check_grid, _check_requests, _normalise_grid, _stream_processors,
+                         _check_estimator_options, _check_grid, _check_requests, _normalise_grid, _stream_processors,
                          _warn_ineffective_settings)
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
@@ -116,8 +116,8 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
     configs, run_ids = split_grid(call.grid)
     n_configs = len(configs)
     estimates, exact = networks
-    base = call.settings.get('estimator_name')
-    training = sum(1 for config in configs if trains_network(config.get('estimator_name', base)))
+    base = call.settings.get('estimator')
+    training = sum(1 for config in configs if trains_network(config.get('estimator', base)))
     count = estimates // n_configs * training
     trained = f"{count} networks" if exact else f"at least {count} networks"
     if count == 0:
@@ -666,7 +666,7 @@ def run(
     split : Split, optional
         Splitting strategy, e.g. ``Split(split_method='random')``.
     estimator : Estimator, optional
-        The MI estimator, e.g. ``Estimator(name='smile', params={'clip': 5.0})``.
+        The MI estimator, e.g. ``Estimator('smile', clip=5.0)``.
     output : Output, optional
         Units, spectral tracking and embedding returns.
     sweep_grid : dict, optional
@@ -876,7 +876,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
     _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several,
                                evaluation=evaluation)
-    _check_estimator_params(estimator)
+    _check_estimator_options(estimator, grid)
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
             f"{named(mode, function)} reads the embeddings of a trained critic, and estimator='{estimator.name}' "
@@ -1116,7 +1116,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
               else stream_kind_of(processor_type_x, processor_params_x))}
     settings['_scaled_streams'] = scaled_streams(settings, scaling_kinds)
     # An estimator that reads the covariance of the rows reads nothing meaningful in padded spike times.
-    estimator_spec = ESTIMATORS.get(settings.get('estimator_name'))
+    estimator_spec = ESTIMATORS.get(settings.get('estimator'))
     times = [name for name, kind in scaling_kinds.items() if kind == 'spike_times' and call.data(name) is not None]
     if estimator_spec is not None and estimator_spec.reads_covariance and times:
         warnings.warn(
@@ -1249,7 +1249,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
               'base_params': {**settings, **call.grid},
               'sweep_grid': call.grid or None,
               'units': settings['units'],
-              'estimator': settings['estimator_name'],
+              'estimator': settings['estimator'],
               'random_seed': call.seed,
               'n_workers': call.n_workers,
               **{name: _as_list(value) for name, value in call.mode_settings.items()}}

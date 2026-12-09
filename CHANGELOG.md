@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the options of an estimator are keywords (N-05)
+
+`nmi.Estimator` takes the name of the estimator first and the options of that estimator as keywords, as in `nmi.Estimator('ksg', n_neighbors=8)` and `nmi.Estimator('smile', clip=2.0)`. The setting `params` goes. An option that the named estimator does not have stops the call with the message of the rule on names: "The estimator 'smile' has no option `n_neighbors`. It is an option of the estimator 'ksg', as in estimator=nmi.Estimator('ksg', n_neighbors=...)." Each option is a key of the schema with its default. The estimator functions read their defaults from there. The schema checks the type and the minimum of each option before any work. `exclusion_window` takes a number of rows or the word `'auto'`. In a sweep grid the name of the estimator is the key `estimator`. Each option is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`. A grid over an option stops the call when an estimator of the call does not have the option. The second names `estimator_name` and `estimator_params` are gone, in a grid, in the settings of a call and in `result.params['base_params']`. No number changed.
+
 ### Changed: the held-out shortfall has one definition (N-04)
 
 Two settings warn when a held-out value falls short of a training value. `Evaluation(warn_held_out_shortfall_above=...)` checks the network at the chosen epoch. `warn_reference_held_out_shortfall_above` of `dimensionality()` checks the reference networks. The first warned when the held-out value was below the share of the estimate. The second warned when the held-out value fell short of the training MI by more than the share. Both now warn in the second way. One function, `held_out_falls_short` in `training/epochs.py`, makes the comparison for both. The default 0.5 of the first setting gives the same verdict as before. A share v of the old direction is now written 1 - v. The warning reads "At the chosen epoch, the held-out MI of the network (...) falls short of the estimate (...) by more than Evaluation(warn_held_out_shortfall_above=0.5) of it."

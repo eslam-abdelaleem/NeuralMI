@@ -16,7 +16,7 @@ from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
-from neural_mi.estimators import ESTIMATORS, trains_network
+from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
@@ -102,7 +102,7 @@ def _seeds(task: Task):
 
 
 def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
-    """A nonparametric estimate (``estimator_name='ksg'``) on every row of the dataset, in nats.
+    """A nonparametric estimate (``estimator='ksg'``) on every row of the dataset, in nats.
 
     No network is trained, so there is no split, epoch or held-out value. The
     joint term of a difference, whose X is the pair (rest, conditioning set),
@@ -114,8 +114,8 @@ def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
     as_array = lambda t: t.detach().cpu().numpy() if isinstance(t, torch.Tensor) else np.asarray(t)
     params = task.settings
     x, y = dataset.x_data, as_array(dataset.y_data)
-    settings = dict(params.get('estimator_params') or {}, seed=_seeds(task)[0])
-    spec = ESTIMATORS[params['estimator_name']]
+    settings = dict(options_in(params), seed=_seeds(task)[0])
+    spec = ESTIMATORS[params['estimator']]
     if isinstance(x, tuple):
         rest, z = (as_array(part) for part in x)
         value = spec.fn(z, y, **settings) + spec.conditional_fn(rest, y, z, **settings)
@@ -141,7 +141,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     that a pool of workers can pickle it.
 
     The parts run in order: the seeds, the rows, the sizes of the inputs, then the network, its training and its
-    result (:func:`_train`). A nonparametric estimator (``estimator_name='ksg'``) trains no network and returns
+    result (:func:`_train`). A nonparametric estimator (``estimator='ksg'``) trains no network and returns
     after the sizes. A network whose training stops with a ``TrainingError`` is recorded as failed
     (:func:`_failed`), and the call goes on with its other networks. Any other exception stops the call.
     """
@@ -150,7 +150,7 @@ def run_training_task(task: Task) -> Dict[str, Any]:
     device = get_device(params.get('device'))
     dataset, rows = _dataset(task, device)
     sizes = _input_sizes(dataset, params)
-    if not trains_network(params.get('estimator_name')):
+    if not trains_network(params.get('estimator')):
         return {**_reported(params), **_nonparametric(dataset, task), **_retention(dataset), IDENTITY_KEY: rows}
     result = _train(task, dataset, rows, sizes, device, task_seed, shift_seed)
     # The network, its optimiser and its decoders were local to _train, so their memory can be reclaimed now.
@@ -422,12 +422,12 @@ def _trainer(critic, decoder_x, decoder_y, params: Dict[str, Any], device, task_
     _aug_y = params.get('augmentation_params_y')
     return Trainer(
         model=critic.to(device),
-        estimator_fn=ESTIMATORS[params['estimator_name']].fn,
+        estimator_fn=ESTIMATORS[params['estimator']].fn,
         optimizer=optimizer,
         device=device,
         use_variational=setting(params, 'use_variational'),
         mi_weight=setting(params, 'mi_weight'),
-        estimator_params=params.get('estimator_params'),
+        estimator_options=options_in(params),
         custom_smoothing_fn=params.get('custom_smoothing_fn'),
         whitening=setting(params, 'embedding_whitening_method'),
         max_gradient_norm=setting(params, 'max_gradient_norm'),

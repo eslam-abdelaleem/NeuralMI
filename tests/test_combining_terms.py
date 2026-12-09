@@ -288,7 +288,7 @@ class TestTermsReadTheSameRows:
         rng = np.random.default_rng(0)
         x, y, w = _spikes(rng, 0.0), _spikes(rng, 0.0), _spikes(rng, 40.0)
         x, y, w = nmi.Spikes(x), nmi.Spikes(y), nmi.Spikes(w)
-        settings = dict(window_size=0.5, estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        settings = dict(window_size=0.5, estimator=nmi.Estimator('ksg'), show_progress=False)
         result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
         sizes = set(result.details[0]['trainings']['eval_size'])
@@ -300,7 +300,7 @@ class TestTermsReadTheSameRows:
         rng = np.random.default_rng(0)
         x, w = rng.standard_normal((2000, 2)), rng.standard_normal((2000, 2))
         y = x + w + rng.standard_normal((2000, 2))
-        settings = dict(estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        settings = dict(estimator=nmi.Estimator('ksg'), show_progress=False)
         result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
         assert np.isfinite(result.mi_estimate)

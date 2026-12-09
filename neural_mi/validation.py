@@ -7,7 +7,7 @@ before starting a potentially long-running analysis.
 """
 import warnings
 from dataclasses import fields
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
@@ -57,12 +57,15 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
         raise TypeError(f"{context} '{key}' must be of type {expected_type}, got {type(value)}.")
 
 
+# The words that a setting of numbers also takes.
+WORDS = {'exclusion_window': ('auto',)}
+
 ALLOWED_VALUES = {
     'critic': list(CRITICS),
     'encoder': list(ENCODERS),
     'split_method': list(SPLIT_MODES),
     'units': list(UNITS),
-    'estimator_name': list(ESTIMATORS),
+    'estimator': list(ESTIMATORS),
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
     'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
@@ -235,9 +238,11 @@ class ParameterValidator:
             expected_type = schema['type']
             _check_type(value, expected_type, key, "Parameter")
 
-            # Min value check (skip for non-scalar types like list/dict)
+            # Min value check (skip for non-scalar types like list/dict), and the word of a setting of numbers
             if 'min' in schema and value is not None and not isinstance(value, (list, dict, str)) and value < schema['min']:
                 raise ValueError(f"Parameter '{key}' must be >= {schema['min']}.")
+            if isinstance(value, str) and key in WORDS and value not in WORDS[key]:
+                raise ValueError(f"Parameter '{key}' takes a number or one of {list(WORDS[key])}, got {value!r}.")
             if 'max' in schema and value is not None and not isinstance(value, (list, dict, str)) and value > schema['max']:
                 raise ValueError(f"Parameter '{key}' must be <= {schema['max']}.")
 
@@ -692,17 +697,33 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
             )
 
 
-def _check_estimator_params(estimator: Optional[Estimator]) -> None:
-    """Refuse estimator parameters the chosen estimator does not take, before any work."""
-    if estimator is None or not estimator.params:
-        return
-    name = estimator.name or BASE_PARAMS_SCHEMA['estimator_name']['default']
-    spec = ESTIMATORS.get(name)
-    if spec is None:
-        return  # an unknown name is refused with the other settings
-    unknown = sorted(set(estimator.params) - set(options_of(name)))
-    if unknown:
-        raise refuse_name(estimator_place(name), unknown[0])
+def _check_value(key: str, value: Any, context: str) -> None:
+    """A value of the setting ``key`` against its entry of the schema: its type, its minimum and, for a setting of
+    numbers that also takes a word, the word (``WORDS``)."""
+    entry = BASE_PARAMS_SCHEMA[key]
+    _check_type(value, entry['type'], key, context)
+    if isinstance(value, str):
+        if key in WORDS and value not in WORDS[key]:
+            raise ValueError(f"{context} '{key}' takes a number or one of {list(WORDS[key])}, got {value!r}.")
+    elif 'min' in entry and value is not None and not isinstance(value, (list, dict)) and value < entry['min']:
+        raise ValueError(f"{context} '{key}' must be >= {entry['min']}.")
+
+
+def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
+    """Refuse an option that an estimator of the call does not have, and a value of an option of the grid that the
+    schema refuses, before any work. The estimators of the call are the values of the key ``estimator`` of the grid,
+    or else the name of ``estimator``. An option is one of ``nmi.Estimator(...)`` or a key of the grid."""
+    fixed = estimator.name if estimator is not None and estimator.name is not None else default_of('estimator')
+    names = [name for name in (grid or {}).get('estimator', [fixed]) if name in ESTIMATORS]
+    options = {option for name in ESTIMATORS for option in options_of(name)}
+    in_grid = [key for key in grid or {} if key in options]
+    for name in names:
+        for option in list(estimator.options if estimator is not None else ()) + in_grid:
+            if option not in options_of(name):
+                raise refuse_name(estimator_place(name), option)
+    for key in in_grid:
+        for value in grid[key]:
+            _check_value(key, value, "Parameter")
 
 
 def _check_custom_split(mode: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,

@@ -135,7 +135,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
 def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair()
-    nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), n_repeats=2, seed=3, n_workers=1,
+    nmi.mi(x, y, estimator=nmi.Estimator('ksg'), n_repeats=2, seed=3, n_workers=1,
            show_progress=False)
     assert len({s['network'] for s in seen}) == 2
 

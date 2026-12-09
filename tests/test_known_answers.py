@@ -117,7 +117,7 @@ class TestAWThatStartsLate:
         r = _quiet(nmi.conditional_mi, nmi.Continuous(data['x'], timestamps=t, sample_rate=100.0),
                    nmi.Continuous(data['y'], timestamps=t, sample_rate=100.0),
                    given=nmi.Continuous(data['x'][late], timestamps=t[late], sample_rate=100.0), window_size=0.05,
-                   estimator=nmi.Estimator(name='ksg'), seed=0)
+                   estimator=nmi.Estimator('ksg'), seed=0)
         components = r.dataframe.iloc[0]
         assert components['mi_w_y_mean'] > 0.1
         assert abs(components['mi_xw_y_mean'] - components['mi_w_y_mean']) < 0.01

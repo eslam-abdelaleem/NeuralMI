@@ -149,8 +149,8 @@ RULES = {
 # objects of the groups.
 NOT_SETTINGS = {'x', 'y', 'w', 'data', 'spec', 'preprocessing', 'model', 'training', 'evaluation', 'split',
                 'estimator', 'output'}
-# Two settings that later steps of the plan remove, with the step. Each step deletes its line.
-LEAVING = {'params': 'N-05', 'pytorch_predefined': 'A-11'}
+# A setting that a later step of the plan removes, with the step. The step deletes its line.
+LEAVING = {'pytorch_predefined': 'A-11'}
 # Three switches that step A-11 adds. The step deletes them here.
 COMING = {'freeze_encoder', 'freeze_encoder_y', 'use_pretrained_weights_y'}
 

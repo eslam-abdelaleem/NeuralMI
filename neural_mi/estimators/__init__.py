@@ -7,8 +7,9 @@ and train no network.
 """
 import inspect
 from dataclasses import dataclass
-from typing import Callable, Optional, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
+from neural_mi.defaults import setting
 from neural_mi.places import register_estimator
 from .bounds import infonce_lower_bound, nwj_lower_bound, smile_lower_bound, tuba_lower_bound
 from .gaussian import gaussian_cmi, gaussian_mi
@@ -47,6 +48,13 @@ def options_of(name: str) -> Tuple[str, ...]:
     """The options of the estimator ``name``: the arguments of its function but the scores, the rows and the
     seed."""
     return tuple(p for p in inspect.signature(ESTIMATORS[name].fn).parameters if p not in ('scores', 'x', 'y', 'seed'))
+
+
+def options_in(params: Mapping[str, Any]) -> Dict[str, Any]:
+    """The options of the estimator that ``params`` names under the key ``estimator``, each with its value in
+    ``params`` or its default."""
+    name = setting(params, 'estimator')
+    return {option: setting(params, option) for option in options_of(name)} if name in ESTIMATORS else {}
 
 
 # Each estimator is a place of the rule on a name that a place does not have (neural_mi.places).

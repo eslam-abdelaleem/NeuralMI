@@ -145,7 +145,7 @@ def test_task_parameter_routing():
         'processor_params_y': {'window_size': 2},
         'critic': 'separable',
         'learning_rate': 0.01,
-        'estimator_name': 'infonce',
+        'estimator': 'infonce',
         'max_epochs': 1,
         'batch_size': 5,
         'patience': 1,

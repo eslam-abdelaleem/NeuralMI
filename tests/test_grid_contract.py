@@ -16,6 +16,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, PREPARATION_SETTINGS
+from neural_mi.estimators import ESTIMATORS, options_of
 
 _rng = np.random.default_rng(0)
 X = _rng.normal(size=(200, 3))
@@ -30,23 +31,24 @@ WINDOWED = {'window_size': 6, 'step_size': 3}
 BASE = {'model': {'hidden_dim': 16, 'embedding_dim': 8},
         'training': {'max_epochs': 3, 'batch_size': 64, 'patience': 100},
         'split': {'split_method': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}, 'evaluation': {}}
-# Settings that a grid knows by another name than their config field.
-RENAMED = {'estimator_name': ('estimator', 'name'), 'estimator_params': ('estimator', 'params')}
-OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.Training), ('split', nmi.Split),
-                                         ('estimator', nmi.Estimator), ('output', nmi.Output),
-                                         ('evaluation', nmi.Evaluation))
-         for f in fields(cls)}
+# The setting that a grid knows by another name than its config field: the name of the estimator.
+RENAMED = {'estimator': ('estimator', 'name')}
+OPTIONS = {option for name in ESTIMATORS for option in options_of(name)}
+OWNER = {**{f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.Training), ('split', nmi.Split),
+                                           ('output', nmi.Output), ('evaluation', nmi.Evaluation))
+            for f in fields(cls)},
+         **{option: 'estimator' for option in OPTIONS}}
 
 # Two values for the settings whose schema default and type give no obvious second value.
 ALTERNATIVES = {
     'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', 'none'], 'use_input_scaling': [True, False],
-    'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
+    'activation': ['leaky_relu', 'relu'], 'estimator': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic': ['separable', 'concat'],
     'encoder': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],
     'use_mixed_precision': ['auto', False], 'hidden_dim': [16, 32], 'embedding_dim': [8, 4], 'max_epochs': [3, 4],
     'batch_size': [64, 32], 'train_fraction': [0.9, 0.7], 'split_gap_fraction': [0.5, 0.25],
     'peak_fraction': [1.0, 0.8], 'track_train_mi': [False, True], 'optimizer_params': [{}, {'weight_decay': 0.01}],
-    'estimator_params': [{'clip': 5.0}, {'clip': 2.0}], 'augmentation_params': [{}, {'noise_std': 0.1}],
+    'clip': [5.0, 2.0], 'augmentation_params': [{}, {'noise_std': 0.1}],
     'augmentation_params_x': [None, {'noise_std': 0.1}], 'augmentation_params_y': [None, {'noise_std': 0.1}],
     'encoder_y': [None, 'gru'], 'embedding_dim_y': [None, 4], 'hidden_dim_y': [None, 32],
     'n_layers_y': [None, 1], 'n_layers_head': [None, 1], 'hidden_dim_head': [None, 32],
@@ -74,12 +76,18 @@ CONTEXT = {
     'encoder': {'windowed': True}, 'encoder_y': {'windowed': True},
     # Rows that shift from a base that does not shift: the case a decision made once per call got wrong.
     'use_random_window_offset': {'training': {'use_random_window_offset': False}, 'windowed': True},
-    'estimator_params': {'estimator': {'name': 'smile'}},
+    'clip': {'estimator': {'name': 'smile'}},
     'scheduler_params': {'training': {'scheduler': 'cosine'}},
     'return_rotated_embeddings': {'output': {'return_embeddings': True}},
     'rotate_each_epoch': {'output': {'track_embeddings': True, 'return_rotated_embeddings': True}},
     'return_rotation_matrices': {'output': {'return_embeddings': True, 'return_rotated_embeddings': True}},
 }
+# The options of the two estimators that train no network, with the estimator and two values. Their rows have no
+# epoch, so test_every_option_of_an_estimator_that_trains_nothing compares the estimates alone.
+NONPARAMETRIC_OPTIONS = {'n_neighbors': ('ksg', [4, 2]), 'gaussianize': ('ksg', [True, False]),
+                         'exclusion_window': ('ksg', ['auto', 0]), 'warn_tied_fraction_above': ('ksg', [0.5, 0.25]),
+                         'ridge_fraction': ('gaussian', [1e-6, 1e-3]),
+                         'warn_rows_per_dimension_below': ('gaussian', [10.0, 5.0])}
 # Settings that are not a configuration of one call: the data and its shapes, the processors (swept
 # through their own parameters), objects, the split indices, the call's seed and output, and the settings
 # that the grid refuses because they change no estimate.
@@ -89,7 +97,7 @@ NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', '
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'pytorch_predefined', 'use_pretrained_weights',
              'random_seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
              'warn_retained_window_fraction_below',
-             *CHECK_SETTINGS}
+             *CHECK_SETTINGS, *NONPARAMETRIC_OPTIONS}
 
 
 def _alternatives(key):
@@ -130,6 +138,19 @@ def _run(key, value, context, grid=None):
         warnings.simplefilter('ignore')
         return nmi.mi(data[0], data[1], sweep_grid=grid, n_workers=1, seed=0, show_progress=False,
                       **_objects(_configs(key, value, context)), **data[2])
+
+
+@pytest.mark.parametrize('key', sorted(NONPARAMETRIC_OPTIONS))
+def test_every_option_of_an_estimator_that_trains_nothing(key):
+    name, values = NONPARAMETRIC_OPTIONS[key]
+    run = lambda **kw: nmi.mi(XS, YS, window_size=3, seed=0, show_progress=False, **kw)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        swept = run(estimator=nmi.Estimator(name), sweep_grid={key: values}).dataframe
+        for value in values:
+            alone = run(estimator=nmi.Estimator(name, **{key: value})).dataframe['mi_mean'].iloc[0]
+            mine = swept[swept[key].apply(_is(value))]['mi_mean'].iloc[0]
+            assert np.isclose(alone, mine, rtol=1e-9, atol=0), (key, value, alone, mine)
 
 
 def _reading(runs):

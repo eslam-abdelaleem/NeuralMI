@@ -181,7 +181,7 @@ def test_a_call_with_linear_runs():
     x = rng.standard_normal((2000, 1))
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(x, timestamps=t + 0.004, interpolation_method='linear'), window_size=0.05, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False, verbose=False)
+        result = nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(x, timestamps=t + 0.004, interpolation_method='linear'), window_size=0.05, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
     assert np.isfinite(result.dataframe['mi_mean'].iloc[0])
 
 

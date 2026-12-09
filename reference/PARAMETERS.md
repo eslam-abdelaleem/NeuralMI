@@ -25,7 +25,7 @@ The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of se
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the settings of the records of a signal, the window of a function that cuts windows and `lag`. A setting of a record reaches every signal whose record has it. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(split_method=...)`, `Split(split_gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_method`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the settings of the records of a signal, the window of a function that cuts windows and `lag`. A setting of a record reaches every signal whose record has it. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`. |
 | `n_repeats` | `1` | How many times each configuration runs. Each repeat trains its networks from seeds of its own. The result gives the mean and the spread over the repeats (`mi_mean`, `mi_std`). |
 | `window_size` | `None` | The window of the call. It cuts the rows of every record of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`) and of every plain array of one or two dimensions. Such an array is a continuous signal without a clock. It is in the unit of time of the signals ([USING.md](USING.md#units-of-time)). `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` take it. A function over time reads its signals at their time step and takes no window. |
 | `step_size` | `None` | The distance between the starts of two windows, in the unit of `window_size`. Without a step the windows tile the recording. |
@@ -239,13 +239,18 @@ after any transform, whether or not it asks for one.
 
 ## `Estimator`
 
-`Estimator` sets the bound on which the critic is trained, or selects KSG
-instead of a critic. A bare name such as `estimator='smile'` is also accepted.
+`Estimator` selects the estimator by its name and takes the options of that estimator as keywords, as in `nmi.Estimator('ksg', n_neighbors=8)`. A bound (`'infonce'`, `'smile'`, `'tuba'`, `'nwj'`) is the objective on which the critic is trained. KSG and the Gaussian estimator read the information from the rows and train nothing. An option that the named estimator does not have stops the call.
 
 | Parameter | Default | Meaning |
 |--|--|----|
 | `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE) `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
-| `params` | `{}` | Extra arguments for the estimator. SMILE takes `clip`, default 5.0. KSG takes `n_neighbors` (4), `gaussianize` (True), `exclusion_window` (`'auto'`) and `warn_tied_fraction_above` (0.5). KSG warns when more than `warn_tied_fraction_above` of a column's rows tie with another row. The Gaussian estimator takes `ridge_fraction` (1e-6), the ridge on the diagonal of each covariance as a share of the mean variance, and `warn_rows_per_dimension_below` (10.0). |
+| `clip` | `5.0` | An option of `'smile'`. The scores of the unpaired samples are clipped to `[-clip, clip]` in the normalising term. |
+| `n_neighbors` | `4` | An option of `'ksg'`. The number of neighbours of each row. |
+| `gaussianize` | `True` | An option of `'ksg'`. Map each column through its ranks to a standard normal before the search. |
+| `exclusion_window` | `'auto'` | An option of `'ksg'`. Rows within this many rows of each other in time are never neighbours. `'auto'` takes the autocorrelation time of the rows. |
+| `warn_tied_fraction_above` | `0.5` | An option of `'ksg'`. KSG warns when more than this share of the rows of a column tie with another row. |
+| `ridge_fraction` | `1e-6` | An option of `'gaussian'`. The ridge added to the diagonal of the correlation matrix of the rows. |
+| `warn_rows_per_dimension_below` | `10.0` | An option of `'gaussian'`. The Gaussian estimator warns when the rows are fewer than this many times the dimensions of a row. |
 
 ## `Output`
 

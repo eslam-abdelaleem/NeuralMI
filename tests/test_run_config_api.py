@@ -36,7 +36,7 @@ def capture_engine(monkeypatch):
 def test_shared_configs_route_to_engine(capture_engine):
     out = nmi.mi(
         [[1]], [[1]], model=Model(embedding_dim=8, dropout=0.1), training=Training(max_epochs=5),
-        split=Split(split_method='random', split_gap_fraction=0.0), estimator=nmi.Estimator(name='smile'),
+        split=Split(split_method='random', split_gap_fraction=0.0), estimator=nmi.Estimator('smile'),
         output=Output(units='nats'), n_workers=3, seed=7)
     assert out == "ENGINE_CALLED"
     call = capture_engine['call']
@@ -45,7 +45,7 @@ def test_shared_configs_route_to_engine(capture_engine):
     assert settings['max_epochs'] == 5
     assert settings['split_method'] == 'random'
     assert settings['split_gap_fraction'] == 0.0
-    assert settings['estimator_name'] == 'smile'
+    assert settings['estimator'] == 'smile'
     assert settings['units'] == 'nats'
     assert call.seed == 7 and settings['random_seed'] == 7
     assert call.n_workers == 3
@@ -160,12 +160,12 @@ def test_setting_spelled_out_at_its_default_is_quiet(capture_engine):
 
 def test_unknown_estimator_parameter_raises_before_training(capture_engine):
     with pytest.raises(TypeError, match=r"The estimator 'smile' has no option `clp`\. Did you mean `clip`\?"):
-        nmi.mi([[1]], [[1]], estimator=nmi.Estimator(name='smile', params={'clp': 5.0}))
+        nmi.mi([[1]], [[1]], estimator=nmi.Estimator('smile', clp=5.0))
     assert 'call' not in capture_engine
 
 
 def test_known_estimator_parameter_is_accepted(capture_engine):
-    nmi.mi([[1]], [[1]], estimator=nmi.Estimator(name='smile', params={'clip': 5.0}))
+    nmi.mi([[1]], [[1]], estimator=nmi.Estimator('smile', clip=5.0))
     assert 'call' in capture_engine
 
 

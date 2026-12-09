@@ -688,7 +688,7 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
     anything. ``Rigorous(warn_chunk_rows_below=...)`` moves it. A nonparametric
     estimator holds nothing out, so the line does not apply to it.
     """
-    if not trains_network(params.get('estimator_name')):
+    if not trains_network(params.get('estimator')):
         return
     smallest = min(kept_rows(len(c), params) for c in chunks)
     if line is None:

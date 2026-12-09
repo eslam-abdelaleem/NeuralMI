@@ -15,7 +15,7 @@ import re
 import pytest
 
 import neural_mi as nmi
-from neural_mi import config as cfg
+from neural_mi import config as cfg, places
 from neural_mi.analysis.modes import MODES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 
@@ -61,14 +61,22 @@ CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cf
            cfg.Rigorous,
            cfg.Permutation, *cfg.SIGNALS.values()]
 # Config fields stored under another name in the parameter schema.
-SCHEMA_NAME = {'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'}}
+SCHEMA_NAME = {'Estimator': {'name': 'estimator'}}
 # The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
 MEASUREMENTS = [getattr(nmi, mode.function) for mode in MODES.values() if mode.function is not None]
 
 
+def _settings(cls):
+    """The settings of a class: the fields of a dataclass, and the name and the options of every estimator for
+    `Estimator`."""
+    if cls is cfg.Estimator:
+        return {'name'} | {option for options in places.ESTIMATORS.values() for option in options}
+    return {f.name for f in dataclasses.fields(cls)}
+
+
 @pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
 def test_every_config_field_is_documented_once(cls):
-    fields = {f.name for f in dataclasses.fields(cls)}
+    fields = _settings(cls)
     documented = set(TABLES.get(cls.__name__, {}))
     assert documented == fields, (
         f"PARAMETERS.md `{cls.__name__}`: missing {sorted(fields - documented)}, "

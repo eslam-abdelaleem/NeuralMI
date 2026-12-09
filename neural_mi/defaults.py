@@ -47,8 +47,8 @@ BASE_PARAMS_SCHEMA = {
     'embedding_whitening_method': {'type': (str, type(None)), 'default': 'std'},
     'use_spectral_norm': {'type': bool, 'default': True},
     # An encoder's input with its units and offset removed by the training rows'
-    # statistics, saved with the network: 'auto' scales each stream as its kind asks
-    # (data.processors.stream_scaling), and 'none' leaves every input as it is.
+    # statistics, saved with the network: True scales each stream as its kind asks
+    # (data.processors.stream_scaling), and False leaves every input as it is.
     'use_input_scaling': {'type': (bool, type(None)), 'default': True},
     # Every score of a critic the library builds starts at exactly zero
     # (BaseCritic.start_at_zero), so the start does not depend on the data's
@@ -72,8 +72,17 @@ BASE_PARAMS_SCHEMA = {
     'decoder_output_activation_y': {'type': str, 'default': 'linear'},
     'max_gradient_norm': {'type': (float, type(None)), 'default': None},
     'save_best_model_path': {'type': (str, type(None)), 'default': None},
-    'estimator_name': {'type': str, 'default': 'infonce'},
-    'estimator_params': {'type': dict, 'default': {}},
+    'estimator': {'type': str, 'default': 'infonce'},
+    # The options of the estimators, each a key of its own. An estimator reads only its own options
+    # (estimators.options_of): 'smile' the clip, 'ksg' the next four and 'gaussian' the last two.
+    'clip': {'type': float, 'min': 0.0, 'default': 5.0},
+    'n_neighbors': {'type': int, 'min': 1, 'default': 4},
+    'gaussianize': {'type': bool, 'default': True},
+    # A number of rows, or 'auto' for the autocorrelation time of the rows.
+    'exclusion_window': {'type': (int, str), 'min': 0, 'default': 'auto'},
+    'warn_tied_fraction_above': {'type': float, 'min': 0.0, 'default': 0.5},
+    'ridge_fraction': {'type': float, 'min': 0.0, 'default': 1e-6},
+    'warn_rows_per_dimension_below': {'type': float, 'min': 0.0, 'default': 10.0},
     # Online augmentations applied per-batch during training only.
     # augmentation_params applies to both X and Y unless overridden by _x/_y.
     # Set augmentation_params_x or augmentation_params_y to {} to disable for one variable.

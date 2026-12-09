@@ -71,9 +71,9 @@ def test_a_list_of_lags_gives_the_cross_correlation_function_in_bits(sample):
 
 def test_a_grid_runs_a_trained_and_the_gaussian_estimator_on_the_same_rows(sample):
     x, y = sample['x'][:2000], sample['y'][:2000]
-    result = _quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator_name': ['smile', 'gaussian']},
+    result = _quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator': ['smile', 'gaussian']},
                                      training=nmi.Training(max_epochs=2), seed=0, show_progress=False))
-    assert result.dataframe['estimator_name'].tolist() == ['smile', 'gaussian']
+    assert result.dataframe['estimator'].tolist() == ['smile', 'gaussian']
     assert np.isfinite(result.dataframe['mi_mean']).all()
 
 
@@ -132,16 +132,25 @@ def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
     assert gaussian_cmi(a, b, np.hstack([z, z])) == pytest.approx(gaussian_cmi(a, b, z), abs=1e-5)
 
 
-@pytest.mark.parametrize('options, match', [
-    ({'ridge_fraction': -1.0}, "ridge_fraction of the Gaussian estimator must be a finite number of at least 0"),
-    ({'ridge_fraction': 'a'}, "ridge_fraction of the Gaussian estimator must be a finite number of at least 0"),
-    ({'ridge_fraction': float('nan')}, "ridge_fraction of the Gaussian estimator must be a finite number"),
-    ({'warn_rows_per_dimension_below': 'a'}, "warn_rows_per_dimension_below of the Gaussian estimator must be"),
+@pytest.mark.parametrize('options, error, match', [
+    ({'ridge_fraction': -1.0}, ValueError, r"Parameter 'ridge_fraction' must be >= 0.0"),
+    ({'ridge_fraction': 'a'}, TypeError, r"Parameter 'ridge_fraction' must be of type"),
+    ({'ridge_fraction': float('nan')}, ValueError, "ridge_fraction of the Gaussian estimator must be a finite number"),
+    ({'warn_rows_per_dimension_below': 'a'}, TypeError, r"Parameter 'warn_rows_per_dimension_below' must be of type"),
 ])
-def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, match):
+def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, error, match):
+    """The schema refuses a value of the wrong type or below its minimum before any work. The estimator refuses a
+    value that is no finite number."""
     x = np.random.default_rng(0).standard_normal((500, 2))
-    with pytest.raises(ValueError, match=match):
-        nmi.mi(x[:, :1], x[:, 1:], **dict(GAUSSIAN, estimator=nmi.Estimator('gaussian', params=options)))
+    with pytest.raises(error, match=match):
+        nmi.mi(x[:, :1], x[:, 1:], **dict(GAUSSIAN, estimator=nmi.Estimator('gaussian', **options)))
+
+
+def test_the_estimator_refuses_a_value_of_an_option_when_it_is_called_directly():
+    from neural_mi.estimators.gaussian import gaussian_mi
+    x = np.random.default_rng(0).standard_normal((500, 2))
+    with pytest.raises(ValueError, match="ridge_fraction of the Gaussian estimator must be a finite number of at least 0"):
+        gaussian_mi(x[:, :1], x[:, 1:], ridge_fraction=-1.0)
 
 
 def test_a_singular_covariance_without_a_ridge_is_refused():

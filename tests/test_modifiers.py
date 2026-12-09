@@ -165,4 +165,4 @@ def test_an_estimator_that_trains_nothing_adds_no_network(estimator):
     assert not [w for w in caught if 'networks' in str(w.message)]
     with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
         nmi.mi(x[:, :1], x[:, 1:], n_repeats=3, warn_networks_above=2,
-               sweep_grid={'estimator_name': ['infonce', estimator]}, **_FAST)
+               sweep_grid={'estimator': ['infonce', estimator]}, **_FAST)

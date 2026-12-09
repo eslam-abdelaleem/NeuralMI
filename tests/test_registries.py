@@ -26,7 +26,7 @@ from tests.call_factory import make_call
 TABLES = {
     'critic': (CRITICS,),
     'encoder': (ENCODERS,),
-    'estimator_name': (ESTIMATORS,),
+    'estimator': (ESTIMATORS,),
     'optimizer': (_OPTIMIZERS,),
     'scheduler': (_SCHEDULER_NAMES,),
     'activation': (ACTIVATIONS,),

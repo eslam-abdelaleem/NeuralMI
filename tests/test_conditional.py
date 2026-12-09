@@ -535,7 +535,7 @@ class TestSpikePairWithARegularW:
     def test_ksg_reads_the_pair(self):
         """KSG reads each part of the pair as it is, so spike slots and samples need no common layout."""
         x, y, w = self._streams()
-        result = nmi.conditional_mi(x, y, given=w, window_size=0.5, estimator=nmi.Estimator(name='ksg'),
+        result = nmi.conditional_mi(x, y, given=w, window_size=0.5, estimator=nmi.Estimator('ksg'),
                                     show_progress=False)
         assert np.isfinite(result.mi_estimate)
 

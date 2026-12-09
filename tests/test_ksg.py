@@ -91,11 +91,11 @@ class TestEstimator:
             warnings.simplefilter('error')
             ksg_mi(counts, rng.standard_normal(2000), warn_tied_fraction_above=1.0)
             ksg_cmi(counts, rng.standard_normal(2000), rng.standard_normal(2000), warn_tied_fraction_above=1.0)
-        # Through run(): Estimator(params={'warn_tied_fraction_above': ...}) reaches the estimator.
+        # Through run(): Estimator(warn_tied_fraction_above=...) reaches the estimator.
         y = rng.standard_normal((2000, 1))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(counts, y, estimator=nmi.Estimator(name='ksg', params={'warn_tied_fraction_above': 1.0}),
+            nmi.mi(counts, y, estimator=nmi.Estimator('ksg', warn_tied_fraction_above=1.0),
                    show_progress=False)
         assert not any('warn_tied_fraction_above' in str(w.message) for w in caught)
 
@@ -114,16 +114,16 @@ class TestEstimator:
 class TestThroughRun:
     def test_estimate(self):
         x, y = _pair()
-        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), seed=0, **QUIET)
+        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         assert r.mi_estimate == pytest.approx(ksg_mi(x, y) / LN2, abs=1e-9)
 
-    def test_estimator_params_reach_the_estimator(self):
+    def test_the_options_reach_the_estimator(self):
         x, y = _pair()
-        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg', params={'n_neighbors': 8}), seed=0, **QUIET)
+        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg', n_neighbors=8), seed=0, **QUIET)
         assert r.mi_estimate == pytest.approx(ksg_mi(x, y, n_neighbors=8) / LN2, abs=1e-9)
         with pytest.raises(TypeError, match="The estimator 'ksg' has no option `clip`. It is an option of the "
                                             "estimator 'smile'"):
-            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg', params={'clip': 5}), **QUIET)
+            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg', clip=5), **QUIET)
 
     def test_transfer_is_the_conditional_estimate(self):
         """Joint minus storage equals Frenzel-Pompe on the rows the library builds."""
@@ -131,7 +131,7 @@ class TestThroughRun:
                                                                  'y': np.array([[0.0, 1.0]])}, noise=0.5)
         s, k = g.sample(3000, seed=1), 2
         r = nmi.transfer_entropy(source=s['x'], target=s['y'], history_window=k,
-                                 estimator=nmi.Estimator(name='ksg'), seed=0, **QUIET)
+                                 estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         past = lambda v: np.stack([v[k - j - 1:len(v) - j - 1, 0] for j in range(k)], 1)
         # KSG breaks its ties from the network's seed (neural_mi/seeds.py).
         direct = ksg_cmi(past(s['x']), s['y'][k:], past(s['y']), seed=network_seed(r.params['random_seed'])) / LN2
@@ -144,8 +144,8 @@ class TestThroughRun:
         x, y, w = s['x'], s['y'], s['w']
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            cmi = nmi.conditional_mi(x, y, given=w, estimator=nmi.Estimator(name='ksg'), seed=0, **QUIET)
-            ii = nmi.interaction_information(x, y, w, estimator=nmi.Estimator(name='ksg'), seed=0, **QUIET)
+            cmi = nmi.conditional_mi(x, y, given=w, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
+            ii = nmi.interaction_information(x, y, w, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         assert not [m for m in caught if issubclass(m.category, CombinationWarning)]   # the terms err together
         # Every term breaks its ties from the same network seed (neural_mi/seeds.py), on the
         # float32 rows the run hands it. Rounding to float32 ties values the float64 sample did not.
@@ -160,18 +160,18 @@ class TestThroughRun:
         rng = np.random.default_rng(0)
         a, c = rng.standard_normal((1500, 2, 3)), rng.standard_normal((1500, 1, 5))
         y = a[:, :1, :1] + c[:, :, :1] + rng.standard_normal((1500, 1, 1))
-        r = nmi.conditional_mi(a, y, given=c, estimator=nmi.Estimator(name='ksg'), seed=0, **QUIET)
+        r = nmi.conditional_mi(a, y, given=c, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         assert r.mi_estimate == pytest.approx(ksg_cmi(a, y, c, seed=0) / LN2, abs=1e-12)
 
     def test_rigorous_and_permutation(self):
         x, y = _pair(4000, rho=0.8)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'),
+            r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'),
                        rigorous=nmi.Rigorous(n_chunks=range(1, 6)), seed=0, **QUIET)
         assert not [m for m in caught if "evaluation batch" in str(m.message)]         # KSG holds nothing out
         assert r.mi_estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)
-        p = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'),
+        p = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'),
                    permutation=nmi.Permutation(n_permutations=5), seed=0, **QUIET)
         assert p.get('p_value') == pytest.approx(1 / 6)
 
@@ -180,13 +180,13 @@ class TestThroughRun:
     def test_the_measurements_that_read_embeddings_refuse_it(self, function, settings):
         x, y = _pair(500)
         with pytest.raises(ValueError, match='trains none'):
-            function(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), **settings, **QUIET)
+            function(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'), **settings, **QUIET)
 
     def test_training_settings_warn_that_they_are_ignored(self):
         x, y = _pair(500)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), training=nmi.Training(max_epochs=5),
+            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'), training=nmi.Training(max_epochs=5),
                    **QUIET)
         assert any('max_epochs' in str(w.message) and 'trains no network' in str(w.message) for w in caught)
 

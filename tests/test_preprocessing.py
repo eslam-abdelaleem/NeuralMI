@@ -158,23 +158,23 @@ class TestThroughTheCalls:
     def test_the_call_records_what_it_applied(self):
         x = np.random.default_rng(12).standard_normal((300, 2))
         result = nmi.mi(x, x + np.random.default_rng(13).standard_normal((300, 2)),
-                        estimator=nmi.Estimator(name='ksg'), preprocessing=nmi.Preprocessing(channel_transform='copula'),
+                        estimator=nmi.Estimator('ksg'), preprocessing=nmi.Preprocessing(channel_transform='copula'),
                         show_progress=False)
         assert result.params['preprocessing'] == {'channel': 'copula'}
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
-        result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
+        result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator('ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
-        _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator(name='ksg'), show_progress=False,
+        _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator('ksg'), show_progress=False,
                               preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert any('changes what active_information_storage() measures' in m for m in messages)
 
     def test_transfer_entropy_takes_it_as_a_rate_quantity(self):
         x, y = _ar2(seed=3), _ar2(seed=4)
-        result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator(name='ksg'),
+        result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator('ksg'),
                                    show_progress=False, preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m for m in messages)

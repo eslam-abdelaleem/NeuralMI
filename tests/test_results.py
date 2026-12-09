@@ -491,7 +491,7 @@ class TestPlotWithoutTrainingHistory:
         x = rng.normal(size=(300, 1)).astype(np.float32)
         y = x + rng.normal(size=(300, 1)).astype(np.float32)
         import neural_mi as nmi
-        return nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
+        return nmi.mi(x, y, estimator=nmi.Estimator('ksg'), seed=0, verbose=False, show_progress=False)
 
     def test_ksg_estimate_plots_one_bar(self):
         r = self._ksg_estimate()

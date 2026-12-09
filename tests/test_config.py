@@ -7,7 +7,10 @@ from neural_mi.defaults import BASE_PARAMS_SCHEMA
 
 
 def _fill_all(cls):
-    """Instantiate a dataclass with every field set to a non-None sentinel."""
+    """Instantiate a dataclass with every field set to a non-None sentinel, and an Estimator with the options of KSG."""
+    if cls is cfg.Estimator:
+        from neural_mi.estimators import options_of
+        return cls('ksg', **{option: 1 for option in options_of('ksg')})
     kwargs = {f.name: 1 for f in dataclasses.fields(cls)}
     return cls(**kwargs)
 
@@ -68,9 +71,18 @@ def test_split_renames():
     assert d == {"split_method": "random", "split_gap_fraction": 0.0}
 
 
-def test_estimator_renames():
-    d = cfg.Estimator(name="smile", params={"clip": 5.0}).settings()
-    assert d == {"estimator_name": "smile", "estimator_params": {"clip": 5.0}}
+def test_an_estimator_gives_its_name_and_its_options_as_settings():
+    d = cfg.Estimator("smile", clip=5.0).settings()
+    assert d == {"estimator": "smile", "clip": 5.0}
+
+
+def test_the_help_of_estimator_names_every_estimator_and_every_option():
+    """The message for an option that an estimator does not have points to help(nmi.Estimator)."""
+    from neural_mi import places
+    for name, options in places.ESTIMATORS.items():
+        assert f"``'{name}'``" in cfg.Estimator.__doc__, name
+        for option in options:
+            assert f"``{option}``" in cfg.Estimator.__doc__, option
 
 
 def test_the_units_keep_the_name_of_their_field():

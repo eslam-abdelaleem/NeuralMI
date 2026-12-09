@@ -40,6 +40,7 @@ import torch
 from scipy.spatial import cKDTree
 from scipy.special import digamma
 
+from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
 from neural_mi.preprocessing import Copula, ZScore
 
@@ -59,7 +60,7 @@ def tied_share(a: np.ndarray) -> np.ndarray:
 
 
 def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a variable',
-            warn_tied_fraction_above: float = 0.5) -> np.ndarray:
+            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> np.ndarray:
     """Rows of ``a`` flattened to columns, each scaled to unit variance with tie-breaking noise, and with
     ``gaussianize`` mapped through its ranks to a standard normal, by the transforms ``Preprocessing``
     applies to streams (:mod:`neural_mi.preprocessing`). A column whose values mostly tie warns, naming
@@ -181,11 +182,12 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
         raise ValueError(
             f"KSG needs n_neighbors={k} neighbours for each row among the rows more than exclusion_window={exclude} "
             f"rows away in time. {n} rows leave as few as {fewest} such rows. Give the call more rows, or a smaller "
-            f"n_neighbors or exclusion_window in Estimator(params={{...}}).")
+            f"n_neighbors or exclusion_window in nmi.Estimator('ksg', ...).")
 
 
-def ksg_mi(x, y, n_neighbors: int = 4, gaussianize: bool = True, exclusion_window: Union[int, str] = 'auto',
-           seed: Optional[int] = 0, warn_tied_fraction_above: float = 0.5) -> float:
+def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
+           exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = 0,
+           warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
     """KSG estimate of ``I(X; Y)`` in nats, one row per observation.
 
     ``I = psi(k) + <psi(M + 1)> - <psi(n_x + 1) + psi(n_y + 1)>``, where ``k`` is ``n_neighbors``, ``n_x``
@@ -202,8 +204,9 @@ def ksg_mi(x, y, n_neighbors: int = 4, gaussianize: bool = True, exclusion_windo
                  - (digamma(n_x + 1) + digamma(n_y + 1)).mean())
 
 
-def ksg_cmi(x, y, z, n_neighbors: int = 4, gaussianize: bool = True, exclusion_window: Union[int, str] = 'auto',
-            seed: Optional[int] = 0, warn_tied_fraction_above: float = 0.5) -> float:
+def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
+            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = 0,
+            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
     """Frenzel-Pompe estimate of ``I(X; Y | Z)`` in nats, one row per observation.
 
     ``I = psi(k) - <psi(n_xz + 1) + psi(n_yz + 1) - psi(n_z + 1)>``, where ``k`` is ``n_neighbors``, with

@@ -193,7 +193,7 @@ result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(split_method=...)` becomes `split_method` and `Split(split_gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(source=x, target=y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`.
 
 The grid refuses four kinds of key, because each would run the same call under
 different labels:
@@ -931,7 +931,7 @@ matrix of scores into a bound on the MI
 ([THEORY.md](THEORY.md#estimating-mutual-information-with-a-critic)).
 `'ksg'` trains no critic and estimates from nearest neighbours instead. `'gaussian'` trains no critic either and gives the linear answer ([The Gaussian estimator](#the-gaussian-estimator)).
 
-| `Estimator(name=...)` | bias and variance | ceiling |
+| `Estimator(name)` | bias and variance | ceiling |
 |---|---|---|
 | `'infonce'` (default) | low variance, biased low near its ceiling | $\log N$ nats, $N$ the number of samples evaluated |
 | `'smile'` | lower bias at large MI, higher variance | none |
@@ -960,7 +960,7 @@ value is far below may come from a network that memorised its training rows
 
 The output of InfoNCE is bounded by $\log N$. SMILE clips only the scores of the
 unpaired samples in its normalising term, so its output has no such bound.
-`Estimator(name='smile', params={'clip': 5.0})` sets the clip. A lower clip
+`Estimator('smile', clip=5.0)` sets the clip. A lower clip
 lowers the variance but can raise the bias.
 
 `estimator='ksg'` is the Kraskov-Stögbauer-Grassberger estimator
@@ -970,18 +970,19 @@ settings have no effect. A call that sets any of them warns. KSG runs in every
 mode except `'dimensionality'` and `'precision'`, because these two modes use the
 embeddings of a trained critic. Conditional MI, transfer entropy, interaction
 information and the named quantities built on them use its conditional form on
-the same rows. `Estimator(name='ksg', params=...)` takes three parameters:
+the same rows. `Estimator('ksg', ...)` takes four options:
 
-- `k` (default 4) is the number of neighbours.
+- `n_neighbors` (default 4) is the number of neighbours.
 - `gaussianize` (default True) maps each column through its ranks to a standard
   normal first.
 - `exclusion_window` (default `'auto'`) sets the separation in rows below which two rows
   are never neighbours. `'auto'` uses the autocorrelation time of the rows.
+- `warn_tied_fraction_above` (default 0.5) is the share of the rows of a column that may tie with another row before the call warns.
 
 `runs` reports the value as `train_mi`. Repeats on the same rows return the same
 value. `rigorous=True` gives the spread and corrects the bias. The neighbour
 search uses a k-d tree up to 20 dimensions and compares every pair of rows beyond
-that. The cost then grows with the square of the number of rows. Thousands of
+that. Both searches run on the CPU threads that torch has in the process. The cost then grows with the square of the number of rows. Thousands of
 rows with a thousand dimensions take seconds on a laptop CPU.
 `neural_mi.estimators.ksg_mi(x, y)` and `ksg_cmi(x, y, z)` take arrays directly
 and return nats.
@@ -998,8 +999,8 @@ values of a column are tied.
 `estimator=nmi.Estimator('gaussian')` gives the information of Gaussian variables that have the covariance of the rows. It trains nothing and takes milliseconds, so run it first. It gives the linear answer that a trained estimate can be compared with. A grid over the name of the estimator runs both on the same rows:
 
 ```python
-result = nmi.mi(x, y, sweep_grid={'estimator_name': ['infonce', 'gaussian']})
-result.dataframe[['estimator_name', 'mi_mean']]
+result = nmi.mi(x, y, sweep_grid={'estimator': ['infonce', 'gaussian']})
+result.dataframe[['estimator', 'mi_mean']]
 ```
 
 The estimator reads the same rows as the trained estimators. A row is one vector, so the value depends on the kind of rows:

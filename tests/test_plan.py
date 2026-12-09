@@ -115,7 +115,7 @@ class TestSettingsResolvedOnce:
         w = rng.integers(0, 3, (600, 1))
         nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y),
                                     nmi.Categorical(w, encoding_method='probability'), window_size=10,
-                                    estimator=nmi.Estimator(name='ksg'), show_progress=False)
+                                    estimator=nmi.Estimator('ksg'), show_progress=False)
         assert seen[0]['w'].params['encoding_method'] == 'probability'
 
 class TestFitsPerStream:
@@ -171,7 +171,7 @@ def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     spikes = [np.sort(rng.uniform(0, 100, 400))]
     caught = _drop_warnings(lambda: nmi.active_information_storage(
         nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), history_window=2,
-        estimator=nmi.Estimator(name='ksg'), show_progress=False))
+        estimator=nmi.Estimator('ksg'), show_progress=False))
     assert len(caught) == 1 and caught[0].startswith("drop_empty_windows=True in nmi.Spikes() of `x` has no effect here")
 
 
@@ -180,7 +180,7 @@ def test_a_quantity_over_time_says_nothing_about_drop_empty_windows_that_the_cal
     argument of the call that holds the record."""
     rng = np.random.default_rng(0)
     source, target = ([np.sort(rng.uniform(0, 100, 400))] for _ in range(2))
-    gaussian = nmi.Estimator(name='gaussian')
+    gaussian = nmi.Estimator('gaussian')
     assert _drop_warnings(lambda: nmi.active_information_storage(
         nmi.Spikes(source, bin_size=0.1), history_window=2, estimator=gaussian, show_progress=False)) == []
     caught = _drop_warnings(lambda: nmi.transfer_entropy(
@@ -260,7 +260,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
         monkeypatch.setattr(RowPlan, 'rows', spy)
         x, params, _ = self._plan()
         signal = nmi.Continuous(x, sample_rate=params['sample_rate'])
-        nmi.mi(signal, signal, window_size=params['window_size'], estimator=nmi.Estimator(name='ksg'),
+        nmi.mi(signal, signal, window_size=params['window_size'], estimator=nmi.Estimator('ksg'),
                show_progress=False)
         assert widths and set(widths) == {13}
 
@@ -405,7 +405,7 @@ class TestCreateDatasetReturnsTheRowsOfRun:
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
         nmi.mi(_record(kind_x, x, time_x, params_x), _record(kind_y, y, time_y, params_y), **window,
-               estimator=nmi.Estimator(name='ksg'), training=nmi.Training(use_random_window_offset=shift), show_progress=False)
+               estimator=nmi.Estimator('ksg'), training=nmi.Training(use_random_window_offset=shift), show_progress=False)
         assert seen
         for built in seen:
             n = len(built['times'])

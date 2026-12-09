@@ -24,7 +24,7 @@ from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 
 # Signature parameters that share a setting's name but hold something else. A critic left without an
 # embedding_dim reads it from its encoders.
-_OTHER_MEANING = {('Trainer.__init__', 'scheduler'), ('Trainer.__init__', 'estimator_params'),
+_OTHER_MEANING = {('Trainer.__init__', 'scheduler'),
                   ('SeparableCritic', 'embedding_dim'), ('HybridCritic', 'embedding_dim'),
                   ('ConcatCritic', 'embedding_dim')}
 
@@ -187,7 +187,7 @@ class TestASavedNetworkRebuildsAsTrained:
         assert zx.shape == (5, 4)
 
 
-@pytest.mark.parametrize('name', ['estimator_params', 'augmentation_params', 'optimizer_params', 'scheduler_params'])
+@pytest.mark.parametrize('name', ['augmentation_params', 'optimizer_params', 'scheduler_params'])
 def test_editing_a_result_does_not_change_a_later_default(name):
     rng = np.random.default_rng(0)
     x = rng.normal(size=(200, 1)).astype(np.float32)

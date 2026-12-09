@@ -188,7 +188,7 @@ def accelerator() -> Optional[str]:
 def choose_device(tasks: List[Task], n_workers: int) -> str:
     """The device for these training tasks, run ``n_workers`` at a time."""
     gpu = accelerator()
-    if gpu is None or mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator_name')):
+    if gpu is None or mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator')):
         return 'cpu'                    # no GPU, a worker, or an estimator that trains nothing
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None

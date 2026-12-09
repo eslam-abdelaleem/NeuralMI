@@ -30,7 +30,7 @@ CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
 ESTIMATORS: Dict[str, Tuple[str, ...]] = {}
 # The settings of a group that a grid takes under another name, the name of the schema.
-GRID_NAMES = {'name': 'estimator_name', 'params': 'estimator_params'}
+GRID_NAMES = {'name': 'estimator'}
 
 
 def register_function(name: str, parameters: Sequence[str], own: Sequence[str]) -> None:
@@ -128,7 +128,7 @@ def where(name: str, function: Optional[str] = None) -> str:
         first = found['estimators'][0]
         estimators = _listed_as([repr(e) for e in found['estimators']])
         parts.append(f"It is an option of the estimator {estimators}, as in "
-                     f"estimator=nmi.Estimator(name={first!r}, params={{{name!r}: ...}}).")
+                     f"estimator=nmi.Estimator({first!r}, {name}=...).")
     if found['grid']:
         parts.append(f"It is a key of sweep_grid, as in sweep_grid={{{name!r}: [...]}}.")
     return ' '.join(parts)
@@ -160,7 +160,7 @@ def class_place(cls: str) -> Place:
 def estimator_place(estimator: str) -> Place:
     """The options of the estimator ``estimator``."""
     return Place(f"The estimator {estimator!r} has no option `{{name}}`.", ESTIMATORS[estimator],
-                 "reference/PARAMETERS.md lists the options of each estimator.")
+                 "help(nmi.Estimator) lists the options of each estimator.")
 
 
 def grid_place(function: str) -> Place:

@@ -311,7 +311,7 @@ class Trainer:
     """
     def __init__(self, model: nn.Module, estimator_fn: Callable, optimizer: torch.optim.Optimizer,
                  device: torch.device, use_variational: bool = default_of('use_variational'), mi_weight: float = default_of('mi_weight'),
-                 estimator_params: Optional[Dict[str, Any]] = None,
+                 estimator_options: Optional[Dict[str, Any]] = None,
                  custom_smoothing_fn: Optional[Callable] = None,
                  whitening: Optional[str] = default_of('embedding_whitening_method'),
                  max_gradient_norm: Optional[float] = default_of('max_gradient_norm'),
@@ -350,8 +350,8 @@ class Trainer:
             regulariser on the embedding distributions.  Decrease ``mi_weight``
             to increase the influence of the KL prior relative to MI.
             Only used when ``use_variational=True``.  Defaults to 1024.0.
-        estimator_params : dict, optional
-            Additional keyword arguments for the estimator function.
+        estimator_options : dict, optional
+            The options of the estimator function, as keywords.
         custom_smoothing_fn : Callable, optional
             A custom function for smoothing the validation MI history, which takes
             a list of MI values and returns a smoothed array. If not provided, a default Gaussian + median filter will be used.
@@ -411,7 +411,7 @@ class Trainer:
         # A bound that cannot exceed the log of the rows it scores, read from the record of its function.
         self.log_n_ceiling = any(spec.fn is estimator_fn and spec.log_n_ceiling for spec in ESTIMATORS.values())
         self.use_variational, self.mi_weight = use_variational, mi_weight
-        self.estimator_params = estimator_params if estimator_params is not None else {}
+        self.estimator_options = estimator_options if estimator_options is not None else {}
         self.custom_smoothing_fn = custom_smoothing_fn
         self.whitening = whitening
         self.max_gradient_norm = max_gradient_norm
@@ -732,7 +732,7 @@ class Trainer:
                     if scaler is not None else contextlib.nullcontext())
         with _fwd_ctx:
             scores, kl_loss = self.model(x_batch, y_batch)
-            mi_estimate = self.estimator_fn(scores, **self.estimator_params)
+            mi_estimate = self.estimator_fn(scores, **self.estimator_options)
             # In the bottleneck Lagrangian mi_weight scales everything on the
             # relevance side, the MI term and both reconstructions alike.
             # Keeping the reconstructions inside it is what lets the
@@ -891,7 +891,7 @@ class Trainer:
                 f"(dtype={dtype}, machine-epsilon-aware bound).",
                 UserWarning, stacklevel=user_stacklevel()
             )
-        return self.estimator_fn(scores, **self.estimator_params).item()
+        return self.estimator_fn(scores, **self.estimator_options).item()
 
     def _extract_spectral_metrics(self, x: torch.Tensor, y: torch.Tensor) -> Dict[str, Any]:
         """Extracts embeddings and computes cross-covariance spectral metrics.

@@ -94,7 +94,7 @@ def test_a_call_with_step_size_and_step_fraction_stops():
     x = np.random.default_rng(0).standard_normal((200, 2))
     with pytest.raises(ValueError, match="step_size=5 and step_fraction=0.5 both write the step between two "
                                          "windows. Pass one of them."):
-        nmi.mi(nmi.Continuous(x), nmi.Continuous(x), window_size=10, step_size=5, step_fraction=0.5, estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        nmi.mi(nmi.Continuous(x), nmi.Continuous(x), window_size=10, step_size=5, step_fraction=0.5, estimator=nmi.Estimator('ksg'), show_progress=False)
 
 
 def test_a_step_fraction_reaches_the_shift_path():

@@ -54,7 +54,7 @@ class TestEstimators:
         )
         result = nmi.mi(
             np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(split_method='random'),
-            estimator=nmi.Estimator(name=estimator_name), n_workers=1, show_progress=False, seed=0)
+            estimator=nmi.Estimator(estimator_name), n_workers=1, show_progress=False, seed=0)
         estimated_mi = result.mi_estimate
         assert abs(estimated_mi - ground_truth_mi) < 0.6, (
             f"{estimator_name} estimated {estimated_mi:.3f} against a "
@@ -71,10 +71,10 @@ class TestEstimators:
         training = Training(max_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)
 
         # Run without clipping
-        results_unclipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=nmi.Estimator(name='smile'), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
+        results_unclipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=nmi.Estimator('smile'), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
         # Run with a strong clipping value
-        results_clipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=Estimator(name='smile', params={'clip': 0.1}), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
+        results_clipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=Estimator('smile', clip=0.1), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
         assert isinstance(results_unclipped.mi_estimate, float)
         assert isinstance(results_clipped.mi_estimate, float)
@@ -96,5 +96,5 @@ def test_every_registered_estimator_runs_through_run(name):
                         device='cpu')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, estimator=nmi.Estimator(name=name), **settings)
+        result = nmi.mi(x, y, estimator=nmi.Estimator(name), **settings)
     assert np.isfinite(result.mi_estimate)

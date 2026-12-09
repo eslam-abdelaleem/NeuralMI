@@ -580,10 +580,10 @@ value is 0. The empty slots of spike windows, spike counts and categories tie, s
 use the trained estimators on them. X, Y and Z are the variables of the estimate
 as KSG sees it, with Z the conditioning set of a conditional estimate. The message
 names the column whose values tie most. KSG warns when the share of tied rows in
-that column exceeds `Estimator(params={'warn_tied_fraction_above': ...})`.
+that column exceeds `Estimator('ksg', warn_tied_fraction_above=...)`.
 
 **`The Gaussian estimator reads ... rows of ... dimensions, fewer than warn_rows_per_dimension_below=... times the dimensions`**
-The estimator estimates the covariance of the rows from the rows. With few rows for the dimensions of a row its value comes out too high. A row of a window has the channels times the samples of the window as its dimensions. Use fewer channels, a shorter window or more data. `Estimator('gaussian', params={'warn_rows_per_dimension_below': ...})` sets the multiple.
+The estimator estimates the covariance of the rows from the rows. With few rows for the dimensions of a row its value comes out too high. A row of a window has the channels times the samples of the window as its dimensions. Use fewer channels, a shorter window or more data. `Estimator('gaussian', warn_rows_per_dimension_below=...)` sets the multiple.
 
 **`The estimator '...' reads the covariance of the rows, and the rows of ... hold spike times padded to a common length`**
 A row of spike times holds the time of each spike since the start of its window and pads the empty slots with one value. The covariance of such rows describes no relation between the signals. `nmi.Spikes(data, bin_size=...)` gives rows of counts, whose covariance the estimator can read.

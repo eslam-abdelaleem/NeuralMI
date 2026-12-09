@@ -15,8 +15,8 @@ Design notes
   the *only* place default values live. The config layer never duplicates a
   default value, so the two cannot drift.
 * **Pure grouping layer.** Field names equal the underlying
-  ``base_params`` schema keys. The two fields of ``Estimator`` are the keys
-  ``estimator_name`` and ``estimator_params``. Validation of the lowered values is still performed by
+  ``base_params`` schema keys. The name of an ``Estimator`` is the key ``estimator``, and each option of the
+  estimator is a key of its own. Validation of the lowered values is still performed by
   the existing ``ParameterValidator``.
 * **One form.** A call takes a group as an object of its class and a step as
   ``True`` or an object of its class (:func:`check_form`). A setting that a
@@ -27,7 +27,8 @@ import functools
 from dataclasses import dataclass, fields
 from typing import Any, Dict, List, Optional, Union
 
-from neural_mi.places import class_place, refuse, register_class
+from neural_mi.defaults import default_of
+from neural_mi.places import ESTIMATORS, class_place, estimator_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Preprocessing",
@@ -215,17 +216,48 @@ class Split:
         return _non_none(self)
 
 
-@_group('estimator')
-@dataclass
 class Estimator:
-    """MI estimator selection: a critic's lower bound, or KSG or the Gaussian estimator, which train nothing."""
-    name: Optional[str] = None                     # 'infonce'|'smile'|'tuba'|'nwj'|'ksg'|'gaussian'
-    params: Optional[Dict[str, Any]] = None
+    """The estimator of mutual information, chosen by its name, with the options of that estimator as keywords.
+
+    ``nmi.Estimator('ksg', n_neighbors=8)`` selects KSG with eight neighbours. Without a name the estimator is
+    ``'infonce'``. A bound (``'infonce'``, ``'smile'``, ``'tuba'``, ``'nwj'``) is the objective on which the critic is
+    trained. KSG (``'ksg'``) and the Gaussian estimator (``'gaussian'``) read the information from the rows and train
+    nothing. Each estimator has options of its own:
+
+    - ``'infonce'``, ``'tuba'`` and ``'nwj'``: none.
+    - ``'smile'``: ``clip``.
+    - ``'ksg'``: ``n_neighbors``, ``gaussianize``, ``exclusion_window`` and ``warn_tied_fraction_above``.
+    - ``'gaussian'``: ``ridge_fraction`` and ``warn_rows_per_dimension_below``.
+
+    An option that the named estimator does not have stops the call. reference/PARAMETERS.md gives the default and
+    the meaning of each option.
+    """
+
+    def __init__(self, name: Optional[str] = None, **options: Any):
+        chosen = name if name is not None else default_of('estimator')
+        if chosen in ESTIMATORS:
+            for option in options:
+                if option not in ESTIMATORS[chosen]:
+                    raise refuse(estimator_place(chosen), option)
+        self.name = name
+        self.options = dict(options)
 
     def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names: ``name`` is ``estimator_name`` and ``params`` is
-        ``estimator_params``."""
-        return _non_none(self, rename={"name": "estimator_name", "params": "estimator_params"})
+        """The name under the key ``estimator`` and each option that is set under its own name."""
+        named = {} if self.name is None else {'estimator': self.name}
+        return {**named, **{key: value for key, value in self.options.items() if value is not None}}
+
+    def __eq__(self, other: Any) -> bool:
+        return isinstance(other, Estimator) and (self.name, self.options) == (other.name, other.options)
+
+    __hash__ = None
+
+    def __repr__(self) -> str:
+        written = ([] if self.name is None else [repr(self.name)]) + [f"{k}={v!r}" for k, v in self.options.items()]
+        return f"Estimator({', '.join(written)})"
+
+
+register_class('Estimator', ('name',), 'estimator')
 
 
 @_group('output')

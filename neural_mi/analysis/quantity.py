@@ -396,7 +396,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     terms do not err separately: only a negative value is reported.
     """
     _scale, _units = mi_report_units(base_params)
-    name = base_params.get('estimator_name')
+    name = base_params.get('estimator')
     if name in ESTIMATORS and ESTIMATORS[name].conditional_fn is not None:
         if result < 0 and not signed:
             warnings.warn(

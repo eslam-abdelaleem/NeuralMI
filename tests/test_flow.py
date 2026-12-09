@@ -32,7 +32,7 @@ LN2 = math.log(2)
 
 FAST = dict(training=Training(max_epochs=3, batch_size=64), model=Model(embedding_dim=4, hidden_dim=16),
             seed=0, verbose=False, show_progress=False, device='cpu')
-KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
+KSG = dict(estimator=nmi.Estimator('ksg'), seed=0, verbose=False, show_progress=False)
 
 
 def val(r, col='mi_mean', where=None):

@@ -7,7 +7,7 @@ names
   CombinationWarning (class)
   Continuous (dataclass)
   DataShapeError (class)
-  Estimator (dataclass)
+  Estimator (class)
   Evaluation (dataclass)
   InsufficientDataError (class)
   Model (dataclass)
@@ -464,9 +464,6 @@ dataclasses
     warn_bridged_fraction_above=None
     channel_names=None
     interpolation_method=None
-  Estimator
-    name=None
-    params=None
   Evaluation
     max_eval_rows=None
     train_eval_rows=None
@@ -615,3 +612,9 @@ dataclasses
     augmentation_params_x=None
     augmentation_params_y=None
     dataset_device=None
+
+classes of settings that are no dataclass
+  Estimator(
+    name=None
+    **options
+  )

@@ -73,7 +73,7 @@ def test_the_storage_of_white_noise_with_ten_holes_is_near_zero():
     t = (np.arange(n) / rate)[keep]
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.active_information_storage(nmi.Continuous(white[keep], timestamps=t), history_window=3, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False, verbose=False)
+        result = nmi.active_information_storage(nmi.Continuous(white[keep], timestamps=t), history_window=3, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
     assert abs(float(result.dataframe['mi_mean'].iloc[0])) < 0.02
     assert int(result.runs['eval_size'].iloc[0]) == 17967
 
@@ -102,7 +102,7 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
         warnings.simplefilter('ignore')
         with pytest.raises(ValueError, match=r"No row of the quantity is left.*Stream 'y' has one sample every "
                                              r"0\.0333333.*interpolation_method='linear'"):
-            nmi.offset_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator(name='ksg'),
+            nmi.offset_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator('ksg'),
                                 show_progress=False, verbose=False)
 
 

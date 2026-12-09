@@ -1,7 +1,8 @@
 """The public surface of the package is the one recorded in `tests/public_surface.txt`.
 
 The surface is what a user of `neural_mi` can name: the names in `neural_mi.__all__`, the parameters of each
-public function with their defaults, and the fields of each public dataclass with their defaults. The test builds
+public function with their defaults, the fields of each public dataclass with their defaults, and the parameters of
+a class of settings that is no dataclass (`Estimator`). The test builds
 this text from the package and compares it with the file. A change of the surface that is meant writes the file
 again, so that the diff of the file shows the change:
 
@@ -14,6 +15,7 @@ import types
 from pathlib import Path
 
 import neural_mi
+from neural_mi import places
 
 SURFACE = Path(__file__).with_name('public_surface.txt')
 WRITE = 'python -m tests.test_public_surface'
@@ -83,6 +85,12 @@ def surface_text():
         if _kind(values[name]) == 'dataclass':
             lines.append(f'  {name}')
             lines += [f'    {line}' for line in _fields(values[name])]
+    lines.append('\nclasses of settings that are no dataclass')
+    for name in names:
+        if name in places.CLASSES and _kind(values[name]) == 'class':
+            lines.append(f'  {name}(')
+            lines += [f'    {line}' for line in _parameters(values[name])]
+            lines.append('  )')
     return '\n'.join(lines) + '\n'
 
 

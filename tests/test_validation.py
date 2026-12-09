@@ -163,12 +163,12 @@ def test_run_preserves_optimizer_params(small_data):
     assert result.params['base_params']['optimizer_params'] == {'weight_decay': 1e-2}
 
 
-def test_run_preserves_estimator_params(small_data):
+def test_run_preserves_the_options_of_the_estimator(small_data):
     x, y = small_data
     result = nmi.mi(
-        x, y, estimator=Estimator(name='smile', params={'clip': 5.0}),
+        x, y, estimator=Estimator('smile', clip=5.0),
         training=Training(max_epochs=1, batch_size=16), n_workers=1)
-    assert result.params['base_params']['estimator_params'] == {'clip': 5.0}
+    assert result.params['base_params']['clip'] == 5.0
 
 
 def test_run_preserves_scheduler_params(small_data):

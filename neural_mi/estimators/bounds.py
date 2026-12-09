@@ -23,6 +23,8 @@ import torch
 import torch.nn.functional as F
 from typing import Optional, Union, Tuple
 
+from neural_mi.defaults import default_of
+
 def tuba_lower_bound(scores: torch.Tensor) -> torch.Tensor:
     """Computes the TUBA lower bound on mutual information.
 
@@ -124,7 +126,7 @@ def js_fgan_lower_bound(scores: torch.Tensor) -> torch.Tensor:
     second_term = (torch.sum(F.softplus(scores)) - torch.sum(F.softplus(f_diag))) / (n * (n - 1.))
     return first_term - second_term
 
-def smile_lower_bound(scores: torch.Tensor, clip: Optional[float] = 5.0) -> torch.Tensor:
+def smile_lower_bound(scores: torch.Tensor, clip: Optional[float] = default_of('clip')) -> torch.Tensor:
     """Computes the SMILE estimate of mutual information.
 
     SMILE (Smoothed Mutual Information "Lower-bound" Estimator) trains the
