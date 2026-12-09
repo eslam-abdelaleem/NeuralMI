@@ -101,7 +101,7 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         with pytest.raises(ValueError, match=r"No row of the quantity is left.*Stream 'y' has one sample every "
-                                             r"0\.0333333.*A step of 0\.0333333 gives every row"):
+                                             r"0\.0333333.*interpolation_method='linear'"):
             nmi.offset_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator(name='ksg'),
                                 show_progress=False, verbose=False)
 

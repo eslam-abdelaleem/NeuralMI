@@ -96,14 +96,6 @@ class WindowManager:
         return self.n_windows
 
 
-def _written_step(prm) -> Optional[str]:
-    """The step that the settings ``prm`` of one stream write, as they write it, or ``None``."""
-    for key in ('step_size', 'step_fraction'):
-        if prm.get(key) is not None:
-            return f"{key}={prm[key]}"
-    return None
-
-
 def one_grid(params):
     """``(window_size, step)`` of the one grid the streams with ``params`` share, the step as a distance in
     the unit of the window.
@@ -111,36 +103,14 @@ def one_grid(params):
     The grid's window and step are those of the first stream that names a
     ``window_size``. Its step is its ``step_size``, its ``step_fraction`` of the
     window, or one window when it names neither
-    (:func:`resolve_step_size`). A stream asking
-    for another window, or for a step that comes to another distance on that
-    window, is refused, because one grid has one window and one step. A stream
-    cut otherwise would sit on rows of its own. A step written as a distance and
-    a step written as a fraction that come to one distance share the grid.
+    (:func:`resolve_step_size`). The window of a call reaches every stream that
+    it cuts, so every stream that names a window names this one.
     """
-    named = [(name, prm or {}) for name, prm in params.items()]
-    owner = next((name for name, prm in named if prm.get('window_size') is not None), None)
+    owner = next((name for name, prm in params.items() if (prm or {}).get('window_size') is not None), None)
     if owner is None:
         return None, None
     window_size = params[owner]['window_size']
     step = resolve_step_size(window_size, params[owner].get('step_size'), params[owner].get('step_fraction'))
-    for name, prm in named:
-        if name == owner:
-            continue
-        clash = None
-        if prm.get('window_size') is not None and prm['window_size'] != window_size:
-            clash = (f"window_size={prm['window_size']}", f"window_size={window_size}")
-        elif _written_step(prm) is not None and abs(
-                resolve_step_size(window_size, prm.get('step_size'), prm.get('step_fraction')) - step
-        ) > 1e-12 * max(1.0, step):
-            clash = (_written_step(prm), _written_step(params[owner]) or f"a step of one window ({step:g})")
-        if clash is not None:
-            asked, current = clash
-            raise ValueError(
-                f"Stream {name!r} asks for {asked} and stream {owner!r} for "
-                f"{current}. The streams of one quantity share one grid, with one "
-                f"window and one step. Set them equal, or place the stream yourself with "
-                f"nmi.offset_quantity, whose spec says where each group of rows sits."
-            )
     return window_size, step
 
 
@@ -293,11 +263,11 @@ def refuse_mixed_streams(built, windowed) -> None:
     if built and windowed:
         built, windowed = sorted(built), sorted(windowed)
         raise ValueError(
-            f"A stream given as rows built already (no processor) cannot share a call with a windowed one. "
+            f"A stream given as rows built already cannot share a call with a signal that a window cuts. "
             f"{built} {'is' if len(built) == 1 else 'are'} built already and {windowed} "
-            f"{'is' if len(windowed) == 1 else 'are'} windowed. Rows built already have no time axis to align "
-            f"windows against. Give every stream a processor, or build every stream's rows (create_dataset "
-            f"builds them on one grid) and pass them all without one."
+            f"{'is' if len(windowed) == 1 else 'are'} cut by a window. Rows built already have no time axis to "
+            f"align windows against. Pass every signal so that the window of the call cuts it, or build the "
+            f"rows of every signal (create_dataset builds them on one grid) and pass them all as rows."
         )
 
 
@@ -306,6 +276,7 @@ def rows_line_up(counts: Dict[str, int]) -> int:
     if len(set(counts.values())) > 1:
         raise DataShapeError(
             f"The streams' rows do not line up: {dict(counts)}. Rows built before the call must come one per row "
-            f"of every other stream. Pass the streams raw, with a processor, to put them on one grid."
+            f"of every other stream. Pass the signals raw, as records or with a window of the call, to put "
+            f"them on one grid."
         )
     return next(iter(counts.values()))

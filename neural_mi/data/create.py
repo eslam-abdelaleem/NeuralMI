@@ -181,7 +181,7 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
     (:func:`prepared_rows`)."""
     if len(entries) > 1:
         _warn_on_mixed_units(entries)
-    streams = resolve_streams(entries, inheriting=(), where=where or (lambda name: f"the settings of {name!r}"))
+    streams = resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}"))
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
     report_dropped(plan.rows())

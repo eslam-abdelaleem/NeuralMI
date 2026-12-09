@@ -107,7 +107,7 @@ class TestApplying:
         out, messages = _caught(apply_preprocessing, {'x': spikes}, {'x': 'spike'},
                                 nmi.Preprocessing(channel='zscore'), quantity='q', rate=False)
         assert out['x'] is spikes
-        assert any("a spike stream, as it is" in m and "input_scaling='auto'), the default" in m for m in messages)
+        assert any("a nmi.Spikes() signal, as it is" in m and "input_scaling='auto'), the default" in m for m in messages)
 
     def test_a_time_transform_warns_outside_the_rate_quantities(self):
         x = _ar2()

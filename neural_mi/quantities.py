@@ -47,8 +47,8 @@ from typing import Any, Dict, Optional, Union
 import numpy as np
 
 from neural_mi.analysis.quantity import Quantity
-from neural_mi.config import (GROUPS, STEPS, Estimator, Model, Output, Permutation, Preprocessing, Processing,
-                              Rigorous, Split, Training, check_form)
+from neural_mi.config import (GROUPS, STEPS, Estimator, Model, Output, Permutation, Preprocessing, Rigorous, Split,
+                              Training, check_form)
 from neural_mi.engine import run
 from neural_mi.places import function_place, grid_keys, grid_place, refuse, register_function
 from neural_mi.results import Results
@@ -79,7 +79,6 @@ def _shared(name: str, default: Any, annotation: Any) -> inspect.Parameter:
 SHARED = (
     _shared('rigorous', False, Union[bool, Rigorous]),
     _shared('permutation', False, Union[bool, Permutation]),
-    _shared('processing', None, Optional[Processing]),
     _shared('preprocessing', None, Optional[Preprocessing]),
     _shared('model', None, Optional[Model]),
     _shared('training', None, Optional[Training]),
@@ -110,9 +109,9 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
         time (the source of a function with a direction), and adds a ``p_value`` column. ``True`` takes the
         defaults of the test, and ``Permutation(...)`` sets them.
 """
-_SETTINGS_DOC = """    processing, preprocessing, model, training, split, estimator, output : objects of their classes, optional
-        The groups of settings: how each stream is read, the transforms of the streams, the networks, their
-        training, the split of the rows, the estimator and the output. Each is an object of its class, as in
+_SETTINGS_DOC = """    preprocessing, model, training, split, estimator, output : objects of their classes, optional
+        The groups of settings: the transforms of the streams, the networks, their training, the split of the
+        rows, the estimator and the output. Each is an object of its class, as in
         ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. :func:`neural_mi.run`
         describes each group.
     sweep_grid : dict, optional
@@ -252,12 +251,13 @@ def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0
 
     Parameters
     ----------
-    x, y : array-like
-        The two signals, with the same number of rows. With ``processing=Processing(x='continuous', ...)`` or
-        ``'categorical'`` a raw array has the shape ``(n_timepoints, n_channels)``, and a 1-D array is one channel.
-        With ``processing=Processing(x='spike', ...)`` a signal is a list of 1-D arrays of spike times, one for each
-        channel. Without ``processing`` a signal is rows that are built already, of the shape
-        ``(n_samples, n_channels, window_size)`` or ``(n_samples, n_channels)``.
+    x, y : array-like or record of a signal
+        The two signals. A record says what a signal is and how to read it: ``nmi.Continuous(data)`` for an array
+        of the shape ``(n_timepoints, n_channels)``, ``nmi.Spikes(spike_times)`` for a list of 1-D arrays of spike
+        times, one for each channel, and ``nmi.Categorical(labels)`` for labels. A plain array of one or two
+        dimensions is a continuous signal without a clock when the call has a window. Without a window a plain
+        array holds rows that are built already, of the shape ``(n_samples, n_channels)`` or
+        ``(n_samples, n_channels, window_size)``, with the same number of rows in both signals.
     window_size, step_size, step_fraction : number, optional
         The window of the call. It cuts the rows of every signal that the call reads: a record of a signal
         (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`) and a plain
@@ -297,9 +297,8 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
     ----------
     x, y : array-like
         The two signals, as for :func:`mi`.
-    given : array-like
-        The third signal W, with the same rows as X and Y. ``processing=`` reads it with
-        ``Processing(w=..., w_params=..., w_time=...)``, or with the settings of X when those are unset.
+    given : array-like or record of a signal
+        The third signal W, as for :func:`mi`.
     window_size, step_size, step_fraction : number, optional
         The window of the call, as for :func:`mi`.
     lag : number or list, default=0
@@ -336,7 +335,8 @@ def active_information_storage(x, *, k: Union[int, list], future_k: int = 1, str
     Parameters
     ----------
     x : array-like, shape (T, n_channels)
-        A raw time series, or any stream that ``processing`` can put on a grid of rows one step wide.
+        A raw time series, or a record of a signal that the call reads at its time step: one sample of a
+        continuous signal or the ``bin_size`` of spikes.
     k : int or list of int
         The length of the history, a whole number of steps of at least 1. A list runs every value, and each value is
         one configuration of the result, with ``k`` a column of ``dataframe``.
@@ -448,8 +448,8 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
         to its second.
     source, target : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension. The call builds its own history and prediction arrays, so
-        do not window these first. ``processing=`` puts spike times or streams on separate clocks onto one grid of
-        rows one step wide.
+        do not window these first. Records of signals, as in ``nmi.Spikes(spike_times, bin_size=...)``, put spike
+        times or signals on separate clocks onto one grid of rows one step wide.
     history_window : int or list of int
         The length of the history of the source and of the target. See :func:`active_information_storage` for a
         list.
@@ -504,8 +504,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     source, target : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
     given : array-like, shape (T, n_channels)
-        The third signal W, with the same leading dimension. ``processing=`` reads it with
-        ``Processing(w=..., w_params=..., w_time=...)``, or with the settings of X when those are unset.
+        The third signal W, with the same leading dimension, or a record of a signal as for ``source``.
     history_window : int or list of int
         The length of the history of the source, the target and W. See :func:`active_information_storage` for a
         list.
@@ -684,10 +683,9 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
 
     Parameters
     ----------
-    data : dict of str to array-like
-        The streams by name, each ``(T, n_channels)`` with the same ``T``. With ``processing=`` the names are
-        ``'x'``, ``'y'`` and ``'w'``. They say which processor reads each stream. The streams then go onto one grid
-        of rows one step wide first.
+    data : dict of str to array-like or record of a signal
+        The signals by name, each a series ``(T, n_channels)`` with the same ``T`` or a record of a signal.
+        Records put the signals onto one grid of rows one step wide first.
     spec : dict
         ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(stream, offset)`` pairs, the offsets
         counting steps with the past negative. C is optional. See
@@ -699,12 +697,6 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
     -------
     neural_mi.results.Results
     """
-    if call['processing'] is not None and set(data) - {'x', 'y', 'w'}:
-        raise ValueError(
-            f"With processing=, offset_quantity() reads its streams with the processors of "
-            f"'x', 'y' and 'w', and data names {sorted(set(data) - {'x', 'y', 'w'})}. Name the "
-            f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
-        )
     return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride), **call)
 
 

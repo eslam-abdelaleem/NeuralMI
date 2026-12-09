@@ -42,7 +42,7 @@ import torch
 from neural_mi.config import SIGNALS
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import refuse, stream_place
+from neural_mi.places import class_place, refuse
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
 from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, rows_line_up, sample_clock,
@@ -54,7 +54,6 @@ from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
                                      _prep_shift_side, stream_spec)
-from neural_mi.defaults import stream_processing
 from neural_mi.messages import logger, user_stacklevel
 
 
@@ -92,8 +91,8 @@ _POSITIVE = (('window_size', ''), ('sample_rate', ''), ('bin_size', ''),
 def resolve_stream(data, time=None, processor=None, params=None, where: str = 'the settings of the stream') -> Stream:
     """A stream with every setting its processor takes, from ``params`` or the schema's default.
 
-    A setting that the processor does not take is refused, and so is a window, a rate or a step that is not a
-    positive number. ``where`` names the settings in the message.
+    A setting that the processor does not take is refused with the message of the record of its kind, and so is
+    a window, a rate or a step that is not a positive number. ``where`` names the settings in the message.
     """
     if processor is None:
         return Stream(data, time, None, dict(params or {}))
@@ -102,7 +101,7 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
         raise ValueError(f"Unknown processor type: '{processor}'.")
     unknown = sorted(set(params or {}) - set(record.settings))
     if unknown:
-        raise refuse(stream_place(processor, where), unknown[0])
+        raise refuse(class_place(SIGNALS[processor].__name__), unknown[0])
     settings = record.resolve(params)
     for key, meaning in _POSITIVE:
         value = settings.get(key)
@@ -136,24 +135,16 @@ def refuse_spike_times(argument: str, data) -> None:
                              f"nmi.Spikes({argument}, bin_size=...).")
 
 
-def resolve_streams(entries, inheriting=('y', 'w'), where=None) -> 'OrderedDict[str, Stream]':
+def resolve_streams(entries, where=None) -> 'OrderedDict[str, Stream]':
     """Every stream of a call with every setting of its processor, resolved once.
 
     ``entries`` maps the name of each stream to its data, its clock, its processor and the settings that the
-    caller gave, X first. This is the one place of the rule of the second streams. A stream named in
-    ``inheriting`` without a processor of its own reads with X's processor, and one without settings of its own
-    reads with X's settings, kept to the keys of its processor (:func:`neural_mi.defaults.stream_processing`).
-    A stream passed as rows built already inherits nothing. Each processor then warns about what it does not
-    read of the settings and the clock of a stream. Two streams with the same processor, settings and kind of
-    clock warn once. ``where(name)`` names the settings of a stream in a message.
+    caller gave, X first. Each processor then warns about what it does not read of the settings and the clock of a
+    stream. Two streams with the same processor, settings and kind of clock warn once. ``where(name)`` names the
+    settings of a stream in a message.
     """
-    entries = OrderedDict(entries)
-    first = next(iter(entries))
-    _, _, processor_x, params_x = entries[first]
     streams = OrderedDict()
-    for name, (data, time, processor, params) in entries.items():
-        if name != first and name in inheriting:
-            processor, params = stream_processing(processor, params, processor_x, params_x, data)
+    for name, (data, time, processor, params) in OrderedDict(entries).items():
         streams[name] = resolve_stream(data, time, processor, params,
                                        where(name) if where is not None else f"the settings of stream {name!r}")
     warned = []
@@ -173,8 +164,7 @@ class RowPlan:
     ----------
     streams : mapping of str to Stream
         The streams in order, X first. The grid's window and step are those
-        the streams name (:func:`neural_mi.data.grid.one_grid`), and a stream
-        asking for others is refused.
+        that the streams name (:func:`neural_mi.data.grid.one_grid`).
     shift : bool, optional
         Whether the rows move each epoch. The grid then leaves one step at its
         end.
@@ -225,8 +215,8 @@ class RowPlan:
         if windowed:
             self.window, self.step = one_grid(windowed)
             if self.window is None:
-                raise ValueError("A windowed processor needs a window_size in at least one stream's "
-                                 "processor_params.")
+                raise ValueError("The signals of this call have no window. Pass window_size=... to the "
+                                 "function.")
 
     def geometry(self):
         """How the rows lie in time (:mod:`neural_mi.data.rows`), or ``None`` when that is not known. The span of a
@@ -877,6 +867,6 @@ def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
                 f"{empty} of the {stored} spikes of {name} ({share:.1%}) are exactly at the start of their "
                 f"window, more than warn_window_start_spike_fraction_above={threshold:g} of them. A window "
                 f"stores such a spike as {padding:g}, the value of an empty slot, so the estimate reads it as "
-                f"no spike. start_pad_fraction=0.05 stores every spike 5% of a window later, so that no spike "
-                f"is stored as {padding:g}.",
+                f"no spike. nmi.Spikes({name}, start_pad_fraction=0.05) stores every spike 5% of a window "
+                f"later, so that no spike is stored as {padding:g}.",
                 UserWarning, stacklevel=user_stacklevel())

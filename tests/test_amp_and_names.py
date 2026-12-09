@@ -66,7 +66,7 @@ class TestAMP:
 
 
 class TestNamedVariables:
-    """Tests for channel_names_x and channel_names_y."""
+    """Tests for the channel names of the records of a signal."""
 
     def test_no_names_leaves_params_clean(self):
         """Omitting names does not add spurious keys to result.params."""
@@ -74,12 +74,13 @@ class TestNamedVariables:
         r = nmi.mi(x, y, model=_MODEL, training=_training(), n_workers=1)
         assert 'channel_names_x' not in r.params
 
-    def test_channel_names_x_in_pairwise_details_self(self):
-        """channel_names_x appears as variable_names_x and variable_names_y in self-pairwise details."""
-        x_3ch = np.random.randn(N, 3)  # 3 channels, treated as (N, 3, 1)
+    def test_channel_names_of_x_in_pairwise_details_self(self):
+        """The channel names of the record of X appear as variable_names_x and variable_names_y in the details of
+        the pairs of its channels."""
+        x_3ch = np.random.randn(N, 3)
         names = ['alpha', 'beta', 'gamma']
-        r = nmi.mi(x_3ch, pairwise=True, model=_MODEL, training=_training(), output=Output(channel_names_x=names),
-                   n_workers=1)
+        r = nmi.mi(nmi.Continuous(x_3ch, channel_names=names), pairwise=True, window_size=1, model=_MODEL,
+                   training=_training(), n_workers=1)
         assert r.get('variable_names_x') == names
         assert r.get('variable_names_y') == names
 
@@ -91,8 +92,8 @@ class TestNamedVariables:
         assert 'variable_names_x' not in r.details[0]
         assert 'variable_names_y' not in r.details[0]
 
-    def test_channel_names_are_output_fields(self):
-        """channel_names_x/y are fields on the Output config."""
-        names = {f.name for f in fields(Output)}
-        assert 'channel_names_x' in names
-        assert 'channel_names_y' in names
+    def test_channel_names_are_settings_of_the_records(self):
+        """channel_names is a setting of each record of a signal. Output has no channel names."""
+        assert all('channel_names' in {f.name for f in fields(cls)}
+                   for cls in (nmi.Continuous, nmi.Spikes, nmi.Categorical))
+        assert not any(f.name.startswith('channel_names') for f in fields(Output))

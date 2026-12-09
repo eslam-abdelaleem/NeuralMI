@@ -176,7 +176,9 @@ def test_known_estimator_parameter_is_accepted(capture_engine):
 def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
     The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
-    nmi.mi(nmi.Continuous([[1]]), nmi.Continuous([[1]]), model=Model(embedding_dim=8), training=Training(n_epochs=5), split=Split(mode='random'), output=Output(units='nats', channel_names_x=['a']), window_size=1, sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
+    nmi.mi(nmi.Continuous([[1]], channel_names=['a']), nmi.Continuous([[1]]), model=Model(embedding_dim=8),
+           training=Training(n_epochs=5), split=Split(mode='random'), output=Output(units='nats'), window_size=1,
+           sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
     call = capture_engine['call']
     assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
                                   'processor_params_x', 'processor_type_y', 'processor_params_y', 'hidden_dim'}

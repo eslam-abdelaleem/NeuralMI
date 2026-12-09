@@ -1,9 +1,6 @@
 # Parameters
 
-This page lists every setting that `nmi.run()` accepts, with its default and
-what it does. The settings are grouped into config objects. A plain `dict` with
-the same keys works wherever a config object is accepted. A default of "X's"
-means that the setting falls back to the value given for X.
+This page lists every setting that `nmi.run()` accepts, with its default and what it does. The settings are grouped into config objects. A plain `dict` with the same keys stops the call with the object to write. A default of "X's" means that the setting falls back to the value given for X.
 
 [USING.md](USING.md) shows how the settings combine for each task.
 [THEORY.md](THEORY.md) explains the settings whose meaning is statistical.
@@ -11,7 +8,7 @@ means that the setting falls back to the value given for X.
 ## Contents
 
 - [`run()`](#run)
-- [`Processing`](#processing) and the [processor parameters](#processor-parameters)
+- [The records of a signal](#the-records-of-a-signal): [`Continuous`](#continuous), [`Spikes`](#spikes), [`Categorical`](#categorical)
 - [`Preprocessing`](#preprocessing)
 - [`Model`](#model)
 - [`Training`](#training)
@@ -29,7 +26,7 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 |--|--|----|
 | `x_data`, `y_data` | required | The two variables. `y_data` is optional with `pairwise` (the pairs of the channels of X). |
 | `mode` | `'estimate'` | The analysis: `'estimate'`, `'precision'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`. That function runs the analysis `'estimate'`. |
-| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the settings of the records of a signal, the window of a function that cuts windows and `lag`. A setting of a record reaches every signal whose record has it. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `window_size` | `None` | The window of the call. It cuts the rows of every record of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`) and of every plain array of one or two dimensions. Such an array is a continuous signal without a clock. It is in the unit of time of the signals ([USING.md](USING.md#units-of-time)). `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` take it. A function over time reads its signals at their time step and takes no window. |
 | `step_size` | `None` | The distance between the starts of two windows, in the unit of `window_size`. Without a step the windows tile the recording. |
 | `step_fraction` | `None` | The step as a fraction of `window_size`. A call that sets both `step_size` and `step_fraction` stops. |
@@ -45,57 +42,37 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
 | `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 
-## `Processing`
+## The records of a signal
 
-`Processing` sets how each raw stream is processed: its processor, the
-parameters of the processor and its clock. With no `Processing`, the data are
-taken as already windowed, with shape `(n_samples, n_channels)` or
-`(n_samples, n_channels, window_size)`.
+A record says what a signal is and how to read it. `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` take the data first and the settings of their kind as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. A record keeps the data and the settings and checks nothing when it is built. The function that receives the record reads it and builds the rows. A setting that is left out has the default of the table.
 
-| Parameter | Default | Meaning |
-|--|--|----|
-| `x` | `None` | X's processor: `'continuous'`, `'spike'` or `'categorical'`. |
-| `x_params` | `None` | X's processor parameters, listed below. |
-| `y` | X's | Y's processor. |
-| `y_params` | X's | Y's processor parameters. When Y falls back to X's, only the keys Y's processor takes are kept. |
-| `w` | X's | The third stream's processor, for a call that has a third signal: `given` of `conditional_mi()` and of `conditional_transfer_entropy()`, `w` of `interaction_information()` and the stream `'w'` of `offset_quantity()`. |
-| `w_params` | X's | The third stream's processor parameters. When W falls back to X's, only the keys W's processor takes are kept. |
-| `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample of a continuous or categorical stream. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). A spike stream reads none, and one given for it is reported. |
+The window of a call is an argument of the functions that cut windows (`window_size`, `step_size` and `step_fraction` in the table of [`run()`](#run)). It cuts every signal of the call. A plain array of one or two dimensions is then a continuous signal without a clock. Without a window a plain array holds the rows as given, of shape `(n_samples, n_channels)` or `(n_samples, n_channels, window_size)`. A function over time takes no window. It reads each record at its time step: one sample of a continuous signal and one bin of spikes.
 
-Every stream of a call is windowed on one grid. On this grid a window covers the
-same interval in X, Y and W and is kept only where every stream is valid. Every
-term of a quantity uses the rows of that grid ([USING.md](USING.md#one-grid-for-every-stream)).
+Every signal of a call is cut on one grid. On this grid a window covers the same interval in every signal and is kept only where every signal is valid. Every term of a quantity uses the rows of that grid ([USING.md](USING.md#one-grid-for-every-signal)).
 
-### Processor parameters
+### `Continuous`
 
-`window_size` must be set for at least one stream. The window and the step of
-the grid are those of the first stream that names a `window_size`. A stream that
-asks for another window or for a step of another length is refused.
-`nmi.offset_quantity` places a stream at its own offsets.
-
-**`'continuous'`** reads a regularly sampled signal of shape `(n_timepoints,
-n_channels)`.
+`nmi.Continuous` reads a regularly sampled signal of shape `(n_timepoints, n_channels)`.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
-| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
-| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
-| `sample_rate` | `None` | A lag (`lag=`) counts in seconds with it. |
+| `data` | required | The samples, of shape `(n_timepoints, n_channels)`. A 1-D array is one channel. |
+| `timestamps` | `None` | The time of each sample. The window of the call is then in the unit of the time stamps. |
+| `sample_rate` | `None` | The samples per second. Without `timestamps` the samples then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts samples. |
 | `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
 | `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
 | `bridged_share` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
+| `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
 | `interpolation_method` | `None` | How a value of a window is read. `None` reads the recorded samples. `'linear'`, `'previous'` and `'sinc'` read each value at the time of its slot, between the samples of one stretch. A function `f(timestamps, values, target_times)` is a kind of your own ([USING.md](USING.md#interpolation-of-a-continuous-stream)). `'sinc'` with a `gap_multiple` of 2 or more stops the call. |
 
-**`'spike'`** reads a list with one array of spike times (in seconds) per
-neuron.
+### `Spikes`
+
+`nmi.Spikes` reads a list with one array of spike times for each neuron. Spike times are their own clock, so a record of spikes has no `timestamps`.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `window_size` | required | Window length in seconds. |
-| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
-| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
-| `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. |
+| `data` | required | A list with one array of spike times (in seconds) for each neuron. |
+| `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. A function over time reads one row for each bin, so it needs a `bin_size`. |
 | `normalize_bins` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
 | `no_spike_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike exactly at the start of its window is stored as this value too, so the estimate reads it as no spike. |
@@ -103,21 +80,23 @@ neuron.
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
 | `exclude_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
 | `burst_threshold_multiplier` | `5.0` | Read only without `bin_size`. The threshold for `exclude_bursty_neurons`. |
-| `start_pad_fraction` | `0.0` | Read only without `bin_size`. A slot holds the time of its spike since the start of the window plus this fraction of the window, so with a value above 0 and the default `no_spike_value` no spike is stored as the value of an empty slot. |
 | `warn_window_start_spike_fraction_above` | `0.01` | Read only without `bin_size`. The call warns when more than this share of the spikes of the stream are stored as `no_spike_value`, at the start of their window. The count reads the rows on which the estimate is measured. |
+| `start_pad_fraction` | `0.0` | Read only without `bin_size`. A slot holds the time of its spike since the start of the window plus this fraction of the window, so with a value above 0 and the default `no_spike_value` no spike is stored as the value of an empty slot. |
+| `channel_names` | `None` | The names of the neurons, for the heatmap of a pairwise result. |
 
-**`'categorical'`** reads integer labels of shape `(n_timepoints, n_channels)`.
-Other values are mapped to consecutive integers with a warning.
+### `Categorical`
+
+`nmi.Categorical` reads integer labels of shape `(n_timepoints, n_channels)`. Other values are mapped to consecutive integers with a warning. A function over time cannot read a categorical signal, because its rows spend their last axis on the categories.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
-| `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
-| `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
-| `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
+| `data` | required | The labels, of shape `(n_timepoints, n_channels)`. |
+| `timestamps` | `None` | The time of each label. The window of the call is then in the unit of the time stamps. |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
-| `sample_rate` | `None` | A lag (`lag=`) counts in seconds with it. |
+| `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |
+| `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
 | `max_encoding_width` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
+| `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
 
 ## `Preprocessing`
 
@@ -252,7 +231,7 @@ after any transform, whether or not it asks for one.
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
 | `gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. |
-| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: in `mode='lag'`, in transfer entropy, with `rigorous=True`, with a dimensionality `lag`, for data windowed through `Processing` and for the named quantities that build their own rows. |
+| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: in `mode='lag'`, in transfer entropy, with `rigorous=True`, with a dimensionality `lag`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the named quantities that build their own rows. |
 
 ## `Estimator`
 
@@ -266,7 +245,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 
 ## `Output`
 
-`Output` sets the units, extra diagnostics, embeddings and display names.
+`Output` sets the units, extra diagnostics and embeddings.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -278,7 +257,6 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | `return_rotated_embeddings` | `False` | Also keep the embeddings rotated so that dimension 0 has the most shared variance. |
 | `rotated_embeddings_per_epoch` | `False` | With tracked embeddings, rotate each epoch on its own, not with the best epoch's rotation. |
 | `return_rotation_matrices` | `False` | Keep the rotation matrices, to project new data into the same basis. |
-| `channel_names_x`, `channel_names_y` | `None` | Channel names, for the pairwise heatmap. |
 
 ## The steps
 

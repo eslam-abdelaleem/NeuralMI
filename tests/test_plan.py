@@ -79,14 +79,14 @@ class TestOneGridForEveryStream:
 
 class TestSettingsResolvedOnce:
 
-    def test_y_reads_with_xs_settings_in_every_task(self):
-        """A Y with a processor of its own and no settings reads with X's. The call resolves it once
-        (data.plan.resolve_streams), and a task reads the settings that the call recorded."""
+    def test_a_task_reads_the_settings_that_the_call_resolved(self):
+        """The call resolves every stream once (data.plan.resolve_streams), and a task reads the settings that the
+        call recorded."""
         from neural_mi.data.plan import resolve_streams
         rng = np.random.default_rng(0)
         x, y = rng.standard_normal((2000, 2)), rng.integers(0, 3, (2000, 1))
-        streams = resolve_streams(OrderedDict(x=(x, None, 'continuous', {'window_size': 0.2, 'sample_rate': 100.0}),
-                                              y=(y, None, 'categorical', None)))
+        window = {'window_size': 0.2, 'sample_rate': 100.0}
+        streams = resolve_streams(OrderedDict(x=(x, None, 'continuous', window), y=(y, None, 'categorical', window)))
         assert streams['y'].params['sample_rate'] == 100.0
         params = {'processor_type_x': 'continuous', 'processor_params_x': streams['x'].params,
                   'processor_type_y': 'categorical', 'processor_params_y': streams['y'].params,
@@ -117,16 +117,6 @@ class TestSettingsResolvedOnce:
                                     nmi.Categorical(w, encoding='probability'), window_size=10,
                                     estimator=nmi.Estimator(name='ksg'), show_progress=False)
         assert seen[0]['w'].params['encoding'] == 'probability'
-
-    @pytest.mark.parametrize('key, value', [('window_size', 20), ('step_size', 5)])
-    def test_a_stream_asking_for_another_window_or_step_is_refused(self, key, value):
-        rng = np.random.default_rng(0)
-        x = rng.standard_normal((1000, 2))
-        with pytest.raises(ValueError, match=f"Stream 'w' asks for {key}={value}"):
-            RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', {'window_size': 10}),
-                                w=resolve_stream(x, None, 'continuous', {key: value}),
-                                y=resolve_stream(x, None, 'continuous', {})))
-
 
 class TestFitsPerStream:
 

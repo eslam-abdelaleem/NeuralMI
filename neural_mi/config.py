@@ -3,8 +3,9 @@
 
 These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
-:class:`Estimator`, :class:`Output`, :class:`Processing`, :class:`Preprocessing`)
-plus the two steps (:class:`Rigorous`, :class:`Permutation`).
+:class:`Estimator`, :class:`Output`, :class:`Preprocessing`), the two steps
+(:class:`Rigorous`, :class:`Permutation`) and the three records of a signal
+(:class:`Continuous`, :class:`Spikes`, :class:`Categorical`).
 
 Design notes
 ------------
@@ -31,16 +32,12 @@ from typing import Any, Dict, List, Optional, Union
 from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
-    "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
+    "Model", "Training", "Split", "Estimator", "Output", "Preprocessing",
     "Rigorous", "Permutation", "Continuous", "Spikes", "Categorical",
     "check_form",
 ]
 
 _UNSET = None
-
-# The fields of Output that label a result and are no setting of the schema.
-LABELS = ("channel_names_x", "channel_names_y")
-
 
 def _non_none(obj: Any, rename: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Return the dataclass's set (non-None) fields, applying key renames."""
@@ -231,7 +228,7 @@ class Estimator:
 @_group('output')
 @dataclass
 class Output:
-    """Result units, spectral tracking, embedding returns, and display labels."""
+    """Result units, spectral tracking and embedding returns."""
     units: Optional[str] = None                    # 'bits'|'nats'
     track_spectral_history: Optional[bool] = None  # per-epoch pr_eig/pr_singular/spectrum
     return_embeddings: Optional[bool] = None
@@ -240,49 +237,10 @@ class Output:
     whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
     rotated_embeddings_per_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
-    # Channel labels for the pairwise heatmap (LABELS), which are no setting of the schema.
-    channel_names_x: Optional[List[str]] = None
-    channel_names_y: Optional[List[str]] = None
 
     def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names: ``units`` is ``output_units``. The channel names
-        keep their names (:data:`LABELS`)."""
+        """The fields that are set, under their schema names: ``units`` is ``output_units``."""
         return _non_none(self, rename={"units": "output_units"})
-
-
-@_group('processing')
-@dataclass
-class Processing:
-    """How each raw stream is read: its processor, parameters and clock.
-
-    ``w`` is the third stream of a call that has one: ``given`` of
-    :func:`~neural_mi.quantities.conditional_mi` and of
-    :func:`~neural_mi.quantities.conditional_transfer_entropy`, ``w`` of
-    :func:`~neural_mi.quantities.interaction_information` and the stream ``'w'``
-    of :func:`~neural_mi.quantities.offset_quantity`. A stream whose
-    processor is unset reads with X's, and one whose parameters are unset reads
-    with X's parameters, kept to the keys its processor takes
-    (``defaults.stream_processing``). Every stream of a call is built on one
-    window grid.
-    """
-    x: Optional[str] = None                        # processor_type_x
-    x_params: Optional[Dict[str, Any]] = None
-    y: Optional[str] = None                        # processor_type_y
-    y_params: Optional[Dict[str, Any]] = None
-    w: Optional[str] = None                        # w_processor_type
-    w_params: Optional[Dict[str, Any]] = None
-    x_time: Optional[Any] = None
-    y_time: Optional[Any] = None
-    w_time: Optional[Any] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names: ``x`` is ``processor_type_x``, ``x_params`` is
-        ``processor_params_x``, and so on for Y and W."""
-        return _non_none(self, rename={
-            "x": "processor_type_x", "x_params": "processor_params_x",
-            "y": "processor_type_y", "y_params": "processor_params_y",
-            "w": "w_processor_type", "w_params": "w_processor_params",
-        })
 
 
 @_group('preprocessing')
@@ -485,7 +443,7 @@ SIGNALS: Dict[str, type] = {cls.kind: cls for cls in (Continuous, Spikes, Catego
 
 
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
-GROUPS: Dict[str, type] = {'processing': Processing, 'preprocessing': Preprocessing, 'model': Model,
+GROUPS: Dict[str, type] = {'preprocessing': Preprocessing, 'model': Model,
                            'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output}
 
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.

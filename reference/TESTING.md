@@ -120,7 +120,7 @@ Each file covers one functional area. Run
 | `test_branched_embedding.py` | `BranchedEmbedding`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `shift_windows`, and the quantities that use it against the oracle |
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
 | `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
-| `test_signals.py` | the records of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`): what a record holds and prints, a wrong value that stops the call and not the record, the rule on a misplaced name, the window of a call against the forms of today, a record without a window, a window with no signal to cut, a list of spike times with different lengths, channel names, and a function over time that reads each signal at its step |
+| `test_signals.py` | the records of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`): what a record holds and prints, a wrong value that stops the call and not the record, the rule on a misplaced name, the windows that the window of a call cuts, one record in two calls with two windows, a record without a window, a window with no signal to cut, a list of spike times with different lengths, channel names, and a function over time that reads each signal at its time step |
 | `test_shared_encoder.py` | weight identity, parameter count, the concat critic ignoring it with a warning, the dimensionality-mode default |
 | `test_pretrained_backbone.py` | the spatial-mismatch warning, and that the backbone stays frozen with BatchNorm in eval through training |
 | `test_custom_critic.py` | `Model(custom_critic=...)` as a recipe built in every task: each repeat and each term of a difference trains its own, the joint term's pair reaches it, and an object is refused |
@@ -156,7 +156,6 @@ Each file covers one functional area. Run
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
 | `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `shift_windows`) in an estimate over a grid, a conditional mode and the named quantities |
-| `test_stream_inheritance.py` | Y and W processed with X's processor and settings when they have none of their own, by one rule on every path, so that each network gets the same rows whether the settings are inherited or spelled out |
 
 ### Named quantities
 

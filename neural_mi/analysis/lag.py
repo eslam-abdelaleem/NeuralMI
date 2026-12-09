@@ -11,6 +11,7 @@ from typing import Any, Dict, Optional
 import numpy as np
 import torch
 
+from neural_mi.config import SIGNALS
 from neural_mi.messages import logger, user_stacklevel
 
 
@@ -42,8 +43,8 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
             warnings.warn(
                 f"Lag on pre-processed data with shape {tuple(shape)}. Axis 0 counts "
                 f"windows. lag={lag} shifts by {lag} windows ({lag} x step_size "
-                f"timepoints). Pass unwindowed data with "
-                f"processing=Processing(x='continuous', ...) for a lag in timepoints.",
+                f"timepoints). Pass the recording itself with a window of the call, as in "
+                f"mi(x, y, window_size=..., lag=...), for a lag in timepoints.",
                 UserWarning, stacklevel=user_stacklevel()
             )
         else:
@@ -62,11 +63,11 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
     if sample_rate is not None:
         return int(round(lag * sample_rate))
     warnings.warn(
-        f"Lag units for '{kind}' data are ambiguous without a sample_rate. "
+        f"Lag units of a {kind} signal are ambiguous without a sample_rate. "
         f"Treating lag={lag} as samples (index offset). "
-        f"To specify lag in seconds, set 'sample_rate' in Processing(x_params=...). "
-        f"Spike data always use seconds. Mixing processor types without "
-        f"sample_rate gives inconsistent lag scales.",
+        f"To specify lag in seconds, give the signal a sample_rate, as in "
+        f"nmi.{SIGNALS[kind].__name__}(data, sample_rate=...). Spike times always use seconds. "
+        f"Mixing kinds of signal without a sample_rate gives inconsistent lag scales.",
         UserWarning, stacklevel=user_stacklevel()
     )
     return int(lag)

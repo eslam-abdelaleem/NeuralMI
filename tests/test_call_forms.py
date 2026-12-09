@@ -81,14 +81,11 @@ REFUSED = [
      "transfer_entropy() takes no `given`. nmi.conditional_transfer_entropy() is the same quantity with `given`."),
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, window_size=10),
      "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), "
-     "interaction_information(), dimensionality() and coding_precision(). It is a setting of a 'continuous', "
-     "'spike' and 'categorical' stream, as in processing=nmi.Processing(x='continuous', "
-     "x_params={'window_size': ...})."),
+     "interaction_information(), dimensionality() and coding_precision()."),
     (lambda: nmi.mi(x, y, embedding_dim=16),
      "mi() takes no `embedding_dim`. It is a setting of nmi.Model(), as in model=nmi.Model(embedding_dim=...)."),
     (lambda: nmi.mi(x, y, bin_size=0.01),
-     "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...). It is a "
-     "setting of a 'spike' stream, as in processing=nmi.Processing(x='spike', x_params={'bin_size': ...})."),
+     "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...)."),
     (lambda: nmi.mi(x, y, k=4),
      "mi() takes no `k`. It is an argument of active_information_storage(), predictive_information(), "
      "cross_predictive_information(), instantaneous_exchange() and directed_information_rate(). It is an option "
@@ -190,10 +187,8 @@ def test_every_function_lists_the_shared_arguments_in_one_order():
 
 
 def _every_place():
-    kinds = places.PROCESSOR_PARAMS_SCHEMA
     return ([places.function_place(f) for f in places.FUNCTIONS] + [places.class_place(c) for c in places.CLASSES]
             + [places.estimator_place(e) for e in places.ESTIMATORS]
-            + [places.stream_place(k, 'Processing(x_params=...)') for k in kinds]
             + [places.grid_place(f) for f in places.FUNCTIONS])
 
 
@@ -220,7 +215,6 @@ def test_one_rule():
                 assert all(f"{f}()" in message for f in takers), message
             assert all(f"nmi.{c}()" in message for c in found['classes']), message
             assert all(repr(e) in message for e in found['estimators']), message
-            assert all(repr(k) in message for k in found['streams']), message
             assert not found['grid'] or 'It is a key of sweep_grid' in message, message
-            assert takers or any(found[k] for k in ('classes', 'estimators', 'streams', 'grid')), (place.start, name)
+            assert takers or any(found[k] for k in ('classes', 'estimators', 'grid')), (place.start, name)
     assert cases > 5000

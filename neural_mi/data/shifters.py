@@ -75,9 +75,9 @@ class WindowShifter:
         categorical data (paired with `encoder`), float for continuous.
     window_size, step_size : int
         Already converted to this side's own raw-sample-count units (see
-        `neural_mi.data.grid.samples_in`), same meaning as
-        ``Processing(..., x_params={'window_size':..., 'step_size':...})``
-        when no `sample_rate` is set.
+        `neural_mi.data.grid.samples_in`), same meaning as the window of
+        the call (``window_size``, ``step_size``) when no `sample_rate` is
+        set.
     encoder : callable, optional
         Applied to each freshly-resliced ``(n_windows, C, window_size)``
         raw tensor before it's returned, e.g. `encode_categories` with the

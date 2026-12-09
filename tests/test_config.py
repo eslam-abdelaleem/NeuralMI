@@ -73,15 +73,8 @@ def test_estimator_renames():
     assert d == {"estimator_name": "smile", "estimator_params": {"clip": 5.0}}
 
 
-def test_output_units_are_renamed_and_labels_keep_their_names():
-    o = cfg.Output(units="nats", channel_names_x=["a", "b"])
-    assert o.settings() == {"output_units": "nats", "channel_names_x": ["a", "b"]}
-    assert cfg.LABELS == ("channel_names_x", "channel_names_y")
-
-
-def test_processing_renames():
-    d = cfg.Processing(x="continuous", x_params={"window_size": 1}).settings()
-    assert d == {"processor_type_x": "continuous", "processor_params_x": {"window_size": 1}}
+def test_output_units_are_renamed():
+    assert cfg.Output(units="nats").settings() == {"output_units": "nats"}
 
 
 @pytest.mark.parametrize("value", [{"confidence_level": 0.9}, "yes", None])
@@ -100,18 +93,11 @@ def test_a_correction_in_another_form_is_refused_with_the_form_to_write(value):
 
 @pytest.mark.parametrize("cls", [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output])
 def test_shared_config_keys_are_valid_schema_keys(cls):
-    emitted = set(_fill_all(cls).settings()) - set(cfg.LABELS)
+    emitted = set(_fill_all(cls).settings())
     unknown = emitted - set(BASE_PARAMS_SCHEMA)
     assert not unknown, (
         f"{cls.__name__} emits base_params keys not in BASE_PARAMS_SCHEMA: {sorted(unknown)}"
     )
 
-
-def test_processing_keys_are_run_processor_keys():
-    emitted = set(_fill_all(cfg.Processing).settings())
-    expected = {"processor_type_x", "processor_params_x",
-                "processor_type_y", "processor_params_y", "x_time", "y_time",
-                "w_processor_type", "w_processor_params", "w_time"}
-    assert emitted == expected
 
 

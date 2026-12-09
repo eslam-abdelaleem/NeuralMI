@@ -14,7 +14,6 @@ names
   Output (dataclass)
   Permutation (dataclass)
   Preprocessing (dataclass)
-  Processing (dataclass)
   Results (dataclass)
   Rigorous (dataclass)
   Spikes (dataclass)
@@ -59,7 +58,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -87,7 +85,6 @@ functions
     corruption_method='rounding'
     n_noise_draws=50
     threshold_fraction=0.9
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -115,7 +112,6 @@ functions
     pairwise=False
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -145,7 +141,6 @@ functions
     pairwise=False
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -169,7 +164,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -203,7 +197,6 @@ functions
     confirm_steps=3
     warn_restart_spread_above=0.1
     warn_reference_held_out_shortfall_above=0.1
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -227,7 +220,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -260,7 +252,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -286,7 +277,6 @@ functions
     step_fraction=None
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -313,7 +303,6 @@ functions
     pairwise=False
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -338,7 +327,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -361,7 +349,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -384,7 +371,6 @@ functions
     stride=1
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -408,7 +394,6 @@ functions
     _quantity=None
     _procedure=None
     _settings=None
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -447,7 +432,6 @@ functions
     pairwise=False
     rigorous=False
     permutation=False
-    processing=None
     preprocessing=None
     model=None
     training=None
@@ -534,8 +518,6 @@ dataclasses
     whitening=None
     rotated_embeddings_per_epoch=None
     return_rotation_matrices=None
-    channel_names_x=None
-    channel_names_y=None
   Permutation
     n_permutations=None
     shuffle_method=None
@@ -552,16 +534,6 @@ dataclasses
     offset_band=None
     tail_band=None
     tie_share=None
-  Processing
-    x=None
-    x_params=None
-    y=None
-    y_params=None
-    w=None
-    w_params=None
-    x_time=None
-    y_time=None
-    w_time=None
   Results
     mode
     params=dict()

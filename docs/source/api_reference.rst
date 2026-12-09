@@ -23,9 +23,14 @@ Shared configs:
 .. autoclass:: neural_mi.Model
 .. autoclass:: neural_mi.Training
 .. autoclass:: neural_mi.Split
-.. autoclass:: neural_mi.Processing
 .. autoclass:: neural_mi.Estimator
 .. autoclass:: neural_mi.Output
+
+The records of a signal:
+
+.. autoclass:: neural_mi.Continuous
+.. autoclass:: neural_mi.Spikes
+.. autoclass:: neural_mi.Categorical
 
 Per-mode configs:
 

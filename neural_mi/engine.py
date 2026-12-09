@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 import random
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 from .analysis.runner import one_call
 from .analysis.task import _decoder_lambda
@@ -37,8 +37,8 @@ from .data.processors import scaled_streams, stream_kind_of
 from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, resolved as resolved_settings, RIGOROUS_SETTINGS, setting
 from .analysis.modes import MODES
 from .config import (
-    Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, check_form, LABELS, SIGNALS,
+    Model, Training, Split, Estimator, Output, Preprocessing,
+    Rigorous, Permutation, check_form, SIGNALS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of, named
@@ -61,24 +61,25 @@ from neural_mi.preprocessing import describe as _describe_preprocessing, resolve
 
 
 def _preparation_grid(mode: str, sweep_grid: Optional[dict], streams: dict, quantity_keys=()) -> dict:
-    """The keys of `sweep_grid` that need one preparation of the data each: the processor parameters,
+    """The keys of `sweep_grid` that need one preparation of the data each: the window, the settings of a signal
     and the settings that the preparation itself reads (defaults.PREPARATION_SETTINGS).
 
-    Raises when the grid varies a processor parameter that no stream's
-    processor reads.
+    Raises when the grid varies a setting that no signal of the call reads.
     """
     if not sweep_grid:
         return {}
     keys = [k for k in sweep_grid if k in _PROCESSOR_KEYS]
     for key in keys:
         if not any(key in PROCESSOR_PARAMS_SCHEMA.get(proc, ()) for proc in streams.values()):
-            takers = [name for name, accepted in PROCESSOR_PARAMS_SCHEMA.items() if key in accepted]
+            records = [f"nmi.{cls.__name__}" for cls in SIGNALS.values() if key in {f.name for f in fields(cls)}]
+            if records:
+                raise ValueError(
+                    f"sweep_grid varies `{key}`, a setting of {' and of '.join(r + '()' for r in records)}. No "
+                    f"signal of this call has this setting. Pass the signal as a record that has it, as in "
+                    f"{records[0]}(data, {key}=...), or remove `{key}` from the grid.")
             raise ValueError(
-                f"sweep_grid varies the processor parameter '{key}'. No stream in this call "
-                f"has a processor that reads it. Set Processing(x=...) to a processor that "
-                f"takes '{key}' ({', '.join(repr(n) for n in takers)}) or remove '{key}' "
-                f"from the grid."
-            )
+                f"sweep_grid varies `{key}`, the window of the call. Every signal of this call holds rows that are "
+                f"built already, so the window has no signal to cut. Remove `{key}` from the grid.")
     keys += list(split_preparation(sweep_grid)[0])
     # A window of the call's quantity changes its rows by offset, and a lag shifts X against the other streams.
     keys += [k for k in sweep_grid if k in quantity_keys or k == 'lag']
@@ -303,7 +304,7 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
         sweep_grid, several
 
 
-# The keys of processing= that describe a stream, by its name.
+# The keys of the settings that describe a stream, by its name.
 _READING_KEYS = {'x': ('processor_type_x', 'processor_params_x', 'x_time'),
                  'y': ('processor_type_y', 'processor_params_y', 'y_time'),
                  'w': ('w_processor_type', 'w_processor_params', 'w_time')}
@@ -333,11 +334,11 @@ def _step_of(record) -> Optional[float]:
     return 1.0
 
 
-def _rows_are_the_samples(described, data_of, given) -> bool:
+def _rows_are_the_samples(described, data_of) -> bool:
     """Whether every stream of the call is a plain array that a window of one sample cuts with a step of one sample:
     the rows are then the samples that the call passed, in order, and custom split indices still address them."""
     plain = [entry for name, entry in described.items() if not isinstance(data_of[name], tuple(SIGNALS.values()))]
-    return (bool(plain) and len(plain) == len(described) and all(entry[2] is None for entry in given.values())
+    return (bool(plain) and len(plain) == len(described)
             and all(entry[3].get('window_size') == 1 and entry[3].get('step_size') in (None, 1)
                     and entry[3].get('step_fraction') in (None, 1) for entry in plain))
 
@@ -361,26 +362,22 @@ def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dic
     return fixed, ({**swept, **(grid or {})} if swept else grid)
 
 
-def _described_signals(data_of, given, window: Dict[str, Any], kind,
+def _described_signals(data_of, window: Dict[str, Any], kind,
                        grid: Optional[dict] = None) -> Tuple['OrderedDict[str, tuple]', dict]:
     """The streams that a signal of the call describes, each as ``(data, clock, processor, settings)``, with the
-    channel names that the records give under the keys of ``Output``.
+    channel names that the records of X and Y give (``channel_names_x`` and ``channel_names_y``).
 
     A record of a signal gives its data, its clock (``timestamps``), its kind and its settings. A function that cuts
     windows adds its window to the settings of every signal that it cuts: every record and every plain array of one
-    or two dimensions. Such an array is a continuous signal without a clock. A function over time reads each signal at its
-    time step: the bin of spikes and one sample of a continuous signal. When the signals give different steps, the
-    grid has the shortest one, so every recorded sample has a row. ``given`` holds what ``processing=`` says of each
-    stream, and a stream described there and by a record is refused. A window key of the grid is the window of the
-    call for every signal that it cuts.
+    or two dimensions. Such an array is a continuous signal without a clock. A function over time reads each record
+    at its time step: the bin of spikes and one sample of a continuous signal. When the records give different
+    steps, the grid has the shortest one, so every recorded sample has a row. A plain array beside a record is then
+    a continuous signal without a clock on that grid. Without a record, a function over time reads its plain arrays
+    as the series that they are. A window key of the grid is the window of the call for every signal that it cuts.
     """
     over_time = kind.offsets is not None
     records = OrderedDict((name, signal) for name, signal in data_of.items()
                           if isinstance(signal, tuple(SIGNALS.values())))
-    for name, record in records.items():
-        if any(value is not None for value in given.get(name, (None,) * 4)[1:]):
-            raise ValueError(f"The signal `{_argument_of(name, kind)}` is described twice: by {record!r} and by "
-                             f"processing=. Describe it once, by its record.")
     if over_time:
         steps = OrderedDict()
         for name, record in records.items():
@@ -405,16 +402,13 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind,
             raise ValueError(f"The rows of the signal `{_argument_of(name, kind)}`, {record!r}, are cut by the window "
                              f"of the call, and the call has no window_size. Pass window_size=... to the function.")
     described = OrderedDict()
-    # A stream of processing= without a processor of its own reads with the processor of X, so a call that
-    # processing= describes leaves its plain lists to that processor.
-    by_processing = any(entry[2] is not None for entry in given.values())
     for name, signal in data_of.items():
-        entry = signal_entry(signal, cut) if name in records or (not over_time and not by_processing) else None
+        entry = signal_entry(signal, cut) if not over_time or records else None
         if entry is not None:
             described[name] = entry
-        elif not by_processing:
+        else:
             refuse_spike_times(_argument_of(name, kind), signal)
-    if window and not over_time and not described and not any(entry[2] is not None for entry in given.values()):
+    if window and not over_time and not described:
         raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
                          "built already, so the window has no signal to cut.")
     channels = {f"channel_names_{name}": records[name].channel_names for name in ('x', 'y')
@@ -585,7 +579,6 @@ def run(
     # 'dimensionality'), with its settings, the arguments of that function. No page documents them.
     _procedure: Optional[str] = None,
     _settings: Optional[Dict[str, Any]] = None,
-    processing: Optional[Processing] = None,
     preprocessing: Optional[Preprocessing] = None,
     model: Optional[Model] = None,
     training: Optional[Training] = None,
@@ -617,18 +610,17 @@ def run(
 
     Parameters
     ----------
-    x_data, y_data : array-like
+    x_data, y_data : array-like or record of a signal
         Input data for variables X and Y. ``y_data`` may be left out with
-        ``pairwise`` (the pairs of the channels of X). With
-        ``processing=Processing(x='continuous'|'categorical', ...)``, raw arrays
-        are shape ``(n_timepoints, n_channels)`` (a 1-D array is treated as
-        ``(n_timepoints, 1)``). With ``processing=Processing(x='spike', ...)``,
-        pass a list of 1-D arrays of spike times, one per channel/neuron.
-        Already-processed data (``processing=None``) is shape
-        ``(n_samples, n_channels, window_size)`` (3-D) or ``(n_samples, n_channels)``
-        (2-D, treated as a trailing window size of 1).
+        ``pairwise`` (the pairs of the channels of X). A record of a signal
+        (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) holds the data
+        and says how to read them, and the window of the call cuts its rows. A
+        plain array of one or two dimensions is a continuous signal without a
+        clock when the call has a window. Without a window a plain array of
+        shape ``(n_samples, n_channels)`` holds the rows as given, and one of
+        shape ``(n_samples, n_channels, window_size)`` holds rows built already.
 
-        Rows given without a processor carry no order in time, so a rigorous ladder cuts
+        Rows given as they are carry no order in time, so a rigorous ladder cuts
         them in a random order. A window of one sample (``window_size=1``) reads the rows as
         the samples of a recording, so the chunks of the ladder are contiguous and the leak
         checks of the split apply. On the same arrays and seed the two calls can differ with a
@@ -638,8 +630,6 @@ def run(
         :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`, and so do
         the two measurements :func:`neural_mi.dimensionality` and
         :func:`neural_mi.coding_precision`.
-    processing : Processing, optional
-        Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
     preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
         e.g. ``Preprocessing(channel='zscore')``. Recorded in
@@ -653,7 +643,7 @@ def run(
     estimator : Estimator, optional
         The MI estimator, e.g. ``Estimator(name='smile', params={'clip': 5.0})``.
     output : Output, optional
-        Units, spectral tracking, embedding returns, and display labels.
+        Units, spectral tracking and embedding returns.
     sweep_grid : dict, optional
         Setting names mapped to the values to run. A list, tuple, range or
         array gives one configuration per value and a single value fixes the
@@ -723,10 +713,9 @@ def run(
     Examples
     --------
     >>> import neural_mi as nmi
-    >>> from neural_mi import Model, Training, Split, Processing, Rigorous
+    >>> from neural_mi import Model, Training, Split, Rigorous
     >>> results = nmi.run(
-    ...     x_raw, y_raw,
-    ...     processing=Processing(x='continuous', x_params={'window_size': 1}),
+    ...     x_raw, y_raw, window_size=1,
     ...     model=Model(embedding_dim=16, hidden_dim=64),
     ...     training=Training(batch_size=128),
     ...     split=Split(mode='random'),
@@ -735,7 +724,7 @@ def run(
     ... )
     """
     started = time.time()
-    for name, value in (('processing', processing), ('preprocessing', preprocessing), ('model', model),
+    for name, value in (('preprocessing', preprocessing), ('model', model),
                         ('training', training), ('split', split), ('estimator', estimator), ('output', output),
                         ('rigorous', rigorous), ('permutation', permutation)):
         check_form('run', name, value)
@@ -743,7 +732,7 @@ def run(
     test = Permutation() if permutation is True else (permutation or None)
     with call_verbosity(verbose), collect_repeats(), one_call():
         call = resolve_call(
-            x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
+            x_data, y_data, mode=mode, quantity=_quantity, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
             correction=correction, procedure=_procedure, procedure_settings=_settings,
             window={k: v for k, v in (('window_size', window_size), ('step_size', step_size),
@@ -800,11 +789,11 @@ class Call:
     # The settings of the permutation test (defaults.PERMUTATION_SETTINGS), or None without a test.
     permutation: Optional[Dict[str, Any]]
     grid: Dict[str, list]
-    # Each stream by name with every setting of its processor (data.plan.resolve_streams). Y and W read with X's
-    # processor and settings when they have none of their own.
+    # Each stream by name with every setting of its processor (data.plan.resolve_streams). Y without data, the
+    # second half of the pairs of the channels of X, reads with the processor and the settings of X.
     streams: Dict[str, Stream]
     preprocessing: Optional[Preprocessing]
-    # The channel names that label the result (config.LABELS).
+    # The channel names of the records of X and Y. They label the result.
     labels: Dict[str, Any]
     n_workers: int
     seed: int
@@ -826,7 +815,7 @@ class Call:
         return self.streams['x'] if 'x' in self.streams else next(iter(self.streams.values()))
 
 
-def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessing, model, training, split,
+def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, training, split,
                  estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int,
                  warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
@@ -836,8 +825,8 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
                  window: Optional[Dict[str, Any]] = None) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
-    Each config is read through ``settings()``. The fields of the shared configs are base settings, the channel
-    names of ``Output`` label the result, and ``Processing`` says how each stream is read. ``correction`` asks for
+    Each config is read through ``settings()``. The fields of the shared configs are base settings. The record of a
+    signal says how its stream is read, and its channel names label the result. ``correction`` asks for
     the rigorous correction in every analysis that accepts it. ``procedure`` is the procedure that the function of
     a measurement runs in place of ``mode``, with ``procedure_settings``, the arguments of that function. A
     quantity defined by time offsets takes its windows from the call.
@@ -874,20 +863,14 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         )
     spec = MODES[mode]
 
-    # The base settings that the caller gave, the labels of the result and how each stream is read.
+    # The base settings that the caller gave.
     settings: Dict[str, Any] = {}
-    for config in (model, training, split, estimator):
+    for config in (model, training, split, estimator, output):
         if config is not None:
             settings.update(config.settings())
-    labels: Dict[str, Any] = {}
-    if output is not None:
-        given = output.settings()
-        labels = {name: given.pop(name) for name in LABELS if name in given}
-        settings.update(given)
     if preprocessing is not None:
         # The data check's settings, which every task reads where it checks rows.
         settings.update(_check_settings(preprocessing))
-    reading = processing.settings() if processing is not None else {}
 
     # The settings of the procedure that a function runs, and the rigorous correction (Rigorous), which every
     # analysis that accepts it reads.
@@ -921,46 +904,36 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if tested is not None:
         check_permutation_settings(tested)
 
-    # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y and
-    # W read with X's processor and settings when they have none of their own. Y is resolved without data too,
-    # because a producer that builds its Y from the channels of X reads it with the settings of the call.
+    # How each stream is read, resolved once with every setting of its processor (data.plan.resolve_streams). Y is
+    # resolved without data too, because a producer that builds its Y from the channels of X reads it with the
+    # processor and the settings of X.
     reads_w = 'w' in kind.streams_read()
-    given = {'x': (x_data, reading.get('x_time'), reading.get('processor_type_x'), reading.get('processor_params_x')),
-             'y': (y_data, reading.get('y_time'), reading.get('processor_type_y'), reading.get('processor_params_y')),
-             'w': (w_data, reading.get('w_time'), reading.get('w_processor_type'), reading.get('w_processor_params'))}
     data_of = OrderedDict(named_streams) if named_streams is not None else OrderedDict(
-        (name, entry[0]) for name, entry in given.items() if entry[0] is not None)
+        (name, data) for name, data in (('x', x_data), ('y', y_data), ('w', w_data)) if data is not None)
     if w_data is not None and 'w' not in data_of:
         data_of['w'] = w_data
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
-    described, named_channels = _described_signals(data_of, given, window, kind, grid)
-    for key, value in named_channels.items():
-        if labels.get(key) is not None:
-            raise ValueError(f"The channel names of a signal are written twice: in its record and in "
-                             f"Output({key}=...). Write them once, in the record.")
-        labels[key] = value
-    entries = OrderedDict((name, described[name] if name in described else
-                           ((data,) + given[name][1:] if name in given else (data, None, None, None)))
-                          for name, data in data_of.items())
-    if 'y' not in entries:
-        entries['y'] = given['y']
+    described, labels = _described_signals(data_of, window, kind, grid)
+    entries = OrderedDict((name, described.get(name, (data, None, None, None))) for name, data in data_of.items())
     if 'x' in entries:
         entries.move_to_end('x', last=False)
-    resolved = resolve_streams(entries, inheriting=('y', 'w') if reads_w else ('y',),
-                               where=lambda name: (_where_described(name, data_of[name], kind) if name in described
-                                                   else f"Processing({name}_params=...)"))
+    first = next(iter(entries))
+    if 'y' not in entries:
+        entries['y'] = (None, None) + tuple(entries[first][2:])
+
+    def where(name: str) -> str:
+        # Y without data has the settings of X.
+        name = name if name in data_of else first
+        return _where_described(name, data_of[name], kind)
+
+    resolved = resolve_streams(entries, where=where)
     streams = OrderedDict((name, resolved[name]) for name in data_of)
     x_name = 'x' if 'x' in resolved else next(iter(resolved))
     processor_x, processor_y = resolved[x_name].processor, resolved['y'].processor
     params_x = resolved[x_name].params if processor_x is not None else None
     params_y = resolved['y'].params if processor_y is not None else None
-    processor_w = resolved['w'].processor if 'w' in resolved else given['w'][2]
-    if reads_w and w_data is not None and given['w'][2] is None and 'w' not in described and processor_w is not None:
-        logger.info(
-            f"W has no processor of its own, so the processor of X ('{processor_x}') builds its rows on the same "
-            f"grid. Set Processing(w=...) to process it differently."
-        )
+    processor_w = resolved['w'].processor if 'w' in resolved else None
     if w_data is not None and not reads_w:
         warnings.warn(
             f"A third stream W was given, but {kind.label} does not read it. A quantity of several terms, such as "
@@ -972,16 +945,16 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if settings.get('train_indices') is not None or settings.get('test_indices') is not None:
         _check_custom_split(mode, settings.get('train_indices'), settings.get('test_indices'),
                             processed=(any(p is not None for p in (processor_x, processor_y, processor_w))
-                                       and not _rows_are_the_samples(described, data_of, given)),
+                                       and not _rows_are_the_samples(described, data_of)),
                             rigorous=corrected,
                             # A lag of the call shifts X, and the lagged split of dimensionality() shifts one half.
                             lag=own.get('channel_split_method') == 'lagged' or 'lag' in (grid or {}),
                             by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters))
 
-    # A stream that a record describes counts as described by the caller, as a stream of processing= does.
+    # A stream that a record or the window of the call describes counts as described by the caller.
     by_record = {key for name in described for key in _READING_KEYS.get(name, ())
                  if not key.endswith('_time') or described[name][1] is not None}
-    set_by_caller = (frozenset(settings) | frozenset(reading) | frozenset(by_record) | frozenset(own) | frozenset(fit)
+    set_by_caller = (frozenset(settings) | frozenset(by_record) | frozenset(own) | frozenset(fit)
                      | frozenset(grid or {}))
     # The tasks read how X and Y are read, the clocks and the run's own settings from the settings.
     for key, value in (('x_time', resolved[x_name].time), ('y_time', resolved['y'].time),
@@ -1092,10 +1065,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
                 and not side_time_dim and not offsets):
             stream = processor_key[-1]
             raise ValueError(
-                f"{name}='{encoder}' needs input with a time axis. "
-                f"{stream.upper()} has no processor and so no time axis. Set "
-                f"Processing({stream}=...) to a windowed processor ('continuous', "
-                f"'spike' or 'categorical') or switch {name} to 'mlp' or 'linear'."
+                f"{name}='{encoder}' needs rows with a time axis. The call takes the rows of {stream.upper()} as "
+                f"given, so they have none. Pass window_size=..., so that the window of the call cuts "
+                f"{stream.upper()}, or switch {name} to 'mlp' or 'linear'."
             )
 
     # How the encoders scale each stream (Model(input_scaling=...)), decided once here from the kind of rows each

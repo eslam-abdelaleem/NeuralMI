@@ -30,17 +30,13 @@ _MISSING = object()
 def _parameter_tables():
     """``{section: {name: default_cell}}`` for every table in PARAMETERS.md.
 
-    A section is the backticked name of the nearest heading above a table, or
-    the bold processor name for the processor tables.
+    A section is the backticked name of the nearest heading above a table.
     """
     tables, section = {}, None
     for line in (REFERENCE / 'PARAMETERS.md').read_text().split('\n'):
         heading = re.match(r'^#{2,3} `([A-Za-z_]+)(?:\(\))?`', line)
-        processor = re.match(r"^\*\*`'(\w+)'`\*\*", line)
         if heading:
             section = heading.group(1)
-        elif processor:
-            section = f"processor:{processor.group(1)}"
         elif line.startswith('| `') and section is not None:
             cells = [c.strip() for c in line.strip('|').split('|')]
             for name in re.findall(r'`(\w+)`', cells[0]):
@@ -61,8 +57,8 @@ def _literal(cell):
 
 
 TABLES = _parameter_tables()
-CONFIGS = [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output, cfg.Processing, cfg.Preprocessing,
-           cfg.Rigorous, cfg.Permutation]
+CONFIGS = [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output, cfg.Preprocessing, cfg.Rigorous,
+           cfg.Permutation, *cfg.SIGNALS.values()]
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Split': {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction'},
                'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'},
@@ -82,12 +78,18 @@ def test_every_config_field_is_documented_once(cls):
 
 @pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
 def test_every_documented_default_matches_the_code(cls):
+    """A setting of a group or a step has its default in the schema of the base settings, and a setting of a
+    record of a signal in the defaults of its kind (defaults.PROCESSOR_DEFAULTS)."""
+    from neural_mi.defaults import PROCESSOR_DEFAULTS
     rename = SCHEMA_NAME.get(cls.__name__, {})
     for name, cell in TABLES[cls.__name__].items():
         stated = _literal(cell)
         if stated is _MISSING:
             continue
-        actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
+        if cls in cfg.SIGNALS.values():
+            actual = PROCESSOR_DEFAULTS[cls.kind].get(name, _MISSING)
+        else:
+            actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
         if actual is _MISSING:
             continue
         assert stated == actual, f"`{cls.__name__}.{name}`: documented {stated!r}, code {actual!r}"
@@ -95,7 +97,7 @@ def test_every_documented_default_matches_the_code(cls):
 
 def test_run_arguments_are_documented():
     params = inspect.signature(nmi.run).parameters
-    config_args = {'processing', 'preprocessing', 'model', 'training', 'split', 'estimator', 'output'}
+    config_args = {'preprocessing', 'model', 'training', 'split', 'estimator', 'output'}
     # A leading underscore marks an argument the library passes to itself.
     run_args = {n for n, p in params.items()
                 if p.kind is not p.VAR_KEYWORD and not n.startswith('_')} - config_args
@@ -123,20 +125,12 @@ def test_every_argument_of_a_measurement_is_documented_with_its_default(function
             assert stated == own[name].default, (function.__name__, name)
 
 
-@pytest.mark.parametrize('processor', sorted(PROCESSOR_PARAMS_SCHEMA))
-def test_every_processor_parameter_is_documented(processor):
-    documented = set(TABLES[f"processor:{processor}"])
-    assert documented == set(PROCESSOR_PARAMS_SCHEMA[processor])
-
-
-def test_processor_defaults_match_the_code():
-    """Every processor default PARAMETERS.md states is the schema's (neural_mi.defaults.PROCESSOR_DEFAULTS)."""
-    from neural_mi.defaults import PROCESSOR_DEFAULTS
-    for processor, defaults in PROCESSOR_DEFAULTS.items():
-        for name, cell in TABLES[f"processor:{processor}"].items():
-            stated = _literal(cell)
-            if stated is not _MISSING:
-                assert stated == defaults[name], (processor, name)
+@pytest.mark.parametrize('cls', list(cfg.SIGNALS.values()), ids=lambda c: c.__name__)
+def test_a_record_has_every_setting_of_its_kind(cls):
+    """The settings of a record are the settings of its kind (defaults.PROCESSOR_PARAMS_SCHEMA) but the window of
+    the call, with the data, the clock and the channel names."""
+    settings = {f.name for f in dataclasses.fields(cls)} - {'data', 'timestamps', 'channel_names'}
+    assert settings == set(PROCESSOR_PARAMS_SCHEMA[cls.kind]) - {'window_size', 'step_size', 'step_fraction'}
 
 
 # ---------------------------------------------------------------------------

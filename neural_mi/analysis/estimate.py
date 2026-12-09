@@ -560,8 +560,8 @@ def _series_of(data, name: str, where: str):
         raise ValueError(
             f"{where} builds its rows from (T, n_channels) series, and the signal `{name}` has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
-            f"streams on separate clocks onto one grid with processing=. Rows built elsewhere "
-            f"go to nmi.mi()."
+            f"signals on separate clocks onto one grid with records of signals, as in "
+            f"nmi.Spikes(spike_times, bin_size=...). Rows built elsewhere go to nmi.mi()."
         )
     return tensor
 
@@ -746,7 +746,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
             else:
                 held_in = "They hold spike times within each window, in the stream's time unit."
             warnings.warn(
-                f"The rows {name}'s spike processor builds have a typical scale of {scale:.3g}, more than "
+                f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
                 f"a factor of Preprocessing(scale_band={scale_band:g}) from unit scale, where the networks start. "
                 f"{held_in} Model(input_scaling='auto'), the default, divides them by one number for the whole "
                 f"stream. That removes the unit and keeps the neurons' relative scales.",
@@ -822,7 +822,7 @@ def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
         )
         return
     warnings.warn(
-        "shift_windows=True has no effect here: no processor windows the streams, so "
+        "shift_windows=True has no effect here: no window cuts the signals, so "
         "there are no windows to move. "
         f"Set Training(shift_windows=False) to silence this warning.",
         UserWarning, stacklevel=user_stacklevel(),

@@ -80,9 +80,9 @@ its own epoch cannot make up for a budget they share.
 
 **Scope.**
 - Model and Training fields only. Split and estimator stay shared, because every
-  term must evaluate the same rows. Processing stays per stream
-  (`Processing(x=..., w=...)` already lets each stream be its own modality).
-  Processing per term would change the conditioning variable between the terms
+  term must evaluate the same rows. The reading of a signal stays per signal
+  (the record of each signal already lets each one be its own modality). A
+  reading per term would change the conditioning variable between the terms
   and break the chain rule.
 - Carried in the settings dictionary, so rigorous chunks, permutation nulls,
   both directions of transfer and the named quantities (which forward

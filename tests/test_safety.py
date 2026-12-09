@@ -396,7 +396,7 @@ def test_shift_windows_warns_when_no_processor_windows_the_streams():
     x = np.random.randn(500, 2).astype('float32')
     msgs = _shift_messages(x_data=x, y_data=x.copy(), mode='estimate',
                            training=Training(n_epochs=1, patience=1, shift_windows=True))
-    assert msgs and 'no processor windows the streams' in msgs[0]
+    assert msgs and 'no window cuts the signals' in msgs[0]
 
 
 @pytest.mark.parametrize('shift', [None, False])

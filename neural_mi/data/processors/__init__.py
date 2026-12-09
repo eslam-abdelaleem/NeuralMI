@@ -93,25 +93,22 @@ class Processor:
 # data is built.
 def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
     """Warn about what the spike processor does not read of a stream: the settings that only the other form
-    reads, when they differ from their defaults, and a time vector. Neither form reads a time vector."""
+    reads, when they differ from their defaults."""
     binned = s['bin_size'] is not None
     given = [n for n in PROCESSORS['spike'].unread(s) if s[n] != PROCESSOR_DEFAULTS['spike'][n]]
     if given:
         names = ', '.join(given)
         verb, pronoun = ('are', 'They') if len(given) > 1 else ('is', 'It')
         if binned:
-            advice = (f"With bin_size the processor bins the spikes into counts and reads {'none of them' if len(given) > 1 else 'it'}. "
+            advice = (f"With bin_size a window holds the counts of its bins, so nmi.Spikes() reads "
+                      f"{'none of them' if len(given) > 1 else 'it'}. "
                       f"{pronoun} {verb} read only without bin_size, where each window holds the spike times. "
                       f"Remove {'them' if len(given) > 1 else 'it'} or remove bin_size.")
         else:
-            advice = (f"Without bin_size the processor keeps the spike times and bins nothing. "
+            advice = (f"Without bin_size a window holds the spike times and bins nothing. "
                       f"{pronoun} {verb} read only with bin_size. "
                       f"Remove {'them' if len(given) > 1 else 'it'} or set bin_size.")
-        warnings.warn(f"Spike processor settings given but not used: {names}. {advice}",
-                      UserWarning, stacklevel=user_stacklevel())
-    if time is not None:
-        warnings.warn("A time vector was given for a spike stream and is not read. A spike stream needs none, "
-                      "because its values are the spike times. Remove the time vector of this stream.",
+        warnings.warn(f"Settings of nmi.Spikes() given but not used: {names}. {advice}",
                       UserWarning, stacklevel=user_stacklevel())
 
 

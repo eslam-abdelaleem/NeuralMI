@@ -1,18 +1,19 @@
 # neural_mi/places.py
 """One rule for a name that a place of the library does not have.
 
-A call writes the names of the library in five kinds of place: an argument of a function, a setting of a group or
-of a step, a setting of a stream, an option of an estimator and a key of a sweep grid. When a place does not have
-a name, the call stops with the ``TypeError`` of :func:`refuse`. Its message has one of three forms.
+A call writes the names of the library in four kinds of place: an argument of a function, a setting of a group,
+of a step or of a record of a signal, an option of an estimator and a key of a sweep grid. When a place does not
+have a name, the call stops with the ``TypeError`` of :func:`refuse`. Its message has one of three forms.
 
 1. Another place of the library has the name. The message says which place, with the form to write.
 2. No place has the name, and a name of the library is close to it. The message asks whether that name was meant.
 3. Neither. The message says that no part of the library has the name and where the names of the place are listed.
 
-Each place registers its names where it is defined: the named functions in :mod:`neural_mi.quantities`, the groups
-and the steps in :mod:`neural_mi.config` and the estimators in :mod:`neural_mi.estimators`. The settings of a stream
-and the keys of a grid come from the schemas of :mod:`neural_mi.defaults`. The rule reads the registers when it
-writes a message, so a module of a lower layer can refuse a name that only a higher layer knows.
+Each place registers its names where it is defined: the named functions in :mod:`neural_mi.quantities`, the
+groups, the steps and the records of a signal in :mod:`neural_mi.config` and the estimators in
+:mod:`neural_mi.estimators`. The keys of a grid come from the schemas of :mod:`neural_mi.defaults`. The rule reads
+the registers when it writes a message, so a module of a lower layer can refuse a name that only a higher layer
+knows.
 """
 import difflib
 from dataclasses import dataclass
@@ -23,7 +24,8 @@ from neural_mi.defaults import BASE_PARAMS_SCHEMA, PROCESSOR_PARAMS_SCHEMA
 # The arguments of each named function, in the order of its signature, and the arguments of its quantity.
 FUNCTIONS: Dict[str, Tuple[str, ...]] = {}
 OWN: Dict[str, Tuple[str, ...]] = {}
-# The settings of each group and step, and the argument of a call that takes an object of it.
+# The settings of each group, step and record of a signal, and the argument of a call that takes an object of it
+# (None for a record, which a call takes as a signal).
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
 ESTIMATORS: Dict[str, Tuple[str, ...]] = {}
@@ -51,25 +53,26 @@ def register_estimator(name: str, options: Sequence[str]) -> None:
     ESTIMATORS[name] = tuple(options)
 
 
-def stream_settings(kind: str) -> Tuple[str, ...]:
-    """The settings of a stream of the kind ``kind`` (``'continuous'``, ``'spike'`` or ``'categorical'``)."""
-    return tuple(PROCESSOR_PARAMS_SCHEMA[kind])
+# The arguments of a function that cuts windows: the window of the call.
+WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
 
 
 def grid_keys(function: str) -> Tuple[str, ...]:
-    """The keys that a sweep grid of ``function`` takes: the repeats, a setting of the schema, a setting of a stream
-    and an argument of the quantity of ``function``. ``function`` is ``'run'`` for a call of :func:`neural_mi.run`.
-    A key that a call must write elsewhere is refused later, with a message of its own."""
-    streams = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind])
-    return tuple(dict.fromkeys((REPEATS_KEY,) + tuple(BASE_PARAMS_SCHEMA) + streams + OWN.get(function, ())))
+    """The keys that a sweep grid of ``function`` takes: the repeats, a setting of the schema, a setting of a signal,
+    the window of a function that cuts windows and an argument of the quantity of ``function``. ``function`` is
+    ``'run'`` for a call of :func:`neural_mi.run`. A key that a call must write elsewhere is refused later, with a
+    message of its own."""
+    cuts = function == 'run' or 'window_size' in FUNCTIONS.get(function, ())
+    signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
+                    if cuts or name not in WINDOW_KEYS)
+    return tuple(dict.fromkeys((REPEATS_KEY,) + tuple(BASE_PARAMS_SCHEMA) + signals + OWN.get(function, ())))
 
 
 def _taken_elsewhere() -> set:
-    """The names that a function, a group, a step, an estimator or a stream has."""
+    """The names that a function, a group, a step, a record of a signal or an estimator has."""
     return ({p for parameters in FUNCTIONS.values() for p in parameters}
             | {s for settings, _ in CLASSES.values() for s in settings}
-            | {o for options in ESTIMATORS.values() for o in options}
-            | {s for kind in PROCESSOR_PARAMS_SCHEMA for s in PROCESSOR_PARAMS_SCHEMA[kind]})
+            | {o for options in ESTIMATORS.values() for o in options})
 
 
 def grid_only() -> Tuple[str, ...]:
@@ -84,18 +87,16 @@ def all_names() -> Tuple[str, ...]:
         [p for parameters in FUNCTIONS.values() for p in parameters]
         + [s for settings, _ in CLASSES.values() for s in settings]
         + [o for options in ESTIMATORS.values() for o in options]
-        + [s for kind in PROCESSOR_PARAMS_SCHEMA for s in PROCESSOR_PARAMS_SCHEMA[kind]]
         + list(grid_only())))
 
 
 def belongs(name: str) -> Dict[str, Tuple[str, ...]]:
-    """Every place of the library that has ``name``: the functions that take it, the groups and the steps that
-    have it as a setting, the estimators that have it as an option, the kinds of stream that have it as a setting
-    and, for a name that no other place has, the grid."""
+    """Every place of the library that has ``name``: the functions that take it, the groups, the steps and the
+    records of a signal that have it as a setting, the estimators that have it as an option and, for a name that no
+    other place has, the grid."""
     return {'functions': tuple(f for f, parameters in FUNCTIONS.items() if name in parameters),
             'classes': tuple(c for c, (settings, _) in CLASSES.items() if name in settings),
             'estimators': tuple(e for e, options in ESTIMATORS.items() if name in options),
-            'streams': tuple(k for k in PROCESSOR_PARAMS_SCHEMA if name in PROCESSOR_PARAMS_SCHEMA[k]),
             'grid': (name,) if name in grid_only() else ()}
 
 
@@ -132,11 +133,6 @@ def where(name: str, function: Optional[str] = None) -> str:
         estimators = _listed_as([repr(e) for e in found['estimators']])
         parts.append(f"It is an option of the estimator {estimators}, as in "
                      f"estimator=nmi.Estimator(name={first!r}, params={{{name!r}: ...}}).")
-    if found['streams']:
-        first = found['streams'][0]
-        kinds = _listed_as([repr(k) for k in found['streams']])
-        parts.append(f"It is a setting of a {kinds} stream, as in "
-                     f"processing=nmi.Processing(x={first!r}, x_params={{{name!r}: ...}}).")
     if found['grid']:
         parts.append(f"It is a key of sweep_grid, as in sweep_grid={{{name!r}: [...]}}.")
     return ' '.join(parts)
@@ -160,7 +156,7 @@ def function_place(function: str) -> Place:
 
 
 def class_place(cls: str) -> Place:
-    """The settings of the group or the step ``cls``."""
+    """The settings of the group, the step or the record of a signal ``cls``."""
     return Place(f"nmi.{cls}() has no setting `{{name}}`.", CLASSES[cls][0],
                  f"help(nmi.{cls}) lists the settings of nmi.{cls}().")
 
@@ -169,13 +165,6 @@ def estimator_place(estimator: str) -> Place:
     """The options of the estimator ``estimator``."""
     return Place(f"The estimator {estimator!r} has no option `{{name}}`.", ESTIMATORS[estimator],
                  "reference/PARAMETERS.md lists the options of each estimator.")
-
-
-def stream_place(kind: str, where: str) -> Place:
-    """The settings of a stream of the kind ``kind``. ``where`` names the settings in the message, as in
-    ``'Processing(x_params=...)'``."""
-    return Place(f"A {kind!r} stream has no setting `{{name}}` in {where}.", stream_settings(kind),
-                 "reference/PARAMETERS.md lists the settings of each kind of stream.")
 
 
 def grid_place(function: str) -> Place:

@@ -337,7 +337,7 @@ A trial trains its networks with their warnings off. A network of a trial that f
 ## Windowing and coverage
 
 **`... of the ... spikes of ... (...) are exactly at the start of their window`**
-A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`no_spike_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `start_pad_fraction=0.05` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `no_spike_value=-1.0` is the other way.
+A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`no_spike_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `nmi.Spikes(spikes, start_pad_fraction=0.05)` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `no_spike_value=-1.0` is the other way.
 
 **`shift_windows=True has no effect here: the rows start one step apart`**
 At `stride=1`, the rows of a quantity built by time offsets cover every step of
@@ -503,15 +503,7 @@ are built. Data stored in single precision with such an offset have already lost
 these digits.
 
 **`In ... of ..., more than Preprocessing(tie_share=...) of the values are one repeated value`**
-Some channels of a stream that the encoder scales channel by channel consist
-mostly of one value. Padded or sparse rows look like this, for example spike rows
-built by hand, sparse counts or the padding of a window with few events. Scaling
-moves the repeated value away from 0, where an encoder may take it for an event.
-Scaling also raises a channel that is quiet because it carries little to the
-level of the others. Rows processed by a spike processor (`Processing(x='spike')`
-and its kind) are instead divided by one number for the whole stream, so the
-padding stays at 0 and quiet neurons stay quiet. `Model(input_scaling='none')`
-leaves the rows as they are.
+Some channels of a stream that the encoder scales channel by channel consist mostly of one value. Padded or sparse rows look like this, for example spike rows built by hand, sparse counts or the padding of a window with few events. Scaling moves the repeated value away from 0, where an encoder may take it for an event. Scaling also raises a channel that is quiet because it carries little to the level of the others. The rows of a record of spikes (`nmi.Spikes`) are instead divided by one number for the whole stream, so the padding stays at 0 and quiet neurons stay quiet. `Model(input_scaling='none')` leaves the rows as they are.
 
 **`... of ... have heavy tails`**
 In these channels, the standard deviation exceeds `Preprocessing(tail_band=...)`
@@ -522,16 +514,8 @@ ranks to a normal distribution before the rows are built. This leaves every
 quantity unchanged. The entry above covers channels that are mostly one repeated
 value.
 
-**`The rows ...'s ... processor builds have a typical scale of ..., more than a factor of ... from unit scale`**
-The rows of a spike stream come from its processor, after any preprocessing. Here
-the encoders leave them as they are (`Model(input_scaling='none')`). The typical
-standard deviation of the rows lies more than a factor of
-`Preprocessing(scale_band=...)` from 1 in either direction. Spike times within a
-window are small numbers in seconds. Binned counts divided by the bin width
-(`normalize_bins`) are rates in the hundreds or thousands at fine bins. At such
-scales a clear dependence can come out as 0. The default
-`Model(input_scaling='auto')` divides the rows by one number for the whole
-stream.
+**`The rows of the spike signal ... have a typical scale of ..., more than a factor of ... from unit scale`**
+The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(input_scaling='none')`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(scale_band=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`normalize_bins`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(input_scaling='auto')` divides the rows by one number for the whole stream.
 
 **`Preprocessing(time=...) filters each channel by its own past, which changes what ... measures`**
 Filtering each process invertibly by its own past leaves the rate quantities
@@ -542,17 +526,11 @@ information between the whitened streams is not the information between the
 original ones. Use it with another quantity only when that is the quantity that
 you want.
 
-**`Preprocessing leaves ..., a ... stream, as it is`**
-A spike-time or categorical stream has no continuous values to transform. Its
-rows come from its processor. The settings of the processor determine their
-values (`bin_size` and `normalize_bins` for spikes, `encoding` for categories).
-For a spike stream, the default `Model(input_scaling='auto')` divides the rows
-that an encoder receives by one number for the whole stream.
+**`Preprocessing leaves ..., a ... signal, as it is`**
+A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `normalize_bins` for spikes, `encoding` for labels). For spikes, the default `Model(input_scaling='auto')` divides the rows that an encoder receives by one number for the whole signal.
 
 **`Preprocessing(time=...) leaves ... as it is in time`**
-The stream came as rows that were already built (three or more dimensions), so
-there is no single series to filter. It still takes the channel transform. Pass
-the series instead and let a processor or a named quantity build the rows.
+The stream came as rows that were already built (three or more dimensions), so there is no single series to filter. It still takes the channel transform. Pass the series instead, so that the window of the call or a named quantity builds the rows.
 
 **`Preprocessing applies ..., a transform of your own`**
 The library cannot check what a transform of your own does to the information in
@@ -685,18 +663,8 @@ one width. For example, `hidden_dim=[32]` with `n_layers=3` gives one hidden lay
 message then names `hidden_dim=32` and `n_layers=3` for three hidden layers of that width. For
 layers of different widths, pass a list with one width for each layer and no depth.
 
-**`Spike processor settings given but not used: ...`**
-The spike processor has two forms, and each reads only some of its settings. With
-`bin_size`, `max_spikes_per_window`, `no_spike_value`, `exclude_bursty_neurons`
-and `burst_threshold_multiplier` are not read, because the windows hold counts.
-Without `bin_size`, `normalize_bins` is not read, because the windows hold spike
-times. The message names the settings that were given with the other form and says
-which form reads them. A value that equals its default is not reported.
-
-**`A time vector was given for a spike stream and is not read`**
-A spike stream needs no time vector, because its values are the spike times. Neither
-form of the spike processor reads one, so the estimate is the same with and without
-it. Remove `x_time`, `y_time` or `w_time` of the spike stream.
+**`Settings of nmi.Spikes() given but not used: ...`**
+A record of spikes is read in one of two forms, and each form reads only some of the settings. With `bin_size`, `max_spikes_per_window`, `no_spike_value`, `exclude_bursty_neurons` and `burst_threshold_multiplier` are not read, because the windows hold counts. Without `bin_size`, `normalize_bins` is not read, because the windows hold spike times. The message names the settings that were given with the other form and says which form reads them. A value that equals its default is not reported.
 
 **`These settings have no effect in this call and are ignored: ...`**
 Each listed setting applies only with an encoder, a critic or a switch that this
@@ -743,11 +711,8 @@ A setting given explicitly at its default value does not count. A `sweep_grid`
 over a setting that has no effect is refused before any work, because every
 configuration would train the same networks.
 
-**`shift_windows=True has no effect here: no processor windows the streams`**
-The rows of the call cannot move, because no processor windows the streams (the
-rows were passed in already built). Shifting moves the rows that a processor cuts
-from raw streams, in every mode except transfer entropy
-([USING.md](USING.md#window-shifting)).
+**`shift_windows=True has no effect here: no window cuts the signals`**
+The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every mode except transfer entropy ([USING.md](USING.md#window-shifting)).
 
 **`drop_empty_windows=True has no effect on stream ... here`**
 A quantity defined by time offsets keeps every window in the rows that it builds,
@@ -806,12 +771,10 @@ category also covers the count. For a log message it is a log line at the same
 level.
 
 **`Lag on pre-processed data with shape .... Axis 0 counts windows`**
-The data were already windowed, so a lag of $n$ shifts by $n$ windows and
-therefore by $n$ times `step_size` samples. To lag in samples, pass unwindowed
-data with a `Processing`.
+The data were already windowed, so a lag of $n$ shifts by $n$ windows and therefore by $n$ times `step_size` samples. To lag in samples, pass the recording itself with a window of the call, as in `mi(x, y, window_size=..., lag=...)`.
 
-**`Lag units for '...' data are ambiguous without a sample_rate`**
-The lag is taken as a number of samples. With a `sample_rate`, it is in seconds.
+**`Lag units of a ... signal are ambiguous without a sample_rate`**
+The lag is taken as a number of samples. With a `sample_rate`, as in `nmi.Continuous(data, sample_rate=...)`, it is in seconds.
 
 **`MI never dropped below ...% of baseline`**
 No coding precision can be reported, because the MI never fell below the threshold at the levels of `corruption_levels`. Extend `corruption_levels` upward.

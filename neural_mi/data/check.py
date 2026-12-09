@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
+from neural_mi.config import SIGNALS
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.data.processors import stream_kind_of
@@ -143,7 +144,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         # times passed without a processor count as a spike stream.
         processor = processors.get(name)
         if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
-            parts.append(f"{name}: {processor or 'spike'}, rows built by its processor")
+            parts.append(f"{name}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() builds")
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)
@@ -198,9 +199,9 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
-                    f"Spike rows that a spike processor builds, such as Processing(x='spike') for X, are divided "
-                    f"by one number for the whole stream instead, so the padding stays at 0 and quiet neurons stay "
-                    f"quiet. Model(input_scaling='none') leaves the rows as they are.",
+                    f"The rows of a record of spikes (nmi.Spikes) are divided by one number for the whole stream "
+                    f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(input_scaling='none') "
+                    f"leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > tail_band) & np.isfinite(ratio) & (tied <= tie_share)].tolist()
             if heavy:

@@ -350,7 +350,7 @@ def test_static_x_with_windowed_y_raises_clear_error():
     the windowing code expecting get_temporal_extent() on both sides."""
     x_data = np.random.randn(1000, 1, 1).astype(np.float32)  # already pre-processed
     y_data = np.random.randn(1000, 1).astype(np.float32)     # raw, needs windowing
-    with pytest.raises(ValueError, match="cannot share a call with a windowed one"):
+    with pytest.raises(ValueError, match="cannot share a call with a signal that a window cuts"):
         create_dataset(x_data, nmi.Continuous(y_data, sample_rate=100), window_size=0.5)
 
 
@@ -704,7 +704,7 @@ _SPIKE_FORM_SETTINGS = [
     ('burst_threshold_multiplier', 2.0, 'bin_size', 0.1),
     ('normalize_bins', True, None, None),
 ]
-_SETTING_NOT_READ = "Spike processor settings given but not used"
+_SETTING_NOT_READ = "Settings of nmi.Spikes() given but not used"
 
 
 def _setting_warnings(caught):

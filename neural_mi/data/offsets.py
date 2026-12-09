@@ -3,9 +3,9 @@
 
 Every such quantity is :math:`I(A; B \\mid C)` for a choice of processes and
 offsets in each group, a spec (:func:`build_offset_arrays`).
-Its streams reach the builder as ``(T, C)`` series in one of two ways: as
-given, when they are regularly sampled already, or through ``processing=``,
-which puts every stream on one grid of rows one step wide that tile time
+Its streams reach the builder as ``(T, C)`` series in one of two ways. Series
+that are regularly sampled already come as given. Records of signals put every
+stream on one grid of rows one step wide that tile time
 (:func:`one_step_series`). A row of that grid without a sample of its own is
 missing (:class:`MissingRows`), and a row of a quantity that reads a missing row
 is dropped. The rows a spec builds carry their geometry
@@ -201,11 +201,12 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
                   if name in read and name in marks and period > missing.step * (1 + 1e-6)}
         if slower:
             name, period = max(slower.items(), key=lambda item: item[1])
-            fix = (f"Stream '{name}' has one sample every {period:g}. The grid steps by {missing.step:g}, so only "
-                   f"some of its rows have a sample of their own. A step of {period:g} gives every row of stream "
-                   f"'{name}' a sample. It needs a window_size of {period:g} for every stream and a bin_size of "
-                   f"{period:g} for a spike stream. interpolation_method='linear' in the settings of stream "
-                   f"'{name}' reads a value for each row between its samples instead.")
+            fix = (f"Stream '{name}' has one sample every {period:g}. The grid steps by {missing.step:g}, the "
+                   f"shortest time step of the signals, so only some of its rows have a sample of their own. When "
+                   f"the faster signals are spike signals, nmi.Spikes(data, bin_size={period:g}) gives each of them "
+                   f"the step of stream '{name}'. Every row then has a sample. "
+                   f"nmi.Continuous({name}, interpolation_method='linear') reads a value for each row between the "
+                   f"samples of stream '{name}' instead.")
         else:
             fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
                    f"holes is that long.")
@@ -536,34 +537,20 @@ def grid_rows(specs):
 def one_step_series(specs, caller: str) -> Tuple['OrderedDict[str, Any]', Optional[MissingRows], int]:
     """Every stream on one grid of rows one step wide that tile time, as ``(T, C)`` series, with the rows
     that have no sample of their own (:class:`MissingRows`) and the rows that an interpolation reads beyond a
-    row (its reach, :func:`spec_geometry`): the one way ``processing=`` reaches a quantity defined by time
+    row (its reach, :func:`spec_geometry`): the one way the records of signals reach a quantity defined by time
     offsets.
 
-    An offset counts rows, so a row has to be one time step, and the rows have
-    to tile time. With rows wider than one step an offset of one row would skip
-    the steps inside a row, and with rows that overlap it would reach back into
-    the row before, so a present would share samples with its own past. A
-    resolution-1 grid gives one bin per row for spikes and one sample per row
-    for continuous data. A categorical stream spends its trailing axis on
-    categories, which cannot be flattened without changing what a lag means, so
-    it is refused.
+    An offset counts rows, so a row has to be one time step. The engine reads every record at its time step: one
+    bin of spikes and one sample of a continuous signal. A categorical signal spends the last axis of its rows on
+    its categories. Such rows cannot be flattened without changing what a lag means, so they are refused.
     """
     rows, grid, missing, reach = grid_rows(specs)
     wide = {n: r.shape[-1] for n, r in rows.items() if r.shape[-1] != 1}
     if wide:
         raise ValueError(
-            f"{caller} needs a grid whose rows are one time step wide. "
-            f"{sorted(wide)} came back wider than that ({wide}). Set each stream's "
-            f"window_size to one step (bin_size for spikes, 1/sample_rate for "
-            f"continuous). A categorical stream cannot satisfy this because its "
-            f"encoder uses that axis for categories."
-        )
-    if grid is not None and grid.overlapping:
-        raise ValueError(
-            f"{caller} needs a grid whose rows tile time. Its windows of {grid.span:g} start "
-            f"every {grid.step:g}, so neighbouring rows share samples and an offset of one row "
-            f"reaches back into the row before. Leave step_size and step_fraction unset, so that the "
-            f"rows step by one window."
+            f"{caller} reads one row for each time step. The rows of {_named(sorted(wide))} are wider than one "
+            f"step ({wide}), because a categorical signal spends the last axis of its rows on its categories. "
+            f"{caller} cannot read such rows."
         )
     reach_rows = int(np.ceil(reach / grid.step - 1e-9)) if grid is not None and reach else 0
     return OrderedDict((n, r.squeeze(-1)) for n, r in rows.items()), missing, reach_rows

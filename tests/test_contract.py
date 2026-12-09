@@ -84,7 +84,7 @@ REFUSED = {
     ('dimensionality', 'repeats'): "n_restarts",
     ('dimensionality', 'configs'): "embedding_dims",
     ('dimensionality', 'both'): "n_restarts",
-    ('transfer', 'processor'): "No stream in this call has a processor that reads it",
+    ('transfer', 'processor'): r"sweep_grid of transfer_entropy\(\) takes no key `window_size`",
 }
 # precision trains one baseline network for each configuration, and its noise samples are its repeats.
 REFUSED.update({('precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
@@ -173,7 +173,7 @@ def _check(result, mode, grid_name):
 def test_every_mode_follows_the_contract(mode, grid_name):
     refusal = REFUSED.get((mode, grid_name))
     if refusal is not None:
-        with pytest.raises(ValueError, match=refusal):
+        with pytest.raises((ValueError, TypeError), match=refusal):
             _run(mode, grid_name)
         return
     _check(_run(mode, grid_name), mode, grid_name)
@@ -227,7 +227,8 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
 
 def test_a_key_of_a_signal_that_no_signal_has_is_refused():
     x, y, _ = _data()
-    with pytest.raises(ValueError, match="No stream in this call has a processor"):
+    with pytest.raises(ValueError, match=r"sweep_grid varies `bin_size`, a setting of nmi.Spikes\(\)\. No signal "
+                                         r"of this call has this setting"):
         nmi.mi(x, y, sweep_grid={'bin_size': [0.01, 0.02]}, **_COMMON)
 
 

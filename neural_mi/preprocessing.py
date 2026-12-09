@@ -30,6 +30,7 @@ import torch
 from scipy.signal import lfilter
 from scipy.stats import norm
 
+from neural_mi.config import SIGNALS
 from neural_mi.data.processors import stream_kind_of
 from neural_mi.messages import user_stacklevel
 
@@ -388,18 +389,18 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
             kind = processor or 'spike'
             settings = ("its bin_size and normalize_bins" if kind == 'spike' else "its encoding")
             warnings.warn(
-                f"Preprocessing leaves {name}, a {kind} stream, as it is: its rows come from its "
-                f"processor, whose own settings ({settings}) set their values."
-                + (" Model(input_scaling='auto'), the default, divides the rows of a spike stream by one "
-                   "number for the whole stream inside the network." if kind == 'spike' else ""),
+                f"Preprocessing leaves {name}, a nmi.{SIGNALS[kind].__name__}() signal, as it is. The "
+                f"settings of its record ({settings}) set the values of its rows."
+                + (" Model(input_scaling='auto'), the default, divides the rows of a spike signal by one "
+                   "number for the whole signal inside the network." if kind == 'spike' else ""),
                 UserWarning, stacklevel=user_stacklevel())
             continue
         array = _as_array(data)
         if array.ndim > 2 and transforms['time'] is not None:
             warnings.warn(
                 f"Preprocessing(time=...) leaves {name} as it is in time: it arrived as rows built "
-                f"already, {tuple(array.shape)}, and has no single series to filter. Pass the series, "
-                f"and let a processor or a named quantity build the rows.",
+                f"already, {tuple(array.shape)}, and has no single series to filter. Pass the series, so "
+                f"that the window of the call or a named quantity builds the rows.",
                 UserWarning, stacklevel=user_stacklevel())
         columns, layout = _channels_last(array)
         marks = None if missing is None or missing.get(name) is None else np.asarray(missing[name], dtype=bool)

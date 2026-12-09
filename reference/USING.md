@@ -59,14 +59,7 @@ The held-out samples determine the epoch, so the library tells you when there ar
 fewer of them than one training batch. The data check that runs before training
 says so, as does every message about the held-out curve.
 
-Every setting belongs to a config object: `Processing` for how the raw data are
-processed, `Model` for the networks, `Training` for the optimisation loop,
-`Split` for the training and held-out sets, `Estimator` for the bound, `Output`
-for units and extras, and one config for each analysis mode. Every config is
-optional and can be replaced by a plain `dict` with the same keys. The values in
-the example below only show where each setting goes. The library is tested and
-documented with its defaults, so they are a reasonable starting point for any
-data.
+Every setting belongs to a config object: `Model` for the networks, `Training` for the optimisation loop, `Split` for the training and held-out sets, `Estimator` for the bound and `Output` for units and extras. How to read a signal belongs to the record of the signal ([Signals](#signals)). Every config is optional. A plain `dict` in place of a config stops the call with the object to write. The values in the example below only show where each setting goes. The library is tested and documented with its defaults, so they are a reasonable starting point for any data.
 
 ```python
 from neural_mi import Model, Training, Split, Output
@@ -211,7 +204,7 @@ result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: a parameter of a processor, such as `window_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(mode=...)` becomes `split_mode` and `Split(gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(mode=...)` becomes `split_mode` and `Split(gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
 
 The grid refuses four kinds of key, because each would run the same call under
 different labels:
@@ -222,13 +215,7 @@ different labels:
 - a setting that nothing in the call reads, such as `embedding_dim` under the
   concat critic
 
-A fixed setting that nothing reads is ignored with a warning instead. Each
-configuration of a grid computes what a separate call with its settings computes.
-Processor parameters, `input_scaling` and `shift_windows` change how the call
-prepares its data, so a grid over one of them prepares the data once for each of
-its values. Before you commit to a rigorous run, sweep the capacity of the network
-(`embedding_dim`, `hidden_dim`, `n_layers`) and `n_epochs` to find a
-configuration whose estimate no longer changes.
+A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes. The window, the settings of a record, `input_scaling` and `shift_windows` change how the call prepares its data, so a grid over one of them prepares the data once for each of its values. Before you commit to a rigorous run, sweep the capacity of the network (`embedding_dim`, `hidden_dim`, `n_layers`) and `n_epochs` to find a configuration whose estimate no longer changes.
 
 ### `rigorous`
 
@@ -283,15 +270,7 @@ held-out part of a chunk can no longer fill one evaluation batch, because the
 rungs beyond that point are noise that a straight line can still pass through.
 `Training(min_reliable_samples=...)` moves the point at which the run warns.
 
-With repeats, `mi_mean` and `mi_std` are the mean and the spread of the
-extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable
-fits. `dataframe['mi_error']` is filled only for a single repeat, because the
-intervals of repeats that share data cannot be combined. Rows in time order (the
-windows that a processor cut, the rows that a named quantity builds and the
-histories of transfer entropy) are cut into the same contiguous chunks for every
-repeat and every quantity. Other rows are reordered at random for each repeat,
-since the library cannot know whether an array that you pass in already built is
-in time order. `Rigorous(temporal_chunking=True)` tells it that the array is.
+With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(temporal_chunking=True)` tells it that the array is.
 `runs['chunking_mode']` records which chunking was used.
 
 ### `lag`
@@ -308,13 +287,10 @@ result.plot()
 ### `coding_precision`
 
 ```python
-from neural_mi import Processing
-
-result = nmi.coding_precision(spikes, behaviour,
+result = nmi.coding_precision(nmi.Spikes(spikes), nmi.Continuous(behaviour, timestamps=behaviour_t),
+                              window_size=0.05,
                               corruption_levels=[0.001, 0.002, 0.005, 0.01, 0.02, 0.05],
-                              threshold_fraction=[0.9, 0.5],
-                              processing=Processing(x='spike', x_params={'window_size': 0.05},
-                                                    y='continuous', y_time=behaviour_t))
+                              threshold_fraction=[0.9, 0.5])
 result.get('baseline_mi')
 result.get('coding_precision')               # None when MI never fell below the threshold
 result.get('precision_thresholds')           # one entry per fraction
@@ -362,13 +338,7 @@ components. A factor of `Training(amplification_threshold=...)` or more triggers
 a warning, because a difference that small should be interpreted together with
 its components ([THEORY.md](THEORY.md#amplification)).
 
-The joint term takes X and W as a pair and encodes each part on its own branch
-([The encoder of a difference](#the-encoder-of-a-difference)). X and W therefore
-need not share a channel count, a window length or a modality. A spike X with a
-continuous W works, and so do rows of W that were built before the call with
-their own window length. When a processor windows W, W shares the grid of X and
-Y, including their window and step
-([One grid for every stream](#one-grid-for-every-stream)).
+The joint term takes X and W as a pair and encodes each part on its own branch ([The encoder of a difference](#the-encoder-of-a-difference)). X and W therefore need not share a channel count, a window length or a modality. A spike X with a continuous W works, and so do rows of W that were built before the call with their own window length. When the window of the call cuts W, W shares the grid of X and Y ([One grid for every signal](#one-grid-for-every-signal)).
 
 ### `interaction_information`
 
@@ -397,13 +367,7 @@ Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{
 
 `conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. `details[config_id]['n_samples']` gives the number of history windows that were built.
 
-The library builds the histories row by row from input series of shape
-`(T, n_channels)`. With `processing=`, every stream is first put on one grid whose
-rows are one time step wide and cover time without gaps
-([one grid](#one-grid-for-every-stream)). `window_size` must then be one step:
-`bin_size` for spikes and one sample for continuous data. Leave `step_size`
-unset. Categorical streams use the last axis for their categories, so they are
-refused.
+The library builds the histories row by row from input series of shape `(T, n_channels)`. Records of signals are first put on one grid whose rows are one time step wide and cover time without gaps ([One grid for every signal](#one-grid-for-every-signal)). The step of a record is the `bin_size` of spikes and one sample of a continuous signal. Categorical signals use the last axis of their rows for their categories, so they are refused.
 
 ### `pairwise`
 
@@ -462,12 +426,7 @@ different window shift at every epoch. `mi_std` measures how much the procedure
 varies over these repeats. It says nothing about how the estimate would change
 on a new recording.
 
-A configuration grid runs every combination of its keys. The keys can be
-settings of any config or processor parameters such as `window_size`,
-`step_size` or `bin_size`. The library windows the data separately for every
-value of a processor parameter. It refuses a processor parameter that no
-processor of the call reads. Values given as lists come back as tuples in `runs`
-and `dataframe`.
+A configuration grid runs every combination of its keys. The keys can be settings of any config, the window of the call (`window_size`, `step_size`) or settings of a record of a signal, such as `bin_size`. The library windows the data separately for every value of such a key. It refuses a setting of a record that no signal of the call has. Values given as lists come back as tuples in `runs` and `dataframe`.
 
 ### Choosing between configurations
 
@@ -571,14 +530,7 @@ core would compete for the cores. The small networks that are typical here would
 then train more slowly in parallel than with one thread each. Setting
 `OMP_NUM_THREADS` before the call keeps your own count.
 
-The terms of a difference quantity (conditional MI, transfer entropy,
-interaction information and the named quantities built on them) are separate
-trainings on the same rows. They use one plan of every stream that the quantity
-reads ([One grid for every stream](#one-grid-for-every-stream)). Every term of a
-repeat draws its split, its evaluation rows and its shifts from generators that
-are seeded alike, whether or not a seed is passed to the call. Each task reports
-which rows it used. The library would refuse a repeat whose terms used different
-rows.
+The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named quantities built on them) are separate trainings on the same rows. They use one plan of every stream that the quantity reads ([One grid for every signal](#one-grid-for-every-signal)). Every term of a repeat draws its split, its evaluation rows and its shifts from generators that are seeded alike, whether or not a seed is passed to the call. Each task reports which rows it used. The library would refuse a repeat whose terms used different rows.
 
 A script that runs with `n_workers` above 1 needs a `__main__` guard. The
 workers start by re-importing the module that launched them, so a top-level
@@ -595,53 +547,46 @@ A notebook needs no guard because its kernel is never re-imported.
 
 ## Preparing the data
 
-### Processors
+### Signals
 
-`Processing` names the processor for each raw stream. Without a processor, the
-library treats the data as already windowed.
+A record says what a signal is and how to read it. Pass the data in the record of its kind. The window of the call (`window_size`) cuts every signal into rows. A plain array of one or two dimensions is a continuous signal without a clock when the call has a window. Without a window the library takes a plain array as rows that are built already.
 
-| data | processor | raw shape |
+| data | record | data shape |
 |---|---|---|
-| continuous signals (LFP, EEG, calcium) | `'continuous'` | `(n_timepoints, n_channels)` |
-| spike trains | `'spike'` | a list with one array of spike times per neuron |
-| discrete states | `'categorical'` | `(n_timepoints, n_channels)` of labels |
+| continuous signals (LFP, EEG, calcium) | `nmi.Continuous(data)` | `(n_timepoints, n_channels)` |
+| spike trains | `nmi.Spikes(spike_times)` | a list with one array of spike times per neuron |
+| discrete states | `nmi.Categorical(labels)` | `(n_timepoints, n_channels)` of labels |
 | already windowed | none | `(n_samples, n_channels)` or `(n_samples, n_channels, window)` |
 | image-like | none | `(N, C, H, W)`, passed through unchanged |
 
 ```python
-from neural_mi import Processing
-
-processing = Processing(x='spike', x_params={'window_size': 0.1, 'bin_size': 0.01},
-                        y='continuous', y_params={'window_size': 0.1, 'sample_rate': 1000},
-                        y_time=behaviour_t)
-result = nmi.mi(spike_times, behaviour, processing=processing)
+result = nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
+                nmi.Continuous(behaviour, timestamps=behaviour_t),
+                window_size=0.1)
 ```
 
-Every processor turns its stream into a tensor of windows of shape `(n_windows,
-n_channels, width)`. Already windowed 2-D data get a last axis of size 1. 4-D
-data are passed on unchanged for `embedding_model='cnn2d'` and the image
-augmentations.
+Every signal that the window cuts becomes a tensor of windows of shape `(n_windows, n_channels, width)`. Already windowed 2-D data get a last axis of size 1. 4-D data are passed on unchanged for `embedding_model='cnn2d'` and the image augmentations. A record keeps the data and the settings and checks nothing when it is built. The call that receives it reads it. [PARAMETERS.md](PARAMETERS.md#the-records-of-a-signal) lists the settings of each record.
 
 Categorical labels of an integer type are used as they are and must be
 non-negative. Labels of another numeric type are mapped to $0, \dots, n-1$ in
 sorted order with a warning. Text labels are refused.
 
-The width of a window depends on the processor:
+The width of a window depends on the kind of signal:
 
-| processor | width of a window of `window_size=w` |
+| signal | width of a window of `window_size=w` |
 |---|---|
 | continuous | $\lceil w / p \rceil$ recorded samples that follow each other, for one sample every $p$ |
 | categorical | the number of categories, under `encoding='majority_vote'` and `'probability'`; categories times samples under `'full_trajectory'` |
-| spike, spike times | `max_spikes_per_window`, set by the densest window |
-| spike, with `bin_size` | $\lceil w / \mathrm{bin\_size} \rceil$ bins |
+| spikes, spike times | `max_spikes_per_window`, set by the densest window |
+| spikes, with `bin_size` | $\lceil w / \mathrm{bin\_size} \rceil$ bins |
 
-A window that starts on a sample contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A window of a continuous stream that starts between two samples holds as many samples, from the sample nearest to its start ([One grid for every stream](#one-grid-for-every-stream)). A log message gives the number of samples whenever a window or a step is not a whole number of samples.
+A window that starts on a sample contains every sample whose time stamp falls inside it. A window of 0.5 s that starts on a sample of 25 Hz data therefore holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples, although 0.5 s is 12.5 sample periods. A window of a continuous signal that starts between two samples holds as many samples, from the sample nearest to its start ([One grid for every signal](#one-grid-for-every-signal)). A log message gives the number of samples whenever a window or a step is not a whole number of samples.
 
 `x_window_width` and `y_window_width` on the rows that `create_dataset` returns give the widths directly.
 
 ### Units of time
 
-A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. A window of a continuous stream on the grid starts with the sample nearest to its start, so the windows of the 30 Hz stream start up to about half a sample period away from the grid. A line of the log gives the largest distance and the steps that are a whole number of samples of every stream. The lags of `lag=` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
+A signal with `timestamps` is windowed in the units of its time stamps. A continuous or categorical signal with a `sample_rate` but no time stamps is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical signal with neither is windowed in samples. A plain array is windowed in samples too. Spike times are taken as seconds, so a record of spikes has no `timestamps`. `window_size` and `step_size` are in these units. Signals with different sample rates share one window and one step in time. When the step is a whole number of samples in every signal, each signal is cut by its own sample numbers. Otherwise the windows are placed on one grid in time. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. A window of a continuous signal on the grid starts with the sample nearest to its start, so the windows of the 30 Hz signal start up to about half a sample period away from the grid. A line of the log gives the largest distance and the steps that are a whole number of samples of every signal. The lags of `lag=` are in seconds for spike times and for signals with a `sample_rate`. Every other signal counts its lags in samples even when it has time stamps. On data that are already windowed, a lag counts windows. The library warns when this happens.
 
 `step_size` sets how far each window moves on, in the unit of `window_size`. `step_fraction` sets the same step as a fraction of `window_size`. A call that sets both stops, because both write the step between two windows.
 
@@ -654,20 +599,20 @@ A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of
 
 `step_fraction=0.25` keeps an overlap of 75% at every window size. A step longer than the window leaves the samples between two windows unread.
 
-### One grid for every stream
+### One grid for every signal
 
-All the streams of a call are windowed on one grid (the *row plan* of the call). The grid starts at the latest start among the streams and ends at the earliest end. When a continuous or categorical stream is part of the call, the grid starts on a sample of the first such stream in the order of the call. A window is kept only where every stream has data. A window covers the same interval in X, Y and W. Each stream keeps its own processor, parameters and clock:
+All the signals of a call are windowed on one grid (the *row plan* of the call). The grid starts at the latest start among the signals and ends at the earliest end. When a continuous or categorical signal is part of the call, the grid starts on a sample of the first such signal in the order of the call. A window is kept only where every signal has data. A window covers the same interval in X, Y and W. Each signal keeps its own kind, settings and clock:
 
 ```python
-processing = Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
-                        y='continuous', y_time=pos_t,
-                        w='categorical', w_time=pos_t)
-result = nmi.conditional_mi(spikes, position, given=direction, processing=processing)
+result = nmi.conditional_mi(nmi.Spikes(spikes, bin_size=0.1),
+                            nmi.Continuous(position, timestamps=pos_t),
+                            given=nmi.Categorical(direction, timestamps=pos_t),
+                            window_size=1.0)
 ```
 
-When Y and W name no processor, they use the processor of X. When they are given no parameters, they use the parameters of X. A stream that falls back to the parameters of X keeps only the keys that its own processor takes. Parameters given to a stream are its own and are not merged with those of X. Every setting is resolved once for the whole call, from these rules and the defaults (`data.plan.resolve_streams`). A setting that the processor of a stream does not take is refused there.
+Each signal has its own description, so two signals of one kind are each written out, as in `nmi.Continuous(x, sample_rate=1000)` and `nmi.Continuous(y, sample_rate=1000)`. Every setting is resolved once for the whole call, from the records and the defaults (`data.plan.resolve_streams`). A record refuses a setting that its kind does not have when it is built.
 
-A stream passed as rows that are already built (a 3-D array) has no raw series to process and inherits nothing. Rows built in advance cannot share a call with a windowed stream, because they have no time axis to align windows against. Every stream is therefore either processed by a processor or passed already built. When some streams need building, the row plan of the call builds the rows of every stream on one grid. Rows built in advance must also match every other stream row for row. Streams whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of X, so the library refuses a stream that asks for another window or for a step of another length. `nmi.offset_quantity` places a stream at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
+Rows passed in already built (a 3-D array) have no raw series to cut. They cannot share a call with a signal that the window cuts, because they have no time axis to align windows against. Every signal is therefore either cut by the window of the call or passed already built. When some signals need cutting, the row plan of the call builds the rows of every signal on one grid. Rows built in advance must also match every other signal row for row. Signals whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of the call. `nmi.offset_quantity` places a signal at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
 
 Every term of a quantity uses the rows of the plan and only selects its streams.
 For example, the conditioning term of conditional MI uses W and Y on the same
@@ -684,12 +629,12 @@ Every result reports the share of the windows that the call kept (`window_retent
 
 ### Interpolation of a continuous stream
 
-By default a window of a continuous stream holds recorded samples ([One grid for every stream](#one-grid-for-every-stream)). `interpolation_method` in the settings of a stream asks for values between its samples instead. Each value is then read at the time of its slot. The slots of a window lie one period apart, from the start of the window on. A window is dropped when one of its slots lies in a hole, before the first sample or after the last one. `gap_multiple` says how long a pause an interpolation may cross. At the default of 1.5 it fills no missing sample.
+By default a window of a continuous signal holds recorded samples ([One grid for every signal](#one-grid-for-every-signal)). `interpolation_method` of `nmi.Continuous` asks for values between its samples instead. Each value is then read at the time of its slot. The slots of a window lie one period apart, from the start of the window on. A window is dropped when one of its slots lies in a hole, before the first sample or after the last one. `gap_multiple` says how long a pause an interpolation may cross. At the default of 1.5 it fills no missing sample.
 
 ```python
-processing = Processing(x='continuous', x_time=t_lfp, x_params={'window_size': 0.5},
-                        y='continuous', y_time=t_speed,
-                        y_params={'window_size': 0.5, 'interpolation_method': 'linear', 'gap_multiple': 2.5})
+result = nmi.mi(nmi.Continuous(lfp, timestamps=t_lfp),
+                nmi.Continuous(speed, timestamps=t_speed, interpolation_method='linear', gap_multiple=2.5),
+                window_size=0.5)
 ```
 
 The library offers three kinds by name. The numbers come from a model of a smooth signal with noise. Every reading has an exact value in that model.
@@ -708,15 +653,7 @@ A line of the log gives the number of the values of the kept windows that are no
 
 ### Silent spike windows
 
-`drop_empty_windows=True` is the one default that changes the data. It drops
-spike windows that contain no spikes, so the MI is estimated in bits per active
-window over the windows in which the population fired. It is the default
-because, in spike times, silence looks the same as a stretch without recording.
-A row is kept only where every spike stream of the call fired, in every term.
-`x_params={'drop_empty_windows': False}` keeps silent windows and estimates the
-MI in bits per window. Whether the population is active can itself carry
-information, so neither quantity is a rescaled version of the other
-([THEORY.md](THEORY.md#silent-windows)).
+`drop_empty_windows=True` is the one default that changes the data. It drops spike windows that contain no spikes, so the MI is estimated in bits per active window over the windows in which the population fired. It is the default because, in spike times, silence looks the same as a stretch without recording. A row is kept only where every spike signal of the call fired, in every term. `nmi.Spikes(spike_times, drop_empty_windows=False)` keeps silent windows and estimates the MI in bits per window. Whether the population is active can itself carry information, so neither quantity is a rescaled version of the other ([THEORY.md](THEORY.md#silent-windows)).
 
 Keeping silent windows is safe only when the whole extent was observed, because
 in spike times a stretch without spikes looks the same as a stretch without
@@ -770,14 +707,7 @@ oscillation under larger private ones, `mi_rate` came close to the exact rate
 after whitening but gave 0 or failed without it. Every other quantity changes
 under the filter, so a call for any of them warns.
 
-Spike-time and categorical streams take neither transform, because their
-processors set their rows. The encoders then scale what they receive
-([The scale of the rows](#the-scale-of-the-rows)). Arrays passed in as rows take
-only the channel transform. To write a transform of your own, subclass
-`nmi.preprocessing.Transform`. The subclass declares its `domain` (`'channel'`
-or `'time'`), learns from a stream in `fit` and applies itself in `transform`,
-both on `(n, n_channels)` arrays. The library warns that it cannot check whether
-your transform keeps the information.
+Spike times and categorical signals take neither transform, because their records set their rows. The encoders then scale what they receive ([The scale of the rows](#the-scale-of-the-rows)). Arrays passed in as rows take only the channel transform. To write a transform of your own, subclass `nmi.preprocessing.Transform`. The subclass declares its `domain` (`'channel'` or `'time'`), learns from a stream in `fit` and applies itself in `transform`, both on `(n, n_channels)` arrays. The library warns that it cannot check whether your transform keeps the information.
 
 Every call also checks its streams after any preprocessing and before rows are
 built. This check changes nothing. It warns about non-finite or constant
@@ -790,7 +720,7 @@ its own past predicts, together with the option that would help.
 
 By default, `Training(shift_windows=True)` moves the windows of the training rows at every epoch, so that the network sees many sets of window boundaries. The rows stay the same rows. At each epoch the library draws one offset within one step and starts the windows of every stream that much later. X, Y and W therefore move together. Every term of a difference also moves its rows by the same offset at the same epoch. The grid leaves one step at its end for the shift. Rows cut by sample number that start one sample apart never move, because a shift would only relabel them. On a grid in time a continuous stream reads its samples again at the moved starts, so its windows move by whole samples. A shift of more than half a period moves the start of a window to the next sample, also when the rows start one sample apart. Evaluation always uses the unshifted rows, so the reported values do not depend on the last shift drawn.
 
-| call | rows a processor cuts | rows passed in built already |
+| call | rows that the library cuts | rows passed in built already |
 |---|---|---|
 | `mi`, `conditional_mi`, `interaction_information` and the modes of `run()` | shifted | not shifted |
 | `transfer_entropy`, the other named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
@@ -844,8 +774,7 @@ so the analysis has to use the same `window_size` and no shifting:
 
 ```python
 x, y, exact = generators.generate_spike_pair(coding='timing', window_size=1.0)
-nmi.mi(x, y, processing=Processing(x='spike', y='spike', x_params={'window_size': 1.0}),
-       training=Training(shift_windows=False))
+nmi.mi(nmi.Spikes(x), nmi.Spikes(y), window_size=1.0, training=Training(shift_windows=False))
 ```
 
 With shifting on, a window spans two independent draws and can carry more
@@ -918,7 +847,7 @@ The named functions record that consecutive rows are consecutive steps in time, 
 | `predictive_information(x, k=k)` | $I(X_{past}(k); X_{fut}(k))$ |
 | `mi(x, y, window_size=1)` | $I(X_0; Y_0)$ |
 | `cross_predictive_information(source=x, target=y, k=k)` | $I(X_{past}(k); Y_{fut}(k))$ |
-| `mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, windowed by the processors |
+| `mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, in windows of `w` samples |
 | `transfer_entropy(source=x, target=y, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
 | `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ |
@@ -933,25 +862,15 @@ $L$.
 
 ### Calling them
 
-Inputs passed on their own are series of shape `(T, n_channels)` sampled on a
-regular grid. The offsets count the rows of this grid. With `processing=`, each
-processor first puts its stream onto one shared grid with one time step per row.
-The offsets then count the rows of that grid. For this, `window_size` is one step
-(`bin_size` for spikes, one sample for continuous data) and `step_size` stays
-unset, so the rows cover time without gaps. This is the route for spike times
-and for streams on different clocks. It is the same for every quantity defined by
-time offsets, transfer entropy included:
+Plain arrays passed on their own are series of shape `(T, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array beside a record is a continuous signal without a clock on that grid. This is the route for spike times and for signals on different clocks. It is the same for every quantity defined by time offsets, transfer entropy included:
 
 ```python
-r = nmi.active_information_storage(
-    spike_times, k=3,
-    processing=Processing(x='spike', x_params={'window_size': 0.1, 'bin_size': 0.1,
-                                                'drop_empty_windows': False}))
+r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_empty_windows=False), k=3)
 ```
 
-The library refuses a grid whose rows are wider than one step or overlap, because an offset of one row would then skip the steps inside a row or reach back into the row before. Pass rows built in any other way to `nmi.mi()`.
+A function over time takes no window, because an offset of one row would otherwise skip the steps inside a row or reach back into the row before. A categorical signal spends the last axis of its rows on its categories, so a function over time refuses it. Pass rows built in any other way to `nmi.mi()`.
 
-The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike streams. A row of a continuous stream holds the sample of that stream that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the step at which every row of the slower stream has a sample. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time='ar')` a row whose filter reads a missing row is missing as well.
+The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike signals. A row of a continuous signal holds the sample of that signal that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the `bin_size` that gives faster spike signals the step of the slower signal, and the interpolation that reads a value for every row of the slower signal. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time='ar')` a row whose filter reads a missing row is missing as well.
 
 The five functions that cut windows (`mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision`) take the window as their argument `window_size`. It cuts every signal of the call. A plain array is then a continuous signal without a clock.
 
