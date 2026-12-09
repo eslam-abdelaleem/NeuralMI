@@ -434,3 +434,22 @@ Three notes are for later steps.
 3. `max_n_batches` keeps its name until phase N renames it `max_rows_at_once`.
 
 No question blocks the next phase. Phase A follows.
+
+### 8 Dec 2026: phase A
+
+Phase A is done apart from A-11, the step that runs after N-08. The fourteen other steps are committed in the order of the introduction of the phase, from A-01 (`fb669ec`) to A-09 (`5de9121`). A-02, A-03, A-07 and A-12 ran in two commits each. A-15 ran in five commits and a commit of its note. Two commits of phase T come between A-01 and A-04, T-06 h4 (`1a75ad4`) and T-05 h2 (`6e85852`). They carry the answers of the owner to the report of phase T. Seven commits of fixes follow A-09, from the fix of the warning about `drop_empty_windows` (`ec63f11`) to the names of the pages (`a78716c`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 3126 passed and 2 skipped tests. The fast part gives 3104 passed and 2 skipped tests. The characterisation check passes. The snapshot has 66 cases, one more than before the phase (`gaussian_estimate`). The cases that changed their form were recorded again after a script compared them with the old records. No estimate of a case changed. The held-out MI of the case of `mi` with `window_size=1` changed in its fifth significant digit (A-15 h2).
+
+A call has the form of the plan. Each quantity is a function of its own. `run`, `mode` and `nmi.Processing` are gone. A signal is a plain array or a record of its kind (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`). The five functions that cut windows take `window_size`, `step_size` and `step_fraction`. Every function takes `rigorous`, `permutation`, `sweep_grid` and `n_repeats`. The functions that allow them take `lag` and `pairwise`. `dimensionality()` and `coding_precision()` are functions of their own. A result names its function, lists its keys and records no mode. `estimator=nmi.Estimator('gaussian')` gives the information of Gaussian variables with the covariance of the rows. Every generator of a pair returns `x, y, exact`.
+
+Two sonnet agents reviewed A-15, A-10 and A-03 before the push, because these steps change how the library reads signals and which numbers come out. They only read and ran scripts. One compared 36 forms of a call with records against the code of the end of phase T. Every form gave the same rows and the same estimate. The review confirmed sixteen problems, seven of them older than phase A. The commits after A-09 repair fourteen of them and two in part. Each fix has a test that fails on the code before it. The paragraphs **After the review** of A-03, A-10, A-12 and A-15 describe the fixes.
+
+Four notes are for later steps.
+
+1. Item 6 of A-15 is done in part. The engine still hands the resolved streams to the tasks under the six keys of the former group. `result.params` records them. The report of phase A asks the owner what a result records in their place.
+2. The messages of the data layer name a signal by its stream, as in "stream 'y'", where a function with a direction wrote `target=`. N-06 gives a result of such a function the words of the call. The messages can follow in the same step.
+3. The options of `ksg` take any value. A bad one ends in an error of numpy. The Gaussian estimator checks its own options since the review. N-05 makes the options keywords of `Estimator`. The checks of their values can come with it.
+4. Tutorials 01 to 05 were edited and not run (rule 7). P-13 runs them.
+
+No question blocks the next phase. Phase N follows.
