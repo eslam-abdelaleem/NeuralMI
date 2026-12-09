@@ -57,7 +57,8 @@ def _literal(cell):
 
 
 TABLES = _parameter_tables()
-CONFIGS = [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output, cfg.Preprocessing, cfg.Rigorous,
+CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cfg.Output, cfg.Preprocessing,
+           cfg.Rigorous,
            cfg.Permutation, *cfg.SIGNALS.values()]
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Split': {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction'},
@@ -98,7 +99,7 @@ def test_every_documented_default_matches_the_code(cls):
 def test_the_arguments_of_mi_are_documented():
     """The table of mi() holds every argument of mi() but its two signals and the groups of settings."""
     params = inspect.signature(nmi.mi).parameters
-    config_args = {'preprocessing', 'model', 'training', 'split', 'estimator', 'output'}
+    config_args = {'preprocessing', 'model', 'training', 'evaluation', 'split', 'estimator', 'output'}
     run_args = {n for n, p in params.items() if p.kind is not p.VAR_KEYWORD} - config_args - {'x', 'y'}
     assert set(TABLES['mi']) == run_args
     for name, cell in TABLES['mi'].items():

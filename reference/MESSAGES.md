@@ -42,7 +42,7 @@ limited by the bound rather than by the data.
 
 **`The held-out MI (...) is near its ceiling of log(...)`**
 The held-out value of the network at the chosen epoch is above
-`Training(ceiling_fraction=...)` of $\log n$, where $n$ is the number of
+`Evaluation(ceiling_fraction=...)` of $\log n$, where $n$ is the number of
 held-out rows that each evaluation scores. InfoNCE cannot give more than this
 ceiling, so the true value may be higher. A curve that flattens here has
 probably flattened against the bound. When the split has more held-out rows than
@@ -55,20 +55,20 @@ at the chosen epoch (the conservative one), while `test_mi` and
 `test_saturation` describe the network at `best_epoch`.
 
 **`The estimate (...) is near its ceiling of log(...)`**
-The estimate is above `Training(ceiling_fraction=...)` of $\log m$, where $m$ is
+The estimate is above `Evaluation(ceiling_fraction=...)` of $\log m$, where $m$ is
 the number of training rows that each evaluation scores. The held-out value of
 the same network, however, is not near its own ceiling. A network can come this
 close to the ceiling on its training rows by memorising each row as well as by
 learning the information, so the estimate may lie far above the true value. The
 held-out value is a lower bound in expectation. `result.plot()` shows the
-held-out curve. `Training(eval_train=True)` adds the training curve. The call then
+held-out curve. `Output(eval_train=True)` adds the training curve. The call then
 does not also warn that the held-out value falls short of the estimate
 ([Training](#training)), because this message already states both values.
 
 **`The chosen epoch may be unreliable`**
-More than `Training(saturated_epoch_fraction=...)` of the epochs of the smoothed
-held-out curve lie above `Training(saturation_fraction=...)` of its ceiling. With
-so much of the curve near its ceiling, the epoch that `Training(epoch_rule=...)`
+More than `Evaluation(saturated_epoch_fraction=...)` of the epochs of the smoothed
+held-out curve lie above `Evaluation(saturation_fraction=...)` of its ceiling. With
+so much of the curve near its ceiling, the epoch that `Evaluation(epoch_rule=...)`
 chooses and the value reported there are close to arbitrary. The top of the curve may then be the
 ceiling rather than the information. Raise `max_eval_samples` so that the curve
 has room to separate, or set `peak_fraction` below 1 to take the value at an
@@ -102,7 +102,7 @@ group. With `estimator='ksg'` the terms are not separate estimates
 ([THEORY.md](THEORY.md#the-conditional-form)), so only a negative estimate is
 reported.
 
-**`... has an error-amplification factor of ...x, which reaches Training(amplification_threshold=...)`**
+**`... has an error-amplification factor of ...x, which reaches Evaluation(amplification_threshold=...)`**
 The result is a small residual of much larger estimates (two for a conditional
 quantity, three for interaction information). If the errors of the components
 were independent, a relative error on each component would become roughly the
@@ -195,15 +195,15 @@ The subset is clamped to the size of the held-out set. Every sample in it is
 evaluated at every epoch, in blocks of at most `max_eval_samples` when there are
 more samples than that.
 
-**`Only ... reach the estimator, which is fewer than Training(small_sample=...)`**
+**`Only ... reach the estimator, which is fewer than Evaluation(small_sample=...)`**
 Whether these few samples or windows are enough depends on the data. The number of samples that an estimate needs grows roughly as $N \sim d^2/I$ ([tutorial 02](https://eslam-abdelaleem.github.io/NeuralMI/tutorials/02_Your_First_Number.html), section 2). Neither the number $d$ of latent dimensions that carry the shared information nor the information $I$ itself is known before estimating. `rigorous=True` tests whether the estimate still changes with the sample size ([THEORY.md](THEORY.md#finite-sampling-bias)). The message also lists the regularisation that the call does not use yet and suggests smaller networks, giving their current sizes.
 
 When the call dropped windows, the message adds their number and the setting that brings back the windows of each cause. For a hole of a continuous stream that is the interpolation that fills the most frequent pause, with the number of the windows that it keeps. A short recording that keeps 180 of 300 windows then hears about the drop, although more than half of its windows are left.
 
 **`The held-out MI was still rising when training reached n_epochs=...`**
 Training used every epoch that it was allowed, and the smoothed held-out curve
-rose by more than `Training(rising_noise=...)` times its own noise over the last
-`Training(rising_epochs=...)` epochs. The reported value may then come from a
+rose by more than `Evaluation(rising_noise=...)` times its own noise over the last
+`Evaluation(rising_epochs=...)` epochs. The reported value may then come from a
 network that has not finished training. Raise `n_epochs`. `patience` still ends
 training once the curve stops improving. A higher `learning_rate` instead gets
 further in each epoch. Raised too far, it moves the top into the first few
@@ -214,8 +214,8 @@ in the line of the data check on the rows, `Data check: ... reach the estimator,
 
 **`The held-out MI curve does not rise clearly above its own noise`**
 The top of the smoothed held-out curve lies less than
-`Training(resolved_noise=...)` times the epoch-to-epoch noise of the curve above
-zero, or less than `Training(clear_se=...)` standard errors of its held-out rows
+`Evaluation(resolved_noise=...)` times the epoch-to-epoch noise of the curve above
+zero, or less than `Evaluation(clear_se=...)` standard errors of its held-out rows
 ($\sqrt{2I/N}$ for a top of $I$ nats on $N$ rows). The epoch-to-epoch noise is
 measured from the curve itself, from its changes between epochs after any smooth
 trend is removed. Every epoch scores the same held-out rows, so their sampling
@@ -234,19 +234,19 @@ message below instead.
 **`The held-out MI reached its top at epoch ... and fell clearly soon after`**
 The earliest epoch at the top of the smoothed curve lies within the reach of the
 smoothing from the start, and the curve then falls by more than
-`Training(fall_noise=...)` noise units within `Training(fast_epochs=...)` epochs.
+`Evaluation(fall_noise=...)` noise units within `Evaluation(fast_epochs=...)` epochs.
 The message gives this reach in epochs. `median_window` and `smoothing_sigma` set
 it. Before the curve begins, the smoothing holds it at its first value, so the
 start of the curve determined that epoch. A lower `learning_rate` spreads the
 rise over more epochs.
 
-**`The held-out MI stays within Training(top_se=...) standard errors of its top from epoch ... to epoch ...`**
+**`The held-out MI stays within Evaluation(top_se=...) standard errors of its top from epoch ... to epoch ...`**
 The *band* is the set of epochs whose smoothed held-out value lies within
-`Training(top_se=...)` standard errors of the maximum of the curve
+`Evaluation(top_se=...)` standard errors of the maximum of the curve
 ($\sqrt{2I/N}$ for $I$ nats on $N$ held-out rows), so the held-out rows cannot
 tell these epochs apart. The trainer evaluates the estimate at the first and the
 last epoch of the band, on the same rows as the estimate. The message fires when
-these two values differ by more than `Training(band_share=...)` of the estimate.
+these two values differ by more than `Evaluation(band_share=...)` of the estimate.
 The estimate at the epoch that the rule chooses is then one of several values
 that the held-out rows support equally well. Another configuration may determine
 the estimate more precisely, or the data may not allow a finer estimate. A
@@ -255,12 +255,12 @@ values cover its warnings. `runs` keeps the epochs of the band as
 `band_first_epoch` and `band_last_epoch` and its two values as `band_low` and
 `band_high`. `result.plot()` shows the curve with the chosen epoch and the peak.
 
-**`At the chosen epoch, the held-out MI of the network (...) is less than Training(gap_share=...) of the estimate`**
+**`At the chosen epoch, the held-out MI of the network (...) is less than Evaluation(gap_share=...) of the estimate`**
 The estimate comes from the rows that the network trained on. The held-out value
 of the same network comes from rows that it did not train on. Their ratio has no
 units and says how much of the estimate the held-out rows confirm. The call warns
-when the held-out value is below `Training(gap_share=...)` of a positive estimate
-and the difference is more than `Training(clear_se=...)` of its standard errors.
+when the held-out value is below `Evaluation(gap_share=...)` of a positive estimate
+and the difference is more than `Evaluation(clear_se=...)` of its standard errors.
 The second condition keeps a small estimate on few rows from warning because of
 noise alone. The estimate exceeds the information when the network fits its
 training rows beyond what generalises to new rows. The rest of the estimate may
@@ -279,7 +279,7 @@ you check the data. In a deliberate null, this is the expected outcome.
 
 **`The train MI at the reported epoch is negative (...) while the test MI (...) stands more than ... standard errors above zero`**
 The training value at the reported epoch came out negative. The held-out value of
-the network, however, lay more than `Training(clear_se=...)` of its standard
+the network, however, lay more than `Evaluation(clear_se=...)` of its standard
 errors above zero ($\sqrt{2I/N}$ for a held-out value of $I$ nats on $N$ rows).
 MI cannot be negative, so the reported value is 0 and the measured value is kept
 as `raw_train_mi`. The two values of the network contradict each other, so a
@@ -291,7 +291,7 @@ when training ran to `n_epochs`.
 
 **`The train MI at the reported epoch is negative (...) while the test MI (...) is within ... standard errors of zero`**
 Both values of the network lie within noise of zero. The training value is
-negative, and the held-out value lies less than `Training(clear_se=...)` standard
+negative, and the held-out value lies less than `Evaluation(clear_se=...)` standard
 errors above zero. The network learned nothing distinguishable from zero, as it
 would for a dependence of zero. The reported value is 0 with the measured value
 kept as `raw_train_mi`. In a quantity combined from several networks, the term
@@ -354,8 +354,8 @@ The sinc kernel weighs the samples around a value as samples of a regular clock.
 **`... of the ... kept windows of stream '...' have more than bridged_share=... of their values filled across a pause longer than 1.5 periods`**
 With `interpolation_method` and a `gap_multiple` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_multiple` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `bridged_share` of their values filled and the number of the kept windows that hold no recorded value. A `gap_multiple` that is shorter than a window keeps the windows that consist of filled values out.
 
-**`... were dropped (...). ... Change the threshold of this warning with Training(warn_retained_window_fraction_below=...)`**
-The call dropped windows, and fewer than the share `Training(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_multiple` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_multiple` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_multiple`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
+**`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
+The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_multiple` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_multiple` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_multiple`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
 
 **`Blocked split may leak raw samples between train and test`**
 The gap around each test block is shorter than the stretch that one row covers,
@@ -401,7 +401,7 @@ small to evaluate reliably. The fit leaves out the rungs whose held-out curves d
 not resolve (see the entry on rungs that did not resolve, below). The rungs that
 do resolve can still be noisy. A straight line through noisy rungs still looks
 straight. Use a smaller `gamma_range` or more data.
-`Training(min_reliable_samples=...)` moves the point at which this message fires.
+`Rigorous(min_reliable_samples=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
 Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `runs`. The message gives the count at each $\gamma$.

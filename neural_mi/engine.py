@@ -37,7 +37,7 @@ from .data.processors import scaled_streams, stream_kind_of
 from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, resolved as resolved_settings, RIGOROUS_SETTINGS, setting
 from .analysis.modes import MODES
 from .config import (
-    Model, Training, Split, Estimator, Output, Preprocessing,
+    Model, Training, Evaluation, Split, Estimator, Output, Preprocessing,
     Rigorous, Permutation, SIGNALS,
 )
 from neural_mi.analysis.assemble import merge_results
@@ -608,6 +608,7 @@ def run(
     preprocessing: Optional[Preprocessing] = None,
     model: Optional[Model] = None,
     training: Optional[Training] = None,
+    evaluation: Optional[Evaluation] = None,
     split: Optional[Split] = None,
     estimator: Optional[Estimator] = None,
     output: Optional[Output] = None,
@@ -660,6 +661,8 @@ def run(
         Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic_type='separable')``.
     training : Training, optional
         Optimisation loop, e.g. ``Training(learning_rate=1e-3, batch_size=128)``.
+    evaluation : Evaluation, optional
+        How the estimate is read from a training run and checked, e.g. ``Evaluation(max_eval_samples=4096)``.
     split : Split, optional
         Splitting strategy, e.g. ``Split(mode='random')``.
     estimator : Estimator, optional
@@ -740,7 +743,8 @@ def run(
     with call_verbosity(verbose), collect_repeats(), one_call():
         call = resolve_call(
             x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
-            model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
+            model=model, training=training, evaluation=evaluation, split=split, estimator=estimator, output=output,
+            sweep_grid=sweep_grid,
             n_repeats=n_repeats,
             correction=correction, procedure=_procedure, procedure_settings=_settings,
             window={k: v for k, v in (('window_size', window_size), ('step_size', step_size),
@@ -828,7 +832,7 @@ class Call:
         return self.streams['x'] if 'x' in self.streams else next(iter(self.streams.values()))
 
 
-def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, split,
+def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, evaluation, split,
                  estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int, n_repeats: int = 1,
                  warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
@@ -870,7 +874,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
-    _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several)
+    _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several,
+                               evaluation=evaluation)
     _check_estimator_params(estimator)
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
@@ -881,7 +886,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
 
     # The base settings that the caller gave.
     settings: Dict[str, Any] = {}
-    for config in (model, training, split, estimator, output):
+    for config in (model, training, evaluation, split, estimator, output):
         if config is not None:
             settings.update(config.settings())
     if preprocessing is not None:
@@ -902,7 +907,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
            if name in spec.settings and name not in RIGOROUS_SETTINGS and name != 'rigorous'}
     _check_grid(mode, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
-                function=function)
+                function=function, evaluation=evaluation)
     _check_requests(mode, model, output, grid, y_data is not None or kind.offsets is not None,
                     permutation is not None, corrected, several_terms=len(kind.terms) > 1, function=function)
 

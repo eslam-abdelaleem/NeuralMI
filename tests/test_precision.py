@@ -391,8 +391,9 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     y = x + 0.5 * rng.standard_normal((400, 2))
     nmi.coding_precision(x, y, corruption_levels=[0.5],
                          model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_decoder=True),
-                         training=Training(n_epochs=2, batch_size=32, smoothing_sigma=2.0, eval_train=True),
-                         split=Split(gap_fraction=0.3), show_progress=False, seed=0)
+                         training=Training(n_epochs=2, batch_size=32), split=Split(gap_fraction=0.3),
+                         show_progress=False, seed=0, evaluation=nmi.Evaluation(smoothing_sigma=2.0),
+                         output=nmi.Output(eval_train=True))
     assert seen['train']['split_gap_fraction'] == 0.3
     assert seen['train']['smoothing_sigma'] == 2.0
     assert seen['train']['eval_train'] is True
@@ -434,7 +435,7 @@ def test_every_tau_scores_the_rows_behind_the_reported_estimate():
     x = rng.standard_normal((600, 2))
     result = nmi.coding_precision(x, x + 0.7 * rng.standard_normal((600, 2)), corruption_levels=[1e-9, 2e-9],
                                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                                  training=nmi.Training(n_epochs=2, batch_size=64, max_eval_samples=100),
-                                  n_workers=1, show_progress=False, seed=0)
+                                  training=nmi.Training(n_epochs=2, batch_size=64), n_workers=1,
+                                  show_progress=False, seed=0, evaluation=nmi.Evaluation(max_eval_samples=100))
     baseline = result.details[0]['baseline_mi']
     assert result.dataframe['mi_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)

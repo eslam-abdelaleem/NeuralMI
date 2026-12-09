@@ -47,8 +47,8 @@ from typing import Any, Dict, Optional, Union
 import numpy as np
 
 from neural_mi.analysis.quantity import Quantity
-from neural_mi.config import (GROUPS, STEPS, Estimator, Model, Output, Permutation, Preprocessing, Rigorous, Split,
-                              Training, check_form)
+from neural_mi.config import (GROUPS, STEPS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing,
+                              Rigorous, Split, Training, check_form)
 from neural_mi.engine import run
 from neural_mi.places import function_place, grid_keys, grid_place, refuse, register_function
 from neural_mi.results import Results
@@ -82,6 +82,7 @@ SHARED = (
     _shared('preprocessing', None, Optional[Preprocessing]),
     _shared('model', None, Optional[Model]),
     _shared('training', None, Optional[Training]),
+    _shared('evaluation', None, Optional[Evaluation]),
     _shared('split', None, Optional[Split]),
     _shared('estimator', None, Optional[Estimator]),
     _shared('output', None, Optional[Output]),
@@ -110,9 +111,9 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
         time (the source of a function with a direction), and adds a ``p_value`` column. ``True`` takes the
         defaults of the test, and ``Permutation(...)`` sets them.
 """
-_SETTINGS_DOC = """    preprocessing, model, training, split, estimator, output : objects of their classes, optional
-        The groups of settings: the transforms of the streams, the networks, their training, the split of the
-        rows, the estimator and the output. Each is an object of its class, as in
+_SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estimator, output : objects of their classes, optional
+        The groups of settings: the transforms of the streams, the networks, their training, how an estimate is
+        read from a training run and checked, the split of the rows, the estimator and the output. Each is an object of its class, as in
         ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. ``reference/PARAMETERS.md``
         describes each group.
     sweep_grid : dict, optional

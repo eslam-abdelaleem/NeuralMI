@@ -786,7 +786,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
     if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
         tips.append("optimizer='adamw' with a weight_decay in optimizer_params")
     warnings.warn(
-        f"Only {n_samples} {unit} reach the estimator, which is fewer than Training(small_sample="
+        f"Only {n_samples} {unit} reach the estimator, which is fewer than Evaluation(small_sample="
         f"{small_sample}). "
         f"The samples an estimate needs grow "
         f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "

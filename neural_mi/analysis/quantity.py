@@ -408,7 +408,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
         return
-    # Amplification factors at or above Training(amplification_threshold=...) are warned about: a combination
+    # Amplification factors at or above Evaluation(amplification_threshold=...) are warned about: a combination
     # that carries that many times its terms' relative error should not be read on its own.
     threshold = setting(base_params, 'amplification_threshold')
     j_label, j_value, _ = joint
@@ -453,7 +453,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
         listing = ', '.join(f"I({label})={value * _scale:.4f}" for label, value, _ in terms)
         warnings.warn(
             f"{quantity_name} has an error-amplification factor of {amp:.1f}x, which reaches "
-            f"Training(amplification_threshold={threshold:g}). It is a "
+            f"Evaluation(amplification_threshold={threshold:g}). It is a "
             f"small residual ({result * _scale:.4f} {_units}) of {count} much larger estimates "
             f"({listing}). If their errors were independent, a relative error of eps on each "
             f"would become roughly {amp:.0f}*eps on the result. The components are trained on "

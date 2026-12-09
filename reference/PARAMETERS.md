@@ -12,6 +12,7 @@ This page lists every setting of the functions of the package, with its default 
 - [`Preprocessing`](#preprocessing)
 - [`Model`](#model)
 - [`Training`](#training)
+- [`Evaluation`](#evaluation)
 - [`Split`](#split)
 - [`Estimator`](#estimator)
 - [`Output`](#output)
@@ -170,7 +171,7 @@ after any transform, whether or not it asks for one.
 
 ## `Training`
 
-`Training` sets the optimisation loop and what is evaluated after it.
+`Training` sets the optimisation loop.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -179,6 +180,29 @@ after any transform, whether or not it asks for one.
 | `batch_size` | `128` | Training batch size. It sets how many negatives each training step sees and does not cap the reported estimate. |
 | `patience` | `30` | Epochs without improvement of the smoothed held-out curve before training stops. With `shift_windows`, the curve keeps rising for longer, and training runs as long as the curve rises. Without shifting, the curve often reaches its top early and falls, so training ends soon after. A value of `n_epochs` or more turns stopping off. Early stopping only determines when training ends, because the network evaluated is always the one at `best_epoch`. |
 | `min_improvement` | `0.001` | The rise in the smoothed held-out MI, as a fraction of its best value so far, that counts as an improvement for `patience`. |
+| `nan_streak` | `3` | The training of a network stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping. The result then records the network as failed. The call goes on with its other networks. |
+| `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
+| `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |
+| `scheduler` | `None` | `'cosine'`, `'cosine_warmup'`, `'step'`, `'plateau'`, or a `torch.optim.lr_scheduler` class. The named schedules are sized on `n_epochs` (the cap), so a run that `patience` stops ends before they do. `'plateau'` follows the held-out curve instead. |
+| `scheduler_params` | `{}` | Arguments for the scheduler. A key that the library also sets replaces the library's value: `T_max` for `'cosine'`, `step_size` for `'step'` and `mode` for `'plateau'`. `'cosine_warmup'` takes `start_factor`, `end_factor` and `total_iters` for its warm-up and `T_max` and `eta_min` for its cosine part, and refuses any other key. |
+| `lr_head_multiplier` | `None` | Learning-rate multiplier for the hybrid critic's head. |
+| `gradient_clip_val` | `None` | Clip the gradient norm to this value. |
+| `use_amp` | `'auto'` | Mixed precision: `'auto'` uses it on CUDA only. |
+| `shift_windows` | `True` | At every epoch the windows of the training rows start one offset later. The offset is drawn within one step and is the same for every stream. The rows stay the same rows, the grid leaves one step at its end for the shift, and evaluation uses the unshifted rows. It moves the rows that a processor cuts from raw streams in every mode except transfer entropy. It also moves the rows that a `stride` above one thins out in the quantities built by time offsets. Rows cut by sample number that start one sample apart never move. On a grid in time they move by a fraction of a sample. |
+| `augmentation_params` | `{}` | Augmentations applied to both X and Y during training (listed in [USING.md](USING.md)). |
+| `augmentation_params_x` | `augmentation_params` | The augmentations of X. `{}` turns them off for X. |
+| `augmentation_params_y` | `augmentation_params` | Y's augmentations. |
+| `dataset_device` | `'cpu'` | Where the dataset tensors live. `'auto'` puts them on the compute device. |
+
+## `Evaluation`
+
+`Evaluation` sets how the estimate is read from a training run and checked: the rows that an evaluation scores, the epoch that the held-out curve gives and the warnings about the run.
+
+| Parameter | Default | Meaning |
+|--|--|----|
+| `max_eval_samples` | `5000` | Most samples any single evaluation uses, test-side or train-side. A larger set is evaluated in blocks of at most this size whose values are averaged, so every row counts and the ceiling is that of one block. |
+| `train_subset_size` | `None` | Size of the fixed training subset on which the reported estimate is evaluated: a count, or `'full'` for the whole training set. `None` takes `min(n_train, max_eval_samples)`. Like the held-out subset, it is one contiguous stretch per training segment for a blocked split and random rows for a random split. A subset larger than `max_eval_samples` is evaluated in blocks. Training uses every training sample either way. |
+| `test_subset_size` | `None` | Size of the fixed held-out subset that is evaluated at every epoch: a count, or `'full'` for the whole held-out set. `None` takes `min(n_test, max_eval_samples)`. The subset is drawn once, right after the split, as one contiguous stretch per held-out block for a blocked split and as random rows for a random split. A subset larger than `max_eval_samples` is evaluated in blocks at every epoch. |
 | `median_window` | `5` | Width of the median filter that smooths the held-out curve before the epoch is chosen from it. |
 | `smoothing_sigma` | `1.0` | Width of the Gaussian filter applied after the median filter. |
 | `epoch_rule` | `'plateau_start'` | Which epoch of the smoothed held-out curve gives the reported values (`best_epoch`). `'plateau_start'` picks the earliest epoch at the top of the curve, within `start_noise` noise units of the level of the top. `'peak'` picks the maximum. On a clean peak the two agree. On a plateau, `'plateau_start'` picks its start, before the network fits its training rows further. `runs` gives the maximum as `peak_epoch` and a diagnosis of the curve as `curve_diagnosis`. |
@@ -200,25 +224,6 @@ after any transform, whether or not it asks for one.
 | `amplification_threshold` | `10.0` | The call warns when a quantity combined from several terms has an error-amplification factor of this or more. |
 | `small_sample` | `200` | The call warns that the dataset is small when fewer rows than this reach the estimator. |
 | `warn_retained_window_fraction_below` | `0.5` | The call warns about the windows that it dropped when it keeps a smaller share of them than this. Above it, the call says so in a line of the log. |
-| `nan_streak` | `3` | The training of a network stops with `TrainingError` after this many epochs in a row whose held-out evaluation is NaN. The call warns at each such epoch and skips it for early stopping. The result then records the network as failed. The call goes on with its other networks. |
-| `optimizer` | `'adam'` | `'adam'`, `'adamw'`, `'sgd'`, `'rmsprop'`, `'adagrad'`, or a `torch.optim.Optimizer` class. |
-| `optimizer_params` | `{}` | Extra arguments for the optimiser, such as `{'weight_decay': 1e-4}`. |
-| `scheduler` | `None` | `'cosine'`, `'cosine_warmup'`, `'step'`, `'plateau'`, or a `torch.optim.lr_scheduler` class. The named schedules are sized on `n_epochs` (the cap), so a run that `patience` stops ends before they do. `'plateau'` follows the held-out curve instead. |
-| `scheduler_params` | `{}` | Arguments for the scheduler. A key that the library also sets replaces the library's value: `T_max` for `'cosine'`, `step_size` for `'step'` and `mode` for `'plateau'`. `'cosine_warmup'` takes `start_factor`, `end_factor` and `total_iters` for its warm-up and `T_max` and `eta_min` for its cosine part, and refuses any other key. |
-| `lr_head_multiplier` | `None` | Learning-rate multiplier for the hybrid critic's head. |
-| `gradient_clip_val` | `None` | Clip the gradient norm to this value. |
-| `use_amp` | `'auto'` | Mixed precision: `'auto'` uses it on CUDA only. |
-| `max_eval_samples` | `5000` | Most samples any single evaluation uses, test-side or train-side. A larger set is evaluated in blocks of at most this size whose values are averaged, so every row counts and the ceiling is that of one block. |
-| `train_subset_size` | `None` | Size of the fixed training subset on which the reported estimate is evaluated: a count, or `'full'` for the whole training set. `None` takes `min(n_train, max_eval_samples)`. Like the held-out subset, it is one contiguous stretch per training segment for a blocked split and random rows for a random split. A subset larger than `max_eval_samples` is evaluated in blocks. Training uses every training sample either way. |
-| `test_subset_size` | `None` | Size of the fixed held-out subset that is evaluated at every epoch: a count, or `'full'` for the whole held-out set. `None` takes `min(n_test, max_eval_samples)`. The subset is drawn once, right after the split, as one contiguous stretch per held-out block for a blocked split and as random rows for a random split. A subset larger than `max_eval_samples` is evaluated in blocks at every epoch. |
-| `eval_train` | `False` | Also record the train-side MI every epoch: `True`, a fraction, a sample count, or `'full'`. A set larger than `max_eval_samples` is evaluated in blocks. |
-| `shift_windows` | `True` | At every epoch the windows of the training rows start one offset later. The offset is drawn within one step and is the same for every stream. The rows stay the same rows, the grid leaves one step at its end for the shift, and evaluation uses the unshifted rows. It moves the rows that a processor cuts from raw streams in every mode except transfer entropy. It also moves the rows that a `stride` above one thins out in the quantities built by time offsets. Rows cut by sample number that start one sample apart never move. On a grid in time they move by a fraction of a sample. |
-| `augmentation_params` | `{}` | Augmentations applied to both X and Y during training (listed in [USING.md](USING.md)). |
-| `augmentation_params_x` | `augmentation_params` | The augmentations of X. `{}` turns them off for X. |
-| `augmentation_params_y` | `augmentation_params` | Y's augmentations. |
-| `min_reliable_samples` | `None` | The chunk size below which a rigorous ladder warns. `None` derives it from `batch_size` and the training fraction. |
-| `save_best_model_path` | `None` | Save the best epoch of every network the call trains here: a file name or a directory for generated names. A call that trains several networks adds the labels that identify each one to its name ([USING.md](USING.md#saving-the-trained-networks)). |
-| `dataset_device` | `'cpu'` | Where the dataset tensors live. `'auto'` puts them on the compute device. |
 
 ## `Split`
 
@@ -244,7 +249,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 
 ## `Output`
 
-`Output` sets the units, extra diagnostics and embeddings.
+`Output` sets the units, the extra diagnostics, the embeddings, the training curve and the saved networks.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -256,6 +261,8 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | `return_rotated_embeddings` | `False` | Also keep the embeddings rotated so that dimension 0 has the most shared variance. |
 | `rotated_embeddings_per_epoch` | `False` | With tracked embeddings, rotate each epoch on its own, not with the best epoch's rotation. |
 | `return_rotation_matrices` | `False` | Keep the rotation matrices, to project new data into the same basis. |
+| `eval_train` | `False` | Also record the train-side MI every epoch: `True`, a fraction, a sample count, or `'full'`. A set larger than `max_eval_samples` is evaluated in blocks. |
+| `save_best_model_path` | `None` | Save the best epoch of every network the call trains here: a file name or a directory for generated names. A call that trains several networks adds the labels that identify each one to its name ([USING.md](USING.md#saving-the-trained-networks)). |
 
 ## The steps
 
@@ -273,6 +280,7 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 | `leverage_threshold` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `leverage_warning` is set. |
 | `left_out_share` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
 | `temporal_chunking` | `None` | Cut chunks as contiguous stretches (`True`) or random subsets (`False`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a named quantity, the histories of transfer entropy) and random subsets from other rows. |
+| `min_reliable_samples` | `None` | The chunk size below which a rigorous ladder warns. `None` derives it from `batch_size` and the training fraction. |
 
 ### `Permutation`
 
@@ -305,7 +313,7 @@ The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The func
 | `warn_restart_spread_above` | `0.1` | The call warns when restarts below the reported dimension differ by more than this share of the plateau. |
 | `warn_reference_held_out_shortfall_above` | `0.1` | The call warns when the held-out MI of the reference networks falls short of their training MI by more than this share of it. |
 
-With `embedding_dims='auto'` the function chooses the values of `embedding_dim` from the participation ratio of the reference fit. The default grid ends at twice the participation ratio, because the ratio can fall below the true dimension. A grid that ends at 10 or below contains every value from 1 to 10. A grid that ends above 10 and at 20 or below contains every value from 1 to 20. A grid that ends above 20 contains 10 values on a log scale from 1 to its end. When the curve of a split does not reach the threshold on the default grid, its grid is extended once by at most 10 values on a log scale up to the reference. With `reference_dim='auto'` the reference of 64 is fitted again at 4 times the participation ratio when the default grid would end at 75% of 64 or above. A call that gives both `embedding_dims` and `reference_dim` makes both choices itself. The rule then does not act. The warning about the ceiling of the reference fit reads `Training(ceiling_fraction=...)`.
+With `embedding_dims='auto'` the function chooses the values of `embedding_dim` from the participation ratio of the reference fit. The default grid ends at twice the participation ratio, because the ratio can fall below the true dimension. A grid that ends at 10 or below contains every value from 1 to 10. A grid that ends above 10 and at 20 or below contains every value from 1 to 20. A grid that ends above 20 contains 10 values on a log scale from 1 to its end. When the curve of a split does not reach the threshold on the default grid, its grid is extended once by at most 10 values on a log scale up to the reference. With `reference_dim='auto'` the reference of 64 is fitted again at 4 times the participation ratio when the default grid would end at 75% of 64 or above. A call that gives both `embedding_dims` and `reference_dim` makes both choices itself. The rule then does not act. The warning about the ceiling of the reference fit reads `Evaluation(ceiling_fraction=...)`.
 
 ### `coding_precision()`
 

@@ -13,7 +13,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.modes import MODES, mode_settings, named, refusal, refuse
-from neural_mi.config import Estimator, Model, Output, Split, Training
+from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
 from neural_mi.data.processors import INPUT_SCALINGS
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
@@ -346,10 +346,11 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
 def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
-                quantity_keys=(), several_terms: bool = False, function: Optional[str] = None) -> None:
+                quantity_keys=(), several_terms: bool = False, function: Optional[str] = None,
+                evaluation: Optional[Evaluation] = None) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
-    A grid varies the settings of Model, Training, Split, Estimator and the
+    A grid varies the settings of Model, Training, Evaluation, Split, Estimator and the
     processors. A mode that trains one network runs no grid. A mode's own
     settings are read once from its config, so a grid over one of them, or over
     a name no setting has, would run identical configurations and label them as
@@ -398,7 +399,8 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
         raise refuse_name(grid_place(function or 'mi'), key)
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
-    configs = {Model: model or Model(), Training: training or Training(), Output: output or Output()}
+    configs = {Model: model or Model(), Training: training or Training(), Output: output or Output(),
+               Evaluation: evaluation or Evaluation()}
     names = {cls: {f.name for f in fields(cls)} for cls in configs}
     judged = [key for key in sweep_grid if any(key in owned for owned in names.values())]
     if not judged:
@@ -411,7 +413,8 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
               for cls, cfg in configs.items()}
         unread = set()
         for group, text in _unread_settings(mode, at[Model], at[Training], at[Output], split, estimator,
-                                            chosen=set(judged), several_terms=several_terms):
+                                            chosen=set(judged), several_terms=several_terms,
+                                            evaluation=at[Evaluation]):
             unread |= set(group)
             why.update({name: text for name in group})
         read |= set(judged) - unread
@@ -560,8 +563,9 @@ def _default_critic(mode: str) -> str:
 def _unread_settings(mode: str, model: Optional[Model], training: Optional[Training],
                      output: Optional[Output] = None, split: Optional[Split] = None,
                      estimator: Optional[Estimator] = None,
-                     chosen: Optional[set] = None, several_terms: bool = False) -> List[Tuple[List[str], str]]:
-    """The Model, Training, Output and Split settings that nothing this call builds or runs reads.
+                     chosen: Optional[set] = None, several_terms: bool = False,
+                     evaluation: Optional[Evaluation] = None) -> List[Tuple[List[str], str]]:
+    """The Model, Training, Evaluation, Output and Split settings that nothing this call builds or runs reads.
 
     Each group is the settings' names and the text that says why. ``chosen``
     names the settings asked about. ``several_terms`` says that each estimate of
@@ -584,8 +588,8 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
 
     groups = []
     if estimator is not None and not trains_network(estimator.name):
-        # Nothing is trained: every Model, Training and Split setting goes unread.
-        unread = sorted(f.name for cfg in (model, training, split) if cfg is not None
+        # Nothing is trained: every Model, Training, Evaluation and Split setting goes unread.
+        unread = sorted(f.name for cfg in (model, training, evaluation, split) if cfg is not None
                         for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS)
         if unread:
             groups.append((unread, f"{', '.join(unread)} (estimator='{estimator.name}' trains no network "
@@ -635,13 +639,15 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
 
 def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
-                               estimator: Optional[Estimator] = None, several_terms: bool = False) -> None:
+                               estimator: Optional[Estimator] = None, several_terms: bool = False,
+                               evaluation: Optional[Evaluation] = None) -> None:
     """Warn about Model, Training, Output and Split settings that this call would ignore.
 
     Only values the caller set away from their default count, so a setting
     that is spelled out at its default does not warn.
     """
-    groups = _unread_settings(mode, model, training, output, split, estimator, several_terms=several_terms)
+    groups = _unread_settings(mode, model, training, output, split, estimator, several_terms=several_terms,
+                              evaluation=evaluation)
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "

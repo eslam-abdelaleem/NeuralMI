@@ -1077,6 +1077,8 @@ A-08).
 **Done when.** `Training` has 18 fields and `Evaluation` has 24. The snapshot of the public surface
 (S-04) lists them.
 
+**As executed.** `Training` has 18 fields and `Evaluation` 24. The plan counted 28 objects of `Training` to divide. `call_forms.py` counted 30 before the step, with 14 settings for `Evaluation`, 16 for `Output` and 3 for `Rigorous`. Two more objects wrote `warn_retained_window_fraction_below`. The record lists that setting under `Evaluation` without a name of today. A script rewrote 26 calls of the tests. Two helpers of `tests/test_epoch_rule.py` now divide their settings between the two groups. Item 6 holds for the engine. It reads every setting by its key. `run()` and `resolve_call` take the new group. The ladder reads `min_reliable_samples` from the settings of the correction, because the setting moved from `BASE_PARAMS_SCHEMA` to `RIGOROUS_SETTINGS`. The texts that named a moved setting as a setting of `Training` name its new group, in the messages of the package, in the pages, in the strings of the tests and in two markdown cells of tutorial 02. `reference/PARAMETERS.md` said that `Estimator` accepts a bare name. A call refuses a bare name, so that sentence went. No number of the snapshot changed.
+
 ### N-02 Every setting has one name, the name of `names.md`
 
 **Decided.** The owner accepted the rules of a name and the names on 4 Dec 2026.

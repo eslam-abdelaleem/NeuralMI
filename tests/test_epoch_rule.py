@@ -184,8 +184,15 @@ class TestEveryThresholdIsASetting:
             warn_about_curve('flat top', 17, 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
                              top_se=1.5, band_share=0.25)
         text = str(caught[0].message)
-        assert 'Training(top_se=1.5)' in text and 'Training(band_share=0.25)' in text
+        assert 'Evaluation(top_se=1.5)' in text and 'Evaluation(band_share=0.25)' in text
         assert 'from epoch 9 to epoch 40' in text
+
+
+def _groups(settings):
+    """The settings of a call divided between Training and Evaluation, by the fields of each group."""
+    import neural_mi as nmi
+    owned = set(nmi.Evaluation.__dataclass_fields__)
+    return ({k: v for k, v in settings.items() if k not in owned}, {k: v for k, v in settings.items() if k in owned})
 
 
 class TestTheSettingsReachTheTrainer:
@@ -194,13 +201,15 @@ class TestTheSettingsReachTheTrainer:
     X = np.random.default_rng(0).standard_normal((300, 2)).astype(np.float32)
 
     @staticmethod
-    def _run(**training):
+    def _run(**settings):
         import neural_mi as nmi
+        training, evaluation = _groups(settings)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(TestTheSettingsReachTheTrainer.X, TestTheSettingsReachTheTrainer.X,
                             model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                            training=nmi.Training(n_epochs=3, **training), show_progress=False, seed=0)
+                            training=nmi.Training(n_epochs=3, **training), evaluation=nmi.Evaluation(**evaluation),
+                            show_progress=False, seed=0)
         return result, [str(w.message) for w in caught]
 
     def test_every_curve_setting_reaches_the_trainer(self, monkeypatch):
@@ -222,8 +231,8 @@ class TestTheSettingsReachTheTrainer:
 
     def test_the_warnings_name_the_settings_they_used(self):
         _, messages = self._run(ceiling_fraction=0.0, small_sample=10 ** 6)
-        assert any('near its ceiling of log(' in m and 'Training(ceiling_fraction=0)' in m for m in messages)
-        small = next(m for m in messages if 'fewer than Training(small_sample=1000000)' in m)
+        assert any('near its ceiling of log(' in m and 'Evaluation(ceiling_fraction=0)' in m for m in messages)
+        small = next(m for m in messages if 'fewer than Evaluation(small_sample=1000000)' in m)
         # The advice names settings without values of its own.
         assert 'a smaller hidden_dim (now 8) and embedding_dim (now 4)' in small
 
@@ -254,8 +263,8 @@ class TestTheWarningsAboutTheValueRead:
             warn_about_gap(2.5, 0.75, 'bits', gap_share=0.5, clear_se=3.0)
         text = str(caught[0].message)
         assert text.startswith('At the chosen epoch, the held-out MI of the network (0.7500 bits) is less than '
-                               'Training(gap_share=0.5) of the estimate (2.5000 bits).')
-        assert 'Training(clear_se=3)' in text
+                               'Evaluation(gap_share=0.5) of the estimate (2.5000 bits).')
+        assert 'Evaluation(clear_se=3)' in text
 
     @pytest.mark.parametrize('held_out_rows, advice', [(5000, 'Raising max_eval_samples'),
                                                       (100, 'Only more held-out rows raise this ceiling')])
@@ -297,24 +306,25 @@ class TestTheWarningsAboutTheValueRead:
         assert stated in str(caught[0].message)
 
     @staticmethod
-    def _overfit(**training):
+    def _overfit(**settings):
         """Few rows, many channels and a large network: the network fits its training rows."""
         import neural_mi as nmi
+        training, evaluation = _groups(settings)
         rng = np.random.default_rng(0)
         x = rng.standard_normal((300, 40)).astype(np.float32)
         y = (x[:, :2] @ rng.standard_normal((2, 40)) + 2.0 * rng.standard_normal((300, 40))).astype(np.float32)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=16, hidden_dim=64, n_layers=2),
-                            training=nmi.Training(n_epochs=150, patience=150, **training), show_progress=False,
-                            seed=0)
+                            training=nmi.Training(n_epochs=150, patience=150, **training),
+                            evaluation=nmi.Evaluation(**evaluation), show_progress=False, seed=0)
         return result, [str(w.message) for w in caught]
 
     def test_run_warns_when_the_held_out_rows_do_not_confirm_the_estimate(self):
         result, messages = self._overfit()
         row = result.runs.iloc[0]
         assert row['curve_diagnosis'] != 'not resolved' and row['test_mi'] < 0.5 * row['mi']
-        gap = [m for m in messages if 'Training(gap_share=0.5)' in m]
+        gap = [m for m in messages if 'Evaluation(gap_share=0.5)' in m]
         assert len(gap) == 1 and f"({row['mi']:.4f} bits)" in gap[0]
         _, messages = self._overfit(gap_share=0.3)
         assert not any('gap_share' in m for m in messages)
@@ -339,17 +349,18 @@ class TestTheWarningsAboutTheValueRead:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
-                            training=nmi.Training(n_epochs=4, ceiling_fraction=0.0), show_progress=False, seed=0)
+                            training=nmi.Training(n_epochs=4), show_progress=False, seed=0,
+                            evaluation=nmi.Evaluation(ceiling_fraction=0.0))
         assert result.runs.iloc[0]['mi'] == 0
         assert not any('near its ceiling' in str(w.message) for w in caught)
 
 
 
 @pytest.mark.parametrize('diagnosis, settings, named', [
-    ('not resolved', dict(resolved_noise=9.0, clear_se=2.5), ('Training(resolved_noise=9)', 'Training(clear_se=2.5)')),
+    ('not resolved', dict(resolved_noise=9.0, clear_se=2.5), ('Evaluation(resolved_noise=9)', 'Evaluation(clear_se=2.5)')),
     ('still rising', dict(rising_noise=4.0, rising_epochs=25),
-     ('Training(rising_noise=4)', 'Training(rising_epochs=25)')),
-    ('too fast', dict(fall_noise=3.5, fast_epochs=7), ('Training(fall_noise=3.5)', 'Training(fast_epochs=7)')),
+     ('Evaluation(rising_noise=4)', 'Evaluation(rising_epochs=25)')),
+    ('too fast', dict(fall_noise=3.5, fast_epochs=7), ('Evaluation(fall_noise=3.5)', 'Evaluation(fast_epochs=7)')),
 ])
 def test_each_curve_warning_names_the_settings_that_decided_it(diagnosis, settings, named):
     with warnings.catch_warnings(record=True) as caught:

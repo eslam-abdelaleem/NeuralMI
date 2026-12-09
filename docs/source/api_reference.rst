@@ -10,6 +10,7 @@ Shared configs:
 
 .. autoclass:: neural_mi.Model
 .. autoclass:: neural_mi.Training
+.. autoclass:: neural_mi.Evaluation
 .. autoclass:: neural_mi.Split
 .. autoclass:: neural_mi.Estimator
 .. autoclass:: neural_mi.Output

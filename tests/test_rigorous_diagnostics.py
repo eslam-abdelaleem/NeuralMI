@@ -485,8 +485,10 @@ class TestRigorousShiftWindowsEndToEnd:
         y = np.random.randn(4000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20, training=Training(n_epochs=1, batch_size=16, shift_windows=True,
-                                  min_reliable_samples=1), rigorous=Rigorous(gamma_range=range(1, 4)), n_workers=1, show_progress=False, seed=0)
+            results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20,
+                             training=Training(n_epochs=1, batch_size=16, shift_windows=True),
+                             rigorous=Rigorous(gamma_range=range(1, 4), min_reliable_samples=1), n_workers=1,
+                             show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
         assert np.all(np.isfinite(ladder['train_mi'].values))
@@ -507,8 +509,11 @@ class TestRigorousShiftingSpikesEndToEnd:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05, model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, batch_size=16, shift_windows=True,
-                                  min_reliable_samples=1), rigorous=Rigorous(gamma_range=range(1, 4)), n_workers=1, show_progress=False, seed=0)
+            results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05,
+                             model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+                             training=Training(n_epochs=1, batch_size=16, shift_windows=True),
+                             rigorous=Rigorous(gamma_range=range(1, 4), min_reliable_samples=1), n_workers=1,
+                             show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
         assert np.all(np.isfinite(ladder['train_mi'].values))
@@ -704,7 +709,7 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
 
 
 def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
-    """A rung is saturated above Training(ceiling_fraction=...), which every rung's row carries."""
+    """A rung is saturated above Evaluation(ceiling_fraction=...), which every rung's row carries."""
     from neural_mi.analysis.ladder import _compute_per_gamma_diagnostics
     ladder = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.0, 0.9, 0.95],
                            'train_ceiling_mi': [2.0, 1.5, 1.5], 'train_saturation': [0.5, 0.6, 0.63]})
@@ -717,4 +722,4 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
 
     assert not saturated(ladder)                               # below the default fraction
     messages = saturated(ladder.assign(ceiling_fraction=0.55))
-    assert messages and 'gamma=[2]' in messages[0] and 'Training(ceiling_fraction=0.55)' in messages[0]
+    assert messages and 'gamma=[2]' in messages[0] and 'Evaluation(ceiling_fraction=0.55)' in messages[0]

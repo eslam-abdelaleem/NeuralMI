@@ -9,7 +9,7 @@ from tqdm import TqdmWarning as _TqdmWarning
 _warnings.filterwarnings("ignore", message="IProgress not found", category=_TqdmWarning)
 
 from .config import (
-    Model, Training, Split, Estimator, Output, Preprocessing,
+    Model, Training, Evaluation, Split, Estimator, Output, Preprocessing,
     Rigorous, Permutation, Continuous, Spikes, Categorical,
 )
 from neural_mi.messages import logger, set_verbosity
@@ -34,7 +34,7 @@ from . import visualize
 
 
 __all__ = [
-    'Model', 'Training', 'Split', 'Estimator', 'Output', 'Preprocessing',
+    'Model', 'Training', 'Evaluation', 'Split', 'Estimator', 'Output', 'Preprocessing',
     'Rigorous', 'Permutation', 'Continuous', 'Spikes', 'Categorical',
     'Results',
     'logger',

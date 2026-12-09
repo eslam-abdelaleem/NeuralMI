@@ -29,12 +29,13 @@ WINDOWED = {'window_size': 6, 'step_size': 3}
 
 BASE = {'model': {'hidden_dim': 16, 'embedding_dim': 8},
         'training': {'n_epochs': 3, 'batch_size': 64, 'patience': 100},
-        'split': {'mode': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}}
+        'split': {'mode': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}, 'evaluation': {}}
 # Settings that a grid knows by another name than their config field.
 RENAMED = {'split_mode': ('split', 'mode'), 'split_gap_fraction': ('split', 'gap_fraction'),
            'estimator_name': ('estimator', 'name'), 'estimator_params': ('estimator', 'params')}
 OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.Training), ('split', nmi.Split),
-                                         ('estimator', nmi.Estimator), ('output', nmi.Output))
+                                         ('estimator', nmi.Estimator), ('output', nmi.Output),
+                                         ('evaluation', nmi.Evaluation))
          for f in fields(cls)}
 
 # Two values for the settings whose schema default and type give no obvious second value.
@@ -116,7 +117,7 @@ def _configs(key, value, context):
 
 # The class of each group of settings. A call takes a group as an object of its class.
 GROUP_OF = {'model': nmi.Model, 'training': nmi.Training, 'split': nmi.Split, 'estimator': nmi.Estimator,
-            'output': nmi.Output}
+            'output': nmi.Output, 'evaluation': nmi.Evaluation}
 
 
 def _objects(settings):

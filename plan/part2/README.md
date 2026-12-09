@@ -3190,7 +3190,7 @@ contain nothing.
 - [x] A-15 The signals of a call carry their description (runs after A-12)
 
 **N. Names**
-- [ ] N-01 `nmi.Training` becomes two groups, and three settings move
+- [x] N-01 `nmi.Training` becomes two groups, and three settings move
 - [ ] N-02 Every setting has one name, the name of `names.md`
 - [ ] N-03 The values of a setting follow four rules
 - [ ] N-04 The held-out shortfall has one definition

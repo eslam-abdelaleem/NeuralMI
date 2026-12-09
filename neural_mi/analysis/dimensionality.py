@@ -72,7 +72,7 @@ def _is_auto(value) -> bool:
 def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_fraction: float,
                           base_params: Optional[Dict[str, Any]]) -> None:
     """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
-    ``Training(ceiling_fraction=...)``, which every call reads.
+    ``Evaluation(ceiling_fraction=...)``, which every call reads.
 
     The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
     smaller than the log of all the held-out rows when they are scored in several blocks.

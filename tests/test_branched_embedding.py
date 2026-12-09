@@ -386,7 +386,7 @@ class TestPairUnderShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         result = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c),
-            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=20, step_size=20,
-            model=_DB_MODEL, training=Training(n_epochs=1, patience=1, shift_windows=True, min_reliable_samples=1),
+            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2, min_reliable_samples=1), window_size=20,
+            step_size=20, model=_DB_MODEL, training=Training(n_epochs=1, patience=1, shift_windows=True),
             n_workers=1, show_progress=False, seed=0)
         assert result.details[0]['trainings'].shape[0] == 6

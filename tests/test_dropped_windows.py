@@ -38,7 +38,7 @@ def _signals(x, t_x, y, t_y, **y_settings):
     return nmi.Continuous(x, timestamps=t_x), nmi.Continuous(y, timestamps=t_y, **y_settings)
 
 
-def _run(x, t_x, y, t_y, n_workers=1, training=None, **y_settings):
+def _run(x, t_x, y, t_y, n_workers=1, evaluation=None, **y_settings):
     """A KSG estimate of the pair, with the warnings and the lines of the log about dropped windows."""
     logger = logging.getLogger('neural_mi')
     records = []
@@ -51,7 +51,7 @@ def _run(x, t_x, y, t_y, n_workers=1, training=None, **y_settings):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(*_signals(x, t_x, y, t_y, **y_settings), window_size=0.1,
-                            estimator=nmi.Estimator(name='ksg'), training=training, n_workers=n_workers, seed=0,
+                            estimator=nmi.Estimator(name='ksg'), evaluation=evaluation, n_workers=n_workers, seed=0,
                             show_progress=False)
     finally:
         logger.removeHandler(handler)
@@ -77,12 +77,12 @@ def test_a_call_that_keeps_fewer_than_half_warns_once_with_the_remedy(n_workers)
     assert len(dropped) == 1
     assert "nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5) keeps" in dropped[0]
     assert dropped[0].endswith("Change the threshold of this warning with "
-                               "Training(warn_retained_window_fraction_below=...).")
+                               "Evaluation(warn_retained_window_fraction_below=...).")
 
 
 def test_a_lower_threshold_keeps_a_drop_of_sixty_percent_in_the_log():
     x, t_x, y, t_y = _pair(broken=(0, 1, 2))
-    _, dropped, lines = _run(x, t_x, y, t_y, training=nmi.Training(warn_retained_window_fraction_below=0.3))
+    _, dropped, lines = _run(x, t_x, y, t_y, evaluation=nmi.Evaluation(warn_retained_window_fraction_below=0.3))
     assert not dropped and len(lines) == 1
 
 
@@ -208,7 +208,7 @@ def test_the_small_sample_warning_names_the_remedy_of_every_cause():
     rng = np.random.default_rng(10)
     spikes_x = [np.sort(rng.uniform(0, 40.0, 60))]
     spikes_y = [np.sort(rng.uniform(0, 40.0, 200))]
-    message = _logged_message(lambda: nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), window_size=0.2, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False), 'fewer than Training(small_sample')
+    message = _logged_message(lambda: nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), window_size=0.2, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False), 'fewer than Evaluation(small_sample')
     assert "windows were dropped before they reached the estimator. nmi.Spikes(x, drop_empty_windows=False)" in message
 
 
@@ -241,5 +241,5 @@ def test_create_dataset_writes_the_remedy_with_its_own_arguments():
 def test_a_threshold_above_one_is_refused():
     x, t_x, y, t_y = _pair()
     with pytest.raises(ValueError, match=r"'warn_retained_window_fraction_below' must be <= 1.0"):
-        nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
-               training=nmi.Training(warn_retained_window_fraction_below=1.5))
+        nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator(name='ksg'),
+               show_progress=False, evaluation=nmi.Evaluation(warn_retained_window_fraction_below=1.5))

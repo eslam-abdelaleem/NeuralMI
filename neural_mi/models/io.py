@@ -1,7 +1,7 @@
 # neural_mi/models/io.py
 """Saving trained networks, and extracting embeddings from saved ones.
 
-``Training(save_best_model_path=...)`` saves the best epoch of every network a
+``Output(save_best_model_path=...)`` saves the best epoch of every network a
 call trains. A call that trains one network writes to the path as given. When a
 call trains several (a grid, repeats, a rigorous ladder, the components of a
 difference quantity, lags, channel pairs, splits), each network's file name
@@ -159,7 +159,7 @@ def extract_embeddings(
     Inference runs in mini-batches to avoid OOM errors on large datasets.
 
     A saved model is a dict with ``'state_dict'`` and ``'build_params'`` keys, as
-    ``Training(save_best_model_path=...)`` writes it. ``build_params`` holds every
+    ``Output(save_best_model_path=...)`` writes it. ``build_params`` holds every
     architecture hyperparameter, so the critic is reconstructed automatically. A
     file without these keys, such as a bare state dict, raises ``ValueError``.
 
@@ -216,7 +216,7 @@ def extract_embeddings(
                      f"embedding_model={bp.get('embedding_model')}).")
     else:
         raise ValueError(
-            f"'{model_path}' is not a network saved by `Training(save_best_model_path=...)`. "
+            f"'{model_path}' is not a network saved by `Output(save_best_model_path=...)`. "
             f"It has no 'state_dict' and 'build_params' entries."
         )
 

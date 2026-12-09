@@ -11,7 +11,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Rigorous
 from tests.train_settings import train_settings
-from neural_mi import Model, Training, Split
+from neural_mi import Model, Training, Evaluation, Split
 from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import TrainingError
@@ -81,10 +81,8 @@ def test_train_subset_size_clamp_emits_warning():
         warnings.simplefilter("always")
         try:
             nmi.mi(
-                x, y, model=_MODEL,
-                training=Training(n_epochs=2, learning_rate=1e-4, batch_size=8,
-                                  patience=1, train_subset_size=50_000),
-                n_workers=1)
+                x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=8, patience=1),
+                n_workers=1, evaluation=Evaluation(train_subset_size=50_000))
         except Exception:
             pass  # Only care about the warning, not success/failure
     msgs = [str(w.message) for w in caught]

@@ -137,58 +137,64 @@ class Model:
 @_group('training')
 @dataclass
 class Training:
-    """Optimisation loop: epochs, optimizer, scheduler, evaluation, augmentation."""
+    """The optimisation loop: epochs, optimizer, scheduler, the offsets of the windows and the augmentations."""
     n_epochs: Optional[int] = None
     learning_rate: Optional[float] = None
     batch_size: Optional[int] = None
     patience: Optional[int] = None
+    min_improvement: Optional[float] = None
+    # Training stops after this many epochs in a row whose held-out evaluation is NaN.
+    nan_streak: Optional[int] = None
     optimizer: Optional[Union[str, type]] = None
     optimizer_params: Optional[Dict[str, Any]] = None
     scheduler: Optional[Union[str, type]] = None
     scheduler_params: Optional[Dict[str, Any]] = None
+    lr_head_multiplier: Optional[float] = None
     gradient_clip_val: Optional[float] = None
     use_amp: Optional[Union[bool, str]] = None
-    eval_train: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
-    peak_fraction: Optional[float] = None
-    epoch_rule: Optional[str] = None               # 'plateau_start' | 'peak'
-    smoothing_sigma: Optional[float] = None
-    median_window: Optional[int] = None
-    min_improvement: Optional[float] = None
-    max_eval_samples: Optional[int] = None
-    train_subset_size: Optional[Union[int, str]] = None   # count | 'full'
-    test_subset_size: Optional[Union[int, str]] = None    # count | 'full'
-    lr_head_multiplier: Optional[float] = None
-    save_best_model_path: Optional[str] = None
     shift_windows: Optional[bool] = None
     augmentation_params: Optional[Dict[str, Any]] = None
     augmentation_params_x: Optional[Dict[str, Any]] = None
     augmentation_params_y: Optional[Dict[str, Any]] = None
     dataset_device: Optional[str] = None
-    min_reliable_samples: Optional[int] = None
-    # How the held-out curve is read and judged, and when the trainer warns
-    # (neural_mi/training/epochs.py and trainer.py).
+
+    def settings(self) -> Dict[str, Any]:
+        """The fields that are set, under their schema names."""
+        return _non_none(self)
+
+
+@_group('evaluation')
+@dataclass
+class Evaluation:
+    """How the estimate is read from a training run and checked: the rows that an evaluation scores, the epoch that
+    the held-out curve gives and the warnings about the run (neural_mi/training/epochs.py and trainer.py)."""
+    max_eval_samples: Optional[int] = None
+    train_subset_size: Optional[Union[int, str]] = None   # count | 'full'
+    test_subset_size: Optional[Union[int, str]] = None    # count | 'full'
+    median_window: Optional[int] = None
+    smoothing_sigma: Optional[float] = None
+    epoch_rule: Optional[str] = None               # 'plateau_start' | 'peak'
+    peak_fraction: Optional[float] = None
     level_noise: Optional[float] = None
     start_noise: Optional[float] = None
     resolved_noise: Optional[float] = None
-    fast_epochs: Optional[int] = None
-    fall_noise: Optional[float] = None
+    clear_se: Optional[float] = None
     top_se: Optional[float] = None
     band_share: Optional[float] = None
-    clear_se: Optional[float] = None
+    fast_epochs: Optional[int] = None
+    fall_noise: Optional[float] = None
     rising_epochs: Optional[int] = None
     rising_noise: Optional[float] = None
     ceiling_fraction: Optional[float] = None
     saturation_fraction: Optional[float] = None
-    saturated_epoch_fraction: Optional[float] = None
     gap_share: Optional[float] = None
-    # When a quantity combined from several terms warns (neural_mi/analysis/sweep.py).
+    saturated_epoch_fraction: Optional[float] = None
+    # When a quantity combined from several terms warns (neural_mi/analysis/quantity.py).
     amplification_threshold: Optional[float] = None
     # A call with fewer rows than this reaching the estimator warns that the dataset is small.
     small_sample: Optional[int] = None
     # A call that keeps a smaller share of its windows than this warns about the windows that it dropped.
     warn_retained_window_fraction_below: Optional[float] = None
-    # Training stops after this many epochs in a row whose held-out evaluation is NaN.
-    nan_streak: Optional[int] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""
@@ -228,7 +234,7 @@ class Estimator:
 @_group('output')
 @dataclass
 class Output:
-    """Result units, spectral tracking and embedding returns."""
+    """Result units, spectral tracking, embedding returns, the training curve and the saved networks."""
     units: Optional[str] = None                    # 'bits'|'nats'
     track_spectral_history: Optional[bool] = None  # per-epoch pr_eig/pr_singular/spectrum
     return_embeddings: Optional[bool] = None
@@ -237,6 +243,8 @@ class Output:
     whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
     rotated_embeddings_per_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
+    eval_train: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
+    save_best_model_path: Optional[str] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names: ``units`` is ``output_units``."""
@@ -294,6 +302,8 @@ class Rigorous:
     leverage_threshold: Optional[float] = None
     left_out_share: Optional[float] = None
     temporal_chunking: Optional[bool] = None
+    # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
+    min_reliable_samples: Optional[int] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""
@@ -444,8 +454,8 @@ SIGNALS: Dict[str, type] = {cls.kind: cls for cls in (Continuous, Spikes, Catego
 
 
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
-GROUPS: Dict[str, type] = {'preprocessing': Preprocessing, 'model': Model,
-                           'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output}
+GROUPS: Dict[str, type] = {'preprocessing': Preprocessing, 'model': Model, 'training': Training,
+                           'evaluation': Evaluation, 'split': Split, 'estimator': Estimator, 'output': Output}
 
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
 STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}

@@ -145,7 +145,7 @@ Embeddings are available in the modes in which a repeat trains one network: `est
 
 ### Saving the trained networks
 
-`Training(save_best_model_path=...)` saves every network that a call trains, at
+`Output(save_best_model_path=...)` saves every network that a call trains, at
 its best epoch, together with the settings needed to rebuild it. Later,
 `nmi.extract_embeddings(path, x, y)` embeds new data with a saved network and
 windows them the way the training data were windowed.
@@ -154,7 +154,7 @@ A call that trains one network writes to the path as given and adds `.pt` when t
 
 ```python
 result = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': [16, 32]},
-                training=Training(save_best_model_path='models/best.pt'))
+                output=nmi.Output(save_best_model_path='models/best.pt'))
 # models/best_embedding_dim-16_run_id-0.pt, ..., models/best_embedding_dim-32_run_id-1.pt
 result.runs[['embedding_dim', 'run_id', 'model_path']]
 ```
@@ -257,7 +257,7 @@ the same at every chunk size passes through the extrapolation unchanged
 At $\gamma = k$ each chunk has about $N/k$ samples. The run warns when the
 held-out part of a chunk can no longer fill one evaluation batch, because the
 rungs beyond that point are noise that a straight line can still pass through.
-`Training(min_reliable_samples=...)` moves the point at which the run warns.
+`Rigorous(min_reliable_samples=...)` moves the point at which the run warns.
 
 With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(temporal_chunking=True)` tells it that the array is.
 `runs['chunking_mode']` records which chunking was used.
@@ -286,7 +286,7 @@ result.get('precision_thresholds')           # one entry per fraction
 result.plot()
 ```
 
-`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. Every $\tau$ scores the training rows behind the reported estimate (`Training(train_subset_size=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
+`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_subset_size=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
 Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
@@ -323,7 +323,7 @@ combines separately trained networks
 
 `dataframe` adds the means of the components and the `amplification_factor`.
 This factor says how much the difference magnifies the relative error of the
-components. A factor of `Training(amplification_threshold=...)` or more triggers
+components. A factor of `Evaluation(amplification_threshold=...)` or more triggers
 a warning, because a difference that small should be interpreted together with
 its components ([THEORY.md](THEORY.md#amplification)).
 
@@ -429,12 +429,12 @@ Compare configurations by their held-out values (`test_mi` in `runs`) rather
 than by the reported ones. On average, the held-out value is a lower bound on
 the information. The training value is not, because a network that overfits can
 push it above the true value. A run warns when the held-out value of its network
-falls below `Training(gap_share=...)` of the estimate by more than noise
+falls below `Evaluation(gap_share=...)` of the estimate by more than noise
 ([MESSAGES.md](MESSAGES.md#training)). For a difference quantity, compare the sum
 of the held-out values of its terms (`details[config_id]['trainings']`, one row
 per term).
 
-`result.best` makes this comparison for a result of any analysis whose rows record a held-out MI. Its first row is the configuration with the highest held-out MI, averaged over the repeats of the configuration (`test_mi_mean` in `dataframe`). The rows after it are the configurations whose held-out MI lies within `Training(top_se=...)` standard errors of that value, so the held-out rows cannot tell them apart from the best one. `result.summary()` names them. The column `train_minus_held_out` gives the estimate minus the held-out MI of each row. No theory chooses among the configurations that the held-out rows cannot tell apart. The smallest `train_minus_held_out` and the smallest network are two reasonable ways to choose, and neither has a basis in theory.
+`result.best` makes this comparison for a result of any analysis whose rows record a held-out MI. Its first row is the configuration with the highest held-out MI, averaged over the repeats of the configuration (`test_mi_mean` in `dataframe`). The rows after it are the configurations whose held-out MI lies within `Evaluation(top_se=...)` standard errors of that value, so the held-out rows cannot tell them apart from the best one. `result.summary()` names them. The column `train_minus_held_out` gives the estimate minus the held-out MI of each row. No theory chooses among the configurations that the held-out rows cannot tell apart. The smallest `train_minus_held_out` and the smallest network are two reasonable ways to choose, and neither has a basis in theory.
 
 The best value is the highest of several values measured on the same held-out
 rows, so it is optimistic. Report the value of the chosen configuration from a
@@ -614,7 +614,7 @@ A window of a continuous stream holds recorded samples. Its n values are n sampl
 
 A categorical window lies within the samples of its stream, from the first sample to the end of the sample period of the last one. It is kept only when at least `min_coverage_fraction` of it contains samples.
 
-Every result reports the share of the windows that the call kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Training(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `small_sample` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
+Every result reports the share of the windows that the call kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `small_sample` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
 
 ### Interpolation of a continuous stream
 
@@ -943,10 +943,10 @@ it is evaluated. For the held-out set, the library draws `eval_size` rows once
 and scores them at every epoch, in `test_eval_blocks` blocks of at most
 `max_eval_samples` rows. For the reported training value, it evaluates
 `train_eval_size` rows in `train_eval_blocks` blocks in the same way. On each
-side, the rows of one block set the ceiling. `Training(train_subset_size='full')`
+side, the rows of one block set the ceiling. `Evaluation(train_subset_size='full')`
 evaluates the reported estimate on every training row in this way, with the
 precision of all the rows and the memory cost of one block.
-`Training(test_subset_size='full')` does the same for the held-out curve at every
+`Evaluation(test_subset_size='full')` does the same for the held-out curve at every
 epoch. `runs` reports the ceiling of each side and how close the estimate came to
 it (`train_saturation`, `test_saturation`). `batch_size` sets how many negatives
 each training step sees and places no cap on the reported value.
@@ -1345,7 +1345,7 @@ of extrapolations take one repeat per result.
 
 A call that names no device trains on the CPU unless a GPU is clearly faster for it. A GPU pays a fixed cost for every operation, so on the small networks and batches that are typical of neural data the CPU can be several times faster. Parallel workers that share one GPU also wait for each other, whereas each worker gets its own share of the CPU. Before the trainings start, NeuralMI times a few training steps of the first network on the CPU, with the number of threads that each worker will get. If all the trainings would take less than `GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set in `neural_mi/analysis/runner.py`. The choice holds for every training of the call. The decision is logged at the info level. `runs` or the trainings table records the `device` of each network. A worker process started by `n_workers` trains on the CPU unless the call names a device. `device='cpu'`, `'cuda'` or `'mps'` skips all of this. `Training(use_amp='auto')` uses mixed precision on CUDA.
 
-`Training(max_eval_samples=...)` limits memory by capping the number of samples
+`Evaluation(max_eval_samples=...)` limits memory by capping the number of samples
 that any one evaluation uses. `Model(max_n_batches=...)` limits it by capping the
 size of the block of the score matrix that is computed at once. The default
 `Training(dataset_device='cpu')` keeps the data in main memory and moves each

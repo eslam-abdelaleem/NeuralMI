@@ -19,9 +19,8 @@ from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
 
-_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8),
-             training=nmi.Training(n_epochs=1, batch_size=64, max_eval_samples=200),
-             show_progress=False, verbose=False)
+_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1, batch_size=64),
+             show_progress=False, verbose=False, evaluation=nmi.Evaluation(max_eval_samples=200))
 
 
 def _data(n=1200, seed=0):

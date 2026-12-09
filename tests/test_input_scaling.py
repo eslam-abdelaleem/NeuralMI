@@ -46,9 +46,8 @@ def _saved(tmp_path, x, y, name, window_size=None, **model):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, window_size=window_size, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
-                        training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False,
-                                               save_best_model_path=str(tmp_path / name)),
-                        show_progress=False, seed=0, n_workers=1)
+                        training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False), show_progress=False,
+                        seed=0, n_workers=1, output=nmi.Output(save_best_model_path=str(tmp_path / name)))
     saved = torch.load(result.runs['model_path'].iloc[0], weights_only=False)
     return saved['state_dict'], saved['build_params']
 
@@ -228,9 +227,8 @@ def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x * 1e3 + 5, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                        training=nmi.Training(n_epochs=2, batch_size=64,
-                                               save_best_model_path=str(tmp_path / 'net.pt')),
-                        show_progress=False, seed=0, n_workers=1)
+                        training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, seed=0, n_workers=1,
+                        output=nmi.Output(save_best_model_path=str(tmp_path / 'net.pt')))
     path = result.runs['model_path'].iloc[0]
     state = torch.load(path, weights_only=False)['state_dict']
     shift, scale = state['embedding_net_x.scalers.0.shift'], state['embedding_net_x.scalers.0.scale']

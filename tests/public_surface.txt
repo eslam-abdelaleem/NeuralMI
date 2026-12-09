@@ -8,6 +8,7 @@ names
   Continuous (dataclass)
   DataShapeError (class)
   Estimator (dataclass)
+  Evaluation (dataclass)
   InsufficientDataError (class)
   Model (dataclass)
   NeuralMIError (class)
@@ -58,6 +59,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -86,6 +88,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -114,6 +117,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -144,6 +148,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -169,6 +174,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -203,6 +209,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -227,6 +234,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -260,6 +268,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -286,6 +295,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -313,6 +323,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -338,6 +349,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -361,6 +373,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -385,6 +398,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -417,6 +431,7 @@ functions
     preprocessing=None
     model=None
     training=None
+    evaluation=None
     split=None
     estimator=None
     output=None
@@ -452,6 +467,31 @@ dataclasses
   Estimator
     name=None
     params=None
+  Evaluation
+    max_eval_samples=None
+    train_subset_size=None
+    test_subset_size=None
+    median_window=None
+    smoothing_sigma=None
+    epoch_rule=None
+    peak_fraction=None
+    level_noise=None
+    start_noise=None
+    resolved_noise=None
+    clear_se=None
+    top_se=None
+    band_share=None
+    fast_epochs=None
+    fall_noise=None
+    rising_epochs=None
+    rising_noise=None
+    ceiling_fraction=None
+    saturation_fraction=None
+    gap_share=None
+    saturated_epoch_fraction=None
+    amplification_threshold=None
+    small_sample=None
+    warn_retained_window_fraction_below=None
   Model
     embedding_model=None
     embedding_dim=None
@@ -501,6 +541,8 @@ dataclasses
     whitening=None
     rotated_embeddings_per_epoch=None
     return_rotation_matrices=None
+    eval_train=None
+    save_best_model_path=None
   Permutation
     n_permutations=None
     shuffle_method=None
@@ -533,6 +575,7 @@ dataclasses
     leverage_threshold=None
     left_out_share=None
     temporal_chunking=None
+    min_reliable_samples=None
   Spikes
     data
     bin_size=None
@@ -558,44 +601,17 @@ dataclasses
     learning_rate=None
     batch_size=None
     patience=None
+    min_improvement=None
+    nan_streak=None
     optimizer=None
     optimizer_params=None
     scheduler=None
     scheduler_params=None
+    lr_head_multiplier=None
     gradient_clip_val=None
     use_amp=None
-    eval_train=None
-    peak_fraction=None
-    epoch_rule=None
-    smoothing_sigma=None
-    median_window=None
-    min_improvement=None
-    max_eval_samples=None
-    train_subset_size=None
-    test_subset_size=None
-    lr_head_multiplier=None
-    save_best_model_path=None
     shift_windows=None
     augmentation_params=None
     augmentation_params_x=None
     augmentation_params_y=None
     dataset_device=None
-    min_reliable_samples=None
-    level_noise=None
-    start_noise=None
-    resolved_noise=None
-    fast_epochs=None
-    fall_noise=None
-    top_se=None
-    band_share=None
-    clear_se=None
-    rising_epochs=None
-    rising_noise=None
-    ceiling_fraction=None
-    saturation_fraction=None
-    saturated_epoch_fraction=None
-    gap_share=None
-    amplification_threshold=None
-    small_sample=None
-    warn_retained_window_fraction_below=None
-    nan_streak=None

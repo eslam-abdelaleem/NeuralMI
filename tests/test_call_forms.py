@@ -215,3 +215,13 @@ def test_one_rule():
             assert not found['grid'] or 'It is a key of sweep_grid' in message, message
             assert takers or any(found[k] for k in ('classes', 'estimators', 'grid')), (place.start, name)
     assert cases > 5000
+
+
+def test_a_setting_of_evaluation_written_in_training_names_its_group():
+    """Training keeps the settings of the optimisation, and Evaluation takes those that read and check a training
+    run (step N-01 of the plan). A setting in the wrong group stops the call with the message of the one rule."""
+    with pytest.raises(TypeError, match=re.escape(
+            "nmi.Training() has no setting `ceiling_fraction`. It is a setting of nmi.Evaluation(), as in "
+            "evaluation=nmi.Evaluation(ceiling_fraction=...).")):
+        nmi.Training(ceiling_fraction=0.9)
+    assert len(nmi.Training.__dataclass_fields__) == 18 and len(nmi.Evaluation.__dataclass_fields__) == 24

@@ -972,7 +972,7 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
     if built and share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
                       f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "
-                      f"warning with Training(warn_retained_window_fraction_below=...).", UserWarning,
+                      f"warning with Evaluation(warn_retained_window_fraction_below=...).", UserWarning,
                       stacklevel=user_stacklevel())
     else:
         logger.info(f"{drop_message(retention, drops, unit, over_time)}")

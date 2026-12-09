@@ -201,31 +201,31 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
                   f"because the curve had stopped improving, so more epochs would not change it.")
         warnings.warn(
             f"The held-out MI curve does not rise clearly above its own noise. Its top lies less than "
-            f"Training(resolved_noise={resolved_noise:g}) times its epoch-to-epoch noise above zero, or less than "
-            f"Training(clear_se={clear_se:g}) standard errors of its held-out rows, so the data determine neither "
+            f"Evaluation(resolved_noise={resolved_noise:g}) times its epoch-to-epoch noise above zero, or less than "
+            f"Evaluation(clear_se={clear_se:g}) standard errors of its held-out rows, so the data determine neither "
             f"the epoch at which the estimate is taken nor the estimate. Check the curve with result.plot(). "
             f"{remedy}{_values_read(values, units)}{note}",
             UserWarning, stacklevel=user_stacklevel())
     elif diagnosis == 'still rising':
         warnings.warn(
             f"The held-out MI was still rising when training reached n_epochs={n_epochs}. It rose by more than "
-            f"Training(rising_noise={rising_noise:g}) noise units over its last Training(rising_epochs="
+            f"Evaluation(rising_noise={rising_noise:g}) noise units over its last Evaluation(rising_epochs="
             f"{rising_epochs}) epochs. The estimate may then be an under-trained lower bound. Raise n_epochs, or "
             f"learning_rate so that each epoch goes further.{note}", UserWarning, stacklevel=user_stacklevel())
     elif diagnosis == 'too fast':
         warnings.warn(
             f"The held-out MI reached its top at epoch {peak} and fell clearly soon after, by more than "
-            f"Training(fall_noise={fall_noise:g}) noise units within Training(fast_epochs={fast_epochs}) epochs. "
+            f"Evaluation(fall_noise={fall_noise:g}) noise units within Evaluation(fast_epochs={fast_epochs}) epochs. "
             f"A top this early lies "
             f"within the {reach} epochs over which the curve is smoothed, so the start of the curve determined it. Lower "
             f"learning_rate to spread the rise over more epochs.{note}", UserWarning, stacklevel=user_stacklevel())
     elif diagnosis == 'flat top':
         first, last, at_first, at_last = band
         warnings.warn(
-            f"The held-out MI stays within Training(top_se={top_se:g}) standard errors of its top from epoch "
+            f"The held-out MI stays within Evaluation(top_se={top_se:g}) standard errors of its top from epoch "
             f"{first} to epoch {last}, so the held-out rows cannot tell these epochs apart. The estimate is "
             f"{at_first:.4f} {units} at the first of these epochs and {at_last:.4f} {units} at the last. The "
-            f"difference is more than Training(band_share={band_share:g}) of the estimate of {values[1]:.4f} "
+            f"difference is more than Evaluation(band_share={band_share:g}) of the estimate of {values[1]:.4f} "
             f"{units}. The held-out rows support every value in this range equally well. Another configuration "
             f"may determine the estimate more precisely, or the data may not allow a finer estimate. Check the "
             f"curve with result.plot().{note}", UserWarning, stacklevel=user_stacklevel())
@@ -250,13 +250,13 @@ def warn_about_gap(estimate: float, held: float, units: str = 'bits', gap_share:
     ``units``."""
     warnings.warn(
         f"At the chosen epoch, the held-out MI of the network ({held:.4f} {units}) is less than "
-        f"Training(gap_share={gap_share:g}) of the estimate ({estimate:.4f} {units}). The difference is more than "
-        f"Training(clear_se={clear_se:g}) of its standard errors. The estimate is measured on the rows that the "
+        f"Evaluation(gap_share={gap_share:g}) of the estimate ({estimate:.4f} {units}). The difference is more than "
+        f"Evaluation(clear_se={clear_se:g}) of its standard errors. The estimate is measured on the rows that the "
         f"network trained on, so it exceeds the information when the network fits those rows beyond what "
         f"generalises to new rows. The held-out value is a lower bound in expectation. The rest of the estimate may be "
         f"information that the network has not yet learned to generalise, or detail of its training rows that "
         f"it memorised. This run cannot show which. More rows narrow the difference. Check the curves with "
-        f"result.plot(). Training(eval_train=True) adds the training curve.",
+        f"result.plot(). Output(eval_train=True) adds the training curve.",
         UserWarning, stacklevel=user_stacklevel())
 
 
@@ -280,7 +280,7 @@ def warn_about_ceiling(estimate: float, held: Optional[float], train_ceiling: Op
         warnings.warn(
             f"The held-out MI ({held:.4f} {units}) is near its ceiling of log({test_rows}) = {test_ceiling:.4f} "
             f"{units}. InfoNCE cannot give more than this when each evaluation scores {test_rows} held-out rows. "
-            f"The value is above Training(ceiling_fraction={ceiling_fraction:g}) of the ceiling, so the true MI may "
+            f"The value is above Evaluation(ceiling_fraction={ceiling_fraction:g}) of the ceiling, so the true MI may "
             f"be higher. {advice} estimator='smile' has no log(n) ceiling.",
             UserWarning, stacklevel=user_stacklevel())
         return 'held-out'
@@ -289,11 +289,11 @@ def warn_about_ceiling(estimate: float, held: Optional[float], train_ceiling: Op
         warnings.warn(
             f"The estimate ({estimate:.4f} {units}) is near its ceiling of log({train_rows}) = "
             f"{train_ceiling:.4f} {units}{held_text}. InfoNCE cannot give more than this ceiling when each "
-            f"evaluation scores {train_rows} training rows. The estimate is above Training(ceiling_fraction="
+            f"evaluation scores {train_rows} training rows. The estimate is above Evaluation(ceiling_fraction="
             f"{ceiling_fraction:g}) of it. A network can come this close to the ceiling on its training rows by "
             f"memorising each row as well as by learning the information, so the estimate may lie far above the "
             f"true MI. The held-out value is a lower bound in expectation. Check the curves with result.plot(). "
-            f"Training(eval_train=True) adds the training curve.",
+            f"Output(eval_train=True) adds the training curve.",
             UserWarning, stacklevel=user_stacklevel())
         return 'training'
     return None
@@ -395,10 +395,10 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
                 warnings.warn(
                     f"The chosen epoch may be unreliable. "
                     f"{trace_saturated:.0%} of the epochs of the smoothed held-out "
-                    f"curve lie above Training(saturation_fraction={saturation_fraction:g}) of its "
+                    f"curve lie above Evaluation(saturation_fraction={saturation_fraction:g}) of its "
                     f"ceiling ({test_ceiling:.3f} {units}). That share is above "
-                    f"Training(saturated_epoch_fraction={saturated_epoch_fraction:g}). With so much of "
-                    f"the curve near its ceiling, the epoch that Training(epoch_rule=...) chooses is "
+                    f"Evaluation(saturated_epoch_fraction={saturated_epoch_fraction:g}). With so much of "
+                    f"the curve near its ceiling, the epoch that Evaluation(epoch_rule=...) chooses is "
                     f"close to arbitrary. Raise max_eval_samples, or set peak_fraction below 1 to take "
                     f"the value at an earlier epoch, before the curve reaches its ceiling.",
                     UserWarning, stacklevel=user_stacklevel()
@@ -451,7 +451,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
             warnings.warn(
                 f"The train MI at the reported epoch is negative "
                 f"({final_train_mi * scale:.4f} {units}) while the test MI "
-                f"({held_at_read * scale:.4f} {units}) stands more than Training(clear_se={clear_se:g}) standard "
+                f"({held_at_read * scale:.4f} {units}) stands more than Evaluation(clear_se={clear_se:g}) standard "
                 f"errors above zero on its {eval_size} rows. The two values of the network "
                 f"contradict each other, and MI cannot be negative. Train MI is reported as 0 "
                 f"{units} and the measured value is kept as raw_train_mi. This usually means "
@@ -465,7 +465,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
             warnings.warn(
                 f"The train MI at the reported epoch is negative "
                 f"({final_train_mi * scale:.4f} {units}) while the test MI "
-                f"({held_at_read * scale:.4f} {units}) is within Training(clear_se={clear_se:g}) standard errors "
+                f"({held_at_read * scale:.4f} {units}) is within Evaluation(clear_se={clear_se:g}) standard errors "
                 f"of zero on its {eval_size} rows. The network learned nothing distinguishable "
                 f"from zero. A dependence of zero gives the same result. Train MI is reported as "
                 f"0 {units} and the measured value is kept as raw_train_mi. When the data should "

@@ -164,7 +164,6 @@ BASE_PARAMS_SCHEMA = {
     'train_indices': {'type': (object, type(None))}, # numpy array
     'test_indices': {'type': (object, type(None))},
     'gamma': {'type': (int, float)}, # Rigorous
-    'min_reliable_samples': {'type': int, 'min': 1, 'default': None},
     'lag': {'type': int},  # The lag of a task, which the lag analysis sets for each lag. A caller does not set it.
     # Reproducibility, used by run() and task.py workers
     'random_seed': {'type': (int, type(None)), 'default': None},
@@ -338,6 +337,8 @@ RIGOROUS_SETTINGS = {
     'residual_threshold': {'type': float, 'default': 2.5},
     'leverage_threshold': {'type': float, 'default': 0.20},
     'left_out_share': {'type': float, 'min': 0.0, 'default': 0.5},
+    # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
+    'min_reliable_samples': {'type': int, 'min': 1, 'default': None},
 }
 
 

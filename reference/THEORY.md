@@ -1003,7 +1003,7 @@ kept in `runs` (`test_mi_history`). The training value of each fit is taken at
 the epoch that the library picks from this curve ([The reported
 number](#the-reported-number)). `result.animate(split_id=..., embedding_dim=...,
 run_id=...)` shows the held-out curve of one fit, with its training curve when
-the fit ran with `Training(eval_train=True)`.
+the fit ran with `Output(eval_train=True)`.
 
 ### The reported dimension as an upper bound
 

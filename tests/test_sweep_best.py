@@ -1,7 +1,7 @@
 """result.best: the configurations of a sweep ranked by held-out MI.
 
 The best configuration has the highest held-out MI, averaged over its repeats. The configurations whose
-held-out MI lies within Training(top_se=...) standard errors of it follow, highest first, as the band at the
+held-out MI lies within Evaluation(top_se=...) standard errors of it follow, highest first, as the band at the
 top of one curve holds the epochs within top_se standard errors of its maximum.
 """
 import warnings
@@ -47,7 +47,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
     _sweep([0.5, 1.0, 0.9]).summary()
     out = capsys.readouterr().out
     assert 'Best by held-out MI : hidden_dim=16 (1.0000 bits held out)' in out
-    assert 'Within Training(top_se=1) standard errors of it:' in out
+    assert 'Within Evaluation(top_se=1) standard errors of it:' in out
     assert 'hidden_dim=32 (0.9000 bits held out)' in out and 'hidden_dim=8 ' not in out
 
 
@@ -72,11 +72,11 @@ def test_a_sweep_through_run_ranks_its_configurations():
 
 
 def test_best_reads_the_top_se_of_the_call():
-    """best reads Training(top_se=...) of the call. The call records it among its settings. With top_se=0 only the
+    """best reads Evaluation(top_se=...) of the call. The call records it among its settings. With top_se=0 only the
     best configuration is left."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 8, 32]}, training=nmi.Training(n_epochs=3, top_se=0.0),
-                        show_progress=False, seed=0, verbose=False)
+        result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 8, 32]}, training=nmi.Training(n_epochs=3),
+                        show_progress=False, seed=0, verbose=False, evaluation=nmi.Evaluation(top_se=0.0))
     assert len(result.best) == 1
