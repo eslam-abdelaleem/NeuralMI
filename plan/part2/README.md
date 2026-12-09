@@ -3197,7 +3197,7 @@ contain nothing.
 - [x] N-05 The options of an estimator are keywords
 - [x] N-06 The keys of a result follow six rules
 - [x] N-07 The functions, the classes and the modules
-- [ ] N-08 Every warning names its setting with its group
+- [x] N-08 Every warning names its setting with its group
 
 **P. Pages, packaging and release**
 - [ ] P-01 Keep the history in the changelog and write the notes of the first release

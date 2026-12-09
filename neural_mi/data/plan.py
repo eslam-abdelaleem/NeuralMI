@@ -782,7 +782,7 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
-                f"warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g} of their values filled across a pause longer than 1.5 periods. "
+                f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than 1.5 periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
                 f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "
@@ -995,7 +995,7 @@ def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
         if share > threshold:
             warnings.warn(
                 f"{empty} of the {stored} spikes of the signal {signal_name(name)} ({share:.1%}) are exactly at the start of their "
-                f"window, more than warn_window_start_spike_fraction_above={threshold:g} of them. A window "
+                f"window, more than nmi.Spikes(warn_window_start_spike_fraction_above={threshold:g}) of them. A window "
                 f"stores such a spike as {padding:g}, the value of an empty slot, so the estimate reads it as "
                 f"no spike. nmi.Spikes({name}, start_pad_fraction=0.05) stores every spike 5% of a window "
                 f"later, so that no spike is stored as {padding:g}.",

@@ -1353,6 +1353,8 @@ one, a message of the package contains the name of the setting together with its
 **Done when.** The test passes for every `warn_` setting of the public surface. The record lists 25
 of them on 7 Dec 2026. A step that adds one, as A-10 and E-08 do, adds its message.
 
+**As executed.** A census of the messages found 26 thresholds in the registers of `neural_mi.places`, one more than the record lists, because A-10 added `warn_rows_per_dimension_below`. Fourteen messages already named the group. Ten warnings, a line of the data check and a line of the debug log were written again. The warning about the leverage of a fit named the flag `has_high_leverage` and no threshold. It now says that leaving out the rungs at gamma=1 shifts the intercept by more than `Rigorous(warn_leverage_above=...)` of its value. The line of the debug log about a large residual names `Rigorous(warn_residual_above=...)`. The line of the data check about the past of a channel names `Preprocessing(warn_predictable_fraction_above=...)`. The warning about many networks names the function of the call, as in `mi(warn_networks_above=100)`. Two warnings lost the names of the internal classes `ContinuousWindowDataset` and `CategoricalWindowDataset` at their start. The test is `test_every_threshold_that_only_warns_is_named_with_its_place` in `tests/test_setting_names.py`. For each threshold it looks for the named form in the source of the package. An argument of every function is found in the form that a message builds from the function of the call. No number of the snapshot changed.
+
 ## Phase P: pages, packaging and release
 
 Each step says under **When** whether it can be done at any time or must wait for the code.

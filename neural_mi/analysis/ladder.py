@@ -505,12 +505,15 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
             UserWarning, stacklevel=user_stacklevel())
     if diagnostics['has_high_leverage']:
         is_reliable = False
-        warnings.warn(f"{where}fit diagnostics triggered: has_high_leverage={diagnostics['has_high_leverage']}.",
+        warnings.warn(f"{where}the fit depends strongly on the full data. Leaving out the rungs at gamma=1 shifts its "
+                      f"intercept by more than Rigorous(warn_leverage_above={settings['warn_leverage_above']:g}) of its "
+                      f"value, so the fit is marked unreliable (has_high_leverage).",
                       UserWarning, stacklevel=user_stacklevel())
     # has_large_residual is informational only; does not affect is_reliable
     if diagnostics['has_large_residual']:
-        logger.debug(f"{where}has_large_residual=True (large studentized residuals from heteroscedastic WLS "
-                     f"noise, informational only).")
+        logger.debug(f"{where}a studentized residual of the fit is above Rigorous(warn_residual_above="
+                     f"{settings['warn_residual_above']:g}) (has_large_residual). The noise of the rungs differs "
+                     f"between the values of gamma, so the flag is informational only.")
     # Saturation is smooth in gamma, the blind spot of the curvature check and of
     # has_high_leverage. A fit anchored on saturated rungs is unreliable.
     if per_gamma['saturated_gammas']:

@@ -125,7 +125,7 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
         logger.info("This call trains no network, because its estimator reads the rows directly.")
     elif count > call.warn_networks_above:
         warnings.warn(
-            f"This call trains {trained}, more than warn_networks_above={call.warn_networks_above}. The number "
+            f"This call trains {trained}, more than {call.function}(warn_networks_above={call.warn_networks_above}). The number "
             f"multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of "
             f"the gamma ladder and the runs of a permutation test. The call runs as asked. A larger "
             f"warn_networks_above leaves out this warning.",

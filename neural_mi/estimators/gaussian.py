@@ -77,7 +77,7 @@ def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: floa
     if n_rows < warn_rows_per_dimension_below * dimension:
         warnings.warn(
             f"The Gaussian estimator reads {n_rows} rows of {dimension} dimensions, fewer than "
-            f"warn_rows_per_dimension_below={warn_rows_per_dimension_below:g} times the dimensions. Its value is "
+            f"nmi.Estimator('gaussian', warn_rows_per_dimension_below={warn_rows_per_dimension_below:g}) times the dimensions. Its value is "
             f"then biased upward. A row of a window has the channels times the samples of the window as its "
             f"dimensions.", UserWarning, stacklevel=user_stacklevel())
 

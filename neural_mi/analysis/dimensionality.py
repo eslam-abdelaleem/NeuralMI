@@ -762,7 +762,7 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
     if spread:
         warnings.warn(
             f"Dimensionality: the restarts at embedding_dim {sorted(set(spread))} below the reported "
-            f"dimension differ by more than warn_restart_spread_above={warn_restart_spread_above:g} of the plateau. The curve "
+            f"dimension differ by more than dimensionality(warn_restart_spread_above={warn_restart_spread_above:g}) of the plateau. The curve "
             f"uses the best restart at each value. Raise n_restarts if the best one may also have settled short "
             f"of a direction.",
             UserWarning, stacklevel=user_stacklevel(),
@@ -778,8 +778,8 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
             warnings.warn(
                 f"Dimensionality: at the reference fit the held-out MI ({held_out * scale:.3f} {units}) "
                 f"falls short of the training MI of the same networks ({trained * scale:.3f} {units}) "
-                f"by more than warn_reference_held_out_shortfall_above="
-                f"{warn_reference_held_out_shortfall_above:g} of it. "
+                f"by more than dimensionality(warn_reference_held_out_shortfall_above="
+                f"{warn_reference_held_out_shortfall_above:g}) of it. "
                 f"The data hold few samples for the information each dimension carries. The reported "
                 f"dimension may then be too high, although it still bounds the dimension from above. "
                 f"More data make it tighter.",

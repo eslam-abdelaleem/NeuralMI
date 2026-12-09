@@ -329,7 +329,7 @@ class TestThresholds:
 
     def test_warn_restart_spread_above(self, monkeypatch, xy):
         curve = lambda k, s, r: TOTAL * min(k, 3) / 3 * (0.5 if r == 0 and k < 3 else 1.0)
-        with pytest.warns(UserWarning, match=r'warn_restart_spread_above=0.1 '):
+        with pytest.warns(UserWarning, match=r'dimensionality\(warn_restart_spread_above=0.1\) '):
             analyse(monkeypatch, FakeFits(curve), *xy, embedding_dims=range(1, 6))
         with warnings.catch_warnings():
             warnings.simplefilter('error')
@@ -346,7 +346,7 @@ class TestThresholds:
             messages = [str(w.message) for w in caught if 'may then be too high' in str(w.message)]
             assert bool(messages) == warned
             if warned:
-                assert 'warn_reference_held_out_shortfall_above=0.1 ' in messages[0]
+                assert 'dimensionality(warn_reference_held_out_shortfall_above=0.1) ' in messages[0]
 
 
     def test_the_two_shortfall_settings_give_the_same_verdict(self):

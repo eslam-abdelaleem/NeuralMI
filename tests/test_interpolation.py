@@ -116,7 +116,7 @@ def test_bridged_share_warns_about_windows_inside_a_pause_and_counts_the_windows
                                y=resolve_stream(stamps[:, None], stamps + 0.0, 'continuous',
                                                 {'window_size': 5.0, 'interpolation_method': 'linear',
                                                  'gap_factor': 12.0})))
-    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of the signal `y` have more than warn_bridged_fraction_above=0.3 "
+    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of the signal `y` have more than nmi\.Continuous\(warn_bridged_fraction_above=0.3\) "
                                          r"of their values filled across a pause longer than 1.5 periods\. 2 kept "
                                          r"windows hold no recorded value"):
         plan.rows()

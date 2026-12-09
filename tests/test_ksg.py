@@ -85,7 +85,7 @@ class TestEstimator:
     def test_max_tied_share_sets_when_ties_warn(self):
         rng = np.random.default_rng(0)
         counts = rng.poisson(0.3, size=(2000, 3)).astype(float)
-        with pytest.warns(UserWarning, match=r"That share is above warn_tied_fraction_above=0\.5"):
+        with pytest.warns(UserWarning, match=r"That share is above nmi\.Estimator\('ksg', warn_tied_fraction_above=0\.5"):
             ksg_mi(counts, rng.standard_normal(2000))
         with warnings.catch_warnings():
             warnings.simplefilter('error')

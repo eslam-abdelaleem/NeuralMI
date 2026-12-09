@@ -218,8 +218,9 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             share = max(ar.predicted_)
             line += f", own past predicts up to {share:.1%} of a channel's variance"
             if share > warn_predictable_fraction_above and 'time' not in asked:
-                line += (" (a large conditioning term, of which the rate is a small residual; "
-                         "Preprocessing(time_transform='ar') removes it and leaves the rate unchanged)")
+                line += (f" (more than Preprocessing(warn_predictable_fraction_above="
+                         f"{warn_predictable_fraction_above:g}): a large conditioning term, of which the rate is a small "
+                         f"residual. Preprocessing(time_transform='ar') removes it and leaves the rate unchanged)")
         parts.append(line)
     if parts:
         logger.info(f"Data check for {quantity}: " + "; ".join(parts) + "."

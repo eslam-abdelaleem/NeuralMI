@@ -194,3 +194,46 @@ def test_the_settings_that_later_steps_change_are_listed_as_they_are():
     assert not removed, f"the library no longer has {removed}. Delete their lines of LEAVING."
     added = sorted(name for name in COMING if name in settings)
     assert not added, f"the library now has {added}. Delete them from COMING."
+
+
+def _thresholds():
+    """Every setting that only warns, with each place that takes it: a group, a step or a record of a signal
+    (`class`), a function (`function`) or an estimator (`estimator`)."""
+    found = {}
+    for function, parameters in places.FUNCTIONS.items():
+        for name in parameters:
+            if name.startswith('warn_'):
+                found.setdefault(name, []).append(('function', function))
+    for cls, (settings, _) in places.CLASSES.items():
+        for name in settings:
+            if name.startswith('warn_'):
+                found.setdefault(name, []).append(('class', cls))
+    for estimator, options in places.ESTIMATORS.items():
+        for name in options:
+            if name.startswith('warn_'):
+                found.setdefault(name, []).append(('estimator', estimator))
+    return found
+
+
+def test_every_threshold_that_only_warns_is_named_with_its_place():
+    """A warning names its threshold with the place that takes it, as the call writes it:
+    `Evaluation(warn_ceiling_fraction_above=...)` for a group or a step, `nmi.Continuous(warn_bridged_fraction_above=...)`
+    for a record of a signal, `dimensionality(warn_restart_spread_above=...)` for an argument of a function and
+    `nmi.Estimator('ksg', warn_tied_fraction_above=...)` for an option of an estimator. An argument of every function
+    is named with the function of the call."""
+    import pathlib
+    source = '\n'.join(path.read_text() for path in pathlib.Path(places.__file__).parent.rglob('*.py'))
+    missing = []
+    for name, where in sorted(_thresholds().items()):
+        forms = []
+        for kind, place in where:
+            if kind == 'class':
+                forms.append(f"{'' if places.CLASSES[place][1] is not None else 'nmi.'}{place}({name}=")
+            elif kind == 'function':
+                forms += [f"{place}({name}=", f"}}({name}="]
+            else:
+                forms.append(f"nmi.Estimator('{place}', {name}=")
+        if not any(form in source for form in forms):
+            missing.append((name, where[0]))
+    assert len(_thresholds()) >= 25
+    assert not missing, f"thresholds that no message names with their place: {missing}"

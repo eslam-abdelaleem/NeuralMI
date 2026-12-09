@@ -351,7 +351,7 @@ A conditional quantity built by time offsets was given an empty conditioning his
 **`interpolation_method='sinc' reads a stream whose time stamps lie up to ... periods off a regular clock`**
 The sinc kernel weighs the samples around a value as samples of a regular clock. Up to a tenth of a period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error of a value is up to 1.5 times that of a recorded sample. `interpolation_method='linear'` tolerates a clock with jitter ([USING.md](USING.md#interpolation-of-a-continuous-stream)).
 
-**`... of the ... kept windows of the signal ... have more than warn_bridged_fraction_above=... of their values filled across a pause longer than 1.5 periods`**
+**`... of the ... kept windows of the signal ... have more than nmi.Continuous(warn_bridged_fraction_above=...) of their values filled across a pause longer than 1.5 periods`**
 With `interpolation_method` and a `gap_factor` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_factor` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `warn_bridged_fraction_above` of their values filled and the number of the kept windows that hold no recorded value. A `gap_factor` that is shorter than a window keeps the windows that consist of filled values out.
 
 **`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
@@ -438,8 +438,8 @@ The fit draws its line through the rungs of the values of gamma that it keeps af
 **`...the fit is unreliable. No linear region was found`**
 Enough rungs remain, but they never met the curvature criterion. The fit uses them without the linearity that it assumes, so its intercept cannot be trusted.
 
-**`...fit diagnostics triggered: has_high_leverage=...`**
-Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `warn_leverage_above`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
+**`...the fit depends strongly on the full data`**
+Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `Rigorous(warn_leverage_above=...)` of its value, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
 
 ---
 
@@ -548,7 +548,7 @@ transform is then a rotation and leaves every quantity unchanged.
 
 ## Data shape and type
 
-**`ContinuousWindowDataset: first inter-sample interval (...) differs from the median`**
+**`The first inter-sample interval (...) differs from the median`**
 The first interval of the time vector differs from the median interval by more
 than the processor's `warn_period_deviation_above` of the median. The library uses the
 median period. Check the start of the recording.
@@ -582,7 +582,7 @@ as KSG sees it, with Z the conditioning set of a conditional estimate. The messa
 names the column whose values tie most. KSG warns when the share of tied rows in
 that column exceeds `Estimator('ksg', warn_tied_fraction_above=...)`.
 
-**`The Gaussian estimator reads ... rows of ... dimensions, fewer than warn_rows_per_dimension_below=... times the dimensions`**
+**`The Gaussian estimator reads ... rows of ... dimensions, fewer than nmi.Estimator('gaussian', warn_rows_per_dimension_below=...) times the dimensions`**
 The estimator estimates the covariance of the rows from the rows. With few rows for the dimensions of a row its value comes out too high. A row of a window has the channels times the samples of the window as its dimensions. Use fewer channels, a shorter window or more data. `Estimator('gaussian', warn_rows_per_dimension_below=...)` sets the multiple.
 
 **`The estimator '...' reads the covariance of the rows, and the rows of ... hold spike times padded to a common length`**
@@ -734,7 +734,7 @@ the run to record the embeddings at every epoch.
 
 ## Performance
 
-**`This call trains ..., more than warn_networks_above=...`**
+**`This call trains ..., more than ...(warn_networks_above=...)`**
 The call trains more networks than `warn_networks_above`, 100 by default. The number multiplies the configurations and repeats of the grid, the lags or pairs of the analysis, the terms of the quantity, the rungs of the gamma ladder of the rigorous correction and the runs of a permutation test. The call runs as asked. A call that is smaller in one of these trains fewer networks. A larger `warn_networks_above` leaves out the warning. An estimator that trains nothing, such as `'ksg'` or `'gaussian'`, adds no network to the count.
 
 **`n_workers=... has no effect here`**
@@ -744,7 +744,7 @@ The call trains one network, or computes one estimate with an estimator that tra
 Freed tensors can stay in the cache of an accelerator across many tasks. Use
 `Training(dataset_device='cpu')` for long sweeps.
 
-**`CategoricalWindowDataset: encoding_method='full_trajectory' will produce a ...-dimensional input`**
+**`encoding_method='full_trajectory' will produce a ...-dimensional input`**
 The input width of a window is the number of categories times the number of
 samples per window, so it grows quickly with the window. The call warns when the
 width exceeds the processor's `warn_encoding_width_above`. Use `'majority_vote'` or

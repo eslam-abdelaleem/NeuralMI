@@ -154,9 +154,9 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             first_two = float(diffs[0])
             if not np.isclose(first_two, median, rtol=warn_period_deviation_above):
                 warnings.warn(
-                    f"ContinuousWindowDataset: first inter-sample interval "
+                    f"The first inter-sample interval "
                     f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
-                    f"than warn_period_deviation_above={warn_period_deviation_above:g} of the median. The dataset uses the "
+                    f"than nmi.Continuous(warn_period_deviation_above={warn_period_deviation_above:g}) of the median. The dataset uses the "
                     f"median. Check your time vector for boundary artifacts.",
                     UserWarning, stacklevel=user_stacklevel()
                 )

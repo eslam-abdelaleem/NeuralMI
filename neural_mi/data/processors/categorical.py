@@ -69,10 +69,10 @@ def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_widt
     width = n_categories * samples
     if width > warn_encoding_width_above:
         warnings.warn(
-            f"CategoricalWindowDataset: encoding_method='full_trajectory' will produce "
+            f"encoding_method='full_trajectory' will produce "
             f"a {width}-dimensional input per window "
             f"({n_categories} categories × ~{samples} timesteps), which is wider than "
-            f"warn_encoding_width_above={warn_encoding_width_above}. "
+            f"nmi.Categorical(warn_encoding_width_above={warn_encoding_width_above}). "
             f"Consider encoding_method='majority_vote' for large windows.",
             UserWarning, stacklevel=user_stacklevel()
         )
