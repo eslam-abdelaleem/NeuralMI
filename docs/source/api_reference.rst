@@ -93,7 +93,7 @@ mutual information or a lag.
    :undoc-members:
 
 Transforms, estimators and models (``transforms``, ``estimators``, ``models``)
------------------------------------------------------------------------------
+------------------------------------------------------------------------------
 
 The transforms of a stream before rows are built from it, the estimators of MI and the networks.
 

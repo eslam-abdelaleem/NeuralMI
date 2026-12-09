@@ -3208,7 +3208,7 @@ contain nothing.
 - [ ] P-06 Make the README work on PyPI
 - [ ] P-07 Keep the ideas file beside the plan
 - [x] P-08 Store the tutorial data as arrays, with their source
-- [ ] P-09 Build the documentation site without warnings
+- [x] P-09 Build the documentation site without warnings
 - [x] P-10 Limit the CI runs
 - [ ] P-11 Cite the software
 - [ ] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout

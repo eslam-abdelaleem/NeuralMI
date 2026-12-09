@@ -60,6 +60,8 @@ tutorials = [
 # the system package manager (brew install pandoc, apt install pandoc).
 docs = [
     "sphinx>=7.2,<8.0",
+    # IPython gives Pygments the lexer ipython3, the language that the notebooks declare.
+    "ipython>=8.0",
     "sphinx-rtd-theme>=2.0,<3.0",
     "sphinx-copybutton>=0.5,<0.6",
     "myst-parser>=2.0,<3.0",

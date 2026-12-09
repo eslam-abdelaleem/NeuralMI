@@ -44,7 +44,8 @@ jobs:
         run: pip install -e ".[docs]"
 
       - name: Build Sphinx Site
-        run: sphinx-build -b html docs/source docs/_build/html
+        # A warning fails the build. --keep-going lists every warning before it fails.
+        run: sphinx-build -W --keep-going -b html docs/source docs/_build/html
 
       - name: Setup Pages
         uses: actions/configure-pages@v6

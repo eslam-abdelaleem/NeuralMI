@@ -1547,6 +1547,8 @@ reports.
 
 **Done when.** The build passes with warnings as errors.
 
+**As executed.** The extra `docs` was installed in the environment of the session with the versions of `plan/part2/constraints.txt`: Sphinx 7.4.7, nbsphinx 0.9.8, myst-parser 2.0.0 and sphinx-rtd-theme 2.0.0. pandoc 2.12 came from Anaconda. The first build gave 87 warnings of two kinds. 85 said that Pygments has no lexer `ipython3`, the language that the five notebooks declare. IPython provides that lexer, so the extra `docs` now installs `ipython>=8.0`. The build ran with IPython 9.19.1. Two warnings said that the underline of the title "Transforms, estimators and models" in `api_reference.rst` was one character short. After the two fixes the build with `-W --keep-going` passes without a warning. `docs.yml` builds with these two options. The workflow still runs only on a push to `main` and on request, so its first run comes with the next update of `main`.
+
 ### P-10 Limit the CI runs
 
 **When.** At any time.
