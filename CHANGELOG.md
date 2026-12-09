@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the tutorial data are NumPy archives with their source (P-08)
+
+Tutorial 04 loaded its two hippocampal sessions from pickles. A pickle can run code when it is loaded, and both files named the module `numpy.core.multiarray`. The sessions are now `tutorials/data/hippocampus_linear.npz` and `hippocampus_circular.npz`, loaded with `allow_pickle=False`. Every array and every number loads back exactly as the pickle held it. The two files take 5.0 MB in place of 8.1 MB. `tutorials/data/README.md` names the data set hc-11 of CRCNS and the two sessions of the rat Achilles. It says how the subset was made and gives the two citations that CRCNS asks for. `.gitignore` ignores every pickle of the folder.
+
 ### Added: a check of the archives that PyPI would receive (P-04)
 
 `MANIFEST.in` says what the source distribution holds beside the package: the changelog, the citation file, the licence and the README. It leaves out the plan, `CLAUDE.md`, `IDEAS.md`, the tutorial data and the built documentation. A new job of `tests.yml` builds the wheel and the source distribution and runs `twine check --strict` on them. It lists both archives and fails on a file that should not ship or on a file that the source distribution lacks. It then installs the wheel in a clean environment and imports it.

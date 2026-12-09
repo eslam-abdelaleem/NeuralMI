@@ -3207,7 +3207,7 @@ contain nothing.
 - [ ] P-05 Publish from a tag
 - [ ] P-06 Make the README work on PyPI
 - [ ] P-07 Keep the ideas file beside the plan
-- [ ] P-08 Store the tutorial data as arrays, with their source
+- [x] P-08 Store the tutorial data as arrays, with their source
 - [ ] P-09 Build the documentation site without warnings
 - [x] P-10 Limit the CI runs
 - [ ] P-11 Cite the software

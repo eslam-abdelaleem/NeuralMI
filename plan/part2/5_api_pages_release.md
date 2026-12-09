@@ -1531,6 +1531,8 @@ notebook.
 **Done when.** `git ls-files tutorials/data` shows no `.pkl` file, and the README of the folder
 names the data set.
 
+**As executed.** The two tracked pickles are byte for byte the files that the processing notebook of the authors wrote beside the repository (`../data/process_hippocampus_data.ipynb`, cells 20 and 23). Its loader `load_maze_data` read the sessions `Achilles_10252013` (a linear track of 1.6 m) and `Achilles_11012013` (a circular track) of hc-11, without a threshold of speed. `tutorials/data/README.md` describes the five things that the loader kept. The spikes of a session are stored as the times of all neurons one after another and the number of spikes of each neuron, because an archive without pickle holds no list of arrays of different lengths. The loading cell of tutorial 04 defines `load_session`, which rebuilds the dict that the pickle held. Every key, array, dtype and number came back exactly. The README shows the same function. The citation that CRCNS asks for is taken from the page "About hc-11" of CRCNS on 9 Dec 2026. `.gitignore` ignores `tutorials/data/*.pkl` in place of the one pickle that it named. `import pickle` left the first cell of the tutorial, because no other cell used it. The two cells were edited and not run (rule 7).
+
 ### P-09 Build the documentation site without warnings
 
 **When.** After phase A.

@@ -39,7 +39,8 @@ env/
 .claude/
 
 # Tutorial data. Only the two hippocampal sessions that notebook 04 loads are
-# tracked; the Allen recordings belong to the notebooks kept out of the course.
+# tracked, as .npz files (tutorials/data/README.md). The Allen recordings belong
+# to the notebooks kept out of the course. No pickle is tracked.
 tutorials/data/*.npy
-tutorials/data/processed_hippocampus_data_raw.pkl
+tutorials/data/*.pkl
 archive/
