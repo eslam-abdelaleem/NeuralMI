@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: dimensionality() names the next smaller value that was fitted
+
+A grid on a log scale skips values below the reading of `dimensionality()`. With a participation ratio of 15 the grid is 1, 2, 3, 5, 7, 10, 14, 21, 30, so data that need 11 dimensions give a reading of 14. The last line of the log and the summary of the result then name the next smaller value that was fitted, as in "The next smaller embedding_dim that was fitted is 10." The owner chose this remedy on 4 Dec 2026 (`names.md`, "The function `nmi.dimensionality`"). `results.next_smaller_fitted` finds the value from the reading and from the values that the call fitted, so the result needs no new key. The four tests of `TestTheNextSmallerValue` in `tests/test_dimensionality.py` cover it.
+
 ### Changed: `dimensionality` and `coding_precision` are functions of their own
 
 `mode='dimensionality'` and `mode='precision'` measured something other than an MI value, a number of dimensions and a scale. They took their settings in the classes `Dimensionality` and `Precision`. The two modes and the two classes are gone. `nmi.dimensionality(x, y=None, ...)` and `nmi.coding_precision(x, y, corruption_levels=...)` take the settings as arguments. They take every shared argument of the functions but `rigorous` and `permutation`, because their analyses refuse both. A call that passes one of the two stops with the message of the rule on a misplaced name, as in "dimensionality() takes no `rigorous`. It is an argument of every other function but coding_precision()." `run()` refuses both modes as unknown modes. The record of each procedure names its function (`Mode.function`). A message names an analysis the way a call asks for it (`modes.named`), as in `dimensionality()` or `pairwise=True`. `run()` takes the procedure of a function and its settings through two private arguments, `_procedure` and `_settings`. The arguments of the two functions are no keys of a grid, so a grid over one of them stops with the message of the rule.

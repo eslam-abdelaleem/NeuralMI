@@ -209,6 +209,41 @@ class TestProcedure:
         assert len(set(tests)) == 1
 
 
+class TestTheNextSmallerValue:
+    """A grid on a log scale skips values below the reading. The last line of the log and the summary then name the
+    next smaller value that was fitted (A-12, item 5)."""
+
+    def test_a_log_grid_names_the_next_smaller_value(self, monkeypatch, xy, caplog):
+        fake = FakeFits(saturating_at(11), pr=15.0)
+        with caplog.at_level(logging.INFO, logger='neural_mi'):
+            _, info = analyse(monkeypatch, fake, *xy)
+        reading = info['dimension_at_most']
+        below = max(k for k in info['embedding_dims'] if k < reading)
+        assert below < reading - 1
+        assert f"The next smaller embedding_dim that was fitted is {below}." in caplog.text
+
+    def test_a_grid_of_every_value_names_none(self, monkeypatch, xy, caplog):
+        with caplog.at_level(logging.INFO, logger='neural_mi'):
+            analyse(monkeypatch, FakeFits(saturating_at(3)), *xy)
+        assert 'The next smaller embedding_dim' not in caplog.text
+
+    def test_the_summary_names_it(self):
+        from neural_mi.results import _summary_dimensionality
+        from tests.results_factory import make_results
+        result = make_results('dimensionality', [{'config_id': 0, 'split_id': 0, 'embedding_dim': 14, 'run_id': 0,
+                                                  'mi': 1.0}], axis_keys=('split_id', 'embedding_dim'),
+                              details={0: {'dimension_at_most': 14, 'embedding_dims': [1, 2, 3, 5, 7, 10, 14, 21, 64],
+                                           'reference_dim': 64, 'pr_singular': 15.0}})
+        assert '  The next smaller embedding_dim that was fitted is 10.' in _summary_dimensionality(result, 'bits', 1)
+
+    @pytest.mark.parametrize('reading, fitted, below', [
+        (14, [1, 2, 3, 5, 7, 10, 14, 21, 64], 10), (3, [1, 2, 3, 4, 64], None), (3.5, [1, 2, 3, 4, 5], None),
+        (None, [1, 2], None), (1, [1, 2], None)])
+    def test_the_next_smaller_value(self, reading, fitted, below):
+        from neural_mi.results import next_smaller_fitted
+        assert next_smaller_fitted(reading, fitted) == below
+
+
 class TestWarnings:
     def test_restarts_that_disagree_below_the_reading_warn(self, monkeypatch, xy):
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 3) / 3 * (0.5 if r == 0 and k < 3 else 1.0))

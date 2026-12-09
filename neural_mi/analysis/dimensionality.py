@@ -39,6 +39,7 @@ from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
 from neural_mi.training.split import create_blocked_split, create_random_split
+from neural_mi.results import next_smaller_fitted
 
 # How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
 # (reference/THEORY.md). The default grid ends at GRID_REACH times the participation ratio of the reference fit,
@@ -661,7 +662,13 @@ def run_dimensionality_analysis(
         'n_restarts': n_restarts,
         'stopped_early': bool(stopped_early),
     }
-    logger.info(f"--- Dimensionality: at most {info['dimension_at_most']} embedding dimensions ---")
+    # A grid on a log scale skips values, so the message names the next smaller value that was fitted.
+    below = next_smaller_fitted(info['dimension_at_most'], info['embedding_dims'])
+    if below is None:
+        logger.info(f"--- Dimensionality: at most {info['dimension_at_most']} embedding dimensions ---")
+    else:
+        logger.info(f"--- Dimensionality: at most {info['dimension_at_most']} embedding dimensions. The next "
+                    f"smaller embedding_dim that was fitted is {below}. ---")
     return fits, info
 
 

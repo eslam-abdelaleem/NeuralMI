@@ -7,6 +7,7 @@ Every mode fills the same fields: ``runs`` holds one row per repeat,
 full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
 """
+import math
 import os
 import datetime
 import pickle
@@ -63,6 +64,17 @@ def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
 # ---------------------------------------------------------------------------
 
 
+def next_smaller_fitted(reading, fitted) -> Optional[int]:
+    """The largest ``embedding_dim`` below the reading of dimensionality() that was fitted, when the grid skipped
+    values between it and the reading, or None. ``fitted`` holds every value that the call fitted."""
+    if reading is None or not fitted:
+        return None
+    below = [int(k) for k in fitted if k < reading]
+    if not below or max(below) >= math.ceil(reading) - 1:
+        return None
+    return max(below)
+
+
 def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[str]:
     lines = []
     for cid in result.config_ids:
@@ -72,6 +84,9 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
         lines.append(f"  At most {entry.get('dimension_at_most')} embedding dimensions carry "
                      f"{entry.get('saturation_ratio', 0.95):.0%} of the MI{spread}"
                      + (f"  (configuration {cid})" if n_cfg > 1 else ""))
+        below = next_smaller_fitted(entry.get('dimension_at_most'), entry.get('embedding_dims'))
+        if below is not None:
+            lines.append(f"  The next smaller embedding_dim that was fitted is {below}.")
         lines.append(f"  Participation ratio at embedding_dim={entry.get('reference_dim')}: "
                      f"{entry.get('pr_singular', float('nan')):.1f}")
     return lines
