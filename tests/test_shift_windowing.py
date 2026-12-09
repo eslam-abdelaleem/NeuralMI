@@ -4,6 +4,7 @@ conversion, the categorical reslice+encode path, the bundle that keeps streams
 in step, the vectorized spike windowing it sits alongside (data/processors/),
 and which route a row plan takes (data/plan.py)."""
 import warnings
+import neural_mi as nmi
 from collections import OrderedDict
 
 import numpy as np
@@ -81,7 +82,7 @@ def test_a_step_fraction_steps_by_its_share_of_the_window():
     from neural_mi.data.plan import RowPlan, resolve_stream
     ramp = np.arange(64, dtype=np.float32)[:, None]
     params = {'window_size': 8, 'step_fraction': 0.25}
-    built = create_dataset(ramp, processor_type_x='continuous', processor_params_x=params)
+    built = create_dataset(ramp, **params)
     plan = RowPlan(OrderedDict(x=resolve_stream(ramp, None, 'continuous', params)))
     starts = [float(v) for v in np.asarray(built.x_data)[:, 0, 0]]
     assert starts[:4] == [0.0, 2.0, 4.0, 6.0]
@@ -228,10 +229,7 @@ class TestCreateDatasetCrossUnitWarning:
         x = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            create_dataset(x, self._spikes(), processor_type_x='continuous',
-                           processor_params_x={'window_size': 5.0, 'step_size': 5.0},
-                           processor_type_y='spike',
-                           processor_params_y={'window_size': 5.0, 'step_size': 5.0})
+            create_dataset(nmi.Continuous(x), nmi.Spikes(self._spikes()), window_size=5.0, step_size=5.0)
         assert any('sample_rate' in str(w.message) and 'meaningless' in str(w.message) for w in caught)
 
     def test_silent_with_sample_rate(self):
@@ -239,10 +237,7 @@ class TestCreateDatasetCrossUnitWarning:
         x = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            create_dataset(x, self._spikes(), processor_type_x='continuous',
-                           processor_params_x={'window_size': 5.0, 'step_size': 5.0, 'sample_rate': 100.0},
-                           processor_type_y='spike',
-                           processor_params_y={'window_size': 5.0, 'step_size': 5.0})
+            create_dataset(nmi.Continuous(x, sample_rate=100.0), nmi.Spikes(self._spikes()), window_size=5.0, step_size=5.0)
         assert not any('meaningless' in str(w.message) for w in caught)
 
     def test_silent_for_non_mixed_pairs(self):
@@ -251,10 +246,7 @@ class TestCreateDatasetCrossUnitWarning:
         y = np.random.randn(3000, 2).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            create_dataset(x, y, processor_type_x='continuous',
-                           processor_params_x={'window_size': 20, 'step_size': 20},
-                           processor_type_y='continuous',
-                           processor_params_y={'window_size': 20, 'step_size': 20})
+            create_dataset(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20)
         assert not any('meaningless' in str(w.message) for w in caught)
 
 
@@ -344,10 +336,7 @@ class TestContinuousReslicePathMatchesTheGrid:
         from neural_mi.data import create_dataset
         T = 400
         ramp = np.arange(T, dtype=np.float32)[:, None]
-        eager = create_dataset(
-            ramp, processor_type_x='continuous',
-            processor_params_x={'window_size': window_size, 'step_size': step_size},
-        ).x_data
+        eager = create_dataset(nmi.Continuous(ramp), window_size=window_size, step_size=step_size).x_data
         resliced = WindowShifter(torch.as_tensor(ramp), window_size, step_size).windows_at(0)
         n = resliced.shape[0]
         assert n <= eager.shape[0]
@@ -383,11 +372,7 @@ class TestTheTwoRoutesReadTheSameClock:
 
     def _eager(self, x, y, x_time, y_time):
         from neural_mi.data import create_dataset
-        return create_dataset(x, y, x_time=x_time, y_time=y_time,
-                              processor_type_x='continuous',
-                              processor_params_x=dict(self.WIN),
-                              processor_type_y='continuous',
-                              processor_params_y=dict(self.WIN))
+        return create_dataset(nmi.Continuous(x, timestamps=x_time), nmi.Continuous(y, timestamps=y_time), **self.WIN)
 
     @staticmethod
     def _regular_pair():

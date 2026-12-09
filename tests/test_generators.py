@@ -6,6 +6,7 @@ with the expected shape: a generator whose stated truth is wrong is worse than
 no generator, since it silently invalidates whatever is validated against it.
 """
 import numpy as np
+import neural_mi as nmi
 import pytest
 import torch
 
@@ -102,10 +103,7 @@ class TestSpikePair:
         x, y, _ = generate_spike_pair(n_windows=n_windows, window_size=w,
                                       n_neurons=2, coding='timing', seed=0)
         assert min(s.min() for s in x) == 0.0
-        d = create_dataset(x_data=x, y_data=y,
-                           processor_type_x='spike', processor_type_y='spike',
-                           processor_params_x={'window_size': w},
-                           processor_params_y={'window_size': w})
+        d = create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=w)
         starts = np.asarray(d.window_times)
         assert np.allclose(starts % w, 0.0, atol=1e-9), "grid must align to the window size"
         assert len(d) == n_windows, (

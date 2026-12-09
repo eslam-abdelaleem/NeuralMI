@@ -4,6 +4,8 @@ import numpy as np
 import torch
 import warnings
 
+import neural_mi as nmi
+
 from neural_mi.data import create_dataset
 from neural_mi.data.grid import WindowManager
 from neural_mi.data import RowsDataset
@@ -56,8 +58,7 @@ def test_a_continuous_window_never_reaches_into_a_hole():
     """Two stretches of ten samples with a hole between them: a window of five samples is kept only inside one
     stretch, and every value of a kept window is a recorded sample."""
     t = np.concatenate([np.arange(0, 10, 1.0), np.arange(90, 100, 1.0)])
-    built = create_dataset(t[:, None], x_time=t, processor_type_x='continuous',
-                           processor_params_x={'window_size': 5.0})
+    built = create_dataset(nmi.Continuous(t[:, None], timestamps=t), window_size=5.0)
     windows = built.x_data[:, 0, :].numpy()
     assert len(windows) > 0
     assert np.all(np.isin(windows, t))
@@ -67,8 +68,7 @@ def test_a_continuous_window_never_reaches_into_a_hole():
 def test_a_clean_clock_with_jitter_keeps_every_window():
     """A jitter of the clock puts the stream on the grid in time. Every window of the grid is kept."""
     t = np.arange(0, 100, 1.0) + np.random.default_rng(0).uniform(0, 0.01, 100)
-    built = create_dataset(np.random.randn(len(t), 1), x_time=t, processor_type_x='continuous',
-                           processor_params_x={'window_size': 10.0})
+    built = create_dataset(nmi.Continuous(np.random.randn(len(t), 1), timestamps=t), window_size=10.0)
     assert built.plan.route == 'grid'
     assert built.n_windows_retained == built.n_windows_built
 
@@ -83,8 +83,7 @@ class TestTheChecksAreProcessorSettings:
         t = np.delete(np.arange(0, 100, 1.0), 50) + np.random.default_rng(0).uniform(0, 0.01, 99)
         across = {}
         for gap in (1.5, 2.5):
-            built = create_dataset(t[:, None], x_time=t, processor_type_x='continuous',
-                                   processor_params_x={'window_size': 10.0, 'step_size': 1.0, 'gap_multiple': gap})
+            built = create_dataset(nmi.Continuous(t[:, None], timestamps=t, gap_multiple=gap), window_size=10.0, step_size=1.0)
             first, last = built.x_data[:, 0, 0].numpy(), built.x_data[:, 0, -1].numpy()
             across[gap] = int(np.sum((first < 50) & (last > 50)))
         assert across[1.5] == 0 and across[2.5] > 0
@@ -108,10 +107,7 @@ class TestTheChecksAreProcessorSettings:
         for width, warned in ((100, False), (20, True)):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                create_dataset(data, data.copy(), processor_type_x='categorical',
-                               processor_params_x={'window_size': 10, 'encoding': 'full_trajectory',
-                                                   'max_encoding_width': width},
-                               processor_type_y='categorical', processor_params_y={'window_size': 10})
+                create_dataset(nmi.Categorical(data, encoding='full_trajectory', max_encoding_width=width), nmi.Categorical(data.copy()), window_size=10)
             assert any('max_encoding_width' in str(w.message) for w in caught) == warned
 
     def test_max_encoding_width(self):
@@ -279,7 +275,6 @@ def test_a_spike_plan_moves_every_stream_and_keeps_its_rows():
 
 # --- Data Splitting Tests ---
 
-import neural_mi as nmi
 from neural_mi import Model, Training, Split
 
 _MODEL_SPLIT = Model(embedding_dim=4, hidden_dim=16, n_layers=2)
@@ -332,12 +327,7 @@ def test_continuous_and_spike_alignment():
     y_spike, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=10, n_windows=100, window_size=0.1, seed=0)
 
-    dataset = create_dataset(
-        x_data=x_cont, y_data=y_spike,
-        x_time=time_cont,
-        processor_type_x='continuous', processor_params_x={'window_size': 0.1},
-        processor_type_y='spike', processor_params_y={'window_size': 0.1}
-    )
+    dataset = create_dataset(nmi.Continuous(x_cont, timestamps=time_cont), nmi.Spikes(y_spike), window_size=0.1)
     assert dataset.x_data.shape[0] == dataset.y_data.shape[0]
     # 10 s / 0.1 s = 100 windows expected (±10 tolerance)
     assert 90 <= dataset.x_data.shape[0] <= 110
@@ -348,46 +338,20 @@ def test_different_continuous_params_alignment():
     x_data = np.random.randn(100, 1)
     y_data = np.random.randn(120, 1)
 
-    dataset = create_dataset(
-        x_data=x_data, y_data=y_data,
-        processor_type_x='continuous', processor_params_x={'window_size': 10},
-        processor_type_y='continuous', processor_params_y={'window_size': 10}
-    )
+    dataset = create_dataset(nmi.Continuous(x_data), nmi.Continuous(y_data), window_size=10)
     assert dataset.x_data.shape[0] == dataset.y_data.shape[0]
     assert dataset.x_data.shape[0] >= 9
-
-
-def test_window_size_falls_back_to_y_when_only_y_specifies_it():
-    """When both X and Y use a real windowed processor but only
-    processor_params_y specifies window_size, create_dataset must fall back to
-    Y's value instead of always taking (missing) processor_params_x['window_size']
-    and silently ending up with window_size=None."""
-    x_data = np.random.randn(1000, 1).astype(np.float32)
-    y_data = np.random.randn(1000, 1).astype(np.float32)
-    dataset = create_dataset(
-        x_data=x_data, y_data=y_data,
-        processor_type_x='continuous', processor_params_x={'sample_rate': 100},
-        processor_type_y='continuous', processor_params_y={'window_size': 0.5, 'sample_rate': 100},
-    )
-    assert dataset.x_data.shape[0] == dataset.y_data.shape[0]
 
 
 def test_static_x_with_windowed_y_raises_clear_error():
     """Pairing a genuinely pre-processed (Static) X with a windowed Y can never
     work -- rows passed in built have no temporal extent to align windows against.
     Must raise an actionable ValueError, not an internal AttributeError from
-    the windowing code expecting get_temporal_extent() on both sides.
-    (The reverse direction -- Y forced static while X is windowed -- isn't
-    reachable via the public API: an unset processor_type_y always inherits
-    processor_type_x rather than defaulting to None/static.)"""
+    the windowing code expecting get_temporal_extent() on both sides."""
     x_data = np.random.randn(1000, 1, 1).astype(np.float32)  # already pre-processed
     y_data = np.random.randn(1000, 1).astype(np.float32)     # raw, needs windowing
     with pytest.raises(ValueError, match="cannot share a call with a windowed one"):
-        create_dataset(
-            x_data=x_data, y_data=y_data,
-            processor_type_x=None,
-            processor_type_y='continuous', processor_params_y={'window_size': 0.5, 'sample_rate': 100},
-        )
+        create_dataset(x_data, nmi.Continuous(y_data, sample_rate=100), window_size=0.5)
 
 
 # ---------------------------------------------------------------------------
@@ -571,35 +535,23 @@ class TestCreateDatasetDiagnostics:
 
     @staticmethod
     def _continuous_pair(window_size=5):
-        return create_dataset(
-            np.random.randn(200, 3), np.random.randn(200, 3),
-            processor_type_x='continuous',
-            processor_params_x={'window_size': window_size, 'step_size': window_size},
-            processor_type_y='continuous',
-            processor_params_y={'window_size': window_size, 'step_size': window_size})
+        return create_dataset(nmi.Continuous(np.random.randn(200, 3)), nmi.Continuous(np.random.randn(200, 3)), window_size=window_size, step_size=window_size)
 
     @staticmethod
     def _mixed_pair():
         spikes = [np.sort(np.random.uniform(0, 50, 40)) for _ in range(4)]
-        return create_dataset(
-            spikes, np.random.randn(50, 2),
-            processor_type_x='spike',
-            processor_params_x={'window_size': 1.0, 'step_size': 1.0, 'n_seconds': 50},
-            processor_type_y='continuous',
-            processor_params_y={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': 1.0})
+        return create_dataset(nmi.Spikes(spikes, n_seconds=50), nmi.Continuous(np.random.randn(50, 2), sample_rate=1.0), window_size=1.0, step_size=1.0)
 
-    def test_processor_type_passed_positionally_names_the_parameter(self):
-        # create_dataset(x, 'continuous', {...}) lands the processor type in
-        # y_data. The message must name y_data and give the keyword form,
-        # rather than reporting an anonymous bad type from deeper down.
+    def test_a_kind_passed_as_a_signal_names_the_record(self):
+        # create_dataset(x, 'continuous') lands the kind in the second signal. The message names the signal and
+        # the record of a kind, rather than reporting an anonymous bad type from deeper down.
         with pytest.raises(ValueError) as exc:
-            create_dataset(np.random.randn(100, 2), 'continuous', {'window_size': 1})
+            create_dataset(np.random.randn(100, 2), 'continuous')
         msg = str(exc.value)
-        assert 'y_data' in msg
-        assert 'processor_type_x' in msg
+        assert "The signal 'y' is the string 'continuous'" in msg and 'nmi.Continuous(data)' in msg
 
-    def test_string_x_data_is_caught_too(self):
-        with pytest.raises(ValueError, match='x_data'):
+    def test_a_string_as_the_first_signal_is_caught_too(self):
+        with pytest.raises(ValueError, match="The signal 'x' is the string"):
             create_dataset('continuous', np.random.randn(100, 2))
 
     def test_legitimate_calls_are_unaffected(self):
@@ -620,8 +572,7 @@ class TestCreateDatasetDiagnostics:
 
     def test_consecutive_continuous_windows_do_not_share_a_sample(self):
         ramp = np.arange(31, dtype=np.float32)[:, None]
-        ds = create_dataset(ramp, processor_type_x='continuous',
-                            processor_params_x={'window_size': 5, 'step_size': 5})
+        ds = create_dataset(nmi.Continuous(ramp), window_size=5, step_size=5)
         first, second = ds.x_data[0, 0].tolist(), ds.x_data[1, 0].tolist()
         assert first == [0.0, 1.0, 2.0, 3.0, 4.0]
         assert second == [5.0, 6.0, 7.0, 8.0, 9.0]
@@ -672,8 +623,7 @@ class TestSamplesIn:
     def test_windows_tile_on_a_measured_clock(self):
         t = np.arange(0, 60, 1 / 30.)
         ramp = np.arange(len(t), dtype=np.float32)[:, None]
-        ds = create_dataset(ramp, x_time=t, processor_type_x='continuous',
-                            processor_params_x={'window_size': 1.0, 'step_size': 1.0})
+        ds = create_dataset(nmi.Continuous(ramp, timestamps=t), window_size=1.0, step_size=1.0)
         assert ds.x_window_width == 30
         first = {round(v) for v in ds.x_data[0, 0].tolist()}
         second = {round(v) for v in ds.x_data[1, 0].tolist()}
@@ -691,9 +641,7 @@ def _shuffled_and_sorted(seed=0, n_neurons=3, duration=20.0, n=400):
 def test_binned_spikes_unsorted_equal_sorted_through_create_dataset():
     """With bin_size, shuffled spike times give the tensors that sorted ones give."""
     shuffled, sorted_ = _shuffled_and_sorted()
-    params = {'window_size': 1.0, 'step_size': 1.0, 'bin_size': 0.1}
-    built = [create_dataset(x, y, processor_type_x='spike', processor_params_x=params,
-                            processor_type_y='spike', processor_params_y=params)
+    built = [create_dataset(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(y, bin_size=0.1), window_size=1.0, step_size=1.0)
              for x, y in ((shuffled, shuffled[::-1]), (sorted_, sorted_[::-1]))]
     assert built[0].x_data.shape[0] == 20
     assert torch.equal(built[0].x_data, built[1].x_data)
@@ -735,12 +683,10 @@ def test_binned_spikes_read_n_seconds_like_the_padded_form():
     """With drop_empty_windows=False and n_seconds past the last spike, both forms build the same windows,
     and the windows after the last spike hold zero counts."""
     x, y = _spikes_ending_early(0), _spikes_ending_early(1)
-    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
     built = {}
     for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
-        p = {**base, **extra, 'n_seconds': 20.0}
-        built[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
-                                     processor_type_y='spike', processor_params_y=p)
+        p = {'drop_empty_windows': False, **extra, 'n_seconds': 20.0}
+        built[form] = create_dataset(nmi.Spikes(x, **p), nmi.Spikes(y, **p), window_size=1.0, step_size=1.0)
     assert built['padded'].x_data.shape[0] == 20
     assert built['binned'].x_data.shape[0] == 20
     assert float(built['binned'].x_data[-2:].sum()) == 0.0
@@ -749,12 +695,11 @@ def test_binned_spikes_read_n_seconds_like_the_padded_form():
 def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
     """Without n_seconds the extent is still the last spike, as in the padded form."""
     x, y = _spikes_ending_early(0), _spikes_ending_early(1)
-    base = {'window_size': 1.0, 'step_size': 1.0, 'drop_empty_windows': False}
     n = {}
     for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
-        p = {**base, **extra}
-        n[form] = create_dataset(x, y, processor_type_x='spike', processor_params_x=p,
-                                 processor_type_y='spike', processor_params_y=p).x_data.shape[0]
+        p = {'drop_empty_windows': False, **extra}
+        n[form] = create_dataset(nmi.Spikes(x, **p), nmi.Spikes(y, **p), window_size=1.0,
+                                 step_size=1.0).x_data.shape[0]
     assert n['binned'] == n['padded'] < 20
 
 
@@ -785,8 +730,9 @@ def _create_with(params):
     x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        create_dataset(x, x[::-1], processor_type_x='spike', processor_params_x=params,
-                       processor_type_y='spike', processor_params_y=params)
+        window = {key: params[key] for key in ('window_size', 'step_size') if key in params}
+        settings = {key: value for key, value in params.items() if key not in window}
+        create_dataset(nmi.Spikes(x, **settings), nmi.Spikes(x[::-1], **settings), **window)
     return _setting_warnings(caught)
 
 
@@ -833,16 +779,6 @@ def _spike_population():
     return [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
 
 
-def _create_spike_x(params, x_time):
-    x = _spike_population()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        dataset = create_dataset(x, x[::-1], x_time=x_time,
-                                 processor_type_x='spike', processor_params_x=params,
-                                 processor_type_y='spike', processor_params_y=params)
-    return dataset.x_data, [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)]
-
-
 def _run_spike_x(params, x_time):
     import neural_mi as nmi
     x = _spike_population()
@@ -857,7 +793,7 @@ def _run_spike_x(params, x_time):
             [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)])
 
 
-@pytest.mark.parametrize('route', [_create_spike_x, _run_spike_x], ids=['create_dataset', 'run'])
+@pytest.mark.parametrize('route', [_run_spike_x], ids=['run'])
 @pytest.mark.parametrize('params', [{'window_size': 1.0}, {'window_size': 1.0, 'bin_size': 0.1}],
                          ids=['spike times', 'binned'])
 def test_a_time_vector_of_a_spike_stream_is_reported_and_not_read(route, params):
@@ -887,10 +823,9 @@ class TestTrajectoryPlacesALabelAtItsTime:
         return (np.arange(60) % 3).reshape(-1, 1), np.arange(60) * 0.1
 
     def _first_window(self, labels, times):
-        settings = {'window_size': 1.0, 'encoding': 'full_trajectory'}
-        dataset = create_dataset(labels, labels.copy(), x_time=times, y_time=times,
-                                 processor_type_x='categorical', processor_params_x=settings,
-                                 processor_type_y='categorical', processor_params_y=settings)
+        dataset = create_dataset(nmi.Categorical(labels, timestamps=times, encoding='full_trajectory'),
+                                 nmi.Categorical(labels.copy(), timestamps=times, encoding='full_trajectory'),
+                                 window_size=1.0)
         return dataset.x_data[0, 0].numpy()
 
     def test_a_complete_clock_fills_every_slot_in_order(self):

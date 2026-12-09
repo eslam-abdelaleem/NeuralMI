@@ -199,8 +199,7 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
     expected = (1200 - window) // stride + 1
     unfold = RowPlan(OrderedDict(x=resolve_stream(x, None, 'continuous', params),
                                  y=resolve_stream(x, None, 'continuous', params)))
-    built = create_dataset(OrderedDict(x=dict(data=x, processor_type='continuous', processor_params=params),
-                                       y=dict(data=x, processor_type='continuous', processor_params=params)))
+    built = create_dataset(x, x, **params)
     assert unfold.route == 'unfold' and len(unfold) == len(built.stream('x').data) == expected
     # Y's samples start 0.6 later: the grid route, on the stretch both cover.
     t = np.arange(1200.0)
@@ -211,6 +210,16 @@ def test_every_route_cuts_the_same_windows_from_the_same_samples(window, step):
         stream = dict(time=None, processor_type='continuous', processor_params={'window_size': 1})
         series, missing, _ = one_step_series(OrderedDict(x=dict(stream, data=x), y=dict(stream, data=x)), 'test')
         assert len(series['x']) == 1200 and missing is None
+
+
+def _record(kind, data, time, params):
+    """The record of a signal of the kind ``kind`` with the settings of ``params`` but the window, which the call
+    takes."""
+    from neural_mi.config import SIGNALS
+    settings = {key: value for key, value in params.items() if key not in ('window_size', 'step_size', 'step_fraction')}
+    if time is not None:
+        settings['timestamps'] = time
+    return SIGNALS[kind](data, **settings)
 
 
 class TestAWindowContainsEverySampleStampedInsideIt:
@@ -226,8 +235,8 @@ class TestAWindowContainsEverySampleStampedInsideIt:
     def test_the_unfold_route_and_create_dataset_cut_windows_of_13_samples(self):
         from neural_mi.data import create_dataset
         x, params, plan = self._plan()
-        built = create_dataset(OrderedDict(x=dict(data=x, processor_type='continuous', processor_params=params),
-                                           y=dict(data=x, processor_type='continuous', processor_params=params)))
+        built = create_dataset(nmi.Continuous(x, sample_rate=params['sample_rate']),
+                               nmi.Continuous(x, sample_rate=params['sample_rate']), window_size=params['window_size'])
         assert plan.route == 'unfold'
         windows = plan.rows()['windows']['x']
         assert windows.shape[-1] == 13 and built.stream('x').data.shape[-1] == 13
@@ -379,8 +388,8 @@ class TestCreateDatasetReturnsTheRowsOfRun:
         streams, route = self.CASES[case]()
         args = self._arguments(streams)
         (kind_x, x, time_x, params_x), (kind_y, y, time_y, params_y) = args['x'], args['y']
-        created = create_dataset(x, y, x_time=time_x, y_time=time_y, processor_type_x=kind_x,
-                                 processor_params_x=params_x, processor_type_y=kind_y, processor_params_y=params_y)
+        window = {key: params_x[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params_x}
+        created = create_dataset(_record(kind_x, x, time_x, params_x), _record(kind_y, y, time_y, params_y), **window)
         assert created.plan.route == route
         seen = []
         rows = RowPlan.rows

@@ -1,5 +1,6 @@
 # tests/test_utils.py
 import pytest
+import neural_mi as nmi
 import torch
 import numpy as np
 from neural_mi.devices import get_device
@@ -347,13 +348,7 @@ class TestShiftDataMixedModality:
 
         def n_co_occurring(lag):
             x_sh, y_sh = _shift_data(x_spikes, y_continuous, lag, 'spike', 'continuous')
-            ds = create_dataset(
-                x_sh, y_sh, x_time=None, y_time=t.copy(),
-                processor_type_x='spike',
-                processor_params_x={'window_size': 2.0, 'max_spikes_per_window': 5},
-                processor_type_y='continuous',
-                processor_params_y={'window_size': 2.0},
-            )
+            ds = create_dataset(nmi.Spikes(x_sh, max_spikes_per_window=5), nmi.Continuous(y_sh, timestamps=t.copy()), window_size=2.0)
             x_has_spike = (ds.x_data.numpy() != -1.0).any(axis=(1, 2))
             y_has_pulse = (ds.y_data.numpy() > 0.5).any(axis=(1, 2))
             return int((x_has_spike & y_has_pulse).sum())

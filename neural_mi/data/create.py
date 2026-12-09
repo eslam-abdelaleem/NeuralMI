@@ -12,7 +12,8 @@ from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.plan import RowPlan, Stream, report_dropped, resolve_streams, warn_spikes_at_window_start
+from neural_mi.data.plan import (RowPlan, Stream, refuse_spike_times, report_dropped, resolve_streams,
+                                 signal_entry, warn_spikes_at_window_start)
 from neural_mi.data.processors import regular_clock
 from neural_mi.data.arrays import storage_device
 from neural_mi.messages import user_stacklevel
@@ -95,152 +96,122 @@ class PreparedRows:
 
 
 @groups_repeats
-def create_dataset(x_data, y_data=None,
-                   x_time=None, y_time=None,
-                   processor_type_x=None, processor_params_x=None,
-                   processor_type_y=None, processor_params_y=None,
+def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
                    device=None, data_device='cpu', validate_windows=True) -> 'PreparedRows':
-    """Build the rows of one, two or any number of streams on the row plan that ``run()`` trains on.
+    """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.
 
-    The two-argument form takes ``x_data``/``y_data`` with their own
-    ``processor_type_*``/``processor_params_*``. Y without a processor or
-    settings of its own reads with X's. Passing a mapping as the first argument
-    builds that many named streams:
+    The function takes the signals and the window as an estimate takes them. A signal is a record of its kind
+    (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`), a plain array of
+    one or two dimensions that the window cuts, or rows built already:
 
     .. code-block:: python
 
-        create_dataset(OrderedDict((
-            ('x', dict(data=spikes, processor_type='spike',
-                       processor_params={'window_size': 1.0, 'bin_size': 0.1})),
-            ('y', dict(data=pos, time=pos_t, processor_type='continuous',
-                       processor_params={'window_size': 1.0})),
-            ('w', dict(data=labels, time=pos_t, processor_type='categorical',
-                       processor_params={'window_size': 1.0})),
-        )))
+        rows = create_dataset(nmi.Spikes(spikes, bin_size=0.01), nmi.Continuous(pos, timestamps=pos_t),
+                              window_size=0.1)
 
-    The mapping form is what a third stream needs. Every stream lands on one
-    grid, and a window survives only where all of them have data. The rows are
-    those of the row plan of ``run()`` (:class:`~neural_mi.data.plan.RowPlan`).
-    Streams on a regular clock that start together are cut by sample number.
-    Every other set of streams is placed on one grid in time. A call that shifts
-    its windows (``shift_windows=True``, the default) keeps one step at the end
-    of the recording for the shifts, so its plan can hold one window less.
+    A mapping in place of ``x`` gives any number of named signals:
+
+    .. code-block:: python
+
+        create_dataset({'x': nmi.Spikes(spikes, bin_size=0.1),
+                        'y': nmi.Continuous(pos, timestamps=pos_t),
+                        'w': nmi.Categorical(labels, timestamps=pos_t)}, window_size=1.0)
+
+    Every signal lands on one grid, and a window survives only where all of them have data. The rows are those of
+    the row plan of an estimate (:class:`~neural_mi.data.plan.RowPlan`). Signals on a regular clock that start
+    together are cut by sample number. Every other set of signals is placed on one grid in time. A call that shifts
+    its windows (``shift_windows=True``, the default) keeps one step at the end of the recording for the shifts, so
+    its plan can hold one window less.
 
     Parameters
     ----------
-    x_data : array-like or mapping
-        Raw data for X, or a mapping of named stream specs (see above). With a
-        mapping, the remaining ``x_*``/``y_*`` arguments must be left unset.
+    x, y : signal or mapping
+        The signals, or a mapping from a name to a signal in place of ``x``.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call, as for :func:`neural_mi.mi`.
     validate_windows : bool, optional
-        Keep only the windows every stream is valid on. ``False`` keeps every
-        window of the grid, so that the grid stays evenly spaced, as the
-        quantities defined by time offsets need. A window of a continuous stream
-        without a sample of its own is then NaN, and ``plan.rows()['missing']``
-        marks it.
+        Keep only the windows every signal is valid on. ``False`` keeps every window of the grid, so that the grid
+        stays evenly spaced, as the quantities defined by time offsets need. A window of a continuous signal without
+        a sample of its own is then NaN, and ``plan.rows()['missing']`` marks it.
     device, data_device
-        ``data_device='auto'`` stores the rows on the compute device ``device``.
-        The default keeps them on the CPU.
+        ``data_device='auto'`` stores the rows on the compute device ``device``. The default keeps them on the CPU.
 
     Returns
     -------
     PreparedRows
-        The rows of every stream (``stream(name).data``), the first two also as
-        ``x_data`` and ``y_data``, and the number of windows that the grid held
-        and kept.
+        The rows of every signal (``stream(name).data``), the first two also as ``x_data`` and ``y_data``, and the
+        number of windows that the grid held and kept.
     """
-    if isinstance(x_data, Mapping):
-        if any(v is not None for v in (y_data, x_time, y_time, processor_type_x,
-                                       processor_params_x, processor_type_y,
-                                       processor_params_y)):
-            raise ValueError(
-                "create_dataset received a mapping of streams and also one of the "
-                "x_*/y_* arguments. Put every stream's data, time and processor "
-                "settings in the mapping or use the two-argument form."
-            )
-        specs = OrderedDict(x_data)
-        argument_names = {name: f"stream {name!r}" for name in specs}
-        pair_form = False
+    window = {key: value for key, value in (('window_size', window_size), ('step_size', step_size),
+                                            ('step_fraction', step_fraction)) if value is not None}
+    if isinstance(x, Mapping):
+        if y is not None:
+            raise ValueError("create_dataset received a mapping of signals and a second signal `y`. Put every signal "
+                             "in the mapping, or pass the two signals as x and y.")
+        signals = OrderedDict(x)
     else:
-        specs = _stream_specs_from_pair(x_data, y_data, x_time, y_time,
-                                        processor_type_x, processor_params_x,
-                                        processor_type_y, processor_params_y)
-        argument_names = {'x': 'x_data', 'y': 'y_data'}
-        pair_form = True
-    if not specs:
-        raise ValueError("create_dataset needs at least one stream.")
+        signals = OrderedDict([('x', x)] + ([('y', y)] if y is not None else []))
+    if not signals:
+        raise ValueError("create_dataset needs at least one signal.")
+    for name, signal in signals.items():
+        if isinstance(signal, str):
+            raise ValueError(f"The signal {name!r} is the string {signal!r}. A signal is array-like (a list, a numpy "
+                             f"array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
+    entries = OrderedDict()
+    for name, signal in signals.items():
+        entry = signal_entry(signal, window)
+        if entry is None:
+            refuse_spike_times(name, signal)
+            entry = (signal, None, None, None)
+        elif 'window_size' not in window:
+            raise ValueError(f"The rows of the signal {name!r}, {signal!r}, are cut by the window of the call, and "
+                             f"the call has no window_size. Pass window_size=... to create_dataset.")
+        entries[name] = entry
+    if window and not any(entry[2] is not None for entry in entries.values()):
+        raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
+                         "built already, so the window has no signal to cut.")
+    return _prepared_rows(entries, validate_windows=validate_windows, device=device, data_device=data_device,
+                          where=lambda name: (f"nmi.{type(signals[name]).__name__}() of {name!r}"
+                                              if hasattr(signals[name], 'kind') else f"the window of {name!r}"))
 
-    # A string is never valid data, and there is one way it reliably gets there:
-    # create_dataset's second positional argument is y_data, so the
-    # natural-looking create_dataset(x, 'continuous', {...}) passes the processor
-    # type as data. Caught here, where the stream's name is known. Further down
-    # the code sees an anonymous array and can name neither the argument nor
-    # the mistake.
-    for name, spec in specs.items():
-        if isinstance(spec.get('data'), str):
-            hint = ("create_dataset's second positional argument is y_data, so "
-                    "create_dataset(x, 'continuous', ...) puts the processor type "
-                    "there. Pass it by keyword: create_dataset(x, "
-                    "processor_type_x='continuous', processor_params_x={...}).")
-            raise ValueError(
-                f"{argument_names[name]} was given the string {spec['data']!r} as data. "
-                f"Data must be array-like (list, numpy array or torch.Tensor). "
-                + (hint if pair_form and name == 'y' else "")
-            )
 
-    if len(specs) > 1:
-        _warn_on_mixed_units(specs)
-    streams = resolve_streams(
-        OrderedDict((name, (spec.get('data'), spec.get('time'), spec.get('processor_type'),
-                            spec.get('processor_params'))) for name, spec in specs.items()),
-        inheriting=('y',) if pair_form else (),
-        where=lambda name: f"processor_params_{name}" if pair_form else f"the processor_params of stream {name!r}")
+def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='cpu', where=None) -> 'PreparedRows':
+    """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
+    create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
+    (:func:`prepared_rows`)."""
+    if len(entries) > 1:
+        _warn_on_mixed_units(entries)
+    streams = resolve_streams(entries, inheriting=(), where=where or (lambda name: f"the settings of {name!r}"))
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
-    report_dropped(plan.rows(), written='pair' if pair_form else 'mapping')
+    report_dropped(plan.rows())
     warn_spikes_at_window_start(plan)
     return prepared
 
 
-def _stream_specs_from_pair(x_data, y_data, x_time, y_time,
-                            processor_type_x, processor_params_x,
-                            processor_type_y, processor_params_y):
-    """The two-argument form, as an ordered stream mapping. Y without a processor or settings of its own reads
-    with X's when the streams are resolved (:func:`neural_mi.data.plan.resolve_streams`)."""
-    specs = OrderedDict()
-    specs['x'] = dict(data=x_data, time=x_time, processor_type=processor_type_x,
-                      processor_params=processor_params_x)
-    if y_data is not None:
-        specs['y'] = dict(data=y_data, time=y_time, processor_type=processor_type_y,
-                          processor_params=processor_params_y)
-    return specs
+# The rows of streams that the library describes itself, as those of a quantity over time
+# (neural_mi.data.offsets.grid_rows).
+prepared_rows = groups_repeats(_prepared_rows)
 
 
-def _warn_on_mixed_units(specs):
-    """Warn when a spike stream meets a regular-grid stream in a different unit.
+def _warn_on_mixed_units(entries):
+    """Warn when a spike signal meets a signal on a regular grid in another unit.
 
-    'spike' timestamps are always in seconds; 'continuous'/'categorical' default
-    to raw sample-index units unless `sample_rate` is given. Every stream shares
-    one WindowManager, which combines their extents by plain numeric min/max, so
-    a mismatch there destroys the alignment outright: a 20000-sample continuous
-    recording against a 40-second spike recording windows only "sample 0 to 40"
-    of the continuous side, silently discarding 99.8% of it. An explicit time vector already puts a stream in real time, supplying what `sample_rate` otherwise would.
+    Spike times are in seconds. A continuous or a categorical signal without ``timestamps`` and without a
+    ``sample_rate`` counts samples. Every signal shares one grid, which combines their extents by their plain
+    numbers, so a mismatch destroys the alignment. A continuous recording of 20000 samples against spike times of 40
+    seconds keeps only the samples 0 to 40 of the continuous signal. A time vector puts a signal in real time, as a
+    ``sample_rate`` does.
     """
-    spikes = [n for n, spec in specs.items() if spec.get('processor_type') == 'spike']
+    spikes = [name for name, entry in entries.items() if entry[2] == 'spike']
     if not spikes:
         return
-    for name, spec in specs.items():
-        kind = spec.get('processor_type')
-        if not regular_clock(kind) or spec.get('time') is not None:
+    for name, (_, time, kind, params) in entries.items():
+        if not regular_clock(kind) or time is not None or (params or {}).get('sample_rate'):
             continue
-        if not (spec.get('processor_params') or {}).get('sample_rate'):
-            warnings.warn(
-                f"processor_type mixes 'spike' ({', '.join(spikes)}) with "
-                f"'{kind}' on stream {name!r} without a 'sample_rate' on it. "
-                f"'spike' timestamps are always in seconds. '{kind}' is in raw "
-                f"sample-index units without a sample_rate. The streams' window "
-                f"boundaries may then cover different real times and make the "
-                f"alignment meaningless. Set {{'sample_rate': ...}} in the processor "
-                f"parameters of {name!r} or give it a time vector to put them on a "
-                f"shared time unit.",
-                UserWarning, stacklevel=user_stacklevel()
-            )
+        warnings.warn(
+            f"The spike times of {', '.join(spikes)} are in seconds. The {kind} signal {name!r} has no clock, so it "
+            f"counts samples. The windows of the signals may then cover different times and make the alignment "
+            f"meaningless. Give {name!r} timestamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...).",
+            UserWarning, stacklevel=user_stacklevel()
+        )

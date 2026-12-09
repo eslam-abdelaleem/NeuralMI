@@ -697,8 +697,8 @@ class TestThreeWayWindowAlignment:
         two windows that the continuous X drops."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=3.0)
-        xy = create_dataset(x_data=x, x_time=t, processor_type_x='continuous', processor_params_x=self.X_PARAMS)
-        wy = create_dataset(x_data=w, x_time=t, processor_type_x='categorical', processor_params_x=self.W_PARAMS)
+        xy = create_dataset(nmi.Continuous(x, timestamps=t), **self.X_PARAMS)
+        wy = create_dataset(nmi.Categorical(w, timestamps=t), **self.W_PARAMS)
         tx = np.asarray(xy.window_times)
         tw = np.asarray(wy.window_times)
         assert len(tx) != len(tw), "fixture no longer produces a divergence"
@@ -729,12 +729,8 @@ class TestThreeWayWindowAlignment:
         or truncate."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=0.0)
-        xy = create_dataset(x_data=x, x_time=t, y_data=y, y_time=t,
-                            processor_type_x='continuous', processor_params_x=self.X_PARAMS,
-                            processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
-        wy = create_dataset(x_data=w, x_time=t, y_data=y, y_time=t,
-                            processor_type_x='categorical', processor_params_x=self.W_PARAMS,
-                            processor_type_y='continuous', processor_params_y=self.Y_PARAMS)
+        xy = create_dataset(nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=t), **self.X_PARAMS)
+        wy = create_dataset(nmi.Categorical(w, timestamps=t), nmi.Continuous(y, timestamps=t), **self.W_PARAMS)
         assert np.array_equal(xy.window_times, wy.window_times)
 
         with _capture_warnings() as seen:

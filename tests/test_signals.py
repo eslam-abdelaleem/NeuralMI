@@ -77,6 +77,20 @@ class TestTheWindowOfACall:
         assert new.runs['n_windows_built'].tolist() == today.runs['n_windows_built'].tolist()
         assert new.mi_estimate == today.mi_estimate
 
+    def test_one_record_gives_other_rows_in_another_call(self):
+        """One description of spike times cannot know its rows, because the window of a call cuts them
+        (plan/part2/established/rows_of_a_record.py). The plan printed 595 rows for the window of 0.1 s at its
+        commit of 7 Dec 2026. The form of processing= gives 594 since then, and so does the record."""
+        from neural_mi.data import create_dataset
+        rng = np.random.default_rng(0)
+        spike_times = [np.sort(rng.uniform(0, 60, size=600)) for _ in range(5)]
+        t = np.arange(0, 60, 0.01)
+        position = nmi.Continuous(np.cumsum(rng.normal(size=(t.size, 2)), axis=0), timestamps=t)
+        spikes = nmi.Spikes(spike_times, bin_size=0.01)
+        rows = {window: _quietly(lambda: create_dataset(spikes, position, window_size=window)).x_data.shape
+                for window in (0.1, 0.5)}
+        assert rows == {0.1: (594, 5, 10), 0.5: (119, 5, 50)}
+
     def test_a_record_without_a_window_stops_and_names_window_size(self):
         with pytest.raises(ValueError, match=r"the call has no window_size\. Pass window_size=\.\.\. to the function"):
             nmi.mi(nmi.Spikes(_spikes(), bin_size=0.01), _pair()[1], **FAST)

@@ -120,9 +120,11 @@ CONFIG_SETTINGS = _config_settings()
 
 
 def test_a_record_gives_its_data_its_clock_and_its_names_to_the_engine():
+    import neural_mi.data.plan as plan
     import neural_mi.engine as engine
-    source = inspect.getsource(engine._described_signals)
-    assert 'record.data' in source and "'timestamps'" in source and '.channel_names' in source
+    read = inspect.getsource(plan.signal_entry)
+    assert 'signal.data' in read and "'timestamps'" in read
+    assert '.channel_names' in inspect.getsource(engine._described_signals)
 
 
 @pytest.mark.parametrize('where, key', SETTINGS, ids=[f'{w}:{k}' for w, k in SETTINGS])

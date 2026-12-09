@@ -3,6 +3,7 @@
 spike. The call warns when more than warn_window_start_spike_fraction_above of the spikes of a stream are
 stored so, and start_pad_fraction stores every spike a part of the window later (plan W-11)."""
 import warnings
+import neural_mi as nmi
 
 import numpy as np
 import pytest
@@ -26,8 +27,7 @@ def _clock_spikes(seed=0, n_ticks=20000, rate=0.1):
 def _built(spikes, **settings):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        built = create_dataset(spikes, processor_type_x='spike',
-                               processor_params_x={'window_size': 10.0, 'drop_empty_windows': False, **settings})
+        built = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, **settings), window_size=10.0)
     return built, [str(w.message) for w in caught if _WARNING in str(w.message)]
 
 
@@ -49,18 +49,14 @@ def test_the_spikes_of_the_generator_give_no_warning():
     x, y, _ = generate_spike_pair(n_windows=400, window_size=1.0, n_neurons=3, seed=0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        create_dataset(x, y, processor_type_x='spike', processor_params_x={'window_size': 1.0})
+        create_dataset(nmi.Spikes(x), nmi.Spikes(y), window_size=1.0)
     assert not [w for w in caught if _WARNING in str(w.message)]
 
 
 def test_a_pad_adds_to_every_slot_with_a_spike():
     spikes = _clock_spikes(seed=1)
-    without = create_dataset(spikes, processor_type_x='spike',
-                             processor_params_x={'window_size': 10.0, 'drop_empty_windows': False,
-                                                 'warn_window_start_spike_fraction_above': 1.0}).x_data
-    padded = create_dataset(spikes, processor_type_x='spike',
-                            processor_params_x={'window_size': 10.0, 'drop_empty_windows': False,
-                                                'start_pad_fraction': 0.05}).x_data
+    without = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, warn_window_start_spike_fraction_above=1.0), window_size=10.0).x_data
+    padded = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, start_pad_fraction=0.05), window_size=10.0).x_data
     held = padded != 0.0
     assert torch.allclose(padded[held], without[held] + 0.5, atol=1e-5)
     assert torch.all(padded[~held] == 0.0)
@@ -70,10 +66,10 @@ def test_a_pad_adds_to_every_slot_with_a_spike():
 def test_the_corruption_of_padded_windows_is_the_corruption_without_the_pad(method):
     spikes = _clock_spikes(seed=2)
     params = {'window_size': 10.0, 'drop_empty_windows': False}
-    without = create_dataset(spikes, processor_type_x='spike',
-                             processor_params_x={**params, 'warn_window_start_spike_fraction_above': 1.0}).x_data
-    padded = create_dataset(spikes, processor_type_x='spike',
-                            processor_params_x={**params, 'start_pad_fraction': 0.05}).x_data
+    without = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, warn_window_start_spike_fraction_above=1.0),
+                             window_size=10.0).x_data
+    padded = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False, start_pad_fraction=0.05),
+                            window_size=10.0).x_data
     pad = _pad({'processor_type_x': 'spike', 'processor_params_x': {**params, 'start_pad_fraction': 0.05}}, 'x')
     assert pad == pytest.approx(0.5)
     got = corrupt(padded, 0.3, method, 0.0, generator=torch.Generator().manual_seed(0), offset=pad)

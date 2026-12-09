@@ -801,25 +801,19 @@ Transfer entropy and the quantities built from offsets keep every step as a row 
 
 ### `create_dataset`
 
-`neural_mi.data.create_dataset` builds the rows of a call without training anything. It builds the row plan that `run()` trains on, so it returns the windows that `run()` reads. Use it to check the width of a window, the number of windows and the share of them that a call keeps. It raises a named error when a processor and the shape of the data do not match. Given a mapping, it builds any number of named streams on one grid:
+`neural_mi.data.create_dataset` builds the rows of a call without training anything. It takes the signals and the window as an estimate takes them and builds the row plan that the estimate trains on, so it returns the windows that the estimate reads. Use it to check the width of a window, the number of windows and the share of them that a call keeps. It raises a named error when a record of a signal and the shape of its data do not match. Given a mapping from a name to a signal, it builds any number of named signals on one grid:
 
 ```python
-from collections import OrderedDict
 from neural_mi.data import create_dataset
 
-built = create_dataset(OrderedDict((
-    ('spikes', dict(data=spikes, processor_type='spike',
-                    processor_params={'window_size': 1.0, 'bin_size': 0.1})),
-    ('position', dict(data=pos, time=pos_t, processor_type='continuous',
-                      processor_params={'window_size': 1.0})),
-    ('direction', dict(data=direction, time=pos_t, processor_type='categorical',
-                       processor_params={'window_size': 1.0})),
-)))
+built = create_dataset({'spikes': nmi.Spikes(spikes, bin_size=0.1),
+                        'position': nmi.Continuous(pos, timestamps=pos_t),
+                        'direction': nmi.Categorical(direction, timestamps=pos_t)}, window_size=1.0)
 built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
 
-`create_dataset(x, y, ...)` builds two streams named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`shift_windows=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on.
+`create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`shift_windows=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on.
 
 ### Generators with a known answer
 

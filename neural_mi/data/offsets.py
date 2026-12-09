@@ -20,7 +20,7 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.create import create_dataset
+from neural_mi.data.create import prepared_rows
 from neural_mi.data.plan import RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
 from neural_mi.messages import user_stacklevel
@@ -515,7 +515,9 @@ def grid_rows(specs):
                 f"would put two distant windows next to each other and change what an offset means.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
-    built = create_dataset(specs, validate_windows=False)
+    built = prepared_rows(OrderedDict((name, (spec['data'], spec.get('time'), spec.get('processor_type'),
+                                              spec.get('processor_params'))) for name, spec in specs.items()),
+                          validate_windows=False)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}

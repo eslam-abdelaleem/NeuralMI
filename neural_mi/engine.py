@@ -29,7 +29,6 @@ from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _ch
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, user_stacklevel
-from neural_mi.exceptions import DataShapeError
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
@@ -50,6 +49,7 @@ from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, reso
 from neural_mi.analysis.permutation import attach_nulls, check_permutation_settings, permutation_nulls
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
+                                 refuse_spike_times, signal_entry,
                                  warn_spikes_at_window_start)
 from neural_mi.estimators import trains_network
 from neural_mi.models.critics import embeds_each_side
@@ -333,15 +333,6 @@ def _step_of(record) -> Optional[float]:
     return 1.0
 
 
-def _refuse_spike_times(argument: str, data) -> None:
-    """Refuse a signal that is a list of arrays with different lengths: such a list has no rows (A-15, item 10)."""
-    if isinstance(data, (list, tuple)) and len(data) > 1 and all(hasattr(a, '__len__') for a in data) \
-            and len({len(a) for a in data}) > 1:
-        raise DataShapeError(f"`{argument}` is a list of {len(data)} arrays with different lengths, so it has no rows. "
-                             f"If each array contains the spike times of one neuron, pass "
-                             f"nmi.Spikes({argument}, bin_size=...).")
-
-
 def _rows_are_the_samples(described, data_of, given) -> bool:
     """Whether every stream of the call is a plain array that a window of one sample cuts with a step of one sample:
     the rows are then the samples that the call passed, in order, and custom split indices still address them."""
@@ -418,14 +409,11 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind,
     # processing= describes leaves its plain lists to that processor.
     by_processing = any(entry[2] is not None for entry in given.values())
     for name, signal in data_of.items():
-        if name in records:
-            record = records[name]
-            described[name] = (record.data, getattr(record, 'timestamps', None), record.kind,
-                               {**record.settings(), **cut})
-        elif not over_time and 'window_size' in cut and not by_processing and getattr(signal, 'ndim', None) in (1, 2):
-            described[name] = (signal, None, 'continuous', dict(cut))
+        entry = signal_entry(signal, cut) if name in records or (not over_time and not by_processing) else None
+        if entry is not None:
+            described[name] = entry
         elif not by_processing:
-            _refuse_spike_times(_argument_of(name, kind), signal)
+            refuse_spike_times(_argument_of(name, kind), signal)
     if window and not over_time and not described and not any(entry[2] is not None for entry in given.values()):
         raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
                          "built already, so the window has no signal to cut.")

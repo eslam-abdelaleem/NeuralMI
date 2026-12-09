@@ -14,6 +14,7 @@ continuous variable to mask genuinely unobserved stretches while silent spike
 windows are retained.
 """
 import warnings
+import neural_mi as nmi
 
 import numpy as np
 import pytest
@@ -32,19 +33,15 @@ class TestDropEmptyWindows:
 
     def test_default_drops_silent_windows(self):
         spikes = _sparse_spikes()
-        ds = create_dataset(x_data=spikes, processor_type_x='spike',
-                            processor_params_x={'window_size': 0.5})
+        ds = create_dataset(nmi.Spikes(spikes), window_size=0.5)
         expected = int(20.0 / 0.5)
         assert ds.x_data.shape[0] < expected, "sparse firing should leave silent windows"
         assert ds.window_retention < 1.0
 
     def test_disabled_keeps_every_window(self):
         spikes = _sparse_spikes()
-        kept = create_dataset(x_data=spikes, processor_type_x='spike',
-                              processor_params_x={'window_size': 0.5,
-                                                  'drop_empty_windows': False})
-        dropped = create_dataset(x_data=spikes, processor_type_x='spike',
-                                 processor_params_x={'window_size': 0.5})
+        kept = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False), window_size=0.5)
+        dropped = create_dataset(nmi.Spikes(spikes), window_size=0.5)
         assert kept.x_data.shape[0] > dropped.x_data.shape[0]
         assert kept.window_retention == pytest.approx(1.0)
 
@@ -56,11 +53,8 @@ class TestDropEmptyWindows:
         offset-based quantity computed on it is measuring the wrong offsets.
         """
         spikes = _sparse_spikes()
-        dropped = create_dataset(x_data=spikes, processor_type_x='spike',
-                                 processor_params_x={'window_size': 0.5})
-        kept = create_dataset(x_data=spikes, processor_type_x='spike',
-                              processor_params_x={'window_size': 0.5,
-                                                  'drop_empty_windows': False})
+        dropped = create_dataset(nmi.Spikes(spikes), window_size=0.5)
+        kept = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False), window_size=0.5)
         step_dropped = np.diff(dropped.window_times)
         step_kept = np.diff(kept.window_times)
         assert not np.allclose(step_dropped, 0.5), "dropping should break the axis"
@@ -69,10 +63,7 @@ class TestDropEmptyWindows:
     def test_binned_at_window_size_gives_a_per_bin_series(self):
         """window_size == bin_size makes each window exactly one time point."""
         spikes = _sparse_spikes(rate=5.0)
-        ds = create_dataset(x_data=spikes, processor_type_x='spike',
-                            processor_params_x={'bin_size': 0.05, 'window_size': 0.05,
-                                                'normalize_bins': False,
-                                                'drop_empty_windows': False})
+        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, normalize_bins=False, drop_empty_windows=False), window_size=0.05)
         assert ds.x_data.shape[2] == 1, "one bin per window"
         assert np.allclose(np.diff(ds.window_times), 0.05)
         # Squeezing the singleton bin axis gives the (T, C) series offsets need.
@@ -80,10 +71,7 @@ class TestDropEmptyWindows:
 
     def test_spikes_are_conserved_when_nothing_is_dropped(self):
         spikes = _sparse_spikes(rate=5.0)
-        ds = create_dataset(x_data=spikes, processor_type_x='spike',
-                            processor_params_x={'bin_size': 0.05, 'window_size': 0.05,
-                                                'normalize_bins': False,
-                                                'drop_empty_windows': False})
+        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, normalize_bins=False, drop_empty_windows=False), window_size=0.05)
         assert int(ds.x_data.sum()) == sum(len(s) for s in spikes)
 
 
@@ -128,21 +116,14 @@ class TestContinuousRuleIsIndependent:
 
     def test_continuous_coverage_still_drops_unobserved_windows(self):
         values, times = self._gappy_continuous()
-        ds = create_dataset(x_data=values, x_time=times, processor_type_x='continuous',
-                            processor_params_x={'window_size': 1.0})
+        ds = create_dataset(nmi.Continuous(values, timestamps=times), window_size=1.0)
         assert ds.x_data.shape[0] < 20, "the gap should cost windows"
 
     def test_continuous_partner_masks_gaps_while_silence_is_kept(self):
         """The mixed case: two independent rules doing two different jobs."""
         spikes = _sparse_spikes(duration=20.0, rate=1.0)
         values, times = self._gappy_continuous()
-        ds = create_dataset(
-            x_data=spikes, y_data=values, y_time=times,
-            processor_type_x='spike',
-            processor_params_x={'window_size': 1.0, 'drop_empty_windows': False},
-            processor_type_y='continuous',
-            processor_params_y={'window_size': 1.0},
-        )
+        ds = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Continuous(values, timestamps=times), window_size=1.0)
         # Silence on X is retained, so any drop must come from Y's coverage rule.
         assert ds.window_retention < 1.0
         assert ds.x_data.shape[0] == ds.y_data.shape[0]
@@ -152,8 +133,7 @@ class TestRetentionReporting:
 
     def test_retention_attributes_are_always_present(self):
         spikes = _sparse_spikes()
-        ds = create_dataset(x_data=spikes, processor_type_x='spike',
-                            processor_params_x={'window_size': 0.5})
+        ds = create_dataset(nmi.Spikes(spikes), window_size=0.5)
         assert 0.0 <= ds.window_retention <= 1.0
         assert ds.n_windows_retained <= ds.n_windows_built
         assert ds.n_windows_retained == ds.x_data.shape[0]
@@ -163,8 +143,7 @@ class TestRetentionReporting:
         spikes = _sparse_spikes(n_neurons=1, duration=60.0, rate=0.2, seed=3)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            create_dataset(x_data=spikes, processor_type_x='spike',
-                           processor_params_x={'window_size': 0.2})
+            create_dataset(nmi.Spikes(spikes), window_size=0.2)
         msgs = [str(w.message) for w in caught if 'windows were dropped' in str(w.message)]
         assert msgs, "low retention should warn"
         assert "Stream 'x' has no spike in" in msgs[0], "the warning should name the stream and the cause"
@@ -234,13 +213,10 @@ class TestMixedUnitWarning:
         times = np.linspace(0, 30.0, n)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            create_dataset(x_data=spikes, y_data=values,
-                           processor_type_x='spike',
-                           processor_params_x={'window_size': 1.0},
-                           processor_type_y='continuous',
-                           processor_params_y=y_params or {'window_size': 1.0},
-                           y_time=times if y_time else None)
-        return any("mixes 'spike'" in str(w.message) for w in caught)
+            settings = {key: value for key, value in (y_params or {}).items() if key != 'window_size'}
+            create_dataset(nmi.Spikes(spikes), nmi.Continuous(values, timestamps=times if y_time else None, **settings),
+                           window_size=1.0)
+        return any("has no clock" in str(w.message) for w in caught)
 
     def test_explicit_time_vector_suppresses_the_warning(self):
         assert not self._warns(y_time=True)

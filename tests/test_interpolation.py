@@ -138,10 +138,7 @@ def _logged(caplog, x, x_time, y, y_time, **y_settings):
     """The kept windows of a call of create_dataset and the line of the log about its windows."""
     caplog.clear()
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        built = create_dataset(OrderedDict(
-            x=dict(data=x, time=x_time, processor_type='continuous', processor_params={'window_size': 4.0}),
-            y=dict(data=y, time=y_time, processor_type='continuous',
-                   processor_params=dict(window_size=4.0, **y_settings))))
+        built = create_dataset({'x': nmi.Continuous(x, timestamps=x_time), 'y': nmi.Continuous(y, timestamps=y_time, **y_settings)}, window_size=4.0)
     return built, [r.message for r in caplog.records if 'are no recorded sample' in r.message]
 
 

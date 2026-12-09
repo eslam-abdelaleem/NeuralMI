@@ -39,6 +39,9 @@ from typing import Any, Dict, Optional, Tuple
 import numpy as np
 import torch
 
+from neural_mi.config import SIGNALS
+from neural_mi.exceptions import DataShapeError
+
 from neural_mi.places import refuse, stream_place
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
@@ -108,6 +111,29 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_multiple'])
     return Stream(data, time, processor, settings)
+
+
+def signal_entry(signal, window: Dict[str, Any]) -> Optional[tuple]:
+    """The stream that a signal of a call describes, as ``(data, clock, processor, settings)``.
+
+    A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
+    kind and its settings, and the window ``window`` joins its settings. A plain array of one or two dimensions that
+    the window cuts is a continuous signal without a clock. None for a signal whose rows the call takes as given.
+    """
+    if isinstance(signal, tuple(SIGNALS.values())):
+        return (signal.data, getattr(signal, 'timestamps', None), signal.kind, {**signal.settings(), **window})
+    if 'window_size' in window and getattr(signal, 'ndim', None) in (1, 2):
+        return (signal, None, 'continuous', dict(window))
+    return None
+
+
+def refuse_spike_times(argument: str, data) -> None:
+    """Refuse a signal that is a list of arrays with different lengths, because such a list has no rows."""
+    if isinstance(data, (list, tuple)) and len(data) > 1 and all(hasattr(a, '__len__') for a in data) \
+            and len({len(a) for a in data}) > 1:
+        raise DataShapeError(f"`{argument}` is a list of {len(data)} arrays with different lengths, so it has no rows. "
+                             f"If each array contains the spike times of one neuron, pass "
+                             f"nmi.Spikes({argument}, bin_size=...).")
 
 
 def resolve_streams(entries, inheriting=('y', 'w'), where=None) -> 'OrderedDict[str, Stream]':
@@ -715,18 +741,14 @@ def _drops(datasets, valid, kept) -> list:
     return out
 
 
-def _settings_text(name: str, settings: str, written: str = 'call') -> str:
-    """How the caller writes settings of stream ``name``. ``written`` is ``'call'`` for the streams of
-    ``nmi.run`` and of a named quantity (``x_params=...``), ``'pair'`` for ``create_dataset(x, y, ...)``
-    (``processor_params_x=...``) and ``'mapping'`` for a mapping of named streams of ``create_dataset``."""
-    if written == 'pair':
-        return f"processor_params_{name}={settings}"
-    if written == 'mapping' or name not in ('x', 'y', 'w'):
-        return f"processor_params={settings} of stream '{name}'"
-    return f"{name}_params={settings}"
+def _settings_text(name: str, cls: str, settings: Dict[str, Any]) -> str:
+    """How the caller writes settings of the signal ``name``: as arguments of the record of its kind."""
+    shown = ', '.join(f"{key}={value:g}" if isinstance(value, float) else f"{key}={value!r}"
+                      for key, value in settings.items())
+    return f"nmi.{cls}({name}, {shown})"
 
 
-def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False, written: str = 'call') -> str:
+def drop_message(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
     """The message about the windows (or rows) that a call dropped: how many, and the details of
     :func:`drop_details`."""
     built, retained, share = retention
@@ -734,31 +756,32 @@ def drop_message(retention, drops, unit: str = 'windows', over_time: bool = Fals
         return "The grid holds no window."
     head = (f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%})." if retained < built
             else f"The call keeps all {built} {unit}.")
-    return f"{head} {drop_details(retention, drops, unit, over_time, written)}".strip()
+    return f"{head} {drop_details(retention, drops, unit, over_time)}".strip()
 
 
-def _remedies(d: 'StreamDrop', built: int, unit: str, written: str) -> list:
+def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
     """The settings that bring back the windows (or rows) that stream ``d`` dropped, one sentence for each
     cause that has one. A window outside the recording has none."""
     out = []
     if d.hole and d.rescued is not None:
-        settings = f"{{'interpolation_method': 'linear', 'gap_multiple': {d.gap:g}}}"
-        out.append(f"An interpolation fills the most frequent of them. {_settings_text(d.name, settings, written)} "
+        settings = {'interpolation_method': 'linear', 'gap_multiple': float(d.gap)}
+        out.append(f"An interpolation fills the most frequent of them. {_settings_text(d.name, 'Continuous', settings)} "
                    f"keeps {'about ' if d.about else ''}{d.rescued} of the {built} {unit}.")
     if d.between:
         out.append(f"A step of {d.period:g} gives every row a sample.")
         if d.linear_keeps is not None:
-            out.append(f"{_settings_text(d.name, repr({'interpolation_method': 'linear'}), written)} reads a value "
+            out.append(f"{_settings_text(d.name, 'Continuous', {'interpolation_method': 'linear'})} reads a value "
                        f"for each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")
     if d.empty:
-        out.append(f"{_settings_text(d.name, repr({'drop_empty_windows': False}), written)} keeps silent {unit} "
+        out.append(f"{_settings_text(d.name, 'Spikes', {'drop_empty_windows': False})} keeps silent {unit} "
                    f"and estimates the unrestricted quantity.")
     if d.labels:
-        out.append(f"A lower min_coverage_fraction in the settings of stream '{d.name}' keeps them.")
+        out.append(f"A lower min_coverage_fraction, as in nmi.Categorical({d.name}, min_coverage_fraction=...), "
+                   f"keeps them.")
     return out
 
 
-def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False, written: str = 'call') -> str:
+def drop_details(retention, drops, unit: str = 'windows', over_time: bool = False) -> str:
     """For each stream, the number of the dropped windows (or rows) with its cause and the setting that brings
     them back (:func:`_remedies`). The details also give the kept windows that reach across a missing sample and
     the values that an interpolation read. For a quantity over time they add that a filled row changes the
@@ -766,7 +789,7 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     built = retention[0]
     parts, fills = [], False
     for d in drops:
-        remedies = _remedies(d, built, unit, written)
+        remedies = _remedies(d, built, unit)
         if d.hole:
             parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_multiple:g} sample periods "
                          f"(gap_multiple) inside {d.hole} of them.")
@@ -800,7 +823,7 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     return ' '.join(parts)
 
 
-def drop_note(rows, unit: str = 'windows', written: str = 'call') -> Optional[str]:
+def drop_note(rows, unit: str = 'windows') -> Optional[str]:
     """The sentence about the dropped windows that the small-sample warning adds, or ``None`` when no window
     was dropped. It names the setting that brings back the windows of each cause (:func:`_remedies`)."""
     retention = rows.get('retention')
@@ -808,16 +831,15 @@ def drop_note(rows, unit: str = 'windows', written: str = 'call') -> Optional[st
         return None
     sentences = [f"{retention[0] - retention[1]} {unit} were dropped before they reached the estimator."]
     for d in rows.get('drop') or []:
-        sentences.extend(_remedies(d, retention[0], unit, written))
+        sentences.extend(_remedies(d, retention[0], unit))
     return ' '.join(sentences)
 
 
-def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False,
-                   written: str = 'call') -> None:
+def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows', over_time: bool = False) -> None:
     """Say once for a call which windows (or rows) it dropped (:func:`drop_message`). ``rows`` are the rows of a
     plan (``RowPlan.rows``). The message is a line of the log, and a warning when the share of the kept
-    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). ``written`` says
-    how the caller writes the settings of a stream (:func:`_settings_text`). A call plans its rows once and
+    windows is below ``threshold`` (``warn_retained_window_fraction_below``, 0.5 by default). A call plans its
+    rows once and
     reports there."""
     retention = rows.get('retention')
     if retention is None:
@@ -829,11 +851,11 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
     threshold = 0.5 if threshold is None else threshold
     if built and share < threshold:
         warnings.warn(f"{built - retained} of {built} {unit} were dropped ({1 - share:.0%}). "
-                      f"{drop_details(retention, drops, unit, over_time, written)} Change the threshold of this "
+                      f"{drop_details(retention, drops, unit, over_time)} Change the threshold of this "
                       f"warning with Training(warn_retained_window_fraction_below=...).", UserWarning,
                       stacklevel=user_stacklevel())
     else:
-        logger.info(f"{drop_message(retention, drops, unit, over_time, written)}")
+        logger.info(f"{drop_message(retention, drops, unit, over_time)}")
 
 
 def _clock(stream: Stream) -> np.ndarray:

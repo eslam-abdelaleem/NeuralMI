@@ -727,17 +727,7 @@ class TestThirdStreamSharesTheGrid:
         from collections import OrderedDict
         from neural_mi.data import create_dataset
         t, x, y, w = self._offset_clocks()
-        bundle = create_dataset(OrderedDict((
-            ('x', dict(data=x[3:], time=t[3:], processor_type='continuous',
-                       processor_params={'window_size': 1.0, 'step_size': 1.0,
-                                         'sample_rate': 10})),
-            ('y', dict(data=y, time=t, processor_type='continuous',
-                       processor_params={'window_size': 1.0, 'step_size': 1.0,
-                                         'sample_rate': 10})),
-            ('w', dict(data=w, time=t, processor_type='categorical',
-                       processor_params={'window_size': 1.0, 'step_size': 1.0,
-                                         'sample_rate': 10})),
-        )))
+        bundle = create_dataset({'x': nmi.Continuous(x[3:], timestamps=t[3:], sample_rate=10), 'y': nmi.Continuous(y, timestamps=t, sample_rate=10), 'w': nmi.Categorical(w, timestamps=t, sample_rate=10)}, window_size=1.0, step_size=1.0)
         counts = {name: bundle.stream(name).data.shape[0] for name in bundle.stream_names}
         assert len(set(counts.values())) == 1, counts
         assert bundle.stream_names == ('x', 'y', 'w')

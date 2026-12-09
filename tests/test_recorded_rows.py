@@ -128,7 +128,7 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         report_dropped({'retention': retention, 'drop': drops}, unit='rows', over_time=True)
     assert any("Stream 'x' has one sample every 0.02, where the grid steps by 0.01" in r.message
-               and "{'interpolation_method': 'linear'}" in r.message for r in caplog.records)
+               and "nmi.Continuous(x, interpolation_method='linear')" in r.message for r in caplog.records)
 
 
 def test_a_row_that_a_time_filter_computes_from_a_missing_row_is_missing():

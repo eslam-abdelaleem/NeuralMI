@@ -292,9 +292,7 @@ def test_create_dataset_groups_its_repeats_like_run(monkeypatch):
         warnings.simplefilter('always')
         with nmi.grouped_warnings():
             for _ in range(3):
-                create_dataset(x, y, processor_type_x='continuous', processor_type_y='continuous',
-                               processor_params_x={'window_size': 5},
-                               processor_params_y={'window_size': 5})
+                create_dataset(nmi.Continuous(x), nmi.Continuous(y), window_size=5)
     assert len(_messages(caught, 'on every call')) == 1
     assert len(_messages(caught, 'in this block', counts=True)) == 1
 

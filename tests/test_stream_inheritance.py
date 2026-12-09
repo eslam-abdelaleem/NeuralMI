@@ -133,8 +133,8 @@ class TestEveryPathReadsTheSameSettings:
         """A categorical Y next to a continuous X takes X's window and clock and nothing it cannot read."""
         x, _, _ = _streams()
         labels = np.random.default_rng(1).integers(0, 3, (len(x), 1))
-        dataset = create_dataset(x, labels, processor_type_x='continuous', processor_params_x=_X_PARAMS,
-                                 processor_type_y='categorical')
-        explicit = create_dataset(x, labels, processor_type_x='continuous', processor_params_x=_X_PARAMS,
-                                  processor_type_y='categorical', processor_params_y=_X_PARAMS)
+        dataset = create_dataset(nmi.Continuous(x, sample_rate=_RATE), nmi.Categorical(labels, sample_rate=_RATE),
+                                 window_size=_X_PARAMS['window_size'])
+        explicit = create_dataset(nmi.Continuous(x, sample_rate=_RATE), nmi.Categorical(labels, sample_rate=_RATE),
+                                  window_size=_X_PARAMS['window_size'])
         assert len(dataset) == len(explicit)

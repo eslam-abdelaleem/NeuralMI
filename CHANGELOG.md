@@ -1148,6 +1148,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `create_dataset` takes the signals and the window of an estimate
+
+`create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction=None, ...)` takes the signals and the window as an estimate takes them, as in `create_dataset(nmi.Spikes(spikes, bin_size=0.01), nmi.Continuous(pos, timestamps=pos_t), window_size=0.1)`. A mapping from a name to a signal in place of `x` builds any number of named signals. The arguments `x_time`, `y_time`, `processor_type_x`, `processor_params_x`, `processor_type_y` and `processor_params_y` are gone, together with the mapping of stream specs. Each signal has its own description, so the second signal no longer reads with the settings of the first. One record gives other rows in another call. For one list of spike times with `bin_size=0.01`, a window of 0.1 s gives 594 rows of 10 bins and a window of 0.5 s gives 119 rows of 50 bins. The plan wrote 595 rows for the first window, from its commit of 7 Dec. The form of today gives 594 at the commit before this change too.
+
+The engine and `create_dataset` read a signal with one function (`data.plan.signal_entry`). The rows of a quantity over time are built by `data.create.prepared_rows`, the part of `create_dataset` after the reading of the signals. A message about dropped windows writes its remedy as an argument of the record of the signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5)`. The warning about a spike signal beside a signal without a clock names `timestamps` and `sample_rate` of the record. The tutorials and the pages call `create_dataset` in its new form.
+
 ### Removed: `instantaneous_mi` and `block_mi`
 
 Plain MI is one function. `mi(x, y, window_size=1)` is the instantaneous MI. `mi(x, y, window_size=10)` is the block MI of two recordings. The two functions are gone, and so is the kind `instantaneous_mi` of `analysis/quantity.py`. A list of windows is a key of the grid before the keys of the call, as `block_mi` had it, and the call starts with the first value. A key `window_size` of the grid is the window of the call for every signal that it cuts, so `mi(x, y, sweep_grid={'window_size': [1, 2]})` gives the numbers of `mi(x, y, window_size=[1, 2])`. A custom split still addresses the rows of `mi(x, y, window_size=1)`, because a window of one sample gives one row for each sample that the call passed.

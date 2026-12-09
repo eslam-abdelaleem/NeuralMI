@@ -484,7 +484,7 @@ def test_rows_built_already_of_different_counts_are_refused():
     with pytest.raises(ValueError, match="rows do not line up"):
         nmi.mi(x, x[:99], training=Training(n_epochs=1), show_progress=False, n_workers=1)
     with pytest.raises(ValueError, match="rows do not line up"):
-        create_dataset(OrderedDict((('a', dict(data=x)), ('b', dict(data=x[:99])), ('c', dict(data=x)))))
+        create_dataset({'a': x, 'b': x[:99], 'c': x})
 
 
 # ---------------------------------------------------------------------------

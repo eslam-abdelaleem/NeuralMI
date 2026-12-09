@@ -270,8 +270,7 @@ def test_binned_spikes_enter_as_counts():
     from neural_mi.data import create_dataset
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 20, 200)) for _ in range(2)]
-    dataset = create_dataset(spikes, processor_type_x='spike', processor_params_x={'window_size': 1.0,
-                                                                                    'bin_size': 0.01})
+    dataset = create_dataset(nmi.Spikes(spikes, bin_size=0.01), window_size=1.0)
     values = dataset.x_data if hasattr(dataset, 'x_data') else dataset.data
     values = values.numpy()
     assert np.allclose(values, np.round(values)) and values.max() < 10

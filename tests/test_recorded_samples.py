@@ -3,6 +3,7 @@
 one stretch that follow each other, from the sample nearest to its start. A window that its stretch cannot fill
 is dropped, and so is a window whose start lies in a hole or outside the recording."""
 import logging
+import neural_mi as nmi
 from collections import OrderedDict
 
 import numpy as np
@@ -80,8 +81,7 @@ def test_the_kept_windows_are_the_windows_without_a_hole():
 
 def test_stamps_off_by_less_than_a_quarter_of_a_period_drop_no_window():
     stamps = np.arange(1000.0) + np.random.default_rng(1).uniform(-0.24, 0.24, 1000)
-    built = create_dataset(np.random.randn(1000, 1), x_time=stamps, processor_type_x='continuous',
-                           processor_params_x={'window_size': 10.0})
+    built = create_dataset(nmi.Continuous(np.random.randn(1000, 1), timestamps=stamps), window_size=10.0)
     assert built.plan.route == 'grid'
     assert built.n_windows_retained == built.n_windows_built
 
@@ -100,32 +100,23 @@ def test_a_stream_half_a_period_off_the_grid_keeps_one_alignment():
 
 @pytest.mark.parametrize('setting', ['min_coverage_fraction', 'padded_share'])
 def test_the_two_coverage_settings_of_a_continuous_stream_are_refused(setting):
-    with pytest.raises(TypeError, match=f"A 'continuous' stream has no setting `{setting}`"):
-        create_dataset(np.random.randn(100, 1), processor_type_x='continuous',
-                       processor_params_x={'window_size': 5, setting: 0.5})
-    create_dataset(np.random.randint(0, 3, (100, 1)), processor_type_x='categorical',
-                   processor_params_x={'window_size': 5, 'min_coverage_fraction': 0.5})
+    with pytest.raises(TypeError, match=rf"nmi.Continuous\(\) has no setting `{setting}`"):
+        create_dataset(nmi.Continuous(np.random.randn(100, 1), **{setting: 0.5}), window_size=5)
+    create_dataset(nmi.Categorical(np.random.randint(0, 3, (100, 1)), min_coverage_fraction=0.5), window_size=5)
 
 
 def test_the_grid_of_spikes_and_a_continuous_stream_starts_on_a_sample():
     rng = np.random.default_rng(3)
     spikes = [np.sort(np.r_[0.013, rng.uniform(0.013, 40.0, 400)])]
     stamps = np.arange(1000) / 25.0
-    built = create_dataset(OrderedDict((
-        ('x', dict(data=spikes, processor_type='spike', processor_params={'window_size': 0.5})),
-        ('y', dict(data=np.random.randn(1000, 1), time=stamps, processor_type='continuous',
-                   processor_params={'window_size': 0.5})))))
+    built = create_dataset({'x': nmi.Spikes(spikes), 'y': nmi.Continuous(np.random.randn(1000, 1), timestamps=stamps)}, window_size=0.5)
     assert built.window_times[0] == pytest.approx(0.04)
 
 
 def test_a_step_that_does_not_fit_a_stream_gives_one_line_of_the_log(caplog):
     x, y = np.arange(1000) / 25.0, np.arange(4000) / 100.0
     with caplog.at_level(logging.INFO, logger='neural_mi'):
-        create_dataset(OrderedDict((
-            ('x', dict(data=np.random.randn(1000, 1), time=x, processor_type='continuous',
-                       processor_params={'window_size': 0.5, 'step_size': 0.25})),
-            ('y', dict(data=np.random.randn(4000, 1), time=y, processor_type='continuous',
-                       processor_params={'window_size': 0.5, 'step_size': 0.25})))))
+        create_dataset({'x': nmi.Continuous(np.random.randn(1000, 1), timestamps=x), 'y': nmi.Continuous(np.random.randn(4000, 1), timestamps=y)}, window_size=0.5, step_size=0.25)
     lines = [r.message for r in caplog.records if "samples of stream 'x'" in r.message]
     assert len(lines) == 1
     assert 'A window starts up to' in lines[0] and 'a multiple of 0.04' in lines[0]
@@ -136,8 +127,7 @@ def test_a_larger_gap_multiple_keeps_a_window_across_one_missing_sample(caplog):
     windows = {}
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         for gap in (1.5, 2.5):
-            built = create_dataset(np.arange(199.0)[:, None], x_time=stamps, processor_type_x='continuous',
-                                   processor_params_x={'window_size': 10.0, 'step_size': 1.0, 'gap_multiple': gap})
+            built = create_dataset(nmi.Continuous(np.arange(199.0)[:, None], timestamps=stamps, gap_multiple=gap), window_size=10.0, step_size=1.0)
             windows[gap] = built.x_data[:, 0, :].numpy()
     crossing = [int(np.sum((w[:, 0] < 100) & (w[:, -1] >= 100))) for w in (windows[1.5], windows[2.5])]
     assert crossing[0] == 0 and crossing[1] > 0
@@ -174,8 +164,7 @@ def test_a_start_on_a_sample_reads_it_when_samples_are_missing_inside_a_stretch(
     keep = np.ones(n, dtype=bool)
     keep[rng.choice(np.arange(5, n - 5), 150, replace=False)] = False
     stamps = (np.arange(n) / 100.0)[keep]
-    built = create_dataset(np.arange(n, dtype=float)[keep][:, None], x_time=stamps, processor_type_x='continuous',
-                           processor_params_x={'window_size': 0.1, 'step_size': 0.1, 'gap_multiple': 2.5})
+    built = create_dataset(nmi.Continuous(np.arange(n, dtype=float)[keep][:, None], timestamps=stamps, gap_multiple=2.5), window_size=0.1, step_size=0.1)
     starts = np.rint(np.asarray(built.window_times) * 100.0).astype(int)
     on_sample = keep[starts]
     np.testing.assert_array_equal(built.x_data[:, 0, 0].numpy()[on_sample], starts[on_sample])
