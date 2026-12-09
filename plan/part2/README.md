@@ -3209,7 +3209,7 @@ contain nothing.
 - [ ] P-07 Keep the ideas file beside the plan
 - [ ] P-08 Store the tutorial data as arrays, with their source
 - [ ] P-09 Build the documentation site without warnings
-- [ ] P-10 Limit the CI runs
+- [x] P-10 Limit the CI runs
 - [ ] P-11 Cite the software
 - [ ] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
 - [ ] P-13 Rewrite USING.md around the functions, and run the tutorials again

@@ -1553,6 +1553,8 @@ limit. `draft-pdf.yml` builds the paper on every push from an action pinned to `
 
 **Done when.** A push that does not touch the paper does not start the paper job.
 
+**As executed.** The two jobs of `tests.yml` stop after 45 minutes. On 9 Dec 2026 the whole suite took 10 to 16 minutes per job (run 48347637955). The job of the documentation stops after 30 minutes and the job of the paper after 15 minutes. These two limits have no measured time behind them. They only stop a run that hangs. `draft-pdf.yml` runs on a push that changes `paper.md` or `paper.bib` and on request from the Actions tab (`workflow_dispatch`). The action of the paper had two tags, `v1.0` and `v.1.0`, and the workflow used `master`. The last commit of `master` is of 23 Sep 2026, so every build since then used it. The workflow now names that commit, `af22ceb4b8f9eff6b3a13c05747ccc2f573cf2e6`. The push at the end of phase A changes no file of the paper, so it shows whether the paper job stays off.
+
 ### P-11 Cite the software
 
 **When.** At the release.

@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The whole suite took 10 to 16 minutes per job on 9 Dec 2026. The limit stops a run that hangs.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +37,7 @@ jobs:
     # oldest supported Python, so the stated floors stay true as the code changes.
     name: Tests at the dependency floors
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v5
@@ -67,3 +70,4 @@ jobs:
 
       - name: Test with pytest
         run: pytest
+
