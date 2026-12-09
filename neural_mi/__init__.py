@@ -11,7 +11,7 @@ _warnings.filterwarnings("ignore", message="IProgress not found", category=_Tqdm
 from .engine import run
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, Precision, Dimensionality,
+    Rigorous, Permutation,
 )
 from neural_mi.messages import logger, set_verbosity
 from neural_mi.repeats import grouped_warnings
@@ -24,7 +24,7 @@ from .quantities import (
     cross_predictive_information, block_mi, transfer_entropy,
     conditional_transfer_entropy,
     interaction_information, mi_rate, instantaneous_exchange,
-    directed_information_rate, offset_quantity,
+    directed_information_rate, offset_quantity, dimensionality, coding_precision,
 )
 from . import data
 from . import generators
@@ -39,7 +39,7 @@ from . import visualize
 __all__ = [
     'run',
     'Model', 'Training', 'Split', 'Estimator', 'Output', 'Processing', 'Preprocessing',
-    'Rigorous', 'Permutation', 'Precision', 'Dimensionality',
+    'Rigorous', 'Permutation',
     'Results',
     'logger',
     'set_verbosity',
@@ -55,7 +55,7 @@ __all__ = [
     'cross_predictive_information', 'block_mi', 'transfer_entropy',
     'conditional_transfer_entropy',
     'interaction_information', 'mi_rate', 'instantaneous_exchange',
-    'directed_information_rate', 'offset_quantity',
+    'directed_information_rate', 'offset_quantity', 'dimensionality', 'coding_precision',
     'data',
     'generators',
     'preprocessing',

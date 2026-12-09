@@ -205,9 +205,10 @@ def test_run_refuses_a_config_it_does_not_take(small_data):
                training=Training(n_epochs=1), n_workers=1)
 
 
-def test_a_missing_required_mode_setting_names_its_config():
-    """A setting that a mode needs and the call leaves out is refused with the config that takes it."""
-    with pytest.raises(ValueError, match=r"mode='precision' needs tau_grid"):
+def test_a_missing_required_setting_names_its_function():
+    """A setting that a procedure needs and the record of a call leaves out is refused with the function that
+    takes it."""
+    with pytest.raises(ValueError, match=r"coding_precision\(\) needs corruption_levels"):
         ParameterValidator(make_call(mode='precision')).validate()
 
 

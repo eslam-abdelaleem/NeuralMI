@@ -86,7 +86,7 @@ def test_shared_encoder_hybrid_does_not_raise():
 # ---------------------------------------------------------------------------
 
 def test_dimensionality_defaults_shared_encoder_true():
-    """mode='dimensionality' must default shared_encoder=True in analysis_params.
+    """dimensionality() must default shared_encoder=True in analysis_params.
 
     We verify this via nmi.run so that all defaults are injected before
     run_dimensionality_analysis is called.  The test checks that the run
@@ -94,27 +94,19 @@ def test_dimensionality_defaults_shared_encoder_true():
     that no ValueError about shared_encoder is raised.
     """
     x, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
-    results = nmi.run(
-        x, mode='dimensionality',
-        model=_MODEL, training=_TRAINING,
-        dimensionality=nmi.Dimensionality(n_splits=2, n_restarts=1, reference_dim=2,
-                                          embedding_dims=[1]),
-        n_workers=1,
-    )
+    results = nmi.dimensionality(
+        x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1], model=_MODEL, training=_TRAINING,
+        n_workers=1)
     assert results is not None, "dimensionality mode returned None."
 
 
 def test_dimensionality_shared_encoder_can_be_overridden():
     """Users can override shared_encoder=False in dimensionality mode."""
     x, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
-    results = nmi.run(
-        x, mode='dimensionality',
-        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=False),
-        training=_TRAINING,
-        dimensionality=nmi.Dimensionality(n_splits=2, n_restarts=1, reference_dim=2,
-                                          embedding_dims=[1]),
-        n_workers=1,
-    )
+    results = nmi.dimensionality(
+        x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
+        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=False), training=_TRAINING,
+        n_workers=1)
     assert results is not None
 
 

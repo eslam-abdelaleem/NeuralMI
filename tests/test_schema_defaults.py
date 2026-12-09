@@ -130,7 +130,7 @@ def test_every_default_of_a_setting_is_the_schemas(label, fn):
         if parameter.default is inspect.Parameter.empty or 'default' not in schema:
             continue
         if (label, name) in _OTHER_MEANING or (name == 'norm_layer' and parameter.default is None):
-            continue           # norm_layer arrives resolved: 'auto' is None outside mode='dimensionality'
+            continue           # norm_layer arrives resolved: 'auto' is None outside dimensionality()
         expected = default_of('decoder_lambda') if name.startswith('decoder_lambda_') else default_of(name)
         assert parameter.default == expected, f"{label}({name}={parameter.default!r}) is not the schema's {expected!r}"
 

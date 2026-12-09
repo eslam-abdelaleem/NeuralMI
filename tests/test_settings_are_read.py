@@ -145,9 +145,8 @@ def _pair(n=300, seed=0):
 
 def test_a_mode_setting_below_its_minimum_is_refused():
     x, y = _pair()
-    with pytest.raises(ValueError, match=r"confirm_steps=0 \(mode='dimensionality'\) must be at least 1"):
-        neural_mi.run(x, y, mode='dimensionality', dimensionality=neural_mi.Dimensionality(confirm_steps=0),
-                      show_progress=False)
+    with pytest.raises(ValueError, match=r"confirm_steps=0 \(dimensionality\(\)\) must be at least 1"):
+        neural_mi.dimensionality(x, y, confirm_steps=0, show_progress=False)
 
 
 def test_a_grid_over_a_data_check_setting_is_refused():

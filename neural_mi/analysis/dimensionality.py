@@ -17,7 +17,7 @@ judged against. See ``THEORY.md``.
 import math
 import warnings
 from dataclasses import replace
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 import torch
@@ -40,22 +40,38 @@ from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
 from neural_mi.training.split import create_blocked_split, create_random_split
 
-# How the grid of embedding dimensions is chosen and when its fits warn is set by
-# Dimensionality(...): grid_reach, refit_reach, reference_fill, grid_small,
-# grid_medium, grid_points, confirm_steps, restart_spread and held_out_gap, with
-# their defaults in the mode's settings (analysis/modes.py, MODES).
+# How the function chooses the sizes that it fits when the call leaves embedding_dims and reference_dim to it
+# (reference/THEORY.md). The default grid ends at GRID_REACH times the participation ratio of the reference fit,
+# because the ratio can fall below the true dimension. It holds every size up to GRID_SMALL when it ends there,
+# every size up to GRID_MEDIUM when it ends there, and else GRID_POINTS sizes on a log scale. The extension of a
+# grid has GRID_POINTS sizes on a log scale as well. When the default grid would end at REFERENCE_FILL of the size
+# of the reference or above, the reference is fitted again at REFIT_REACH times the participation ratio.
+GRID_REACH = 2.0
+GRID_SMALL = 10
+GRID_MEDIUM = 20
+GRID_POINTS = 10
+REFERENCE_FILL = 0.75
+REFIT_REACH = 4.0
 
-SPLIT_METHODS = ('random', 'spatial', 'temporal', 'index', 'horizontal', 'vertical',
+# The divisions of X into two views when the call has no Y. A list of first_side_channels gives one more: the
+# channels that it names against the other channels.
+SPLIT_METHODS = ('random', 'spatial', 'lagged', 'horizontal', 'vertical',
                  'row_interleaved', 'col_interleaved', 'diagonal', 'antidiagonal')
+
+
+def _is_auto(value) -> bool:
+    """Whether the call leaves a search range to the function: 'auto', or None for a setting that is not set."""
+    return value is None or (isinstance(value, str) and value == 'auto')
 
 
 # ---------------------------------------------------------------------------
 # The ceiling
 # ---------------------------------------------------------------------------
 
-def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_mi_fraction: float,
+def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_fraction: float,
                           base_params: Optional[Dict[str, Any]]) -> None:
-    """Warn when the reference fits' held-out MI is close to its evaluation ceiling.
+    """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
+    ``Training(ceiling_fraction=...)``, which every call reads.
 
     The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
     smaller than the log of all the held-out rows when they are scored in several blocks.
@@ -71,7 +87,7 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_mi_fraction: float
         return
     test_mi = float(np.mean([p[0] for p in pairs]))
     ceiling = float(np.mean([p[1] for p in pairs]))
-    if test_mi >= ceiling_mi_fraction * ceiling:
+    if test_mi >= ceiling_fraction * ceiling:
         scale, units = mi_report_units(base_params)
         warnings.warn(
             f"Dimensionality: the reference fits' MI ({test_mi * scale:.3f} {units}) is near its "
@@ -122,21 +138,21 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
                                 **geometry)
 
 
-def _distinct_orders(n_channels: int, n_splits: int, seed, splits_chosen: bool) -> List[np.ndarray]:
-    """Random channel orders whose first ``n_channels // 2`` channels form ``n_splits`` different pairs of
+def _distinct_orders(n_channels: int, n_channel_splits: int, seed, splits_chosen: bool) -> List[np.ndarray]:
+    """Random channel orders whose first ``n_channels // 2`` channels form ``n_channel_splits`` different pairs of
     halves, or every possible pair when the channels allow fewer. A repeated pair would count one split
     twice in the median and the spread over splits."""
     half = n_channels // 2
     possible = math.comb(n_channels, half) // (2 if 2 * half == n_channels else 1)
-    if possible < n_splits:
+    if possible < n_channel_splits:
         text = (f"Dimensionality: {n_channels} channels divide into only {possible} different pairs of "
-                f"halves, so the mode runs {possible} splits instead of n_splits={n_splits}.")
+                f"halves, so the call runs {possible} splits instead of n_channel_splits={n_channel_splits}.")
         if splits_chosen:
             warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
         else:
             logger.info(text)
     orders, seen, draw = [], set(), 0
-    while len(orders) < min(n_splits, possible):
+    while len(orders) < min(n_channel_splits, possible):
         order = seed_generator(seed, 0, f"channels{draw}").permutation(n_channels)
         draw += 1
         pair = frozenset((frozenset(order[:half].tolist()), frozenset(order[half:].tolist())))
@@ -146,24 +162,25 @@ def _distinct_orders(n_channels: int, n_splits: int, seed, splits_chosen: bool) 
     return orders
 
 
-def _halves(x_data: torch.Tensor, params: Dict[str, Any], split_method: str,
-            n_splits: int, kwargs: Dict[str, Any], shared_chosen: bool = False,
+def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
+            first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
+            shared_chosen: bool = False,
             splits_chosen: bool = False) -> List[Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]]:
     """The two halves of X for each split, with the parameters that fit them.
 
-    Only ``'random'`` draws a new channel assignment per split, and no two of its
-    splits divide the channels the same way. Every other method has one fixed
-    assignment and so gives one split. ``shared_chosen`` and ``splits_chosen``
-    are whether the user set ``shared_encoder`` and ``n_splits``, as opposed to
-    the mode's defaults.
+    A list of ``first_side_channels`` gives one split: those channels against the other ones. Otherwise only
+    ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same
+    way. Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and
+    ``splits_chosen`` are whether the user set ``shared_encoder`` and ``n_channel_splits``, as opposed to the
+    defaults of the function.
     """
     n_channels = x_data.shape[1]
 
-    def unequal(a, b):
+    def unequal(a, b, by):
         # Halves of different sizes cannot share one encoder. Turning off a shared
-        # encoder the user asked for warns; turning off the mode's default only logs.
+        # encoder the user asked for warns; turning off the default of the function only logs.
         if setting(params, 'shared_encoder') and int(np.prod(a.shape[1:])) != int(np.prod(b.shape[1:])):
-            text = (f"split_method='{split_method}' produced unequal halves "
+            text = (f"{by} produced unequal halves "
                     f"(X: {tuple(a.shape[1:])}, Y: {tuple(b.shape[1:])}). shared_encoder=True needs "
                     f"equal halves and is turned off for this run.")
             if shared_chosen:
@@ -173,90 +190,80 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], split_method: str,
             return {**params, 'shared_encoder': False}
         return params
 
-    if split_method == 'temporal':
-        lag = kwargs.get('lag', 1)
-        if not isinstance(lag, int) or lag < 1:
-            raise ValueError(f"'lag' must be a positive integer, got {lag!r}.")
+    if first_side_channels is not None:
+        first = list(first_side_channels)
+        if not all(isinstance(i, (int, np.integer)) and not isinstance(i, bool) and 0 <= i < n_channels
+                   for i in first):
+            raise ValueError(f"first_side_channels must hold channel indices from 0 to {n_channels - 1}. "
+                             f"It got {first}.")
+        if not first:
+            raise ValueError("first_side_channels is empty and leaves the first side empty.")
+        second = sorted(set(range(n_channels)) - set(first))
+        if not second:
+            raise ValueError("first_side_channels holds every channel and leaves the second side empty.")
+        x_a, x_b = x_data[:, first, ...], x_data[:, second, ...]
+        return [(x_a, x_b, unequal(x_a, x_b, f"first_side_channels={first}"))]
+
+    by = f"channel_split_method='{channel_split_method}'"
+    if channel_split_method == 'lagged':
+        lag = temporal_lag
+        if not isinstance(lag, (int, np.integer)) or isinstance(lag, bool) or lag < 1:
+            raise ValueError(f"temporal_lag must be a whole number of 1 or more, got {lag!r}.")
         x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
-        logger.info(f"Temporal split at lag={lag}: {x_a.shape[0]} aligned sample pairs.")
+        logger.info(f"The lagged split at temporal_lag={lag}: {x_a.shape[0]} aligned sample pairs.")
         return [(x_a, x_b, params)]
 
-    if split_method in ('random', 'spatial'):
+    if channel_split_method in ('random', 'spatial'):
         if n_channels < 2:
-            raise ValueError(
-                f"Cannot perform '{split_method}' channel split with fewer than 2 channels. "
-                f"x_data has shape {tuple(x_data.shape)}."
-            )
+            raise ValueError(f"{by} needs at least 2 channels. X has the shape {tuple(x_data.shape)}.")
         half = n_channels // 2
-        orders = (_distinct_orders(n_channels, n_splits, setting(params, 'random_seed'), splits_chosen)
-                  if split_method == 'random' else [np.arange(n_channels)])
+        orders = (_distinct_orders(n_channels, n_channel_splits, setting(params, 'random_seed'), splits_chosen)
+                  if channel_split_method == 'random' else [np.arange(n_channels)])
         out = []
         for order in orders:
             x_a, x_b = x_data[:, order[:half], ...], x_data[:, order[half:], ...]
-            out.append((x_a, x_b, unequal(x_a, x_b)))
+            out.append((x_a, x_b, unequal(x_a, x_b, by)))
         return out
-
-    if split_method == 'index':
-        channel_indices_x = kwargs.get('channel_indices_x')
-        if channel_indices_x is None:
-            raise ValueError(
-                "split_method='index' requires a 'channel_indices_x' kwarg specifying "
-                "which channel indices to assign to X. Y is the complement. "
-                "Example: run(..., channel_indices_x=[0, 1, 4, 5, 7])"
-            )
-        channel_indices_x = list(channel_indices_x)
-        if not all(isinstance(i, int) and 0 <= i < n_channels for i in channel_indices_x):
-            raise ValueError(
-                f"All channel_indices_x must be integers in [0, {n_channels - 1}]. "
-                f"Got: {channel_indices_x}"
-            )
-        channel_indices_y = sorted(set(range(n_channels)) - set(channel_indices_x))
-        if not channel_indices_y:
-            raise ValueError("channel_indices_x covers all channels and leaves Y empty.")
-        if not channel_indices_x:
-            raise ValueError("channel_indices_x is empty and leaves X empty.")
-        x_a, x_b = x_data[:, channel_indices_x, ...], x_data[:, channel_indices_y, ...]
-        return [(x_a, x_b, unequal(x_a, x_b))]
 
     # The image splits.
     if x_data.ndim != 4:
         raise ValueError(
-            f"split_method='{split_method}' requires 4-D input (N, C, H, W). "
+            f"channel_split_method='{channel_split_method}' requires 4-D input (N, C, H, W). "
             f"Got shape {tuple(x_data.shape)} ({x_data.ndim}-D). "
-            "For 3-D or 2-D data, use split_method='random' or 'spatial' to "
+            "For 3-D or 2-D data, use channel_split_method='random' or 'spatial' to "
             "split along the channel axis instead."
         )
     H, W = x_data.shape[2], x_data.shape[3]
-    if split_method in ('horizontal', 'row_interleaved') and H < 2:
-        raise ValueError(f"split_method='{split_method}' requires H >= 2, got H={H}.")
-    if split_method in ('vertical', 'col_interleaved') and W < 2:
-        raise ValueError(f"split_method='{split_method}' requires W >= 2, got W={W}.")
-    if split_method == 'horizontal':
+    if channel_split_method in ('horizontal', 'row_interleaved') and H < 2:
+        raise ValueError(f"channel_split_method='{channel_split_method}' requires H >= 2, got H={H}.")
+    if channel_split_method in ('vertical', 'col_interleaved') and W < 2:
+        raise ValueError(f"channel_split_method='{channel_split_method}' requires W >= 2, got W={W}.")
+    if channel_split_method == 'horizontal':
         x_a, x_b = x_data[:, :, :H // 2, :], x_data[:, :, H // 2:, :]
-    elif split_method == 'vertical':
+    elif channel_split_method == 'vertical':
         x_a, x_b = x_data[:, :, :, :W // 2], x_data[:, :, :, W // 2:]
-    elif split_method == 'row_interleaved':
+    elif channel_split_method == 'row_interleaved':
         x_a, x_b = x_data[:, :, 0::2, :], x_data[:, :, 1::2, :]
-    elif split_method == 'col_interleaved':
+    elif channel_split_method == 'col_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
         embedding_model = setting(params, 'embedding_model')
         if getattr(ENCODERS.get(str(embedding_model).lower()), 'needs_rectangular_input', False):
             raise ValueError(
-                f"split_method='{split_method}' produces irregularly-shaped triangular "
+                f"channel_split_method='{channel_split_method}' produces irregularly-shaped triangular "
                 f"pixel subsets that cannot be represented as rectangular (N, C, H, W) "
                 f"tensors. embedding_model='{embedding_model}' requires rectangular 2-D spatial "
                 "input. Use embedding_model='mlp' for geometric diagonal splits."
             )
         rows = torch.arange(H, device=x_data.device).unsqueeze(1)
         cols = torch.arange(W, device=x_data.device).unsqueeze(0)
-        if split_method == 'diagonal':
+        if channel_split_method == 'diagonal':
             mask_a, mask_b = (rows <= cols).reshape(-1), (rows > cols).reshape(-1)
         else:
             mask_a, mask_b = (rows + cols <= W - 1).reshape(-1), (rows + cols > W - 1).reshape(-1)
         flat = x_data.reshape(x_data.shape[0], x_data.shape[1], -1)
         x_a, x_b = flat[:, :, mask_a], flat[:, :, mask_b]
-    return [(x_a, x_b, unequal(x_a, x_b))]
+    return [(x_a, x_b, unequal(x_a, x_b, by))]
 
 
 # ---------------------------------------------------------------------------
@@ -270,23 +277,21 @@ def _log_grid(low: int, high: int, n: int) -> List[int]:
     return sorted({int(round(v)) for v in np.geomspace(low, high, n)})
 
 
-def _default_grid(pr: float, *, grid_reach: float, grid_small: int, grid_medium: int,
-                  grid_points: int) -> List[int]:
-    """The first grid of k, reaching ``grid_reach`` times the reference fit's participation ratio: every k
-    up to ``grid_small`` or ``grid_medium``, or ``grid_points`` values on a log scale beyond that, with a
-    message when it goes past ``grid_small``. The ratio can fall below the true dimension, and the reach
-    leaves room for that."""
-    reach = grid_reach * pr
-    if reach <= grid_small:
-        return list(range(1, grid_small + 1))
-    if reach <= grid_medium:
+def _default_grid(pr: float) -> List[int]:
+    """The first grid of k, reaching GRID_REACH times the reference fit's participation ratio: every k up to
+    GRID_SMALL or GRID_MEDIUM, or GRID_POINTS values on a log scale beyond that, with a message when it goes past
+    GRID_SMALL. The ratio can fall below the true dimension, and the reach leaves room for that."""
+    reach = GRID_REACH * pr
+    if reach <= GRID_SMALL:
+        return list(range(1, GRID_SMALL + 1))
+    if reach <= GRID_MEDIUM:
         logger.info(
-            f"Dimensionality: the grid runs over embedding_dim 1 to {grid_medium} because the "
+            f"Dimensionality: the grid runs over embedding_dim 1 to {GRID_MEDIUM} because the "
             f"reference fit has a participation ratio of {pr:.1f}. Pass embedding_dims to choose "
             f"the grid.")
-        return list(range(1, grid_medium + 1))
+        return list(range(1, GRID_MEDIUM + 1))
     top = int(math.ceil(reach))
-    grid = _log_grid(1, top, grid_points)
+    grid = _log_grid(1, top, GRID_POINTS)
     logger.info(
         f"Dimensionality: the grid runs over {len(grid)} values of embedding_dim from 1 to {top} "
         f"on a log scale ({grid}) because the reference fit has a participation ratio of "
@@ -405,7 +410,7 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
 # ---------------------------------------------------------------------------
 
 def mode_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[str, Any]:
-    """The settings mode='dimensionality' sets itself where the caller left them unset, declared once
+    """The settings that dimensionality() sets itself where the caller left them unset, declared once
     (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by run() for
     the call and here for each point of a grid, whose keys count as set."""
     out = {}
@@ -431,83 +436,66 @@ def run_dimensionality_analysis(
     base_params: Dict[str, Any],
     y_data: Optional[torch.Tensor] = None,
     *,
-    embedding_dims: Optional[Sequence[int]],
+    embedding_dims: Union[Sequence[int], str, None],
     n_restarts: int,
-    saturation_ratio: float,
-    reference_dim: Optional[int],
-    split_method: str,
-    n_splits: Optional[int],
-    ceiling_mi_fraction: float,
-    grid_reach: float,
-    refit_reach: float,
-    reference_fill: float,
-    grid_small: int,
-    grid_medium: int,
-    grid_points: int,
+    plateau_fraction: float,
+    reference_dim: Union[int, str, None],
+    channel_split_method: str,
+    n_channel_splits: Optional[int],
+    temporal_lag: int,
+    first_side_channels: Optional[Sequence[int]],
     confirm_steps: int,
-    restart_spread: float,
-    held_out_gap: float,
+    warn_restart_spread_above: float,
+    warn_reference_held_out_shortfall_above: float,
     n_workers: int,
     user_set_keys: Optional[set] = None,
-    **kwargs,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """The MI against embedding dimension and the smallest dimension that carries it.
 
-    The settings of the mode arrive resolved (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults
-    of ``Dimensionality``.
+    The settings arrive resolved (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of
+    :func:`neural_mi.dimensionality`, whose arguments they are.
 
     Parameters
     ----------
     x_data : torch.Tensor
-        X. Without ``y_data`` it is split into two halves by ``split_method``.
+        X. Without ``y_data`` it is split into two halves by ``channel_split_method`` or
+        ``first_side_channels``.
     base_params : dict
         The trainer's settings. ``embedding_dim`` is set by the analysis.
     y_data : torch.Tensor, optional
         Y. When given, the two views are X and Y.
-    embedding_dims : sequence of int, optional
-        The values of ``embedding_dim`` to fit. By default the grid is chosen
-        from the reference fit, and each split stops once consecutive values
-        confirm its reported dimension.
+    embedding_dims : sequence of int or 'auto'
+        The values of ``embedding_dim`` to fit. ``'auto'`` (or None) chooses the grid from the reference fit
+        (:data:`GRID_REACH` and the constants after it), and each split stops once consecutive values confirm its
+        reported dimension.
     n_restarts : int
         Networks trained at every ``embedding_dim`` of every split.
-    saturation_ratio : float
+    plateau_fraction : float
         The fraction of the plateau the curve must reach.
-    reference_dim : int, optional
-        The embedding dimension of the large reference fit. By default it is 64,
-        refitted larger when its participation ratio comes close to that.
-    split_method : str
+    reference_dim : int or 'auto'
+        The embedding dimension of the large reference fit. ``'auto'`` (or None) is 64, fitted again larger when
+        its participation ratio comes close to that (:data:`REFERENCE_FILL` and :data:`REFIT_REACH`).
+    channel_split_method : str
         How X is split when ``y_data`` is not given.
-    n_splits : int, optional
-        Random channel splits of X (5 by default). Only ``'random'`` draws more
-        than one. No two of its splits divide the channels the same way.
-    ceiling_mi_fraction : float
-        Warn when the reference MI is this close to its evaluation ceiling.
-    grid_reach, grid_small, grid_medium, grid_points : float, int, int, int
-        The default grid reaches ``grid_reach`` times the reference fit's
-        participation ratio: every value up to ``grid_small`` or ``grid_medium``,
-        or ``grid_points`` values on a log scale beyond that.
-    reference_fill, refit_reach : float
-        When ``grid_reach`` times the reference fit's participation ratio reaches
-        ``reference_fill`` of its embedding dimension, the reference is refitted
-        at ``refit_reach`` times the ratio. The product of the two must exceed
-        ``grid_reach``, so that the refitted reference is larger.
+    n_channel_splits : int, optional
+        Random channel splits of X (5 by default). Only ``'random'`` draws more than one. No two of its splits
+        divide the channels the same way.
+    temporal_lag : int
+        The lag of ``channel_split_method='lagged'``.
+    first_side_channels : sequence of int, optional
+        The channels of the first side, which select the split in place of ``channel_split_method``.
     confirm_steps : int
-        Each split's default grid stops once this many consecutive values reach
-        the threshold. The call warns when fewer values confirm a reported
-        dimension.
-    restart_spread, held_out_gap : float
-        Warn when restarts below the reported dimension differ by more than
-        ``restart_spread`` of the plateau, and when the held-out MI of the
-        reference networks falls short of their training MI by more than
-        ``held_out_gap`` of it.
+        Each split's default grid stops once this many consecutive values reach the threshold. The call warns
+        when fewer values confirm a reported dimension.
+    warn_restart_spread_above, warn_reference_held_out_shortfall_above : float
+        Warn when restarts below the reported dimension differ by more than ``warn_restart_spread_above`` of the
+        plateau, and when the held-out MI of the reference networks falls short of their training MI by more than
+        ``warn_reference_held_out_shortfall_above`` of it.
     n_workers : int
         Worker processes for the fits.
     user_set_keys : set, optional
-        The keys of ``base_params`` the caller set before defaults were filled,
-        so that this mode's own defaults apply only where the caller chose nothing.
-    **kwargs
-        ``lag`` for ``split_method='temporal'`` and ``channel_indices_x`` for
-        ``'index'``.
+        The keys of ``base_params`` the caller set before defaults were filled, so that the defaults of the
+        function apply only where the caller chose nothing.
 
     Returns
     -------
@@ -518,7 +506,7 @@ def run_dimensionality_analysis(
         The reading and how it was reached: ``dimension_at_most`` (the median
         over splits), ``dimension_at_most_std``, ``dimension_at_most_per_split``,
         ``plateau`` (per split, nats), ``embedding_dims`` (every value fitted),
-        ``reference_dim``, ``pr_singular``, ``pr_eig``, ``saturation_ratio``,
+        ``reference_dim``, ``pr_singular``, ``pr_eig``, ``saturation_ratio`` (the value of ``plateau_fraction``),
         ``n_restarts`` and ``stopped_early`` (whether the grid of any split
         stopped before its last value).
     """
@@ -530,39 +518,41 @@ def run_dimensionality_analysis(
     # any work (MODES['dimensionality'].reads_embeddings).
     if 'critic_type' in user_set and params.get('critic_type') == 'separable':
         warnings.warn(
-            "mode='dimensionality' with critic_type='separable' overstates the dimension. A "
+            "dimensionality() with critic_type='separable' overstates the dimension. A "
             "dot-product critic needs more embedding dimensions than the shared structure has. "
-            "This mode defaults to 'hybrid'.",
+            "The function defaults to 'hybrid'.",
             UserWarning, stacklevel=user_stacklevel(),
         )
     params.update(mode_defaults(params, user_set, y_data is not None))
 
-    if y_data is not None and n_splits is not None:
+    if y_data is not None and n_channel_splits is not None:
         raise ValueError(
-            "Dimensionality(n_splits=...) counts random channel splits of X and applies without "
-            "y_data. With y_data every fit compares X and Y. n_restarts sets the repeats."
+            "n_channel_splits counts the random splits of the channels of X and applies without y. With y "
+            "every fit compares X and Y. n_restarts sets the repeats."
         )
-    if y_data is None and split_method not in SPLIT_METHODS:
-        raise ValueError(f"Unknown split_method: '{split_method}'. Expected one of: {list(SPLIT_METHODS)}.")
-    if y_data is None and split_method != 'random' and n_splits not in (None, 1):
+    if y_data is None and channel_split_method not in SPLIT_METHODS:
+        raise ValueError(f"Unknown channel_split_method: '{channel_split_method}'. Expected one of: {list(SPLIT_METHODS)}.")
+    if first_side_channels is not None and channel_split_method != 'random':
         raise ValueError(
-            f"split_method='{split_method}' splits X the same way every time. n_splits={n_splits} "
-            f"would repeat one split. Use n_restarts for repeats or split_method='random' for "
+            f"first_side_channels gives one division of the channels of X. "
+            f"channel_split_method='{channel_split_method}' gives another. A call takes one of the two."
+        )
+    fixed = (f"first_side_channels={list(first_side_channels)}" if first_side_channels is not None
+             else f"channel_split_method='{channel_split_method}'" if channel_split_method != 'random' else None)
+    if y_data is None and fixed is not None and n_channel_splits not in (None, 1):
+        raise ValueError(
+            f"{fixed} splits X the same way every time. n_channel_splits={n_channel_splits} "
+            f"would repeat one split. Use n_restarts for repeats or channel_split_method='random' for "
             f"several channel assignments."
-        )
-    if reference_dim is None and refit_reach * reference_fill <= grid_reach:
-        raise ValueError(
-            f"Dimensionality(refit_reach={refit_reach:g}) times reference_fill={reference_fill:g} must "
-            f"exceed grid_reach={grid_reach:g}. With a smaller product, a refitted reference can be "
-            f"smaller than the one it replaces. Raise refit_reach or reference_fill, or set reference_dim."
         )
 
     # The two views of every split.
     if y_data is not None:
         pairs = [(x_data, y_data, params)]
     else:
-        pairs = _halves(x_data, params, split_method, n_splits or 5, kwargs, 'shared_encoder' in user_set,
-                        splits_chosen=n_splits is not None)
+        pairs = _halves(x_data, params, channel_split_method, n_channel_splits or 5, first_side_channels, temporal_lag,
+                        'shared_encoder' in user_set,
+                        splits_chosen=n_channel_splits is not None)
     # One held-out set for every fit of the call.
     first_a, first_b, _ = pairs[0]
     n_rows = _n_samples_for_shared_split(first_a, first_b if y_data is not None else None, params)
@@ -574,18 +564,18 @@ def run_dimensionality_analysis(
     logger.info(f"Dimensionality: {len(views)} split(s), {n_restarts} restart(s) per embedding_dim.")
 
     # 1. The reference fit: its participation ratio chooses the grid.
-    reference_given = reference_dim is not None
+    reference_given = not _is_auto(reference_dim)
     reference_dim = int(reference_dim) if reference_given else 64
-    if embedding_dims is not None and max(int(k) for k in embedding_dims) >= reference_dim:
+    if not _is_auto(embedding_dims) and max(int(k) for k in embedding_dims) >= reference_dim:
         raise ValueError(
-            f"Dimensionality(embedding_dims=...) reaches {max(int(k) for k in embedding_dims)}, "
+            f"embedding_dims reaches {max(int(k) for k in embedding_dims)}, "
             f"at or above the reference embedding_dim={reference_dim}. Every value on the grid "
             f"must be smaller than the reference. Pass a larger reference_dim."
         )
     fits = _fit(views, [reference_dim], n_restarts, n_workers)
     pr = _median([f.get('pr_singular') for f in fits])
-    if not reference_given and np.isfinite(pr) and grid_reach * pr >= reference_fill * reference_dim:
-        larger = int(math.ceil(refit_reach * pr))
+    if not reference_given and np.isfinite(pr) and GRID_REACH * pr >= REFERENCE_FILL * reference_dim:
+        larger = int(math.ceil(REFIT_REACH * pr))
         logger.info(
             f"Dimensionality: the participation ratio of the reference fit ({pr:.1f}) is close to "
             f"its embedding_dim={reference_dim}. The reference is refitted at embedding_dim={larger}."
@@ -596,16 +586,13 @@ def run_dimensionality_analysis(
     reference_fits = list(fits)
 
     # 2. The grid, from small k upward.
-    if embedding_dims is not None:
+    if not _is_auto(embedding_dims):
         grid = sorted({int(k) for k in embedding_dims})
         early_stop = False
     else:
-        grid = [k for k in _default_grid(pr if np.isfinite(pr) else grid_small / grid_reach,
-                                         grid_reach=grid_reach, grid_small=grid_small,
-                                         grid_medium=grid_medium, grid_points=grid_points)
-                if k < reference_dim]
+        grid = [k for k in _default_grid(pr if np.isfinite(pr) else GRID_SMALL / GRID_REACH) if k < reference_dim]
         early_stop = True
-    new, fitted = _run_grid(views, grid, n_restarts, n_workers, saturation_ratio, fits, early_stop,
+    new, fitted = _run_grid(views, grid, n_restarts, n_workers, plateau_fraction, fits, early_stop,
                             confirm_steps)
     fits += new
     planned = {s: list(grid) for s in split_ids}
@@ -613,16 +600,16 @@ def run_dimensionality_analysis(
     # 3. A default grid whose curve never reached the threshold is extended once, only for the splits
     # whose curve did not reach it. The fits of every other split stay those of a call with that split alone.
     unsaturated = [s for s in split_ids
-                   if _reading(_best(fits, s), saturation_ratio)[0] == reference_dim]
-    if unsaturated and embedding_dims is None and grid and grid[-1] + 1 < reference_dim:
-        extra = [k for k in _log_grid(grid[-1] + 1, reference_dim - 1, grid_points) if k not in grid]
+                   if _reading(_best(fits, s), plateau_fraction)[0] == reference_dim]
+    if unsaturated and _is_auto(embedding_dims) and grid and grid[-1] + 1 < reference_dim:
+        extra = [k for k in _log_grid(grid[-1] + 1, reference_dim - 1, GRID_POINTS) if k not in grid]
         logger.info(
             f"Dimensionality: the curve of split(s) {unsaturated} did not reach "
-            f"{saturation_ratio:.0%} of its plateau by embedding_dim={grid[-1]}. Their grid is "
+            f"{plateau_fraction:.0%} of its plateau by embedding_dim={grid[-1]}. Their grid is "
             f"extended over {extra}."
         )
         new, more = _run_grid([v for v in views if v[0] in unsaturated], extra, n_restarts, n_workers,
-                              saturation_ratio, fits, True, confirm_steps)
+                              plateau_fraction, fits, True, confirm_steps)
         fits += new
         for s in unsaturated:
             fitted[s] += more[s]
@@ -632,7 +619,7 @@ def run_dimensionality_analysis(
     # 4. The readings.
     readings, plateaus = {}, {}
     for s in split_ids:
-        readings[s], plateaus[s] = _reading(_best(fits, s), saturation_ratio)
+        readings[s], plateaus[s] = _reading(_best(fits, s), plateau_fraction)
     reached = [k for k in readings.values() if k is not None]
     failed = [s for s in split_ids if not _best(fits, s)]
     if failed:
@@ -651,15 +638,15 @@ def run_dimensionality_analysis(
     below_reference = [s for s, k in readings.items() if k is not None and k >= reference_dim]
     if below_reference:
         warnings.warn(
-            f"Dimensionality: the curve of split(s) {below_reference} reached {saturation_ratio:.0%} "
+            f"Dimensionality: the curve of split(s) {below_reference} reached {plateau_fraction:.0%} "
             f"of its plateau only at the reference embedding_dim={reference_dim}. The reported dimension "
             f"then equals the reference and bounds nothing below it. Pass embedding_dims that reach closer to "
             f"the reference or a larger reference_dim.",
             UserWarning, stacklevel=user_stacklevel(),
         )
-    _warn_if_unconfirmed(fits, fitted, readings, plateaus, reference_dim, saturation_ratio, confirm_steps)
-    _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_spread, held_out_gap)
-    _warn_if_near_ceiling(reference_fits, ceiling_mi_fraction, base_params)
+    _warn_if_unconfirmed(fits, fitted, readings, plateaus, reference_dim, plateau_fraction, confirm_steps)
+    _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_restart_spread_above, warn_reference_held_out_shortfall_above)
+    _warn_if_near_ceiling(reference_fits, setting(base_params, 'ceiling_fraction'), base_params)
 
     info = {
         'dimension_at_most': _median_reading(reached),
@@ -670,7 +657,7 @@ def run_dimensionality_analysis(
         'reference_dim': reference_dim,
         'pr_singular': pr,
         'pr_eig': _median([f.get('pr_eig') for f in reference_fits]),
-        'saturation_ratio': saturation_ratio,
+        'saturation_ratio': plateau_fraction,
         'n_restarts': n_restarts,
         'stopped_early': bool(stopped_early),
     }
@@ -718,14 +705,14 @@ def _warn_if_unconfirmed(fits, fitted: Dict[int, List[int]], readings, plateaus,
         warnings.warn(
             f"Dimensionality: the reported dimension of split(s) {short} is among the last "
             f"{confirm_steps - 1} values of the grid, so fewer than "
-            f"Dimensionality(confirm_steps={confirm_steps}) values in a row confirm it. Pass "
+            f"confirm_steps={confirm_steps} values in a row confirm it. Pass "
             f"embedding_dims that reach further beyond it.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
 
-def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_spread: float,
-                     held_out_gap: float) -> None:
+def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_restart_spread_above: float,
+                     warn_reference_held_out_shortfall_above: float) -> None:
     """The warnings about the fits behind a reading."""
     scale, units = mi_report_units(params)
     # Restarts that disagree below the reported dimension.
@@ -736,12 +723,12 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_s
         for k in sorted({int(f['embedding_dim']) for f in fits if f['split_id'] == s and f['embedding_dim'] < reading}):
             values = [f['train_mi'] for f in fits
                       if f['split_id'] == s and f['embedding_dim'] == k and f.get('train_mi') is not None]
-            if len(values) > 1 and max(values) - min(values) > restart_spread * plateaus[s]:
+            if len(values) > 1 and max(values) - min(values) > warn_restart_spread_above * plateaus[s]:
                 spread.append(k)
     if spread:
         warnings.warn(
             f"Dimensionality: the restarts at embedding_dim {sorted(set(spread))} below the reported "
-            f"dimension differ by more than Dimensionality(restart_spread={restart_spread:g}) of the plateau. The curve "
+            f"dimension differ by more than warn_restart_spread_above={warn_restart_spread_above:g} of the plateau. The curve "
             f"uses the best restart at each value. Raise n_restarts if the best one may also have settled short "
             f"of a direction.",
             UserWarning, stacklevel=user_stacklevel(),
@@ -753,11 +740,12 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_s
         reference = [f for f in reference_fits if f['split_id'] == s]
         held_out = _median([f.get('test_mi') for f in reference])
         trained = _median([f.get('train_mi') for f in reference])
-        if trained > 0 and np.isfinite(held_out) and held_out < (1 - held_out_gap) * trained:
+        if trained > 0 and np.isfinite(held_out) and held_out < (1 - warn_reference_held_out_shortfall_above) * trained:
             warnings.warn(
                 f"Dimensionality: at the reference fit the held-out MI ({held_out * scale:.3f} {units}) "
                 f"falls short of the training MI of the same networks ({trained * scale:.3f} {units}) "
-                f"by more than Dimensionality(held_out_gap={held_out_gap:g}) of it. "
+                f"by more than warn_reference_held_out_shortfall_above="
+                f"{warn_reference_held_out_shortfall_above:g} of it. "
                 f"The data hold few samples for the information each dimension carries. The reported "
                 f"dimension may then be too high, although it still bounds the dimension from above. "
                 f"More data make it tighter.",
@@ -768,20 +756,22 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, restart_s
 
 def check_dimensionality_settings(call) -> None:
     """The counts and the grid, refused where they were passed, and a Y-side encoder reported."""
-    for key in ('n_splits', 'n_restarts'):
+    for key in ('n_channel_splits', 'n_restarts'):
         n = call.mode_settings.get(key)
         if n is not None and (not isinstance(n, (int, np.integer))
                               or isinstance(n, bool) or n < 1):
             raise ValueError(f"{key} must be a whole number of 1 or more, got {n!r}.")
-    ratio = call.mode_settings.get('saturation_ratio')
+    ratio = call.mode_settings.get('plateau_fraction')
     if ratio is not None and not (0 < ratio <= 1):
-        raise ValueError(f"saturation_ratio must lie in (0, 1], got {ratio!r}.")
+        raise ValueError(f"plateau_fraction must lie in (0, 1], got {ratio!r}.")
     ref = call.mode_settings.get('reference_dim')
-    if ref is not None and (not isinstance(ref, (int, np.integer))
-                            or isinstance(ref, bool) or ref < 2):
-        raise ValueError(f"reference_dim must be a whole number of 2 or more, got {ref!r}.")
+    if not _is_auto(ref) and (not isinstance(ref, (int, np.integer))
+                              or isinstance(ref, bool) or ref < 2):
+        raise ValueError(f"reference_dim must be 'auto' or a whole number of 2 or more, got {ref!r}.")
     dims = call.mode_settings.get('embedding_dims')
-    if dims is not None:
+    if not _is_auto(dims):
+        if isinstance(dims, str):
+            raise ValueError(f"embedding_dims must be 'auto' or a list of whole numbers of 1 or more, got {dims!r}.")
         dims = list(dims)
         bad = [k for k in dims if not isinstance(k, (int, np.integer))
                or isinstance(k, bool) or k < 1]
@@ -790,7 +780,7 @@ def check_dimensionality_settings(call) -> None:
                 f"embedding_dims must hold whole numbers of 1 or more, got {dims!r}."
             )
 
-    # The two sides of this mode are two halves of one recording. An
+    # The two sides of dimensionality() are two halves of one recording. An
     # encoder that differs between them is allowed and reported, because
     # it is usually unintended.
     _bp = call.settings
@@ -799,7 +789,7 @@ def check_dimensionality_settings(call) -> None:
                if _bp.get(k) is not None]
     if _y_side:
         warnings.warn(
-            f"{_y_side[0]} was set for mode='dimensionality'. The mode's two "
+            f"{_y_side[0]} was set for dimensionality(). Its two "
             f"sides are two halves of the same recording. An encoder that differs "
             f"between the halves makes the curve hard to interpret. Leave the Y "
             f"overrides unset unless you mean the halves to be encoded differently.",
@@ -808,7 +798,7 @@ def check_dimensionality_settings(call) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The producer of mode='dimensionality' and its settings
+# The producer of dimensionality() and its settings
 # ---------------------------------------------------------------------------
 
 def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_kwargs, user_set_keys=None):

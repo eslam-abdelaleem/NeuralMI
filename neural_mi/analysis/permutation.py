@@ -296,12 +296,12 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w
     args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
              min_shift_fraction) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')
-    logger.info(f"Permutation test: {n_permutations} trials for mode='{mode}' across "
+    logger.info(f"Permutation test: {n_permutations} trials across "
                 f"{n_workers} worker(s).")
     trials = run_tasks(args, _trial, n_workers=n_workers, desc="Permutation test", show_progress=show_progress)
     if trials and all(t is None for t in trials):
         warnings.warn(
-            f"All {n_permutations} permutation trials for mode='{mode}' failed and left no "
+            f"All {n_permutations} permutation trials failed and left no "
             f"null distribution. The log lists each failure under 'Permutation trial failed'.",
             UserWarning, stacklevel=user_stacklevel(),
         )

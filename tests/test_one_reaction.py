@@ -84,19 +84,18 @@ def test_a_grid_runs_when_some_configuration_reads_the_setting():
 def test_precision_refuses_repeats_and_an_estimate_runs_them():
     """The table of what each analysis accepts (analysis/modes.py, ANALYSES) refuses with its reason."""
     with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
-        nmi.run(X, Y, mode='precision', precision=nmi.Precision(tau_grid=[0.0, 0.01]),
-                sweep_grid={'run_id': [0, 1]}, **QUICK)
+        nmi.coding_precision(X, Y, corruption_levels=[0.0, 0.01], sweep_grid={'run_id': [0, 1]}, **QUICK)
     assert len(_quietly(X, Y, sweep_grid={'run_id': [0, 1]}, **QUICK).runs) == 2
 
 
 def test_dimensionality_takes_its_repeats_from_its_restarts():
-    with pytest.raises(ValueError, match=r"its restarts are its repeats \(Dimensionality\(n_restarts=\.\.\.\)\)"):
-        nmi.run(X, Y, mode='dimensionality', sweep_grid={'run_id': [1, 2]}, **QUICK)
+    with pytest.raises(ValueError, match=r"its restarts are its repeats \(n_restarts=\.\.\.\)"):
+        nmi.dimensionality(X, Y, sweep_grid={'run_id': [1, 2]}, **QUICK)
 
 
 def test_a_grid_over_a_key_the_mode_sets_itself_is_refused():
     with pytest.raises(ValueError, match="sets 'embedding_dim' itself"):
-        nmi.run(X, Y, mode='dimensionality', sweep_grid={'embedding_dim': [1, 2]}, **QUICK)
+        nmi.dimensionality(X, Y, sweep_grid={'embedding_dim': [1, 2]}, **QUICK)
 
 
 def test_the_lags_are_given_once():

@@ -141,7 +141,7 @@ BASE_PARAMS_SCHEMA = {
     'custom_embedding_cls_y': {'type': type, 'default': None},
     'max_n_batches': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
     'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
-    # 'auto' is layer normalisation for the hybrid critic in mode='dimensionality'
+    # 'auto' is layer normalisation for the hybrid critic of dimensionality()
     # and none otherwise. Layer norm stops the fits of that mode from stalling. It
     # also divides out each sample's overall scale and the information it carries.
     'norm_layer': {'type': (str, type(None)), 'default': 'auto'},
@@ -263,7 +263,7 @@ BASE_PARAMS_SCHEMA = {
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
     # 'auto', store on the compute device (faster repeated evaluation, e.g. precision mode).
     # Any explicit device string is also accepted.
-    # Precision mode overrides this to 'auto' unless the user sets it explicitly.
+    # coding_precision() overrides this to 'auto' unless the user sets it explicitly.
     'dataset_device': {'type': (str, type(None)), 'default': 'cpu'},
 }
 
@@ -433,6 +433,6 @@ def norm_layer_of(params: Dict[str, Any]) -> Optional[str]:
     """The normalisation layer the networks build: ``norm_layer``, with 'auto' and 'none' read as none.
 
     A mode that wants another reading of 'auto' sets norm_layer before anything is built, as
-    mode='dimensionality' does for its hybrid critic."""
+    dimensionality() does for its hybrid critic."""
     norm = setting(params, 'norm_layer')
     return None if norm in NO_NORM_LAYER else norm

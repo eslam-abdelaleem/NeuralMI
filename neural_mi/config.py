@@ -4,8 +4,7 @@
 These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
 :class:`Estimator`, :class:`Output`, :class:`Processing`, :class:`Preprocessing`)
-plus the two steps (:class:`Rigorous`, :class:`Permutation`) and one config per
-analysis mode of ``run()`` (:class:`Precision`, :class:`Dimensionality`).
+plus the two steps (:class:`Rigorous`, :class:`Permutation`).
 
 Design notes
 ------------
@@ -33,7 +32,7 @@ from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
-    "Rigorous", "Permutation", "Precision", "Dimensionality",
+    "Rigorous", "Permutation",
     "check_form",
 ]
 
@@ -108,7 +107,7 @@ class Model:
     bidirectional: Optional[bool] = None           # RNN
     nhead: Optional[int] = None                    # Transformer
     dropout: Optional[float] = None
-    norm_layer: Optional[str] = None               # 'auto'|'layer'|'batch'|'none'; 'auto' = layer for hybrid in mode='dimensionality'
+    norm_layer: Optional[str] = None               # 'auto'|'layer'|'batch'|'none'; 'auto' = layer for hybrid in dimensionality()
     use_spectral_norm: Optional[bool] = None
     input_scaling: Optional[str] = None            # 'auto' (each stream as its kind asks) | 'none'
     zero_start: Optional[bool] = None              # every score starts at exactly zero; default True
@@ -359,58 +358,9 @@ class Permutation:
         return _non_none(self)
 
 
-@_group('precision')
-@dataclass
-class Precision:
-    """Parameters for ``mode='precision'`` spike-timing precision sweep."""
-    tau_grid: Optional[List[float]] = None
-    corrupt_target: Optional[str] = None           # 'x'|'y'|'both'
-    corruption_method: Optional[str] = None        # 'rounding'|'noise'
-    n_noise_samples: Optional[int] = None
-    threshold_ratio: Optional[Union[float, List[float]]] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
-
-@_group('dimensionality')
-@dataclass
-class Dimensionality:
-    """Parameters for ``mode='dimensionality'``: the MI against embedding
-    dimension, and the smallest embedding dimension that carries
-    ``saturation_ratio`` of it. Between X and Y when ``y_data`` is given, and
-    between two halves of X otherwise. See ``THEORY.md``.
-    """
-    embedding_dims: Optional[Union[List[int], range]] = None
-    n_restarts: Optional[int] = None
-    saturation_ratio: Optional[float] = None
-    reference_dim: Optional[int] = None
-    split_method: Optional[str] = None
-    n_splits: Optional[int] = None
-    lag: Optional[int] = None
-    channel_indices_x: Optional[List[int]] = None
-    ceiling_mi_fraction: Optional[float] = None
-    # How the grid of embedding dimensions is chosen, and when its fits warn.
-    grid_reach: Optional[float] = None
-    grid_small: Optional[int] = None
-    grid_medium: Optional[int] = None
-    grid_points: Optional[int] = None
-    reference_fill: Optional[float] = None
-    refit_reach: Optional[float] = None
-    confirm_steps: Optional[int] = None
-    restart_spread: Optional[float] = None
-    held_out_gap: Optional[float] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
-
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
 GROUPS: Dict[str, type] = {'processing': Processing, 'preprocessing': Preprocessing, 'model': Model,
-                           'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output,
-                           'precision': Precision, 'dimensionality': Dimensionality}
+                           'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output}
 
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
 STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}

@@ -1,4 +1,4 @@
-"""mode='dimensionality': the MI against embedding dimension and where it saturates.
+"""dimensionality(): the MI against embedding dimension and where it saturates.
 
 The procedure is tested with a stand-in for the fitting step that returns known
 curves, so the grid, the early stop, the extension, the readings and the warnings
@@ -26,9 +26,8 @@ def run_dimensionality_analysis(x, params, y_data=None, user_set_keys=None, **gi
                                         **mode_settings('dimensionality', given))
 from neural_mi.analysis.modes import MODES
 
-# The grid settings at their defaults (Dimensionality(...), declared in MODES).
+# The settings of the function at their defaults, declared in MODES.
 _SETTINGS = MODES['dimensionality'].settings
-GRID = {k: _SETTINGS[k]['default'] for k in ('grid_reach', 'grid_small', 'grid_medium', 'grid_points')}
 CONFIRM = _SETTINGS['confirm_steps']['default']
 
 BITS = math.log(2)          # one bit in nats
@@ -81,22 +80,22 @@ def analyse(monkeypatch, fake, x, y=None, **kwargs):
 class TestGrid:
     def test_a_small_participation_ratio_runs_one_to_ten(self, caplog):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            assert dim._default_grid(3.0, **GRID) == list(range(1, 11))
+            assert dim._default_grid(3.0) == list(range(1, 11))
         assert not caplog.records
 
     def test_a_middle_ratio_runs_one_to_twenty_and_says_so(self, caplog):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            assert dim._default_grid(7.0, **GRID) == list(range(1, 21))
+            assert dim._default_grid(7.0) == list(range(1, 21))
         assert '1 to 20' in caplog.text
 
     def test_a_large_ratio_runs_a_log_grid_to_twice_the_ratio(self, caplog):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            grid = dim._default_grid(15.0, **GRID)
+            grid = dim._default_grid(15.0)
         assert grid[0] == 1 and grid[-1] == 30 and len(grid) <= 10
         assert 'log scale' in caplog.text and 'embedding_dims' in caplog.text
 
     def test_the_log_grid_is_increasing_and_spans_its_range(self):
-        grid = dim._log_grid(11, 63, GRID['grid_points'])
+        grid = dim._log_grid(11, 63, dim.GRID_POINTS)
         assert grid[0] == 11 and grid[-1] == 63 and grid == sorted(set(grid))
 
 
@@ -173,14 +172,14 @@ class TestProcedure:
         """A split that has confirmed its dimension fits no more values, so its fits are those of a call
         with that split alone."""
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 2 + 4 * s) / (2 + 4 * s))
-        _, info = analyse(monkeypatch, fake, xy[0], n_splits=2)
+        _, info = analyse(monkeypatch, fake, xy[0], n_channel_splits=2)
         assert fake.calls[1:] == [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
         assert fake.splits[1:] == [[0, 1], [0, 1], [1]]
         assert info['dimension_at_most_per_split'] == {0: 2, 1: 6} and info['stopped_early']
 
     def test_only_the_splits_short_of_the_threshold_are_extended(self, monkeypatch, xy):
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 2) / 2 if s == 0 else TOTAL * min(k, 30) / 30)
-        _, info = analyse(monkeypatch, fake, xy[0], n_splits=2)
+        _, info = analyse(monkeypatch, fake, xy[0], n_channel_splits=2)
         extended = [splits for ks, splits in zip(fake.calls[1:], fake.splits[1:]) if ks[0] > 10]
         assert extended and all(splits == [1] for splits in extended)
         assert info['dimension_at_most_per_split'][0] == 2
@@ -193,7 +192,7 @@ class TestProcedure:
 
     def test_several_random_splits_give_a_median_and_a_spread(self, monkeypatch, xy):
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 2 + s) / (2 + s))
-        _, info = analyse(monkeypatch, fake, xy[0], n_splits=3, embedding_dims=range(1, 8))
+        _, info = analyse(monkeypatch, fake, xy[0], n_channel_splits=3, embedding_dims=range(1, 8))
         assert info['dimension_at_most_per_split'] == {0: 2, 1: 3, 2: 4}
         assert info['dimension_at_most'] == 3
         assert info['dimension_at_most_std'] == pytest.approx(1.0)
@@ -205,7 +204,7 @@ class TestProcedure:
 
     def test_the_restarts_share_one_held_out_set(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
-        analyse(monkeypatch, fake, xy[0], n_splits=2, embedding_dims=[1, 2, 3])
+        analyse(monkeypatch, fake, xy[0], n_channel_splits=2, embedding_dims=[1, 2, 3])
         tests = [tuple(np.asarray(p['test_indices'])) for p in fake.params]
         assert len(set(tests)) == 1
 
@@ -265,15 +264,19 @@ class TestWarnings:
             analyse(monkeypatch, FakeFits(saturating_at(3)), *xy, embedding_dims=range(1, 6))
 
 
-class TestEveryThresholdIsASetting:
-    """The grid and the warnings about the fits read settings of Dimensionality(...), and each warning names
-    its setting."""
+class TestThresholds:
+    """The default grid reads the constants of the module (GRID_REACH and the constants after it). The warnings
+    about the fits read the arguments of the function, and each warning names its argument."""
 
-    def test_the_grid_settings_size_the_grid(self):
-        # A participation ratio of 3 at grid_reach=2 reaches 6.
-        assert dim._default_grid(3.0, **{**GRID, 'grid_small': 4}) == list(range(1, 21))
-        assert dim._default_grid(3.0, **{**GRID, 'grid_small': 4, 'grid_medium': 8}) == list(range(1, 9))
-        grid = dim._default_grid(3.0, **{**GRID, 'grid_reach': 10.0, 'grid_points': 5})
+    def test_the_grid_settings_size_the_grid(self, monkeypatch):
+        # A participation ratio of 3 at GRID_REACH=2 reaches 6.
+        monkeypatch.setattr(dim, 'GRID_SMALL', 4)
+        assert dim._default_grid(3.0) == list(range(1, 21))
+        monkeypatch.setattr(dim, 'GRID_MEDIUM', 8)
+        assert dim._default_grid(3.0) == list(range(1, 9))
+        for name, value in (('GRID_SMALL', 10), ('GRID_MEDIUM', 20), ('GRID_REACH', 10.0), ('GRID_POINTS', 5)):
+            monkeypatch.setattr(dim, name, value)
+        grid = dim._default_grid(3.0)
         assert grid[0] == 1 and grid[-1] == 30 and len(grid) <= 5
 
     def test_confirm_steps(self):
@@ -282,37 +285,33 @@ class TestEveryThresholdIsASetting:
         assert dim._confirmed(best, [1, 2, 3], 3.8, 3) is None
 
     def test_reference_fill_and_refit_reach(self, monkeypatch, xy):
+        monkeypatch.setattr(dim, 'REFERENCE_FILL', 0.05)
+        monkeypatch.setattr(dim, 'REFIT_REACH', 50.0)
         fake = FakeFits(saturating_at(3))
-        analyse(monkeypatch, fake, *xy, reference_fill=0.05, refit_reach=50.0)
-        # 2 x 3 reaches 0.05 of the reference 64, so the reference is refitted at 50 x 3.
+        analyse(monkeypatch, fake, *xy)
+        # 2 x 3 reaches 0.05 of the reference 64, so the reference is fitted again at 50 x 3.
         assert fake.calls[:2] == [[64], [150]]
 
-    def test_a_refit_that_could_shrink_the_reference_is_refused(self, xy):
-        # 5 x 0.05 is below grid_reach=2: a ratio of 3 would refit the reference of 64 at 15.
-        with pytest.raises(ValueError, match='must exceed grid_reach'):
-            run_dimensionality_analysis(xy[0], {}, y_data=xy[1], reference_fill=0.05, refit_reach=5.0)
-
-    def test_restart_spread(self, monkeypatch, xy):
+    def test_warn_restart_spread_above(self, monkeypatch, xy):
         curve = lambda k, s, r: TOTAL * min(k, 3) / 3 * (0.5 if r == 0 and k < 3 else 1.0)
-        with pytest.warns(UserWarning, match=r'Dimensionality\(restart_spread=0.1\)'):
+        with pytest.warns(UserWarning, match=r'warn_restart_spread_above=0.1 '):
             analyse(monkeypatch, FakeFits(curve), *xy, embedding_dims=range(1, 6))
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            analyse(monkeypatch, FakeFits(curve), *xy, embedding_dims=range(1, 6), restart_spread=0.5)
+            analyse(monkeypatch, FakeFits(curve), *xy, embedding_dims=range(1, 6), warn_restart_spread_above=0.5)
 
-    def test_held_out_gap_through_run(self, monkeypatch, xy):
+    def test_warn_reference_held_out_shortfall_above_through_the_function(self, monkeypatch, xy):
         monkeypatch.setattr(dim, '_fit', FakeFits(saturating_at(3), test_ratio=0.7))
         x, y = (t.numpy() for t in xy)
         for gap, warned in ((None, True), (0.5, False)):
-            settings = {} if gap is None else {'held_out_gap': gap}
+            settings = {} if gap is None else {'warn_reference_held_out_shortfall_above': gap}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                nmi.run(x, y, mode='dimensionality', show_progress=False,
-                        dimensionality=nmi.Dimensionality(n_restarts=2, embedding_dims=range(1, 6), **settings))
+                nmi.dimensionality(x, y, n_restarts=2, embedding_dims=range(1, 6), show_progress=False, **settings)
             messages = [str(w.message) for w in caught if 'may then be too high' in str(w.message)]
             assert bool(messages) == warned
             if warned:
-                assert 'Dimensionality(held_out_gap=0.1)' in messages[0]
+                assert 'warn_reference_held_out_shortfall_above=0.1 ' in messages[0]
 
 
 class TestSettings:
@@ -349,7 +348,7 @@ class TestSettings:
 
     def test_halves_of_x_share_an_encoder_and_x_and_y_do_not(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
-        analyse(monkeypatch, fake, xy[0], split_method='spatial', embedding_dims=[1, 2, 3])
+        analyse(monkeypatch, fake, xy[0], channel_split_method='spatial', embedding_dims=[1, 2, 3])
         assert fake.params[0]['shared_encoder'] is True
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, *xy, embedding_dims=[1, 2, 3])
@@ -359,11 +358,9 @@ class TestSettings:
         """The mode reads the critic's embedding of each side, which the concat critic does not give, in
         the call's critic or in any value of a grid."""
         with pytest.raises(ValueError, match="critic_type='concat' gives none"):
-            nmi.run(xy[0], xy[1], mode='dimensionality', model=nmi.Model(critic_type='concat'),
-                    show_progress=False)
+            nmi.dimensionality(xy[0], xy[1], model=nmi.Model(critic_type='concat'), show_progress=False)
         with pytest.raises(ValueError, match="critic_type='concat' gives none"):
-            nmi.run(xy[0], xy[1], mode='dimensionality', sweep_grid={'critic_type': ['hybrid', 'concat']},
-                    show_progress=False)
+            nmi.dimensionality(xy[0], xy[1], sweep_grid={'critic_type': ['hybrid', 'concat']}, show_progress=False)
 
     def test_a_separable_critic_warns(self, monkeypatch, xy):
         monkeypatch.setattr(dim, '_fit', FakeFits(saturating_at(2)))
@@ -371,17 +368,25 @@ class TestSettings:
             run_dimensionality_analysis(xy[0], {'critic_type': 'separable'}, y_data=xy[1],
                                         embedding_dims=[1, 2, 3])
 
-    def test_n_splits_with_y_is_refused(self, xy):
-        with pytest.raises(ValueError, match='applies without y_data'):
-            run_dimensionality_analysis(xy[0], {}, y_data=xy[1], n_splits=3)
+    def test_n_channel_splits_with_y_is_refused(self, xy):
+        with pytest.raises(ValueError, match='applies without y'):
+            run_dimensionality_analysis(xy[0], {}, y_data=xy[1], n_channel_splits=3)
 
-    def test_n_splits_with_a_fixed_split_is_refused(self, xy):
+    def test_n_channel_splits_with_a_fixed_split_is_refused(self, xy):
         with pytest.raises(ValueError, match='would repeat one split'):
-            run_dimensionality_analysis(xy[0], {}, split_method='spatial', n_splits=3)
+            run_dimensionality_analysis(xy[0], {}, channel_split_method='spatial', n_channel_splits=3)
+
+    def test_first_side_channels_with_another_split_method_is_refused(self, xy):
+        with pytest.raises(ValueError, match="channel_split_method='spatial' gives another"):
+            run_dimensionality_analysis(xy[0], {}, channel_split_method='spatial', first_side_channels=[0, 1])
+
+    def test_first_side_channels_with_n_channel_splits_is_refused(self, xy):
+        with pytest.raises(ValueError, match=r'first_side_channels=\[0, 1\] splits X the same way'):
+            run_dimensionality_analysis(xy[0], {}, first_side_channels=[0, 1], n_channel_splits=3)
 
     def test_an_unknown_split_method_is_refused(self, xy):
-        with pytest.raises(ValueError, match='Unknown split_method'):
-            run_dimensionality_analysis(xy[0], {}, split_method='zigzag')
+        with pytest.raises(ValueError, match='Unknown channel_split_method'):
+            run_dimensionality_analysis(xy[0], {}, channel_split_method='zigzag')
 
     @pytest.mark.parametrize('kwargs', [dict(embedding_dims=[2, 64]),
                                         dict(embedding_dims=[2, 8], reference_dim=8)])
@@ -396,7 +401,7 @@ class TestSettings:
 
 class TestHalves:
     def test_random_draws_one_assignment_per_split(self):
-        halves = dim._halves(torch.randn(50, 8), {}, 'random', 4, {})
+        halves = dim._halves(torch.randn(50, 8), {}, 'random', 4)
         assert len(halves) == 4 and all(a.shape == (50, 4) and b.shape == (50, 4) for a, b, _ in halves)
 
     def test_random_splits_divide_the_channels_differently(self, caplog):
@@ -404,70 +409,69 @@ class TestHalves:
         ones: quietly for the default count, with a warning for a count you chose."""
         x = torch.arange(4.).repeat(10, 1)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            halves = dim._halves(x, {}, 'random', 5, {})
+            halves = dim._halves(x, {}, 'random', 5)
         pairs = {frozenset((frozenset(a[0].tolist()), frozenset(b[0].tolist()))) for a, b, _ in halves}
         assert len(halves) == len(pairs) == 3 and 'only 3 different pairs' in caplog.text
         with pytest.warns(UserWarning, match='only 3 different pairs'):
-            dim._halves(x, {}, 'random', 5, {}, splits_chosen=True)
+            dim._halves(x, {}, 'random', 5, splits_chosen=True)
 
     def test_spatial_splits_at_the_midpoint_once(self):
         x = torch.arange(24.).reshape(3, 8)
-        [(a, b, _)] = dim._halves(x, {}, 'spatial', 5, {})
+        [(a, b, _)] = dim._halves(x, {}, 'spatial', 5)
         assert torch.equal(a, x[:, :4]) and torch.equal(b, x[:, 4:])
 
-    def test_temporal_pairs_x_with_itself_later(self):
+    def test_lagged_pairs_x_with_itself_later(self):
         x = torch.arange(10.).reshape(10, 1).repeat(1, 2)
-        [(a, b, _)] = dim._halves(x, {}, 'temporal', 1, {'lag': 2})
+        [(a, b, _)] = dim._halves(x, {}, 'lagged', 1, temporal_lag=2)
         assert torch.equal(a, x[:-2]) and torch.equal(b, x[2:])
 
     @pytest.mark.parametrize('shape', [(20, 6), (20, 6, 3)])
-    def test_index_takes_the_named_channels_and_the_rest(self, shape):
+    def test_first_side_channels_take_the_named_channels_and_the_rest(self, shape):
         x = torch.randn(*shape)
-        [(a, b, _)] = dim._halves(x, {}, 'index', 1, {'channel_indices_x': [0, 2, 4]})
+        [(a, b, _)] = dim._halves(x, {}, 'random', 1, first_side_channels=[0, 2, 4])
         assert torch.equal(a, x[:, [0, 2, 4], ...]) and torch.equal(b, x[:, [1, 3, 5], ...])
 
     def test_unequal_halves_turn_off_a_shared_encoder_the_user_chose_with_a_warning(self):
         with pytest.warns(UserWarning, match='produced unequal halves'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'index', 1,
-                                           {'channel_indices_x': [0, 1]}, shared_chosen=True)
+            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'random', 1,
+                                           first_side_channels=[0, 1], shared_chosen=True)
         assert params['shared_encoder'] is False
 
     def test_unequal_halves_turn_off_the_modes_shared_encoder_quietly(self, caplog, recwarn):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'spatial', 1, {},
+            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'spatial', 1,
                                            shared_chosen=False)
         assert params['shared_encoder'] is False
         assert 'produced unequal halves' in caplog.text and not recwarn
 
     @pytest.mark.parametrize('indices, match', [
-        (None, "requires a 'channel_indices_x'"), ([0, 9], 'must be integers in'),
-        ([0, 1, 2, 3], 'covers all channels'), ([], 'is empty')])
-    def test_bad_index_splits_are_refused(self, indices, match):
+        ([0, 9], 'must hold channel indices from 0 to 3'), ([0, 1, 2, 3], 'holds every channel'), ([], 'is empty')])
+    def test_bad_first_side_channels_are_refused(self, indices, match):
         with pytest.raises(ValueError, match=match):
-            dim._halves(torch.randn(20, 4), {}, 'index', 1, {'channel_indices_x': indices})
+            dim._halves(torch.randn(20, 4), {}, 'random', 1, first_side_channels=indices)
 
     def test_image_splits_need_four_dimensional_input(self):
         with pytest.raises(ValueError, match='requires 4-D input'):
-            dim._halves(torch.randn(20, 4), {}, 'horizontal', 1, {})
+            dim._halves(torch.randn(20, 4), {}, 'horizontal', 1)
 
     @pytest.mark.parametrize('method, a_shape, b_shape', [
         ('horizontal', (5, 1, 2, 4), (5, 1, 2, 4)), ('vertical', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('row_interleaved', (5, 1, 2, 4), (5, 1, 2, 4)), ('col_interleaved', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('diagonal', (5, 1, 10), (5, 1, 6)), ('antidiagonal', (5, 1, 10), (5, 1, 6))])
     def test_image_splits_cut_the_picture(self, method, a_shape, b_shape):
-        [(a, b, _)] = dim._halves(torch.randn(5, 1, 4, 4), {}, method, 1, {})
+        [(a, b, _)] = dim._halves(torch.randn(5, 1, 4, 4), {}, method, 1)
         assert tuple(a.shape) == a_shape and tuple(b.shape) == b_shape
 
     def test_triangular_splits_refuse_a_convolutional_encoder(self):
         with pytest.raises(ValueError, match='triangular'):
-            dim._halves(torch.randn(5, 1, 4, 4), {'embedding_model': 'cnn2d'}, 'diagonal', 1, {})
+            dim._halves(torch.randn(5, 1, 4, 4), {'embedding_model': 'cnn2d'}, 'diagonal', 1)
 
 
 # ---------------------------------------------------------------------------
 # Through run()
 # ---------------------------------------------------------------------------
 
-SMALL = dict(dimensionality=nmi.Dimensionality(n_restarts=1, reference_dim=4, embedding_dims=[1, 2]),
+SMALL = dict(n_restarts=1, reference_dim=4, embedding_dims=[1, 2],
              training=nmi.Training(n_epochs=3, batch_size=64), model=nmi.Model(hidden_dim=16),
              show_progress=False)
 
@@ -478,7 +482,7 @@ def _data():
 
 def test_run_returns_the_curve_and_the_reading():
     x, y = _data()
-    r = nmi.run(x, y, mode='dimensionality', output=nmi.Output(return_embeddings=True), seed=0, **SMALL)
+    r = nmi.dimensionality(x, y, output=nmi.Output(return_embeddings=True), seed=0, **SMALL)
     df = r.dataframe
     assert list(df['embedding_dim']) == [1, 2, 4]
     assert {'mi_best', 'mi_curve', 'split_id', 'n_runs'} <= set(df.columns)
@@ -494,22 +498,23 @@ def test_run_returns_the_curve_and_the_reading():
 def test_an_embedding_dim_set_on_the_model_is_reported_as_ignored():
     x, y = _data()
     settings = dict(SMALL, model=nmi.Model(hidden_dim=16, embedding_dim=8))
-    with pytest.warns(UserWarning, match=r"embedding_dim \(mode='dimensionality' sets it"):
-        nmi.run(x, y, mode='dimensionality', seed=0, **settings)
+    with pytest.warns(UserWarning, match=r"embedding_dim \(dimensionality\(\) sets it"):
+        nmi.dimensionality(x, y, seed=0, **settings)
 
 
 @pytest.mark.parametrize('settings, match', [
     (dict(n_restarts=0), 'n_restarts must be a whole number'),
-    (dict(n_splits=0), 'n_splits must be a whole number'),
-    (dict(saturation_ratio=1.5), r'saturation_ratio must lie in \(0, 1\]'),
-    (dict(reference_dim=1), 'reference_dim must be a whole number of 2'),
+    (dict(n_channel_splits=0), 'n_channel_splits must be a whole number'),
+    (dict(plateau_fraction=1.5), r'plateau_fraction must lie in \(0, 1\]'),
+    (dict(reference_dim=1), "reference_dim must be 'auto' or a whole number of 2"),
+    (dict(reference_dim='large'), "reference_dim must be 'auto' or a whole number of 2"),
+    (dict(embedding_dims='all'), "embedding_dims must be 'auto' or a list"),
     (dict(embedding_dims=[0, 2]), 'embedding_dims must hold whole numbers'),
     (dict(embedding_dims=[]), 'embedding_dims must hold whole numbers')])
 def test_bad_settings_are_refused_before_any_fit(settings, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):
-        nmi.run(x, None, mode='dimensionality', dimensionality=nmi.Dimensionality(**settings),
-                show_progress=False)
+        nmi.dimensionality(x, show_progress=False, **settings)
 
 
 @pytest.mark.parametrize('grid, match', [({'embedding_dim': [2, 4]}, 'embedding_dims'),
@@ -517,7 +522,7 @@ def test_bad_settings_are_refused_before_any_fit(settings, match):
 def test_the_grid_cannot_vary_what_the_mode_varies(grid, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):
-        nmi.run(x, y, mode='dimensionality', sweep_grid=grid, **SMALL)
+        nmi.dimensionality(x, y, sweep_grid=grid, **SMALL)
 
 
 def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatch):
@@ -534,11 +539,10 @@ def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatc
     rng = np.random.default_rng(0)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(rng.standard_normal((400, 4)), mode='dimensionality',
-                         dimensionality=nmi.Dimensionality(reference_dim=8, n_splits=1, n_restarts=1),
-                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False,
-                         seed=0)
+        result = nmi.dimensionality(rng.standard_normal((400, 4)), reference_dim=8, n_channel_splits=1,
+                                    n_restarts=1, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                    training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
+                                    show_progress=False, seed=0)
     messages = [str(w.message) for w in caught]
     assert any('every network of split(s) [0] failed to train' in m for m in messages)
     assert not any('share no information' in m for m in messages)

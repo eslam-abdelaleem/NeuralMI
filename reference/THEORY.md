@@ -921,13 +921,13 @@ should therefore give the three components beside it.
 
 ## The dimension that carries the shared information
 
-`mode='dimensionality'` estimates how many embedding dimensions carry the
+`dimensionality()` estimates how many embedding dimensions carry the
 information that two views share. It sweeps the MI over a series of embedding
 sizes $k$ and reports the size at which the curve of MI against $k$ saturates.
 [Gulati et al. (2026)](https://proceedings.mlr.press/v326/gulati26a.html)
 proposed this sweep. They showed analytically and experimentally that a
 separable critic systematically overstates the dimension in this sweep, so the
-mode uses a hybrid critic of their design.
+function uses a hybrid critic of their design.
 
 At a small $k$, a fit can stall below the MI that its embedding can carry and
 leave a step in the curve. Gulati et al. drew a fresh batch of data at every
@@ -949,7 +949,7 @@ profile all count them.
 The library therefore takes the dimension from the curve rather than from the
 spectrum. It still trains networks at a large reference size first (64
 dimensions unless you set `reference_dim`). The largest value of any fit
-(including the reference) is the plateau that the curve must approach. The mode
+(including the reference) is the plateau that the curve must approach. The function
 reports the smallest $k$ at which the curve reaches a set fraction of this
 plateau.
 
@@ -957,11 +957,11 @@ plateau.
 
 Unless you set `critic_type`, the critic is the hybrid critic. It embeds each
 view on its own into $k$ dimensions and scores the pair with a small network on
-the concatenation of the two embeddings. Without `y_data`, the two views share
+the concatenation of the two embeddings. Without `y`, the two views share
 one encoder unless you set `shared_encoder=False`. A separable critic scores the
 pair by the dot product of the two embeddings, so it can need more dimensions
 than the shared structure has. Unless you set `Model(norm_layer=...)`, the
-hybrid critic in this mode applies layer normalisation in its encoders and in
+hybrid critic of this function applies layer normalisation in its encoders and in
 the head that scores the pair, because fits at small $k$ tend to stall during
 training. Layer normalisation divides out the
 overall scale of each sample's hidden activations, so it can lower the curve
@@ -971,7 +971,7 @@ the curve behaves.
 
 Layer normalisation does not prevent every stall. A stalled fit settles with
 fewer directions than its embedding allows, so a fit at the true dimension can
-end up at the value of a smaller embedding. At each $k$, the mode therefore
+end up at the value of a smaller embedding. At each $k$, the function therefore
 repeats the fit `n_restarts` times (4) and keeps the best value
 $\max_r I_r(k)$ over these restarts. A larger embedding can represent any
 solution of a smaller one, so the curve is the running maximum
@@ -981,7 +981,7 @@ $$
 $$
 
 Its plateau $\hat I_\infty$ is the largest value over every fitted $k$,
-including the reference fit. With $\rho$ the `saturation_ratio` (0.95), the
+including the reference fit. With $\rho$ the `plateau_fraction` (0.95), the
 reported dimension is
 
 $$
@@ -990,8 +990,8 @@ $$
 
 When every restart at the true dimension stalls, $k^\ast$ moves up to the next
 size at which a restart does not stall, so the reported dimension still bounds
-the true one from above. The mode warns when the restarts below $k^\ast$
-disagree by more than `restart_spread` of the plateau, but not when every
+the true one from above. The function warns when the restarts below $k^\ast$
+disagree by more than `warn_restart_spread_above` of the plateau, but not when every
 restart stalls at the same value. It also warns when the next `confirm_steps` −
 1 values on the grid do not confirm $k^\ast$. Either one of them falls below the
 threshold, so that a single restart that came out too high may have set
@@ -1033,46 +1033,36 @@ $$
 
 where $\sigma_i$ are the singular values of the cross-covariance matrix of its
 two embeddings. By default (`whitening='std'`), the library first scales each
-embedding dimension to unit variance. The mode reports the median of each ratio
+embedding dimension to unit variance. The function reports the median of each ratio
 over the reference networks of every split. Only the median of
 $\mathrm{PR}_{\text{singular}}$ chooses which embedding sizes are fitted,
 because this ratio is the less conservative of the two. It is never smaller than
 $\mathrm{PR}_{\text{eig}}$, so the grid reaches further.
 
-The grid reaches `grid_reach` times $\mathrm{PR}_{\text{singular}}$. When this
-reach is at least `reference_fill` of the reference's embedding size, the
-reference is first refitted once at `refit_reach` times
-$\mathrm{PR}_{\text{singular}}$, unless you set `reference_dim`. The product of
-`refit_reach` and `reference_fill` must exceed `grid_reach`, so that the
-refitted reference is larger than the first one. It replaces the first one and
-its fits. Its ratio then sets the grid. When the reach is at most `grid_small`,
-the grid is every value from 1 to `grid_small`. When the reach is larger but at
-most `grid_medium`, the grid is every value from 1 to `grid_medium`. Beyond
-`grid_medium`, the grid is at most `grid_points` values on a log scale from 1 to
-the reach.
+The default grid ends at twice $\mathrm{PR}_{\text{singular}}$. When this end is at least 75% of the reference's embedding size, the reference is first fitted again once at 4 times $\mathrm{PR}_{\text{singular}}$, unless you set `reference_dim`. The new reference is larger than the first one, because 4 times 0.75 is more than 2. It replaces the first one and its fits. Its ratio then sets the grid. When the grid ends at 10 or below, it is every value from 1 to 10. When it ends above 10 and at 20 or below, it is every value from 1 to 20. When it ends above 20, it is at most 10 values on a log scale from 1 to its end.
 
 The grid is fitted `confirm_steps` values at a time. Each split stops once that
 many values in a row reach the threshold, so its fits are the ones that a call
 with that split alone would make. When the curve of a split is still short of
 the threshold at the end of the grid, the grid of that split is extended once,
-by at most `grid_points` values on a log scale between the last grid value and
+by at most 10 values on a log scale between the last grid value and
 the reference. The extension stops early in the same way. With `embedding_dims`,
-the mode fits every value given instead of the grid. Each value must lie below
+the function fits every value given instead of the grid. Each value must lie below
 the reference's embedding size. The reference fit still runs first.
 [PARAMETERS.md](PARAMETERS.md#dimensionality) gives the default of each setting.
 
 ### Splits and their spread
 
-Without `y_data`, the mode splits X into two views. With the default
-`split_method='random'`, the channels are divided at random into two halves, one
-for each view (Y gets the extra channel when their number is odd). The mode
-draws `n_splits` (5) such assignments and never the same division twice. When
-the channels allow fewer divisions, the mode runs each of them once. Each
-assignment gives its own curve, plateau and reported dimension. The mode reports
+Without `y`, the function splits X into two views. With the default
+`channel_split_method='random'`, the channels are divided at random into two halves, one
+for each view (Y gets the extra channel when their number is odd). The function
+draws `n_channel_splits` (5) such assignments and never the same division twice. When
+the channels allow fewer divisions, the function runs each of them once. Each
+assignment gives its own curve, plateau and reported dimension. The function reports
 the median of these dimensions as `dimension_at_most` and their sample standard
 deviation as `dimension_at_most_std`. A split whose curve stays at zero gives no
 dimension and is left out of both. The other split methods give one split. With
-`y_data`, the two views are X and Y, so the restarts are the only repeats. All
+`y`, the two views are X and Y, so the restarts are the only repeats. All
 fits of a configuration share one division of the rows into a training set and a
 held-out set.
 
@@ -1091,10 +1081,10 @@ Many neural codes rely on spike timing at the millisecond scale. The precision
 at which a representation carries information shows in how the information falls
 as the timing is made coarser ([Tang et al.,
 2014](https://doi.org/10.1371/journal.pbio.1002018)) or perturbed ([Ortega et
-al., 2023](https://doi.org/10.1371/journal.pcbi.1011170)). `mode='precision'`
+al., 2023](https://doi.org/10.1371/journal.pcbi.1011170)). `coding_precision()`
 trains once and evaluates the frozen network at every level of corruption.
 
-The mode first trains a critic on the uncorrupted data and records its baseline
+The function first trains a critic on the uncorrupted data and records its baseline
 MI. It then freezes the network and corrupts the data over a grid of levels
 $\tau$. Rounding (the default) moves every value to the centre of its bin of
 width $\tau$,
@@ -1104,12 +1094,12 @@ $$
 $$
 
 and needs one evaluation per level. Noise adds a draw from $U(-\tau/2, \tau/2)$
-and is averaged over `n_noise_samples` draws. Both set the timing resolution to
+and is averaged over `n_noise_draws` draws. Both set the timing resolution to
 $\tau$.
 
 The corruption changes only entries that hold a measurement. A spike window stores its spike times in a fixed number of slots. The unused slots carry an empty value (zero by default). A used slot holds the time of its spike since the start of the window, plus a pad of `start_pad_fraction` of the window when the stream sets one. The corruption degrades the time without the pad. Jittering those slots would give the frozen critic spikes that never happened. Rounding to bin centres never moves a spike onto an empty value of zero either, so under both methods the number of spikes stays fixed and only their timing degrades.
 
-The precision is the smallest $\tau$ at which the corrupted MI falls below a
+The coding precision is the smallest $\tau$ at which the corrupted MI falls below a
 fraction $\rho$ of the baseline:
 
 $$
@@ -1118,7 +1108,7 @@ $$
 
 With the default $\rho = 0.9$, $\tau^*$ is the finest corruption that has
 already cost more than 10% of the information. Several ratios at once, such as
-`threshold_ratio=[0.9, 0.75, 0.5]`, trace the whole profile from the onset of
+`threshold_fraction=[0.9, 0.75, 0.5]`, trace the whole profile from the onset of
 the loss to its collapse.
 
 The frozen critic was trained on clean inputs. On inputs unlike its training

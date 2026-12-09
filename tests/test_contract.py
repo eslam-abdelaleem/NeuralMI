@@ -40,13 +40,12 @@ def _mode_kwargs(mode, w, rigorous=False):
     return correction | {
         'estimate': {},
         'lag': {},
-        'precision': {'precision': nmi.Precision(tau_grid=[0.0, 0.5])},
+        'precision': {'corruption_levels': [0.0, 0.5]},
         'conditional': {},
         'interaction': {},
         'transfer': {},
         'pairwise': {},
-        'dimensionality': {'dimensionality': nmi.Dimensionality(n_restarts=2, reference_dim=4,
-                                                                embedding_dims=[1, 2])},
+        'dimensionality': {'n_restarts': 2, 'reference_dim': 4, 'embedding_dims': [1, 2]},
     }[mode]
 
 
@@ -69,13 +68,16 @@ MODES = list(DECLARED) + list(FUNCTIONS)
 
 
 def _call(mode, x, y, w, **kwargs):
-    """A call of the analysis ``mode``: a function, run() with the mode, or an estimate with the argument that
-    asks for the procedure (``Mode.argument``, as pairwise=True)."""
+    """A call of the analysis ``mode``: a function, the function of its procedure (``Mode.function``), an
+    estimate with the argument that asks for the procedure (``Mode.argument``, as pairwise=True), or run() with
+    the mode."""
     if mode in FUNCTIONS:
         return FUNCTIONS[mode](x, y, w, **kwargs)
-    argument = DECLARED[mode].argument if mode in DECLARED else None
-    if argument is not None:
-        return nmi.mi(x, y, **{argument: True}, **kwargs)
+    spec = DECLARED.get(mode)
+    if spec is not None and spec.function is not None:
+        return getattr(nmi, spec.function)(x, y, **kwargs)
+    if spec is not None and spec.argument is not None:
+        return nmi.mi(x, y, **{spec.argument: True}, **kwargs)
     return nmi.run(x, y, mode=mode, **kwargs)
 # Combinations that must refuse, with the message that says why.
 REFUSED = {
@@ -278,7 +280,8 @@ def test_n_workers_on_a_single_network_warns():
     ({'mode': ['random']}, 'estimate', {}, TypeError, "In a grid it is the key `split_mode`"),
     ({'history_window': [1, 3]}, 'transfer', {}, ValueError,
      "transfer_entropy\\(\\) takes 'history_window' as its own argument"),
-    ({'n_splits': [2, 3]}, 'dimensionality', {}, ValueError, "mode='dimensionality' reads"),
+    ({'n_channel_splits': [2, 3]}, 'dimensionality', {}, TypeError,
+     r"sweep_grid of dimensionality\(\) takes no key `n_channel_splits`\. It is an argument of dimensionality\(\)\."),
     ({'output_units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
 def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):

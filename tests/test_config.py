@@ -3,7 +3,6 @@ import dataclasses
 import pytest
 
 from neural_mi import config as cfg
-from neural_mi.analysis.modes import MODES
 from neural_mi.defaults import BASE_PARAMS_SCHEMA
 
 
@@ -116,14 +115,3 @@ def test_processing_keys_are_run_processor_keys():
     assert emitted == expected
 
 
-@pytest.mark.parametrize("cls,mode", [
-    (cfg.Precision, "precision"),
-    (cfg.Dimensionality, "dimensionality"),
-])
-def test_mode_config_keys_are_valid_mode_kwargs(cls, mode):
-    # Precision and Dimensionality map exactly onto their modes' settings. Rigorous carries the settings of
-    # the fit, which the ladder reads, so it is not asserted against the settings of a mode here.
-    emitted = set(_fill_all(cls).settings())
-    allowed = set(MODES[mode].settings)
-    unknown = emitted - allowed
-    assert not unknown, f"{cls.__name__} emits unknown {mode} kwargs: {sorted(unknown)}"

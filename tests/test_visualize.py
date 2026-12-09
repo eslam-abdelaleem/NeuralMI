@@ -129,7 +129,7 @@ def _rigorous_result(fit=None, n_repeats=1):
 
 
 def _dim_rows(splits=(0,)):
-    """runs of a mode='dimensionality' result: two restarts at each embedding
+    """runs of a result of dimensionality(): two restarts at each embedding
     dimension of each split, saturating at 2 dimensions."""
     rows = []
     for s in splits:
@@ -218,7 +218,7 @@ class TestDimensionalityPlot:
 
     def test_runs_without_a_curve_raise_a_clear_error(self):
         import pandas as pd
-        with pytest.raises(ValueError, match="no fits of a mode='dimensionality' curve"):
+        with pytest.raises(ValueError, match=r"no fits of a curve of dimensionality\(\)"):
             plot_dimensionality_curve(pd.DataFrame(), {})
 
     @patch('matplotlib.pyplot.show')

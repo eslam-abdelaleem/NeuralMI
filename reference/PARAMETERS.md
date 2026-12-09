@@ -18,7 +18,8 @@ means that the setting falls back to the value given for X.
 - [`Split`](#split)
 - [`Estimator`](#estimator)
 - [`Output`](#output)
-- Mode configs: [`Rigorous`](#rigorous), [`Permutation`](#permutation), [`Precision`](#precision), [`Dimensionality`](#dimensionality)
+- The steps: [`Rigorous`](#rigorous), [`Permutation`](#permutation)
+- The two measurements: [`dimensionality()`](#dimensionality), [`coding_precision()`](#coding_precision)
 
 ## `run()`
 
@@ -26,7 +27,7 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `x_data`, `y_data` | required | The two variables. `y_data` is optional with `pairwise` (the pairs of the channels of X) and for `mode='dimensionality'` (two halves of X). |
+| `x_data`, `y_data` | required | The two variables. `y_data` is optional with `pairwise` (the pairs of the channels of X). |
 | `mode` | `'estimate'` | The analysis: `'estimate'`, `'precision'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`. That function runs the analysis `'estimate'`. |
 | `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `lag` | `0` | Moves X in time against the other streams. A number estimates the quantity at that lag, and a list estimates it at every lag of the list, as `sweep_grid={'lag': [...]}` does. Each lag of a list is a configuration of the result. A lag counts samples, or seconds with a `sample_rate` or a spike stream. |
@@ -40,8 +41,6 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 | `show_progress` | `True` | Show progress bars. |
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
 | `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
-
-The mode configs are passed under the mode's own name: `run(..., mode='precision', precision=Precision(tau_grid=[...]))`. A config for another mode is ignored with a warning.
 
 ## `Processing`
 
@@ -149,7 +148,7 @@ after any transform, whether or not it asks for one.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `embedding_model` | `'mlp'` | The encoder: `'mlp'`, `'cnn'`, `'cnn2d'`, `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'`, `'deepsets'` or `'pretrained_backbone'`. In a difference quantity it encodes each part of X on a branch of its own ([USING.md](USING.md#the-encoder-of-a-difference)). |
-| `embedding_dim` | `64` | Size of each embedding. `mode='dimensionality'` sets it from [`Dimensionality`](#dimensionality) and ignores this value. |
+| `embedding_dim` | `64` | Size of each embedding. `dimensionality()` sets it from its argument `embedding_dims` ([`dimensionality()`](#dimensionality)) and ignores this value. |
 | `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). A call that sets `n_layers` to another number than the length of the list warns. The warning says how to ask for that many layers of one width. An empty list `[]` sets no hidden layer. The MLP is then the linear encoder of `n_layers=0`, and the call says so at the info level. The CNN, the CNN2D and the TCN need at least one width. |
 | `n_layers` | `2` | Encoder depth. For the MLP, 0 gives a linear encoder that maps the input straight to the embedding. Of the MLP settings a linear encoder reads only `bias`. It has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and `activation` to act on. It adds no `linear_path`, because it is linear already. The other encoders need at least one layer. |
 | `embedding_model_y` | X's | Y's encoder, when it differs from X's. |
@@ -164,7 +163,7 @@ after any transform, whether or not it asks for one.
 | `bidirectional` | `False` | Bidirectional GRU or LSTM. |
 | `nhead` | `4` | Attention heads of the transformer encoder. |
 | `dropout` | `0.0` | Dropout after each hidden layer of an MLP, inside each block of the LRU, TCN and transformer encoders, and between the stacked layers of a GRU or LSTM. It also applies to the MLPs that the library builds around the encoders: the head of the hybrid critic, the network of the concat critic, the head of the branched encoder of a difference term and the head of the pretrained backbone. A setting that no network of the call uses warns. |
-| `norm_layer` | `'auto'` | Normalisation in the encoders: `'layer'`, `'batch'` or `'none'`. The MLP and convolutional encoders (`'mlp'`, `'cnn'`, `'cnn2d'`, `'tcn'`) normalise each hidden layer before its activation, and `'deepsets'` the hidden layer of its rho. The recurrent and attention encoders (`'gru'`, `'lstm'`, `'lru'`, `'transformer'`) normalise the features that their output layer maps to the embedding. It also applies to the MLPs that the library builds around the encoders (the head of the hybrid critic, the network of the concat critic, the head of the branched encoder of a difference term and the head of the pretrained backbone). `'auto'` is layer normalisation for the hybrid critic in `mode='dimensionality'` and no normalisation everywhere else. Layer normalisation divides out the overall scale of each sample, so it loses the information that this scale carries. |
+| `norm_layer` | `'auto'` | Normalisation in the encoders: `'layer'`, `'batch'` or `'none'`. The MLP and convolutional encoders (`'mlp'`, `'cnn'`, `'cnn2d'`, `'tcn'`) normalise each hidden layer before its activation, and `'deepsets'` the hidden layer of its rho. The recurrent and attention encoders (`'gru'`, `'lstm'`, `'lru'`, `'transformer'`) normalise the features that their output layer maps to the embedding. It also applies to the MLPs that the library builds around the encoders (the head of the hybrid critic, the network of the concat critic, the head of the branched encoder of a difference term and the head of the pretrained backbone). `'auto'` is layer normalisation for the hybrid critic in `dimensionality()` and no normalisation everywhere else. Layer normalisation divides out the overall scale of each sample, so it loses the information that this scale carries. |
 | `large_first_layer` | `500000` | A first embedding layer with more parameters than this is noted at the info level, since it may overfit a small dataset. |
 | `input_scaling` | `'auto'` | Removes the units and the offset of the input of an encoder with statistics of the training rows, so that an estimate does not depend on the units of the data. `'auto'` scales each stream according to its kind. It centres and scales each channel of a continuous stream or of an array passed in as rows. For spike counts, it centres each neuron and divides the stream by one spread. It divides spike times by one root mean square without centring, so that the padding stays in place. It leaves categorical streams as they are. An encoder without biases is not centred. X, Y and W each have their own statistics. `'none'` scales nothing. The statistics are part of the network. They are saved with it and applied by `extract_embeddings`. Under `critic_type='concat'`, each side is scaled before the pair is formed. |
 | `zero_start` | `True` | Every score of a critic that the library builds starts at exactly zero. The separable critic starts half of the readout rows of each side at zero: the first half for X and the second half for Y. The hybrid and concat critics start the last layer of the network that scores the pair at zero. A shared encoder keeps its start, because its one readout could start at zero only as a whole and would then never move. A custom critic starts as its recipe builds it. |
@@ -172,7 +171,7 @@ after any transform, whether or not it asks for one.
 | `activation` | `'leaky_relu'` | The nonlinearity of every rectified hidden layer that the library builds. These are the hidden layers of the MLP, CNN, CNN2D, TCN and DeepSets encoders, the feed-forward blocks of the transformer, the MLPs that the library builds around the encoders, and the decoders. A ReLU gives zero output and zero gradient for a negative input, so a unit whose input is negative on every row stops learning. A leaky ReLU keeps a small slope for a negative input, so such a unit can still learn. The other options are `'relu'`, `'gelu'`, `'elu'`, `'silu'`, `'tanh'` and `'sigmoid'`. The GRU and LSTM cells and the LRU block keep their own nonlinearities. |
 | `use_spectral_norm` | `True` | Spectral normalisation of the hidden layers of an MLP: the MLP encoder and the MLPs the library builds around the encoders (the hybrid critic's head, the concat critic's network, the head of a difference term's branched encoder, the pretrained backbone's head). |
 | `bias` | `True` | Bias terms in the layers of every encoder and of the MLPs built around them. |
-| `shared_encoder` | `False` | One encoder for X and Y. `mode='dimensionality'` without `y_data` uses `True` when unset. |
+| `shared_encoder` | `False` | One encoder for X and Y. `dimensionality()` without `y` uses `True` when unset. |
 | `max_n_batches` | `512` | The most rows that a network of the critic reads at once in evaluation, to bound the memory of an evaluation of many rows. A row is a sample for an encoder and a pair for a network that scores pairs (a custom decision head or a variational concat critic). Such a network reads the pairs of at least one row of X at once, so a chunk holds as many pairs as there are rows when the rows outnumber `max_n_batches`. In training a network reads the whole batch at once. Chunks would split the statistics of a batch-norm layer and would keep more memory for the backward pass than one pass. |
 | `custom_critic` | `None` | A class or function that builds the whole critic. Every task calls it under its own seed, so each repeat and each term of a difference trains its own critic. The call passes the parameters that it names among `input_dim_x`, `input_dim_y`, `n_channels_x`, `n_channels_y`, `window_size_x`, `window_size_y`, `embedding_dim`, `hidden_dim`, `n_layers` and the network settings above. In the joint term of a difference, X comes as the pair (rest of X, conditioning set). Each size of X is then a pair. An object is refused. Settings that the critic does not name are ignored with a warning. |
 | `custom_embedding_cls` | `None` | An encoder class to use in place of `embedding_model`, as each branch in a difference quantity. |
@@ -278,7 +277,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | `return_rotation_matrices` | `False` | Keep the rotation matrices, to project new data into the same basis. |
 | `channel_names_x`, `channel_names_y` | `None` | Channel names, for the pairwise heatmap. |
 
-## Mode configs
+## The steps
 
 ### `Rigorous`
 
@@ -306,39 +305,36 @@ These settings are those of the permutation test. A call asks for the test with 
 | `min_shift_fraction` | `0.1` | The share of the recording's length within which a circular shift counts as too close to zero, in either direction, to break the dependence. It must be at least 0 and below 0.5. |
 | `warn_permutations_below` | `20` | The call warns when a permutation test runs fewer trials than this. |
 
-### `Precision`
+## The two measurements
 
-For `mode='precision'`.
+### `dimensionality()`
 
-| Parameter | Default | Meaning |
-|--|--|----|
-| `tau_grid` | required | The corruption levels $\tau$ to evaluate. |
-| `corrupt_target` | `'x'` | Which side is corrupted: `'x'`, `'y'` or `'both'`. |
-| `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. |
-| `n_noise_samples` | `50` | Noise draws per $\tau$ under `'noise'`. |
-| `threshold_ratio` | `0.9` | The precision is the smallest $\tau$ at which MI falls below this fraction of the baseline. A list gives one threshold per value. |
-
-### `Dimensionality`
-
-For `mode='dimensionality'`.
+The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The function also takes the arguments of the table of [`run()`](#run) but `x_data`, `y_data`, `mode`, `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#dimensionality) describes the procedure.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `embedding_dims` | `None` | A list or a range of the values of `embedding_dim` to fit. `None` chooses them from the reference fit (`grid_reach` and the settings after it), and each split stops once `confirm_steps` values in a row reach the threshold. Given values are all fitted. |
+| `embedding_dims` | `'auto'` | A list or a range of the values of `embedding_dim` to fit. `'auto'` chooses them from the reference fit by the rule below, and each split stops once `confirm_steps` values in a row reach the threshold. Given values are all fitted. |
 | `n_restarts` | `4` | Networks trained at each `embedding_dim` of each split. The best one counts. |
-| `saturation_ratio` | `0.95` | The fraction of the plateau that the curve must reach. The reported dimension is the smallest `embedding_dim` that reaches it. |
-| `reference_dim` | `None` | The `embedding_dim` of the large reference fit that runs first. `None` fits 64 and refits at `refit_reach` times the participation ratio when `grid_reach` times the ratio reaches `reference_fill` of 64. |
-| `split_method` | `'random'` | Without `y_data`, how X's channels are split in two: `'random'`, `'spatial'` (at the midpoint), `'index'` (by `channel_indices_x`), `'temporal'` (X against X at `lag`), or, for image data, `'horizontal'`, `'vertical'`, `'row_interleaved'`, `'col_interleaved'`, `'diagonal'`, `'antidiagonal'`. |
-| `n_splits` | `None` | The number of random channel splits of X (5 when `None`). Only `split_method='random'` draws more than one. No two of its splits divide the channels the same way, so a few channels can give fewer splits. A call with `y_data` refuses it. |
-| `lag` | `1` | The lag of `split_method='temporal'`, in samples. |
-| `channel_indices_x` | `None` | The channels of X under `split_method='index'`. Y gets the rest. |
-| `ceiling_mi_fraction` | `0.85` | Warn when the reference fits' held-out MI is this close to its ceiling. |
-| `grid_reach` | `2.0` | The default grid reaches this many times the participation ratio of the reference fit, because that ratio can fall below the true dimension. |
-| `grid_small` | `10` | When the reach is at most this value, the default grid contains every `embedding_dim` from 1 to this value. |
-| `grid_medium` | `20` | When the reach is above `grid_small` and at most this value, the default grid contains every `embedding_dim` from 1 to this value. |
-| `grid_points` | `10` | When the reach is above `grid_medium`, the default grid contains this many values on a log scale from 1 to the reach. |
-| `reference_fill` | `0.75` | The reference is refitted when `grid_reach` times its participation ratio reaches this fraction of its `embedding_dim`. |
-| `refit_reach` | `4.0` | The refitted reference has this many times the participation ratio as its `embedding_dim`. Its product with `reference_fill` must exceed `grid_reach`, so that the refitted reference is larger. |
+| `plateau_fraction` | `0.95` | The fraction of the plateau that the curve must reach. The reported dimension is the smallest `embedding_dim` that reaches it. |
+| `reference_dim` | `'auto'` | The `embedding_dim` of the large reference fit that runs first. `'auto'` fits 64 and fits the reference again at a larger size by the rule below. |
+| `channel_split_method` | `'random'` | Without `y`, how X's channels are split in two: `'random'`, `'spatial'` (at the midpoint), `'lagged'` (X against X at `temporal_lag`), or, for image data, `'horizontal'`, `'vertical'`, `'row_interleaved'`, `'col_interleaved'`, `'diagonal'`, `'antidiagonal'`. |
+| `n_channel_splits` | `None` | The number of random channel splits of X (5 when `None`). Only `channel_split_method='random'` draws more than one. No two of its splits divide the channels the same way, so a few channels can give fewer splits. A call with `y` refuses it. |
+| `temporal_lag` | `1` | The lag of `channel_split_method='lagged'`, in samples. |
+| `first_side_channels` | `None` | The channels of the first side. The second side gets the other channels. A list selects this split in place of `channel_split_method`. |
 | `confirm_steps` | `3` | Each split's default grid stops once its curve has reached the threshold on this many values in a row. The call warns when fewer values confirm a reported dimension. |
-| `restart_spread` | `0.1` | The call warns when restarts below the reported dimension differ by more than this share of the plateau. |
-| `held_out_gap` | `0.1` | The call warns when the held-out MI of the reference networks falls short of their training MI by more than this share of it. |
+| `warn_restart_spread_above` | `0.1` | The call warns when restarts below the reported dimension differ by more than this share of the plateau. |
+| `warn_reference_held_out_shortfall_above` | `0.1` | The call warns when the held-out MI of the reference networks falls short of their training MI by more than this share of it. |
+
+With `embedding_dims='auto'` the function chooses the values of `embedding_dim` from the participation ratio of the reference fit. The default grid ends at twice the participation ratio, because the ratio can fall below the true dimension. A grid that ends at 10 or below contains every value from 1 to 10. A grid that ends above 10 and at 20 or below contains every value from 1 to 20. A grid that ends above 20 contains 10 values on a log scale from 1 to its end. When the curve of a split does not reach the threshold on the default grid, its grid is extended once by at most 10 values on a log scale up to the reference. With `reference_dim='auto'` the reference of 64 is fitted again at 4 times the participation ratio when the default grid would end at 75% of 64 or above. A call that gives both `embedding_dims` and `reference_dim` makes both choices itself. The rule then does not act. The warning about the ceiling of the reference fit reads `Training(ceiling_fraction=...)`.
+
+### `coding_precision()`
+
+The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The function also takes the arguments of the table of [`run()`](#run) but `x_data`, `y_data`, `mode`, `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#coding_precision) describes the procedure.
+
+| Parameter | Default | Meaning |
+|--|--|----|
+| `corruption_levels` | required | The corruption levels $\tau$ to evaluate. |
+| `corrupted_signal` | `'x'` | Which signal is corrupted: `'x'`, `'y'` or `'both'`. |
+| `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. |
+| `n_noise_draws` | `50` | Noise draws per $\tau$ under `'noise'`. |
+| `threshold_fraction` | `0.9` | The coding precision is the smallest $\tau$ at which MI falls below this fraction of the baseline. A list gives one threshold per value. |

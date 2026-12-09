@@ -58,16 +58,16 @@ def _pad(base_params: Dict[str, Any], side: str) -> float:
 
 def run_precision_analysis(
     x_data: Any, y_data: Any, base_params: Dict[str, Any], *,
-    tau_grid: List[float], corrupt_target: str, corruption_method: str, n_noise_samples: int,
-    threshold_ratio: Union[float, List[float]],
+    corruption_levels: List[float], corrupted_signal: str, corruption_method: str, n_noise_draws: int,
+    threshold_fraction: Union[float, List[float]],
 ) -> Dict[str, Any]:
     """Estimate spike-timing precision via a "Train Once, Evaluate Many" sweep.
 
     Trains a single baseline MI estimator at full precision (zero corruption),
     then freezes the network and evaluates it across a grid of corruption levels
     (*tau*).  The precision threshold is defined as the smallest *tau* at which
-    the MI drops below ``threshold_ratio`` × baseline MI. The settings of the mode arrive resolved
-    (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of ``Precision``.
+    the MI drops below ``threshold_fraction`` × baseline MI. The settings of the mode arrive resolved
+    (:func:`neural_mi.analysis.modes.mode_settings`), with the defaults of :func:`neural_mi.coding_precision`.
 
     Parameters
     ----------
@@ -78,10 +78,10 @@ def run_precision_analysis(
     base_params : Dict[str, Any]
         Parameters for the MI estimator (model architecture, training schedule, etc.).
         See ``run()`` documentation for the full list of accepted keys.
-    tau_grid : list of float
+    corruption_levels : list of float
         Corruption levels to sweep over (ascending order recommended).  Each value
         is applied to the target variable according to *corruption_method*.
-    corrupt_target : {'x', 'y', 'both'}
+    corrupted_signal : {'x', 'y', 'both'}
         Which variable to corrupt during the sweep.  Use ``'both'`` to apply
         the same corruption level simultaneously to X and Y (e.g. to measure
         shared temporal precision).
@@ -91,15 +91,15 @@ def run_precision_analysis(
         uniform noise drawn from U(-tau/2, tau/2). Either way, entries that
         hold no measurement (unused spike-time slots, empty bins, zero-padded
         gaps) are left as they are, so no spike is created or deleted.
-    n_noise_samples : int
+    n_noise_draws : int
         Number of independent noise realizations to average when
         ``corruption_method='noise'``.  Ignored for ``'rounding'``.
-    threshold_ratio : float or list of float
+    threshold_fraction : float or list of float
         The precision threshold is the smallest *tau* at which MI falls below
-        ``threshold_ratio × baseline_MI``.  Each value must be in (0, 1].
+        ``threshold_fraction × baseline_MI``.  Each value must be in (0, 1].
         If a list is provided, thresholds are computed for all ratios and
         returned in the ``precision_thresholds`` dict; the first ratio is
-        used as the primary result reported in ``details['precision_tau']``.
+        used as the primary result reported in ``details['coding_precision']``.
 
     Returns
     -------
@@ -111,13 +111,13 @@ def run_precision_analysis(
         - ``'details'`` : dict containing:
 
           - ``'baseline_mi'``: MI at zero corruption (float, nats).
-          - ``'precision_tau'``: the primary estimated precision threshold
+          - ``'coding_precision'``: the primary estimated precision threshold
             (float), or ``None`` if MI never dropped below the threshold
             (check with ``is None``, not ``np.isnan``).
-          - ``'threshold_ratio'``: the original input (scalar or list).
+          - ``'threshold_ratio'``: the value of ``threshold_fraction`` (scalar or list).
           - ``'threshold_value'``: MI value at the primary threshold (float, nats).
           - ``'precision_thresholds'``: dict mapping each ratio to its
-            ``{'precision_tau', 'threshold_value'}`` result (``precision_tau``
+            ``{'coding_precision', 'threshold_value'}`` result (``coding_precision``
             is ``None`` per-ratio under the same not-found condition).
     """
     logger.info("Initializing Precision Analysis...")
@@ -137,7 +137,7 @@ def run_precision_analysis(
     if TRAINED_KEY not in baseline_results:
         # The baseline network failed to train, and run_training_task warned with the cause. The configuration
         # has no curve, so its values are NaN, as for any network that failed, and the call goes on.
-        return _without_baseline(tau_grid, threshold_ratio, corruption_method, corrupt_target,
+        return _without_baseline(corruption_levels, threshold_fraction, corruption_method, corrupted_signal,
                                  baseline_results.get('training_error'))
     run = baseline_results.pop(TRAINED_KEY)
     trainer = run.trainer
@@ -149,7 +149,7 @@ def run_precision_analysis(
     # 3. The Precision Sweep (Inference Only)
     # Every tau scores the training rows behind the reported estimate (train_subset_size), as the baseline
     # does, so the value at tau = 0 is the reported estimate. The owner chose these rows on 8 Dec 2026.
-    logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupt_target}'...")
+    logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupted_signal}'...")
     trainer.model.eval()
     # The rows that the network was scored on (TrainingRun): after a shift the
     # rows of the dataset hold the windows of the last shift drawn, not the
@@ -164,7 +164,7 @@ def run_precision_analysis(
     samples = []
 
     # Force 0.0 into the grid to log the exact baseline
-    sorted_tau = sorted(list(set([0.0] + tau_grid)))
+    sorted_tau = sorted(list(set([0.0] + corruption_levels)))
 
     if corruption_method not in METHODS:
         raise ValueError(f"corruption_method must be one of {list(METHODS)}, got {corruption_method!r}.")
@@ -182,11 +182,11 @@ def run_precision_analysis(
         for tau in sorted_tau:
             # Noise is averaged over several draws; rounding is deterministic.
             mis = []
-            for _ in range(n_noise_samples if noise and tau > 0 else 1):
+            for _ in range(n_noise_draws if noise and tau > 0 else 1):
                 x_c = (corrupt(x_train_raw, tau, corruption_method, empty_x, generator=draws, offset=pad_x)
-                       if corrupt_target in ('x', 'both') else x_train_raw)
+                       if corrupted_signal in ('x', 'both') else x_train_raw)
                 y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws, offset=pad_y)
-                       if corrupt_target in ('y', 'both') else y_train_raw)
+                       if corrupted_signal in ('y', 'both') else y_train_raw)
                 mis.append(trainer.evaluate(x_c.to(device), y_c.to(device), max_eval))
                 sample = {'tau': tau, 'mi': mis[-1]}
                 if noise:
@@ -215,7 +215,7 @@ def run_precision_analysis(
         # caller prints.
         _depth = abs(_worst) / baseline_mi if baseline_mi else float('inf')
         warnings.warn(
-            f"mode='precision': MI goes negative from tau={_first['tau']:g} onward and "
+            f"coding_precision(): MI goes negative from tau={_first['tau']:g} onward and "
             f"reaches roughly {_depth:.0f}x the baseline in the opposite direction. "
             f"Past this point the frozen critic is evaluated on inputs it was never "
             f"trained for. The estimator's lower bound is unbounded below there. The "
@@ -227,11 +227,11 @@ def run_precision_analysis(
         )
 
     # 4. Find Precision Threshold(s)
-    # Normalise threshold_ratio to a list for uniform handling
-    if isinstance(threshold_ratio, (int, float)):
-        ratio_list = [float(threshold_ratio)]
+    # Normalise threshold_fraction to a list for uniform handling
+    if isinstance(threshold_fraction, (int, float)):
+        ratio_list = [float(threshold_fraction)]
     else:
-        ratio_list = sorted([float(r) for r in threshold_ratio], reverse=True)
+        ratio_list = sorted([float(r) for r in threshold_fraction], reverse=True)
 
     precision_thresholds = {}
     for ratio in ratio_list:
@@ -244,75 +244,75 @@ def run_precision_analysis(
         if tau_i is None:
             warnings.warn(
                 f"MI never dropped below {ratio*100:.0f}% of baseline. "
-                f"Consider extending the tau_grid.",
+                f"Extend corruption_levels upward.",
                 UserWarning, stacklevel=user_stacklevel()
             )
         precision_thresholds[ratio] = {
-            'precision_tau': tau_i,
+            'coding_precision': tau_i,
             'threshold_value': threshold_value_i,
         }
 
     # The first ratio is the primary one, reported on its own as well.
     primary_ratio = ratio_list[0]
-    precision_tau = precision_thresholds[primary_ratio]['precision_tau']
+    coding_precision = precision_thresholds[primary_ratio]['coding_precision']
     threshold_value = precision_thresholds[primary_ratio]['threshold_value']
-    logger.info(f"Precision Threshold ({primary_ratio*100:.0f}%) estimated at tau = {precision_tau}")
+    logger.info(f"Precision Threshold ({primary_ratio*100:.0f}%) estimated at tau = {coding_precision}")
 
     return {
         'samples': samples,
         'dataframe': df,
         'details': {
             'baseline_mi': baseline_mi,
-            'precision_tau': precision_tau,
-            'threshold_ratio': threshold_ratio,        # original input (scalar or list)
+            'coding_precision': coding_precision,
+            'threshold_ratio': threshold_fraction,        # original input (scalar or list)
             'threshold_value': threshold_value,        # primary threshold value
             'precision_thresholds': precision_thresholds,  # full multi-threshold dict
             'corruption_method': corruption_method,
-            'corrupt_target': corrupt_target,
+            'corrupt_target': corrupted_signal,
             **({'model_path': model_path} if model_path else {}),
         }
     }
 
 
-def _without_baseline(tau_grid, threshold_ratio, corruption_method: str, corrupt_target: str,
+def _without_baseline(corruption_levels, threshold_fraction, corruption_method: str, corrupted_signal: str,
                       error: Optional[str]) -> Dict[str, Any]:
     """The result of a configuration whose baseline network failed to train: NaN at every tau and no threshold,
     with the message of the error as ``training_error`` in the details."""
-    taus = sorted(set([0.0] + list(tau_grid)))
-    ratios = ([float(threshold_ratio)] if isinstance(threshold_ratio, (int, float))
-              else sorted((float(r) for r in threshold_ratio), reverse=True))
+    taus = sorted(set([0.0] + list(corruption_levels)))
+    ratios = ([float(threshold_fraction)] if isinstance(threshold_fraction, (int, float))
+              else sorted((float(r) for r in threshold_fraction), reverse=True))
     nan = float('nan')
     return {
         'samples': [{'tau': tau, 'mi': nan} for tau in taus],
         'dataframe': pd.DataFrame({'tau': taus, 'train_mi': nan, 'train_mi_std': nan, 'eval_size': nan}),
         'details': {
             'baseline_mi': nan,
-            'precision_tau': None,
-            'threshold_ratio': threshold_ratio,
+            'coding_precision': None,
+            'threshold_ratio': threshold_fraction,
             'threshold_value': None,
-            'precision_thresholds': {r: {'precision_tau': None, 'threshold_value': None} for r in ratios},
+            'precision_thresholds': {r: {'coding_precision': None, 'threshold_value': None} for r in ratios},
             'corruption_method': corruption_method,
-            'corrupt_target': corrupt_target,
+            'corrupt_target': corrupted_signal,
             'training_error': error,
         },
     }
 
 
 def check_precision_settings(call) -> None:
-    """threshold_ratio lies in (0, 1]."""
-    tr = call.mode_settings.get('threshold_ratio')
+    """threshold_fraction lies in (0, 1]."""
+    tr = call.mode_settings.get('threshold_fraction')
     if tr is not None:
         ratios = tr if isinstance(tr, (list, tuple)) else [tr]
         for r in ratios:
             if not isinstance(r, (int, float)) or not (0 < r <= 1):
                 raise ValueError(
-                    f"threshold_ratio must be a float in (0, 1] "
+                    f"threshold_fraction must be a float in (0, 1] "
                     f"(or a list of such floats), got {r!r}."
                 )
 
 
 # ---------------------------------------------------------------------------
-# The producer of mode='precision' and its settings
+# The producer of coding_precision() and its settings
 # ---------------------------------------------------------------------------
 
 def produce_precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):

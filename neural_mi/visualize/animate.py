@@ -6,7 +6,7 @@ learned embeddings evolve over training epochs.
 
 Typical usage::
 
-    result = nmi.run(x, mode='dimensionality', ...)
+    result = nmi.dimensionality(x, ...)
     result.animate(output_path='training.gif')
 
     # With per-split labels for embedding colouring:
@@ -105,7 +105,7 @@ def animate_training(
         when the result holds more than one.
     ch_x, ch_y, split_id, embedding_dim : optional
         The axis values that pick the network of a pair of channels (``ch_x``
-        and ``ch_y``) and of ``mode='dimensionality'`` (``split_id`` and
+        and ``ch_y``) and of ``dimensionality()`` (``split_id`` and
         ``embedding_dim``). A call that matches more than one network is
         refused and names the keys to pass.
     **kwargs

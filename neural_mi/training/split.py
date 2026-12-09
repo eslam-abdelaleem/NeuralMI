@@ -2,7 +2,7 @@
 """How the rows of a task are split into training and held-out rows, and which rows are evaluated.
 
 Every function draws from the generator that it is given: the trainer's own generator (``Trainer._rng``), or a
-generator of a caller that trains no network, such as the fits of ``mode='dimensionality'``
+generator of a caller that trains no network, such as the fits of ``dimensionality()``
 (neural_mi/analysis/dimensionality.py). The same generator therefore gives the same split everywhere.
 """
 import warnings

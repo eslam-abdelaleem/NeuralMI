@@ -5,7 +5,10 @@ import torch
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Model, Training, Split, Output, Processing, Precision
+from neural_mi import Model, Training, Split, Output, Processing
+
+# The function of each analysis that a test names. mi() runs the estimate.
+FUNCTION = {'estimate': nmi.mi, 'dimensionality': nmi.dimensionality}
 
 import neural_mi.engine as engine
 
@@ -50,16 +53,15 @@ def test_shared_configs_route_to_engine(capture_engine):
 
 
 def test_processing_and_precision_route(capture_engine):
-    nmi.run(
-        [[1]], [[1]], mode='precision',
-        processing=Processing(x='spike', x_params={'bin_size': 0.01}),
-        precision=Precision(tau_grid=[0.1, 0.2], corrupt_target='y'),
-    )
+    nmi.coding_precision(
+        [[1]], [[1]], corruption_levels=[0.1, 0.2], corrupted_signal='y',
+        processing=Processing(x='spike', x_params={'bin_size': 0.01}))
     call = capture_engine['call']
     assert call.settings['processor_type_x'] == 'spike'
     assert call.settings['processor_params_x']['bin_size'] == 0.01
     assert call.streams['x'].processor == 'spike' and call.streams['x'].params['bin_size'] == 0.01
-    assert call.mode_settings == {'tau_grid': [0.1, 0.2], 'corrupt_target': 'y'}
+    assert call.mode_settings == {'corruption_levels': [0.1, 0.2], 'corrupted_signal': 'y',
+                                  'corruption_method': 'rounding', 'n_noise_draws': 50, 'threshold_fraction': 0.9}
 
 
 def test_output_track_spectral_history_routes(capture_engine):
@@ -90,11 +92,6 @@ def test_an_unknown_argument_is_answered_with_the_closest_name(capture_engine):
     with pytest.raises(TypeError, match=r"mi\(\) takes no `seeds`\. Did you mean `seed`\?") as caught:
         nmi.mi([[1]], [[1]], seeds=1)
     assert "config objects" not in str(caught.value)
-
-
-def test_stray_mode_config_warns(capture_engine):
-    with pytest.warns(UserWarning, match="ignored"):
-        nmi.run([[1]], [[1]], mode='estimate', precision=Precision(tau_grid=[0.1]))  # precision cfg but estimate mode
 
 
 def test_end_to_end_estimate_runs():
@@ -151,7 +148,7 @@ def test_effective_setting_is_quiet(capture_engine, mode, model):
     import warnings
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        nmi.run([[1]], [[1]], mode=mode, model=model)
+        FUNCTION[mode]([[1]], [[1]], model=model)
 
 
 def test_setting_spelled_out_at_its_default_is_quiet(capture_engine):
@@ -204,7 +201,7 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
 ])
 def test_rotation_setting_nothing_reads_warns(capture_engine, mode, output, named):
     with pytest.warns(UserWarning, match=f"no effect in this call.*{named}"):
-        nmi.run([[1]], [[1]], mode=mode, output=output)
+        FUNCTION[mode]([[1]], [[1]], output=output)
 
 
 @pytest.mark.parametrize('mode, output', [
@@ -220,4 +217,4 @@ def test_rotation_setting_something_reads_is_quiet(capture_engine, mode, output)
     import warnings
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        nmi.run([[1]], [[1]], mode=mode, output=output)
+        FUNCTION[mode]([[1]], [[1]], output=output)

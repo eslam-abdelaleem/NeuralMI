@@ -53,6 +53,10 @@ EXAMPLES = {
                                                                           lag=[0, 1], **FAST),
     'one listed pair of transfer entropy': lambda: nmi.transfer_entropy(xy, history_window=2, pairwise=[(1, 0)],
                                                                         **FAST),
+    'dimensionality': lambda: nmi.dimensionality(x, y, n_restarts=1, reference_dim=4, embedding_dims=[1, 2], **FAST),
+    'dimensionality of one recording': lambda: nmi.dimensionality(xy, n_restarts=1, reference_dim=4,
+                                                                  embedding_dims=[1], **FAST),
+    'coding precision': lambda: nmi.coding_precision(x, y, corruption_levels=[0.1, 1.0], **FAST),
 }
 
 
@@ -140,6 +144,12 @@ REFUSED = [
     # an argument that is missing
     (lambda: nmi.mi(x),
      "mi() needs a second signal `y`. With one signal, pairwise=True estimates every pair of its channels."),
+    (lambda: nmi.dimensionality(x, y, rigorous=True),
+     "dimensionality() takes no `rigorous`. It is an argument of every other function but coding_precision()."),
+    (lambda: nmi.coding_precision(x, y, corruption_levels=[0.1], permutation=True),
+     "coding_precision() takes no `permutation`. It is an argument of every other function but dimensionality()."),
+    (lambda: nmi.mi(x, y, plateau_fraction=0.9),
+     "mi() takes no `plateau_fraction`. It is an argument of dimensionality()."),
     (lambda: nmi.transfer_entropy(source=x, target=y), "missing a required argument: 'history_window'"),
     # a group or a step that is not written in its one form
     (lambda: nmi.mi(x, y, estimator='smile'),
@@ -167,9 +177,11 @@ def test_every_function_lists_the_shared_arguments_in_one_order():
     """The arguments that the functions share are written once (quantities.SHARED). Every function lists them after
     the arguments of its quantity, with the same defaults, and has no catch-all argument that help() would hide
     them behind."""
-    shared = [(p.name, p.default, p.kind) for p in quantities.SHARED]
     assert places.FUNCTIONS
     for name in places.FUNCTIONS:
+        # The two measurements leave out the two checks of an estimate.
+        shared = [(p.name, p.default, p.kind) for p in quantities.SHARED
+                  if not (name in quantities.MEASUREMENTS and p.name in quantities.CHECKS)]
         parameters = list(inspect.signature(getattr(nmi, name)).parameters.values())
         assert [(p.name, p.default, p.kind) for p in parameters[-len(shared):]] == shared, name
         assert not any(p.kind is p.VAR_KEYWORD for p in parameters), name

@@ -92,7 +92,7 @@ Every call returns a `Results` object with the same fields in every mode.
 | `params` | the full configuration the call ran with, defaults included |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
-A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `mode='precision'`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `mode='dimensionality'`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
+A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
 
 `dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(nan_streak=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
@@ -157,7 +157,7 @@ an exact round trip.
 
 ### Embeddings
 
-`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` in `mode='pairwise'` and `(split_id, embedding_dim, run_id)` in `mode='dimensionality'`. Each entry contains `embeddings_x` and `embeddings_y`. `mode='dimensionality'` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
+`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` with `pairwise=True` and `(split_id, embedding_dim, run_id)` in `dimensionality()`. Each entry contains `embeddings_x` and `embeddings_y`. `mode='dimensionality'` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
 
 Embeddings are available in the modes in which a repeat trains one network: `estimate`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
@@ -183,15 +183,15 @@ Each path is recorded as `model_path` in the row of its network in `result.runs`
 
 ## Choosing the analysis
 
-Each mode reports one kind of quantity:
+Each of these functions reports one kind of quantity:
 
-| mode | reports | headline |
+| function | reports | headline |
 |---|---|---|
-| `'estimate'` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
-| `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
-| `'dimensionality'` | the smallest embedding size that carries `saturation_ratio` of the MI | `get('dimension_at_most')` |
+| `mi(x, y)` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
+| `coding_precision(x, y, corruption_levels=...)` | how MI falls as X is coarsened in time or value | `get('coding_precision')` |
+| `dimensionality(x, y)` | the smallest embedding size that carries `plateau_fraction` of the MI | `get('dimension_at_most')` |
 
-Conditional MI, interaction information and transfer entropy are functions of their own: `conditional_mi(x, y, given=w)`, `interaction_information(x, y, w)` and `transfer_entropy(source=x, target=y, history_window=...)`. They run the analysis `estimate`, as `mi(x, y)` does. The arguments `lag` and `pairwise` of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` estimate the quantity at several lags ([`lag`](#lag)) and for pairs of channels ([`pairwise`](#pairwise)). The functions of [the named quantities](#the-named-quantities) build their arrays, run one of these modes and return its `Results`.
+Conditional MI, interaction information and transfer entropy are functions of their own: `conditional_mi(x, y, given=w)`, `interaction_information(x, y, w)` and `transfer_entropy(source=x, target=y, history_window=...)`. They run the analysis `estimate`, as `mi(x, y)` does. The arguments `lag` and `pairwise` of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` estimate the quantity at several lags ([`lag`](#lag)) and for pairs of channels ([`pairwise`](#pairwise)). The functions of [the named quantities](#the-named-quantities) build their arrays, run the analysis `estimate` and return its `Results`.
 
 ### `estimate`
 
@@ -217,8 +217,8 @@ The grid refuses four kinds of key, because each would run the same call under
 different labels:
 
 - a key that no setting reads
-- a key that the mode reads only once from its config, such as `history_window`
-- a key that the mode sets itself, such as `embedding_dim` and `run_id` in `mode='dimensionality'`
+- an argument of the function, such as `history_window` of `transfer_entropy()` or `n_restarts` of `dimensionality()`
+- a key that the analysis sets itself, such as `embedding_dim` and `run_id` in `dimensionality()`
 - a setting that nothing in the call reads, such as `embedding_dim` under the
   concat critic
 
@@ -305,37 +305,35 @@ result.plot()
 
 `lag` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. A number estimates the quantity at that lag, and a list estimates it at every lag of the list. A list of lags is a key of the grid, so `lag=range(-20, 21)` and `sweep_grid={'lag': range(-20, 21)}` ask for the same estimates, and each lag is a configuration of the result. A positive lag compares X with the future of Y. Lags are in seconds for spike data and for streams with a `sample_rate`. For everything else they are in samples ([units of time](#units-of-time)). `runs` gives the number of windows at each lag in `n_windows_built`. Longer lags leave fewer samples. `equalize_rows=True`, an argument of every function, cuts every point of a grid that changes the number of rows to the rows of the point with the fewest, so that all lags use the same amount of data. A point keeps its first rows. The same argument applies to a grid over a window, such as `sweep_grid={'window_size': [...]}`.
 
-### `precision`
+### `coding_precision`
 
 ```python
-from neural_mi import Precision, Processing
+from neural_mi import Processing
 
-result = nmi.run(spikes, behaviour, mode='precision',
-                 processing=Processing(x='spike', x_params={'window_size': 0.05},
-                                       y='continuous', y_time=behaviour_t),
-                 precision=Precision(tau_grid=[0.001, 0.002, 0.005, 0.01, 0.02, 0.05],
-                                     threshold_ratio=[0.9, 0.5]))
+result = nmi.coding_precision(spikes, behaviour,
+                              corruption_levels=[0.001, 0.002, 0.005, 0.01, 0.02, 0.05],
+                              threshold_fraction=[0.9, 0.5],
+                              processing=Processing(x='spike', x_params={'window_size': 0.05},
+                                                    y='continuous', y_time=behaviour_t))
 result.get('baseline_mi')
-result.get('precision_tau')                  # None when MI never fell below the threshold
-result.get('precision_thresholds')           # one entry per ratio
+result.get('coding_precision')               # None when MI never fell below the threshold
+result.get('precision_thresholds')           # one entry per fraction
 result.plot()
 ```
 
-`mode='precision'` trains one network on the clean data, freezes it and evaluates it on data corrupted at each $\tau$ in `tau_grid`. Every $\tau$ scores the training rows behind the reported estimate (`Training(train_subset_size=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_samples` draws. The precision is the smallest $\tau$ at which the MI falls below `threshold_ratio` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupt_target` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
+`coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. Every $\tau$ scores the training rows behind the reported estimate (`Training(train_subset_size=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
-Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the mode degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
+Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
-`dataframe` has one row for each $\tau$, including $\tau = 0$. `mi_estimate` is
-therefore `None`, and the baseline is `get('baseline_mi')`. `runs` has one row
-per evaluation (one per noise draw under `'noise'`).
+`dataframe` has one row for each $\tau$, including $\tau = 0$. `mi_estimate` is therefore `None`, and the baseline is `get('baseline_mi')`. `runs` has one row per evaluation (one per noise draw under `'noise'`).
 
 Beyond the threshold, the curve leaves the region in which the estimator can be
 trusted. The frozen critic saw only clean inputs, so a lower bound such as
 InfoNCE can fall arbitrarily far below zero on the corrupted inputs. Points below
 zero are reported as 0 with a warning and keep their measured values in
-`mi_raw`. The precision is the $\tau$ at which the curve crosses the threshold.
+`mi_raw`. The coding precision is the $\tau$ at which the curve crosses the threshold.
 
-`mode='precision'` runs one configuration once and ignores `sweep_grid` and repeats with a warning. It refuses `rigorous=True`, `permutation=True` and `return_embeddings`.
+`coding_precision()` trains one baseline network for each configuration of `sweep_grid`. It refuses repeats (`run_id` in the grid) and `Output(return_embeddings=True)`. It takes no `rigorous` and no `permutation`.
 
 ### `conditional_mi`
 
@@ -425,39 +423,16 @@ With a list of lags, each lag is a configuration with a matrix of its own in `re
 ### `dimensionality`
 
 ```python
-from neural_mi import Dimensionality
-
-result = nmi.run(x, mode='dimensionality',
-                 dimensionality=Dimensionality(n_splits=5), n_workers=4)
+result = nmi.dimensionality(x, n_channel_splits=5, n_workers=4)
 result.get('dimension_at_most'), result.get('dimension_at_most_std')
 result.plot()          # MI against embedding_dim, with the reading
 ```
 
-`mode='dimensionality'` estimates the MI at a series of embedding sizes and
-reports the smallest size whose curve reaches `saturation_ratio` (0.95) of its
-plateau ([THEORY.md](THEORY.md#the-dimension-that-carries-the-shared-information)).
-This value is an upper bound on the number of dimensions needed to carry that
-fraction of the shared information. An encoder with spare capacity can build
-combinations of the true factors. These combinations look like factors in its
-spectrum but add nothing to the MI, so the participation ratio counts them while
-the curve does not.
+`dimensionality()` estimates the MI at a series of embedding sizes and reports the smallest size whose curve reaches `plateau_fraction` (0.95) of its plateau ([THEORY.md](THEORY.md#the-dimension-that-carries-the-shared-information)). This value is an upper bound on the number of dimensions needed to carry that fraction of the shared information. An encoder with spare capacity can build combinations of the true factors. These combinations look like factors in its spectrum but add nothing to the MI, so the participation ratio counts them while the curve does not.
 
-A large reference fit runs first (`reference_dim`, 64 unless set). Its
-participation ratio sets the size of the grid of `embedding_dim`. The grid of
-each split stops once three values in a row reach the threshold.
-`Dimensionality(embedding_dims=range(1, 13))` fits exactly the values given.
-Each value gets `n_restarts` networks (4) and the best one counts. The messages
-say when the grid grows, stops early or is extended
-([MESSAGES.md](MESSAGES.md#dimensionality)).
+A large reference fit runs first (`reference_dim`, 64 unless set). Its participation ratio sets the size of the grid of `embedding_dim`. The grid of each split stops once three values in a row reach the threshold. `embedding_dims=range(1, 13)` fits exactly the values given. Each value gets `n_restarts` networks (4) and the best one counts. The messages say when the grid grows, stops early or is extended ([MESSAGES.md](MESSAGES.md#dimensionality)).
 
-Without `y_data`, the mode splits the channels of X into two halves with
-`split_method` and compares the halves. `'random'` draws `n_splits` (5)
-different channel assignments and reports the median value with the standard
-deviation over splits. The other split methods give one split. With `y_data`, the two views are
-X and Y. The image splits (`'horizontal'`, `'vertical'`, `'row_interleaved'`,
-`'col_interleaved'`, `'diagonal'`, `'antidiagonal'`) need input of shape
-`(N, C, H, W)`. The two diagonal splits cannot be used with a convolutional
-encoder.
+Without `y`, the function splits the channels of X into two halves with `channel_split_method` and compares the halves. `'random'` draws `n_channel_splits` (5) different channel assignments and reports the median value with the standard deviation over splits. The other split methods give one split. A list of `first_side_channels` gives one split as well. It divides the named channels from the other channels. With `y`, the two views are X and Y. The image splits (`'horizontal'`, `'vertical'`, `'row_interleaved'`, `'col_interleaved'`, `'diagonal'`, `'antidiagonal'`) need input of shape `(N, C, H, W)`. The two diagonal splits cannot be used with a convolutional encoder.
 
 `dataframe` has one row per split and `embedding_dim`. Its `mi_mean` averages
 the restarts, `mi_best` is the best of them and `mi_curve` is the running maximum
@@ -468,17 +443,7 @@ from which the reported dimension is taken. The participation ratios are
 participation ratios of the reference fit (`pr_singular` and `pr_eig`) and
 `stopped_early`.
 
-This mode uses the hybrid critic unless `critic_type` is set. It runs a
-separable critic with a warning and refuses the concat critic, because that
-critic has no embedding of either side. Unless you set them, `n_epochs` is 500
-with `patience` 50. Without `y_data`, `shared_encoder` is `True` unless set. Here
-the hybrid critic uses layer normalisation in its encoders and its head unless
-`norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the
-dimension from stalling below the full value. It also divides out the overall
-scale of each sample's hidden activations, so it can lower the whole curve where
-that scale carries information. The reported dimension is measured against the
-curve's own plateau.
-`sweep_grid` refuses `embedding_dim` and `run_id` because the mode sets both.
+The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `n_epochs` is 500 with `patience` 50. Without `y`, `shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. `sweep_grid` refuses `embedding_dim` and `run_id` because the function sets both.
 
 ---
 
@@ -532,14 +497,14 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The argument `pairwise` runs the analysis `pairwise`. It makes the estimate for each pair of channels. The modes `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The argument `pairwise` runs the analysis `pairwise`. It makes the estimate for each pair of channels. The functions `dimensionality()` and `coding_precision()` run analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
 | analysis | mode or argument | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
 | estimate | `estimate` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
 | pairwise | the argument `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
-| dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
-| precision | `precision` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise samples (Precision(n_noise_samples=...)) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
+| dimensionality | the function `dimensionality()` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (n_restarts=...) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
+| precision | the function `coding_precision()` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise draws (n_noise_draws=...) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
 
 A quantity of several terms and the rigorous correction refuse returned embeddings in every analysis, because no one network describes the result. The rigorous correction refuses custom split indices in every analysis, because its networks train on chunks of the data. Transfer entropy refuses them too, because its networks train on histories built from the data. The argument `rigorous` asks for the correction in every analysis that accepts it and in every function of a quantity. It takes `True` for the defaults of the fit or `Rigorous(...)` to set them. Each lag or pair then has a ladder of its own.
 
@@ -1269,7 +1234,7 @@ With this critic, a request that needs the embeddings (`use_decoder`,
 `return_embeddings`, `track_embeddings`, `track_spectral_history`) is refused
 before training. Its results also have no participation ratios. Each critic
 declares whether it embeds each side (`embeds_each_side`). Every check uses this
-declaration. `mode='dimensionality'` uses the hybrid critic.
+declaration. `dimensionality()` uses the hybrid critic.
 
 `Model(norm_layer='layer')` helps the hybrid critic train on wide data. It also
 divides out the overall scale of each sample's hidden activations, so the

@@ -30,8 +30,6 @@ Shared configs:
 Per-mode configs:
 
 .. autoclass:: neural_mi.Rigorous
-.. autoclass:: neural_mi.Precision
-.. autoclass:: neural_mi.Dimensionality
 
 Named quantities (``quantities``)
 ---------------------------------

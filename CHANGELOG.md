@@ -62,10 +62,12 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   combined from several terms, `small_sample` and `nan_streak`. `Model(...)`
   takes `large_first_layer`, the size above which a first embedding layer is
   noted. `Preprocessing(...)` takes the data check's `scale_band`, `predicted_share`,
-  `check_rows` and `sample_rows`, which change no stream. `Dimensionality(...)`
-  takes the grid's `grid_reach`, `grid_small`, `grid_medium`, `grid_points`,
-  `reference_fill`, `refit_reach` and `confirm_steps`, and the warnings'
-  `restart_spread` and `held_out_gap`. The rigorous fit takes `left_out_share`,
+  `check_rows` and `sample_rows`, which change no stream. `dimensionality()`
+  takes `confirm_steps` and the thresholds of its warnings,
+  `warn_restart_spread_above` and `warn_reference_held_out_shortfall_above`. The
+  six numbers that shape its default grid are constants of the function. A call
+  that gives `embedding_dims` and `reference_dim` chooses the sizes itself.
+  The rigorous fit takes `left_out_share`,
   `run()` takes `permutation_min_shift` and `min_permutations`, and KSG takes
   `max_tied_share`. The continuous processor takes `period_tolerance`,
   `padded_share`, `gap_multiple` and `bridged_share`, the categorical processor
@@ -416,8 +418,9 @@ Versioning](https://semver.org/spec/v2.0.0.html).
   - `split_method='random'` no longer draws the same division of the channels
     twice. With few channels, the mode runs each possible division once and says
     so.
-  - A refit can no longer make the reference smaller. The product of
-    `refit_reach` and `reference_fill` must now exceed `grid_reach`.
+  - A refit can no longer make the reference smaller. The reference is fitted
+    again at 4 times its participation ratio when twice the ratio reaches 75% of
+    its size, so the new reference is at least 1.5 times as large.
   - With `peak_fraction` below 1, the participation ratios come from the network
     that gives the reported estimate rather than from the network at
     `best_epoch`. This holds in every mode.
@@ -1144,6 +1147,18 @@ Everything below is the detailed change record kept on the development branch.
 It is not part of the release notes.
 
 ## [Unreleased]
+
+### Changed: `dimensionality` and `coding_precision` are functions of their own
+
+`mode='dimensionality'` and `mode='precision'` measured something other than an MI value, a number of dimensions and a scale. They took their settings in the classes `Dimensionality` and `Precision`. The two modes and the two classes are gone. `nmi.dimensionality(x, y=None, ...)` and `nmi.coding_precision(x, y, corruption_levels=...)` take the settings as arguments. They take every shared argument of the functions but `rigorous` and `permutation`, because their analyses refuse both. A call that passes one of the two stops with the message of the rule on a misplaced name, as in "dimensionality() takes no `rigorous`. It is an argument of every other function but coding_precision()." `run()` refuses both modes as unknown modes. The record of each procedure names its function (`Mode.function`). A message names an analysis the way a call asks for it (`modes.named`), as in `dimensionality()` or `pairwise=True`. `run()` takes the procedure of a function and its settings through two private arguments, `_procedure` and `_settings`. The arguments of the two functions are no keys of a grid, so a grid over one of them stops with the message of the rule.
+
+Eleven settings have the names of `names.md`. `saturation_ratio` is `plateau_fraction`, `split_method` is `channel_split_method`, `n_splits` is `n_channel_splits`, `lag` is `temporal_lag`, `channel_indices_x` is `first_side_channels`, `restart_spread` is `warn_restart_spread_above` and `held_out_gap` is `warn_reference_held_out_shortfall_above`. Of the settings of the precision, `tau_grid` is `corruption_levels`, `corrupt_target` is `corrupted_signal`, `n_noise_samples` is `n_noise_draws` and `threshold_ratio` is `threshold_fraction`. The value `'temporal'` of the split is `'lagged'`. The value `'index'` is gone, because a list in `first_side_channels` selects that split. A call that gives `first_side_channels` together with another `channel_split_method` stops. `embedding_dims` and `reference_dim` default to `'auto'`. `None` acts as `'auto'`.
+
+`ceiling_mi_fraction` is gone. The warning about the ceiling of the reference fit reads `Training(ceiling_fraction=...)`. Its default is 0.85, as the default of the removed setting was. The six numbers that shape the default grid are constants of `analysis/dimensionality.py`: `GRID_REACH` (2.0), `GRID_SMALL` (10), `GRID_MEDIUM` (20), `GRID_POINTS` (10), `REFERENCE_FILL` (0.75) and `REFIT_REACH` (4.0). The check that refused a refit reach and a reference fill whose product did not exceed the grid reach is gone, because the constants pass it. PARAMETERS.md, MESSAGES.md and THEORY.md describe the rule with the numbers written out.
+
+The key `precision_tau` of a result of `coding_precision()` is `coding_precision`. The other keys of the two results keep their names until N-06. A test checks that the defaults of the arguments of the two functions are the defaults of the declarations of their procedures. PARAMETERS.md documents the arguments of the two functions in place of the two classes. The drift test reads them. The snapshot case of `dimensionality()` gives its record unchanged. The two cases of `coding_precision()` give every value of their records under the renamed key and were recorded again.
+
+A custom split of the rows (`Split(train_indices=..., test_indices=...)`) is refused with `channel_split_method='lagged'`, because that split moves one half of the data in time. Before, the refusal followed the lag setting under every split, also under a split that moves nothing. Three messages name no analysis any more: the warning that `shift_windows=True` has no effect without a processor and the two messages of the trials of a permutation test. The modules of estimation then import nothing of `analysis/modes.py`, as the layers of the package require.
 
 ### Changed: `pairwise` is an argument of the functions that allow it
 

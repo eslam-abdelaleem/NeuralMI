@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import neural_mi as nmi
-from neural_mi import (Dimensionality, Model, Output, Precision, Processing, Rigorous, Split, Training)
+from neural_mi import (Model, Output, Processing, Rigorous, Split, Training)
 
 CASES = {}
 
@@ -305,21 +305,21 @@ def pairwise_x_and_y():
 @case
 def dimensionality():
     d = _data()
-    return nmi.run(d.x, mode='dimensionality', dimensionality=Dimensionality(embedding_dims=[1, 2]), **_fast())
+    return nmi.dimensionality(d.x, embedding_dims=[1, 2], **_fast())
 
 
 @case
 def precision():
     d = _data()
-    return nmi.run(d.x, d.y, mode='precision', precision=Precision(tau_grid=[0.0, 0.5, 1.0]), **_fast())
+    return nmi.coding_precision(d.x, d.y, corruption_levels=[0.0, 0.5, 1.0], **_fast())
 
 
 @case
 def precision_grid():
     """One baseline network for each configuration of the grid."""
     d = _data()
-    return nmi.run(d.x, d.y, mode='precision', precision=Precision(tau_grid=[0.0, 0.5]),
-                   sweep_grid={'embedding_dim': [4, 8]}, **_fast())
+    return nmi.coding_precision(d.x, d.y, corruption_levels=[0.0, 0.5], sweep_grid={'embedding_dim': [4, 8]},
+                                **_fast())
 
 
 # The quantities that are a difference of terms.

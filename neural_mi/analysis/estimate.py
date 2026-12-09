@@ -822,7 +822,7 @@ def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
         )
         return
     warnings.warn(
-        f"shift_windows=True has no effect for mode='{mode}' here: no processor windows the streams, so "
+        "shift_windows=True has no effect here: no processor windows the streams, so "
         "there are no windows to move. "
         f"Set Training(shift_windows=False) to silence this warning.",
         UserWarning, stacklevel=user_stacklevel(),

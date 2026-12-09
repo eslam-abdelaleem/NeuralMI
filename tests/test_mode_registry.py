@@ -42,10 +42,18 @@ def _cell(value):
     return 'yes' if value is True else f'refused: {value}'
 
 
+def _asked_by(name, mode):
+    """How a call asks for the procedure of a mode: its function, its argument or the mode."""
+    if mode.function is not None:
+        return f'the function `{mode.function}()`'
+    if mode.argument is not None:
+        return f'the argument `{mode.argument}`'
+    return f'`{name}`'
+
+
 def test_usings_table_of_what_each_analysis_accepts_is_the_table():
     assert _table() == {
-        name: [', '.join(f'`{m}`' if mode.argument is None else f'the argument `{mode.argument}`'
-                         for m, mode in MODES.items() if mode.analysis == name)]
+        name: [', '.join(_asked_by(m, mode) for m, mode in MODES.items() if mode.analysis == name)]
         + [_cell(getattr(accepts, column)) for column in _COLUMNS]
         for name, accepts in ANALYSES.items()}
 
@@ -78,12 +86,24 @@ def test_a_quantity_of_several_terms_and_the_correction_refuse_in_every_analysis
             assert refusal(mode, request_, **context).startswith(reason), mode
 
 
-def test_run_takes_one_config_per_mode_that_has_one():
-    parameters = inspect.signature(nmi.run).parameters
+@pytest.mark.parametrize('name', [name for name, mode in MODES.items() if mode.function is not None])
+def test_the_function_of_a_procedure_takes_its_settings_with_their_defaults(name):
+    """The arguments of dimensionality() and coding_precision() are the settings of their procedure, declared in
+    MODES, with the defaults of the declaration. A required setting is a required argument."""
+    mode = MODES[name]
+    parameters = inspect.signature(getattr(nmi, mode.function)).parameters
+    declared = {key: entry for key, entry in mode.settings.items() if key != 'n_workers'}
+    assert set(declared) <= set(parameters), name
+    for key, entry in declared.items():
+        expected = inspect.Parameter.empty if entry.get('required') else entry.get('default')
+        assert parameters[key].default == expected, (name, key)
+
+
+def test_run_takes_no_mode_that_an_argument_or_a_function_asks_for():
     for name, mode in MODES.items():
-        if mode.config is not None:
-            assert name in parameters, name
-            assert mode.config.__name__ in str(parameters[name].annotation), name
+        if mode.argument is not None or mode.function is not None:
+            with pytest.raises(ValueError, match=f"Unknown mode: '{name}'"):
+                nmi.run([[1.0]], [[1.0]], mode=name)
 
 
 @pytest.mark.parametrize('name', list(MODES))

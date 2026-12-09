@@ -18,7 +18,6 @@ from neural_mi.analysis.grid import split_grid
 from neural_mi.analysis.pairwise import _prepare_pairwise, pair_keys, produce_pairwise
 from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
-from neural_mi.config import Dimensionality, Precision
 from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 
@@ -40,13 +39,11 @@ class Mode:
 
     run(), the grid and data checks, the results and the reference pages read
     these fields. What a mode accepts is the row of its analysis in
-    :data:`ANALYSES`. Adding a mode takes a config class, a producer and one
-    entry in :data:`MODES`.
+    :data:`ANALYSES`. Adding a mode takes a producer and one entry in
+    :data:`MODES`.
     """
     # Runs the mode: (mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers).
     produce: Callable[..., Dict[str, Any]]
-    # Its config class, or None for a mode that takes no config of its own.
-    config: Optional[type] = None
     # The settings its config gives run(), each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=lambda: dict(_WORKERS))
     # The axis its producer adds within each configuration (result.params['axis_keys']).
@@ -56,6 +53,9 @@ class Mode:
     # The argument of a call that asks for it, such as pairwise. A procedure with such an argument is no mode of a
     # call.
     argument: Optional[str] = None
+    # The public function that runs it, such as dimensionality. Its settings are the arguments of that function, so
+    # the procedure is no mode of a call either.
+    function: Optional[str] = None
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
     # It reads a trained critic, which a nonparametric estimator does not train.
@@ -95,63 +95,53 @@ MODES: Dict[str, Mode] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
     'estimate': Mode(produce_estimates, ranks=True, figure='training', overlay='training', summary='sweep'),
-    'precision': Mode(produce_precision, config=Precision, analysis='precision', axis=('tau',),
-                      settings={**_WORKERS, 'tau_grid': {'type': list, 'required': True},
-                                # corrupt_target: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
+    'precision': Mode(produce_precision, analysis='precision', function='coding_precision', axis=('tau',),
+                      settings={**_WORKERS, 'corruption_levels': {'type': list, 'required': True},
+                                # corrupted_signal: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
                                 # simultaneously (useful for measuring shared spike-timing precision).
-                                'corrupt_target': {'type': str, 'default': 'x'},
+                                'corrupted_signal': {'type': str, 'default': 'x'},
                                 'corruption_method': {'type': str, 'default': 'rounding'},
-                                'n_noise_samples': {'type': int, 'default': 50},
-                                'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
+                                'n_noise_draws': {'type': int, 'default': 50},
+                                'threshold_fraction': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
     'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True),
-    'dimensionality': Mode(_dimensionality, config=Dimensionality, analysis='dimensionality',
+    'dimensionality': Mode(_dimensionality, analysis='dimensionality', function='dimensionality',
                            axis=('split_id', 'embedding_dim'),
                            settings={
                                **_WORKERS,
-                               # The embedding dimensions to fit. None chooses them from the reference fit.
-                               'embedding_dims': {'type': (list, tuple, range, type(None)), 'default': None},
+                               # The embedding dimensions to fit. 'auto' (or None) chooses them from the
+                               # reference fit (analysis/dimensionality.py, GRID_REACH and the constants after it).
+                               'embedding_dims': {'type': (list, tuple, range, str, type(None)), 'default': 'auto'},
                                'n_restarts': {'type': int, 'min': 1, 'default': 4},
-                               'saturation_ratio': {'type': float, 'min': 0.0, 'default': 0.95},
-                               # None is 64, refitted larger when its participation ratio comes close to that.
-                               'reference_dim': {'type': (int, type(None)), 'min': 2, 'default': None},
-                               # 'random', 'spatial', 'temporal', 'index', 'horizontal', 'vertical',
-                               # 'row_interleaved', 'col_interleaved', 'diagonal' or 'antidiagonal'.
-                               'split_method': {'type': str, 'default': 'random'},
+                               'plateau_fraction': {'type': float, 'min': 0.0, 'default': 0.95},
+                               # 'auto' (or None) is 64, fitted again larger when its participation ratio comes
+                               # close to that.
+                               'reference_dim': {'type': (int, str, type(None)), 'min': 2, 'default': 'auto'},
+                               # 'random', 'spatial', 'lagged', 'horizontal', 'vertical', 'row_interleaved',
+                               # 'col_interleaved', 'diagonal' or 'antidiagonal'.
+                               'channel_split_method': {'type': str, 'default': 'random'},
                                # Random channel splits of X, no two alike; the other split methods give one.
-                               'n_splits': {'type': (int, type(None)), 'min': 1, 'default': None},
-                               # With split_method='temporal'.
-                               'lag': {'type': int, 'default': 1},
-                               # With split_method='index': the channels of X. Y is the rest.
-                               'channel_indices_x': {'type': (list, type(None)), 'default': None},
-                               # Warn when the reference fit's MI is this close to its evaluation ceiling.
-                               'ceiling_mi_fraction': {'type': float, 'default': 0.85},
-                               # The default grid reaches grid_reach times the reference fit's
-                               # participation ratio: every value up to grid_small or grid_medium,
-                               # or grid_points values on a log scale beyond.
-                               'grid_reach': {'type': float, 'min': 1.0, 'default': 2.0},
-                               'grid_small': {'type': int, 'min': 1, 'default': 10},
-                               'grid_medium': {'type': int, 'min': 1, 'default': 20},
-                               'grid_points': {'type': int, 'min': 2, 'default': 10},
-                               # The reference is refitted at refit_reach times the ratio when
-                               # grid_reach times it reaches reference_fill of its dimension. The
-                               # product of refit_reach and reference_fill must exceed grid_reach.
-                               'reference_fill': {'type': float, 'min': 0.0, 'default': 0.75},
-                               'refit_reach': {'type': float, 'min': 1.0, 'default': 4.0},
+                               'n_channel_splits': {'type': (int, type(None)), 'min': 1, 'default': None},
+                               # With channel_split_method='lagged'.
+                               'temporal_lag': {'type': int, 'default': 1},
+                               # The channels of the first side, which select the split. The second side is the
+                               # rest.
+                               'first_side_channels': {'type': (list, tuple, type(None)), 'default': None},
                                # Each split's default grid stops after this many consecutive values at
                                # the threshold, and fewer values that confirm a dimension warn.
                                'confirm_steps': {'type': int, 'min': 1, 'default': 3},
                                # Warn when restarts below the reported dimension differ by more than
                                # this share of the plateau, and when the reference networks' held-out
                                # MI lies this share below their training MI.
-                               'restart_spread': {'type': float, 'min': 0.0, 'default': 0.1},
-                               'held_out_gap': {'type': float, 'min': 0.0, 'default': 0.1},
+                               'warn_restart_spread_above': {'type': float, 'min': 0.0, 'default': 0.1},
+                               'warn_reference_held_out_shortfall_above': {'type': float, 'min': 0.0,
+                                                                           'default': 0.1},
                            },
-                           sets_itself={'embedding_dim': "Dimensionality(embedding_dims=...)"},
+                           sets_itself={'embedding_dim': "embedding_dims=..."},
                            reads_critic=True, reads_embeddings=True, critic='hybrid',
                            overrides=dimensionality_defaults, prepare=_prepare_dimensionality,
                            check=check_dimensionality_settings, figure='dimensionality',
@@ -240,10 +230,10 @@ ANALYSES: Dict[str, Accepts] = {
     'pairwise': Accepts(without_y=True),
     'dimensionality': Accepts(several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
                               permutation=_NO_NULL, without_y=True,
-                              repeats='its restarts are its repeats (Dimensionality(n_restarts=...))'),
+                              repeats='its restarts are its repeats (n_restarts=...)'),
     'precision': Accepts(several_terms='it evaluates one frozen critic', rigorous=_NO_LADDER, permutation=_NO_NULL,
-                         repeats=('it trains one baseline network for each configuration, and its noise samples '
-                                  '(Precision(n_noise_samples=...)) give the spread of its curve'),
+                         repeats=('it trains one baseline network for each configuration, and its noise draws '
+                                  '(n_noise_draws=...) give the spread of its curve'),
                          embeddings=('it trains one baseline network and reports how its MI degrades, so there is '
                                      'no repeat whose embeddings the result could hold')),
 }
@@ -280,16 +270,19 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
     ``n_terms`` terms that each estimate of the quantity trains, the two directions of transfer entropy (``bidirectional``), the rungs of the gamma ladder
     (``rigorous``) and the runs of a permutation test. ``settings`` holds the settings of the call's analysis
     and of its correction. The dimensionality analysis trains ``n_restarts`` networks at its reference dimension
-    and at every value of ``embedding_dims`` of every split. Without ``embedding_dims`` it chooses its grid from
-    the reference fit, so the number is then a lower bound.
+    and at every value of ``embedding_dims`` of every split. With ``embedding_dims='auto'`` it chooses its grid
+    from the reference fit, so the number is then a lower bound.
     """
     spec = MODES[mode]
     configs, run_ids = split_grid(grid)
     exact = True
     if spec.analysis == 'dimensionality':
         dims = settings.get('embedding_dims')
+        # 'auto' leaves the grid to the reference fit.
+        dims = None if dims is None or isinstance(dims, str) else dims
         restarts = settings.get('n_restarts') or spec.settings['n_restarts']['default']
-        per_estimate = restarts * (1 + (len(dims) if dims is not None else 0)) * (settings.get('n_splits') or 1)
+        per_estimate = (restarts * (1 + (len(dims) if dims is not None else 0))
+                        * (settings.get('n_channel_splits') or 1))
         exact, estimates_of_a_repeat = dims is not None, 1
     else:
         per_estimate = n_terms * (2 if settings.get('bidirectional') else 1)
@@ -300,12 +293,23 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
     return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 
 
+def named(mode: str) -> str:
+    """How a message names the analysis of ``mode``: the function that runs it, as ``dimensionality()``, the
+    argument that asks for it, as ``pairwise=True``, or else the mode, as ``mode='estimate'``."""
+    spec = MODES[mode]
+    if spec.function is not None:
+        return f"{spec.function}()"
+    if spec.argument is not None:
+        return f"{spec.argument}=True"
+    return f"mode='{mode}'"
+
+
 def refuse(mode: str, request: str, asked: str, advice: str = '', **context) -> None:
     """Raise when ``mode`` cannot give ``request`` (:func:`refusal`). ``asked`` names what the call asked for, and
     ``advice`` says what to do instead."""
     reason = refusal(mode, request, **context)
     if reason is not None:
-        raise ValueError(f"{asked} is not available for mode='{mode}', because {reason}." + (f" {advice}" if advice else ''))
+        raise ValueError(f"{asked} is not available for {named(mode)}, because {reason}." + (f" {advice}" if advice else ''))
 
 
 def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):

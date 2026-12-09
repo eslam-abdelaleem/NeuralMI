@@ -12,7 +12,7 @@ from typing import Any, List, Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.analysis.modes import MODES, mode_settings, refusal, refuse
+from neural_mi.analysis.modes import MODES, mode_settings, named, refusal, refuse
 from neural_mi.config import Estimator, Model, Output, Split, Training
 from neural_mi.data.processors import INPUT_SCALINGS
 from neural_mi.analysis.ladder import check_rigorous_settings
@@ -246,14 +246,13 @@ class ParameterValidator:
                   if key != 'n_workers' and key != 'rigorous' and key not in RIGOROUS_SETTINGS}
         for key, entry in schema.items():
             if entry.get('required') and given.get(key) is None:
-                raise ValueError(f"mode='{self.mode}' needs {key}. Pass it in the config of the mode, as in "
-                                 f"{spec.config.__name__}({key}=...).")
+                raise ValueError(f"{named(self.mode)} needs {key}.")
         checked = [(key, value, schema) for key, value in given.items()]
         checked += [(key, value, RIGOROUS_SETTINGS) for key, value in (correction or {}).items()]
         for key, value, declared in checked:
             expected_type = declared.get(key, {}).get('type')
             if value is not None and expected_type:
-                _check_type(value, expected_type, key, f"Keyword argument (mode='{self.mode}')")
+                _check_type(value, expected_type, key, f"Argument of {named(self.mode)}")
         _check_type(self.call.n_workers, int, 'n_workers', "Parameter")
 
         # The mode's own checks of its settings, which its declaration names.
@@ -267,7 +266,7 @@ class ParameterValidator:
             minimum = declared.get(key, {}).get('min')
             if (minimum is not None and isinstance(value, (int, float)) and not isinstance(value, bool)
                     and value < minimum):
-                raise ValueError(f"{key}={value!r} (mode='{self.mode}') must be at least {minimum}.")
+                raise ValueError(f"{key}={value!r} ({named(self.mode)}) must be at least {minimum}.")
 
     def apply_defaults(self):
         """Fills every setting that the caller left unset: the base settings from the schema, the settings of
@@ -357,12 +356,10 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
             raise ValueError(
-                f"mode='{mode}' sets '{key}' itself, through {through}. A sweep_grid over it would "
+                f"{named(mode)} sets '{key}' itself, through {through}. A sweep_grid over it would "
                 f"be overridden in every configuration. Remove '{key}' from sweep_grid."
             )
     mode_keys = set(spec.settings) - {'n_workers'}
-    if spec.config is not None:
-        mode_keys |= {f.name for f in dataclasses.fields(spec.config)}
     for key in sweep_grid or {}:
         # A window of the call's quantity changes its rows, and each value runs a preparation of its own.
         if key == 'run_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
@@ -378,7 +375,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
             continue
         if key in mode_keys:
             raise ValueError(
-                f"mode='{mode}' reads '{key}' once from its config. A sweep_grid over it "
+                f"{named(mode)} reads '{key}' once for the call. A sweep_grid over it "
                 f"would run every configuration with the same value. Run one call per value "
                 f"or use a named quantity whose own parameter takes a list (such as "
                 f"transfer_entropy(history_window=[...]))."
@@ -613,7 +610,7 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             groups.append((decoder, f"{', '.join(decoder)} (use_decoder=True only)"))
     for key, through in MODES[mode].sets_itself.items():
         if key in model_set:
-            groups.append(([key], f"{key} (mode='{mode}' sets it from {through})"))
+            groups.append(([key], f"{key} ({named(mode)} sets it from {through})"))
     groups += _rotation_settings_ignored(output, chosen)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
         keys = {'mode': 'split_mode', 'train_fraction': 'train_fraction', 'n_test_blocks': 'n_test_blocks',
@@ -660,8 +657,8 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
                       f"{', '.join(repr(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
-                f"permutation=True needs a second signal Y, because the null moves X against Y. The pairs of "
-                f"the channels of one recording move together and leave no null to compute."
+                "permutation=True needs a second signal Y, because the null moves X against Y. The pairs of "
+                "the channels of one recording move together and leave no null to compute."
             )
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
@@ -675,7 +672,7 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
         cannot = sorted(c for c in critics if not embeds_each_side(c))
         if cannot:
             raise ValueError(
-                f"mode='{mode}' reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
+                f"{named(mode)} reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
                 f"gives none: it scores X and Y jointly. Use the default '{_default_critic(mode)}' or "
                 f"'separable'."
             )
@@ -714,7 +711,7 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
     if reason is not None:
         raise ValueError(
             f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
-            f"available for mode='{mode}', because {reason}. The indices would then address rows other "
+            f"available for {named(mode)}, because {reason}. The indices would then address rows other "
             f"than the ones you passed. Pass the prepared rows as the data or split with "
             f"Split(mode=...) and Split(train_fraction=...)."
         )

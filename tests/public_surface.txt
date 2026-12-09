@@ -5,14 +5,12 @@
 names
   CombinationWarning (class)
   DataShapeError (class)
-  Dimensionality (dataclass)
   Estimator (dataclass)
   InsufficientDataError (class)
   Model (dataclass)
   NeuralMIError (class)
   Output (dataclass)
   Permutation (dataclass)
-  Precision (dataclass)
   Preprocessing (dataclass)
   Processing (dataclass)
   Results (dataclass)
@@ -23,10 +21,12 @@ names
   TrainingFailedWarning (class)
   active_information_storage (function)
   block_mi (function)
+  coding_precision (function)
   conditional_mi (function)
   conditional_transfer_entropy (function)
   cross_predictive_information (function)
   data (module)
+  dimensionality (function)
   directed_information_rate (function)
   estimators (module)
   extract_embeddings (function)
@@ -81,6 +81,31 @@ functions
     window_size
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    equalize_rows=False
+    n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
+    show_progress=True
+  )
+  coding_precision(
+    x
+    y
+    *
+    corruption_levels
+    corrupted_signal='x'
+    corruption_method='rounding'
+    n_noise_draws=50
+    threshold_fraction=0.9
     processing=None
     preprocessing=None
     model=None
@@ -160,6 +185,37 @@ functions
     stride=1
     rigorous=False
     permutation=False
+    processing=None
+    preprocessing=None
+    model=None
+    training=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    equalize_rows=False
+    n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
+    show_progress=True
+  )
+  dimensionality(
+    x
+    y=None
+    *
+    embedding_dims='auto'
+    n_restarts=4
+    plateau_fraction=0.95
+    reference_dim='auto'
+    channel_split_method='random'
+    n_channel_splits=None
+    temporal_lag=1
+    first_side_channels=None
+    confirm_steps=3
+    warn_restart_spread_above=0.1
+    warn_reference_held_out_shortfall_above=0.1
     processing=None
     preprocessing=None
     model=None
@@ -380,6 +436,8 @@ functions
     *
     mode='estimate'
     _quantity=None
+    _procedure=None
+    _settings=None
     processing=None
     preprocessing=None
     model=None
@@ -389,10 +447,8 @@ functions
     output=None
     sweep_grid=None
     rigorous=False
-    precision=None
     lag=0
     equalize_rows=False
-    dimensionality=None
     pairwise=False
     n_workers=1
     warn_networks_above=100
@@ -436,25 +492,6 @@ functions
   )
 
 dataclasses
-  Dimensionality
-    embedding_dims=None
-    n_restarts=None
-    saturation_ratio=None
-    reference_dim=None
-    split_method=None
-    n_splits=None
-    lag=None
-    channel_indices_x=None
-    ceiling_mi_fraction=None
-    grid_reach=None
-    grid_small=None
-    grid_medium=None
-    grid_points=None
-    reference_fill=None
-    refit_reach=None
-    confirm_steps=None
-    restart_spread=None
-    held_out_gap=None
   Estimator
     name=None
     params=None
@@ -514,12 +551,6 @@ dataclasses
     shuffle_method=None
     min_shift_fraction=None
     warn_permutations_below=None
-  Precision
-    tau_grid=None
-    corrupt_target=None
-    corruption_method=None
-    n_noise_samples=None
-    threshold_ratio=None
   Preprocessing
     channel=None
     time=None

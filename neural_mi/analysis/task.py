@@ -48,7 +48,7 @@ class Task:
     of the call. They name the file of a saved network and a network that fails to train.
     ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
     ``keep_trained`` returns the record of the training run with the trainer under ``TRAINED_KEY``, for
-    ``mode='precision'``.
+    ``coding_precision()``.
     ``time_steps`` times training steps instead of training (:func:`neural_mi.analysis.runner.choose_device`).
     """
     rows: Any
@@ -287,7 +287,7 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
         results.update(_embeddings(trainer.model, run, params, device))
     result = {**_reported(params), **results, IDENTITY_KEY: rows}
     if task.keep_trained:
-        # mode='precision' evaluates this network again on corrupted copies of
+        # coding_precision() evaluates this network again on corrupted copies of
         # its training rows, so it needs the trainer, the training rows and the
         # rows that the network was scored on.
         run.trainer = trainer
@@ -474,8 +474,8 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
     """
     all_x, all_y = run.x, run.y
     if all_y is None:
-        # Unreachable through run(). Only 'dimensionality' and 'pairwise'
-        # accept y_data=None, and both build their own second side before
+        # Unreachable through the functions. Only dimensionality() and pairwise=True
+        # accept one signal, and both build their own second side before
         # any training happens; the model scores pairs, so a task that
         # trained at all has two of them.
         raise ValueError(

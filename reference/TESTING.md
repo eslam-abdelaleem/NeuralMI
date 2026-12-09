@@ -66,7 +66,7 @@ Each file covers one functional area. Run
 |---|---|
 | `test_call_forms.py` | the public calls in the form of `plan/part2/call_forms.py` that the package makes possible, on small data. Each example call runs. Each wrong call stops with the message that `call_forms.py` prints, written with the names that the package has today. Every function lists the shared arguments after the arguments of its quantity, in one order and with one default each. The rule on a name that a place does not have is tested on the tables of the package. Every name is written in every place that does not have it. The message must name each place that has the name |
 | `test_contract.py` | every mode with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
-| `test_docs_drift.py` | `reference/PARAMETERS.md` against every config field, default and processor parameter, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) |
+| `test_docs_drift.py` | `reference/PARAMETERS.md` against every config field, default and processor parameter and against the arguments of `dimensionality()` and `coding_precision()`, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |
 | `test_schema_defaults.py` | every default below `run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any mode through the same `build_results` every mode uses, for the tests of `Results` and its plots |
@@ -116,7 +116,7 @@ Each file covers one functional area. Run
 |---|---|
 | `test_models.py` | every encoder, `VariationalWrapper` for each, all three critics, chunking equivalence, gradients, `get_embeddings()`, the one recurrent encoder behind GRU and LSTM, a mistyped setting of an encoder |
 | `test_critic_scoring.py` | the block scoring of the hybrid and concat critics against the pair-by-pair route, scores and gradients |
-| `test_cnn2d.py` | the 2-D encoder, its `build_critic` path, 4-D input handling, the image splits of `mode='dimensionality'` |
+| `test_cnn2d.py` | the 2-D encoder, its `build_critic` path, 4-D input handling, the image splits of `dimensionality()` |
 | `test_branched_embedding.py` | `BranchedEmbedding`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `shift_windows`, and the quantities that use it against the oracle |
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
 | `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
@@ -151,7 +151,7 @@ Each file covers one functional area. Run
 | `test_run_config_api.py` | the config-object call surface of `run()`: the record of the call (`resolve_call`) that `run()` hands the engine, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
 | `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every mode: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |
-| `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts and `run()`'s signature against it, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
+| `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts, the arguments and defaults of the function of a procedure against its declaration, the modes that `run()` refuses, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
 | `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `shift_windows`) in an estimate over a grid, a conditional mode and the named quantities |
@@ -168,7 +168,7 @@ Each file covers one functional area. Run
 
 | file | covers |
 |---|---|
-| `test_dimensionality.py` | the grid chosen from the reference fit, the curve and its reported dimension against curves of known dimension, the early stop and the extension, the median over splits, every warning, the settings and refusals, every split method, and a run through `run()` |
+| `test_dimensionality.py` | the grid chosen from the reference fit by the constants of the module, the curve and its reported dimension against curves of known dimension, the early stop and the extension, the median over splits, every warning, the settings and refusals, every split method and `first_side_channels`, and a run through `nmi.dimensionality()` |
 | `test_interaction.py` | interaction information's plumbing and accuracy, and its shift routes across categorical, mixed and spike pairings |
 | `test_permutation.py` | the permutation null: X moved by a circular shift or reordered blocks for windowed rows, raw series and spike times, one null per row, `p_value`, the default trial count and `min_permutations`, and the modes that compute no null |
 | `test_conditional.py` | CMI independence and correlation properties, the component details, categorical conditioning variables, spike and mixed streams on one grid |
@@ -182,7 +182,7 @@ Each file covers one functional area. Run
 | `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |
 | `test_analysis.py` | lag mode across data types, spectral metrics, task routing |
 | `test_pairwise.py` | self- and cross-pairwise matrices, columns, finiteness. The pairs of transfer entropy: the pairs `(i, j)` with `i < j` from one recording, the other order with `bidirectional=True`, and a listed pair that gives the number of the call on its two channels. A lag together with pairs, and the refusal of one signal without `pairwise` |
-| `test_precision.py` | the precision sweep under rounding and noise |
+| `test_precision.py` | the sweep of `coding_precision()` under rounding and noise |
 | `test_workflow_internals.py` | the helpers of the fit: linear-region detection, extrapolation and the fit of one ladder |
 
 ### Parallelism and reproducibility

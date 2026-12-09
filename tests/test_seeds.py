@@ -161,7 +161,7 @@ def test_dimensionality_splits_its_channels_by_split_whatever_else_drew_first():
     x = torch.randn(50, 8)
 
     def orders():
-        halves = _halves(x, {'random_seed': 3}, 'random', 3, {})
+        halves = _halves(x, {'random_seed': 3}, 'random', 3)
         return [a[0].tolist() for a, _, _ in halves]
 
     np.random.seed(0)

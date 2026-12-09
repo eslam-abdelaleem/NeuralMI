@@ -87,12 +87,11 @@ def test_precision_mode_never_corrupts_unused_spike_slots(monkeypatch):
         return original(self, x_eval, y_eval, max_eval, **kwargs)
 
     monkeypatch.setattr(Trainer, 'evaluate', spy)
-    nmi.run(x, y, mode='precision',
-            processing=nmi.Processing(x='spike', x_params={'window_size': 1.0}, y='spike'),
-            model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-            training=nmi.Training(n_epochs=1, batch_size=64, shift_windows=False),
-            precision=nmi.Precision(tau_grid=[0.05, 0.3], corruption_method='noise', n_noise_samples=2),
-            show_progress=False, seed=0, device='cpu')
+    nmi.coding_precision(x, y, corruption_levels=[0.05, 0.3], corruption_method='noise', n_noise_draws=2,
+                         processing=nmi.Processing(x='spike', x_params={'window_size': 1.0}, y='spike'),
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64, shift_windows=False),
+                         show_progress=False, seed=0, device='cpu')
     # The sweep scores the training partition, clean data first; the other calls are
     # the held-out evaluations made during training.
     sweep = [t for t in seen if t.shape == seen[-1].shape]
@@ -104,15 +103,15 @@ def test_precision_mode_never_corrupts_unused_spike_slots(monkeypatch):
         assert torch.all(corrupted[~empty] != 0.0)
 
 
-def test_threshold_ratio_accepts_a_list():
+def test_threshold_fraction_accepts_a_list():
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 2))
-    result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
-                     model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                     training=nmi.Training(n_epochs=1, batch_size=64),
-                     precision=nmi.Precision(tau_grid=[0.5, 1.0], threshold_ratio=[0.9, 0.5]),
-                     show_progress=False, seed=0, device='cpu')
+    result = nmi.coding_precision(x, x + 0.5 * rng.standard_normal((300, 2)), corruption_levels=[0.5, 1.0],
+                                  threshold_fraction=[0.9, 0.5],
+                                  model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                  training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0,
+                                  device='cpu')
     assert set(result.get('precision_thresholds')) == {0.9, 0.5}
 
 
@@ -129,12 +128,11 @@ def test_precision_mode_uses_the_callers_split(monkeypatch):
         return original(self, dataset, settings)
 
     monkeypatch.setattr(Trainer, 'train', spy)
-    nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
-            model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-            training=nmi.Training(n_epochs=1, batch_size=64),
-            split=nmi.Split(train_indices=train, test_indices=test),
-            precision=nmi.Precision(tau_grid=[0.5]),
-            show_progress=False, seed=0, device='cpu')
+    nmi.coding_precision(x, x + 0.5 * rng.standard_normal((300, 2)), corruption_levels=[0.5],
+                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=nmi.Training(n_epochs=1, batch_size=64),
+                         split=nmi.Split(train_indices=train, test_indices=test), show_progress=False, seed=0,
+                         device='cpu')
     assert np.array_equal(received['train'], train) and np.array_equal(received['test'], test)
 
 
@@ -145,11 +143,10 @@ def test_a_split_the_library_chooses_raises_no_split_warning():
     x = rng.standard_normal((300, 2))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
-                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                training=nmi.Training(n_epochs=1, batch_size=64),
-                precision=nmi.Precision(tau_grid=[0.5]),
-                show_progress=False, seed=0, device='cpu')
+        nmi.coding_precision(x, x + 0.5 * rng.standard_normal((300, 2)), corruption_levels=[0.5],
+                             model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                             training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0,
+                             device='cpu')
     assert not any('replace the split' in str(w.message) for w in caught)
 
 
@@ -177,14 +174,14 @@ def test_run_precision_analysis_end_to_end():
         'nhead': 4
     }
     
-    tau_grid = [0.1, 0.5, 1.0, 5.0]
+    corruption_levels = [0.1, 0.5, 1.0, 5.0]
     
     results = run_precision_analysis(
         x_data, y_data, base_params, 
-        tau_grid=tau_grid, 
-        corrupt_target='x', 
+        corruption_levels=corruption_levels, 
+        corrupted_signal='x', 
         corruption_method='rounding',
-        threshold_ratio=0.9
+        threshold_fraction=0.9
     )
     
     # 1. Check Output Structure
@@ -202,12 +199,12 @@ def test_run_precision_analysis_end_to_end():
     
     # 3. Check Details
     assert 'baseline_mi' in details
-    assert 'precision_tau' in details
+    assert 'coding_precision' in details
     assert details['corrupt_target'] == 'x'
 
 
-def test_run_precision_analysis_corrupt_target_both():
-    """corrupt_target='both' should run without error and tag results correctly."""
+def test_run_precision_analysis_corrupted_signal_both():
+    """corrupted_signal='both' should run without error and tag results correctly."""
     x_data = torch.randn(100, 2)
     y_data = torch.randn(100, 2)
     base_params = {
@@ -230,10 +227,10 @@ def test_run_precision_analysis_corrupt_target_both():
     }
     results = run_precision_analysis(
         x_data, y_data, base_params,
-        tau_grid=[0.5, 1.0],
-        corrupt_target='both',
+        corruption_levels=[0.5, 1.0],
+        corrupted_signal='both',
         corruption_method='rounding',
-        threshold_ratio=0.9,
+        threshold_fraction=0.9,
     )
     assert results['details']['corrupt_target'] == 'both'
     assert 'dataframe' in results
@@ -261,8 +258,8 @@ def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
         'shift_windows': True,
     }
     results = run_precision_analysis(
-        x_data, y_data, base_params, tau_grid=[0.1, 0.5], corrupt_target='x',
-        corruption_method='rounding', threshold_ratio=0.9,
+        x_data, y_data, base_params, corruption_levels=[0.1, 0.5], corrupted_signal='x',
+        corruption_method='rounding', threshold_fraction=0.9,
     )
     assert np.isfinite(results['details']['baseline_mi'])
     assert np.all(np.isfinite(results['dataframe']['train_mi'].values))
@@ -316,8 +313,8 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
         'shift_windows': True,
     }
     run_precision_analysis(
-        x_data, y_data, base_params, tau_grid=[0.5], corrupt_target='both',
-        corruption_method='rounding', threshold_ratio=0.9,
+        x_data, y_data, base_params, corruption_levels=[0.5], corrupted_signal='both',
+        corruption_method='rounding', threshold_fraction=0.9,
     )
 
     assert len(_captured_tau0) == 2, "Expected one tau=0.0 corruption call each for x and y"
@@ -334,7 +331,7 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     torch.testing.assert_close(_captured_tau0[1], y0[train_idx])
 
 def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
-    """mode='precision' trains its baseline through the shared training task,
+    """coding_precision() trains its baseline through the shared training task,
         whose rows come from the pair's plan, windowed on the caller's timestamps
         as in every other mode: a 25 Hz recording with window_size=1.0 gives
         80 windows 25 samples wide. Rows that do not shift are built before the
@@ -365,7 +362,7 @@ def test_precision_windows_on_the_timestamps_like_every_other_mode(monkeypatch):
         'processor_params_y': {'window_size': 1.0, 'step_size': 1.0},
     }
     with pytest.raises(Built):
-        run_precision_analysis(x, y, base_params, tau_grid=[0.1])
+        run_precision_analysis(x, y, base_params, corruption_levels=[0.1])
 
     plan = seen['plan']
     windows = plan.rows()['windows']
@@ -378,7 +375,7 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     other mode passes to training reach it: the split's gap, the epoch selection,
     eval_train and the decoders."""
     import neural_mi as nmi
-    from neural_mi import Model, Training, Split, Precision
+    from neural_mi import Model, Training, Split
     from neural_mi.training.trainer import Trainer
     seen = {}
     real_init, real_train = Trainer.__init__, Trainer.train
@@ -396,10 +393,10 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2))
     y = x + 0.5 * rng.standard_normal((400, 2))
-    nmi.run(x, y, mode='precision', precision=Precision(tau_grid=[0.5]),
-            model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_decoder=True),
-            training=Training(n_epochs=2, batch_size=32, smoothing_sigma=2.0, eval_train=True),
-            split=Split(gap_fraction=0.3), show_progress=False, seed=0)
+    nmi.coding_precision(x, y, corruption_levels=[0.5],
+                         model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_decoder=True),
+                         training=Training(n_epochs=2, batch_size=32, smoothing_sigma=2.0, eval_train=True),
+                         split=Split(gap_fraction=0.3), show_progress=False, seed=0)
     assert seen['train']['split_gap_fraction'] == 0.3
     assert seen['train']['smoothing_sigma'] == 2.0
     assert seen['train']['eval_train'] is True
@@ -422,10 +419,10 @@ def test_a_baseline_that_fails_to_train_leaves_its_configuration_without_a_curve
     x = rng.standard_normal((300, 2))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(x, x + 0.5 * rng.standard_normal((300, 2)), mode='precision',
-                         precision=nmi.Precision(tau_grid=[0.5, 1.0]),
-                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False)
+        result = nmi.coding_precision(x, x + 0.5 * rng.standard_normal((300, 2)), corruption_levels=[0.5, 1.0],
+                                      model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                      training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
+                                      show_progress=False)
     assert any('failed to train' in str(w.message) and 'the test stops this network' in str(w.message)
                for w in caught)
     assert result.dataframe['mi_mean'].isna().all()
@@ -439,10 +436,9 @@ def test_every_tau_scores_the_rows_behind_the_reported_estimate():
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((600, 2))
-    result = nmi.run(x, x + 0.7 * rng.standard_normal((600, 2)), mode='precision',
-                     precision=nmi.Precision(tau_grid=[1e-9, 2e-9]),
-                     model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                     training=nmi.Training(n_epochs=2, batch_size=64, max_eval_samples=100),
-                     n_workers=1, show_progress=False, seed=0)
+    result = nmi.coding_precision(x, x + 0.7 * rng.standard_normal((600, 2)), corruption_levels=[1e-9, 2e-9],
+                                  model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                  training=nmi.Training(n_epochs=2, batch_size=64, max_eval_samples=100),
+                                  n_workers=1, show_progress=False, seed=0)
     baseline = result.details[0]['baseline_mi']
     assert result.dataframe['mi_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)

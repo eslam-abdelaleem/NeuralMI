@@ -388,26 +388,21 @@ class TestModesWithoutANullDistribution:
         return np.random.default_rng(0).standard_normal((300, 4)).astype(np.float32)
 
     @pytest.mark.parametrize("with_y", [False, True])
-    def test_dimensionality_refuses_a_null(self, with_y):
-        from neural_mi.config import Dimensionality
-        y = {'y_data': self._x()} if with_y else {}
-        with pytest.raises(ValueError, match="not available for mode='dimensionality', because its curve has no null"):
-            nmi.run(x_data=self._x(), mode='dimensionality',
-                    dimensionality=Dimensionality(n_restarts=1, reference_dim=2, embedding_dims=[1]),
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=1),
-                    permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False, **y)
+    def test_dimensionality_takes_no_permutation(self, with_y):
+        """Its curve has no null distribution (analysis/modes.py, ANALYSES), so the function does not list the
+        argument, and the rule on a misplaced name says where it belongs."""
+        y = (self._x(),) if with_y else ()
+        with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`\. It is an argument of every "
+                                            r"other function but coding_precision\(\)\."):
+            nmi.dimensionality(self._x(), *y, n_restarts=1, reference_dim=2, embedding_dims=[1],
+                               permutation=nmi.Permutation(n_permutations=3), show_progress=False)
 
-    def test_the_refusal_names_the_modes_that_do_test(self):
-        from neural_mi.config import Precision
-        cfg = {'precision': Precision(tau_grid=[0.1])}
-        with pytest.raises(ValueError) as exc:
-            nmi.run(x_data=self._x(), y_data=self._x(), mode='precision',
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=1),
-                    permutation=nmi.Permutation(n_permutations=3), n_workers=1, show_progress=False, **cfg)
-        msg = str(exc.value)
-        assert 'not available' in msg and 'its curve has no null distribution' in msg
-        assert "'dimensionality'" not in msg
-        assert "'pairwise'" in msg
+    def test_coding_precision_takes_no_permutation(self):
+        with pytest.raises(TypeError) as exc:
+            nmi.coding_precision(self._x(), self._x(), corruption_levels=[0.1],
+                                 permutation=nmi.Permutation(n_permutations=3), show_progress=False)
+        assert str(exc.value) == ("coding_precision() takes no `permutation`. It is an argument of every other "
+                                  "function but dimensionality().")
 
 
 class TestTheNullMovesX:

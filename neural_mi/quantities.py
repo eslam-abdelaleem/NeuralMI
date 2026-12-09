@@ -16,6 +16,9 @@ The functions split by whether the quantity has a conditioning set:
   each group at its own window length.
 * **A combination of three estimates**: :func:`interaction_information`.
 
+Two functions measure something other than an MI value. :func:`dimensionality` reports a number of embedding
+dimensions, and :func:`coding_precision` reports a scale. Their arguments are the settings of their procedure.
+
 Every conditioned quantity and the combination report an ``amplification_factor``, because a small difference of
 two large estimates inherits their error magnified. Amplification says how fragile the arithmetic is. Whether the
 result is distinguishable from zero is a separate question that only repeats can settle, through ``mi_std`` or a
@@ -28,7 +31,8 @@ as Y. A third signal that a quantity is conditioned on is ``given``.
 
 Every function takes the same other arguments: the two checks of an estimate (``rigorous`` and ``permutation``),
 the groups of settings and the settings of the run. They are written once (:data:`SHARED`), and each signature
-lists them, so that ``help()`` and an editor show them. One check reads every call before the engine sees it
+lists them, so that ``help()`` and an editor show them. The two measurements take every one of them but the two
+checks (:data:`MEASUREMENTS`). One check reads every call before the engine sees it
 (:func:`_named`). A keyword that the function does not take stops the call with the message of the rule on a name
 that a place does not have (:mod:`neural_mi.places`). A group or a step that is not written in its one form stops
 the call as well (:func:`neural_mi.config.check_form`).
@@ -59,6 +63,14 @@ DIRECTED = ('transfer_entropy', 'conditional_transfer_entropy', 'directed_inform
 # The arguments that hold the signals of a call. They are no argument of the quantity.
 SIGNALS = ('x', 'y', 'w', 'data', 'source', 'target', 'given')
 
+# The functions of the two measurements that are no MI value: a number of dimensions and a scale. Their analyses
+# refuse the two checks of an estimate (analysis/modes.py, ANALYSES), so they do not list them. Their own arguments
+# are the settings of their procedure, and none of them is a key of a grid.
+MEASUREMENTS = ('dimensionality', 'coding_precision')
+
+# The two checks of an estimate.
+CHECKS = ('rigorous', 'permutation')
+
 
 def _shared(name: str, default: Any, annotation: Any) -> inspect.Parameter:
     return inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=annotation)
@@ -86,18 +98,21 @@ SHARED = (
     _shared('show_progress', True, bool),
 )
 
-# The description of the shared arguments. The docstring of every function ends with it.
-_SHARED_DOC = """
+# The description of the shared arguments. The docstring of every function ends with it. A measurement leaves out
+# the two checks.
+_HEADING = """
     Other Parameters
     ----------------
-    rigorous : bool or Rigorous, default=False
+"""
+_CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
         Extrapolates each repeat to infinite data (the rigorous correction). ``True`` takes the defaults of the
         fit, and ``Rigorous(...)`` sets them.
     permutation : bool or Permutation, default=False
         Tests every row of the result against a null built by rerunning the call with the first signal moved in
         time (the source of a function with a direction), and adds a ``p_value`` column. ``True`` takes the
         defaults of the test, and ``Permutation(...)`` sets them.
-    processing, preprocessing, model, training, split, estimator, output : objects of their classes, optional
+"""
+_SETTINGS_DOC = """    processing, preprocessing, model, training, split, estimator, output : objects of their classes, optional
         The groups of settings: how each stream is read, the transforms of the streams, the networks, their
         training, the split of the rows, the estimator and the output. Each is an object of its class, as in
         ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. :func:`neural_mi.run`
@@ -123,6 +138,7 @@ _SHARED_DOC = """
     show_progress : bool, default=True
         Progress bars.
 """
+_SHARED_DOC = _HEADING + _CHECKS_DOC + _SETTINGS_DOC
 
 
 def _check_direction(function: str, signature: inspect.Signature, args: tuple, kwargs: dict) -> None:
@@ -173,7 +189,8 @@ def _named(function):
     """
     name = function.__name__
     own = [p for p in inspect.signature(function).parameters.values() if p.kind is not p.VAR_KEYWORD]
-    signature = inspect.signature(function).replace(parameters=own + list(SHARED))
+    shared = [p for p in SHARED if not (name in MEASUREMENTS and p.name in CHECKS)]
+    signature = inspect.signature(function).replace(parameters=own + shared)
     accepted = set(signature.parameters)
     # The signals that the function needs. A function with a direction checks its two signals by name.
     required = [p.name for p in own if p.name in SIGNALS and p.default is p.empty
@@ -206,8 +223,10 @@ def _named(function):
         return function(*bound.args, **bound.kwargs)
 
     checked.__signature__ = signature
-    checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + _SHARED_DOC
-    register_function(name, tuple(signature.parameters), own=tuple(p.name for p in own if p.name not in SIGNALS))
+    checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (
+        _HEADING + _SETTINGS_DOC if name in MEASUREMENTS else _SHARED_DOC)
+    register_function(name, tuple(signature.parameters),
+                      own=() if name in MEASUREMENTS else tuple(p.name for p in own if p.name not in SIGNALS))
     return checked
 
 
@@ -753,3 +772,114 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
             f"streams 'x', 'y' and 'w', or pass regular (T, n_channels) series without processing=."
         )
     return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride), **call)
+
+
+# ---------------------------------------------------------------------------
+# Two measurements that are no MI value: a number of dimensions and a scale
+# ---------------------------------------------------------------------------
+
+@_named
+def dimensionality(x, y=None, *, embedding_dims: Union[list, range, str] = 'auto', n_restarts: int = 4,
+                   plateau_fraction: float = 0.95, reference_dim: Union[int, str] = 'auto',
+                   channel_split_method: str = 'random', n_channel_splits: Optional[int] = None,
+                   temporal_lag: int = 1, first_side_channels: Optional[list] = None, confirm_steps: int = 3,
+                   warn_restart_spread_above: float = 0.1, warn_reference_held_out_shortfall_above: float = 0.1,
+                   **call) -> Results:
+    r"""The number of embedding dimensions that carry what two views share.
+
+    The function estimates the MI at a series of embedding sizes with the hybrid critic. At each size the best of
+    ``n_restarts`` networks counts, and the curve is the running maximum over the sizes. The reading is the
+    smallest size whose curve reaches ``plateau_fraction`` of its plateau. It bounds from above the number of
+    dimensions that carry that fraction of the shared information (``reference/THEORY.md``). With ``y`` the two
+    views are X and Y. Without ``y`` they are two parts of X. ``result.get('dimension_at_most')`` gives the
+    reading.
+
+    Parameters
+    ----------
+    x, y : array-like
+        The two views, as for :func:`mi`. Without ``y``, ``channel_split_method`` divides X into two views.
+    embedding_dims : list, range or 'auto', default='auto'
+        The embedding sizes to fit. ``'auto'`` chooses them from the participation ratio of the reference fit, and
+        the grid of each split stops once ``confirm_steps`` sizes in a row reach the threshold. A list or a range
+        fits every size that it holds.
+    n_restarts : int, default=4
+        The networks trained at each size of each split. The best one counts.
+    plateau_fraction : float, default=0.95
+        The fraction of the plateau that the curve must reach. The reading is the smallest size that reaches it.
+    reference_dim : int or 'auto', default='auto'
+        The embedding size of the large reference fit that runs first. ``'auto'`` fits 64 and fits the reference
+        again at a larger size when its participation ratio comes close to 64.
+    channel_split_method : str, default='random'
+        Without ``y``, how X is divided into two views: ``'random'`` (two random halves of the channels),
+        ``'spatial'`` (the channels divided at the midpoint), ``'lagged'`` (X against X at ``temporal_lag``), or,
+        for image data, ``'horizontal'``, ``'vertical'``, ``'row_interleaved'``, ``'col_interleaved'``,
+        ``'diagonal'`` and ``'antidiagonal'``.
+    n_channel_splits : int, optional
+        The number of random divisions of the channels of X (5 when None). Only ``'random'`` draws more than one.
+        No two of its divisions are the same, so a few channels can give fewer of them. A call with ``y`` refuses
+        it.
+    temporal_lag : int, default=1
+        The lag of ``channel_split_method='lagged'``, in samples.
+    first_side_channels : list of int, optional
+        The channels of the first view. The second view gets the other channels. A list selects this division of
+        the channels in place of ``channel_split_method``.
+    confirm_steps : int, default=3
+        The sizes in a row that must reach the threshold. They stop the default grid of a split, and the call warns
+        when fewer of them confirm a reading.
+    warn_restart_spread_above : float, default=0.1
+        The call warns when the restarts at a size below the reading differ by more than this share of the
+        plateau.
+    warn_reference_held_out_shortfall_above : float, default=0.1
+        The call warns when the held-out MI of the reference networks falls short of their training MI by more
+        than this share of it.
+
+    Returns
+    -------
+    neural_mi.results.Results
+    """
+    settings = dict(embedding_dims=embedding_dims, n_restarts=n_restarts, plateau_fraction=plateau_fraction,
+                    reference_dim=reference_dim, channel_split_method=channel_split_method,
+                    n_channel_splits=n_channel_splits, temporal_lag=temporal_lag,
+                    first_side_channels=first_side_channels, confirm_steps=confirm_steps,
+                    warn_restart_spread_above=warn_restart_spread_above,
+                    warn_reference_held_out_shortfall_above=warn_reference_held_out_shortfall_above)
+    return run(x, y, _procedure='dimensionality', _settings=settings, **call)
+
+
+@_named
+def coding_precision(x, y, *, corruption_levels: list, corrupted_signal: str = 'x',
+                     corruption_method: str = 'rounding', n_noise_draws: int = 50,
+                     threshold_fraction: Union[float, list] = 0.9, **call) -> Results:
+    r"""The corruption level at which the information between two signals falls: the precision of the code.
+
+    The function trains one network on the two signals at full precision. It then evaluates the frozen network on
+    copies of its training rows that are corrupted at each level of ``corruption_levels``. The coding precision is
+    the smallest level at which the MI falls below ``threshold_fraction`` of the MI at full precision.
+    ``result.get('coding_precision')`` gives it.
+
+    Parameters
+    ----------
+    x, y : array-like
+        The two signals, as for :func:`mi`.
+    corruption_levels : list of float
+        The corruption levels :math:`\tau` to evaluate.
+    corrupted_signal : {'x', 'y', 'both'}, default='x'
+        The signal that is corrupted.
+    corruption_method : {'rounding', 'noise'}, default='rounding'
+        ``'rounding'`` moves each value to the centre of its bin of width :math:`\tau`. ``'noise'`` adds uniform
+        jitter on :math:`[-\tau/2, \tau/2]`. Either way, entries that contain no measurement, such as unused
+        spike-time slots, stay as they are.
+    n_noise_draws : int, default=50
+        The noise draws at each level under ``'noise'``.
+    threshold_fraction : float or list, default=0.9
+        The coding precision is the smallest level at which the MI falls below this fraction of the MI at full
+        precision. A list gives one threshold for each value.
+
+    Returns
+    -------
+    neural_mi.results.Results
+    """
+    settings = dict(corruption_levels=corruption_levels, corrupted_signal=corrupted_signal,
+                    corruption_method=corruption_method, n_noise_draws=n_noise_draws,
+                    threshold_fraction=threshold_fraction)
+    return run(x, y, _procedure='precision', _settings=settings, **call)

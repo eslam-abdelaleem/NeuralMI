@@ -230,14 +230,14 @@ def _draw_precision(result: 'Results', ax, panel):
                         df['mi_mean'] + df['mi_std'].fillna(0),
                         alpha=0.2, color='steelblue')
     threshold = entry.get('threshold_value')
-    tau_star = entry.get('precision_tau')
+    tau_star = entry.get('coding_precision')
     baseline = entry.get('baseline_mi')
     if threshold is not None:
         ax.axhline(threshold, color='tomato', linestyle='--', linewidth=1.5,
                    label=f'Threshold ({threshold:.3f} {units})')
     if tau_star is not None:
         ax.axvline(tau_star, color='darkorange', linestyle='--', linewidth=1.5,
-                   label=f'Precision τ = {tau_star:.4g}')
+                   label=f'Coding precision τ = {tau_star:.4g}')
     if baseline is not None:
         ax.annotate(f'Baseline MI = {baseline:.3f} {units}',
                     xy=(df['tau'].iloc[0], baseline), xytext=(0.05, 0.92),

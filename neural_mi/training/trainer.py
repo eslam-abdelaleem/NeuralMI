@@ -288,7 +288,7 @@ class TrainingRun:
     (``shift_windows``), they are a copy of the rows as they were before training. Otherwise they are the rows of
     the dataset. ``estimate_rows`` indexes the training rows behind the reported estimate (``train_subset_size``)
     in ``x`` and ``y``, in the order in which evaluation read them. ``trainer`` is the trainer itself when the task
-    keeps its network (``Task.keep_trained``). ``mode='precision'`` keeps it to evaluate the network again on
+    keeps its network (``Task.keep_trained``). ``coding_precision()`` keeps it to evaluate the network again on
     corrupted copies of the rows behind its estimate.
     """
     results: Dict[str, Any]
@@ -619,7 +619,7 @@ class Trainer:
             results.update(self._extract_spectral_metrics(train_x, train_y))
             if read_ep != reading.best_epoch:
                 self.model.load_state_dict(best_state)
-        # A later read of the rows (the embeddings of task.py, the corrupted rows of mode='precision') reads
+        # A later read of the rows (the embeddings of task.py, the corrupted rows of coding_precision()) reads
         # x_source and y_source. After a shift the rows of the dataset hold the windows of the last shift drawn,
         # not the rows that the network was scored on.
         return TrainingRun(results, train_idx, x_source, y_source, estimate_rows=train_eval)

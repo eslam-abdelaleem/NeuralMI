@@ -141,17 +141,14 @@ class TestReproducibilityUnderParallelism:
         assert not any('eproducibility' in str(w.message) for w in caught)
 
     def test_dimensionality_matches_between_serial_and_parallel(self):
-        from neural_mi import Dimensionality
         rng = np.random.default_rng(0)
         x = rng.normal(size=(400, 4)).astype(np.float32)
         y = (x @ rng.normal(size=(4, 4)) + 0.2 * rng.normal(size=(400, 4))).astype(np.float32)
-        kw = dict(mode='dimensionality', model=Model(hidden_dim=16),
-                  training=_TRAINING, split=_SPLIT, seed=5, show_progress=False,
-                  dimensionality=Dimensionality(n_restarts=2, reference_dim=4,
-                                                embedding_dims=[1, 2]))
-        # mode='dimensionality' has no mi_estimate; its result is the curve over
+        kw = dict(model=Model(hidden_dim=16), training=_TRAINING, split=_SPLIT, seed=5, show_progress=False,
+                  n_restarts=2, reference_dim=4, embedding_dims=[1, 2])
+        # dimensionality() has no mi_estimate; its result is the curve over
         # embedding dimensions and the reading, so compare those.
-        r1, r2 = nmi.run(x, y, n_workers=1, **kw), nmi.run(x, y, n_workers=2, **kw)
+        r1, r2 = nmi.dimensionality(x, y, n_workers=1, **kw), nmi.dimensionality(x, y, n_workers=2, **kw)
         for col in ('mi_curve', 'mi_best', 'pr_singular_mean'):
             np.testing.assert_allclose(r2.dataframe[col].to_numpy(), r1.dataframe[col].to_numpy(),
                                        rtol=self.rtol, err_msg=col)

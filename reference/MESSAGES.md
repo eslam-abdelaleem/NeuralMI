@@ -325,7 +325,7 @@ lambda`.
 **`With n_permutations=... the smallest p-value the permutation test can report is 1/...`**
 With $n$ trials, no p-value can fall below $1/(n+1)$. The call warns when $n$ is below `Permutation(warn_permutations_below=...)`, 20 by default. The message also states what the test costs.
 
-**`Permutation trial failed`**, **`All ... permutation trials for mode='...' failed and left no null distribution`**
+**`Permutation trial failed`**, **`All ... permutation trials failed and left no null distribution`**
 One trial or every trial raised an exception. Without a null distribution, the
 test is inconclusive. The log shows each failure.
 
@@ -614,10 +614,8 @@ that column exceeds `Estimator(params={'max_tied_share': ...})`.
 
 ## Dimensionality
 
-**`mode='dimensionality' with critic_type='separable'`**
-A dot-product critic scores a pair by the inner product of its two embeddings. A
-nonlinear dependence then needs more dimensions than the shared structure has, so
-the reported dimension is too high. The default of the mode is the hybrid critic.
+**`dimensionality() with critic_type='separable'`**
+A dot-product critic scores a pair by the inner product of its two embeddings. A nonlinear dependence then needs more dimensions than the shared structure has, so the reported dimension is too high. The default of the function is the hybrid critic.
 
 **`Dimensionality: the curve of split(s) ... reached ... of its plateau only at the reference embedding_dim=...`**
 No fitted value below the reference reached the threshold, so the reported
@@ -645,12 +643,12 @@ have settled short, so the reported dimension may be too high. Raise
 The curve is the running maximum of the best restarts, so a single restart that
 comes out too high at a small embedding size sets the reported dimension by
 itself. If the dimension is real, the values after it stay at the threshold. When
-one of the next `Dimensionality(confirm_steps=...)` values falls below it, the
+one of the next `confirm_steps` values falls below it, the
 reported dimension may be too low. Raise `n_restarts` and check the curve with
 `result.plot()`.
 
 **`Dimensionality: the reported dimension of split(s) ... is among the last ... values of the grid`**
-The grid ends before `Dimensionality(confirm_steps=...)` values in a row have
+The grid ends before `confirm_steps` values in a row have
 reached the threshold from the reported dimension on. The values beyond it were
 not fitted, so nothing confirms that the curve stays at the threshold. Pass
 `embedding_dims` that reach further beyond the reported dimension.
@@ -664,19 +662,12 @@ reported dimension up. The reported dimension is still an upper bound. More data
 make it tighter.
 
 **`Dimensionality: ... channels divide into only ... different pairs of halves`**
-With few channels, `split_method='random'` cannot draw `n_splits` different
-divisions of the channels into two halves. The mode runs each possible division
-once, because a repeated division would count one split twice in the median and
-the spread. This is a warning when you set `n_splits` yourself. With the default
-number of splits, the library logs the message at the info level instead.
+With few channels, `channel_split_method='random'` cannot draw `n_channel_splits` different divisions of the channels into two halves. The call runs each possible division once, because a repeated division would count one split twice in the median and the spread. This is a warning when you set `n_channel_splits` yourself. With the default number of splits, the library logs the message at the info level instead.
 
-**`split_method='...' produced unequal halves`**
-The two halves differ in size. `shared_encoder=True` needs equal halves, so it is
-turned off for the run. This is a warning when you set `shared_encoder` yourself.
-When the library turns off its own default for the mode, it logs the message at
-the info level instead.
+**`... produced unequal halves`**
+The two halves of a split by `channel_split_method` or by `first_side_channels` differ in size. `shared_encoder=True` needs equal halves, so it is turned off for the run. This is a warning when you set `shared_encoder` yourself. When the library turns off the default of the function, it logs the message at the info level instead.
 
-**`... was set for mode='dimensionality'. The mode's two sides are two halves of the same recording`**
+**`... was set for dimensionality(). Its two sides are two halves of the same recording`**
 An encoder setting for Y (`embedding_model_y`, `custom_embedding_cls_y`,
 `hidden_dim_y`, `n_layers_y` or `embedding_dim_y`) was given. The run proceeds,
 but an encoder that differs between the halves makes the curve hard to
@@ -688,9 +679,6 @@ interpret.
 
 None of these messages reports an error. Each means that a setting had no effect,
 so the run did something other than what was asked.
-
-**`Mode config(s) ... were provided for a call with mode='...'`**
-Only the config of the active mode is used.
 
 **`A third stream W was given, but ... does not read it. A quantity of several terms, such as conditional MI, reads it.`**
 The quantity of the call has one term and reads no third stream. A quantity of several terms reads one: conditional MI, interaction information and conditional transfer entropy.
@@ -754,7 +742,7 @@ call does not use, and the message names it. The settings apply as follows:
   or `track_embeddings`, `rotated_embeddings_per_epoch` needs both
   `track_embeddings` and `return_rotated_embeddings`, and
   `return_rotation_matrices` needs `return_rotated_embeddings`.
-- `mode='dimensionality'` sets `embedding_dim` itself.
+- `dimensionality()` sets `embedding_dim` itself.
 - With `estimator='ksg'` nothing is trained, so every `Model`, `Training` and
   `Split` setting is listed.
 - With `train_indices` and `test_indices`, the `Split` settings `mode`,
@@ -764,7 +752,7 @@ A setting given explicitly at its default value does not count. A `sweep_grid`
 over a setting that has no effect is refused before any work, because every
 configuration would train the same networks.
 
-**`shift_windows=True has no effect for mode='...' here`**
+**`shift_windows=True has no effect here: no processor windows the streams`**
 The rows of the call cannot move, because no processor windows the streams (the
 rows were passed in already built). Shifting moves the rows that a processor cuts
 from raw streams, in every mode except transfer entropy
@@ -835,11 +823,10 @@ data with a `Processing`.
 The lag is taken as a number of samples. With a `sample_rate`, it is in seconds.
 
 **`MI never dropped below ...% of baseline`**
-No precision can be reported because `mode='precision'` never reached its
-threshold. Extend `tau_grid` upward.
+No coding precision can be reported, because the MI never fell below the threshold at the levels of `corruption_levels`. Extend `corruption_levels` upward.
 
-**`mode='precision': MI goes negative from tau=... onward`**
-Beyond its threshold, the mode evaluates a critic trained on clean data on
+**`coding_precision(): MI goes negative from tau=... onward`**
+Beyond its threshold, the function evaluates a critic trained on clean data on
 corrupted inputs. On these inputs the bound has no lower limit. The depth of the
 fall measures how badly the bound has broken down. The message reports it as a
 multiple of the baseline. These points are reported as 0 with their measured
@@ -915,22 +902,13 @@ by channel is marked as such. The line then ends by naming
 A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start. A window of a continuous stream on the grid starts with the sample nearest to its start. The line gives the largest distance between the start of a window and its first sample. It also gives the smallest step that is a whole number of samples of every stream.
 
 **`Dimensionality: the grid runs over embedding_dim 1 to ... because the reference fit has a participation ratio of ...`**, **`Dimensionality: the grid runs over ... values of embedding_dim from 1 to ... on a log scale`**
-The default grid reaches `Dimensionality(grid_reach=...)` times the participation
-ratio of the reference fit, because the ratio can fall below the true dimension.
-When that reach is at most `grid_small`, the grid is every value from 1 to
-`grid_small` without a message. When it is at most `grid_medium`, the grid is
-every value from 1 to `grid_medium`. Beyond that, the grid is `grid_points` values
-on a log scale up to the reach. The reported dimension is then one of those
-values. Pass `embedding_dims` as a list or a range for a finer grid.
+The default grid ends at twice the participation ratio of the reference fit, because the ratio can fall below the true dimension. When it ends at 10 or below, the grid is every value from 1 to 10 without a message. When it ends at 20 or below, the grid is every value from 1 to 20. Beyond that, the grid is 10 values on a log scale up to its end. The reported dimension is then one of those values. Pass `embedding_dims` as a list or a range for a finer grid.
 
 **`Dimensionality: the participation ratio of the reference fit (...) is close to its embedding_dim=...`**
-A reference may be too small to hold every shared direction when
-`Dimensionality(grid_reach=...)` times its participation ratio reaches
-`reference_fill` of its size. It is then refitted once at `refit_reach` times the
-ratio. A `reference_dim` that you set is kept as given.
+A reference may be too small to hold every shared direction when twice its participation ratio reaches 75% of its size. It is then fitted again once at 4 times the participation ratio. A `reference_dim` that you set is kept as given.
 
 **`Dimensionality: the grid stopped at ... once ... consecutive values reached ...`**
-The default grid is fitted `Dimensionality(confirm_steps=...)` values at a time.
+The default grid is fitted `confirm_steps` values at a time.
 That many values in a row at the threshold confirm the reported dimension against
 the plateau that the reference fit sets. Each split stops there and skips the
 values above, so its fits are the ones that a call with that split alone would

@@ -249,21 +249,21 @@ class TestResults:
     # ------------------------------------------------------------------ #
 
     def test_summary_precision_shows_baseline_mi(self, capsys):
-        r = rf.precision(mis=(1.2, 1.1, 0.9), precision_tau=0.005, threshold_value=1.08)
+        r = rf.precision(mis=(1.2, 1.1, 0.9), coding_precision=0.005, threshold_value=1.08)
         r.summary()
         captured = capsys.readouterr().out
         assert "precision" in captured.lower()
         assert "Baseline MI" in captured
         assert "1.2" in captured
-        assert "Precision" in captured
+        assert "Coding precision" in captured
         assert "0.005" in captured
 
     def test_precision_has_no_single_estimate(self):
         """One row per tau: the baseline is read from details, and mi_estimate is None."""
-        r = rf.precision(mis=(1.234, 1.0, 0.8), precision_tau=0.007)
+        r = rf.precision(mis=(1.234, 1.0, 0.8), coding_precision=0.007)
         assert r.mi_estimate is None
         assert r.get('baseline_mi') == 1.234
-        assert r.get('precision_tau') == 0.007
+        assert r.get('coding_precision') == 0.007
 
     def test_summary_conditional_shows_components(self, capsys):
         rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='conditional_mi').summary()
@@ -454,7 +454,7 @@ def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
         'mi_rate': rf.difference('mi_rate', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
         'transfer': rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
         'sweep': rf.sweep(),
-        'precision': rf.precision(threshold_value=1.0, precision_tau=0.6),
+        'precision': rf.precision(threshold_value=1.0, coding_precision=0.6),
         'lag': rf.make_results('estimate', [{'config_id': i, 'lag': lag, 'run_id': 0, 'mi': v}
                                             for i, (lag, v) in enumerate(((0, 0.5), (1, 1.0)))],
                                config_keys=('lag',)),

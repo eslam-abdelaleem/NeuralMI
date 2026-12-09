@@ -5,7 +5,7 @@ A repeat is a value of ``run_id``. A call without one has the repeat 0. A role
 names one network or one draw inside an estimate: a rung of the ladder by its
 gamma and chunk, a fit of the dimensionality curve by its channel split and
 width, a channel split itself, the held-out rows of a dimensionality call, the
-noise mode='precision' adds, a permutation trial. A plain network and the terms
+noise that coding_precision() adds, a permutation trial. A plain network and the terms
 of a difference have no role. Nothing else enters a seed: not a
 configuration's settings, not where a task sits in a grid, not the route that
 runs it. Every configuration therefore runs a repeat from the same seeds,

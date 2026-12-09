@@ -5,8 +5,7 @@ import torch
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
-from neural_mi import (Model, Training, Output, Processing,
-                       Precision, Rigorous, Dimensionality)
+from neural_mi import Model, Training, Output, Processing, Rigorous
 from neural_mi.results import Results
 from unittest.mock import patch
 
@@ -99,20 +98,13 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     assert 'trainings' in result.details[0]
 
 def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_data):
-    """mode='dimensionality' on X alone returns the curve over embedding dimensions,
+    """dimensionality() on X alone returns the curve over embedding dimensions,
     one dataframe row per split and embedding dimension, and the reading."""
     x_data, _ = raw_gaussian_data
 
-    result = nmi.run(
-        x_data,
-        mode='dimensionality',
-        model=MODEL, training=TRAINING,
-        output=NATS,
-        dimensionality=Dimensionality(split_method='random', n_splits=2, n_restarts=1,
-                                      reference_dim=4, embedding_dims=[1, 2]),
-        n_workers=1,
-        device='cpu'
-    )
+    result = nmi.dimensionality(
+        x_data, channel_split_method='random', n_channel_splits=2, n_restarts=1, reference_dim=4,
+        embedding_dims=[1, 2], model=MODEL, training=TRAINING, output=NATS, n_workers=1, device='cpu')
 
     assert isinstance(result, Results)
     assert isinstance(result.dataframe, pd.DataFrame)
@@ -177,7 +169,7 @@ def test_run_with_custom_critic(gaussian_data):
 @patch('neural_mi.analysis.precision.run_precision_analysis')
 def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_precision, gaussian_data):
     """
-    Verifies that mode='precision' routes correctly and formats the Results object.
+    Verifies that coding_precision() routes correctly and formats the Results object.
     """
     x_data, y_data = gaussian_data
 
@@ -187,7 +179,7 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
         'dataframe': pd.DataFrame([{'tau': 0.0, 'train_mi': 2.0}, {'tau': 1.0, 'train_mi': 0.5}]),
         'details': {
             'baseline_mi': 2.0,
-            'precision_tau': 1.0,
+            'coding_precision': 1.0,
             'threshold_ratio': 0.9,
             'threshold_value': 1.8,
             'corruption_method': 'rounding',
@@ -195,15 +187,9 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
         }
     }
 
-    result = nmi.run(
-        x_data, y_data,
-        mode='precision',
-        model=MODEL, training=TRAINING,
-        output=NATS,
-        precision=Precision(tau_grid=[0.5, 1.0, 2.0], corrupt_target='x'),
-        n_workers=1,
-        device='cpu'
-    )
+    result = nmi.coding_precision(
+        x_data, y_data, corruption_levels=[0.5, 1.0, 2.0], corrupted_signal='x', model=MODEL, training=TRAINING,
+        output=NATS, n_workers=1, device='cpu')
 
     # Verify the routing successfully called the engine
     mock_precision.assert_called_once()
@@ -218,10 +204,10 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
     assert result.mi_estimate is None
     assert list(result.dataframe['tau']) == [0.0, 1.0]
     assert result.get('baseline_mi') == 2.0
-    assert result.get('precision_tau') == 1.0
+    assert result.get('coding_precision') == 1.0
 
     # The configuration's details hold the precision read; each evaluation is a row of runs.
-    assert {'baseline_mi', 'precision_tau', 'corruption_method'} <= set(result.details[0])
+    assert {'baseline_mi', 'coding_precision', 'corruption_method'} <= set(result.details[0])
     assert len(result.runs) == 2
 
 
@@ -354,11 +340,11 @@ def test_no_small_data_warning_from_two_hundred_up():
                    for w in caught)
 
 
-def _small_data_messages(*args, mode='estimate', **kwargs):
+def _small_data_messages(*args, **kwargs):
     import warnings
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(*args, mode=mode, model=MODEL, training=TRAINING, show_progress=False, **kwargs)
+        nmi.mi(*args, model=MODEL, training=TRAINING, show_progress=False, **kwargs)
     return [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
 
 
@@ -386,7 +372,7 @@ def test_small_data_warning_on_the_lag_route_counts_the_largest_lag(lags, warns)
 
 @pytest.mark.parametrize('critic, suggested', [('separable', True), ('hybrid', True)])
 def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, suggested):
-    """norm_layer='auto' is no normalisation outside mode='dimensionality'."""
+    """norm_layer='auto' is no normalisation outside dimensionality()."""
     rng = np.random.default_rng(0)
     x = rng.standard_normal((100, 3)).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:

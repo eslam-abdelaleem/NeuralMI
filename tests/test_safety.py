@@ -11,7 +11,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Rigorous
 from tests.train_settings import train_settings
-from neural_mi import Model, Training, Processing, Dimensionality, Split
+from neural_mi import Model, Training, Processing, Split
 from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import TrainingError
@@ -527,16 +527,14 @@ class TestPermutationAndProcessingGuards:
 
     def test_permutation_test_is_refused_for_dimensionality(self):
         """dimensionality reports a curve and not one MI value, so there is
-        no statistic for a null to sit under. The request is refused before
-        any work instead of being dropped."""
+        no statistic for a null to sit under. The function does not take the
+        argument, and the call stops before any work."""
         x = np.random.default_rng(1).standard_normal((400, 6)).astype('float32')
-        with pytest.raises(ValueError, match="not available for mode='dimensionality'"):
-            nmi.run(x, mode='dimensionality',
-                    dimensionality=Dimensionality(n_splits=2, n_restarts=1, reference_dim=2,
-                                                  embedding_dims=[1]),
-                    model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-                    training=Training(n_epochs=1, batch_size=64, patience=1), permutation=True, n_workers=1,
-                    show_progress=False)
+        with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`"):
+            nmi.dimensionality(x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
+                               model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
+                               training=Training(n_epochs=1, batch_size=64, patience=1), permutation=True,
+                               n_workers=1, show_progress=False)
 
 
 # ---------------------------------------------------------------------------
@@ -565,8 +563,8 @@ def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
         'lag': lambda **kw: nmi.mi(x, y, lag=[0, 1], **kw),
         'transfer': lambda **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
         'conditional_rigorous': lambda **kw: nmi.conditional_mi(x, y, given=w, rigorous=True, **kw),
-        'dimensionality_lag': lambda **kw: nmi.run(np.hstack([x, y]), mode='dimensionality',
-                                                   dimensionality=Dimensionality(lag=2), **kw),
+        'dimensionality_lag': lambda **kw: nmi.dimensionality(np.hstack([x, y]), channel_split_method='lagged',
+                                                              temporal_lag=2, **kw),
         'processing': lambda **kw: nmi.mi(x, y, processing=windows, **kw),
     }
     with pytest.raises(ValueError, match="indexes the rows the network trains on"):

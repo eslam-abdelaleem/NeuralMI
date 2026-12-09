@@ -62,13 +62,13 @@ def _literal(cell):
 
 TABLES = _parameter_tables()
 CONFIGS = [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output, cfg.Processing, cfg.Preprocessing,
-           cfg.Rigorous, cfg.Permutation, cfg.Precision, cfg.Dimensionality]
+           cfg.Rigorous, cfg.Permutation]
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Split': {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction'},
                'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'},
                'Output': {'units': 'output_units'}}
-# Each mode config's mode, as the registry declares it.
-MODE_OF = {mode.config.__name__: name for name, mode in MODES.items() if mode.config is not None}
+# The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
+MEASUREMENTS = [getattr(nmi, mode.function) for mode in MODES.values() if mode.function is not None]
 
 
 @pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
@@ -83,15 +83,11 @@ def test_every_config_field_is_documented_once(cls):
 @pytest.mark.parametrize('cls', CONFIGS, ids=lambda c: c.__name__)
 def test_every_documented_default_matches_the_code(cls):
     rename = SCHEMA_NAME.get(cls.__name__, {})
-    mode_schema = MODES[MODE_OF[cls.__name__]].settings if cls.__name__ in MODE_OF else {}
     for name, cell in TABLES[cls.__name__].items():
         stated = _literal(cell)
         if stated is _MISSING:
             continue
-        if cls.__name__ in MODE_OF:
-            actual = mode_schema.get(name, {}).get('default', _MISSING)
-        else:
-            actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
+        actual = BASE_PARAMS_SCHEMA.get(rename.get(name, name), {}).get('default', _MISSING)
         if actual is _MISSING:
             continue
         assert stated == actual, f"`{cls.__name__}.{name}`: documented {stated!r}, code {actual!r}"
@@ -99,8 +95,7 @@ def test_every_documented_default_matches_the_code(cls):
 
 def test_run_arguments_are_documented():
     params = inspect.signature(nmi.run).parameters
-    config_args = {'processing', 'preprocessing', 'model', 'training', 'split', 'estimator', 'output',
-                   *MODE_OF.values()}
+    config_args = {'processing', 'preprocessing', 'model', 'training', 'split', 'estimator', 'output'}
     # A leading underscore marks an argument the library passes to itself.
     run_args = {n for n, p in params.items()
                 if p.kind is not p.VAR_KEYWORD and not n.startswith('_')} - config_args
@@ -109,6 +104,21 @@ def test_run_arguments_are_documented():
         stated = _literal(cell)
         if stated is not _MISSING:
             assert stated == params[name].default, name
+
+
+@pytest.mark.parametrize('function', MEASUREMENTS, ids=lambda f: f.__name__)
+def test_every_argument_of_a_measurement_is_documented_with_its_default(function):
+    """PARAMETERS.md documents the own arguments of dimensionality() and coding_precision(), each once, with the
+    default of the signature. The signals and the shared arguments are documented once for every function."""
+    from neural_mi.quantities import SHARED
+    parameters = inspect.signature(function).parameters
+    own = {name: p for name, p in parameters.items() if name not in {s.name for s in SHARED} | {'x', 'y'}}
+    documented = TABLES.get(function.__name__, {})
+    assert set(documented) == set(own), function.__name__
+    for name, cell in documented.items():
+        stated = _literal(cell)
+        if stated is not _MISSING:
+            assert stated == own[name].default, (function.__name__, name)
 
 
 @pytest.mark.parametrize('processor', sorted(PROCESSOR_PARAMS_SCHEMA))

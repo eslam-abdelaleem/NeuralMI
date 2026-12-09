@@ -79,7 +79,7 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
 
 def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
     lines = []
-    for key, label in (('baseline_mi', 'Baseline MI'), ('precision_tau', 'Precision τ'),
+    for key, label in (('baseline_mi', 'Baseline MI'), ('coding_precision', 'Coding precision τ'),
                        ('threshold_value', 'Threshold MI')):
         try:
             value = result.get(key)
@@ -580,8 +580,8 @@ class Results:
         A thin wrapper around :func:`neural_mi.visualize.animate_training`.
         ``config_id``, ``run_id`` and the axis values of the analysis (``ch_x``
         and ``ch_y`` of the pairs of channels, ``split_id`` and
-        ``embedding_dim`` of ``mode='dimensionality'``) pick the network when
-        the result holds more than one. Every other keyword
+        ``embedding_dim`` of :func:`neural_mi.dimensionality`) pick the network
+        when the result holds more than one. Every other keyword
         argument is forwarded unchanged.
         """
         return animate_training(self, config_id=config_id, run_id=run_id, **kwargs)

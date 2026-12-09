@@ -117,19 +117,19 @@ def _pair():
 def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
-    nmi.run(x, y, mode='estimate' if mode == 'lag' else mode, training=nmi.Training(n_epochs=2, batch_size=64),
-            show_progress=False, verbose=False, **kwargs)
+    function = nmi.dimensionality if mode == 'dimensionality' else nmi.mi
+    function(x, y, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, verbose=False, **kwargs)
     assert calls, f"mode={mode} never consulted choose_device"
     assert seen and set(seen) == {'cpu'}
 
 
-def _memory_warnings(mode='estimate', **run_kwargs):
+def _memory_warnings(**run_kwargs):
     import warnings
     x, y = _pair()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x[:300], y[:300], mode=mode, training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
-                show_progress=False, verbose=False, **run_kwargs)
+        nmi.mi(x[:300], y[:300], training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
+               show_progress=False, verbose=False, **run_kwargs)
     return [w for w in caught if 'sequential tasks' in str(w.message)]
 
 

@@ -175,11 +175,12 @@ class TestThroughRun:
                    permutation=nmi.Permutation(n_permutations=5), seed=0, **QUIET)
         assert p.get('p_value') == pytest.approx(1 / 6)
 
-    @pytest.mark.parametrize('mode', ['dimensionality', 'precision'])
-    def test_modes_that_read_embeddings_refuse_it(self, mode):
+    @pytest.mark.parametrize('function, settings', [(nmi.dimensionality, {}),
+                                                    (nmi.coding_precision, {'corruption_levels': [0.1]})])
+    def test_the_measurements_that_read_embeddings_refuse_it(self, function, settings):
         x, y = _pair(500)
         with pytest.raises(ValueError, match='trains none'):
-            nmi.run(x[:, None], y[:, None], mode=mode, estimator=nmi.Estimator(name='ksg'), **QUIET)
+            function(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), **settings, **QUIET)
 
     def test_training_settings_warn_that_they_are_ignored(self):
         x, y = _pair(500)

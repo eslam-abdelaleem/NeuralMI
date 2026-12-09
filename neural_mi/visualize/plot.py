@@ -318,7 +318,7 @@ def plot_dimensionality_curve(
     Parameters
     ----------
     runs : pandas.DataFrame
-        ``result.runs`` of one configuration of a ``mode='dimensionality'`` run.
+        ``result.runs`` of one configuration of a call of ``dimensionality()``.
     details : dict
         ``result.details`` of the same configuration.
     ax : plt.Axes, optional
@@ -335,7 +335,7 @@ def plot_dimensionality_curve(
     plt.Axes
     """
     if runs is None or runs.empty or 'mi_curve' not in runs.columns:
-        raise ValueError("Cannot plot: runs holds no fits of a mode='dimensionality' curve.")
+        raise ValueError("Cannot plot: runs holds no fits of a curve of dimensionality().")
     created_fig = ax is None
     if ax is None:
         _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
