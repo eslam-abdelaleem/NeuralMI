@@ -237,7 +237,7 @@ class Output:
     return_embeddings: Optional[bool] = None
     track_embeddings: Optional[Union[bool, float, int, str]] = None
     return_rotated_embeddings: Optional[bool] = None
-    whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
+    embedding_whitening_method: Optional[str] = None  # 'std'|'zca'|None, for spectra and rotations
     rotate_each_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
     track_train_mi: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
@@ -253,19 +253,17 @@ class Output:
 class Preprocessing:
     """Transforms of each continuous stream before rows are built from it, made only when asked.
 
-    ``channel`` acts across a stream's channels: ``'zscore'``, ``'zca'``,
-    ``'pca'`` or ``'copula'``, each leaving every quantity unchanged. ``time``
-    acts along each channel: ``'ar'`` filters it by its own autoregressive fit,
-    which leaves the rate quantities unchanged in the limit of long windows and
-    changes the others. Either also takes a transform object
-    (:mod:`neural_mi.preprocessing`), such as ``PCA(n_components=8)`` or one of
-    your own. Each is fitted on X, Y and W apart, the time transform first.
+    ``channel_transform`` acts across a stream's channels: ``'zscore'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
+    leaving every quantity unchanged. ``time_transform`` acts along each channel: ``'ar'`` filters it by its own
+    autoregressive fit, which leaves the rate quantities unchanged in the limit of long windows and changes the
+    others. Either also takes a transform object (:mod:`neural_mi.preprocessing`), such as ``PCA(n_components=8)``
+    or one of your own. Each is fitted on X, Y and W apart, the time transform first.
 
-    ``warn_scale_factor_above``, ``warn_predictable_fraction_above``, ``check_rows_at_once`` and ``check_first_rows`` set the data check that
-    every call runs on its streams, whether or not it asks for a transform.
+    The settings that begin with ``warn_`` or ``check_`` set the data check that every call runs on its streams,
+    whether or not it asks for a transform.
     """
-    channel: Optional[Any] = None
-    time: Optional[Any] = None
+    channel_transform: Optional[Any] = None
+    time_transform: Optional[Any] = None
     # The data check every call runs on its streams (neural_mi/preprocessing.py).
     warn_scale_factor_above: Optional[float] = None
     warn_predictable_fraction_above: Optional[float] = None
@@ -418,7 +416,7 @@ class Spikes(_Signal):
     convert_counts_to_rates: Optional[bool] = None
     max_spikes_per_window: Optional[int] = None
     padding_value: Optional[float] = None
-    n_seconds: Optional[float] = None
+    duration: Optional[float] = None
     drop_empty_windows: Optional[bool] = None
     drop_bursty_neurons: Optional[bool] = None
     burst_factor: Optional[float] = None
@@ -441,7 +439,7 @@ class Categorical(_Signal):
     timestamps: Optional[Any] = None
     min_coverage_fraction: Optional[float] = None
     sample_rate: Optional[float] = None
-    encoding: Optional[str] = None
+    encoding_method: Optional[str] = None
     warn_encoding_width_above: Optional[int] = None
     channel_names: Optional[List[str]] = None
 

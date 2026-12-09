@@ -44,7 +44,7 @@ BASE_PARAMS_SCHEMA = {
     'return_embeddings': {'type': bool, 'default': False},
     # Normalization applied to the embeddings before the cross-covariance SVD
     # behind both the participation ratios and the rotated embeddings.
-    'whitening': {'type': (str, type(None)), 'default': 'std'},
+    'embedding_whitening_method': {'type': (str, type(None)), 'default': 'std'},
     'use_spectral_norm': {'type': bool, 'default': True},
     # An encoder's input with its units and offset removed by the training rows'
     # statistics, saved with the network: 'auto' scales each stream as its kind asks
@@ -309,13 +309,13 @@ PROCESSOR_DEFAULTS = {
                    'warn_period_deviation_above': 0.05, 'gap_factor': 1.5, 'warn_bridged_fraction_above': 0.3,
                    'interpolation_method': None},
     'spike': {'window_size': None, 'step_size': None, 'step_fraction': None, 'max_spikes_per_window': None,
-              'n_seconds': None,
+              'duration': None,
               'padding_value': 0.0, 'bin_size': None, 'convert_counts_to_rates': False,
               'drop_bursty_neurons': False, 'burst_factor': 5.0,
               'drop_empty_windows': True, 'warn_window_start_spike_fraction_above': 0.01,
               'start_pad_fraction': 0.0},
     'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                    'min_coverage_fraction': 0.2, 'encoding': 'majority_vote', 'warn_encoding_width_above': 500},
+                    'min_coverage_fraction': 0.2, 'encoding_method': 'majority_vote', 'warn_encoding_width_above': 500},
 }
 
 

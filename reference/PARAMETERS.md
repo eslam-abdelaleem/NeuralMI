@@ -76,7 +76,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `convert_counts_to_rates` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
 | `padding_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike exactly at the start of its window is stored as this value too, so the estimate reads it as no spike. |
-| `n_seconds` | `None` | Recording length in seconds, when it runs past the last spike. |
+| `duration` | `None` | Recording length in seconds, when it runs past the last spike. |
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
 | `drop_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_factor` times the median. |
 | `burst_factor` | `5.0` | Read only without `bin_size`. The threshold for `drop_bursty_neurons`. |
@@ -94,7 +94,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `timestamps` | `None` | The time of each label. The window of the call is then in the unit of the time stamps. |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |
-| `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
+| `encoding_method` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
 | `warn_encoding_width_above` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
 | `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
 
@@ -112,10 +112,10 @@ after any transform, whether or not it asks for one.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `channel` | `None` | A transform across the channels of each stream: `'zscore'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.preprocessing.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
-| `time` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.preprocessing.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
+| `channel_transform` | `None` | A transform across the channels of each stream: `'zscore'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.preprocessing.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
+| `time_transform` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.preprocessing.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
 | `warn_scale_factor_above` | `10.0` | The data check warns when the typical channel scale of a stream lies more than this factor from unit scale, in either direction. The same applies to the rows that a spike-time or categorical processor builds. |
-| `warn_predictable_fraction_above` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time='ar'`. |
+| `warn_predictable_fraction_above` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time_transform='ar'`. |
 | `check_rows_at_once` | `100000` | The data check processes each stream in stretches of this many rows, so that it never copies a large stream. It fits the dependence of a channel on its own past on the first stretch. |
 | `check_first_rows` | `10000` | The data check measures the scale of the rows that a spike-time or categorical processor builds, and the quartiles and repeated values of each channel of a continuous stream, from this many rows at their start. |
 | `warn_scale_spread_above` | `10.0` | The data check warns when the standard deviations of a stream's channels span more than this factor. |
@@ -245,7 +245,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE) `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
-| `params` | `{}` | Extra arguments for the estimator. SMILE takes `clip`, default 5.0. KSG takes `k` (4), `gaussianize` (True), `exclude` (`'auto'`) and `warn_tied_fraction_above` (0.5). KSG warns when more than `warn_tied_fraction_above` of a column's rows tie with another row. The Gaussian estimator takes `ridge_fraction` (1e-6), the ridge on the diagonal of each covariance as a share of the mean variance, and `warn_rows_per_dimension_below` (10.0). |
+| `params` | `{}` | Extra arguments for the estimator. SMILE takes `clip`, default 5.0. KSG takes `n_neighbors` (4), `gaussianize` (True), `exclusion_window` (`'auto'`) and `warn_tied_fraction_above` (0.5). KSG warns when more than `warn_tied_fraction_above` of a column's rows tie with another row. The Gaussian estimator takes `ridge_fraction` (1e-6), the ridge on the diagonal of each covariance as a share of the mean variance, and `warn_rows_per_dimension_below` (10.0). |
 
 ## `Output`
 
@@ -255,7 +255,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 |--|--|----|
 | `units` | `'bits'` | `'bits'` or `'nats'`, for every MI value in the result. |
 | `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `runs` (`spectral_metrics_history`). Needs a critic that gives an embedding of each side (not `critic_type='concat'`). |
-| `whitening` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `None`. |
+| `embedding_whitening_method` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `None`. |
 | `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the modes where a repeat is one network, with a critic that gives an embedding of each side (not `critic_type='concat'`). |
 | `track_embeddings` | `False` | Keep embeddings every epoch for `result.animate()`: `True` (512 samples), a count, a fraction or `'full'`. Needs a critic that gives an embedding of each side (not `critic_type='concat'`). |
 | `return_rotated_embeddings` | `False` | Also keep the embeddings rotated so that dimension 0 has the most shared variance. |

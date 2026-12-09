@@ -41,7 +41,7 @@ EXAMPLES = {
     'rigorous': lambda: nmi.mi(x, y, rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2), **FAST),
     'permutation': lambda: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=2, warn_permutations_below=2),
                                   **FAST),
-    'estimator': lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='ksg', params={'k': 4}),
+    'estimator': lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='ksg', params={'n_neighbors': 4}),
                                 **{k: v for k, v in KSG.items() if k != 'estimator'}),
     'model': lambda: nmi.mi(x, y, **{**FAST, 'model': nmi.Model(embedding_dim=4, hidden_dim=8)}),
     'repeats': lambda: nmi.mi(x, y, n_repeats=2, **FAST),
@@ -86,17 +86,17 @@ REFUSED = [
      "mi() takes no `embedding_dim`. It is a setting of nmi.Model(), as in model=nmi.Model(embedding_dim=...)."),
     (lambda: nmi.mi(x, y, bin_size=0.01),
      "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...)."),
-    (lambda: nmi.mi(x, y, k=4),
-     "mi() takes no `k`. It is an option of the estimator 'ksg', as in "
-     "estimator=nmi.Estimator(name='ksg', params={'k': ...})."),
+    (lambda: nmi.mi(x, y, n_neighbors=4),
+     "mi() takes no `n_neighbors`. It is an option of the estimator 'ksg', as in "
+     "estimator=nmi.Estimator(name='ksg', params={'n_neighbors': ...})."),
     (lambda: nmi.mi(x, y, model=nmi.Model(seed=0)),
      "nmi.Model() has no setting `seed`. It is an argument of every function."),
     (lambda: nmi.mi(x, y, rigorous=nmi.Rigorous(n_permutations=200)),
      "nmi.Rigorous() has no setting `n_permutations`. It is a setting of nmi.Permutation(), as in "
      "permutation=nmi.Permutation(n_permutations=...)."),
-    (lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='smile', params={'k': 4}), **FAST),
-     "The estimator 'smile' has no option `k`. It is an option of the estimator 'ksg', as in "
-     "estimator=nmi.Estimator(name='ksg', params={'k': ...})."),
+    (lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='smile', params={'n_neighbors': 4}), **FAST),
+     "The estimator 'smile' has no option `n_neighbors`. It is an option of the estimator 'ksg', as in "
+     "estimator=nmi.Estimator(name='ksg', params={'n_neighbors': ...})."),
     (lambda: nmi.mi(x, y, sweep_grid={'n_permutations': [25, 100]}),
      "sweep_grid of mi() takes no key `n_permutations`. It is a setting of nmi.Permutation(), as in "
      "permutation=nmi.Permutation(n_permutations=...)."),

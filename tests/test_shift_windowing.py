@@ -141,7 +141,7 @@ class TestCategoricalEncoderMatchesCategoricalWindowDataset:
 
         wm = WindowManager(window_size=window_size, step_size=step_size,
                            t_start=0, t_end=T - window_size + 1)
-        stream = resolve_stream(raw, None, 'categorical', {'encoding': encoding, 'min_coverage_fraction': 0.0})
+        stream = resolve_stream(raw, None, 'categorical', {'encoding_method': encoding, 'min_coverage_fraction': 0.0})
         old = CategoricalWindowDataset(stream, window_manager=wm).data.numpy()
 
         arr = relabel_categorical_data(raw)
@@ -430,7 +430,7 @@ def test_the_small_sample_warning_counts_the_windows_that_are_built():
     for shift in (True, False):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(nmi.Spikes(spikes(0), n_seconds=300.0), nmi.Spikes(spikes(1), n_seconds=300.0), window_size=1.0,
+            nmi.mi(nmi.Spikes(spikes(0), duration=300.0), nmi.Spikes(spikes(1), duration=300.0), window_size=1.0,
                    step_size=1.0,
                    training=Training(max_epochs=1, patience=1, use_random_window_offset=shift, batch_size=16),
                    model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,

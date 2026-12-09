@@ -565,7 +565,7 @@ The width of a window depends on the kind of signal:
 | signal | width of a window of `window_size=w` |
 |---|---|
 | continuous | $\lceil w / p \rceil$ recorded samples that follow each other, for one sample every $p$ |
-| categorical | the number of categories, under `encoding='majority_vote'` and `'probability'`; categories times samples under `'full_trajectory'` |
+| categorical | the number of categories, under `encoding_method='majority_vote'` and `'probability'`; categories times samples under `'full_trajectory'` |
 | spikes, spike times | `max_spikes_per_window`, set by the densest window |
 | spikes, with `bin_size` | $\lceil w / \mathrm{bin\_size} \rceil$ bins |
 
@@ -669,9 +669,9 @@ and W separately. `result.params['preprocessing']` records what it applied:
 from neural_mi import Preprocessing
 from neural_mi.preprocessing import PCA
 
-nmi.mi(x, y, preprocessing=Preprocessing(channel='zscore'))
-nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
-nmi.mi(x, y, preprocessing=Preprocessing(channel=PCA(n_components=8)))
+nmi.mi(x, y, preprocessing=Preprocessing(channel_transform='zscore'))
+nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time_transform='ar', channel_transform='zscore'))
+nmi.mi(x, y, preprocessing=Preprocessing(channel_transform=PCA(n_components=8)))
 ```
 
 The channel transforms (`'zscore'`, `'zca'`, `'pca'`, `'copula'`) are
@@ -682,7 +682,7 @@ scale or a thousandth of it. `PCA(n_components=k)` with `k` below the channel
 count is the exception. It keeps only the directions of largest variance and
 warns, because the information need not lie in them.
 
-`time='ar'` filters each channel with its own autoregressive fit and keeps the
+`time_transform='ar'` filters each channel with its own autoregressive fit and keeps the
 length of the series. AIC chooses the order of each fit. The filter leaves the
 rate quantities unchanged in the limit of long windows and shrinks their
 conditioning term ([THEORY.md](THEORY.md#getting-a-rate)). On smooth, finely
@@ -854,7 +854,7 @@ r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_em
 
 A function over time takes no window, because an offset of one row would otherwise skip the steps inside a row or reach back into the row before. A categorical signal spends the last axis of its rows on its categories, so a function over time refuses it. Pass rows built in any other way to `nmi.mi()`.
 
-The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike signals. A row of a continuous signal holds the sample of that signal that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the `bin_size` that gives faster spike signals the step of the slower signal, and the interpolation that reads a value for every row of the slower signal. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time='ar')` a row whose filter reads a missing row is missing as well.
+The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike signals. A row of a continuous signal holds the sample of that signal that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the `bin_size` that gives faster spike signals the step of the slower signal, and the interpolation that reads a value for every row of the slower signal. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time_transform='ar')` a row whose filter reads a missing row is missing as well.
 
 The five functions that cut windows (`mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision`) take the window as their argument `window_size`. It cuts every signal of the call. A plain array is then a continuous signal without a clock.
 
@@ -975,7 +975,7 @@ the same rows. `Estimator(name='ksg', params=...)` takes three parameters:
 - `k` (default 4) is the number of neighbours.
 - `gaussianize` (default True) maps each column through its ranks to a standard
   normal first.
-- `exclude` (default `'auto'`) sets the separation in rows below which two rows
+- `exclusion_window` (default `'auto'`) sets the separation in rows below which two rows
   are never neighbours. `'auto'` uses the autocorrelation time of the rows.
 
 `runs` reports the value as `train_mi`. Repeats on the same rows return the same
@@ -1009,7 +1009,7 @@ The estimator reads the same rows as the trained estimators. A row is one vector
 - A conditional quantity reads the partial correlations given its conditioning group. Transfer entropy is then half the Granger causality statistic.
 - A list of lags gives the cross-correlation function in bits. `pairwise=True` gives the correlation map in bits.
 
-Behind `Preprocessing(channel='copula')` the estimator gives the Gaussian-copula estimate, because the transform maps each channel through its ranks to a normal variable. A call stops when its rows are not more numerous than the dimensions of a row, because their covariance is then singular. It warns when the rows are fewer than `warn_rows_per_dimension_below` times the dimensions, because the value is then biased upward. A window of many samples reaches this limit quickly, since its dimensions are the channels times the samples of the window. Padded spike times warn as well, because their covariance has no meaning. `ridge_fraction` adds a ridge to the diagonal of each covariance, as a share of the mean variance, so that the logarithm stays finite for channels that are nearly collinear. `neural_mi.estimators.gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)` take arrays directly and return nats.
+Behind `Preprocessing(channel_transform='copula')` the estimator gives the Gaussian-copula estimate, because the transform maps each channel through its ranks to a normal variable. A call stops when its rows are not more numerous than the dimensions of a row, because their covariance is then singular. It warns when the rows are fewer than `warn_rows_per_dimension_below` times the dimensions, because the value is then biased upward. A window of many samples reaches this limit quickly, since its dimensions are the channels times the samples of the window. Padded spike times warn as well, because their covariance has no meaning. `ridge_fraction` adds a ridge to the diagonal of each covariance, as a share of the mean variance, so that the logarithm stays finite for channels that are nearly collinear. `neural_mi.estimators.gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)` take arrays directly and return nats.
 
 ### Encoders
 
@@ -1248,7 +1248,7 @@ the noise of a channel that is quiet because it carries little signal. The data
 check reports which streams the encoders scale. It warns in three cases: when the
 channel scales of a stream spread widely, when a channel is mostly one repeated
 value (as in padded or sparse rows) and when a channel has heavy tails. For heavy
-tails, `Preprocessing(channel='copula')` is a better choice
+tails, `Preprocessing(channel_transform='copula')` is a better choice
 ([MESSAGES.md](MESSAGES.md#preprocessing-and-the-data-check)).
 
 ### Regularised objectives

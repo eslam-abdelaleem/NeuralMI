@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: settings whose names of today are other words of the code have their names (N-02, part 3b)
+
+Six settings whose names of today are also other words of the code were renamed where they name the setting, and nowhere else. `Preprocessing(channel=..., time=...)` is `Preprocessing(channel_transform=..., time_transform=...)`. The domains `'channel'` and `'time'` of a transform keep their names. The options `k` and `exclude` of `ksg` are `n_neighbors` and `exclusion_window`, as arguments of `ksg_mi` and `ksg_cmi` and as keys of `Estimator(params=...)`. The setting `encoding` of `nmi.Categorical` is `encoding_method`, and `n_seconds` of `nmi.Spikes` is `duration`. The setting `whitening` of `Output` is `embedding_whitening_method`, also as the key that the spectral history records. The messages name the settings as a call writes them, as in "KSG needs n_neighbors=4 neighbours for each row". No default and no meaning changed.
+
 ### Changed: `Split` and the units have one name each (N-02, part 3a)
 
 The field `mode` of `Split` is `split_method`, and `gap_fraction` is `split_gap_fraction`. A sweep grid, the settings of a call and every message knew the two as `split_mode` and `split_gap_fraction`. They now have the name of the field everywhere, as item 2 of N-02 asks. The field `units` of `Output` was `output_units` in the same places and is now `units`, in `result.params` as well. A grid key `mode` gets the message of the rule on names. Eight functions of the training and of the plots took `units='bits'`, which repeated the default of the setting. They now take `default_of('units')`. The warning about the settings of `Split` that custom indices replace lists the names of the settings, as the warnings of the other groups do. No default and no meaning changed.

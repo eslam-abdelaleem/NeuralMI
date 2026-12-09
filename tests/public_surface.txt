@@ -452,7 +452,7 @@ dataclasses
     timestamps=None
     min_coverage_fraction=None
     sample_rate=None
-    encoding=None
+    encoding_method=None
     warn_encoding_width_above=None
     channel_names=None
   Continuous
@@ -538,7 +538,7 @@ dataclasses
     return_embeddings=None
     track_embeddings=None
     return_rotated_embeddings=None
-    whitening=None
+    embedding_whitening_method=None
     rotate_each_epoch=None
     return_rotation_matrices=None
     track_train_mi=None
@@ -549,8 +549,8 @@ dataclasses
     min_shift_fraction=None
     warn_permutations_below=None
   Preprocessing
-    channel=None
-    time=None
+    channel_transform=None
+    time_transform=None
     warn_scale_factor_above=None
     warn_predictable_fraction_above=None
     check_rows_at_once=None
@@ -582,7 +582,7 @@ dataclasses
     convert_counts_to_rates=None
     max_spikes_per_window=None
     padding_value=None
-    n_seconds=None
+    duration=None
     drop_empty_windows=None
     drop_bursty_neurons=None
     burst_factor=None

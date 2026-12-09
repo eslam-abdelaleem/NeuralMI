@@ -235,7 +235,7 @@ def _prep_shift_side(data, proc_type, proc_params):
         raw = torch.as_tensor(relabel_categorical_data(data), dtype=torch.long)
         n_categories = int(raw.max().item()) + 1 if raw.numel() > 0 else 1
         return raw, partial(encode_categories, n_categories=n_categories,
-                            encoding=proc_params.get('encoding', 'majority_vote'))
+                            encoding=proc_params.get('encoding_method', 'majority_vote'))
     raw = data if torch.is_tensor(data) else torch.as_tensor(np.asarray(data), dtype=torch.float32)
     if raw.ndim == 1:
         raw = raw.unsqueeze(-1)

@@ -140,7 +140,7 @@ class TestConditionalMICategoricalW:
         """Each categorical encoding must produce a valid CMI estimate, not a shape error."""
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=50, window_size=10)
         window_size = 10
-        results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=_MODEL, training=_TRAINING, n_workers=1)
+        results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding_method=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=_MODEL, training=_TRAINING, n_workers=1)
         assert np.isfinite(results.mi_estimate)
 
     @pytest.mark.slow
@@ -180,7 +180,7 @@ class TestConditionalMICategoricalW:
                 split=nmi.Split(split_method='random'), model=model, training=training, n_workers=1, seed=run_seed,
                 show_progress=False)
             conditioned = nmi.conditional_mi(
-                nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding),
+                nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding_method=encoding),
                 window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=model,
                 training=training, n_workers=1, seed=run_seed, show_progress=False)
             raw_estimates.append(raw.mi_estimate)
@@ -415,7 +415,7 @@ class TestConditionalShiftWindowsMixedTypes:
         w = labels.astype('int64')
         y = np.random.randn(T, 2).astype('float32')
         results = nmi.conditional_mi(
-            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w, encoding='full_trajectory'),
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w, encoding_method='full_trajectory'),
             window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
@@ -609,7 +609,7 @@ class TestThirdStreamSharesTheGrid:
 
     def _run(self, mode, x, y, w, t, w_rate):
         function = nmi.conditional_mi if mode == 'conditional' else nmi.interaction_information
-        w = nmi.Categorical(w, timestamps=t, sample_rate=w_rate, encoding='full_trajectory')
+        w = nmi.Categorical(w, timestamps=t, sample_rate=w_rate, encoding_method='full_trajectory')
         signals = dict(given=w) if mode == 'conditional' else dict(w=w)
         return function(
             nmi.Continuous(x, timestamps=self._x_time, sample_rate=10), nmi.Continuous(y, timestamps=t, sample_rate=10),

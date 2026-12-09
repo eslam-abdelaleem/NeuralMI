@@ -84,7 +84,7 @@ def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
     history = results['spectral_metrics_history']
     assert len(history) == 2
     for epoch_metrics in history:
-        assert set(epoch_metrics.keys()) == {'whitening', 'pr_eig', 'pr_singular', 'spectrum'}
+        assert set(epoch_metrics.keys()) == {'embedding_whitening_method', 'pr_eig', 'pr_singular', 'spectrum'}
 
 def test_trainer_custom_smoothing(dummy_data, dummy_model):
     """Tests the custom smoothing hook for early stopping."""

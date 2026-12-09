@@ -23,8 +23,8 @@ values mostly tie, more than ``warn_tied_fraction_above`` of its rows, warns.
 
 Rows of a time series are not independent. Rows a few steps apart resemble each
 other, and the nearest neighbours of a row are then its own neighbours in time,
-which reads as dependence. Rows within ``exclude`` steps of each other are
-therefore never counted as neighbours (Theiler, 1986). ``exclude='auto'`` takes
+which reads as dependence. Rows within ``exclusion_window`` steps of each other are
+therefore never counted as neighbours (Theiler, 1986). ``exclusion_window='auto'`` takes
 the autocorrelation time of the rows: the first lag at which the correlation of
 each column with itself that many rows later, averaged over the columns, falls
 below 1/e.
@@ -178,40 +178,40 @@ def _check_rows(n: int, k: int, exclude: int) -> None:
     fewest = int(_candidates(n, exclude).min()) if n else 0
     if fewest < k:
         raise ValueError(
-            f"KSG needs k={k} neighbours for each row among the rows more than exclude={exclude} rows away in time. "
-            f"{n} rows leave as few as {fewest} such rows. Give the call more rows, or a smaller k or exclude in "
-            f"Estimator(params={{...}}).")
+            f"KSG needs n_neighbors={k} neighbours for each row among the rows more than exclusion_window={exclude} "
+            f"rows away in time. {n} rows leave as few as {fewest} such rows. Give the call more rows, or a smaller "
+            f"n_neighbors or exclusion_window in Estimator(params={{...}}).")
 
 
-def ksg_mi(x, y, k: int = 4, gaussianize: bool = True, exclude: Union[int, str] = 'auto',
+def ksg_mi(x, y, n_neighbors: int = 4, gaussianize: bool = True, exclusion_window: Union[int, str] = 'auto',
            seed: Optional[int] = 0, warn_tied_fraction_above: float = 0.5) -> float:
     """KSG estimate of ``I(X; Y)`` in nats, one row per observation.
 
-    ``I = psi(k) + <psi(M + 1)> - <psi(n_x + 1) + psi(n_y + 1)>``, where ``n_x``
+    ``I = psi(k) + <psi(M + 1)> - <psi(n_x + 1) + psi(n_y + 1)>``, where ``k`` is ``n_neighbors``, ``n_x``
     and ``n_y`` count the rows strictly within the distance to the k-th joint
     neighbour in each marginal space, and ``M`` is the number of rows a row can
     have as neighbours (``N - 1`` without an exclusion window).
     """
     rng = np.random.default_rng(seed)
-    w = _resolve_exclude(exclude, (x, y))
-    _check_rows(len(x), k, w)
+    w = _resolve_exclude(exclusion_window, (x, y))
+    _check_rows(len(x), n_neighbors, w)
     x, y = prepare(x, gaussianize, rng, 'X', warn_tied_fraction_above), prepare(y, gaussianize, rng, 'Y', warn_tied_fraction_above)
-    eps, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], k, w)
-    return float(digamma(k) + digamma(_candidates(len(x), w) + 1).mean()
+    eps, (n_x, n_y) = _neighbours([x, y], [(0,), (1,)], n_neighbors, w)
+    return float(digamma(n_neighbors) + digamma(_candidates(len(x), w) + 1).mean()
                  - (digamma(n_x + 1) + digamma(n_y + 1)).mean())
 
 
-def ksg_cmi(x, y, z, k: int = 4, gaussianize: bool = True, exclude: Union[int, str] = 'auto',
+def ksg_cmi(x, y, z, n_neighbors: int = 4, gaussianize: bool = True, exclusion_window: Union[int, str] = 'auto',
             seed: Optional[int] = 0, warn_tied_fraction_above: float = 0.5) -> float:
     """Frenzel-Pompe estimate of ``I(X; Y | Z)`` in nats, one row per observation.
 
-    ``I = psi(k) - <psi(n_xz + 1) + psi(n_yz + 1) - psi(n_z + 1)>``, with the
-    counts taken within the distance to the k-th neighbour in the space of all
+    ``I = psi(k) - <psi(n_xz + 1) + psi(n_yz + 1) - psi(n_z + 1)>``, where ``k`` is ``n_neighbors``, with
+    the counts taken within the distance to the k-th neighbour in the space of all
     three.
     """
     rng = np.random.default_rng(seed)
-    w = _resolve_exclude(exclude, (x, y, z))
-    _check_rows(len(x), k, w)
+    w = _resolve_exclude(exclusion_window, (x, y, z))
+    _check_rows(len(x), n_neighbors, w)
     x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))
-    eps, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], k, w)
-    return float(digamma(k) - (digamma(n_xz + 1) + digamma(n_yz + 1) - digamma(n_z + 1)).mean())
+    eps, (n_xz, n_yz, n_z) = _neighbours([x, y, z], [(0, 2), (1, 2), (2,)], n_neighbors, w)
+    return float(digamma(n_neighbors) - (digamma(n_xz + 1) + digamma(n_yz + 1) - digamma(n_z + 1)).mean())

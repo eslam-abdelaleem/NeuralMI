@@ -141,7 +141,7 @@ $k$-th neighbour is then far away and the counts are no longer local. A small
 `k` makes the estimate noisier, while a large `k` makes it less local. The
 implementation was checked against `bmi` (Czyż et al., 2023), JIDT (Lizier,
 2014) and scikit-learn's `mutual_info_regression`. It returns the value of
-`mutual_info_regression` with `gaussianize=False` and `exclude=0`.
+`mutual_info_regression` with `gaussianize=False` and `exclusion_window=0`.
 
 ### The conditional form
 
@@ -175,10 +175,10 @@ marginals than on skewed or heavy-tailed ones.
 
 Rows that are close in time resemble each other. The nearest neighbours of a row
 can then be its own neighbours in time, so their resemblance looks like
-dependence between $X$ and $Y$. Rows fewer than `exclude` steps apart are never
+dependence between $X$ and $Y$. Rows fewer than `exclusion_window` steps apart are never
 counted as neighbours (Theiler, 1986). $\psi(N)$ then becomes the mean of
 $\psi(M_i + 1)$, where $M_i$ is the number of rows that row $i$ may count.
-`exclude='auto'` uses the autocorrelation time of the rows. This is the first
+`exclusion_window='auto'` uses the autocorrelation time of the rows. This is the first
 lag at which the autocorrelation of the columns, averaged over the columns,
 falls below $1/e$, minus one. Independent rows give 0. The rule assumes that the
 rows are in time order. In one test with two independent first-order
@@ -608,7 +608,7 @@ present so well that $M$ is several nats. Filtering each process by an
 invertible filter of its own past leaves the rate unchanged, because the
 filtered and the original processes determine each other in the limit of long
 windows. An autoregressive filter fitted to each channel removes most of $M$.
-`Preprocessing(time='ar')` applies this filter. Any quantity other than a rate
+`Preprocessing(time_transform='ar')` applies this filter. Any quantity other than a rate
 changes under it, because the information between the filtered streams at finite
 windows is not the information between the original ones.
 
@@ -1034,7 +1034,7 @@ $$
 $$
 
 where $\sigma_i$ are the singular values of the cross-covariance matrix of its
-two embeddings. By default (`whitening='std'`), the library first scales each
+two embeddings. By default (`embedding_whitening_method='std'`), the library first scales each
 embedding dimension to unit variance. The function reports the median of each ratio
 over the reference networks of every split. Only the median of
 $\mathrm{PR}_{\text{singular}}$ chooses which embedding sizes are fitted,

@@ -468,7 +468,7 @@ class RowPlan:
             raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             _say_samples(name, self.window, self.step, period, step)
-            if s.processor == 'categorical' and s.params.get('encoding') == 'full_trajectory':
+            if s.processor == 'categorical' and s.params.get('encoding_method') == 'full_trajectory':
                 warn_if_encoding_is_wide(int(raw.max().item()) + 1 if raw.numel() else 1, window,
                                          s.params['warn_encoding_width_above'])
             specs[name] = stream_spec(raw, window, step, encoder, period)

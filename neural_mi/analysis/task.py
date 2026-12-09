@@ -429,7 +429,7 @@ def _trainer(critic, decoder_x, decoder_y, params: Dict[str, Any], device, task_
         beta=setting(params, 'beta'),
         estimator_params=params.get('estimator_params'),
         custom_smoothing_fn=params.get('custom_smoothing_fn'),
-        whitening=setting(params, 'whitening'),
+        whitening=setting(params, 'embedding_whitening_method'),
         max_gradient_norm=setting(params, 'max_gradient_norm'),
         decoder_x=decoder_x,
         decoder_y=decoder_y,
@@ -501,7 +501,7 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
     logger.debug(f"Extracted embeddings for all {n} samples in original order "
                  f"(shape: {out['embeddings_x'].shape}).")
     if setting(params, 'return_rotated_embeddings'):
-        whitening = setting(params, 'whitening')
+        whitening = setting(params, 'embedding_whitening_method')
         rotation = compute_cross_covariance_rotation(out['embeddings_x'], out['embeddings_y'], whitening=whitening)
         out['embeddings_x_rotated'] = rotation['zx_rotated']
         out['embeddings_y_rotated'] = rotation['zy_rotated']
@@ -509,7 +509,7 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
         if setting(params, 'return_rotation_matrices'):
             out['embeddings_rotation_x'] = rotation['rotation_x']
             out['embeddings_rotation_y'] = rotation['rotation_y']
-        logger.debug("Computed rotated embeddings (whitening=%r).", whitening)
+        logger.debug("Computed rotated embeddings (embedding_whitening_method=%r).", whitening)
     return out
 
 

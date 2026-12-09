@@ -34,7 +34,7 @@ class TestEstimator:
         sklearn = pytest.importorskip('sklearn.feature_selection')
         x, y = _pair()
         theirs = sklearn.mutual_info_regression(x[:, None], y, n_neighbors=4, random_state=0)[0]
-        assert ksg_mi(x, y, gaussianize=False, exclude=0) == pytest.approx(theirs, abs=1e-6)
+        assert ksg_mi(x, y, gaussianize=False, exclusion_window=0) == pytest.approx(theirs, abs=1e-6)
 
     def test_recovers_gaussian_mi(self):
         x, y = _pair()
@@ -56,9 +56,9 @@ class TestEstimator:
         rng = np.random.default_rng(0)
         x, y, z = (rng.standard_normal((800, 2)) for _ in range(3))
         y += x
-        tree = ksg_mi(x, y, exclude=exclude), ksg_cmi(x, y, z, exclude=exclude)
+        tree = ksg_mi(x, y, exclusion_window=exclude), ksg_cmi(x, y, z, exclusion_window=exclude)
         monkeypatch.setattr(K, 'KD_TREE_MAX_DIM', 0)
-        assert (ksg_mi(x, y, exclude=exclude), ksg_cmi(x, y, z, exclude=exclude)) == pytest.approx(tree, abs=1e-12)
+        assert (ksg_mi(x, y, exclusion_window=exclude), ksg_cmi(x, y, z, exclusion_window=exclude)) == pytest.approx(tree, abs=1e-12)
 
     def test_one_pass_agrees_with_the_tree_when_one_space_is_large(self, monkeypatch):
         """Above KD_TREE_MAX_DIM the joint search and every count come from one pass over the rows; the counts in the
@@ -66,9 +66,9 @@ class TestEstimator:
         rng = np.random.default_rng(1)
         x, z = rng.standard_normal((600, 1)), rng.standard_normal((600, 3))
         y = rng.standard_normal((600, 25)) + x
-        one_pass = ksg_mi(x, y, exclude=3), ksg_cmi(x, y, z, exclude=3)
+        one_pass = ksg_mi(x, y, exclusion_window=3), ksg_cmi(x, y, z, exclusion_window=3)
         monkeypatch.setattr(K, 'KD_TREE_MAX_DIM', 1000)
-        assert one_pass == pytest.approx((ksg_mi(x, y, exclude=3), ksg_cmi(x, y, z, exclude=3)), abs=1e-12)
+        assert one_pass == pytest.approx((ksg_mi(x, y, exclusion_window=3), ksg_cmi(x, y, z, exclusion_window=3)), abs=1e-12)
 
     def test_values_that_mostly_tie_warn(self):
         """Counts tie, and KSG breaks each variable's ties apart, so a copy stops looking like a copy. It
@@ -107,7 +107,7 @@ class TestEstimator:
     def test_the_window_keeps_neighbours_in_time_from_reading_as_dependence(self):
         rng = np.random.default_rng(0)
         a, b = _slow(5000, 0.98, rng), _slow(5000, 0.98, rng)          # independent, slow
-        assert ksg_mi(a, b, exclude=0) > 0.05
+        assert ksg_mi(a, b, exclusion_window=0) > 0.05
         assert abs(ksg_mi(a, b)) < 0.03
 
 
@@ -119,8 +119,8 @@ class TestThroughRun:
 
     def test_estimator_params_reach_the_estimator(self):
         x, y = _pair()
-        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg', params={'k': 8}), seed=0, **QUIET)
-        assert r.mi_estimate == pytest.approx(ksg_mi(x, y, k=8) / LN2, abs=1e-9)
+        r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg', params={'n_neighbors': 8}), seed=0, **QUIET)
+        assert r.mi_estimate == pytest.approx(ksg_mi(x, y, n_neighbors=8) / LN2, abs=1e-9)
         with pytest.raises(TypeError, match="The estimator 'ksg' has no option `clip`. It is an option of the "
                                             "estimator 'smile'"):
             nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg', params={'clip': 5}), **QUIET)
@@ -195,7 +195,7 @@ def test_too_few_rows_for_the_neighbours_are_refused_with_the_reason():
     """Each row needs k neighbours more than exclude rows away in time. Fewer rows stop the estimate with a
     message, where the search failed with an IndexError (found by the review of phase W)."""
     x = np.random.default_rng(0).standard_normal((4, 1))
-    with pytest.raises(ValueError, match=r"KSG needs k=4 neighbours for each row .* 4 rows leave as few as 3"):
-        ksg_mi(x, x, k=4, exclude=0)
-    with pytest.raises(ValueError, match=r"KSG needs k=2 neighbours"):
-        ksg_cmi(x, x, x, k=2, exclude=1)
+    with pytest.raises(ValueError, match=r"KSG needs n_neighbors=4 neighbours for each row .* 4 rows leave as few as 3"):
+        ksg_mi(x, x, n_neighbors=4, exclusion_window=0)
+    with pytest.raises(ValueError, match=r"KSG needs n_neighbors=2 neighbours"):
+        ksg_cmi(x, x, x, n_neighbors=2, exclusion_window=1)

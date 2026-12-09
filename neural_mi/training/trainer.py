@@ -313,7 +313,7 @@ class Trainer:
                  device: torch.device, use_variational: bool = default_of('use_variational'), beta: float = default_of('beta'),
                  estimator_params: Optional[Dict[str, Any]] = None,
                  custom_smoothing_fn: Optional[Callable] = None,
-                 whitening: Optional[str] = default_of('whitening'),
+                 whitening: Optional[str] = default_of('embedding_whitening_method'),
                  max_gradient_norm: Optional[float] = default_of('max_gradient_norm'),
                  decoder_x: Optional[nn.Module] = None,
                  decoder_y: Optional[nn.Module] = None,
@@ -909,7 +909,7 @@ class Trainer:
         metrics = compute_spectral_metrics(spectrum)
 
         results = {
-            'whitening': self.whitening,
+            'embedding_whitening_method': self.whitening,
             'pr_eig': metrics['pr_eig'],
             'pr_singular': metrics['pr_singular'],
             'spectrum': spectrum,

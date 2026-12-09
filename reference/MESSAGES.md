@@ -355,7 +355,7 @@ The sinc kernel weighs the samples around a value as samples of a regular clock.
 With `interpolation_method` and a `gap_factor` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_factor` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `warn_bridged_fraction_above` of their values filled and the number of the kept windows that hold no recorded value. A `gap_factor` that is shorter than a window keeps the windows that consist of filled values out.
 
 **`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
-The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_factor` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_factor` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_factor`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
+The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_factor` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_factor` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_factor`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time_transform=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
 
 **`Blocked split may leak raw samples between train and test`**
 The gap around each test block is shorter than the stretch that one row covers,
@@ -445,7 +445,7 @@ Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `warn_lev
 
 ## Preprocessing and the data check
 
-`Preprocessing(channel=..., time=...)` transforms each continuous stream before
+`Preprocessing(channel_transform=..., time_transform=...)` transforms each continuous stream before
 rows are built from it. Every call also checks its streams first
 ([USING.md](USING.md#preprocessing-the-streams)). The check changes nothing and
 warns about anything that needs attention. Its report is logged at the info level
@@ -459,7 +459,7 @@ already processed. Remove or fill the values before the call.
 
 **`... has constant channel(s) ...`**
 A constant channel carries no information. The transforms leave it unscaled. Drop
-it before the call, especially before `channel='zca'`, because ZCA has no
+it before the call, especially before `channel_transform='zca'`, because ZCA has no
 direction along which to sphere it.
 
 **`The channels of ... have a typical scale of ..., more than a factor of ... from unit scale`**, **`The channels of ... have a typical mean of ..., more than ... from zero`**
@@ -472,7 +472,7 @@ inputs near zero and of unit scale, so their estimate depends on units. The same
 dependence can give a value close to its true value at unit scale and close to 0
 far from it. The default `Model(input_scaling='auto')` centres and scales each
 channel of a continuous stream inside the network.
-`Preprocessing(channel='zscore')` does the same before the rows are built.
+`Preprocessing(channel_transform='zscore')` does the same before the rows are built.
 Neither changes any quantity. The check does not fire when a channel transform is
 set.
 
@@ -498,7 +498,7 @@ digits). For a channel whose mean is many standard deviations from zero, few of
 these digits are left for its variation, although the variation is where the
 information is. No scaling inside a network can recover them. Subtract the mean
 of each channel before the call, while the data are still in double precision,
-or set `Preprocessing(channel='zscore')` to centre each channel before the rows
+or set `Preprocessing(channel_transform='zscore')` to centre each channel before the rows
 are built. Data stored in single precision with such an offset have already lost
 these digits.
 
@@ -509,7 +509,7 @@ Some channels of a stream that the encoder scales channel by channel consist mos
 In these channels, the standard deviation exceeds `Preprocessing(warn_heavy_tail_above=...)`
 interquartile ranges, as it does for lognormal values. The extreme values set the
 standard deviation, so dividing by it squeezes most values of such a channel
-close together. `Preprocessing(channel='copula')` maps each channel through its
+close together. `Preprocessing(channel_transform='copula')` maps each channel through its
 ranks to a normal distribution before the rows are built. This leaves every
 quantity unchanged. The entry above covers channels that are mostly one repeated
 value.
@@ -517,7 +517,7 @@ value.
 **`The rows of the spike signal ... have a typical scale of ..., more than a factor of ... from unit scale`**
 The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(input_scaling='none')`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`convert_counts_to_rates`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(input_scaling='auto')` divides the rows by one number for the whole stream.
 
-**`Preprocessing(time=...) filters each channel by its own past, which changes what ... measures`**
+**`Preprocessing(time_transform=...) filters each channel by its own past, which changes what ... measures`**
 Filtering each process invertibly by its own past leaves the rate quantities
 unchanged in the limit of long windows (`mi_rate`, `transfer_entropy`,
 `conditional_transfer_entropy`, `directed_information_rate`,
@@ -529,7 +529,7 @@ you want.
 **`Preprocessing leaves ..., a ... signal, as it is`**
 A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `convert_counts_to_rates` for spikes, `encoding` for labels). For spikes, the default `Model(input_scaling='auto')` divides the rows that an encoder receives by one number for the whole signal.
 
-**`Preprocessing(time=...) leaves ... as it is in time`**
+**`Preprocessing(time_transform=...) leaves ... as it is in time`**
 The stream came as rows that were already built (three or more dimensions), so there is no single series to filter. It still takes the channel transform. Pass the series instead, so that the window of the call or a named quantity builds the rows.
 
 **`Preprocessing applies ..., a transform of your own`**
@@ -744,7 +744,7 @@ The call trains one network, or computes one estimate with an estimator that tra
 Freed tensors can stay in the cache of an accelerator across many tasks. Use
 `Training(dataset_device='cpu')` for long sweeps.
 
-**`CategoricalWindowDataset: encoding='full_trajectory' will produce a ...-dimensional input`**
+**`CategoricalWindowDataset: encoding_method='full_trajectory' will produce a ...-dimensional input`**
 The input width of a window is the number of categories times the number of
 samples per window, so it grows quickly with the window. The call warns when the
 width exceeds the processor's `warn_encoding_width_above`. Use `'majority_vote'` or
@@ -853,7 +853,7 @@ This share comes from the autoregressive fit that `ARWhitening` uses, computed o
 the first `Preprocessing(check_rows_at_once=...)` rows. A share above
 `Preprocessing(warn_predictable_fraction_above=...)` means that the conditioning term is large
 and the rate is a small residual of it. The line then suggests
-`Preprocessing(time='ar')`. This filter removes the term and leaves the rate
+`Preprocessing(time_transform='ar')`. This filter removes the term and leaves the rate
 unchanged. Spike-time and categorical streams are only named, because their
 processors build their rows. A stream whose encoder centres and scales it channel
 by channel is marked as such. The line then ends by naming

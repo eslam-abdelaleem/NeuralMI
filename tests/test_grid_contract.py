@@ -39,7 +39,7 @@ OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.T
 
 # Two values for the settings whose schema default and type give no obvious second value.
 ALTERNATIVES = {
-    'split_method': ['random', 'blocked'], 'whitening': ['std', None], 'input_scaling': ['auto', 'none'],
+    'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', None], 'input_scaling': ['auto', 'none'],
     'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic_type': ['separable', 'concat'],
     'embedding_model': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],

@@ -20,11 +20,11 @@ def _whiten(z: np.ndarray, whitening: Optional[str]) -> np.ndarray:
     if whitening == 'zca':
         return ZCA().fit(z).transform(z)
     if whitening is not None:
-        raise ValueError(f"Unknown whitening {whitening!r}. Expected 'std', 'zca' or None.")
+        raise ValueError(f"Unknown embedding_whitening_method {whitening!r}. Expected 'std', 'zca' or None.")
     return z
 
 
-def cross_covariance_svd(zx, zy, whitening: Optional[str] = default_of('whitening')) -> Dict[str, np.ndarray]:
+def cross_covariance_svd(zx, zy, whitening: Optional[str] = default_of('embedding_whitening_method')) -> Dict[str, np.ndarray]:
     """The SVD of the cross-covariance of two embeddings.
 
     The one computation behind both the spectrum that participation ratios are
@@ -70,7 +70,7 @@ def cross_covariance_svd(zx, zy, whitening: Optional[str] = default_of('whitenin
             'rotation_x': u, 'rotation_y': vt.T}
 
 
-def compute_cross_covariance_spectrum(zx, zy, whitening: Optional[str] = default_of('whitening')) -> np.ndarray:
+def compute_cross_covariance_spectrum(zx, zy, whitening: Optional[str] = default_of('embedding_whitening_method')) -> np.ndarray:
     """Singular values of the cross-covariance of two embeddings.
 
     See :func:`cross_covariance_svd` for `whitening`.
@@ -78,7 +78,7 @@ def compute_cross_covariance_spectrum(zx, zy, whitening: Optional[str] = default
     return cross_covariance_svd(zx, zy, whitening)['singular_values']
 
 
-def compute_cross_covariance_rotation(zx, zy, whitening: Optional[str] = default_of('whitening')) -> Dict[str, np.ndarray]:
+def compute_cross_covariance_rotation(zx, zy, whitening: Optional[str] = default_of('embedding_whitening_method')) -> Dict[str, np.ndarray]:
     """Embeddings re-expressed so that dimension 0 carries the most shared variance.
 
     The rotation comes from :func:`cross_covariance_svd`. Whitening sets the

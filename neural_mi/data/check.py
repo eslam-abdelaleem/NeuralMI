@@ -23,15 +23,15 @@ def _spike_population_extent(spikes: list, base_params: dict, side: str = 'x') -
     """``(t_start, t_end)`` of a raw spike-time population.
 
     Follows ``SpikeDataset.get_temporal_extent()``: ``t_start`` is the earliest
-    spike across neurons, and ``t_end`` is ``processor_params_<side>['n_seconds']``
+    spike across neurons, and ``t_end`` is ``processor_params_<side>['duration']``
     when the caller set it (a recording can extend past its last spike),
     otherwise the latest spike across neurons.
     """
     valid = [np.asarray(st) for st in spikes if len(st) > 0]
     t_start = min((st[0] for st in valid), default=0.0)
-    n_seconds = (base_params.get(f'processor_params_{side}') or {}).get('n_seconds')
-    if n_seconds is not None:
-        t_end = float(n_seconds)
+    duration = (base_params.get(f'processor_params_{side}') or {}).get('duration')
+    if duration is not None:
+        t_end = float(duration)
     else:
         t_end = max((st[-1] for st in valid), default=0.0)
     return float(t_start), float(t_end)
@@ -165,7 +165,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if constant:
             warnings.warn(
                 f"{name} has constant channel(s) {constant}. They carry no information and, under "
-                f"Preprocessing(channel='zca'), no direction to sphere. Drop them before the call.",
+                f"Preprocessing(channel_transform='zca'), no direction to sphere. Drop them before the call.",
                 UserWarning, stacklevel=user_stacklevel())
         live_index = np.setdiff1d(np.arange(len(std)), constant)
         live, live_mean = std[live_index], mean[live_index]
@@ -188,7 +188,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"{warn_offset_above:g}) of their standard deviations from zero. The networks receive the rows in "
                     f"single precision. Single precision resolves the variation of such a channel only coarsely, "
                     f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
-                    f"while the data are in double precision, or set Preprocessing(channel='zscore'), which "
+                    f"while the data are in double precision, or set Preprocessing(channel_transform='zscore'), which "
                     f"centres each channel before the rows are built.",
                     UserWarning, stacklevel=user_stacklevel())
             tied, ratio = _shapes(_channel_view(data[:check_first_rows]).astype(float)[:, live_index], live)
@@ -209,7 +209,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"{_channels(heavy).capitalize()} of {name} have heavy tails. In each, the standard deviation "
                     f"exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) interquartile ranges. Scaling divides by the "
                     f"standard deviation, which the extreme values set, so most values of such a channel end up "
-                    f"close together. Preprocessing(channel='copula') maps each channel through its ranks to a "
+                    f"close together. Preprocessing(channel_transform='copula') maps each channel through its ranks to a "
                     f"normal distribution before the rows are built, which leaves every quantity unchanged.",
                     UserWarning, stacklevel=user_stacklevel())
         if rate and series and live.size and len(data) > 2:
@@ -219,7 +219,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             line += f", own past predicts up to {share:.1%} of a channel's variance"
             if share > warn_predictable_fraction_above and 'time' not in asked:
                 line += (" (a large conditioning term, of which the rate is a small residual; "
-                         "Preprocessing(time='ar') removes it and leaves the rate unchanged)")
+                         "Preprocessing(time_transform='ar') removes it and leaves the rate unchanged)")
         parts.append(line)
     if parts:
         logger.info(f"Data check for {quantity}: " + "; ".join(parts) + "."
@@ -230,7 +230,7 @@ def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_
     """The warning for a stream that its encoder leaves as it is while its channels sit far from unit scale,
     or far from zero."""
     remedy = ("Model(input_scaling='auto'), the default, centres and scales each channel of a continuous stream "
-              "inside the network. Preprocessing(channel='zscore') does so before the rows are built. Both leave "
+              "inside the network. Preprocessing(channel_transform='zscore') does so before the rows are built. Both leave "
               "every quantity unchanged.")
     if not 1.0 / warn_scale_factor_above <= typical <= warn_scale_factor_above:
         warnings.warn(

@@ -1,7 +1,7 @@
 # neural_mi/preprocessing.py
 """Changes to the streams before rows are built, made only when asked.
 
-``Preprocessing(channel=..., time=...)`` transforms each continuous stream (X,
+``Preprocessing(channel_transform=..., time_transform=...)`` transforms each continuous stream (X,
 Y and W apart) before the library builds rows from it. A channel transform acts
 across a stream's channels at each time point, a time transform along each
 channel's time axis. The built-in ones are invertible, so they leave the
@@ -276,24 +276,25 @@ def _resolve(value, table: Dict[str, type], domain: str) -> Optional[Transform]:
         return None
     if isinstance(value, str):
         if value not in table:
-            raise ValueError(f"Preprocessing({domain}={value!r}) is not a {domain} transform. Use one of "
+            raise ValueError(f"Preprocessing({domain}_transform={value!r}) is not a {domain} transform. Use one of "
                              f"{sorted(table)}, or a Transform of your own.")
         return table[value]()
     if isinstance(value, type) and issubclass(value, Transform):
         value = value()
     if not isinstance(value, Transform):
-        raise TypeError(f"Preprocessing({domain}=...) takes a name or a Transform, got {type(value).__name__}.")
+        raise TypeError(f"Preprocessing({domain}_transform=...) takes a name or a Transform, got "
+                        f"{type(value).__name__}.")
     if value.domain != domain:
-        raise ValueError(f"Preprocessing({domain}=...) got {value.label}, whose domain is {value.domain!r}. "
-                         f"Pass it as Preprocessing({value.domain}=...).")
+        raise ValueError(f"Preprocessing({domain}_transform=...) got {value.label}, whose domain is "
+                         f"{value.domain!r}. Pass it as Preprocessing({value.domain}_transform=...).")
     return value
 
 
 def resolve(preprocessing) -> Dict[str, Optional[Transform]]:
     """The transforms a ``Preprocessing`` asks for, by domain: ``{'time': ..., 'channel': ...}``."""
     settings = preprocessing.settings() if hasattr(preprocessing, 'settings') else dict(preprocessing or {})
-    return {'time': _resolve(settings.get('time'), TIME_TRANSFORMS, 'time'),
-            'channel': _resolve(settings.get('channel'), CHANNEL_TRANSFORMS, 'channel')}
+    return {'time': _resolve(settings.get('time_transform'), TIME_TRANSFORMS, 'time'),
+            'channel': _resolve(settings.get('channel_transform'), CHANNEL_TRANSFORMS, 'channel')}
 
 
 def describe(preprocessing) -> Optional[Dict[str, str]]:
@@ -375,7 +376,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
                 UserWarning, stacklevel=user_stacklevel())
     if transforms['time'] is not None and not rate:
         warnings.warn(
-            f"Preprocessing(time={transforms['time'].label!r}) filters each channel by its own past, which "
+            f"Preprocessing(time_transform={transforms['time'].label!r}) filters each channel by its own past, which "
             f"changes what {quantity} measures. Only the rate quantities ({', '.join(RATE_QUANTITIES)}) "
             f"are unchanged by it, in the limit of long windows.",
             UserWarning, stacklevel=user_stacklevel())
@@ -387,7 +388,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         processor = processors.get(name)
         if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
             kind = processor or 'spike'
-            settings = ("its bin_size and convert_counts_to_rates" if kind == 'spike' else "its encoding")
+            settings = ("its bin_size and convert_counts_to_rates" if kind == 'spike' else "its encoding_method")
             warnings.warn(
                 f"Preprocessing leaves {name}, a nmi.{SIGNALS[kind].__name__}() signal, as it is. The "
                 f"settings of its record ({settings}) set the values of its rows."
@@ -398,7 +399,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         array = _as_array(data)
         if array.ndim > 2 and transforms['time'] is not None:
             warnings.warn(
-                f"Preprocessing(time=...) leaves {name} as it is in time: it arrived as rows built "
+                f"Preprocessing(time_transform=...) leaves {name} as it is in time: it arrived as rows built "
                 f"already, {tuple(array.shape)}, and has no single series to filter. Pass the series, so "
                 f"that the window of the call or a named quantity builds the rows.",
                 UserWarning, stacklevel=user_stacklevel())

@@ -64,16 +64,16 @@ def relabel_categorical_data(data) -> np.ndarray:
 
 
 def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int) -> None:
-    """Warn when ``encoding='full_trajectory'`` gives a window more columns than ``warn_encoding_width_above``. The
+    """Warn when ``encoding_method='full_trajectory'`` gives a window more columns than ``warn_encoding_width_above``. The
     window has one column for each category and sample. Both routes of a row plan call it."""
     width = n_categories * samples
     if width > warn_encoding_width_above:
         warnings.warn(
-            f"CategoricalWindowDataset: encoding='full_trajectory' will produce "
+            f"CategoricalWindowDataset: encoding_method='full_trajectory' will produce "
             f"a {width}-dimensional input per window "
             f"({n_categories} categories × ~{samples} timesteps), which is wider than "
             f"warn_encoding_width_above={warn_encoding_width_above}. "
-            f"Consider encoding='majority_vote' for large windows.",
+            f"Consider encoding_method='majority_vote' for large windows.",
             UserWarning, stacklevel=user_stacklevel()
         )
 
@@ -92,7 +92,7 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     sample gives zeros.
     """
     if encoding not in ENCODINGS:
-        raise ValueError(f"Unknown encoding '{encoding}'. Expected 'majority_vote', 'probability' or "
+        raise ValueError(f"Unknown encoding_method '{encoding}'. Expected 'majority_vote', 'probability' or "
                          f"'full_trajectory'.")
     present = labels >= 0
     one_hot = F.one_hot(labels.clamp(min=0).long(), num_classes=n_categories).float() * present.unsqueeze(-1)
@@ -139,9 +139,9 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"Received {len(self.time_vector)} time points and {self.data_orig.shape[0]} data points"
             )
         
-        # Total one-hot encoded dimensions. How wide encoding='full_trajectory' makes a window's input is
+        # Total one-hot encoded dimensions. How wide encoding_method='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
-        self.encoding = settings['encoding']
+        self.encoding = settings['encoding_method']
         self.n_categories = self.data_orig.max() + 1
         self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
@@ -164,7 +164,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         of a window under ``'full_trajectory'``. Requires an attached window manager."""
         if self.window_manager is None:
             raise RuntimeError("Cannot move data to windows: Window manager not initialized")
-        logger.debug(f"CategoricalWindowDataset: using encoding='{self.encoding}'")
+        logger.debug(f"CategoricalWindowDataset: using encoding_method='{self.encoding}'")
         by_slot = self.encoding == 'full_trajectory'
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),

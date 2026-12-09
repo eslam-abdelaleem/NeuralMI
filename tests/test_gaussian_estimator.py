@@ -107,7 +107,7 @@ def test_behind_the_copula_transform_it_reads_a_heavy_tail():
     exact = -0.5 * np.log2(1 - np.corrcoef(x, y)[0, 1] ** 2)
     heavy = np.exp(4 * x)[:, None].astype(np.float32)
     copula = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32),
-                                     preprocessing=nmi.Preprocessing(channel='copula'), **GAUSSIAN))
+                                     preprocessing=nmi.Preprocessing(channel_transform='copula'), **GAUSSIAN))
     raw = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32), **GAUSSIAN))
     assert copula.mi_estimate == pytest.approx(exact, abs=0.03)
     assert raw.mi_estimate < exact - 0.2

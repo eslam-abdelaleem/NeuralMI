@@ -1,6 +1,6 @@
 """Changes to the data before rows are built are opt-in, and the data check changes nothing.
 
-``Preprocessing(channel=..., time=...)`` transforms each continuous stream, X, Y
+``Preprocessing(channel_transform=..., time_transform=...)`` transforms each continuous stream, X, Y
 and W apart. The channel transforms are invertible and leave every quantity
 unchanged; autoregressive whitening leaves the rate quantities unchanged and
 warns elsewhere. Spike-time and categorical streams take neither, and rows
@@ -90,14 +90,14 @@ class TestApplying:
 
     def test_channel_transforms_remove_the_units(self):
         x = np.random.default_rng(7).standard_normal((400, 3)).astype(np.float32)
-        a = apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel='zscore'), quantity='q', rate=False)
-        b = apply_preprocessing({'x': x * 1e3}, {}, nmi.Preprocessing(channel='zscore'), quantity='q', rate=False)
+        a = apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
+        b = apply_preprocessing({'x': x * 1e3}, {}, nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
         assert a['x'].dtype == np.float32 and np.allclose(a['x'], b['x'], atol=1e-5)
 
     def test_rows_passed_in_take_the_channel_transform_only(self):
         rows = torch.randn(50, 2, 5) * 100
         (out,), messages = _caught(lambda: apply_preprocessing(
-            {'x': rows}, {}, nmi.Preprocessing(channel='zscore', time='ar'), quantity='q', rate=True).values())
+            {'x': rows}, {}, nmi.Preprocessing(channel_transform='zscore', time_transform='ar'), quantity='q', rate=True).values())
         assert torch.is_tensor(out) and out.shape == rows.shape
         assert np.allclose(out.permute(0, 2, 1).reshape(-1, 2).std(dim=0, unbiased=False).numpy(), 1, atol=1e-4)
         assert any('leaves x as it is in time' in m for m in messages)
@@ -105,20 +105,20 @@ class TestApplying:
     def test_spike_and_categorical_streams_take_nothing(self):
         spikes = [np.sort(np.random.default_rng(8).uniform(0, 10, 50))]
         out, messages = _caught(apply_preprocessing, {'x': spikes}, {'x': 'spike'},
-                                nmi.Preprocessing(channel='zscore'), quantity='q', rate=False)
+                                nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
         assert out['x'] is spikes
         assert any("a nmi.Spikes() signal, as it is" in m and "input_scaling='auto'), the default" in m for m in messages)
 
     def test_a_time_transform_warns_outside_the_rate_quantities(self):
         x = _ar2()
-        _, rate = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(time='ar'), quantity='q', rate=True)
-        _, other = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(time='ar'), quantity='q', rate=False)
+        _, rate = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(time_transform='ar'), quantity='q', rate=True)
+        _, other = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(time_transform='ar'), quantity='q', rate=False)
         assert not any('changes what' in m for m in rate)
         assert any('changes what q measures' in m for m in other)
 
     def test_a_cut_by_pca_warns(self):
         x = np.random.default_rng(9).standard_normal((300, 4))
-        out, messages = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(channel=PCA(n_components=2)),
+        out, messages = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(channel_transform=PCA(n_components=2)),
                                 quantity='q', rate=False)
         assert out['x'].shape == (300, 2) and any('PCA keeps 2 of the 4 components of x' in m for m in messages)
 
@@ -128,13 +128,13 @@ class TestApplying:
                 return data ** 2
 
         x = np.random.default_rng(10).standard_normal((100, 2))
-        out, messages = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(channel=Square()),
+        out, messages = _caught(apply_preprocessing, {'x': x}, {}, nmi.Preprocessing(channel_transform=Square()),
                                 quantity='q', rate=False)
         assert np.allclose(out['x'], x ** 2) and any('a transform of your own' in m for m in messages)
         with pytest.raises(ValueError, match="whose domain is 'channel'"):
-            apply_preprocessing({'x': x}, {}, nmi.Preprocessing(time=Square()), quantity='q', rate=False)
+            apply_preprocessing({'x': x}, {}, nmi.Preprocessing(time_transform=Square()), quantity='q', rate=False)
         with pytest.raises(ValueError, match='not a channel transform'):
-            apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel='whiten'), quantity='q', rate=False)
+            apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel_transform='whiten'), quantity='q', rate=False)
 
 
 class TestThroughTheCalls:
@@ -150,7 +150,7 @@ class TestThroughTheCalls:
         monkeypatch.setattr(run_module, 'produce', capture)
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
-            nmi.mi(x, x, preprocessing=nmi.Preprocessing(channel='zscore'), show_progress=False)
+            nmi.mi(x, x, preprocessing=nmi.Preprocessing(channel_transform='zscore'), show_progress=False)
         # run() hands the producer the plan of the call, whose rows are the transformed series.
         rows = seen['x'].rows()['windows']['x']
         assert np.allclose(np.asarray(rows).std(axis=0), 1, atol=1e-4)
@@ -158,24 +158,24 @@ class TestThroughTheCalls:
     def test_the_call_records_what_it_applied(self):
         x = np.random.default_rng(12).standard_normal((300, 2))
         result = nmi.mi(x, x + np.random.default_rng(13).standard_normal((300, 2)),
-                        estimator=nmi.Estimator(name='ksg'), preprocessing=nmi.Preprocessing(channel='copula'),
+                        estimator=nmi.Estimator(name='ksg'), preprocessing=nmi.Preprocessing(channel_transform='copula'),
                         show_progress=False)
         assert result.params['preprocessing'] == {'channel': 'copula'}
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
         result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
-                                   preprocessing=nmi.Preprocessing(time='ar'))
+                                   preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
         _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator(name='ksg'), show_progress=False,
-                              preprocessing=nmi.Preprocessing(time='ar'))
+                              preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert any('changes what active_information_storage() measures' in m for m in messages)
 
     def test_transfer_entropy_takes_it_as_a_rate_quantity(self):
         x, y = _ar2(seed=3), _ar2(seed=4)
         result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator(name='ksg'),
-                                   show_progress=False, preprocessing=nmi.Preprocessing(time='ar'))
+                                   show_progress=False, preprocessing=nmi.Preprocessing(time_transform='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m for m in messages)
 
@@ -195,9 +195,9 @@ class TestTheCheck:
     def test_it_warns_about_units_unless_a_channel_transform_is_set(self):
         x = np.random.default_rng(15).standard_normal((200, 2)) * 1e3
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False)
-        assert any('typical scale of' in m and "Preprocessing(channel='zscore')" in m for m in messages)
+        assert any('typical scale of' in m and "Preprocessing(channel_transform='zscore')" in m for m in messages)
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
-                              preprocessing=nmi.Preprocessing(channel='zscore'))
+                              preprocessing=nmi.Preprocessing(channel_transform='zscore'))
         assert not any('typical scale' in m for m in messages)
 
     def test_its_report_names_the_own_past_for_a_rate_quantity(self, caplog):
@@ -205,7 +205,7 @@ class TestTheCheck:
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             check_streams({'x': x, 'y': x}, {}, quantity="mode='transfer'", rate=True)
         assert "Data check for mode='transfer'" in caplog.text
-        assert 'own past predicts up to' in caplog.text and "Preprocessing(time='ar')" in caplog.text
+        assert 'own past predicts up to' in caplog.text and "Preprocessing(time_transform='ar')" in caplog.text
 
     def test_it_changes_nothing(self):
         x = np.random.default_rng(16).standard_normal((100, 2)) * 1e3
@@ -297,7 +297,7 @@ class TestTheCheckSettings:
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             check_streams({'x': x, 'y': x}, {}, quantity="mode='transfer'", rate=True,
                           preprocessing=nmi.Preprocessing(warn_predictable_fraction_above=1.0))
-        assert 'own past predicts up to' in caplog.text and "Preprocessing(time='ar')" not in caplog.text
+        assert 'own past predicts up to' in caplog.text and "Preprocessing(time_transform='ar')" not in caplog.text
 
     def test_sample_rows(self):
         from neural_mi.analysis.estimate import _report_rows
@@ -387,7 +387,7 @@ class TestTheChecksOfInputScaling:
     def test_heavy_tails_suggest_the_copula(self):
         rng = np.random.default_rng(35)
         heavy = [m for m in self._messages(np.exp(1.5 * rng.standard_normal((2000, 2)))) if 'heavy tails' in m]
-        assert heavy and "Preprocessing(channel='copula')" in heavy[0] and 'warn_heavy_tail_above=1.5' in heavy[0]
+        assert heavy and "Preprocessing(channel_transform='copula')" in heavy[0] and 'warn_heavy_tail_above=1.5' in heavy[0]
         assert not any('heavy tails' in m for m in self._messages(rng.standard_normal((2000, 2))))
         assert not any('heavy tails' in m for m in self._messages(np.exp(1.5 * rng.standard_normal((2000, 2))),
                                                                   warn_heavy_tail_above=10.0))
@@ -398,7 +398,7 @@ class TestTheChecksOfInputScaling:
         x = np.exp(1.5 * rng.standard_normal((2000, 2)))
         _, messages = _caught(nmi.mi, x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                               training=nmi.Training(max_epochs=1), show_progress=False, seed=0,
-                              preprocessing=nmi.Preprocessing(channel='copula'))
+                              preprocessing=nmi.Preprocessing(channel_transform='copula'))
         assert not any('heavy tails' in m for m in messages)
 
 

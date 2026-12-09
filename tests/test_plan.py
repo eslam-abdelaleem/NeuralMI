@@ -114,9 +114,9 @@ class TestSettingsResolvedOnce:
         x, y = rng.standard_normal((600, 1)), rng.standard_normal((600, 1))
         w = rng.integers(0, 3, (600, 1))
         nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y),
-                                    nmi.Categorical(w, encoding='probability'), window_size=10,
+                                    nmi.Categorical(w, encoding_method='probability'), window_size=10,
                                     estimator=nmi.Estimator(name='ksg'), show_progress=False)
-        assert seen[0]['w'].params['encoding'] == 'probability'
+        assert seen[0]['w'].params['encoding_method'] == 'probability'
 
 class TestFitsPerStream:
 

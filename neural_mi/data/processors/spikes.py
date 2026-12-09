@@ -72,7 +72,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
             data holds one array of spike times for each neuron. The windower reads ``padding_value``,
             ``drop_bursty_neurons``, ``burst_factor``, ``max_spikes_per_window``,
-            ``n_seconds``, ``drop_empty_windows`` and ``start_pad_fraction`` (``reference/PARAMETERS.md``).
+            ``duration``, ``drop_empty_windows`` and ``start_pad_fraction`` (``reference/PARAMETERS.md``).
             A slot holds the time of its spike since the start of the window plus ``start_pad_fraction``
             of the window. A slot without a spike holds ``padding_value``.
         window_manager : WindowManager, optional
@@ -98,7 +98,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
         self.burst_factor = settings['burst_factor']
         self._excluded_neurons = []
         self._max_spikes_cap = settings['max_spikes_per_window']
-        self._n_seconds = settings['n_seconds']
+        self._n_seconds = settings['duration']
         self.start_pad_fraction = settings['start_pad_fraction']
 
         if window_manager is not None:
@@ -157,7 +157,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
     def get_temporal_extent(self):
         """Return (t_start, t_end) of the spike data.
 
-        When ``n_seconds`` was specified at construction, it is used as
+        When ``duration`` was specified at construction, it is used as
         ``t_end`` instead of the time of the last observed spike, allowing
         the window manager to cover the full recording even if the recording
         extends beyond the final spike.

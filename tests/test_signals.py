@@ -56,7 +56,7 @@ class TestARecord:
     def test_it_holds_its_data_and_its_settings(self):
         spike_times = _spikes()
         spikes = nmi.Spikes(spike_times, bin_size=0.01)
-        assert spikes.data is spike_times and spikes.bin_size == 0.01 and spikes.n_seconds is None
+        assert spikes.data is spike_times and spikes.bin_size == 0.01 and spikes.duration is None
         assert spikes.settings() == {'bin_size': 0.01}
 
     def test_it_prints_its_kind_its_size_and_the_settings_that_are_set(self):

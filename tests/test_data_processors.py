@@ -107,7 +107,7 @@ class TestTheChecksAreProcessorSettings:
         for width, warned in ((100, False), (20, True)):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                create_dataset(nmi.Categorical(data, encoding='full_trajectory', warn_encoding_width_above=width), nmi.Categorical(data.copy()), window_size=10)
+                create_dataset(nmi.Categorical(data, encoding_method='full_trajectory', warn_encoding_width_above=width), nmi.Categorical(data.copy()), window_size=10)
             assert any('warn_encoding_width_above' in str(w.message) for w in caught) == warned
 
     def test_max_encoding_width(self):
@@ -117,7 +117,7 @@ class TestTheChecksAreProcessorSettings:
             settings = {} if width is None else {'warn_encoding_width_above': width}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical', encoding='full_trajectory',
+                CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical', encoding_method='full_trajectory',
                                                  **settings), window_manager=wm)
             messages = [str(w.message) for w in caught if 'full_trajectory' in str(w.message)]
             assert bool(messages) == warned
@@ -540,7 +540,7 @@ class TestCreateDatasetDiagnostics:
     @staticmethod
     def _mixed_pair():
         spikes = [np.sort(np.random.uniform(0, 50, 40)) for _ in range(4)]
-        return create_dataset(nmi.Spikes(spikes, n_seconds=50), nmi.Continuous(np.random.randn(50, 2), sample_rate=1.0), window_size=1.0, step_size=1.0)
+        return create_dataset(nmi.Spikes(spikes, duration=50), nmi.Continuous(np.random.randn(50, 2), sample_rate=1.0), window_size=1.0, step_size=1.0)
 
     def test_a_kind_passed_as_a_signal_names_the_record(self):
         # create_dataset(x, 'continuous') lands the kind in the second signal. The message names the signal and
@@ -673,12 +673,12 @@ def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
 
 
 def test_binned_spikes_read_n_seconds_like_the_padded_form():
-    """With drop_empty_windows=False and n_seconds past the last spike, both forms build the same windows,
+    """With drop_empty_windows=False and duration past the last spike, both forms build the same windows,
     and the windows after the last spike hold zero counts."""
     x, y = _spikes_ending_early(0), _spikes_ending_early(1)
     built = {}
     for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
-        p = {'drop_empty_windows': False, **extra, 'n_seconds': 20.0}
+        p = {'drop_empty_windows': False, **extra, 'duration': 20.0}
         built[form] = create_dataset(nmi.Spikes(x, **p), nmi.Spikes(y, **p), window_size=1.0, step_size=1.0)
     assert built['padded'].x_data.shape[0] == 20
     assert built['binned'].x_data.shape[0] == 20
@@ -686,7 +686,7 @@ def test_binned_spikes_read_n_seconds_like_the_padded_form():
 
 
 def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
-    """Without n_seconds the extent is still the last spike, as in the padded form."""
+    """Without duration the extent is still the last spike, as in the padded form."""
     x, y = _spikes_ending_early(0), _spikes_ending_early(1)
     n = {}
     for form, extra in (('padded', {}), ('binned', {'bin_size': 0.1})):
@@ -773,7 +773,7 @@ def test_spikes_take_no_timestamps():
 
 
 class TestTrajectoryPlacesALabelAtItsTime:
-    """``encoding='full_trajectory'`` gives every sample period of a window a slot. A label goes into the
+    """``encoding_method='full_trajectory'`` gives every sample period of a window a slot. A label goes into the
     slot that its timestamp falls in, so a label after a gap keeps its place in time."""
 
     @staticmethod
@@ -789,8 +789,8 @@ class TestTrajectoryPlacesALabelAtItsTime:
         return (np.arange(60) % 3).reshape(-1, 1), np.arange(60) * 0.1
 
     def _first_window(self, labels, times):
-        dataset = create_dataset(nmi.Categorical(labels, timestamps=times, encoding='full_trajectory'),
-                                 nmi.Categorical(labels.copy(), timestamps=times, encoding='full_trajectory'),
+        dataset = create_dataset(nmi.Categorical(labels, timestamps=times, encoding_method='full_trajectory'),
+                                 nmi.Categorical(labels.copy(), timestamps=times, encoding_method='full_trajectory'),
                                  window_size=1.0)
         return dataset.x_data[0, 0].numpy()
 
@@ -815,6 +815,6 @@ class TestTrajectoryPlacesALabelAtItsTime:
     def test_a_window_that_starts_between_two_samples(self):
         labels, times = self._recording()
         manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
-        dataset = CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding='full_trajectory'), window_manager=manager)
+        dataset = CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding_method='full_trajectory'), window_manager=manager)
         # The window from 0.05 s to 1.05 s takes the samples stamped 0.1 s to 1.0 s.
         assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [1, 2, 0, 1, 2, 0, 1, 2, 0, 1]

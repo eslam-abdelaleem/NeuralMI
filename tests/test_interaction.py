@@ -437,7 +437,7 @@ class TestInteractionShiftWindowsMixedTypes:
         w = labels.astype('int64')
         y = np.random.randn(T, 2).astype('float32')
         results = nmi.interaction_information(
-            nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w, encoding='full_trajectory'),
+            nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w, encoding_method='full_trajectory'),
             window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,

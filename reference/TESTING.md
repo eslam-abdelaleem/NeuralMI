@@ -102,7 +102,7 @@ Each file covers one functional area. Run
 | `test_augmentations.py` | each augmentation's effect and shape contract, the spatial-on-3-D warning, custom callables, application order, and the boolean shortcuts |
 | `test_empty_windows.py` | `drop_empty_windows`, its independence from the continuous coverage rule, retention reporting, and the mixed-unit warning |
 | `test_rows.py` | how rows lie in time: the geometry each builder records, the split's leak checks, the rigorous chunks and the block shuffle that use it, the phase shifter of strided rows, and the identity of the rows each task reports |
-| `test_preprocessing.py` | `Preprocessing(channel=..., time=...)` on each continuous stream apart: the channel transforms leave every quantity unchanged, whitening leaves the rate quantities unchanged and warns elsewhere, spike-time and categorical streams take neither, and the data check changes nothing, takes its thresholds from `Preprocessing(...)`, reports which streams the encoders scale and warns about the data that scaling does not suit |
+| `test_preprocessing.py` | `Preprocessing(channel_transform=..., time_transform=...)` on each continuous stream apart: the channel transforms leave every quantity unchanged, whitening leaves the rate quantities unchanged and warns elsewhere, spike-time and categorical streams take neither, and the data check changes nothing, takes its thresholds from `Preprocessing(...)`, reports which streams the encoders scale and warns about the data that scaling does not suit |
 
 ### Generators and oracles
 

@@ -63,13 +63,13 @@ class _SmoothPair:
 @pytest.mark.slow
 def test_the_rate_of_a_smooth_process_after_whitening():
     """The conditioning term of mi_rate on smooth data is several nats and the rate a small residual of it,
-    which the networks read poorly: without whitening one run read high and others 0. After `time='ar'`
+    which the networks read poorly: without whitening one run read high and others 0. After `time_transform='ar'`
     the default call reads within 30% of the exact rate. The test this replaces ran an easy process with a
     GRU and accepted +/- 0.5 bits on a 0.85-bit target."""
     pair = _SmoothPair()
     x, y = pair.sample(20000, seed=0)
     exact = pair.rate_bits()
-    r = _quiet(nmi.mi_rate, x, y, history_window=5, half_window_x=20, preprocessing=nmi.Preprocessing(time='ar'), seed=0)
+    r = _quiet(nmi.mi_rate, x, y, history_window=5, half_window_x=20, preprocessing=nmi.Preprocessing(time_transform='ar'), seed=0)
     assert abs(r.mi_estimate - exact) < 0.3 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
 
 
@@ -78,7 +78,7 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     thousandth of it."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
-    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel='zscore'),
+    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='zscore'),
                      split=nmi.Split(split_method='random'), seed=0).mi_estimate
               for scale in (1.0, 1e3, 1e-3)]
     # The three scales reach the network as the same values up to float rounding,

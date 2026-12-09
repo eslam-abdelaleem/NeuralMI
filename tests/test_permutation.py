@@ -329,7 +329,7 @@ class TestSpikePermutationShuffle:
     def test_spike_population_extent_uses_n_seconds_when_set(self):
         from neural_mi.data.check import _spike_population_extent
         y_data = [np.array([1.0, 2.0]), np.array([3.0])]
-        t_start, t_end = _spike_population_extent(y_data, {'processor_params_x': {'n_seconds': 100.0}})
+        t_start, t_end = _spike_population_extent(y_data, {'processor_params_x': {'duration': 100.0}})
         assert (t_start, t_end) == (1.0, 100.0)
 
     def test_spike_population_extent_infers_from_spikes_without_n_seconds(self):
