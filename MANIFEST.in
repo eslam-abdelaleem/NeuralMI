@@ -1,0 +1,9 @@
+# The source distribution holds the package, pyproject.toml and the four files below (P-04 of the plan).
+include CHANGELOG.md CITATION.cff LICENSE README.md
+# The files of the development do not ship: the plan, the rules of a session, the ideas file, the tutorial data
+# and the built documentation.
+prune plan
+exclude CLAUDE.md IDEAS.md
+prune tutorials/data
+prune docs/_build
+global-exclude __pycache__ *.py[cod]

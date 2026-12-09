@@ -71,3 +71,57 @@ jobs:
       - name: Test with pytest
         run: pytest
 
+  package:
+    # The wheel and the source distribution as PyPI would receive them (P-04 of the plan).
+    name: Build, check and install the archives
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel and the source distribution
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build
+
+      - name: Check the archives
+        run: twine check --strict dist/*
+
+      - name: List the archives and refuse a file that should not ship
+        run: |
+          python - <<'PY'
+          import pathlib
+          import tarfile
+          import zipfile
+
+          shipped = {}
+          for path in sorted(pathlib.Path("dist").iterdir()):
+              if path.suffix == ".whl":
+                  names = zipfile.ZipFile(path).namelist()
+              else:
+                  # A path in the source distribution starts with the folder neural_mi-<version>/.
+                  names = [n.split("/", 1)[1] for n in tarfile.open(path).getnames() if "/" in n]
+              shipped[path.name] = names
+              print(path.name)
+              print("\n".join("  " + name for name in sorted(names)))
+          left_out = ("plan/", "CLAUDE.md", "IDEAS.md", "tutorials/data/", "docs/_build/", "paper.md", "paper.bib")
+          wrong = [f"{archive}: {name}" for archive, names in shipped.items() for name in names
+                   if name.startswith(left_out)]
+          assert not wrong, "files that should not ship:\n" + "\n".join(wrong)
+          sdist = next(names for archive, names in shipped.items() if archive.endswith(".tar.gz"))
+          missing = [name for name in ("CHANGELOG.md", "CITATION.cff", "LICENSE", "README.md") if name not in sdist]
+          assert not missing, f"the source distribution lacks {missing}"
+          PY
+
+      - name: Install the wheel in a clean environment and import it
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/python -m pip install --upgrade pip
+          /tmp/clean/bin/python -m pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/python -c "import neural_mi as nmi; print(nmi.__version__, nmi.__file__)"

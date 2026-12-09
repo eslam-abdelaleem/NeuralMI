@@ -1452,6 +1452,8 @@ The source distribution was never built, and the repository has no `MANIFEST.in`
 
 **Done when.** The job passes and the listing contains no file that should not ship.
 
+**As executed.** `MANIFEST.in` includes `CHANGELOG.md`, `CITATION.cff`, `LICENSE` and `README.md`. It prunes `plan`, `tutorials/data` and `docs/_build` and excludes `CLAUDE.md` and `IDEAS.md`. The job `package` of `tests.yml` runs on Python 3.12. It builds both archives with `python -m build`, runs `twine check --strict` and lists every file of both archives in its log. A short script fails the job when an archive holds a file under `plan/`, `tutorials/data/` or `docs/_build/`, or the file `CLAUDE.md`, `IDEAS.md`, `paper.md` or `paper.bib`. It also fails when the source distribution lacks one of the four files. The script failed on a pair of test archives with a file of `plan/` and passed on a clean pair. The job then installs the wheel in a new virtual environment and imports the package outside the repository. `build` and `twine` are not installed in the environment of the session, so the job ran first at the push at the end of phase A.
+
 ### P-05 Publish from a tag
 
 **When.** After P-04.

@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: a check of the archives that PyPI would receive (P-04)
+
+`MANIFEST.in` says what the source distribution holds beside the package: the changelog, the citation file, the licence and the README. It leaves out the plan, `CLAUDE.md`, `IDEAS.md`, the tutorial data and the built documentation. A new job of `tests.yml` builds the wheel and the source distribution and runs `twine check --strict` on them. It lists both archives and fails on a file that should not ship or on a file that the source distribution lacks. It then installs the wheel in a clean environment and imports it.
+
 ### Changed: the version is written once (P-02)
 
 The version was written by hand in `pyproject.toml`, in `neural_mi/__init__.py` and in `CITATION.cff`. `pyproject.toml` now declares it dynamic and reads `neural_mi.__version__`. The documentation already read it there. `CITATION.cff` keeps its own copy, because GitHub reads that file on its own. A test of `tests/test_docs_drift.py` fails when the two differ.
