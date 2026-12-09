@@ -136,7 +136,7 @@ after any transform, whether or not it asks for one.
 | `embedding_dim_y` | X's | Y's embedding size. |
 | `hidden_dim_y` | X's | Y's hidden width. A list sets each layer of Y's encoder and overrides `n_layers_y`. The call warns as it does for `hidden_dim`. An empty list `[]` gives Y a linear encoder, as `n_layers_y=0` does. |
 | `n_layers_y` | X's | Y's depth. 0 gives Y a linear encoder, as `n_layers=0` does for X. Y's encoder does not read it beside a list of widths. The list is `hidden_dim_y`, or `hidden_dim` where `hidden_dim_y` is unset. |
-| `critic_type` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `mode='dimensionality'` uses `'hybrid'` when unset. |
+| `critic_type` | `'separable'` | How the embeddings are scored: `'separable'` (dot product), `'concat'` (one network on the joined inputs) or `'hybrid'` (separate embeddings scored by a small network on their concatenation). `dimensionality()` uses `'hybrid'` when unset. |
 | `hidden_dim_head` | `None` | Width of the head of the hybrid critic. `None` takes `min(64, hidden_dim)`, with the last width of a list and with 64 for an empty list. A list sets each hidden layer of the head and overrides `n_layers_head`. The call warns as it does for `hidden_dim`. The head needs at least one hidden layer, so an empty list for this setting is refused. |
 | `n_layers_head` | `None` | Depth of the head of the hybrid critic. `None` takes `max(1, n_layers - 1)`. |
 | `kernel_size` | `3` | Kernel width of the CNN, CNN2D and TCN encoders. |
@@ -230,7 +230,7 @@ after any transform, whether or not it asks for one.
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
 | `gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. |
-| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: in `mode='lag'`, in transfer entropy, with `rigorous=True`, with a dimensionality `lag`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the named quantities that build their own rows. |
+| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: with a `lag`, in transfer entropy, with `rigorous=True`, with the lagged split of `dimensionality()`, for records of a signal, for the windows of plain arrays (a window and a step of one sample keep the samples as the rows) and for the named quantities that build their own rows. |
 
 ## `Estimator`
 

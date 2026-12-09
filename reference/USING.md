@@ -46,14 +46,7 @@ print(result.mi_estimate)
 result.summary()
 ```
 
-`run()` sets aside 10% of the samples in contiguous blocks as held-out data and
-trains a critic network on the rest. After each epoch it evaluates the mutual
-information on the held-out blocks. It then smooths this held-out curve, picks
-the earliest epoch at which the curve reaches its top and reports the mutual
-information on the training samples at that epoch as `mi_estimate`. The value is
-in bits unless you ask for nats with `Output(units='nats')`.
-[THEORY.md](THEORY.md#the-reported-number) explains why the library reports the
-training value rather than the held-out one.
+`mi()` sets aside 10% of the samples in contiguous blocks as held-out data and trains a critic network on the rest. After each epoch it evaluates the mutual information on the held-out blocks. It then smooths this held-out curve, picks the earliest epoch at which the curve reaches its top and reports the mutual information on the training samples at that epoch as `mi_estimate`. The value is in bits unless you ask for nats with `Output(units='nats')`. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value rather than the held-out one.
 
 The held-out samples determine the epoch, so the library tells you when there are
 fewer of them than one training batch. The data check that runs before training
@@ -146,7 +139,7 @@ an exact round trip.
 
 ### Embeddings
 
-`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` with `pairwise=True` and `(split_id, embedding_dim, run_id)` in `dimensionality()`. Each entry contains `embeddings_x` and `embeddings_y`. `mode='dimensionality'` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
+`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` with `pairwise=True` and `(split_id, embedding_dim, run_id)` in `dimensionality()`. Each entry contains `embeddings_x` and `embeddings_y`. `dimensionality()` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
 
 Embeddings are available in the modes in which a repeat trains one network: `estimate`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
@@ -166,7 +159,7 @@ result = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': [16, 32]},
 result.runs[['embedding_dim', 'run_id', 'model_path']]
 ```
 
-Each path is recorded as `model_path` in the row of its network in `result.runs`, or in `details[config_id]['trainings']` where a repeat trains several networks. The path of a single saved network is `result.get('model_path')`. If you give a directory instead of a file name, the networks are saved under the generated name `neuralmi_<name>_<timestamp>.pt` with the same labels. `<name>` is the quantity of the call, such as `mi`, or the mode of a call of `run()`. A large grid or a rigorous ladder of whole networks can fill a disk, so a call that saves several networks warns before training and afterwards logs how many it saved and their total size. To keep one model, rerun the configuration you want on its own. Permutation trials are never saved.
+Each path is recorded as `model_path` in the row of its network in `result.runs`, or in `details[config_id]['trainings']` where a repeat trains several networks. The path of a single saved network is `result.get('model_path')`. If you give a directory instead of a file name, the networks are saved under the generated name `neuralmi_<name>_<timestamp>.pt` with the same labels. `<name>` is the quantity of the call, such as `mi`, or its analysis, such as `dimensionality`. A large grid or a rigorous ladder of whole networks can fill a disk, so a call that saves several networks warns before training and afterwards logs how many it saved and their total size. To keep one model, rerun the configuration you want on its own. Permutation trials are never saved.
 
 ---
 
@@ -359,7 +352,7 @@ result.mi_estimate                                   # TE from the source to the
 result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 ```
 
-Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `prediction_horizon` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `bidirectional=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
+Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `bidirectional=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
 `conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. `details[config_id]['n_samples']` gives the number of history windows that were built.
 
@@ -374,7 +367,7 @@ matrix = result.get('mi_matrix')
 result.plot()                                            # the matrix as a heatmap
 ```
 
-`pairwise` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. `pairwise=True` estimates the quantity for each pair of channels. `dataframe` has one row per pair with the values averaged over repeats. `mi_matrix` arranges these values as a matrix. Without a second signal, the pairs are the pairs of the channels of X. Each pair is then estimated once and written to both halves of a matrix with a zero diagonal, so adding the matrix to its transpose would double every entry. A list of pairs, as in `pairwise=[(0, 1), (2, 5)]`, estimates only the listed pairs. The other entries stay 0. `Output(channel_names_x=...)` labels the heatmap.
+`pairwise` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. `pairwise=True` estimates the quantity for each pair of channels. `dataframe` has one row per pair with the values averaged over repeats. `mi_matrix` arranges these values as a matrix. Without a second signal, the pairs are the pairs of the channels of X. Each pair is then estimated once and written to both halves of a matrix with a zero diagonal, so adding the matrix to its transpose would double every entry. A list of pairs, as in `pairwise=[(0, 1), (2, 5)]`, estimates only the listed pairs. The other entries stay 0. The `channel_names` of a record label the heatmap, as in `nmi.Continuous(x, channel_names=[...])`.
 
 Transfer entropy changes when the two channels change places. `transfer_entropy(x, history_window=5, pairwise=True)` takes one recording by position and estimates the transfer from channel `i` to channel `j` for every pair with `i < j`. The other half of the matrix stays 0 unless `bidirectional=True` also estimates the transfer from channel `j` to channel `i`. The columns of the pair are `channel_source` and `channel_target`. A list of pairs gives the direction of each pair, from its first channel to its second.
 
@@ -714,7 +707,7 @@ By default, `Training(shift_windows=True)` moves the windows of the training row
 
 | call | rows that the library cuts | rows passed in built already |
 |---|---|---|
-| `mi`, `conditional_mi`, `interaction_information` and the modes of `run()` | shifted | not shifted |
+| `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` | shifted | not shifted |
 | `transfer_entropy`, the other named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 
 On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.

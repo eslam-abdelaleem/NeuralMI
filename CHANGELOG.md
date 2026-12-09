@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the pages name no part of the API that phase A removed
+
+`reference/USING.md` named `run()`, `mode='dimensionality'`, `prediction_horizon` and `Output(channel_names_x=...)`. `reference/PARAMETERS.md` named `mode='dimensionality'` and `mode='lag'`. `reference/INTERNALS.md` named `mode='lag'` and `Lag(equalize_n=True)`. Each place now names the function, the argument or the setting of the finished library. A search of the pages for the removed names found them, because `tests/test_docs_drift.py` compares the names of tables and lists and reads no sentence. The paragraph of USING on the held-out data is now one line.
+
 ### Fixed: dimensionality() of one record
 
 `nmi.dimensionality(nmi.Spikes(spikes, bin_size=0.05), window_size=0.3)` failed with `AttributeError: 'list' object has no attribute 'shape'`. `nmi.dimensionality(nmi.Continuous(pos, timestamps=t), window_size=0.3)` failed with a mismatch of shapes. The review of phase A found both. Both failed in the same way in the form of the end of phase T. Y without data, the second half of the channels of X, now reads with the clock of X as well as with its processor and its settings. The halves of a list of spike trains are lists of spike trains. The lagged split gives both halves the times of the first half. It refuses spike times with the reason, because they have no samples to pair.
