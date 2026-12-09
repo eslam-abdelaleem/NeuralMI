@@ -16,11 +16,11 @@ def _components(result):
 
 # Minimal training params (dict kept for the engine-level estimate_terms test).
 _PARAMS = {
-    'n_epochs': 3, 'learning_rate': 1e-3, 'batch_size': 64,
+    'max_epochs': 3, 'learning_rate': 1e-3, 'batch_size': 64,
     'patience': 2, 'embedding_dim': 4, 'hidden_dim': 16, 'n_layers': 1,
 }
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
+_TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 N = 500  # samples
 
@@ -168,10 +168,10 @@ class TestConditionalMICategoricalW:
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=800,
                                                     window_size=window_size)
         model = Model(hidden_dim=32, embedding_dim=8, n_layers=1)
-        # shift_windows=False: mode='conditional' (the second call below) never
-        # reaches shift_windows, so leaving it at its default for the mode='estimate'
+        # use_random_window_offset=False: mode='conditional' (the second call below) never
+        # reaches use_random_window_offset, so leaving it at its default for the mode='estimate'
         # call would make `raw` and `conditioned` trained under different dynamics.
-        training = Training(n_epochs=40, patience=15, shift_windows=False)
+        training = Training(max_epochs=40, patience=15, use_random_window_offset=False)
 
         raw_estimates, conditioned_estimates = [], []
         for run_seed in range(3):
@@ -200,11 +200,11 @@ class TestConditionalMICategoricalW:
 
 
 class TestConditionalShiftWindows:
-    """shift_windows with a continuous W: one plan of X, W and Y, whose rows
+    """use_random_window_offset with a continuous W: one plan of X, W and Y, whose rows
     every term reads and one offset per epoch moves together."""
 
     def test_engages_silently_for_matching_continuous_pair(self):
-        """No warning: shift_windows must actually reach mode='conditional'
+        """No warning: use_random_window_offset must actually reach mode='conditional'
         when X and W are both 'continuous', not just stay silently inert."""
         np.random.seed(0)
         x = np.random.randn(3000, 2).astype('float32')
@@ -216,15 +216,15 @@ class TestConditionalShiftWindows:
             warnings.simplefilter('always')
             nmi.conditional_mi(
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift(self):
         """W as an exact copy of X carries no information beyond X, so
         I(XW;Y) should closely match I(W;Y) and CMI should be near zero with
-        shift_windows on. If X and W moved apart, W would look like new
+        use_random_window_offset on. If X and W moved apart, W would look like new
         information relative to X and inflate I(XW;Y)."""
         np.random.seed(0)
         torch.manual_seed(0)
@@ -235,14 +235,14 @@ class TestConditionalShiftWindows:
         results = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
             step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
             f"W=X exactly should make I(XW;Y)={details['mi_xw_y']:.3f} closely match "
             f"I(W;Y)={details['mi_w_y']:.3f}; a large gap suggests X and W moved apart "
-            f"under shift_windows."
+            f"under use_random_window_offset."
         )
         assert abs(results.mi_estimate) < 0.3, (
             f"CMI should be near zero when W=X exactly, got {results.mi_estimate:.3f}"
@@ -250,14 +250,14 @@ class TestConditionalShiftWindows:
 
 
 class TestConditionalShiftWindowsRigorous:
-    """shift_windows for conditional's rigorous=True path.
+    """use_random_window_offset for conditional's rigorous=True path.
 
         Mirrors TestConditionalShiftWindows through the gamma ladder (neural_mi/analysis/ladder.py), whose
         chunks are stretches of the raw streams that each task windows.
     """
 
     def test_engages_silently_for_matching_continuous_pair_rigorous(self):
-        """No warning: shift_windows must actually reach the rigorous=True
+        """No warning: use_random_window_offset must actually reach the rigorous=True
         sub-path of mode='conditional' when X and W are both 'continuous'."""
         np.random.seed(0)
         x = np.random.randn(3000, 2).astype('float32')
@@ -270,10 +270,10 @@ class TestConditionalShiftWindowsRigorous:
             nmi.conditional_mi(
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
                 rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
+                training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                 seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift_rigorous(self):
         """Correctness/desync check (rigorous=True path): W=X exactly should
@@ -290,7 +290,7 @@ class TestConditionalShiftWindowsRigorous:
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
             rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=10, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=10, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         # Every rung's combined value is near zero. On data without a dependence
         # the rungs may resolve too little for a line, and the fit then reports
@@ -308,14 +308,14 @@ class TestConditionalShiftWindowsRigorous:
 
 
 class TestConditionalShiftWindowsCategorical:
-    """shift_windows for a categorical X with a categorical W.
+    """use_random_window_offset for a categorical X with a categorical W.
 
         Each side keeps its own category count, encoded through
         shift_windowing.make_multi_categorical_encoder.
     """
 
     def test_engages_silently_with_different_category_counts(self):
-        """No warning, and a finite result: shift_windows must actually
+        """No warning, and a finite result: use_random_window_offset must actually
         reach mode='conditional' when X and W are both 'categorical', even
         when their category counts genuinely differ (X: 3, W: 5) -- the
         exact scenario the single-shared-n_categories bug would conflate."""
@@ -329,16 +329,16 @@ class TestConditionalShiftWindowsCategorical:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
                 nmi.Categorical(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift_categorical(self):
         """Correctness/desync check: W as an exact categorical copy of X
         (same raw labels, same category count) carries zero information
-        beyond X, so CMI should be near zero -- with shift_windows on. A
+        beyond X, so CMI should be near zero -- with use_random_window_offset on. A
         one-window desync (or a category-count conflation corrupting the
         encoding) would break this."""
         np.random.seed(0)
@@ -350,7 +350,7 @@ class TestConditionalShiftWindowsCategorical:
         results = nmi.conditional_mi(
             nmi.Categorical(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
             step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
         assert abs(results.mi_estimate) < 0.3, (
@@ -359,7 +359,7 @@ class TestConditionalShiftWindowsCategorical:
 
 
 class TestConditionalShiftWindowsMixedTypes:
-    """shift_windows with X and W of different processor types (continuous and
+    """use_random_window_offset with X and W of different processor types (continuous and
     categorical): each stream is cut by its own processor on the one grid,
     and each part of the pair keeps its own window axis."""
 
@@ -374,10 +374,10 @@ class TestConditionalShiftWindowsMixedTypes:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_engages_silently_categorical_x_continuous_w(self):
@@ -392,10 +392,10 @@ class TestConditionalShiftWindowsMixedTypes:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
                 nmi.Categorical(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_categorical_w_recoding_of_continuous_x_gives_near_zero_cmi(self):
@@ -418,14 +418,14 @@ class TestConditionalShiftWindowsMixedTypes:
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w, encoding='full_trajectory'),
             window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
             f"W as a lossless categorical recoding of X should make I(XW;Y)="
             f"{details['mi_xw_y']:.3f} closely match I(W;Y)={details['mi_w_y']:.3f} -- "
-            f"a large gap suggests X and W moved apart under shift_windows."
+            f"a large gap suggests X and W moved apart under use_random_window_offset."
         )
         assert abs(results.mi_estimate) < 0.3, (
             f"CMI should be near zero when W is a lossless recoding of X, got {results.mi_estimate:.3f}"
@@ -434,7 +434,7 @@ class TestConditionalShiftWindowsMixedTypes:
 
 class TestConditionalShiftingSpikes:
     """A spike X with a spike conditioning variable: both terms read the rows
-    of one plan of X, W and Y, which move together under shift_windows."""
+    of one plan of X, W and Y, which move together under use_random_window_offset."""
 
     def test_engages_silently_for_matching_spike_pair(self):
         import warnings
@@ -445,9 +445,9 @@ class TestConditionalShiftingSpikes:
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+            r = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift(self):
@@ -460,7 +460,7 @@ class TestConditionalShiftingSpikes:
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes = [s.copy() for s in x_spikes]  # exact copy of X
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=60, patience=10, batch_size=32, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
@@ -481,7 +481,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -492,7 +492,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
@@ -504,7 +504,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -528,7 +528,7 @@ class TestSpikePairWithARegularW:
         x, y, w = self._streams()
         result = nmi.conditional_mi(x, y, given=w, window_size=0.5,
                                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                                    training=Training(n_epochs=1, batch_size=32, shift_windows=shift),
+                                    training=Training(max_epochs=1, batch_size=32, use_random_window_offset=shift),
                                     show_progress=False, seed=0)
         assert np.isfinite(result.mi_estimate)
 
@@ -553,12 +553,12 @@ def _gappy_timeline(duty_on=8.0, period=40.0, span=400.0, dt=0.02):
     return dense[keep]
 
 
-@pytest.mark.parametrize("shift_windows", [True, False])
+@pytest.mark.parametrize("use_random_window_offset", [True, False])
 @pytest.mark.parametrize("mode", ['conditional', 'interaction'])
-def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_windows):
+def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, use_random_window_offset):
     """A regular-grid X and W against a spike Y runs on both dispatch paths.
 
-        With shift_windows=True the task windows the data, and it must use the
+        With use_random_window_offset=True the task windows the data, and it must use the
         caller's time vectors. In sample units a continuous X and a spike Y in
         seconds disagree on a gappy timeline, where index and real time diverge,
         and no window could avoid a hole. The gaps are load-bearing: without them
@@ -575,8 +575,8 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_window
     kwargs = dict(
         window_size=1.0, step_fraction=0.5,
         model=_MODEL,
-        training=Training(n_epochs=2, learning_rate=1e-3, batch_size=32,
-                          patience=1, shift_windows=shift_windows),
+        training=Training(max_epochs=2, learning_rate=1e-3, batch_size=32,
+                          patience=1, use_random_window_offset=use_random_window_offset),
         n_workers=1, seed=0, show_progress=False,
     )
     result = (nmi.conditional_mi(signals[0], signals[1], given=signals[2], **kwargs) if mode == 'conditional'
@@ -615,7 +615,7 @@ class TestThirdStreamSharesTheGrid:
             nmi.Continuous(x, timestamps=self._x_time, sample_rate=10), nmi.Continuous(y, timestamps=t, sample_rate=10),
             **signals, window_size=1.0, step_size=1.0,
             model=Model(embedding_dim=4, hidden_dim=32),
-            training=Training(n_epochs=3, batch_size=128, shift_windows=False),
+            training=Training(max_epochs=3, batch_size=128, use_random_window_offset=False),
             show_progress=False, seed=0, n_workers=1,
         )
 
@@ -673,8 +673,8 @@ class TestLegsShareOneShift:
 
         shift_mod.WindowShifter.random_shift = spy
         try:
-            nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=10, step_size=10, model=Model(embedding_dim=4, hidden_dim=32), training=Training(n_epochs=6, batch_size=64, patience=99,
-                                      shift_windows=True), show_progress=False, seed=0, n_workers=1)
+            nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=10, step_size=10, model=Model(embedding_dim=4, hidden_dim=32), training=Training(max_epochs=6, batch_size=64, patience=99,
+                                      use_random_window_offset=True), show_progress=False, seed=0, n_workers=1)
         finally:
             shift_mod.WindowShifter.random_shift = real
 

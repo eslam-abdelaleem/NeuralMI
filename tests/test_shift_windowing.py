@@ -116,8 +116,8 @@ def test_a_step_fraction_reaches_the_shift_path():
         result = nmi.mi(
             x, y, window_size=10, step_fraction=0.5,
             model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-            training=nmi.Training(n_epochs=2, batch_size=64, patience=2,
-                                  shift_windows=shift),
+            training=nmi.Training(max_epochs=2, batch_size=64, patience=2,
+                                  use_random_window_offset=shift),
             split=nmi.Split(mode='blocked'), estimator=nmi.Estimator('infonce'),
             show_progress=False, n_workers=1, seed=0,
         )
@@ -432,7 +432,7 @@ def test_the_small_sample_warning_counts_the_windows_that_are_built():
             warnings.simplefilter('always')
             nmi.mi(nmi.Spikes(spikes(0), n_seconds=300.0), nmi.Spikes(spikes(1), n_seconds=300.0), window_size=1.0,
                    step_size=1.0,
-                   training=Training(n_epochs=1, patience=1, shift_windows=shift, batch_size=16),
+                   training=Training(max_epochs=1, patience=1, use_random_window_offset=shift, batch_size=16),
                    model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,
                    show_progress=False)
         shown[shift] = [str(m.message) for m in caught if 'reach the estimator' in str(m.message)]

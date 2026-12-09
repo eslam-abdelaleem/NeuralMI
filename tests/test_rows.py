@@ -17,7 +17,7 @@ from neural_mi.data.rows import (RowGeometry, describe_rows, offset_rows, record
 from neural_mi.analysis.estimate import pair_plan
 
 _MODEL = nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-_TRAINING = nmi.Training(n_epochs=2, batch_size=32)
+_TRAINING = nmi.Training(max_epochs=2, batch_size=32)
 
 
 def _series(n=600, seed=0):
@@ -150,7 +150,7 @@ class TestRigorousChunks:
         assert self._chunker(torch.zeros(10, 1), {}, temporal_chunking=True).mode == 'contiguous'
 
     def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
-        params = {'processor_type_x': 'continuous', 'processor_type_y': 'continuous', 'shift_windows': True,
+        params = {'processor_type_x': 'continuous', 'processor_type_y': 'continuous', 'use_random_window_offset': True,
                   'processor_params_x': {'window_size': 5}}
         x = torch.zeros(200, 1)
         assert self._chunker(x, params).mode == 'contiguous'
@@ -246,7 +246,7 @@ class TestShiftingRowsAStrideThins:
             return real(self, *args, **kwargs)
         monkeypatch.setattr(RowPlan, 'build', spy)
         x, _ = _series(900)
-        training = nmi.Training(n_epochs=2, batch_size=32, shift_windows=shift)
+        training = nmi.Training(max_epochs=2, batch_size=32, use_random_window_offset=shift)
         result, _ = _quiet(nmi.active_information_storage, x, history_window=4, stride=stride, training=training)
         assert set(seen) == {phases}
         assert _recorded(result) == {(float(stride), 5.0)}
@@ -257,7 +257,7 @@ class TestShiftingRowsAStrideThins:
         # the 8 a shifting row reaches.
         x, _ = _series(604)
         for shift, leaks in ((False, False), (True, True)):
-            training = nmi.Training(n_epochs=2, batch_size=16, shift_windows=shift)
+            training = nmi.Training(max_epochs=2, batch_size=16, use_random_window_offset=shift)
             _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training)
             assert any('Blocked split may leak' in m for m in messages) == leaks
 
@@ -269,7 +269,7 @@ class TestShiftingRowsAStrideThins:
         5 samples): 200 rows of 5 samples every 3, whose gap of 2 rows clears a row that stays put and
         is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
         x, y = _series(605)
-        training = nmi.Training(n_epochs=2, batch_size=16)
+        training = nmi.Training(max_epochs=2, batch_size=16)
         window = {key: params[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params}
         clock = {key: value for key, value in params.items() if key not in window}
         _, messages = _quiet(nmi.mi, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
@@ -289,7 +289,7 @@ class TestRowIdentity:
     def test_rows_of_a_plan_carry_the_plans_identity(self):
         from neural_mi.data.plan import PAIR, RowPlan
         x, y = _series()
-        params = {'shift_windows': True, 'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
+        params = {'use_random_window_offset': True, 'processor_type_x': 'continuous', 'processor_type_y': 'continuous',
                   'processor_params_x': {'window_size': 10, 'step_fraction': 0.5}}
         plan = pair_plan(x, y, params)
         dataset = plan.build(PAIR)

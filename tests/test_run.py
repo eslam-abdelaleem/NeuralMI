@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 # Base model/training config used across multiple tests (was the BASE_PARAMS dict).
 MODEL = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
-TRAINING = Training(n_epochs=1, learning_rate=1e-4, batch_size=64, patience=1)
+TRAINING = Training(max_epochs=1, learning_rate=1e-4, batch_size=64, patience=1)
 NATS = Output(units='nats')
 
 @pytest.fixture
@@ -210,7 +210,7 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
 # --- Processor-level sweep and spike integration ---
 
 MODEL_INTEGRATION = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-TRAINING_INTEGRATION = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
+TRAINING_INTEGRATION = Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
 
 
 def test_run_sweep_mode_processor_param(raw_gaussian_data):
@@ -227,8 +227,8 @@ def test_rigorous_mode_with_spike_data():
     for every rung to resolve."""
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
-    results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
-                          shift_windows=False), rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
+    results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
+                          use_random_window_offset=False), rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.mi_estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty
@@ -239,7 +239,7 @@ def test_rigorous_mode_with_spike_data():
 # --- Where warnings point ---
 
 def _run_from_a_helper(x, y):
-    return nmi.mi(x, y, model=MODEL, training=Training(n_epochs=1, batch_size=512), show_progress=False)
+    return nmi.mi(x, y, model=MODEL, training=Training(max_epochs=1, batch_size=512), show_progress=False)
 
 
 def test_warnings_point_at_the_callers_line(raw_gaussian_data):
@@ -372,7 +372,7 @@ def test_a_list_of_lags_is_the_lag_as_a_key_of_the_grid():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
-    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(max_epochs=2, batch_size=64),
                 seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
@@ -388,7 +388,7 @@ def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
-    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(max_epochs=2, batch_size=64),
                 seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

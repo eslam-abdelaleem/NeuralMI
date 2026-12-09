@@ -30,7 +30,7 @@ def _estimate(x, y, **model):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         return nmi.mi(x, y, model=nmi.Model(hidden_dim=16, embedding_dim=4, **model),
-                      training=nmi.Training(n_epochs=4, batch_size=64), show_progress=False, seed=0, n_workers=1)
+                      training=nmi.Training(max_epochs=4, batch_size=64), show_progress=False, seed=0, n_workers=1)
 
 
 def _params(**overrides):
@@ -46,7 +46,7 @@ def _saved(tmp_path, x, y, name, window_size=None, **model):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, window_size=window_size, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
-                        training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False), show_progress=False,
+                        training=nmi.Training(max_epochs=2, batch_size=64, use_random_window_offset=False), show_progress=False,
                         seed=0, n_workers=1, output=nmi.Output(save_best_model_path=str(tmp_path / name)))
     saved = torch.load(result.runs['model_path'].iloc[0], weights_only=False)
     return saved['state_dict'], saved['build_params']
@@ -227,7 +227,7 @@ def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x * 1e3 + 5, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                        training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, seed=0, n_workers=1,
+                        training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False, seed=0, n_workers=1,
                         output=nmi.Output(save_best_model_path=str(tmp_path / 'net.pt')))
     path = result.runs['model_path'].iloc[0]
     state = torch.load(path, weights_only=False)['state_dict']
@@ -255,7 +255,7 @@ def test_spike_times_read_the_same_in_any_unit():
             warnings.simplefilter('ignore')
             readings.append(nmi.mi(nmi.Spikes(_spikes(f)), nmi.Spikes(_spikes(f)), window_size=1.0 * f,
                                    model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                                   training=nmi.Training(n_epochs=3, batch_size=64, shift_windows=False),
+                                   training=nmi.Training(max_epochs=3, batch_size=64, use_random_window_offset=False),
                                    show_progress=False, seed=0, n_workers=1).mi_estimate)
     assert readings[1] == pytest.approx(readings[0], abs=1e-3)
 
@@ -279,10 +279,10 @@ def test_a_named_quantity_agrees_with_run_about_scaling():
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             large = nmi.mi(x * 1e3, y * 1e3, window_size=1, model=model, show_progress=False, seed=0,
-                                         training=nmi.Training(n_epochs=4, batch_size=64))
+                                         training=nmi.Training(max_epochs=4, batch_size=64))
         assert any('typical scale' in str(w.message) for w in caught) == warns, scaling
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         unit = nmi.mi(x, y, window_size=1, model=nmi.Model(hidden_dim=16, embedding_dim=4),
-                                    training=nmi.Training(n_epochs=4, batch_size=64), show_progress=False, seed=0)
+                                    training=nmi.Training(max_epochs=4, batch_size=64), show_progress=False, seed=0)
     assert large.mi_estimate == pytest.approx(unit.mi_estimate, abs=1e-3)

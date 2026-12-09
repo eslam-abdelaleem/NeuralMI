@@ -138,21 +138,21 @@ class Model:
 @dataclass
 class Training:
     """The optimisation loop: epochs, optimizer, scheduler, the offsets of the windows and the augmentations."""
-    n_epochs: Optional[int] = None
+    max_epochs: Optional[int] = None
     learning_rate: Optional[float] = None
     batch_size: Optional[int] = None
     patience: Optional[int] = None
-    min_improvement: Optional[float] = None
+    min_improvement_fraction: Optional[float] = None
     # Training stops after this many epochs in a row whose held-out evaluation is NaN.
-    nan_streak: Optional[int] = None
+    max_nan_epochs: Optional[int] = None
     optimizer: Optional[Union[str, type]] = None
     optimizer_params: Optional[Dict[str, Any]] = None
     scheduler: Optional[Union[str, type]] = None
     scheduler_params: Optional[Dict[str, Any]] = None
-    lr_head_multiplier: Optional[float] = None
-    gradient_clip_val: Optional[float] = None
-    use_amp: Optional[Union[bool, str]] = None
-    shift_windows: Optional[bool] = None
+    learning_rate_factor_head: Optional[float] = None
+    max_gradient_norm: Optional[float] = None
+    use_mixed_precision: Optional[Union[bool, str]] = None
+    use_random_window_offset: Optional[bool] = None
     augmentation_params: Optional[Dict[str, Any]] = None
     augmentation_params_x: Optional[Dict[str, Any]] = None
     augmentation_params_y: Optional[Dict[str, Any]] = None
@@ -168,31 +168,31 @@ class Training:
 class Evaluation:
     """How the estimate is read from a training run and checked: the rows that an evaluation scores, the epoch that
     the held-out curve gives and the warnings about the run (neural_mi/training/epochs.py and trainer.py)."""
-    max_eval_samples: Optional[int] = None
-    train_subset_size: Optional[Union[int, str]] = None   # count | 'full'
-    test_subset_size: Optional[Union[int, str]] = None    # count | 'full'
-    median_window: Optional[int] = None
-    smoothing_sigma: Optional[float] = None
-    epoch_rule: Optional[str] = None               # 'plateau_start' | 'peak'
+    max_eval_rows: Optional[int] = None
+    train_eval_rows: Optional[Union[int, str]] = None   # count | 'full'
+    test_eval_rows: Optional[Union[int, str]] = None    # count | 'full'
+    curve_median_window: Optional[int] = None
+    curve_smoothing_sigma: Optional[float] = None
+    epoch_selection_method: Optional[str] = None               # 'plateau_start' | 'peak'
     peak_fraction: Optional[float] = None
-    level_noise: Optional[float] = None
-    start_noise: Optional[float] = None
-    resolved_noise: Optional[float] = None
-    clear_se: Optional[float] = None
-    top_se: Optional[float] = None
-    band_share: Optional[float] = None
-    fast_epochs: Optional[int] = None
-    fall_noise: Optional[float] = None
-    rising_epochs: Optional[int] = None
-    rising_noise: Optional[float] = None
-    ceiling_fraction: Optional[float] = None
-    saturation_fraction: Optional[float] = None
-    gap_share: Optional[float] = None
-    saturated_epoch_fraction: Optional[float] = None
+    top_within_noise: Optional[float] = None
+    plateau_start_within_noise: Optional[float] = None
+    resolved_above_noise: Optional[float] = None
+    above_zero_se: Optional[float] = None
+    band_within_se: Optional[float] = None
+    flat_top_change_fraction: Optional[float] = None
+    too_fast_fall_epochs: Optional[int] = None
+    too_fast_fall_noise: Optional[float] = None
+    still_rising_epochs: Optional[int] = None
+    still_rising_noise: Optional[float] = None
+    warn_ceiling_fraction_above: Optional[float] = None
+    saturated_above_ceiling_fraction: Optional[float] = None
+    warn_held_out_shortfall_above: Optional[float] = None
+    warn_saturated_epoch_fraction_above: Optional[float] = None
     # When a quantity combined from several terms warns (neural_mi/analysis/quantity.py).
-    amplification_threshold: Optional[float] = None
+    warn_error_amplification_above: Optional[float] = None
     # A call with fewer rows than this reaching the estimator warns that the dataset is small.
-    small_sample: Optional[int] = None
+    warn_rows_below: Optional[int] = None
     # A call that keeps a smaller share of its windows than this warns about the windows that it dropped.
     warn_retained_window_fraction_below: Optional[float] = None
 
@@ -243,7 +243,7 @@ class Output:
     whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
     rotated_embeddings_per_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
-    eval_train: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
+    track_train_mi: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
     save_best_model_path: Optional[str] = None
 
     def settings(self) -> Dict[str, Any]:
@@ -303,7 +303,7 @@ class Rigorous:
     left_out_share: Optional[float] = None
     temporal_chunking: Optional[bool] = None
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
-    min_reliable_samples: Optional[int] = None
+    warn_chunk_rows_below: Optional[int] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""

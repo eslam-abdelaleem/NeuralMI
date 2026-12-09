@@ -13,7 +13,7 @@ of the categorical processor (`encode_categories`). A stream without a `sample_r
 vector (`stream_period`) when that clock is regular.
 
 The rows a quantity builds by offset (the named quantities, transfer entropy,
-`offset_quantity`) move under ``shift_windows`` when a ``stride`` above one
+`offset_quantity`) move under ``use_random_window_offset`` when a ``stride`` above one
 thins them: they are built at every step, and `RowPhaseShifter` keeps one in
 every ``stride`` from a phase drawn each epoch. At ``stride=1`` they hold every
 step already, and a shift by ``s`` would only relabel row ``i`` as row

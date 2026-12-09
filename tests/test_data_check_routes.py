@@ -20,7 +20,7 @@ RNG = np.random.default_rng(0)
 X = (np.cumsum(RNG.standard_normal((1200, 2)), axis=0) * 0.1).astype(np.float32)
 Y = (X + RNG.standard_normal((1200, 2))).astype(np.float32)
 W = (X[:, :1] + RNG.standard_normal((1200, 1))).astype(np.float32)
-QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
+QUICK = dict(training=nmi.Training(max_epochs=1), show_progress=False, seed=0, n_workers=1)
 
 
 @pytest.fixture

@@ -408,9 +408,9 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
         return
-    # Amplification factors at or above Evaluation(amplification_threshold=...) are warned about: a combination
+    # Amplification factors at or above Evaluation(warn_error_amplification_above=...) are warned about: a combination
     # that carries that many times its terms' relative error should not be read on its own.
-    threshold = setting(base_params, 'amplification_threshold')
+    threshold = setting(base_params, 'warn_error_amplification_above')
     j_label, j_value, _ = joint
     terms = [joint, *marginals]
     keys = ', '.join(f"'{key}'" for _, _, key in terms)
@@ -453,7 +453,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
         listing = ', '.join(f"I({label})={value * _scale:.4f}" for label, value, _ in terms)
         warnings.warn(
             f"{quantity_name} has an error-amplification factor of {amp:.1f}x, which reaches "
-            f"Evaluation(amplification_threshold={threshold:g}). It is a "
+            f"Evaluation(warn_error_amplification_above={threshold:g}). It is a "
             f"small residual ({result * _scale:.4f} {_units}) of {count} much larger estimates "
             f"({listing}). If their errors were independent, a relative error of eps on each "
             f"would become roughly {amp:.0f}*eps on the result. The components are trained on "
@@ -546,7 +546,7 @@ def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[st
             values.append(float(value))
             states.append('nothing')
         elif raw is not None and raw < 0:
-            learned = stands_above_zero(result.get('test_mi'), result.get('eval_size'), setting(result, 'clear_se'))
+            learned = stands_above_zero(result.get('test_mi'), result.get('eval_size'), setting(result, 'above_zero_se'))
             values.append(math.nan if learned else float(value))
             states.append('failed' if learned else 'nothing')
         else:

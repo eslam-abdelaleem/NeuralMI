@@ -186,9 +186,9 @@ class TestThroughRun:
         x, y = _pair(500)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), training=nmi.Training(n_epochs=5),
+            nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'), training=nmi.Training(max_epochs=5),
                    **QUIET)
-        assert any('n_epochs' in str(w.message) and 'trains no network' in str(w.message) for w in caught)
+        assert any('max_epochs' in str(w.message) and 'trains no network' in str(w.message) for w in caught)
 
 
 def test_too_few_rows_for_the_neighbours_are_refused_with_the_reason():

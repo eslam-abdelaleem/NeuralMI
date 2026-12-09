@@ -21,7 +21,7 @@ def _build_te_arrays(x, y, history_window, future_window=1, stride=1):
 
 # Minimal model/training configs for fast tests
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
+_TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 N = 300  # time samples
 H = 10   # history_window
@@ -295,7 +295,7 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
         result = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True,
                                       n_repeats=2,
                                       model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                                      training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
+                                      training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,
                                       show_progress=False, seed=0)
     row = result.dataframe.iloc[0]
     assert row['n_failed'] == 0 and row['n_failed_repeats_reverse'] == 1

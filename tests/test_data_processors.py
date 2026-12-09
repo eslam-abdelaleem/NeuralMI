@@ -278,7 +278,7 @@ def test_a_spike_plan_moves_every_stream_and_keeps_its_rows():
 from neural_mi import Model, Training, Split
 
 _MODEL_SPLIT = Model(embedding_dim=4, hidden_dim=16, n_layers=2)
-_TRAINING_SPLIT = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
+_TRAINING_SPLIT = Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
 
 
 @pytest.fixture
@@ -426,7 +426,7 @@ class TestDatasetDevice:
         y = np.random.randn(80, 4, 1)
         result = nmi.mi(
             x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='cpu'), n_workers=1)
+            training=Training(max_epochs=1, batch_size=32, patience=1, dataset_device='cpu'), n_workers=1)
         assert hasattr(result, 'mi_estimate')
 
     def test_dataset_device_auto_in_run(self):
@@ -436,7 +436,7 @@ class TestDatasetDevice:
         y = np.random.randn(80, 4, 1)
         result = nmi.mi(
             x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='auto'), n_workers=1)
+            training=Training(max_epochs=1, batch_size=32, patience=1, dataset_device='auto'), n_workers=1)
         assert hasattr(result, 'mi_estimate')
 
 
@@ -654,7 +654,7 @@ def test_binned_spikes_unsorted_equal_sorted_through_run():
     shuffled, sorted_ = _shuffled_and_sorted(n=300)
     estimates = []
     for x in (shuffled, sorted_):
-        r = nmi.mi(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(x[::-1], bin_size=0.1), window_size=1.0, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(x[::-1], bin_size=0.1), window_size=1.0, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         estimates.append(r.mi_estimate)
     assert estimates[0] == estimates[1]
 
@@ -739,7 +739,7 @@ def _run_with(params):
         settings = {key: value for key, value in params.items() if key not in window}
         nmi.mi(nmi.Spikes(x, **settings), nmi.Spikes(x[::-1], **settings), **window,
                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-               training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+               training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
     return _setting_warnings(caught)
 
 

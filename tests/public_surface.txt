@@ -468,29 +468,29 @@ dataclasses
     name=None
     params=None
   Evaluation
-    max_eval_samples=None
-    train_subset_size=None
-    test_subset_size=None
-    median_window=None
-    smoothing_sigma=None
-    epoch_rule=None
+    max_eval_rows=None
+    train_eval_rows=None
+    test_eval_rows=None
+    curve_median_window=None
+    curve_smoothing_sigma=None
+    epoch_selection_method=None
     peak_fraction=None
-    level_noise=None
-    start_noise=None
-    resolved_noise=None
-    clear_se=None
-    top_se=None
-    band_share=None
-    fast_epochs=None
-    fall_noise=None
-    rising_epochs=None
-    rising_noise=None
-    ceiling_fraction=None
-    saturation_fraction=None
-    gap_share=None
-    saturated_epoch_fraction=None
-    amplification_threshold=None
-    small_sample=None
+    top_within_noise=None
+    plateau_start_within_noise=None
+    resolved_above_noise=None
+    above_zero_se=None
+    band_within_se=None
+    flat_top_change_fraction=None
+    too_fast_fall_epochs=None
+    too_fast_fall_noise=None
+    still_rising_epochs=None
+    still_rising_noise=None
+    warn_ceiling_fraction_above=None
+    saturated_above_ceiling_fraction=None
+    warn_held_out_shortfall_above=None
+    warn_saturated_epoch_fraction_above=None
+    warn_error_amplification_above=None
+    warn_rows_below=None
     warn_retained_window_fraction_below=None
   Model
     embedding_model=None
@@ -541,7 +541,7 @@ dataclasses
     whitening=None
     rotated_embeddings_per_epoch=None
     return_rotation_matrices=None
-    eval_train=None
+    track_train_mi=None
     save_best_model_path=None
   Permutation
     n_permutations=None
@@ -575,7 +575,7 @@ dataclasses
     leverage_threshold=None
     left_out_share=None
     temporal_chunking=None
-    min_reliable_samples=None
+    warn_chunk_rows_below=None
   Spikes
     data
     bin_size=None
@@ -597,20 +597,20 @@ dataclasses
     train_indices=None
     test_indices=None
   Training
-    n_epochs=None
+    max_epochs=None
     learning_rate=None
     batch_size=None
     patience=None
-    min_improvement=None
-    nan_streak=None
+    min_improvement_fraction=None
+    max_nan_epochs=None
     optimizer=None
     optimizer_params=None
     scheduler=None
     scheduler_params=None
-    lr_head_multiplier=None
-    gradient_clip_val=None
-    use_amp=None
-    shift_windows=None
+    learning_rate_factor_head=None
+    max_gradient_norm=None
+    use_mixed_precision=None
+    use_random_window_offset=None
     augmentation_params=None
     augmentation_params_x=None
     augmentation_params_y=None

@@ -22,7 +22,7 @@ from neural_mi.visualize.animate import (
 # ---------------------------------------------------------------------------
 
 def _make_result(
-    n_epochs=5,
+    max_epochs=5,
     n_tracked=20,
     embedding_dim=4,
     include_spectral=False,
@@ -34,10 +34,10 @@ def _make_result(
     from tests import results_factory as rf
     extra = {}
     if include_train:
-        extra['train_mi_history'] = list(np.linspace(0.2, 1.1, n_epochs))
+        extra['train_mi_history'] = list(np.linspace(0.2, 1.1, max_epochs))
     if include_spectral or include_spectrum:
         spectral = []
-        for e in range(n_epochs):
+        for e in range(max_epochs):
             entry = {'pr_singular': 1.0 + e * 0.1}
             if include_spectrum:
                 entry['spectrum'] = list(np.linspace(1.0, 0.1, 8))
@@ -47,12 +47,12 @@ def _make_result(
     if include_embeddings:
         embeddings = {
             'embedding_history_x': [np.random.randn(n_tracked, embedding_dim).astype(np.float32)
-                                    for _ in range(n_epochs)],
+                                    for _ in range(max_epochs)],
             'embedding_history_y': [np.random.randn(n_tracked, embedding_dim).astype(np.float32)
-                                    for _ in range(n_epochs)],
+                                    for _ in range(max_epochs)],
         }
-    return rf.estimate(mi=1.0, history=tuple(np.linspace(0.1, 1.0, n_epochs)),
-                       best_epoch=n_epochs - 1, embeddings=embeddings, **extra)
+    return rf.estimate(mi=1.0, history=tuple(np.linspace(0.1, 1.0, max_epochs)),
+                       best_epoch=max_epochs - 1, embeddings=embeddings, **extra)
 
 
 # ---------------------------------------------------------------------------

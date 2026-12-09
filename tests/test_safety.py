@@ -20,12 +20,12 @@ from neural_mi.analysis.estimate import pair_plan
 
 # _BASE dict is still used by the grid_tasks/build_critic engine-level tests below.
 _BASE = {
-    'n_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 8,
+    'max_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 8,
     'patience': 1, 'embedding_dim': 4, 'hidden_dim': 8, 'n_layers': 1,
 }
 # Config equivalents for the run()-based tests.
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-_TRAINING = Training(n_epochs=2, learning_rate=1e-4, batch_size=8, patience=1)
+_TRAINING = Training(max_epochs=2, learning_rate=1e-4, batch_size=8, patience=1)
 
 
 # ---------------------------------------------------------------------------
@@ -71,33 +71,33 @@ def test_defaults_schema_beta_is_1024():
 
 
 # ---------------------------------------------------------------------------
-# Warning when train_subset_size is clamped
+# Warning when train_eval_rows is clamped
 # ---------------------------------------------------------------------------
 
 def test_train_subset_size_clamp_emits_warning():
-    """train_subset_size larger than available samples must emit a warning."""
+    """train_eval_rows larger than available samples must emit a warning."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=100, dim=2, mi=0.5)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
             nmi.mi(
-                x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=8, patience=1),
-                n_workers=1, evaluation=Evaluation(train_subset_size=50_000))
+                x, y, model=_MODEL, training=Training(max_epochs=2, learning_rate=1e-4, batch_size=8, patience=1),
+                n_workers=1, evaluation=Evaluation(train_eval_rows=50_000))
         except Exception:
             pass  # Only care about the warning, not success/failure
     msgs = [str(w.message) for w in caught]
-    assert any("train_subset_size" in m for m in msgs), (
-        f"Expected a train_subset_size warning; got: {msgs}"
+    assert any("train_eval_rows" in m for m in msgs), (
+        f"Expected a train_eval_rows warning; got: {msgs}"
     )
 
 
 # ---------------------------------------------------------------------------
-# TrainingError after Training(nan_streak=...) consecutive NaN epochs
+# TrainingError after Training(max_nan_epochs=...) consecutive NaN epochs
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize('streak', [None, 5])
 def test_nan_streak_raises_training_error(streak):
-    """Training(nan_streak=...) consecutive NaN epochs, 3 by default, must raise TrainingError, and each
+    """Training(max_nan_epochs=...) consecutive NaN epochs, 3 by default, must raise TrainingError, and each
     epoch before it warns.
 
     We mock Trainer.evaluate() to return NaN so that the real PyTorch
@@ -125,16 +125,16 @@ def test_nan_streak_raises_training_error(streak):
     y_t = torch.randn(200, 2, 1)
     ds = RowsDataset(x_t, y_t)
 
-    limit = streak or default_of('nan_streak')
-    settings = {} if streak is None else {'nan_streak': streak}
+    limit = streak or default_of('max_nan_epochs')
+    settings = {} if streak is None else {'max_nan_epochs': streak}
     with patch.object(Trainer, 'evaluate', return_value=float('nan')), \
             warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         with pytest.raises(TrainingError, match=rf"consecutive NaN.*\(epochs 1 to {limit}\).*"
-                                                rf"Training\(nan_streak={limit}\)"):
-            trainer.train(ds, train_settings(n_epochs=10, batch_size=32, patience=100, show_progress=False, **settings)).results
+                                                rf"Training\(max_nan_epochs={limit}\)"):
+            trainer.train(ds, train_settings(max_epochs=10, batch_size=32, patience=100, show_progress=False, **settings)).results
     streaks = [str(w.message) for w in caught if 'consecutive NaN streak' in str(w.message)]
-    assert len(streaks) == limit - 1 and f'of Training(nan_streak={limit})' in streaks[0]
+    assert len(streaks) == limit - 1 and f'of Training(max_nan_epochs={limit})' in streaks[0]
 
 
 def test_single_nan_epoch_does_not_raise():
@@ -216,7 +216,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
     np.random.seed(0)
     x = np.random.randn(20000, 2).astype('float32')
     y = np.random.randn(20000, 2).astype('float32')
-    train_cfg = Training(n_epochs=1, patience=1)
+    train_cfg = Training(max_epochs=1, patience=1)
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
@@ -251,7 +251,7 @@ def test_blocked_split_leakage_no_warning_with_large_gap_fraction():
         warnings.simplefilter('always')
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
                split=nmi.Split(mode='blocked', gap_fraction=0.9, n_test_blocks=3),
-               training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
+               training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
 
@@ -271,7 +271,7 @@ def test_transfer_path_leakage_warns_when_history_window_exceeds_gap():
         warnings.simplefilter('always')
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(mode='blocked', gap_fraction=0.1, n_test_blocks=3),
-                             training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
+                             training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning on the transfer path; got: {[str(w.message) for w in caught]}"
 
@@ -285,7 +285,7 @@ def test_transfer_path_leakage_no_warning_with_large_gap():
         warnings.simplefilter('always')
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(mode='blocked', gap_fraction=0.95, n_test_blocks=3),
-                             training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
+                             training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
 
@@ -301,7 +301,7 @@ def test_blocked_split_leakage_check_skips_on_static_path():
     xw = np.random.randn(500, 5, 20).astype('float32')
     yw = np.random.randn(500, 5, 20).astype('float32')
     result = nmi.mi(xw, yw, split=nmi.Split(mode='blocked', gap_fraction=0.05),
-                    training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
+                    training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     assert result.mi_estimate is not None
 
 
@@ -319,7 +319,7 @@ def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(n_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('train_eval_size') > result.get('eval_size'), (
         "The scenario needs train_eval_size larger than eval_size; otherwise "
         "it does not exercise the divergence this test checks."
@@ -344,7 +344,7 @@ def test_saturated_test_trace_warns_and_records_fraction():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True):
         warnings.simplefilter('always')
-        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(n_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('test_trace_saturated_fraction') is not None
     assert result.get('test_trace_saturated_fraction') is not None
 
@@ -361,7 +361,7 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
     x = np.random.randn(3000, 2).astype('float32')
     y = np.random.randn(3000, 2).astype('float32')
     result = nmi.transfer_entropy(source=x, target=y, history_window=20, future_window=1,
-                                  split=nmi.Split(mode='blocked'), training=Training(n_epochs=2, patience=2),
+                                  split=nmi.Split(mode='blocked'), training=Training(max_epochs=2, patience=2),
                                   n_workers=1, show_progress=False, seed=0)
     trainings = result.details[0]['trainings'].set_index('component')
     for component in ('i_xypast_yfuture', 'i_ypast_yfuture'):
@@ -371,7 +371,7 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
 
 
 # ---------------------------------------------------------------------------
-# shift_windows: the rows a processor cuts move in every mode, and an explicit
+# use_random_window_offset: the rows a processor cuts move in every mode, and an explicit
 # setting that cannot take effect warns once.
 # ---------------------------------------------------------------------------
 
@@ -382,7 +382,7 @@ def _shift_messages(x, y, **kwargs):
             nmi.mi(x, y, model=_MODEL, show_progress=False, seed=0, **kwargs)
         except TrainingError:
             pass
-    return [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
+    return [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
 
 
 def _spikes(n=3, duration=60.0, rate=5.0, seed=0):
@@ -393,15 +393,15 @@ def _spikes(n=3, duration=60.0, rate=5.0, seed=0):
 def test_shift_windows_warns_when_no_processor_windows_the_streams():
     x = np.random.randn(500, 2).astype('float32')
     msgs = _shift_messages(x, x.copy(),
-                           training=Training(n_epochs=1, patience=1, shift_windows=True))
+                           training=Training(max_epochs=1, patience=1, use_random_window_offset=True))
     assert msgs and 'no window cuts the signals' in msgs[0]
 
 
 @pytest.mark.parametrize('shift', [None, False])
 def test_shift_windows_silent_unless_requested(shift):
     x = np.random.randn(500, 2).astype('float32')
-    training = Training(n_epochs=1, patience=1) if shift is None else Training(n_epochs=1, patience=1,
-                                                                               shift_windows=shift)
+    training = Training(max_epochs=1, patience=1) if shift is None else Training(max_epochs=1, patience=1,
+                                                                               use_random_window_offset=shift)
     assert not _shift_messages(x, x.copy(), training=training)
 
 
@@ -425,7 +425,7 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         x, y, window = record(data), record(data.copy()), 20
     extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[mode]
     msgs = _shift_messages(x, y, window_size=window,
-                           training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
+                           training=Training(max_epochs=1, patience=1, batch_size=16, use_random_window_offset=True),
                            **extra)
     assert not msgs, msgs
 
@@ -436,11 +436,11 @@ def test_the_rows_of_every_processor_move():
     from neural_mi.data.plan import PAIR, RowPlan
     rng = np.random.default_rng(0)
     params = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 0.5}, 'processor_type_y': 'spike',
-              'processor_params_y': {'window_size': 0.5}, 'shift_windows': True}
+              'processor_params_y': {'window_size': 0.5}, 'use_random_window_offset': True}
     dataset = pair_plan(_spikes(seed=0), _spikes(seed=1), params).build(PAIR)
     assert dataset.shifter is not None
     params = {'processor_type_x': 'continuous', 'processor_params_x': {'window_size': 20},
-              'processor_type_y': 'continuous', 'processor_params_y': {'window_size': 20}, 'shift_windows': False}
+              'processor_type_y': 'continuous', 'processor_params_y': {'window_size': 20}, 'use_random_window_offset': False}
     x = rng.standard_normal((3000, 2))
     assert pair_plan(x, x.copy(), params).build(PAIR).shifter is None
 
@@ -451,7 +451,7 @@ def test_a_stream_built_already_beside_a_windowed_one_is_refused(stream):
     rows built already have no time axis to align the windows of X against."""
     x = np.random.randn(3000, 2).astype('float32')
     built = np.random.randn(150, 2, 20).astype('float32')
-    kwargs = dict(window_size=20, training=Training(n_epochs=1), show_progress=False, n_workers=1)
+    kwargs = dict(window_size=20, training=Training(max_epochs=1), show_progress=False, n_workers=1)
     with pytest.raises(ValueError, match=rf"\['{stream}'\] is built already"):
         if stream == 'y':
             nmi.mi(x, built, **kwargs)
@@ -465,7 +465,7 @@ def test_rows_built_already_of_different_counts_are_refused():
     from neural_mi.data import create_dataset
     x = np.random.randn(100, 2, 5).astype('float32')
     with pytest.raises(ValueError, match="rows do not line up"):
-        nmi.mi(x, x[:99], training=Training(n_epochs=1), show_progress=False, n_workers=1)
+        nmi.mi(x, x[:99], training=Training(max_epochs=1), show_progress=False, n_workers=1)
     with pytest.raises(ValueError, match="rows do not line up"):
         create_dataset({'a': x, 'b': x[:99], 'c': x})
 
@@ -497,7 +497,7 @@ class TestPermutationAndWindowGuards:
         x, y = self._lagged_pair()
         r = nmi.transfer_entropy(source=x, target=y, history_window=4,
                                  model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                                 training=Training(n_epochs=1, batch_size=64, patience=1),
+                                 training=Training(max_epochs=1, batch_size=64, patience=1),
                                  permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         assert len(r.get('null_distribution')) == 2
 
@@ -509,7 +509,7 @@ class TestPermutationAndWindowGuards:
         with pytest.raises(TypeError, match=r"dimensionality\(\) takes no `permutation`"):
             nmi.dimensionality(x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
                                model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-                               training=Training(n_epochs=1, batch_size=64, patience=1), permutation=True,
+                               training=Training(max_epochs=1, batch_size=64, patience=1), permutation=True,
                                n_workers=1, show_progress=False)
 
 

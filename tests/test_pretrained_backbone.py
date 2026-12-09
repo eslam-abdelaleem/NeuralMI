@@ -33,7 +33,7 @@ class TestPretrainedBackboneSpatialMismatch:
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),  # avoid downloading weights
-                training=Training(n_epochs=3, patience=3, batch_size=16), seed=0, show_progress=False)
+                training=Training(max_epochs=3, patience=3, batch_size=16), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
                             or 'upsample' in str(w.message).lower()]
@@ -55,7 +55,7 @@ class TestPretrainedBackboneSpatialMismatch:
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),
-                training=Training(n_epochs=2, patience=2, batch_size=8), seed=0, show_progress=False)
+                training=Training(max_epochs=2, patience=2, batch_size=8), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
                             or 'upsample' in str(w.message).lower()]

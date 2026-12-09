@@ -106,15 +106,15 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 
 def _top_se(result: 'Results', row: Optional[pd.Series] = None) -> float:
-    """``Evaluation(top_se=...)`` of the call that made ``result``: the value of the configuration ``row`` when the
+    """``Evaluation(band_within_se=...)`` of the call that made ``result``: the value of the configuration ``row`` when the
     grid varies it, else the value that the call recorded in ``params['base_params']``, or else its default."""
-    if row is not None and 'top_se' in row.index:
-        return float(row['top_se'])
-    return setting(result.params.get('base_params') or {}, 'top_se')
+    if row is not None and 'band_within_se' in row.index:
+        return float(row['band_within_se'])
+    return setting(result.params.get('base_params') or {}, 'band_within_se')
 
 
 def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
-    """The best configuration of a sweep by held-out MI, and those within ``top_se`` standard errors of it
+    """The best configuration of a sweep by held-out MI, and those within ``band_within_se`` standard errors of it
     (:attr:`Results.best`)."""
     if n_cfg < 2 or result.dataframe is None or 'test_mi_mean' not in result.dataframe.columns:
         return []
@@ -127,7 +127,7 @@ def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
         return ', '.join(f"{k}={best[k].iloc[i]}" for k in keys)
     lines = [f"  Best by held-out MI : {name(0)} ({held.iloc[0]:.4f} {units} held out)"]
     if len(best) > 1:
-        lines.append(f"  Within Evaluation(top_se={_top_se(result, best.iloc[0]):g}) standard errors of it:")
+        lines.append(f"  Within Evaluation(band_within_se={_top_se(result, best.iloc[0]):g}) standard errors of it:")
         lines += [f"    {name(i)} ({held.iloc[i]:.4f} {units} held out)" for i in range(1, len(best))]
     return lines
 
@@ -342,7 +342,7 @@ class Results:
 
         The first row is the configuration with the highest held-out MI, averaged over its repeats
         (``test_mi_mean``). The rows after it are the other configurations whose held-out MI lies within
-        ``Evaluation(top_se=...)`` standard errors of that value, highest first. The standard error is that of
+        ``Evaluation(band_within_se=...)`` standard errors of that value, highest first. The standard error is that of
         the best value on its held-out rows, as for the band at the top of one curve
         (:func:`neural_mi.training.epochs.band_floor`). Each row gives ``config_id``, the swept settings, the
         held-out MI, the estimate (``mi_mean``) and ``train_minus_held_out``, the estimate minus the held-out MI.

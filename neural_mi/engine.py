@@ -662,7 +662,7 @@ def run(
     training : Training, optional
         Optimisation loop, e.g. ``Training(learning_rate=1e-3, batch_size=128)``.
     evaluation : Evaluation, optional
-        How the estimate is read from a training run and checked, e.g. ``Evaluation(max_eval_samples=4096)``.
+        How the estimate is read from a training run and checked, e.g. ``Evaluation(max_eval_rows=4096)``.
     split : Split, optional
         Splitting strategy, e.g. ``Split(mode='random')``.
     estimator : Estimator, optional
@@ -1133,7 +1133,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
                                     quantity=named(call.mode, call.function), rate=False, check=True,
                                     encoder_scales=_encoders_scale(settings))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
-    # Every mode cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under shift_windows
+    # Every mode cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under use_random_window_offset
     # the rows move each epoch, so a call whose rows move leaves the cutting to each training task.
     # Every other call cuts them once, here. Every stream is read by a processor, its own or X's, or arrives as
     # rows built already, and the two cannot share a call.
@@ -1143,7 +1143,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if not offsets:
         refuse_mixed_streams([n for n, k in kinds.items() if k is None], [n for n, k in kinds.items() if k is not None])
     windowed = processor_type_x is not None
-    shifts = bool(settings.get('shift_windows')) and windowed and not offsets
+    shifts = bool(settings.get('use_random_window_offset')) and windowed and not offsets
     streams = OrderedDict()
     if windowed and not offsets:
         streams['x'] = resolve_stream(x_data, x_time, processor_type_x, processor_params_x)

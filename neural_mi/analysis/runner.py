@@ -193,7 +193,7 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None
     cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads)
-    cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['n_epochs'] * len(tasks) / n_parallel
+    cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['max_epochs'] * len(tasks) / n_parallel
     if cpu_total < GPU_WORTH_SECONDS:
         logger.debug(f"Training on the CPU: at most {cpu_total:.0f} s of training, too little for {gpu} to save.")
         return 'cpu'

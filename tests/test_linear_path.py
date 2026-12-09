@@ -89,5 +89,5 @@ def test_a_setting_no_network_reads_is_reported():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(x, x, model=nmi.Model(embedding_model='cnn', linear_path=False, hidden_dim=8, embedding_dim=4),
-               training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+               training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
     assert any('linear_path' in str(w.message) and "embedding_model 'mlp'" in str(w.message) for w in caught)

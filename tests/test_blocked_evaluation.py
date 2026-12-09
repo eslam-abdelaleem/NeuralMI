@@ -1,9 +1,9 @@
 # tests/test_blocked_evaluation.py
-"""Which rows the trainer evaluates, and how a set larger than max_eval_samples is evaluated.
+"""Which rows the trainer evaluates, and how a set larger than max_eval_rows is evaluated.
 
 One evaluation scores every pair of its rows, so its memory grows with the
-square of the rows. Up to max_eval_samples rows nothing changes. Above it, a set
-is evaluated in blocks of at most max_eval_samples whose values are averaged,
+square of the rows. Up to max_eval_rows rows nothing changes. Above it, a set
+is evaluated in blocks of at most max_eval_rows whose values are averaged,
 which keeps the bound and ceiling of one block and the precision of all the
 rows. The held-out rows are drawn once, right after the split, and every epoch
 scores the same ones.
@@ -67,16 +67,16 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(RowsDataset(x, y), train_settings(n_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs)).results
+        return _trainer().train(RowsDataset(x, y), train_settings(max_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs)).results
 
     def test_default_is_unchanged(self):
-        results = self._train(max_eval_samples=50)
+        results = self._train(max_eval_rows=50)
         assert results['train_eval_size'] == 50 and results['train_eval_blocks'] == 1
         assert results['train_ceiling_mi'] == pytest.approx(math.log(50))
 
     def test_full_evaluates_every_training_row_in_blocks(self, caplog):
         with caplog.at_level('INFO', logger='neural_mi'):
-            results = self._train(max_eval_samples=50, train_subset_size='full')
+            results = self._train(max_eval_rows=50, train_eval_rows='full')
         n_train = 360                                                   # train_fraction 0.9 of 400
         assert results['train_eval_size'] == n_train
         assert results['train_eval_blocks'] == math.ceil(n_train / 50)
@@ -86,7 +86,7 @@ class TestTrainSubsetSize:
 
     def test_unrecognised_string_raises(self):
         with pytest.raises(ValueError, match='not a recognised value'):
-            self._train(train_subset_size='all')
+            self._train(train_eval_rows='all')
 
 
 class TestHeldOutRows:
@@ -116,30 +116,30 @@ class TestHeldOutRows:
         trainer = Trainer(SeparableCritic(embedding_net_x=net, embedding_net_y=y_net), infonce_lower_bound,
                           torch.optim.Adam(list(net.parameters()) + list(y_net.parameters()), lr=1e-3),
                           torch.device('cpu'), split_seed=3)
-        kwargs = {'n_epochs': 3, 'batch_size': 64, 'max_eval_samples': 100,
+        kwargs = {'max_epochs': 3, 'batch_size': 64, 'max_eval_rows': 100,
                   'output_units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
         run = trainer.train(self._data(), train_settings(**kwargs))
         return seen, run.results, run
 
     def test_every_epoch_scores_the_same_rows(self, monkeypatch):
-        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_subset_size=150)
+        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows=150)
         assert len(seen) == 4                                           # three epochs and the final value
         assert all(np.array_equal(seen[0], other) for other in seen[1:])
 
     def test_rows_do_not_depend_on_other_settings(self, monkeypatch):
-        first, _, _ = self._held_out_rows(monkeypatch, 100, train_subset_size=150)
-        second, _, _ = self._held_out_rows(monkeypatch, 100, train_subset_size='full')
+        first, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows=150)
+        second, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows='full')
         assert np.array_equal(first[0], second[0])
 
     @pytest.mark.parametrize('split_mode, contiguous', [('blocked', True), ('random', False)])
     def test_rows_follow_the_split(self, monkeypatch, split_mode, contiguous):
-        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_subset_size=150, split_mode=split_mode)
+        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows=150, split_mode=split_mode)
         runs = np.sum(np.diff(seen[0]) > 1) + 1
         assert (runs == 5) if contiguous else (runs > 20)               # one stretch per held-out block
 
     @pytest.mark.parametrize('split_mode, contiguous', [('blocked', True), ('random', False)])
     def test_training_subset_follows_the_split_too(self, monkeypatch, split_mode, contiguous):
-        seen, _, run = self._held_out_rows(monkeypatch, 150, train_subset_size=150, split_mode=split_mode)
+        seen, _, run = self._held_out_rows(monkeypatch, 150, train_eval_rows=150, split_mode=split_mode)
         runs = np.sum(np.diff(seen[-1]) > 1) + 1                        # the reported value's rows
         train = np.sort(run.train_rows)
         starts = train[np.r_[0, np.flatnonzero(np.diff(train) > 1) + 1]]
@@ -151,7 +151,7 @@ class TestHeldOutRows:
     def test_full_evaluates_every_held_out_row_in_blocks(self, monkeypatch, caplog):
         n_test = held_out_rows(self.N, 0.9)                              # the blocked split's held-out rows
         with caplog.at_level('INFO', logger='neural_mi'):
-            seen, results, _ = self._held_out_rows(monkeypatch, n_test, test_subset_size='full', train_subset_size=150)
+            seen, results, _ = self._held_out_rows(monkeypatch, n_test, test_eval_rows='full', train_eval_rows=150)
         assert len(seen) == 4 and len(seen[0]) == n_test
         assert results['eval_size'] == n_test and results['test_eval_blocks'] == 2
         assert results['test_ceiling_mi'] == pytest.approx(math.log(100))
@@ -159,7 +159,7 @@ class TestHeldOutRows:
 
     def test_unrecognised_string_raises(self, monkeypatch):
         with pytest.raises(ValueError, match='not a recognised value'):
-            self._held_out_rows(monkeypatch, 100, test_subset_size='all')
+            self._held_out_rows(monkeypatch, 100, test_eval_rows='all')
 
 
 def test_full_reaches_run_and_is_reported_per_repeat():
@@ -167,8 +167,8 @@ def test_full_reaches_run_and_is_reported_per_repeat():
     x = rng.standard_normal((600, 2))
     y = x + rng.standard_normal((600, 2))
     result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8),
-                    training=nmi.Training(n_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False,
-                    evaluation=nmi.Evaluation(max_eval_samples=100, train_subset_size='full', test_subset_size='full'))
+                    training=nmi.Training(max_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False,
+                    evaluation=nmi.Evaluation(max_eval_rows=100, train_eval_rows='full', test_eval_rows='full'))
     run = result.runs.iloc[0]
     assert run['train_eval_size'] > 100 and run['train_eval_blocks'] == math.ceil(run['train_eval_size'] / 100)
     assert run['eval_size'] == held_out_rows(600, 0.9) and run['test_eval_blocks'] == 1

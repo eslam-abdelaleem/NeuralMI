@@ -38,7 +38,7 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
     Two deliberate departures from a plain `isinstance` check.
 
     `bool` is a subclass of `int` in Python, so a plain check lets
-    `n_epochs=True` silently validate as an int. Reject `bool` values unless the
+    `max_epochs=True` silently validate as an int. Reject `bool` values unless the
     schema explicitly lists `bool` among the expected types.
 
     An `int` is accepted wherever a `float` is expected, following Python's own
@@ -298,7 +298,7 @@ class ParameterValidator:
 
 # Settings the data check reads once per call, before any configuration or network: a nonparametric
 # estimate keeps them, and a sweep_grid cannot vary them.
-_CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'small_sample', 'warn_retained_window_fraction_below')
+_CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_fraction_below')
 
 
 _PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
@@ -613,8 +613,8 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             groups += _unread_model_settings(mode, model, model_set, several_terms)
         critic = (model.critic_type if model is not None else None) or _default_critic(mode)
         head = [n for n in _HEAD_SETTINGS if n in model_set]
-        if set_away(training, 'lr_head_multiplier'):
-            head.append('lr_head_multiplier')
+        if set_away(training, 'learning_rate_factor_head'):
+            head.append('learning_rate_factor_head')
         if head and critic != 'hybrid':
             groups.append((head, f"{', '.join(head)} (critic_type='hybrid' only)"))
         if 'beta' in model_set and not (model.use_variational or False):

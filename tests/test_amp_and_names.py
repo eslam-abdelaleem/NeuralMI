@@ -1,5 +1,5 @@
 # tests/test_amp_and_names.py
-"""Tests for use_amp and named variable support."""
+"""Tests for use_mixed_precision and named variable support."""
 from dataclasses import fields
 
 import numpy as np
@@ -12,55 +12,55 @@ N = 300
 
 
 def _training(**over):
-    """Base training config with per-test overrides (e.g. use_amp)."""
-    return Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2, **over)
+    """Base training config with per-test overrides (e.g. use_mixed_precision)."""
+    return Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2, **over)
 
 
 class TestAMP:
-    """Tests for the use_amp parameter."""
+    """Tests for the use_mixed_precision parameter."""
 
     def test_use_amp_auto_cpu_completes(self):
-        """use_amp='auto' on CPU runs without error and returns a finite MI."""
+        """use_mixed_precision='auto' on CPU runs without error and returns a finite MI."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp='auto'), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision='auto'), n_workers=1)
         assert r.mi_estimate is not None
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_false_completes(self):
-        """use_amp=False runs without error on CPU."""
+        """use_mixed_precision=False runs without error on CPU."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp=False), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision=False), n_workers=1)
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_true_cpu_no_crash(self):
-        """use_amp=True on CPU must not raise (AMP silently no-ops on CPU)."""
+        """use_mixed_precision=True on CPU must not raise (AMP silently no-ops on CPU)."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp=True), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision=True), n_workers=1)
         assert r.mi_estimate is not None
 
     def test_use_amp_in_base_params_schema(self):
-        """use_amp is in BASE_PARAMS_SCHEMA with default 'auto'."""
+        """use_mixed_precision is in BASE_PARAMS_SCHEMA with default 'auto'."""
         from neural_mi.defaults import BASE_PARAMS_SCHEMA
-        assert 'use_amp' in BASE_PARAMS_SCHEMA
-        assert BASE_PARAMS_SCHEMA['use_amp']['default'] == 'auto'
+        assert 'use_mixed_precision' in BASE_PARAMS_SCHEMA
+        assert BASE_PARAMS_SCHEMA['use_mixed_precision']['default'] == 'auto'
 
     def test_use_amp_is_training_field(self):
-        """use_amp is a field on the Training config with an unset (None) default."""
+        """use_mixed_precision is a field on the Training config with an unset (None) default."""
         f = {f.name: f for f in fields(Training)}
-        assert 'use_amp' in f
-        assert f['use_amp'].default is None  # unset -> schema default 'auto' applies
+        assert 'use_mixed_precision' in f
+        assert f['use_mixed_precision'].default is None  # unset -> schema default 'auto' applies
 
     def test_use_amp_via_training_dict(self):
-        """use_amp can also be set via a plain training dict without error."""
+        """use_mixed_precision can also be set via a plain training dict without error."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=3, batch_size=64, use_amp=False),
+        r = nmi.mi(x, y, model=_MODEL, training=nmi.Training(max_epochs=3, batch_size=64, use_mixed_precision=False),
                    n_workers=1)
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_sweep_mode(self):
-        """use_amp='auto' works with a grid."""
+        """use_mixed_precision='auto' works with a grid."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, model=_MODEL, training=_training(use_amp='auto'),
+        r = nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, model=_MODEL, training=_training(use_mixed_precision='auto'),
                    n_workers=1)
         assert r.dataframe is not None
 

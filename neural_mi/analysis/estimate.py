@@ -64,7 +64,7 @@ def pair_plan(x, y, params: Dict[str, Any]) -> RowPlan:
         if y is not None:
             streams['y'] = resolve_stream(y, params.get('y_time'), params.get('processor_type_y'),
                                           params.get('processor_params_y'))
-        return RowPlan(streams, shift=setting(params, 'shift_windows'))
+        return RowPlan(streams, shift=setting(params, 'use_random_window_offset'))
     streams = OrderedDict(x=Stream(x))
     if y is not None:
         streams['y'] = Stream(y)
@@ -90,7 +90,7 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     The rows come from the one builder of rows by offset (:func:`neural_mi.data.offsets.plan_by_offsets`) with
     the offsets of the kind (:func:`offsets_of`) and the stride of ``parameters``. ``kinds`` gives the kind of the
     rows of each series. The parameters record the geometry of the rows. Rows that a stride thins and that shift
-    under ``shift_windows`` are built at every step. Each task keeps one of them in every ``stride`` at a phase
+    under ``use_random_window_offset`` are built at every step. Each task keeps one of them in every ``stride`` at a phase
     drawn each epoch, and the parameters then record these phases as well. ``missing`` marks the rows of
     the series without a sample of their own (:class:`neural_mi.data.offsets.MissingRows`), and a row of the
     quantity that reads one of them is dropped. ``reach`` is the number of rows that an interpolation reads beyond
@@ -98,7 +98,7 @@ def offsets_plan(series: Dict[str, Any], kind: QuantityKind, parameters: Dict[st
     """
     stride = int(parameters.get('stride') or 1)
     params = dict(params)
-    shift = bool(params.get('shift_windows'))
+    shift = bool(params.get('use_random_window_offset'))
     spec = offsets_of(kind, parameters, 'w' in series)
     plan = plan_by_offsets(series, spec, stride, shift, kinds, missing=missing, reach=reach)
     record_rows(params, spec_geometry(spec, stride, reach))
@@ -678,7 +678,7 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
         t_start, t_end = _spike_population_extent(x_data, base_params, 'x')
         step = resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction'))
         # A plan that shifts leaves one step at its end (neural_mi/data/plan.py).
-        span = t_end - t_start - largest_lag - (step if base_params.get('shift_windows') else 0.0)
+        span = t_end - t_start - largest_lag - (step if base_params.get('use_random_window_offset') else 0.0)
         return max(0, int((span - window) // step) + 1), 'windows'
     if getattr(x_data, 'ndim', None) is None:
         return None
@@ -690,7 +690,7 @@ def _deferred_window_count(x_data, base_params: dict, largest_lag: float = 0.0):
     step = samples_in(resolve_step_size(window, wp.get('step_size'), wp.get('step_fraction')), period)
     n_rows = x_data.shape[0] - int(round(largest_lag / period))
     return safe_n_windows(max(n_rows, 0), samples_in(window, period), step,
-                          step - 1 if base_params.get('shift_windows') else 0), 'windows'
+                          step - 1 if base_params.get('use_random_window_offset') else 0), 'windows'
 
 def _held_out_count(n_rows: int, base_params: dict) -> int:
     """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
@@ -770,8 +770,8 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
     adds ``dropped``, the sentence about the windows that the call dropped
     (:func:`neural_mi.data.plan.drop_note`)."""
     _report_rows(n_samples, unit, base_params, rows, processors, sweep_grid, encoder_scales)
-    small_sample = setting(base_params, 'small_sample')
-    if not 0 < n_samples < small_sample:
+    warn_rows_below = setting(base_params, 'warn_rows_below')
+    if not 0 < n_samples < warn_rows_below:
         return
     configs = grid_settings(base_params, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
                                                        'optimizer', 'optimizer_params'))
@@ -786,8 +786,8 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
     if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
         tips.append("optimizer='adamw' with a weight_decay in optimizer_params")
     warnings.warn(
-        f"Only {n_samples} {unit} reach the estimator, which is fewer than Evaluation(small_sample="
-        f"{small_sample}). "
+        f"Only {n_samples} {unit} reach the estimator, which is fewer than Evaluation(warn_rows_below="
+        f"{warn_rows_below}). "
         f"The samples an estimate needs grow "
         f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "
         f"dimensions that carry the shared information and I is the information itself. "
@@ -800,7 +800,7 @@ def _warn_small_sample(n_samples: int, unit: str, base_params: dict,
 
 def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
                                 user_set_keys: Optional[set] = None, offsets: bool = False) -> None:
-    """Warn when an explicit shift_windows=True cannot take effect on this call.
+    """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
 
     Rows a processor cuts from raw streams move in every mode but transfer
     entropy, and rows built by offset move when a stride above one thins them.
@@ -808,22 +808,22 @@ def _warn_if_shift_windows_dead(base_params: dict, mode: str, shifts: bool,
     warns (a key in `user_set_keys`, the keys present before defaults were
     applied); the schema default stays silent.
     """
-    if user_set_keys is not None and 'shift_windows' not in user_set_keys:
+    if user_set_keys is not None and 'use_random_window_offset' not in user_set_keys:
         return
-    if base_params.get('shift_windows') is not True or shifts or base_params.get(PHASES_KEY):
+    if base_params.get('use_random_window_offset') is not True or shifts or base_params.get(PHASES_KEY):
         return
     if row_geometry(base_params) is not None or offsets:
         # Rows built by offset at every step of their series (stride=1).
         warnings.warn(
-            "shift_windows=True has no effect here: the rows start one step apart, so a shift "
+            "use_random_window_offset=True has no effect here: the rows start one step apart, so a shift "
             "would only relabel them. The rows of a quantity built by time offsets shift when a "
-            "stride above one thins them. Set Training(shift_windows=False) to silence this warning.",
+            "stride above one thins them. Set Training(use_random_window_offset=False) to silence this warning.",
             UserWarning, stacklevel=user_stacklevel(),
         )
         return
     warnings.warn(
-        "shift_windows=True has no effect here: no window cuts the signals, so "
+        "use_random_window_offset=True has no effect here: no window cuts the signals, so "
         "there are no windows to move. "
-        f"Set Training(shift_windows=False) to silence this warning.",
+        "Set Training(use_random_window_offset=False) to silence this warning.",
         UserWarning, stacklevel=user_stacklevel(),
     )

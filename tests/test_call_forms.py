@@ -20,7 +20,7 @@ x = _rng.standard_normal((300, 1))
 y = x + 0.5 * _rng.standard_normal((300, 1))
 w = _rng.standard_normal((300, 1))
 xy = np.hstack([x, y])
-FAST = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(n_epochs=1, batch_size=64),
+FAST = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(max_epochs=1, batch_size=64),
             seed=0, verbose=False, show_progress=False, device='cpu')
 KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
 
@@ -221,7 +221,7 @@ def test_a_setting_of_evaluation_written_in_training_names_its_group():
     """Training keeps the settings of the optimisation, and Evaluation takes those that read and check a training
     run (step N-01 of the plan). A setting in the wrong group stops the call with the message of the one rule."""
     with pytest.raises(TypeError, match=re.escape(
-            "nmi.Training() has no setting `ceiling_fraction`. It is a setting of nmi.Evaluation(), as in "
-            "evaluation=nmi.Evaluation(ceiling_fraction=...).")):
-        nmi.Training(ceiling_fraction=0.9)
+            "nmi.Training() has no setting `warn_ceiling_fraction_above`. It is a setting of nmi.Evaluation(), as in "
+            "evaluation=nmi.Evaluation(warn_ceiling_fraction_above=...).")):
+        nmi.Training(warn_ceiling_fraction_above=0.9)
     assert len(nmi.Training.__dataclass_fields__) == 18 and len(nmi.Evaluation.__dataclass_fields__) == 24

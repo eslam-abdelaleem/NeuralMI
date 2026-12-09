@@ -354,7 +354,7 @@ class TestSettings:
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, *xy, embedding_dims=[1, 2, 3])
         p = fake.params[0]
-        assert p['critic_type'] == 'hybrid' and p['n_epochs'] == 500 and p['patience'] == 50
+        assert p['critic_type'] == 'hybrid' and p['max_epochs'] == 500 and p['patience'] == 50
 
     def test_the_hybrid_critic_is_layer_normalised_here_only(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
@@ -377,9 +377,9 @@ class TestSettings:
     def test_settings_you_chose_are_kept(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
         monkeypatch.setattr(dim, '_fit', fake)
-        run_dimensionality_analysis(xy[0], {'n_epochs': 7, 'patience': 3}, y_data=xy[1],
-                                    embedding_dims=[1, 2, 3], user_set_keys={'n_epochs', 'patience'})
-        assert fake.params[0]['n_epochs'] == 7 and fake.params[0]['patience'] == 3
+        run_dimensionality_analysis(xy[0], {'max_epochs': 7, 'patience': 3}, y_data=xy[1],
+                                    embedding_dims=[1, 2, 3], user_set_keys={'max_epochs', 'patience'})
+        assert fake.params[0]['max_epochs'] == 7 and fake.params[0]['patience'] == 3
 
     def test_halves_of_x_share_an_encoder_and_x_and_y_do_not(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
@@ -507,7 +507,7 @@ class TestHalves:
 # ---------------------------------------------------------------------------
 
 SMALL = dict(n_restarts=1, reference_dim=4, embedding_dims=[1, 2],
-             training=nmi.Training(n_epochs=3, batch_size=64), model=nmi.Model(hidden_dim=16),
+             training=nmi.Training(max_epochs=3, batch_size=64), model=nmi.Model(hidden_dim=16),
              show_progress=False)
 
 
@@ -576,7 +576,7 @@ def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatc
         warnings.simplefilter('always')
         result = nmi.dimensionality(rng.standard_normal((400, 4)), reference_dim=8, n_channel_splits=1,
                                     n_restarts=1, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                                    training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
+                                    training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,
                                     show_progress=False, seed=0)
     messages = [str(w.message) for w in caught]
     assert any('every network of split(s) [0] failed to train' in m for m in messages)
@@ -594,7 +594,7 @@ def test_dimensionality_of_one_record_splits_its_channels_on_its_clock():
     spikes = [np.sort(rng.uniform(0, 60, 600)) for _ in range(4)]
     t = np.arange(0, 60, 0.01)
     c = np.sin(t)[:, None] + 0.1 * rng.normal(size=(len(t), 4))
-    fast = dict(embedding_dims=[1, 2], training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+    fast = dict(embedding_dims=[1, 2], training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         for record in (nmi.Spikes(spikes, bin_size=0.05), nmi.Continuous(c, timestamps=t)):

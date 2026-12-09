@@ -12,8 +12,8 @@ from neural_mi.training.trainer import TrainingRun
 
 # Window shifting disabled so the tests see fixed rows.
 MODEL_TEST = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-TRAINING_TEST = Training(n_epochs=2, learning_rate=1e-4, batch_size=32,
-                         patience=1, shift_windows=False)
+TRAINING_TEST = Training(max_epochs=2, learning_rate=1e-4, batch_size=32,
+                         patience=1, use_random_window_offset=False)
 
 @pytest.mark.parametrize("processor_type", ["continuous", "categorical", "spike"])
 def test_run_lag_mode(processor_type):
@@ -65,7 +65,7 @@ class TestLagRecoversKnownLag:
         results = nmi.mi(
             np.asarray(x, dtype='float32'), np.asarray(y, dtype='float32'), lag=range(0, 41, 10),
             model=Model(embedding_dim=16, hidden_dim=64),
-            training=Training(n_epochs=60, batch_size=128, patience=20,
+            training=Training(max_epochs=60, batch_size=128, patience=20,
                               learning_rate=1e-3),
             split=Split(mode='blocked'), n_workers=1, show_progress=False, seed=0, **run_kwargs)
         df = results.dataframe
@@ -90,7 +90,7 @@ class TestLagRecoversKnownLag:
 
 
 class TestLagShiftWindows:
-    """shift_windows engages for a list of lags with regular-grid data, and a
+    """use_random_window_offset engages for a list of lags with regular-grid data, and a
     call that asks for it gets no warning that it has no effect."""
 
     def test_no_false_dead_warning_when_explicitly_requested(self):
@@ -102,10 +102,10 @@ class TestLagShiftWindows:
             warnings.simplefilter('always')
             nmi.mi(nmi.Continuous(x), nmi.Continuous(y), lag=range(-2, 3), window_size=10, step_size=10,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
+                   training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                    seed=0)
-        msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_n_windows_reflects_true_window_count_not_raw_samples(self):
         """n_windows_built counts windows, not raw samples: with
@@ -116,7 +116,7 @@ class TestLagShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), lag=range(0, 1), window_size=window_size,
                          step_size=window_size, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                         training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                          show_progress=False, seed=0)
         # Canonical column name, shared with every other mode (task.py's).
         n_windows = results.runs['n_windows_built'].iloc[0]
@@ -146,7 +146,7 @@ def test_task_parameter_routing():
         'critic_type': 'separable',
         'learning_rate': 0.01,
         'estimator_name': 'infonce',
-        'n_epochs': 1,
+        'max_epochs': 1,
         'batch_size': 5,
         'patience': 1,
         'hidden_dim': 8,
@@ -159,7 +159,7 @@ def test_task_parameter_routing():
         'bidirectional': False,
         'nhead': 4,
         # Our newly wired parameters:
-        'max_eval_samples': 42,
+        'max_eval_rows': 42,
         'track_spectral_history': True,
     }
     
@@ -179,5 +179,5 @@ def test_task_parameter_routing():
         settings = mock_train.call_args[0][1]
 
         # Assert the new parameters made it through the pipeline
-        assert settings['max_eval_samples'] == 42
+        assert settings['max_eval_rows'] == 42
         assert settings['track_spectral_history'] is True

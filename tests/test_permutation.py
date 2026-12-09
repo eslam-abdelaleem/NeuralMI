@@ -14,7 +14,7 @@ from neural_mi.defaults import PERMUTATION_SETTINGS
 from neural_mi import Model, Training, Rigorous
 
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
+_TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 # The share of the recording within which a circular shift is too close to zero, at its default.
 MIN_SHIFT = PERMUTATION_SETTINGS['min_shift_fraction']['default']
@@ -215,7 +215,7 @@ class TestPermutationTestProgressBar:
 class TestPairwisePermutation:
 
     _MODEL_P = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-    _TRAINING_P = Training(n_epochs=2, learning_rate=1e-3, batch_size=64, patience=2)
+    _TRAINING_P = Training(max_epochs=2, learning_rate=1e-3, batch_size=64, patience=2)
 
     def test_cross_pairwise_gets_a_null_per_pair(self):
         rng = np.random.default_rng(0)
@@ -244,11 +244,11 @@ class TestPairwisePermutation:
 
 class TestConditionalInteractionRawDeferredPermutation:
     """The trials of a conditioning variable that is windowed together with X
-    (mixed types under shift_windows, or spike+spike) run the same deferred
+    (mixed types under use_random_window_offset, or spike+spike) run the same deferred
     route as the observed call."""
 
     _MODEL_P = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-    _TRAINING_P = Training(n_epochs=2, learning_rate=1e-3, batch_size=32, patience=2)
+    _TRAINING_P = Training(max_epochs=2, learning_rate=1e-3, batch_size=32, patience=2)
 
     @staticmethod
     def _mixed():
@@ -263,7 +263,7 @@ class TestConditionalInteractionRawDeferredPermutation:
     def test_mixed_type_shift_windows_not_all_nan(self, mode):
         x, y, w = self._mixed()
         res = _quantity(mode, x, y, w, window_size=20, step_size=20, model=self._MODEL_P,
-                        training=Training(n_epochs=2, patience=1, shift_windows=True, batch_size=32),
+                        training=Training(max_epochs=2, patience=1, use_random_window_offset=True, batch_size=32),
                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.get('null_distribution')
         assert len(null) == 2
@@ -352,14 +352,14 @@ class TestSpikePermutationShuffle:
         # no_spike_value is pinned: the test needs a real estimate for the null
         # to sit below, and the signal that survives the spike representation
         # depends on the padding sentinel.
-        r = nmi.mi(nmi.Spikes(x_spikes, no_spike_value=-1.0), nmi.Spikes(y_spikes, no_spike_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
+        r = nmi.mi(nmi.Spikes(x_spikes, no_spike_value=-1.0), nmi.Spikes(y_spikes, no_spike_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
         null_mean = np.nanmean(r.get('null_distribution'))
         assert null_mean < r.mi_estimate - 0.02, (null_mean, r.mi_estimate)
 
     def test_block_shuffle_end_to_end(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
-        r = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1), permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1, show_progress=False, seed=0)
+        r = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1), permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1, show_progress=False, seed=0)
         null = r.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)
@@ -512,6 +512,6 @@ def test_a_trial_whose_network_fails_to_train_is_left_out_with_a_warning(monkeyp
         warnings.simplefilter('always')
         result = nmi.mi(x, x + 0.5 * rng.standard_normal((300, 2)), permutation=nmi.Permutation(n_permutations=3),
                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                        training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False, seed=0)
+                        training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1, show_progress=False, seed=0)
     assert any('Permutation test: 1 of the 3 trials gave no value' in str(w.message) for w in caught)
     assert sum(math.isnan(v) for v in result.details[0]['null_distribution']) == 1

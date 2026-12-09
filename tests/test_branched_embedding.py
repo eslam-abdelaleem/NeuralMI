@@ -97,8 +97,8 @@ class _SharedLatentOracle:
 
 # The plumbing tests use a small GRU and a short budget for speed. The accuracy tests use the defaults.
 _DB_MODEL = Model(embedding_model='gru', embedding_dim=8, hidden_dim=32, n_layers=1)
-_TRAINING = Training(n_epochs=40, learning_rate=1e-3, batch_size=128, patience=10)
-_FAST = dict(model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1),
+_TRAINING = Training(max_epochs=40, learning_rate=1e-3, batch_size=128, patience=10)
+_FAST = dict(model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1),
              show_progress=False, verbose=False, seed=0)
 
 
@@ -227,7 +227,7 @@ class TestPairOfDifferentLengths:
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
                                model=Model(embedding_model='gru', embedding_dim=8, hidden_dim=16, n_layers=1, **extra),
-                               training=Training(n_epochs=2, patience=1,
+                               training=Training(max_epochs=2, patience=1,
                                       augmentation_params={'gaussian_noise': {'std': 0.1},
                                                            'intensity_scale': {}}),
                                show_progress=False, seed=0)
@@ -237,7 +237,7 @@ class TestPairOfDifferentLengths:
         """mi_rate reads the pair (X's window, Y's past), and its null moves X within it."""
         x, y = torch.randn(400, 1), torch.randn(400, 1)
         r = nmi.mi_rate(x, y, history_window=3, half_width=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                        training=Training(n_epochs=1, patience=1), show_progress=False, seed=0,
+                        training=Training(max_epochs=1, patience=1), show_progress=False, seed=0,
                         permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
 
@@ -245,7 +245,7 @@ class TestPairOfDifferentLengths:
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
                                model=Model(critic_type='concat', hidden_dim=16, n_layers=1, input_scaling='auto'),
-                               training=Training(n_epochs=2, patience=1), show_progress=False, seed=0)
+                               training=Training(max_epochs=2, patience=1), show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 
 
@@ -345,14 +345,14 @@ class TestAccuracyAgainstOracle:
 
 
 class TestPairUnderShiftWindows:
-    """shift_windows for a pair X: one plan cuts X, C and Y on one grid, and
+    """use_random_window_offset for a pair X: one plan cuts X, C and Y on one grid, and
     one offset per epoch moves every stream, so the two parts of the pair
     move together and both terms read the same rows."""
 
     def test_c_equal_to_x_gives_near_zero_cmi_under_shift(self):
         """C as an exact copy of X carries no information beyond X, so
         I(X,C;Y) should closely match I(C;Y) and CMI should be near zero with
-        shift_windows on. If the two parts of the pair moved apart, C would
+        use_random_window_offset on. If the two parts of the pair moved apart, C would
         look like new information relative to X and inflate I(X,C;Y)."""
         np.random.seed(0)
         torch.manual_seed(0)
@@ -363,21 +363,21 @@ class TestPairUnderShiftWindows:
         results = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c), window_size=window_size,
             step_size=window_size, model=_DB_MODEL,
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
             f"C=X exactly should make I(X,C;Y)={details['mi_xw_y']:.3f} closely match "
             f"I(C;Y)={details['mi_w_y']:.3f}; a large gap suggests the two parts "
-            f"of the pair moved apart under shift_windows."
+            f"of the pair moved apart under use_random_window_offset."
         )
         assert abs(results.mi_estimate) < 0.3, (
             f"CMI should be near zero when C=X exactly, got {results.mi_estimate:.3f}"
         )
 
     def test_rigorous_with_shift_windows_cuts_the_plan(self):
-        """rigorous=True with shift_windows=True: every chunk is the plan of a
+        """rigorous=True with use_random_window_offset=True: every chunk is the plan of a
         stretch of the rows, which both terms read."""
         np.random.seed(0)
         T = 2000
@@ -386,7 +386,7 @@ class TestPairUnderShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         result = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c),
-            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2, min_reliable_samples=1), window_size=20,
-            step_size=20, model=_DB_MODEL, training=Training(n_epochs=1, patience=1, shift_windows=True),
+            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2, warn_chunk_rows_below=1), window_size=20,
+            step_size=20, model=_DB_MODEL, training=Training(max_epochs=1, patience=1, use_random_window_offset=True),
             n_workers=1, show_progress=False, seed=0)
         assert result.details[0]['trainings'].shape[0] == 6

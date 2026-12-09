@@ -412,9 +412,9 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
         Warns by name when the gammas actually used in the fit are, on
         average, saturated.
     """
-    # A rung counts as saturated above the ceiling fraction its tasks ran with (Evaluation(ceiling_fraction=...)).
-    column = group['ceiling_fraction'].dropna() if 'ceiling_fraction' in group else []
-    fraction = float(column.iloc[0]) if len(column) else default_of('ceiling_fraction')
+    # A rung counts as saturated above the ceiling fraction its tasks ran with (Evaluation(warn_ceiling_fraction_above=...)).
+    column = group['warn_ceiling_fraction_above'].dropna() if 'warn_ceiling_fraction_above' in group else []
+    fraction = float(column.iloc[0]) if len(column) else default_of('warn_ceiling_fraction_above')
     out: Dict[str, Any] = {
         'per_gamma_train_mi_spread': {},
         'per_gamma_ceiling_mi': {},
@@ -438,10 +438,10 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
     if saturated_gammas:
         warnings.warn(
             f"Rigorous fit uses the saturated gamma={sorted(saturated_gammas)} "
-            f"(mean train_saturation above Evaluation(ceiling_fraction={fraction:g}) "
+            f"(mean train_saturation above Evaluation(warn_ceiling_fraction_above={fraction:g}) "
             f"of their own ceiling). An extrapolation anchored on saturated "
             f"rungs cannot be trusted. The fitted slope reflects the ceiling "
-            f"as much as the true bias. Raise max_eval_samples or narrow "
+            f"as much as the true bias. Raise max_eval_rows or narrow "
             f"gamma_range to leave these out.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -596,7 +596,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
             rungs = []
             for gamma in settings['gamma_range']:
                 chunks = chunker.chunks(gamma)
-                _warn_if_chunks_small(gamma, chunks, repeat, settings.get('min_reliable_samples'))
+                _warn_if_chunks_small(gamma, chunks, repeat, settings.get('warn_chunk_rows_below'))
                 for c, rows in enumerate(chunks):
                     chunk_plan = chunker.cut(rows)
                     role = f"gamma{gamma}chunk{c}"
@@ -680,7 +680,7 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
 
     Not a gate. The line is where a chunk's held-out partition no longer fills
     a single evaluation batch, below which a chunk's value stops measuring
-    anything. ``Rigorous(min_reliable_samples=...)`` moves it. A nonparametric
+    anything. ``Rigorous(warn_chunk_rows_below=...)`` moves it. A nonparametric
     estimator holds nothing out, so the line does not apply to it.
     """
     if not trains_network(params.get('estimator_name')):
@@ -701,7 +701,7 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
             f"The others can still be noisy, and a straight line through "
             f"noisy rungs still looks straight, so the linearity check cannot "
             f"catch it. Use a smaller gamma_range or more data. Set "
-            f"Rigorous(min_reliable_samples=...) to move this line.",
+            f"Rigorous(warn_chunk_rows_below=...) to move this line.",
             UserWarning, stacklevel=user_stacklevel()
         )
 

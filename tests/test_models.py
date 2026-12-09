@@ -296,7 +296,7 @@ def test_concat_with_variational_runs_through_run():
     x = rng.standard_normal((400, 2))
     result = nmi.mi(x, x + 0.5 * rng.standard_normal((400, 2)),
                     model=nmi.Model(critic_type='concat', hidden_dim=16, n_layers=1, use_variational=True),
-                    training=nmi.Training(n_epochs=2, batch_size=64), split=nmi.Split(mode='random'),
+                    training=nmi.Training(max_epochs=2, batch_size=64), split=nmi.Split(mode='random'),
                     show_progress=False, seed=0, device='cpu')
     assert np.isfinite(result.mi_estimate)
 
@@ -563,7 +563,7 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
             n_samples=2000, dim=4, mi=2.0, seed=0)
         result = nmi.mi(
             x, y, model=nmi.Model(custom_embedding_cls=Custom, embedding_dim=16, hidden_dim=64),
-            training=nmi.Training(n_epochs=30, batch_size=128), split=nmi.Split(mode='random'),
+            training=nmi.Training(max_epochs=30, batch_size=128), split=nmi.Split(mode='random'),
             show_progress=False, seed=0, n_workers=1)
         assert abs(result.mi_estimate - 2.0) < 0.5
 
@@ -597,7 +597,7 @@ class TestPerSideEncoders:
     def _go(self, model):
         from neural_mi import Training
         x, y = self._pair()
-        return nmi.mi(x, y, window_size=10, step_size=10, model=model, training=Training(n_epochs=2), n_workers=1,
+        return nmi.mi(x, y, window_size=10, step_size=10, model=model, training=Training(max_epochs=2), n_workers=1,
                       show_progress=False)
 
     def test_the_two_sides_take_different_architectures(self):
@@ -665,7 +665,7 @@ class TestPerSideEncoders:
             nmi.mi(x, y,
                    model=Model(embedding_model='mlp', embedding_model_y='gru',
                                 embedding_dim=8, hidden_dim=16, n_layers=1),
-                   training=Training(n_epochs=1), n_workers=1, show_progress=False)
+                   training=Training(max_epochs=1), n_workers=1, show_progress=False)
 
 
 class TestZeroLayers:
@@ -682,14 +682,14 @@ class TestZeroLayers:
     def test_other_encoders_refuse_zero_layers(self, model):
         x = np.random.default_rng(0).standard_normal((300, 2, 4)).astype('float32')   # windows, as rows
         with pytest.raises(ValueError, match='n_layers=0'):
-            nmi.mi(x, x, model=nmi.Model(embedding_model=model, n_layers=0), training=nmi.Training(n_epochs=1),
+            nmi.mi(x, x, model=nmi.Model(embedding_model=model, n_layers=0), training=nmi.Training(max_epochs=1),
                    show_progress=False, verbose=False)
 
     def test_zero_layers_reaches_the_mlp_through_run(self):
         rng = np.random.default_rng(0)
         x = rng.standard_normal((400, 3))
         result = nmi.mi(x, x + rng.standard_normal((400, 3)), model=nmi.Model(n_layers=0),
-                        training=nmi.Training(n_epochs=2), seed=0, show_progress=False, verbose=False)
+                        training=nmi.Training(max_epochs=2), seed=0, show_progress=False, verbose=False)
         assert np.isfinite(result.mi_estimate)
 
 
@@ -734,7 +734,7 @@ class TestWindowPositions:
         seen = self._seen(monkeypatch, CNN1D)
         x = np.random.default_rng(0).standard_normal((200, 2, 12)).astype('float32')
         nmi.mi(x, x, model=nmi.Model(embedding_model='cnn', hidden_dim=8, embedding_dim=4, n_layers=1),
-               training=nmi.Training(n_epochs=1), seed=0, show_progress=False, verbose=False)
+               training=nmi.Training(max_epochs=1), seed=0, show_progress=False, verbose=False)
         assert seen['kwargs']['window_size'] == 12 and seen['kwargs']['cnn_pooling'] == 'flatten'
 
     def test_custom_class_gets_what_it_names(self):
@@ -752,7 +752,7 @@ class TestWindowPositions:
         nmi.mi(x, x,
                model=nmi.Model(custom_embedding_cls=Recorder, hidden_dim=8, embedding_dim=4,
                                       dropout=0.3, use_spectral_norm=False),
-               training=nmi.Training(n_epochs=1), seed=0, show_progress=False, verbose=False)
+               training=nmi.Training(max_epochs=1), seed=0, show_progress=False, verbose=False)
         assert seen['kwargs'] == dict(window_size=5, dropout=0.3, use_spectral_norm=False)
 
     def test_branches_give_each_cnn_its_own_window(self):

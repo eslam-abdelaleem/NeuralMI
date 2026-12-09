@@ -133,7 +133,7 @@ evaluated on each partition, with the whole partition in one score matrix. In a
 library result, the two curves are `train_mi_history` and `test_mi_history`.
 
 ```python
-embedding_dim, batch_size, n_epochs = 32, 128, 200
+embedding_dim, batch_size, max_epochs = 32, 128, 200
 
 g_net = create_embedding_net(observed_dim, embedding_dim)
 h_net = create_embedding_net(observed_dim, embedding_dim)
@@ -149,7 +149,7 @@ def evaluate(idx):
         return infonce_estimator(scores).item() * nats_to_bits
 
 train_history, test_history = [], []
-for epoch in range(n_epochs):
+for epoch in range(max_epochs):
     shuffled = train_idx[torch.randperm(len(train_idx))]
     for batch in shuffled.split(batch_size):
         # 1. Embed, 2. score every pairing, 3. estimate the MI
@@ -218,7 +218,7 @@ can still turn out to be the one picked (a handful at any time). After training,
 it takes the epoch that the rule picks on the smoothed curve as `best_epoch` and
 reports a fresh evaluation of the training partition with the network of that
 epoch. Training stops once the smoothed held-out curve has not improved for
-`Training(patience=...)` epochs. `n_epochs` caps the training of a curve that
+`Training(patience=...)` epochs. `max_epochs` caps the training of a curve that
 keeps improving.
 
 ### The same data through the library
@@ -227,7 +227,7 @@ keeps improving.
 import neural_mi as nmi
 
 result = nmi.mi(x_data.numpy(), y_data.numpy(), model=nmi.Model(hidden_dim=256, embedding_dim=32),
-                training=nmi.Training(n_epochs=200, batch_size=128, learning_rate=1e-3),
+                training=nmi.Training(max_epochs=200, batch_size=128, learning_rate=1e-3),
                 split=nmi.Split(mode='random'), seed=0)
 print(f"library estimate       : {result.mi_estimate:.2f} bits "
       f"at epoch {result.get('best_epoch')}")

@@ -25,7 +25,7 @@ def _messages(n, *, batch_size=64, **kwargs):
     y = (x + rng.standard_normal((n, 2))).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=1, batch_size=batch_size), show_progress=False,
+        nmi.mi(x, y, model=_MODEL, training=nmi.Training(max_epochs=1, batch_size=batch_size), show_progress=False,
                seed=0, **kwargs)
     return [str(w.message) for w in caught]
 
@@ -111,6 +111,6 @@ class TestTheCurveWarningsNameIt:
             y = (x + 0.1 * rng.standard_normal((n, 2))).astype(np.float32)
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore')
-                nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=epochs, batch_size=64),
+                nmi.mi(x, y, model=_MODEL, training=nmi.Training(max_epochs=epochs, batch_size=64),
                        show_progress=False, seed=0)
         assert seen == [30, None]

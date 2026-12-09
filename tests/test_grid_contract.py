@@ -28,7 +28,7 @@ YL = np.roll(XL, 1, axis=0) + 0.3 * _rng.normal(size=(3000, 2))
 WINDOWED = {'window_size': 6, 'step_size': 3}
 
 BASE = {'model': {'hidden_dim': 16, 'embedding_dim': 8},
-        'training': {'n_epochs': 3, 'batch_size': 64, 'patience': 100},
+        'training': {'max_epochs': 3, 'batch_size': 64, 'patience': 100},
         'split': {'mode': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}, 'evaluation': {}}
 # Settings that a grid knows by another name than their config field.
 RENAMED = {'split_mode': ('split', 'mode'), 'split_gap_fraction': ('split', 'gap_fraction'),
@@ -43,18 +43,18 @@ ALTERNATIVES = {
     'split_mode': ['random', 'blocked'], 'whitening': ['std', None], 'input_scaling': ['auto', 'none'],
     'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic_type': ['separable', 'concat'],
-    'embedding_model': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_rule': ['plateau_start', 'peak'],
-    'use_amp': ['auto', False], 'hidden_dim': [16, 32], 'embedding_dim': [8, 4], 'n_epochs': [3, 4],
+    'embedding_model': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],
+    'use_mixed_precision': ['auto', False], 'hidden_dim': [16, 32], 'embedding_dim': [8, 4], 'max_epochs': [3, 4],
     'batch_size': [64, 32], 'train_fraction': [0.9, 0.7], 'split_gap_fraction': [0.5, 0.25],
-    'peak_fraction': [1.0, 0.8], 'eval_train': [False, True], 'optimizer_params': [{}, {'weight_decay': 0.01}],
+    'peak_fraction': [1.0, 0.8], 'track_train_mi': [False, True], 'optimizer_params': [{}, {'weight_decay': 0.01}],
     'estimator_params': [{'clip': 5.0}, {'clip': 2.0}], 'augmentation_params': [{}, {'noise_std': 0.1}],
     'augmentation_params_x': [None, {'noise_std': 0.1}], 'augmentation_params_y': [None, {'noise_std': 0.1}],
     'embedding_model_y': [None, 'gru'], 'embedding_dim_y': [None, 4], 'hidden_dim_y': [None, 32],
     'n_layers_y': [None, 1], 'n_layers_head': [None, 1], 'hidden_dim_head': [None, 32],
-    'lr_head_multiplier': [None, 2.0], 'decoder_lambda_x': [None, 0.01], 'decoder_lambda_y': [None, 0.01],
+    'learning_rate_factor_head': [None, 2.0], 'decoder_lambda_x': [None, 0.01], 'decoder_lambda_y': [None, 0.01],
     'decoder_output_activation_x': ['linear', 'sigmoid'], 'decoder_output_activation_y': ['linear', 'sigmoid'],
-    'gradient_clip_val': [None, 1.0], 'train_subset_size': [None, 100], 'test_subset_size': [None, 10],
-    'max_eval_samples': [5000, 20], 'large_first_layer': [500000, 10], 'max_n_batches': [512, 2],
+    'max_gradient_norm': [None, 1.0], 'train_eval_rows': [None, 100], 'test_eval_rows': [None, 10],
+    'max_eval_rows': [5000, 20], 'large_first_layer': [500000, 10], 'max_n_batches': [512, 2],
     'cnn_pooling': ['flatten', 'mean'], 'kernel_size': [3, 5], 'nhead': [4, 2], 'bias': [True, False],
     'dataset_device': ['cpu', None], 'scheduler_params': [{}, {'eta_min': 1e-5}],
 }
@@ -66,7 +66,7 @@ CONTEXT = {
     'decoder_output_activation_y': {'model': {'use_decoder': True}},
     'beta': {'model': {'use_variational': True}},
     'n_layers_head': {'model': {'critic_type': 'hybrid'}}, 'hidden_dim_head': {'model': {'critic_type': 'hybrid'}},
-    'lr_head_multiplier': {'model': {'critic_type': 'hybrid'}},
+    'learning_rate_factor_head': {'model': {'critic_type': 'hybrid'}},
     'embedding_dim_y': {'model': {'critic_type': 'hybrid'}},
     'bidirectional': {'model': {'embedding_model': 'gru'}, 'windowed': True},
     'kernel_size': {'model': {'embedding_model': 'cnn'}, 'windowed': True},
@@ -74,7 +74,7 @@ CONTEXT = {
     'nhead': {'model': {'embedding_model': 'transformer'}, 'windowed': True},
     'embedding_model': {'windowed': True}, 'embedding_model_y': {'windowed': True},
     # Rows that shift from a base that does not shift: the case a decision made once per call got wrong.
-    'shift_windows': {'training': {'shift_windows': False}, 'windowed': True},
+    'use_random_window_offset': {'training': {'use_random_window_offset': False}, 'windowed': True},
     'estimator_params': {'estimator': {'name': 'smile'}},
     'scheduler_params': {'training': {'scheduler': 'cosine'}},
     'return_rotated_embeddings': {'output': {'return_embeddings': True}},
@@ -88,7 +88,7 @@ NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', '
              'processor_type_y', 'processor_params_x', 'processor_params_y', 'custom_critic',
              'custom_embedding_cls', 'custom_embedding_cls_y', 'train_indices', 'test_indices', 'gamma', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'pytorch_predefined', 'pretrained',
-             'random_seed', 'output_units', 'min_reliable_samples', 'small_sample', 'warn_networks_above',
+             'random_seed', 'output_units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
              'warn_retained_window_fraction_below',
              *CHECK_SETTINGS}
 
@@ -162,7 +162,7 @@ def test_every_setting_a_grid_accepts(key):
 
 
 SMALL = {'n_workers': 1, 'seed': 0, 'show_progress': False, 'model': {'hidden_dim': 16, 'embedding_dim': 8},
-         'training': {'n_epochs': 6, 'batch_size': 32, 'patience': 100}}
+         'training': {'max_epochs': 6, 'batch_size': 32, 'patience': 100}}
 
 
 def _with(base, **settings):
@@ -184,11 +184,11 @@ PATHS = {
     # Shifting changes transfer entropy only once its networks train for longer than the others here.
     'transfer_entropy': lambda kw, grid=None: nmi.transfer_entropy(
         source=XL, target=YL, history_window=3, stride=3, sweep_grid=grid,
-        **_objects({**kw, 'training': {**kw['training'], 'n_epochs': 20}})),
+        **_objects({**kw, 'training': {**kw['training'], 'max_epochs': 20}})),
 }
 CASES = [('conditional', 'input_scaling', ['auto', 'none']), ('block_mi', 'input_scaling', ['auto', 'none']),
-         ('active_information_storage', 'shift_windows', [True, False]),
-         ('transfer_entropy', 'shift_windows', [True, False])]
+         ('active_information_storage', 'use_random_window_offset', [True, False]),
+         ('transfer_entropy', 'use_random_window_offset', [True, False])]
 
 
 @pytest.mark.parametrize('path,key,values', CASES)

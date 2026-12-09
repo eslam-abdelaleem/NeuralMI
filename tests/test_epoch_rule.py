@@ -81,7 +81,7 @@ def test_a_long_fall_after_the_top_does_not_move_the_epoch_read():
 
 
 def test_a_clean_peak_has_a_narrow_band_and_a_long_flat_top_a_wide_one():
-    """The band is every epoch whose smoothed held-out value lies within top_se standard errors of the
+    """The band is every epoch whose smoothed held-out value lies within band_within_se standard errors of the
     maximum. On many held-out rows it stays near a clean peak and spreads over a top that stays flat."""
     for curve, narrow in ((0.2 + np.exp(-0.5 * ((E - 15) / 3) ** 2), True), (1 - np.exp(-(E + 1) / 2), False)):
         history, smoothed = _one_draw(curve)
@@ -113,7 +113,7 @@ def test_each_warning_differs_between_networks_only_in_its_numbers(diagnosis):
 
 
 def test_more_epochs_are_suggested_only_when_training_ran_to_its_limit():
-    """A run that stopped before n_epochs had stopped improving, so its message suggests no more epochs."""
+    """A run that stopped before max_epochs had stopped improving, so its message suggests no more epochs."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         warn_about_curve('not resolved', 3, 4, 6, 100, ran_to_limit=True)
@@ -148,43 +148,43 @@ class TestEveryThresholdIsASetting:
     def test_start_noise_and_level_noise_move_the_epoch_read(self):
         history, smoothed = _one_draw(1 - np.exp(-(E + 1) / 2))
         read = choose_epoch(history, smoothed, 'plateau_start', REACH, False)[0]
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, start_noise=50.0)[0] < read
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, plateau_start_within_noise=50.0)[0] < read
         # With no band around the maximum, the level is the maximum itself, and the plateau starts later.
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, level_noise=0.0)[0] > read
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, top_within_noise=0.0)[0] > read
 
     def test_resolved_noise_and_clear_se_decide_whether_the_top_is_resolved(self):
         curve = 0.2 + np.exp(-0.5 * ((E - 15) / 3) ** 2)
         history, smoothed = _one_draw(curve)
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'ok'
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False,
-                            resolved_noise=1e6)[2] == 'not resolved'
+                            resolved_above_noise=1e6)[2] == 'not resolved'
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, n_rows=1000,
-                            clear_se=1e6)[2] == 'not resolved'
+                            above_zero_se=1e6)[2] == 'not resolved'
 
     def test_rising_epochs_and_rising_noise_decide_whether_the_curve_still_rises(self):
         history, smoothed = _one_draw(E / 60)
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, True)[2] == 'still rising'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True, rising_noise=1e6)[2] != 'still rising'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True, still_rising_noise=1e6)[2] != 'still rising'
 
     def test_fast_epochs_and_fall_noise_decide_whether_the_top_came_too_fast(self):
         history, smoothed = _one_draw(np.where(E <= 2, 1 - 0.3 * (2 - E), 1 - 0.15 * np.abs(E - 2) ** 1.5))
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'too fast'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, fall_noise=1e6)[2] != 'too fast'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, fast_epochs=0)[2] != 'too fast'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_noise=1e6)[2] != 'too fast'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_epochs=0)[2] != 'too fast'
 
     def test_top_se_widens_the_band(self):
         history, smoothed = _one_draw(1 - np.exp(-(E + 1) / 6))
         first, last = top_band(smoothed, 2_000)
-        wide_first, wide_last = top_band(smoothed, 2_000, top_se=5.0)
+        wide_first, wide_last = top_band(smoothed, 2_000, band_within_se=5.0)
         assert wide_first <= first and wide_last >= last and (wide_first, wide_last) != (first, last)
 
     def test_the_flat_top_message_names_its_settings(self):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             warn_about_curve('flat top', 17, 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
-                             top_se=1.5, band_share=0.25)
+                             band_within_se=1.5, flat_top_change_fraction=0.25)
         text = str(caught[0].message)
-        assert 'Evaluation(top_se=1.5)' in text and 'Evaluation(band_share=0.25)' in text
+        assert 'Evaluation(band_within_se=1.5)' in text and 'Evaluation(flat_top_change_fraction=0.25)' in text
         assert 'from epoch 9 to epoch 40' in text
 
 
@@ -208,16 +208,16 @@ class TestTheSettingsReachTheTrainer:
             warnings.simplefilter('always')
             result = nmi.mi(TestTheSettingsReachTheTrainer.X, TestTheSettingsReachTheTrainer.X,
                             model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                            training=nmi.Training(n_epochs=3, **training), evaluation=nmi.Evaluation(**evaluation),
+                            training=nmi.Training(max_epochs=3, **training), evaluation=nmi.Evaluation(**evaluation),
                             show_progress=False, seed=0)
         return result, [str(w.message) for w in caught]
 
     def test_every_curve_setting_reaches_the_trainer(self, monkeypatch):
         from neural_mi.defaults import CURVE_SETTINGS
-        values = dict(level_noise=2.5, start_noise=0.6, resolved_noise=7.0, fast_epochs=9, fall_noise=3.5,
-                      top_se=2.5, band_share=0.4, clear_se=2.5, rising_epochs=21, rising_noise=2.5,
-                      ceiling_fraction=0.86, saturation_fraction=0.91, saturated_epoch_fraction=0.6,
-                      gap_share=0.4, nan_streak=4)
+        values = dict(top_within_noise=2.5, plateau_start_within_noise=0.6, resolved_above_noise=7.0, too_fast_fall_epochs=9, too_fast_fall_noise=3.5,
+                      band_within_se=2.5, flat_top_change_fraction=0.4, above_zero_se=2.5, still_rising_epochs=21, still_rising_noise=2.5,
+                      warn_ceiling_fraction_above=0.86, saturated_above_ceiling_fraction=0.91, warn_saturated_epoch_fraction_above=0.6,
+                      warn_held_out_shortfall_above=0.4, max_nan_epochs=4)
         assert set(values) == set(CURVE_SETTINGS)
         seen, real = {}, Trainer.train
 
@@ -230,14 +230,14 @@ class TestTheSettingsReachTheTrainer:
         assert {name: seen[name] for name in values} == values
 
     def test_the_warnings_name_the_settings_they_used(self):
-        _, messages = self._run(ceiling_fraction=0.0, small_sample=10 ** 6)
-        assert any('near its ceiling of log(' in m and 'Evaluation(ceiling_fraction=0)' in m for m in messages)
-        small = next(m for m in messages if 'fewer than Evaluation(small_sample=1000000)' in m)
+        _, messages = self._run(warn_ceiling_fraction_above=0.0, warn_rows_below=10 ** 6)
+        assert any('near its ceiling of log(' in m and 'Evaluation(warn_ceiling_fraction_above=0)' in m for m in messages)
+        small = next(m for m in messages if 'fewer than Evaluation(warn_rows_below=1000000)' in m)
         # The advice names settings without values of its own.
         assert 'a smaller hidden_dim (now 8) and embedding_dim (now 4)' in small
 
     def test_a_setting_changes_the_diagnosis(self):
-        result, _ = self._run(resolved_noise=1e6)
+        result, _ = self._run(resolved_above_noise=1e6)
         assert set(result.runs['curve_diagnosis']) == {'not resolved'}
 
 
@@ -250,23 +250,23 @@ class TestTheWarningsAboutTheValueRead:
         from neural_mi.training.epochs import falls_short
         assert falls_short(1.0, 0.4, 0.01, 1000)
         assert not falls_short(1.0, 0.6, 0.01, 1000)
-        assert falls_short(1.0, 0.6, 0.01, 1000, gap_share=0.7)
+        assert falls_short(1.0, 0.6, 0.01, 1000, warn_held_out_shortfall_above=0.7)
         # A small estimate on few rows: the difference is within its standard errors.
         assert not falls_short(0.05, 0.0, 0.02, 50)
-        assert falls_short(0.05, 0.0, 0.02, 50, clear_se=1.0)
+        assert falls_short(0.05, 0.0, 0.02, 50, above_zero_se=1.0)
         assert not falls_short(0.0, -0.1, 0.01, 1000) and not falls_short(1.0, None, 0.01, 1000)
 
     def test_the_gap_warning_states_the_values_and_names_its_settings(self):
         from neural_mi.training.epochs import warn_about_gap
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_gap(2.5, 0.75, 'bits', gap_share=0.5, clear_se=3.0)
+            warn_about_gap(2.5, 0.75, 'bits', warn_held_out_shortfall_above=0.5, above_zero_se=3.0)
         text = str(caught[0].message)
         assert text.startswith('At the chosen epoch, the held-out MI of the network (0.7500 bits) is less than '
-                               'Evaluation(gap_share=0.5) of the estimate (2.5000 bits).')
-        assert 'Evaluation(clear_se=3)' in text
+                               'Evaluation(warn_held_out_shortfall_above=0.5) of the estimate (2.5000 bits).')
+        assert 'Evaluation(above_zero_se=3)' in text
 
-    @pytest.mark.parametrize('held_out_rows, advice', [(5000, 'Raising max_eval_samples'),
+    @pytest.mark.parametrize('held_out_rows, advice', [(5000, 'Raising max_eval_rows'),
                                                       (100, 'Only more held-out rows raise this ceiling')])
     def test_a_held_out_value_near_its_ceiling_may_understate(self, held_out_rows, advice):
         from neural_mi.training.epochs import warn_about_ceiling
@@ -316,7 +316,7 @@ class TestTheWarningsAboutTheValueRead:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=16, hidden_dim=64, n_layers=2),
-                            training=nmi.Training(n_epochs=150, patience=150, **training),
+                            training=nmi.Training(max_epochs=150, patience=150, **training),
                             evaluation=nmi.Evaluation(**evaluation), show_progress=False, seed=0)
         return result, [str(w.message) for w in caught]
 
@@ -324,15 +324,15 @@ class TestTheWarningsAboutTheValueRead:
         result, messages = self._overfit()
         row = result.runs.iloc[0]
         assert row['curve_diagnosis'] != 'not resolved' and row['test_mi'] < 0.5 * row['mi']
-        gap = [m for m in messages if 'Evaluation(gap_share=0.5)' in m]
+        gap = [m for m in messages if 'Evaluation(warn_held_out_shortfall_above=0.5)' in m]
         assert len(gap) == 1 and f"({row['mi']:.4f} bits)" in gap[0]
-        _, messages = self._overfit(gap_share=0.3)
-        assert not any('gap_share' in m for m in messages)
+        _, messages = self._overfit(warn_held_out_shortfall_above=0.3)
+        assert not any('warn_held_out_shortfall_above' in m for m in messages)
 
     def test_the_values_stated_are_those_of_the_network_read(self):
         """With peak_fraction below 1 the estimate is read at an earlier epoch than the peak, and the
         held-out value stated is the curve's at that epoch."""
-        result, messages = self._overfit(resolved_noise=1e6, peak_fraction=0.5)
+        result, messages = self._overfit(resolved_above_noise=1e6, peak_fraction=0.5)
         row = result.runs.iloc[0]
         read = int(row['conservative_epoch'])
         assert read < row['best_epoch']
@@ -349,18 +349,18 @@ class TestTheWarningsAboutTheValueRead:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
-                            training=nmi.Training(n_epochs=4), show_progress=False, seed=0,
-                            evaluation=nmi.Evaluation(ceiling_fraction=0.0))
+                            training=nmi.Training(max_epochs=4), show_progress=False, seed=0,
+                            evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.0))
         assert result.runs.iloc[0]['mi'] == 0
         assert not any('near its ceiling' in str(w.message) for w in caught)
 
 
 
 @pytest.mark.parametrize('diagnosis, settings, named', [
-    ('not resolved', dict(resolved_noise=9.0, clear_se=2.5), ('Evaluation(resolved_noise=9)', 'Evaluation(clear_se=2.5)')),
-    ('still rising', dict(rising_noise=4.0, rising_epochs=25),
-     ('Evaluation(rising_noise=4)', 'Evaluation(rising_epochs=25)')),
-    ('too fast', dict(fall_noise=3.5, fast_epochs=7), ('Evaluation(fall_noise=3.5)', 'Evaluation(fast_epochs=7)')),
+    ('not resolved', dict(resolved_above_noise=9.0, above_zero_se=2.5), ('Evaluation(resolved_above_noise=9)', 'Evaluation(above_zero_se=2.5)')),
+    ('still rising', dict(still_rising_noise=4.0, still_rising_epochs=25),
+     ('Evaluation(still_rising_noise=4)', 'Evaluation(still_rising_epochs=25)')),
+    ('too fast', dict(too_fast_fall_noise=3.5, too_fast_fall_epochs=7), ('Evaluation(too_fast_fall_noise=3.5)', 'Evaluation(too_fast_fall_epochs=7)')),
 ])
 def test_each_curve_warning_names_the_settings_that_decided_it(diagnosis, settings, named):
     with warnings.catch_warnings(record=True) as caught:

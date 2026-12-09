@@ -177,14 +177,14 @@ class TestBuildOptimizerAndScheduler:
     def test_cosine_scheduler(self):
         critic = self._critic()
         _, scheduler = build_optimizer_and_scheduler(
-            {'learning_rate': 1e-3, 'n_epochs': 20, 'scheduler': 'cosine'}, critic)
+            {'learning_rate': 1e-3, 'max_epochs': 20, 'scheduler': 'cosine'}, critic)
         assert isinstance(scheduler, torch.optim.lr_scheduler.CosineAnnealingLR)
 
     def test_scheduler_params_override_the_library_values(self):
         """A key that the library also sets (``T_max``, ``step_size``, ``mode``) is overridden,
         and it must not raise "multiple values"."""
         sched = torch.optim.lr_scheduler
-        base = {'learning_rate': 1e-3, 'n_epochs': 30}
+        base = {'learning_rate': 1e-3, 'max_epochs': 30}
         _, s = build_optimizer_and_scheduler(
             {**base, 'scheduler': 'cosine', 'scheduler_params': {'T_max': 7}}, self._critic())
         assert isinstance(s, sched.CosineAnnealingLR) and s.T_max == 7
@@ -202,14 +202,14 @@ class TestBuildOptimizerAndScheduler:
     def test_cosine_warmup_refuses_an_unknown_scheduler_param(self):
         with pytest.raises(ValueError, match="cosine_warmup"):
             build_optimizer_and_scheduler(
-                {'learning_rate': 1e-3, 'n_epochs': 30, 'scheduler': 'cosine_warmup',
+                {'learning_rate': 1e-3, 'max_epochs': 30, 'scheduler': 'cosine_warmup',
                  'scheduler_params': {'gamma': 0.5}}, self._critic())
 
     def test_unknown_scheduler_raises_with_helpful_message(self):
         critic = self._critic()
         with pytest.raises(ValueError, match="torch.optim.lr_scheduler class"):
             build_optimizer_and_scheduler(
-                {'learning_rate': 1e-3, 'n_epochs': 20, 'scheduler': 'nonexistent'}, critic)
+                {'learning_rate': 1e-3, 'max_epochs': 20, 'scheduler': 'nonexistent'}, critic)
 
     def test_decoder_params_included_in_optimizer(self):
         """Decoder parameters (task.py's use case) must be part of the
@@ -232,12 +232,12 @@ class TestBuildOptimizerAndScheduler:
         assert n_optimized == n_critic_params
 
     def test_lr_head_multiplier_splits_param_groups(self):
-        """hybrid critic + lr_head_multiplier must produce two param groups
+        """hybrid critic + learning_rate_factor_head must produce two param groups
         with different learning rates."""
         params = {**DUMMY_EMBEDDING_PARAMS}
         critic = build_critic('hybrid', params)
         optimizer, _ = build_optimizer_and_scheduler(
-            {'learning_rate': 1e-3, 'lr_head_multiplier': 5.0}, critic)
+            {'learning_rate': 1e-3, 'learning_rate_factor_head': 5.0}, critic)
         assert len(optimizer.param_groups) == 2
         lrs = sorted(g['lr'] for g in optimizer.param_groups)
         assert lrs[0] == pytest.approx(1e-3)

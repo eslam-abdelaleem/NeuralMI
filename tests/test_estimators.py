@@ -68,7 +68,7 @@ class TestEstimators:
         x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(n_samples=1000, dim=5, mi=3.0)
 
         model = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
-        training = Training(n_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)
+        training = Training(max_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)
 
         # Run without clipping
         results_unclipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=nmi.Estimator(name='smile'), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
@@ -92,7 +92,7 @@ def test_every_registered_estimator_runs_through_run(name):
     y = (x + 0.5 * rng.standard_normal((300, 1))).astype('float32')
     settings = dict(seed=0, verbose=False, show_progress=False)
     if ESTIMATORS[name].trains_network:
-        settings.update(model=Model(embedding_dim=4, hidden_dim=16), training=Training(n_epochs=2, batch_size=64),
+        settings.update(model=Model(embedding_dim=4, hidden_dim=16), training=Training(max_epochs=2, batch_size=64),
                         device='cpu')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

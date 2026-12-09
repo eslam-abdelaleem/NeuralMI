@@ -18,7 +18,7 @@ from neural_mi.data import create_dataset
 from neural_mi.data.plan import RowPlan
 from neural_mi.exceptions import DataShapeError
 
-FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1), training=nmi.Training(n_epochs=3, batch_size=64),
+FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1), training=nmi.Training(max_epochs=3, batch_size=64),
             show_progress=False, seed=0, verbose=False)
 
 

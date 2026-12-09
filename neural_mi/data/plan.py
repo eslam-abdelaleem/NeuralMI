@@ -23,7 +23,7 @@ window only where every stream is valid. ``drop_empty_windows``, on by
 default, makes a silent spike window invalid, so the rows are then the windows
 where every spike stream fired.
 
-Under ``Training(shift_windows=True)`` the rows stay the same rows and their
+Under ``Training(use_random_window_offset=True)`` the rows stay the same rows and their
 content moves: each epoch draws one offset within one step, and every stream's
 windows start that much later. The grid leaves one step at its end for it. On
 the grid in time, a row whose moved window fails a stream's rule (a silent

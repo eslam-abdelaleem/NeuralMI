@@ -16,11 +16,11 @@ from neural_mi.visualize import plot_embeddings
 
 # _BASE kept for assertions that reference embedding_dim etc.
 _BASE = {
-    'n_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 32,
+    'max_epochs': 2, 'learning_rate': 1e-4, 'batch_size': 32,
     'patience': 1, 'embedding_dim': 8, 'hidden_dim': 16, 'n_layers': 1,
 }
 _MODEL = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
+_TRAINING = Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
 
 
 @pytest.fixture(scope='module')
@@ -63,7 +63,7 @@ def test_return_embeddings_false_no_keys(simple_data):
 
 
 def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, monkeypatch):
-    """return_embeddings=True combined with shift_windows=True must extract
+    """return_embeddings=True combined with use_random_window_offset=True must extract
     embeddings from the canonical (shift=0) view -- the same view the reported
     test_mi/train_mi are already scored against -- not whatever shift was left
     over in the dataset after the last training epoch."""
@@ -83,7 +83,7 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
     model_path = str(tmp_path / 'model.pt')
     results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=window_size, step_size=window_size,
                      model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                     training=Training(n_epochs=5, patience=10, shift_windows=True),
+                     training=Training(max_epochs=5, patience=10, use_random_window_offset=True),
                      output=Output(return_embeddings=True, save_best_model_path=model_path), n_workers=1,
                      show_progress=False, seed=0)
 
@@ -98,17 +98,17 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
 
 
 def test_embeddings_full_dataset_not_capped_by_max_eval_samples(simple_data):
-    """max_eval_samples must not cap embedding extraction (it only controls eval MI)."""
+    """max_eval_rows must not cap embedding extraction (it only controls eval MI)."""
     x, y = simple_data  # 500 samples
     results = nmi.mi(
-        x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
-        output=Output(return_embeddings=True), n_workers=1, evaluation=Evaluation(max_eval_samples=10))
+        x, y, model=_MODEL, training=Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
+        output=Output(return_embeddings=True), n_workers=1, evaluation=Evaluation(max_eval_rows=10))
     n_emb = results.get('embeddings_x').shape[0]
-    # All ~500 windows must be embedded, not just the max_eval_samples=10 subset
+    # All ~500 windows must be embedded, not just the max_eval_rows=10 subset
     # used for the reported MI estimate.
     assert n_emb > 10, (
         f"Expected all dataset windows embedded, got {n_emb}. "
-        "max_eval_samples must not gate embedding extraction."
+        "max_eval_rows must not gate embedding extraction."
     )
 
 
@@ -121,7 +121,7 @@ def test_model_saved_in_new_format(simple_data, tmp_path):
     x, y = simple_data
     model_path = str(tmp_path / 'model.pt')
     nmi.mi(
-        x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
+        x, y, model=_MODEL, training=Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
         n_workers=1, output=Output(save_best_model_path=model_path))
     assert os.path.exists(model_path), "Model file was not created."
     loaded = torch.load(model_path, map_location='cpu', weights_only=False)
@@ -135,7 +135,7 @@ def test_extract_embeddings_returns_arrays(simple_data, tmp_path):
     x, y = simple_data
     model_path = str(tmp_path / 'model.pt')
     nmi.mi(
-        x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
+        x, y, model=_MODEL, training=Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
         n_workers=1, output=Output(save_best_model_path=model_path))
     zx, zy = nmi.extract_embeddings(model_path, x, y)
     assert isinstance(zx, np.ndarray) and zx.ndim == 2
@@ -155,7 +155,7 @@ def test_extract_embeddings_no_max_samples_param(simple_data, tmp_path):
     x, y = simple_data
     model_path = str(tmp_path / 'model_ms.pt')
     nmi.mi(
-        x, y, model=_MODEL, training=Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
+        x, y, model=_MODEL, training=Training(max_epochs=2, learning_rate=1e-4, batch_size=32, patience=1),
         n_workers=1, output=Output(save_best_model_path=model_path))
     with pytest.raises(TypeError, match="max_samples"):
         nmi.extract_embeddings(model_path, x, y, max_samples=100)
@@ -264,7 +264,7 @@ def _save_call(tmp_path, function=None, **kwargs):
 def test_one_network_is_saved_to_the_path_as_given(tmp_path):
     import neural_mi as nmi
     path = tmp_path / 'best.pt'
-    result = _save_call(tmp_path, training=nmi.Training(n_epochs=1, batch_size=64),
+    result = _save_call(tmp_path, training=nmi.Training(max_epochs=1, batch_size=64),
                         output=nmi.Output(save_best_model_path=str(path)))
     assert path.exists()
     assert result.get('model_path') == str(path.resolve())
@@ -276,7 +276,7 @@ def test_every_network_of_a_grid_is_saved_under_its_labels(tmp_path, caplog):
     path = tmp_path / 'best.pt'
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         result = _save_call(tmp_path, n_repeats=2, sweep_grid={'embedding_dim': [4, 8]},
-                            training=nmi.Training(n_epochs=1, batch_size=64),
+                            training=nmi.Training(max_epochs=1, batch_size=64),
                             output=nmi.Output(save_best_model_path=str(path)))
     assert 'saves every one' in caplog.text
     names = sorted(p.name for p in tmp_path.iterdir())
@@ -290,7 +290,7 @@ def test_components_of_a_difference_are_saved_apart(tmp_path):
     rng = np.random.default_rng(1)
     w = rng.standard_normal((300, 2))
     result = _save_call(tmp_path, function=lambda x, y, **kw: nmi.conditional_mi(x, y, given=w, **kw),
-                        training=nmi.Training(n_epochs=1, batch_size=64),
+                        training=nmi.Training(max_epochs=1, batch_size=64),
                         output=nmi.Output(save_best_model_path=str(tmp_path / 'm.pt')))
     assert sorted(p.name for p in tmp_path.iterdir()) == ['m_component-mi_w_y.pt', 'm_component-mi_xw_y.pt']
     assert result.details[0]['trainings']['model_path'].notna().all()
@@ -298,7 +298,7 @@ def test_components_of_a_difference_are_saved_apart(tmp_path):
 
 def test_a_directory_gets_generated_names(tmp_path):
     import neural_mi as nmi
-    result = _save_call(tmp_path, training=nmi.Training(n_epochs=1, batch_size=64),
+    result = _save_call(tmp_path, training=nmi.Training(max_epochs=1, batch_size=64),
                         output=nmi.Output(save_best_model_path=str(tmp_path)))
     (saved,) = list(tmp_path.iterdir())
     assert saved.name.startswith('neuralmi_mi_') and saved.suffix == '.pt'
@@ -308,7 +308,7 @@ def test_a_directory_gets_generated_names(tmp_path):
 def test_permutation_trials_save_nothing(tmp_path):
     import neural_mi as nmi
     _save_call(tmp_path, permutation=nmi.Permutation(n_permutations=2),
-               training=nmi.Training(n_epochs=1, batch_size=64),
+               training=nmi.Training(max_epochs=1, batch_size=64),
                output=nmi.Output(save_best_model_path=str(tmp_path / 'm.pt')))
     assert [p.name for p in tmp_path.iterdir()] == ['m.pt']
 
@@ -316,7 +316,7 @@ def test_permutation_trials_save_nothing(tmp_path):
 def test_a_saved_network_reloads(tmp_path):
     import neural_mi as nmi
     path = tmp_path / 'm.pt'
-    _save_call(tmp_path, training=nmi.Training(n_epochs=1, batch_size=64),
+    _save_call(tmp_path, training=nmi.Training(max_epochs=1, batch_size=64),
                output=nmi.Output(save_best_model_path=str(path)))
     zx, zy = nmi.extract_embeddings(str(path), np.zeros((5, 2)), np.zeros((5, 2)))
     assert zx.shape == (5, 4) and zy.shape == (5, 4)

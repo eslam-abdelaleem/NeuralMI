@@ -64,7 +64,7 @@ to order $\log N$ ([McAllester and Stratos,
 2020](https://proceedings.mlr.press/v108/mcallester20a.html)). The reported
 values are evaluated on `train_eval_size` training samples and `eval_size`
 held-out samples. The held-out rows are drawn once and scored at every epoch. A
-subset larger than `max_eval_samples` is evaluated in blocks of at most that
+subset larger than `max_eval_rows` is evaluated in blocks of at most that
 size. The library averages the values of the blocks. Each block is an ordinary
 evaluation with its own rows as negatives, so the average keeps the bound and
 the ceiling of one block and gains the precision of all the rows. For weak
@@ -238,7 +238,7 @@ noisier as it falls. Counting this fall as noise would move the picked epoch
 earlier, by an amount that grows with the length of training. The level of the
 top is the median of the smoothed values within twice the noise of the maximum.
 The library picks the first epoch whose smoothed value comes within half the
-noise of this level (`epoch_rule='plateau_start'`). With `'peak'`, it picks the
+noise of this level (`epoch_selection_method='plateau_start'`). With `'peak'`, it picks the
 maximum instead. `curve_diagnosis` reports when the curve cannot support this
 choice: a top that does not stand clearly above the noise, a curve that is still
 rising when training ends, or a top reached so early that the smoothing window
@@ -248,14 +248,14 @@ sampling error of the held-out rows, counted as 3 standard errors ($\sqrt{2I/N}$
 for $I$ nats on $N$ rows). Every epoch scores the same rows, so this error moves
 the whole curve together and never shows in the changes from epoch to epoch. A
 network that learned nothing can therefore give a flat curve a little above
-zero. The epochs whose smoothed held-out value lies within `top_se` standard
+zero. The epochs whose smoothed held-out value lies within `band_within_se` standard
 errors of the maximum form the top of the curve (the *band* in the code). On the
 held-out rows these epochs are indistinguishable, so the band shows how
 precisely those rows determine the estimate. The library evaluates the training
 value at the first and the last epoch of the band on the same rows. `band_low`
 and `band_high` keep the lower and the higher of these two values. The curve is
-diagnosed `'flat top'` when they differ by more than `band_share` of the
-estimate. `top_se` and `band_share` are settings of `Training(...)`.
+diagnosed `'flat top'` when they differ by more than `flat_top_change_fraction` of the
+estimate. `band_within_se` and `flat_top_change_fraction` are settings of `Training(...)`.
 
 The held-out curve plays the part that the choice of a bandwidth plays in kernel density estimation. The critic can fit ever finer structure in the training rows, while the held-out rows set the scale of structure that the data support. The MI is a property of the dataset. Once the held-out curve has fixed the epoch, the library therefore evaluates the MI on the training rows, because they are the larger sample ([Abdelaleem et al., 2025a](https://arxiv.org/abs/2506.00330)). Evaluating on more rows also raises the $\log N$ ceiling of the estimate and lowers its variance. The rigorous correction (`rigorous=True`) extrapolates the same training values, so every mode reports the same kind of number.
 
@@ -1003,7 +1003,7 @@ kept in `runs` (`test_mi_history`). The training value of each fit is taken at
 the epoch that the library picks from this curve ([The reported
 number](#the-reported-number)). `result.animate(split_id=..., embedding_dim=...,
 run_id=...)` shows the held-out curve of one fit, with its training curve when
-the fit ran with `Output(eval_train=True)`.
+the fit ran with `Output(track_train_mi=True)`.
 
 ### The reported dimension as an upper bound
 

@@ -35,14 +35,14 @@ def capture_engine(monkeypatch):
 
 def test_shared_configs_route_to_engine(capture_engine):
     out = nmi.mi(
-        [[1]], [[1]], model=Model(embedding_dim=8, dropout=0.1), training=Training(n_epochs=5),
+        [[1]], [[1]], model=Model(embedding_dim=8, dropout=0.1), training=Training(max_epochs=5),
         split=Split(mode='random', gap_fraction=0.0), estimator=nmi.Estimator(name='smile'),
         output=Output(units='nats'), n_workers=3, seed=7)
     assert out == "ENGINE_CALLED"
     call = capture_engine['call']
     settings = call.settings
     assert settings['embedding_dim'] == 8 and settings['dropout'] == 0.1
-    assert settings['n_epochs'] == 5
+    assert settings['max_epochs'] == 5
     assert settings['split_mode'] == 'random'
     assert settings['split_gap_fraction'] == 0.0
     assert settings['estimator_name'] == 'smile'
@@ -100,7 +100,7 @@ def test_end_to_end_estimate_runs():
     y = (x + 0.3 * rng.standard_normal((400, 1))).astype('float32')
     res = nmi.mi(
         x, y, split=Split(mode='random'), model=Model(embedding_dim=8, hidden_dim=32),
-        training=Training(n_epochs=5, batch_size=64), seed=0, show_progress=False)
+        training=Training(max_epochs=5, batch_size=64), seed=0, show_progress=False)
     assert np.isfinite(res.mi_estimate)
 
 
@@ -112,7 +112,7 @@ def test_end_to_end_estimate_runs():
     (Model(kernel_size=5), None, "kernel_size"),
     (Model(embedding_model='gru', nhead=2), None, "nhead"),
     (Model(n_layers_head=3), None, "n_layers_head"),
-    (Model(critic_type='separable'), Training(lr_head_multiplier=5.0), "lr_head_multiplier"),
+    (Model(critic_type='separable'), Training(learning_rate_factor_head=5.0), "learning_rate_factor_head"),
     (Model(beta=2.0), None, "beta"),
     (Model(decoder_lambda=2.0), None, "decoder_lambda"),
     (Model(custom_critic=torch.nn.Linear, embedding_dim=8), None, "embedding_dim"),
@@ -177,10 +177,10 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
     The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
     nmi.mi(nmi.Continuous([[1]], channel_names=['a']), nmi.Continuous([[1]]), model=Model(embedding_dim=8),
-           training=Training(n_epochs=5), split=Split(mode='random'), output=Output(units='nats'), window_size=1,
+           training=Training(max_epochs=5), split=Split(mode='random'), output=Output(units='nats'), window_size=1,
            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
     call = capture_engine['call']
-    assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
+    assert call.set_by_caller == {'embedding_dim', 'max_epochs', 'split_mode', 'output_units', 'processor_type_x',
                                   'processor_params_x', 'processor_type_y', 'processor_params_y', 'hidden_dim'}
     assert call.labels == {'channel_names_x': ['a']}
     nmi.mi([[1]], [[1]], lag=[0, 1])

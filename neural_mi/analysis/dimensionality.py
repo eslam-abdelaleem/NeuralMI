@@ -69,10 +69,10 @@ def _is_auto(value) -> bool:
 # The ceiling
 # ---------------------------------------------------------------------------
 
-def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_fraction: float,
+def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_above: float,
                           base_params: Optional[Dict[str, Any]]) -> None:
     """Warn when the reference fits' held-out MI is close to its evaluation ceiling. The threshold is
-    ``Evaluation(ceiling_fraction=...)``, which every call reads.
+    ``Evaluation(warn_ceiling_fraction_above=...)``, which every call reads.
 
     The ceiling is the trainer's: the log of the held-out rows in one block of the evaluation, which is
     smaller than the log of all the held-out rows when they are scored in several blocks.
@@ -88,12 +88,12 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], ceiling_fraction: float,
         return
     test_mi = float(np.mean([p[0] for p in pairs]))
     ceiling = float(np.mean([p[1] for p in pairs]))
-    if test_mi >= ceiling_fraction * ceiling:
+    if test_mi >= warn_ceiling_fraction_above * ceiling:
         scale, units = mi_report_units(base_params)
         warnings.warn(
             f"Dimensionality: the reference fits' MI ({test_mi * scale:.3f} {units}) is near its "
             f"evaluation ceiling ({ceiling * scale:.3f} {units}, the log of the held-out rows that one "
-            f"evaluation scores). The ceiling may have set the plateau. Raise max_eval_samples.",
+            f"evaluation scores). The ceiling may have set the plateau. Raise max_eval_rows.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 
@@ -114,7 +114,7 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
 
     Every value of ``k`` and every restart then trains on the same training rows
     and is scored on the same held-out set. A fit scores a subset of up to
-    ``max_eval_samples`` held-out rows of its own when the set is larger.
+    ``max_eval_rows`` held-out rows of its own when the set is larger.
     Explicit ``train_indices``/``test_indices`` are used as given.
     Otherwise the split comes from the trainer's own splitting code, drawn from
     the call's seed (neural_mi/seeds.py).
@@ -448,8 +448,8 @@ def mode_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[st
         # each sample's scale. The reading is taken against a plateau measured
         # the same way.
         out['norm_layer'] = 'layer'
-    if 'n_epochs' not in user_set:
-        out['n_epochs'] = 500
+    if 'max_epochs' not in user_set:
+        out['max_epochs'] = 500
     if 'patience' not in user_set:
         out['patience'] = 50
     if 'shared_encoder' not in user_set:
@@ -673,7 +673,7 @@ def run_dimensionality_analysis(
         )
     _warn_if_unconfirmed(fits, fitted, readings, plateaus, reference_dim, plateau_fraction, confirm_steps)
     _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_restart_spread_above, warn_reference_held_out_shortfall_above)
-    _warn_if_near_ceiling(reference_fits, setting(base_params, 'ceiling_fraction'), base_params)
+    _warn_if_near_ceiling(reference_fits, setting(base_params, 'warn_ceiling_fraction_above'), base_params)
 
     info = {
         'dimension_at_most': _median_reading(reached),

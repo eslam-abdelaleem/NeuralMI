@@ -164,7 +164,7 @@ def test_a_mode_setting_below_its_minimum_is_refused():
 
 def test_a_grid_over_a_data_check_setting_is_refused():
     x, y = _pair()
-    for key in ('scale_band', 'small_sample'):
+    for key in ('scale_band', 'warn_rows_below'):
         with pytest.raises(ValueError, match=f"'{key}' sets the data check"):
             neural_mi.mi(x, y, sweep_grid={key: [5, 50]}, show_progress=False)
 
@@ -178,13 +178,13 @@ def test_a_data_check_setting_is_validated_where_it_is_first_read():
 
 
 def test_ksg_keeps_the_data_check_settings():
-    """With estimator='ksg' nothing is trained, yet the data check still reads small_sample."""
+    """With estimator='ksg' nothing is trained, yet the data check still reads warn_rows_below."""
     import warnings
     x, y = _pair()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         neural_mi.mi(x, y, estimator=neural_mi.Estimator(name='ksg'), show_progress=False,
-                     evaluation=neural_mi.Evaluation(small_sample=10 ** 6))
+                     evaluation=neural_mi.Evaluation(warn_rows_below=10 ** 6))
     messages = [str(w.message) for w in caught]
-    assert any('fewer than Evaluation(small_sample=1000000)' in m for m in messages)
-    assert not any("small_sample (estimator='ksg'" in m for m in messages)
+    assert any('fewer than Evaluation(warn_rows_below=1000000)' in m for m in messages)
+    assert not any("warn_rows_below (estimator='ksg'" in m for m in messages)

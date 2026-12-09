@@ -31,7 +31,7 @@ def build_optimizer_and_scheduler(
     decoders and a per-head LR multiplier. This function
     expects ``params`` to be fully populated (e.g. via
     ``ParameterValidator.apply_defaults``): it accesses ``learning_rate`` and
-    ``n_epochs`` strictly and will raise a ``KeyError`` if either is missing,
+    ``max_epochs`` strictly and will raise a ``KeyError`` if either is missing,
     instead of silently substituting a different default than
     ``BASE_PARAMS_SCHEMA``'s.
 
@@ -39,8 +39,8 @@ def build_optimizer_and_scheduler(
     ----------
     params : dict
         Must contain ``learning_rate``. May contain ``optimizer``,
-        ``optimizer_params``, ``lr_head_multiplier``, ``scheduler``,
-        ``scheduler_params`` (and ``n_epochs`` if a scheduler is requested).
+        ``optimizer_params``, ``learning_rate_factor_head``, ``scheduler``,
+        ``scheduler_params`` (and ``max_epochs`` if a scheduler is requested).
     critic : nn.Module
         The critic whose parameters (plus any decoder parameters) are
         optimized.
@@ -65,10 +65,10 @@ def build_optimizer_and_scheduler(
             )
 
     # Collect all trainable parameters (critic + optional decoders).
-    # When lr_head_multiplier is set and the critic has a decision_head (i.e. hybrid),
+    # When learning_rate_factor_head is set and the critic has a decision_head (i.e. hybrid),
     # split into two param groups so the head can train at a different rate.
     _base_lr = params['learning_rate']
-    _head_mult = params.get('lr_head_multiplier')
+    _head_mult = params.get('learning_rate_factor_head')
     _decoder_params = []
     if decoder_x is not None:
         _decoder_params.extend(decoder_x.parameters())
@@ -92,13 +92,13 @@ def build_optimizer_and_scheduler(
     scheduler = None
     if _sched_val is not None:
         _sched_params = setting(params, 'scheduler_params')
-        n_epochs = params['n_epochs']
+        max_epochs = params['max_epochs']
         if isinstance(_sched_val, type):
             scheduler = _sched_val(optimizer, **_sched_params)
         elif _sched_val == 'cosine':
-            scheduler = _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': n_epochs, **_sched_params})
+            scheduler = _lr_sched.CosineAnnealingLR(optimizer, **{'T_max': max_epochs, **_sched_params})
         elif _sched_val == 'step':
-            scheduler = _lr_sched.StepLR(optimizer, **{'step_size': max(1, n_epochs // 3), **_sched_params})
+            scheduler = _lr_sched.StepLR(optimizer, **{'step_size': max(1, max_epochs // 3), **_sched_params})
         elif _sched_val == 'plateau':
             scheduler = _lr_sched.ReduceLROnPlateau(optimizer, **{'mode': 'max', **_sched_params})
         elif _sched_val == 'cosine_warmup':
@@ -110,10 +110,10 @@ def build_optimizer_and_scheduler(
                     f"Unknown scheduler_params {sorted(_unknown)} for scheduler 'cosine_warmup'. "
                     f"It takes {sorted(_warmup_keys | _cosine_keys)}."
                 )
-            warmup = max(1, int(n_epochs * 0.1))
+            warmup = max(1, int(max_epochs * 0.1))
             warmup_args = {'start_factor': 0.1, 'end_factor': 1.0, 'total_iters': warmup}
             warmup_args.update({k: v for k, v in _sched_params.items() if k in _warmup_keys})
-            cosine_args = {'T_max': max(1, n_epochs - warmup_args['total_iters'])}
+            cosine_args = {'T_max': max(1, max_epochs - warmup_args['total_iters'])}
             cosine_args.update({k: v for k, v in _sched_params.items() if k in _cosine_keys})
             warmup_sched = _lr_sched.LinearLR(optimizer, **warmup_args)
             cosine_sched = _lr_sched.CosineAnnealingLR(optimizer, **cosine_args)

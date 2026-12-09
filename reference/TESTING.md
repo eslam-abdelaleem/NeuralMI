@@ -118,7 +118,7 @@ Each file covers one functional area. Run
 | `test_models.py` | every encoder, `VariationalWrapper` for each, all three critics, chunking equivalence, gradients, `get_embeddings()`, the one recurrent encoder behind GRU and LSTM, a mistyped setting of an encoder |
 | `test_critic_scoring.py` | the block scoring of the hybrid and concat critics against the pair-by-pair route, scores and gradients |
 | `test_cnn2d.py` | the 2-D encoder, its `build_critic` path, 4-D input handling, the image splits of `dimensionality()` |
-| `test_branched_embedding.py` | `BranchedEmbedding`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `shift_windows`, and the quantities that use it against the oracle |
+| `test_branched_embedding.py` | `BranchedEmbedding`, the X encoder of every term of a difference: its parts, the encoder each term gets, the pair in every stage that uses X (the permutation null, the decoder, the variational wrapper, augmentation and the concat critic), the pair's one grid under `use_random_window_offset`, and the quantities that use it against the oracle |
 | `test_decoders.py` | decoder dispatch and the reconstruction-loss path end to end |
 | `test_hidden_dim_list.py` | a list for `hidden_dim` is refused by the encoders and the decoders that take one width, and accepted by the four that take a list |
 | `test_signals.py` | the records of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`): what a record holds and prints, a wrong value that stops the call and not the record, the rule on a misplaced name, the windows that the window of a call cuts, one record in two calls with two windows, a record without a window, a window with no signal to cut, a list of spike times with different lengths, channel names, and a function over time that reads each signal at its time step |
@@ -135,17 +135,17 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_trainer.py` | the training loop, chunked evaluation, spectral tracking, custom smoothing, the default stopping rule, and the index tensor of each partition |
-| `test_epoch_rule.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `n_epochs`, and the `Training(...)` settings that set every threshold of them |
+| `test_epoch_rule.py` | the epoch that the library picks for the estimate, the diagnosis of the held-out curve and the band at its top, on many noisy draws of curves of each shape, more epochs suggested only when training ran to `max_epochs`, and the `Training(...)` settings that set every threshold of them |
 | `test_best_epoch.py` | that the network evaluated is the one at the reported best epoch, for each epoch rule and `peak_fraction`, and that the estimate at each end of the band is computed from the network at that epoch |
 | `test_held_out.py` | the held-out rows counted once, and a held-out set smaller than one training batch named in the data check and in every warning about the curve, without a warning of its own |
-| `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_samples` scored in blocks |
+| `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_rows` scored in blocks |
 | `test_amp_and_names.py` | mixed-precision training and named-variable propagation into results |
 
 ### The `run()` API
 
 | file | covers |
 |---|---|
-| `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `nan_streak`, a sweep that goes on when one network fails to train, sweep guards, and the mode/option combinations that are defined but easy to leave unexercised |
+| `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `max_nan_epochs`, a sweep that goes on when one network fails to train, sweep guards, and the mode/option combinations that are defined but easy to leave unexercised |
 | `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through the public functions |
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
 | `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line |
@@ -156,7 +156,7 @@ Each file covers one functional area. Run
 | `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts, the arguments and defaults of the function of a procedure against its declaration, the modes that `run()` refuses, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
 | `test_data_check_routes.py` | every route through `run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
-| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `shift_windows`) in an estimate over a grid, a conditional mode and the named quantities |
+| `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`input_scaling`, `use_random_window_offset`) in an estimate over a grid, a conditional mode and the named quantities |
 
 ### Named quantities
 
@@ -177,7 +177,7 @@ Each file covers one functional area. Run
 | `test_paired_terms.py` | the terms of a difference split and evaluate the same rows, with or without a seed |
 | `test_rigorous_diagnostics.py` | the fit of one ladder and its diagnostics, the ladder of a quantity with a runner that trains nothing (one list for every configuration and repeat, the rows that each term of a rung reads, the same fit and warning for one term and for several, the refusal when no rung has a value), a chunk that reads its rows, and the rungs the fit leaves out: those that produced nothing or did not resolve, a difference's rung judged by its joint term and every gamma that loses `left_out_share` of its rungs |
 | `test_sweep.py` | the tasks of a grid (`estimate.grid_tasks`): processor-param sweeps, save-path collisions, the memory warning of a long run on an accelerator, the rows that a sweep builds once, and the difference of two terms |
-| `test_sweep_best.py` | `result.best`: the configuration with the highest held-out MI first, then those within `Evaluation(top_se=...)` standard errors of it, the summary that names them, and only a sweep having one |
+| `test_sweep_best.py` | `result.best`: the configuration with the highest held-out MI first, then those within `Evaluation(band_within_se=...)` standard errors of it, the summary that names them, and only a sweep having one |
 | `test_transfer.py` | transfer entropy in both directions and the directionality index |
 | `test_conditional_transfer_rigorous.py` | conditional MI and transfer entropy through the rigorous path, including unit conversion |
 | `test_amplification_factor.py` | the amplification arithmetic and the warnings that report it |

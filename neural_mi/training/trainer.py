@@ -74,24 +74,24 @@ def _capped_batch_size(batch_size: int, n_train: int) -> int:
     return batch_size
 
 
-def _count_nan(mi_nats: float, nan_count: int, epoch: int, nan_streak: int) -> int:
+def _count_nan(mi_nats: float, nan_count: int, epoch: int, max_nan_epochs: int) -> int:
     """The number of consecutive epochs up to ``epoch`` whose held-out value is NaN. An epoch with a NaN value warns,
-    and the run stops with a ``TrainingError`` when the count reaches ``nan_streak``."""
+    and the run stops with a ``TrainingError`` when the count reaches ``max_nan_epochs``."""
     if not np.isnan(mi_nats):
         return 0
     nan_count += 1
-    if nan_count >= nan_streak:
+    if nan_count >= max_nan_epochs:
         raise TrainingError(
             f"Training aborted: {nan_count} consecutive NaN MI values "
             f"(epochs {epoch + 2 - nan_count} to {epoch + 1}) reached the limit of Training("
-            f"nan_streak={nan_streak}). "
+            f"max_nan_epochs={max_nan_epochs}). "
             f"Check your learning_rate, batch_size and input data for "
             f"numerical instability (for example exploding gradients or "
             f"zero-variance channels)."
         )
     warnings.warn(
         f"NaN MI detected at epoch {epoch + 1} (consecutive NaN streak: "
-        f"{nan_count} of Training(nan_streak={nan_streak})). This step will be skipped for early stopping. "
+        f"{nan_count} of Training(max_nan_epochs={max_nan_epochs})). This step will be skipped for early stopping. "
         f"If this persists, check your data and hyperparameters.",
         UserWarning, stacklevel=user_stacklevel()
     )
@@ -136,21 +136,21 @@ def _detach_clone(x):
 
 class _Checkpoints:
     """Copies of the network at every epoch that can still turn out to be one that is evaluated: the peak of the
-    held-out curve smoothed after training, the first epoch to reach a threshold below it (epoch_rule
+    held-out curve smoothed after training, the first epoch to reach a threshold below it (epoch_selection_method
     'plateau_start', peak_fraction < 1, the band's first epoch), and the band's last epoch (epochs.top_band).
 
     An epoch's smoothed value depends on up to ``reach`` epochs after it. Once it is final, the epoch is kept if it
     beats every earlier final epoch (the first epoch to reach any threshold always does). Otherwise it is kept, in
-    place of the epoch kept before it on the same grounds, if it lies within ``top_se`` standard errors of the top
+    place of the epoch kept before it on the same grounds, if it lies within ``band_within_se`` standard errors of the top
     so far. The band's last epoch comes at or after the top, where the top no longer moves, so it is the last epoch
     kept on these grounds. A new top drops the copy. A custom smoothing function has no known reach
     (``reach=None``), so every epoch is kept.
     """
 
-    def __init__(self, smooth: Callable[[List[float]], np.ndarray], reach: Optional[int], median_window: int,
-                 n_rows: int, top_se: float):
-        self.smooth, self.reach, self.median_window = smooth, reach, median_window
-        self.n_rows, self.top_se = n_rows, top_se
+    def __init__(self, smooth: Callable[[List[float]], np.ndarray], reach: Optional[int], curve_median_window: int,
+                 n_rows: int, band_within_se: float):
+        self.smooth, self.reach, self.curve_median_window = smooth, reach, curve_median_window
+        self.n_rows, self.band_within_se = n_rows, band_within_se
         self.states: Dict[int, Any] = {}
         self._record, self._band_ep = -np.inf, None
 
@@ -159,11 +159,11 @@ class _Checkpoints:
         final when it can no longer be evaluated. ``history`` is the held-out curve up to ``epoch``."""
         self.states[epoch] = copy.deepcopy(state)
         final = epoch - self.reach if self.reach is not None else -1
-        if (final >= 0 and len(history) >= self.median_window
+        if (final >= 0 and len(history) >= self.curve_median_window
                 and not np.isnan(history[max(0, final - self.reach):]).any()):
             value = self.smooth(history)[final]
-            if value >= band_floor(self._record, self.n_rows, self.top_se):
-                # A new top, or the latest epoch within top_se standard errors of the top so far.
+            if value >= band_floor(self._record, self.n_rows, self.band_within_se):
+                # A new top, or the latest epoch within band_within_se standard errors of the top so far.
                 if self._band_ep is not None:
                     del self.states[self._band_ep]
                 if value > self._record:
@@ -213,7 +213,7 @@ class _EmbeddingTracker:
             warnings.warn(
                 f"track_embeddings={track_embeddings!r}: storing embeddings for all "
                 f"{n_rows} samples at every epoch can be very memory-intensive "
-                f"({n_rows} × embedding_dim × n_epochs × 4 bytes). "
+                f"({n_rows} × embedding_dim × max_epochs × 4 bytes). "
                 f"Pass an integer (e.g. track_embeddings=512) to limit tracking to the "
                 f"first N samples.",
                 UserWarning,
@@ -285,8 +285,8 @@ class TrainingRun:
 
     ``results`` holds the measurements that the result of a task reports. ``train_rows`` are the training rows of
     the split. ``x`` and ``y`` are the rows that evaluation read. When the training rows moved between epochs
-    (``shift_windows``), they are a copy of the rows as they were before training. Otherwise they are the rows of
-    the dataset. ``estimate_rows`` indexes the training rows behind the reported estimate (``train_subset_size``)
+    (``use_random_window_offset``), they are a copy of the rows as they were before training. Otherwise they are the rows of
+    the dataset. ``estimate_rows`` indexes the training rows behind the reported estimate (``train_eval_rows``)
     in ``x`` and ``y``, in the order in which evaluation read them. ``trainer`` is the trainer itself when the task
     keeps its network (``Task.keep_trained``). ``coding_precision()`` keeps it to evaluate the network again on
     corrupted copies of the rows behind its estimate.
@@ -314,14 +314,14 @@ class Trainer:
                  estimator_params: Optional[Dict[str, Any]] = None,
                  custom_smoothing_fn: Optional[Callable] = None,
                  whitening: Optional[str] = default_of('whitening'),
-                 gradient_clip_val: Optional[float] = default_of('gradient_clip_val'),
+                 max_gradient_norm: Optional[float] = default_of('max_gradient_norm'),
                  decoder_x: Optional[nn.Module] = None,
                  decoder_y: Optional[nn.Module] = None,
                  decoder_lambda_x: float = default_of('decoder_lambda'),
                  decoder_lambda_y: float = default_of('decoder_lambda'),
                  decoder_output_activation_x: str = default_of('decoder_output_activation_x'),
                  decoder_output_activation_y: str = default_of('decoder_output_activation_y'),
-                 use_amp: Union[bool, str] = default_of('use_amp'),
+                 use_mixed_precision: Union[bool, str] = default_of('use_mixed_precision'),
                  augmentation_params_x: Optional[Dict[str, Any]] = None,
                  augmentation_params_y: Optional[Dict[str, Any]] = None,
                  scheduler: Optional[Any] = None, split_seed: Optional[int] = None,
@@ -359,7 +359,7 @@ class Trainer:
             Normalization of the embeddings before the cross-covariance SVD behind
             both the spectral metrics and the rotated embeddings (see
             :func:`neural_mi.training.spectrum.cross_covariance_svd`). Defaults to 'std'.
-        gradient_clip_val : float, optional
+        max_gradient_norm : float, optional
             If set, applies ``torch.nn.utils.clip_grad_norm_`` with this value as
             the maximum gradient norm after each backward pass, before the
             optimiser step.  Helps prevent gradient explosions with high learning
@@ -384,7 +384,7 @@ class Trainer:
             Defaults to ``'linear'``.
         decoder_output_activation_y : str, optional
             Output activation of decoder_y.  Same options as above.  Defaults to ``'linear'``.
-        use_amp : bool or str, optional
+        use_mixed_precision : bool or str, optional
             Mixed-precision (AMP) training.  ``'auto'`` (default) enables AMP when
             ``device.type == 'cuda'`` and is a no-op on CPU/MPS.  ``True`` enables
             explicitly (CUDA only; silently ignored on other devices).  ``False``
@@ -414,14 +414,14 @@ class Trainer:
         self.estimator_params = estimator_params if estimator_params is not None else {}
         self.custom_smoothing_fn = custom_smoothing_fn
         self.whitening = whitening
-        self.gradient_clip_val = gradient_clip_val
+        self.max_gradient_norm = max_gradient_norm
         self.decoder_x = decoder_x.to(device) if decoder_x is not None else None
         self.decoder_y = decoder_y.to(device) if decoder_y is not None else None
         self.decoder_lambda_x = decoder_lambda_x if decoder_lambda_x is not None else default_of('decoder_lambda')
         self.decoder_lambda_y = decoder_lambda_y if decoder_lambda_y is not None else default_of('decoder_lambda')
         self.decoder_output_activation_x = decoder_output_activation_x or default_of('decoder_output_activation_x')
         self.decoder_output_activation_y = decoder_output_activation_y or default_of('decoder_output_activation_y')
-        self.use_amp = use_amp
+        self.use_mixed_precision = use_mixed_precision
         self.aug_params_x = augmentation_params_x or {}
         self.aug_params_y = augmentation_params_y or {}
         self.scheduler, self.split_seed, self.shift_seed = scheduler, split_seed, shift_seed
@@ -433,9 +433,9 @@ class Trainer:
         it leaves out takes the default of the schema, as in ``run()``. ``reference/PARAMETERS.md`` says what each
         setting does. The trainer reads the settings of the split (``split_mode``, ``train_fraction``,
         ``n_test_blocks``, ``split_gap_fraction``, ``train_indices`` and ``test_indices``), of the loop
-        (``n_epochs``, ``batch_size``, ``patience``, ``min_improvement`` and ``shift_windows``), of the evaluation
-        (``max_eval_samples``, ``train_subset_size``, ``test_subset_size`` and ``eval_train``), of the reported
-        epoch (``epoch_rule``, ``peak_fraction``, ``smoothing_sigma``, ``median_window`` and the thresholds of
+        (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction`` and ``use_random_window_offset``), of the evaluation
+        (``max_eval_rows``, ``train_eval_rows``, ``test_eval_rows`` and ``track_train_mi``), of the reported
+        epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds of
         ``CURVE_SETTINGS``), of the embeddings (``track_spectral_history``, ``track_embeddings``,
         ``return_rotated_embeddings``, ``rotated_embeddings_per_epoch`` and ``return_rotation_matrices``) and of
         the report (``output_units``, ``verbose`` and ``show_progress``). The geometry of the rows comes from the
@@ -452,22 +452,22 @@ class Trainer:
         TrainingRun
             The measurements of the run, the training rows of the split and the rows that evaluation read.
         """
-        n_epochs = setting(settings, 'n_epochs')
+        max_epochs = setting(settings, 'max_epochs')
         batch_size = setting(settings, 'batch_size')
         patience = setting(settings, 'patience')
-        min_improvement = setting(settings, 'min_improvement')
-        shift_windows = setting(settings, 'shift_windows')
-        smoothing_sigma = setting(settings, 'smoothing_sigma')
-        median_window = setting(settings, 'median_window')
-        max_eval_samples = setting(settings, 'max_eval_samples')
+        min_improvement_fraction = setting(settings, 'min_improvement_fraction')
+        use_random_window_offset = setting(settings, 'use_random_window_offset')
+        curve_smoothing_sigma = setting(settings, 'curve_smoothing_sigma')
+        curve_median_window = setting(settings, 'curve_median_window')
+        max_eval_rows = setting(settings, 'max_eval_rows')
         track_spectral_history = setting(settings, 'track_spectral_history')
-        nan_streak = setting(settings, 'nan_streak')
+        max_nan_epochs = setting(settings, 'max_nan_epochs')
         output_units = setting(settings, 'output_units')
         verbose = setting(settings, 'verbose')
         show_progress = setting(settings, 'show_progress')
-        epoch_rule = setting(settings, 'epoch_rule')
-        if epoch_rule not in EPOCH_RULES:
-            raise ValueError(f"epoch_rule={epoch_rule!r} is not a recognised value. Use one of {EPOCH_RULES}.")
+        epoch_selection_method = setting(settings, 'epoch_selection_method')
+        if epoch_selection_method not in EPOCH_RULES:
+            raise ValueError(f"epoch_selection_method={epoch_selection_method!r} is not a recognised value. Use one of {EPOCH_RULES}.")
         nats_to_bits, _ = mi_report_units(output_units=output_units)
         rows = row_geometry(settings)
         self._rng = (np.random.RandomState(int(self.split_seed) % (2 ** 31)) if self.split_seed is not None
@@ -486,7 +486,7 @@ class Trainer:
         # reads a frozen, pre-shift snapshot of the data instead of whatever
         # the dataset currently holds. Training batches read the live,
         # currently-shifted rows of `dataset` below.
-        shifter = dataset.shifter if shift_windows else None
+        shifter = dataset.shifter if use_random_window_offset else None
         if shifter is not None:
             x_source, y_source = _detach_clone(dataset.x_data), dataset.y_data.detach().clone()
             as_rows = _rows_in_order
@@ -513,11 +513,11 @@ class Trainer:
         scaler = self._amp_scaler()
         history, train_history, metrics_tracked, best_mi, no_improve, nan_count = [], [], [], -float('inf'), 0, 0
         # Copies of the network at every epoch that can still turn out to be one that is evaluated (_Checkpoints).
-        reach = None if self.custom_smoothing_fn else self._smoothing_reach(smoothing_sigma, median_window)
-        states = _Checkpoints(lambda h: self._smooth(h, smoothing_sigma, median_window), reach, median_window,
-                              len(test_rows), setting(settings, 'top_se'))
+        reach = None if self.custom_smoothing_fn else self._smoothing_reach(curve_smoothing_sigma, curve_median_window)
+        states = _Checkpoints(lambda h: self._smooth(h, curve_smoothing_sigma, curve_median_window), reach, curve_median_window,
+                              len(test_rows), setting(settings, 'band_within_se'))
         display_progress = show_progress if show_progress is not None else verbose
-        epoch_iterator = tqdm(range(n_epochs), desc="Training", leave=False, disable=not display_progress)
+        epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not display_progress)
 
         # Model(input_scaling='auto'): the scaling of every encoder's input
         # takes its statistics from the training rows, before the first epoch.
@@ -535,10 +535,10 @@ class Trainer:
             self._eval_mode()
             with torch.no_grad():
                 mi_nats = self.evaluate(_index_batch(x_source, test_eval), y_source[test_eval, ...],
-                                        max_eval_samples)
+                                        max_eval_rows)
                 if curve_eval is not None:
                     train_history.append(self.evaluate(_index_batch(x_source, curve_eval),
-                                                       y_source[curve_eval, ...], max_eval_samples))
+                                                       y_source[curve_eval, ...], max_eval_rows))
                 # Per-epoch spectral history if requested (can be expensive, so optional)
                 if track_spectral_history:
                     metrics_tracked.append(self._extract_spectral_metrics(_index_batch(x_source, train_eval),
@@ -546,13 +546,13 @@ class Trainer:
                 if tracker is not None:
                     tracker.record(self.model, x_source, y_source, self.device)
 
-            nan_count = _count_nan(mi_nats, nan_count, epoch, nan_streak)
+            nan_count = _count_nan(mi_nats, nan_count, epoch, max_nan_epochs)
             history.append(mi_nats)
             states.keep(epoch, self.model.state_dict(), history)
 
             # Smoothing (Custom or Default)
             smoothed_nats = (self.custom_smoothing_fn(history) if self.custom_smoothing_fn
-                             else self._smooth(history, smoothing_sigma, median_window))[-1]
+                             else self._smooth(history, curve_smoothing_sigma, curve_median_window))[-1]
             has_valid_baseline = not np.isinf(best_mi)
             improvement = (smoothed_nats - best_mi) / (abs(best_mi) + 1e-8) if has_valid_baseline else float('inf')
 
@@ -570,7 +570,7 @@ class Trainer:
 
             # Early stopping on the running smoothed curve. It decides when to
             # stop, not which network is evaluated.
-            if not np.isnan(smoothed_nats) and (improvement > min_improvement or np.isinf(best_mi)):
+            if not np.isnan(smoothed_nats) and (improvement > min_improvement_fraction or np.isinf(best_mi)):
                 best_mi, no_improve = smoothed_nats, 0
             else:
                 no_improve += 1
@@ -585,19 +585,19 @@ class Trainer:
                                                (_index_batch(x_source, test_eval), y_source[test_eval, ...]),
                                                len(test_rows))
         n_train_rows = max(len(train_rows), len(curve_rows) if curve_rows is not None else 0)
-        if n_train_rows > max_eval_samples:
-            n_blocks, per_block = blocks_of(n_train_rows, max_eval_samples)
+        if n_train_rows > max_eval_rows:
+            n_blocks, per_block = blocks_of(n_train_rows, max_eval_rows)
             logger.info(
                 f"Train-side MI evaluated on all {n_train_rows} rows in {n_blocks} blocks of at most {per_block} "
-                f"rows, averaged. A single evaluation is limited to max_eval_samples={max_eval_samples}. "
+                f"rows, averaged. A single evaluation is limited to max_eval_rows={max_eval_rows}. "
                 f"Each block uses its own rows as negatives, so the ceiling is log({per_block}) "
-                f"and the precision is that of all {n_train_rows} rows. Raise max_eval_samples to evaluate "
+                f"and the precision is that of all {n_train_rows} rows. Raise max_eval_rows to evaluate "
                 f"in fewer, larger blocks if memory allows."
             )
 
         # 4. The values that the run reports, their ceilings and the warnings about them (epochs.diagnose).
-        counts = EvalRows(len(test_rows), *blocks_of(len(test_rows), max_eval_samples), len(train_rows),
-                          *blocks_of(len(train_rows), max_eval_samples), len(test_idx), batch_size)
+        counts = EvalRows(len(test_rows), *blocks_of(len(test_rows), max_eval_rows), len(train_rows),
+                          *blocks_of(len(train_rows), max_eval_rows), len(test_idx), batch_size)
         results, read_ep = diagnose(reading, counts, settings, output_units, nats_to_bits, self.log_n_ceiling)
         if curve_rows is not None:
             results['train_mi_history'] = train_history
@@ -629,42 +629,42 @@ class Trainer:
                     n_rows: int) -> Tuple[Reading, Dict[str, torch.Tensor]]:
         """Read the held-out curve after training and evaluate the networks that the reading names.
 
-        ``epoch_rule`` picks the epoch read from the smoothed curve (:func:`neural_mi.training.epochs.choose_epoch`).
+        ``epoch_selection_method`` picks the epoch read from the smoothed curve (:func:`neural_mi.training.epochs.choose_epoch`).
         The networks at the two ends of the top band (:func:`neural_mi.training.epochs.top_band`) and at the
         conservative epoch (``peak_fraction``) are evaluated on the training rows ``train`` behind the estimate. The
         network of the epoch read is evaluated on ``train`` and on the ``n_rows`` held-out rows ``test`` and stays
         loaded. Returns the reading and the state of that network.
         """
-        smoothing_sigma = setting(settings, 'smoothing_sigma')
-        median_window = setting(settings, 'median_window')
-        max_eval_samples = setting(settings, 'max_eval_samples')
+        curve_smoothing_sigma = setting(settings, 'curve_smoothing_sigma')
+        curve_median_window = setting(settings, 'curve_median_window')
+        max_eval_rows = setting(settings, 'max_eval_rows')
         peak_fraction = setting(settings, 'peak_fraction')
-        n_epochs = setting(settings, 'n_epochs')
+        max_epochs = setting(settings, 'max_epochs')
         smoothed = np.asarray(self.custom_smoothing_fn(history) if self.custom_smoothing_fn
-                              else self._smooth(history, smoothing_sigma, median_window))
+                              else self._smooth(history, curve_smoothing_sigma, curve_median_window))
         if np.isnan(smoothed).all():
             raise TrainingError("Training failed to produce a valid model checkpoint.")
-        # Whether training ran to n_epochs (ran_to_limit). A run that stopped earlier had stopped improving, so the
+        # Whether training ran to max_epochs (ran_to_limit). A run that stopped earlier had stopped improving, so the
         # messages suggest more epochs only when it did not.
         best_ep, peak_ep, diagnosis = choose_epoch(
-            history, smoothed, setting(settings, 'epoch_rule'), reach, ran_to_limit=len(history) == n_epochs,
-            n_rows=n_rows, level_noise=setting(settings, 'level_noise'), start_noise=setting(settings, 'start_noise'),
-            resolved_noise=setting(settings, 'resolved_noise'), fast_epochs=setting(settings, 'fast_epochs'),
-            fall_noise=setting(settings, 'fall_noise'), clear_se=setting(settings, 'clear_se'),
-            rising_epochs=setting(settings, 'rising_epochs'), rising_noise=setting(settings, 'rising_noise'))
+            history, smoothed, setting(settings, 'epoch_selection_method'), reach, ran_to_limit=len(history) == max_epochs,
+            n_rows=n_rows, top_within_noise=setting(settings, 'top_within_noise'), plateau_start_within_noise=setting(settings, 'plateau_start_within_noise'),
+            resolved_above_noise=setting(settings, 'resolved_above_noise'), too_fast_fall_epochs=setting(settings, 'too_fast_fall_epochs'),
+            too_fast_fall_noise=setting(settings, 'too_fast_fall_noise'), above_zero_se=setting(settings, 'above_zero_se'),
+            still_rising_epochs=setting(settings, 'still_rising_epochs'), still_rising_noise=setting(settings, 'still_rising_noise'))
         # The networks at the band's two ends, read on the same rows before the
         # network reported (epochs.py). The epoch read is evaluated below.
-        band_first, band_last = top_band(smoothed, n_rows, setting(settings, 'top_se'))
+        band_first, band_last = top_band(smoothed, n_rows, setting(settings, 'band_within_se'))
         at_band = {}
         for ep in sorted({band_first, band_last} - {best_ep}):
             self.model.load_state_dict(states[ep])
             with torch.no_grad():
-                at_band[ep], _ = self._train_side(*train, max_eval_samples)
+                at_band[ep], _ = self._train_side(*train, max_eval_rows)
         best_state = states[best_ep]
         self.model.load_state_dict(best_state)
         with torch.no_grad():
-            test_mi = self.evaluate(*test, max_eval_samples)
-            train_mi, train_se = self._train_side(*train, max_eval_samples)
+            test_mi = self.evaluate(*test, max_eval_rows)
+            train_mi, train_se = self._train_side(*train, max_eval_rows)
         at_band.setdefault(best_ep, train_mi)
 
         # The network at the conservative epoch: the first epoch whose smoothed test MI reaches peak_fraction of
@@ -678,12 +678,12 @@ class Trainer:
             if conservative_ep != best_ep:
                 self.model.load_state_dict(states[conservative_ep])
                 with torch.no_grad():
-                    conservative_mi, conservative_se = self._train_side(*train, max_eval_samples)
+                    conservative_mi, conservative_se = self._train_side(*train, max_eval_rows)
                 self.model.load_state_dict(best_state)
             else:
                 conservative_mi = train_mi
         reading = Reading(history, smoothed, best_ep, peak_ep, diagnosis, (band_first, band_last),
-                          (at_band[band_first], at_band[band_last]), test_mi, train_mi, train_se, n_epochs,
+                          (at_band[band_first], at_band[band_last]), test_mi, train_mi, train_se, max_epochs,
                           reach=reach, conservative_epoch=conservative_ep, conservative_train_mi=conservative_mi,
                           conservative_se=conservative_se)
         return reading, best_state
@@ -705,7 +705,7 @@ class Trainer:
 
     def _amp_scaler(self):
         """A gradient scaler when mixed precision is on, which it can be only on CUDA, else None."""
-        if self.device.type == 'cuda' and (self.use_amp is True or self.use_amp == 'auto'):
+        if self.device.type == 'cuda' and (self.use_mixed_precision is True or self.use_mixed_precision == 'auto'):
             return torch.amp.GradScaler('cuda')
         return None
 
@@ -758,12 +758,12 @@ class Trainer:
             scaler.scale(loss).backward()
         else:
             loss.backward()
-        if self.gradient_clip_val is not None:
+        if self.max_gradient_norm is not None:
             # Clip gradients across model + decoder parameters
             if scaler is not None:
                 scaler.unscale_(self.optimizer)
             nn.utils.clip_grad_norm_([p for net in (self.model, self.decoder_x, self.decoder_y)
-                                      if net is not None for p in net.parameters()], self.gradient_clip_val)
+                                      if net is not None for p in net.parameters()], self.max_gradient_norm)
         if scaler is not None:
             scaler.step(self.optimizer)
             scaler.update()

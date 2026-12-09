@@ -388,7 +388,7 @@ class TestDecoderInTraining:
             x, y,
             model=Model(embedding_model='mlp', hidden_dim=16, embedding_dim=8,
                         n_layers=1, use_decoder=True, decoder_lambda=0.5),
-            training=Training(n_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
+            training=Training(max_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
             show_progress=False)
         assert result.mi_estimate is not None
         assert result.get('decoder_recon_loss') is not None
@@ -429,7 +429,7 @@ class TestGetEmbeddings:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# shift_windows reachability: chunk-to-raw-range translation
+# use_random_window_offset reachability: chunk-to-raw-range translation
 # ─────────────────────────────────────────────────────────────────────────────
 
 class TestAChunkIsThePlanOfItsRows:
@@ -486,8 +486,8 @@ class TestRigorousShiftWindowsEndToEnd:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20,
-                             training=Training(n_epochs=1, batch_size=16, shift_windows=True),
-                             rigorous=Rigorous(gamma_range=range(1, 4), min_reliable_samples=1), n_workers=1,
+                             training=Training(max_epochs=1, batch_size=16, use_random_window_offset=True),
+                             rigorous=Rigorous(gamma_range=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
                              show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
@@ -511,8 +511,8 @@ class TestRigorousShiftingSpikesEndToEnd:
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05,
                              model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                             training=Training(n_epochs=1, batch_size=16, shift_windows=True),
-                             rigorous=Rigorous(gamma_range=range(1, 4), min_reliable_samples=1), n_workers=1,
+                             training=Training(max_epochs=1, batch_size=16, use_random_window_offset=True),
+                             rigorous=Rigorous(gamma_range=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
                              show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
@@ -709,7 +709,7 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
 
 
 def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
-    """A rung is saturated above Evaluation(ceiling_fraction=...), which every rung's row carries."""
+    """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...), which every rung's row carries."""
     from neural_mi.analysis.ladder import _compute_per_gamma_diagnostics
     ladder = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.0, 0.9, 0.95],
                            'train_ceiling_mi': [2.0, 1.5, 1.5], 'train_saturation': [0.5, 0.6, 0.63]})
@@ -721,5 +721,5 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
         return [str(w.message) for w in caught if 'train_saturation above' in str(w.message)]
 
     assert not saturated(ladder)                               # below the default fraction
-    messages = saturated(ladder.assign(ceiling_fraction=0.55))
-    assert messages and 'gamma=[2]' in messages[0] and 'Evaluation(ceiling_fraction=0.55)' in messages[0]
+    messages = saturated(ladder.assign(warn_ceiling_fraction_above=0.55))
+    assert messages and 'gamma=[2]' in messages[0] and 'Evaluation(warn_ceiling_fraction_above=0.55)' in messages[0]

@@ -15,7 +15,7 @@ def _ar1(T=4000, n_ch=3, phi=0.8, seed=0):
     return x[100:].astype('float32')
 
 
-_FAST = dict(training=nmi.Training(n_epochs=6, patience=3, batch_size=128),
+_FAST = dict(training=nmi.Training(max_epochs=6, patience=3, batch_size=128),
              model=nmi.Model(embedding_model='mlp', embedding_dim=8, hidden_dim=32),
              n_workers=1, show_progress=False)
 
@@ -74,7 +74,7 @@ class TestMiRateSweepsEitherWindow:
         from neural_mi import Model, Training
         return dict(model=Model(embedding_dim=4,
                                 hidden_dim=16, n_layers=1),
-                    training=Training(n_epochs=1), n_workers=1, show_progress=False)
+                    training=Training(max_epochs=1), n_workers=1, show_progress=False)
 
     @staticmethod
     def _pair():
@@ -115,7 +115,7 @@ def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
-    fast = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=2, batch_size=64),
+    fast = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(max_epochs=2, batch_size=64),
                 seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

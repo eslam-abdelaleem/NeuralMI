@@ -19,7 +19,7 @@ from neural_mi.analysis.ladder import _Chunker
 from neural_mi.data.corruption import corrupt
 from neural_mi.seeds import network_seed, repeat_seed
 
-_KW = dict(model=Model(embedding_dim=8, hidden_dim=16), training=Training(n_epochs=3, batch_size=64),
+_KW = dict(model=Model(embedding_dim=8, hidden_dim=16), training=Training(max_epochs=3, batch_size=64),
            split=Split(mode='random'), seed=3, n_workers=1, show_progress=False)
 
 

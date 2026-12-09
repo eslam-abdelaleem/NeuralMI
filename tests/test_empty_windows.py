@@ -85,7 +85,7 @@ class TestReachableThroughRun:
         import neural_mi as nmi
         spikes = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=0)
         other = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=1)
-        r = nmi.mi(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Spikes(other, drop_empty_windows=False), window_size=0.25, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Spikes(other, drop_empty_windows=False), window_size=0.25, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         assert np.isfinite(r.mi_estimate)
         assert r.get('window_retention') == pytest.approx(1.0)
 
@@ -144,7 +144,7 @@ class TestRetentionReporting:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(600, 2)).astype('float32')
         y = (0.8 * x + 0.3 * rng.normal(size=(600, 2))).astype('float32')
-        return nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=10, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1, **training_kwargs), n_workers=1, seed=0, show_progress=False)
+        return nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=10, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1, **training_kwargs), n_workers=1, seed=0, show_progress=False)
 
     @pytest.mark.parametrize('deferred', [False, True],
                              ids=['run-builds-dataset', 'windowing-deferred'])
@@ -155,7 +155,7 @@ class TestRetentionReporting:
         off, ``run()`` windows and hands the value down, since the task then
         receives already-windowed tensors and never sees that dataset.
         """
-        r = self._estimate() if deferred else self._estimate(shift_windows=False)
+        r = self._estimate() if deferred else self._estimate(use_random_window_offset=False)
         assert r.get('window_retention') == pytest.approx(1.0)
 
     def test_retention_is_per_task_not_per_run(self):
@@ -168,7 +168,7 @@ class TestRetentionReporting:
         import neural_mi as nmi
         spikes_x = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=1)
         spikes_y = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=2)
-        r = nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), sweep_grid={'window_size': [0.05, 0.5]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), sweep_grid={'window_size': [0.05, 0.5]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         raw = r.runs
         assert 'window_retention' in raw.columns
         by_size = raw.groupby('window_size')['window_retention'].first()

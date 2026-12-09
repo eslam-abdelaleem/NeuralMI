@@ -11,11 +11,11 @@ import torch
 # Each entry is (type_check, min_value or validation_function)
 BASE_PARAMS_SCHEMA = {
     # Trainer parameters
-    'n_epochs': {'type': int, 'min': 1, 'default': 300},
+    'max_epochs': {'type': int, 'min': 1, 'default': 300},
     'learning_rate': {'type': float, 'min': 0.0, 'default': 5e-4},
     'batch_size': {'type': int, 'min': 1, 'default': 128},
     # Training stops once the smoothed held-out curve has not improved for
-    # `patience` epochs, and n_epochs caps a curve that keeps improving. Shifted
+    # `patience` epochs, and max_epochs caps a curve that keeps improving. Shifted
     # windows keep the curve rising for longer, and a curve without shifting often
     # tops early and falls.
     'patience': {'type': int, 'min': 0, 'default': 30},
@@ -32,13 +32,13 @@ BASE_PARAMS_SCHEMA = {
     'split_mode': {'type': str, 'default': 'blocked'},
     # Every epoch the windows a processor cuts start one offset later, the same
     # for every stream, drawn within one step (neural_mi/data/plan.py).
-    'shift_windows': {'type': bool, 'default': True},
-    'smoothing_sigma': {'type': float, 'min': 0.0, 'default': 1.0},
-    'median_window': {'type': int, 'min': 1, 'default': 5},
-    'min_improvement': {'type': float, 'min': 0.0, 'default': 0.001},
-    'max_eval_samples': {'type': int, 'min': 1, 'default': 5000},
-    'train_subset_size': {'type': (int, str, type(None)), 'min': 1, 'default': None},  # count | 'full'
-    'test_subset_size': {'type': (int, str, type(None)), 'min': 1, 'default': None},   # count | 'full'
+    'use_random_window_offset': {'type': bool, 'default': True},
+    'curve_smoothing_sigma': {'type': float, 'min': 0.0, 'default': 1.0},
+    'curve_median_window': {'type': int, 'min': 1, 'default': 5},
+    'min_improvement_fraction': {'type': float, 'min': 0.0, 'default': 0.001},
+    'max_eval_rows': {'type': int, 'min': 1, 'default': 5000},
+    'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},  # count | 'full'
+    'test_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},   # count | 'full'
     'split_gap_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
     'track_spectral_history': {'type': bool, 'default': False},
     'return_embeddings': {'type': bool, 'default': False},
@@ -70,7 +70,7 @@ BASE_PARAMS_SCHEMA = {
     'decoder_lambda_y': {'type': (float, type(None)), 'min': 0.0, 'default': None},
     'decoder_output_activation_x': {'type': str, 'default': 'linear'},
     'decoder_output_activation_y': {'type': str, 'default': 'linear'},
-    'gradient_clip_val': {'type': (float, type(None)), 'default': None},
+    'max_gradient_norm': {'type': (float, type(None)), 'default': None},
     'save_best_model_path': {'type': (str, type(None)), 'default': None},
     'estimator_name': {'type': str, 'default': 'infonce'},
     'estimator_params': {'type': dict, 'default': {}},
@@ -86,21 +86,21 @@ BASE_PARAMS_SCHEMA = {
     'n_test_blocks': {'type': int, 'min': 1, 'default': 5},
     'optimizer': {'type': (str, type), 'default': 'adam'},
     'optimizer_params': {'type': dict, 'default': {}},
-    'lr_head_multiplier': {'type': (float, int, type(None)), 'min': 0.0, 'default': None},  # Hybrid only; None → same LR as encoders
+    'learning_rate_factor_head': {'type': (float, int, type(None)), 'min': 0.0, 'default': None},  # Hybrid only; None → same LR as encoders
     'scheduler': {'type': (str, type, type(None)), 'default': None},
     'scheduler_params': {'type': dict, 'default': {}},
     # Per-epoch train MI tracking, yielding 'train_mi_history'.
     #   False, no per-epoch train evaluation.
-    #   True, a fixed subset of up to max_eval_samples training rows, drawn apart from train_mi's.
+    #   True, a fixed subset of up to max_eval_rows training rows, drawn apart from train_mi's.
     #   int >= 1, exactly that many training samples.
     #   float (0, 1), that fraction of the training set.
     #   1.0 / 'full', the entire training set, uncapped.
     # An unrecognised value raises instead of silently disabling tracking.
-    'eval_train': {'type': (bool, float, int, str, type(None)), 'default': False},
+    'track_train_mi': {'type': (bool, float, int, str, type(None)), 'default': False},
 
     # Per-epoch embedding tracking.
     # Controls whether embeddings are extracted and stored at every epoch.
-    # Mirroring eval_train style:
+    # Mirroring track_train_mi style:
     #   False, no tracking (the default).
     #   True, track first 512 samples.
     #   int >= 1, track exactly that many samples (first N in the dataset).
@@ -177,46 +177,46 @@ BASE_PARAMS_SCHEMA = {
     'peak_fraction': {'type': float, 'min': 0.0, 'default': 1.0},
     # The epoch of the held-out curve at which the reported values are taken: the earliest at its top
     # ('plateau_start') or its maximum ('peak'). See neural_mi/training/epochs.py.
-    'epoch_rule': {'type': str, 'default': 'plateau_start'},
+    'epoch_selection_method': {'type': str, 'default': 'plateau_start'},
     # How the held-out curve is judged (neural_mi/training/epochs.py), in units of the
     # curve's epoch-to-epoch noise, of standard errors or of epochs.
-    # The level of the top is the median of the smoothed values within level_noise noise
-    # units of the maximum. The plateau starts at the first epoch within start_noise noise
+    # The level of the top is the median of the smoothed values within top_within_noise noise
+    # units of the maximum. The plateau starts at the first epoch within plateau_start_within_noise noise
     # units of that level.
-    'level_noise': {'type': float, 'min': 0.0, 'default': 2.0},
-    'start_noise': {'type': float, 'min': 0.0, 'default': 0.5},
-    # The top must stand resolved_noise noise units above zero to count as resolved.
-    'resolved_noise': {'type': float, 'min': 0.0, 'default': 8.0},
+    'top_within_noise': {'type': float, 'min': 0.0, 'default': 2.0},
+    'plateau_start_within_noise': {'type': float, 'min': 0.0, 'default': 0.5},
+    # The top must stand resolved_above_noise noise units above zero to count as resolved.
+    'resolved_above_noise': {'type': float, 'min': 0.0, 'default': 8.0},
     # A top reached within the smoothing's reach of the start that falls by more than
-    # fall_noise noise units within fast_epochs epochs came too fast.
-    'fast_epochs': {'type': int, 'min': 0, 'default': 8},
-    'fall_noise': {'type': float, 'min': 0.0, 'default': 3.0},
-    # The band: the epochs whose smoothed held-out value lies within top_se standard
+    # too_fast_fall_noise noise units within too_fast_fall_epochs epochs came too fast.
+    'too_fast_fall_epochs': {'type': int, 'min': 0, 'default': 8},
+    'too_fast_fall_noise': {'type': float, 'min': 0.0, 'default': 3.0},
+    # The band: the epochs whose smoothed held-out value lies within band_within_se standard
     # errors of the curve's top, which the held-out rows cannot tell apart. A band
-    # whose two ends give estimates further apart than band_share of the estimate
+    # whose two ends give estimates further apart than flat_top_change_fraction of the estimate
     # is a flat top.
-    'top_se': {'type': float, 'min': 0.0, 'default': 1.0},
-    'band_share': {'type': float, 'min': 0.0, 'default': 0.3},
-    # A held-out value more than clear_se standard errors above zero shows that the
+    'band_within_se': {'type': float, 'min': 0.0, 'default': 1.0},
+    'flat_top_change_fraction': {'type': float, 'min': 0.0, 'default': 0.3},
+    # A held-out value more than above_zero_se standard errors above zero shows that the
     # network learned something.
-    'clear_se': {'type': float, 'min': 0.0, 'default': 3.0},
-    # A curve that rose by rising_noise noise units over its last rising_epochs epochs,
+    'above_zero_se': {'type': float, 'min': 0.0, 'default': 3.0},
+    # A curve that rose by still_rising_noise noise units over its last still_rising_epochs epochs,
     # when training ran to its limit, was still rising.
-    'rising_epochs': {'type': int, 'min': 1, 'default': 20},
-    'rising_noise': {'type': float, 'min': 0.0, 'default': 3.0},
-    # A value above ceiling_fraction of its InfoNCE ceiling, log of the rows per
+    'still_rising_epochs': {'type': int, 'min': 1, 'default': 20},
+    'still_rising_noise': {'type': float, 'min': 0.0, 'default': 3.0},
+    # A value above warn_ceiling_fraction_above of its InfoNCE ceiling, log of the rows per
     # evaluation, is near that ceiling.
-    'ceiling_fraction': {'type': float, 'min': 0.0, 'default': 0.85},
-    # The chosen epoch may be unreliable when more than saturated_epoch_fraction of the
-    # smoothed held-out curve lies above saturation_fraction of its ceiling.
-    'saturation_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
-    'saturated_epoch_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
+    'warn_ceiling_fraction_above': {'type': float, 'min': 0.0, 'default': 0.85},
+    # The chosen epoch may be unreliable when more than warn_saturated_epoch_fraction_above of the
+    # smoothed held-out curve lies above saturated_above_ceiling_fraction of its ceiling.
+    'saturated_above_ceiling_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
+    'warn_saturated_epoch_fraction_above': {'type': float, 'min': 0.0, 'default': 0.5},
     # The held-out value of the network at the chosen epoch falls short of a positive estimate when it
-    # is below gap_share of it, by more than clear_se standard errors of their difference.
-    'gap_share': {'type': float, 'min': 0.0, 'default': 0.5},
+    # is below warn_held_out_shortfall_above of it, by more than above_zero_se standard errors of their difference.
+    'warn_held_out_shortfall_above': {'type': float, 'min': 0.0, 'default': 0.5},
     # A quantity combined from several terms warns when an error in a term reaches
     # its value amplified this many times (neural_mi/analysis/sweep.py).
-    'amplification_threshold': {'type': float, 'min': 1.0, 'default': 10.0},
+    'warn_error_amplification_above': {'type': float, 'min': 1.0, 'default': 10.0},
 
     # The data check (neural_mi/preprocessing.py), read from Preprocessing(...).
     # A stream's typical channel scale more than scale_band from unit scale warns.
@@ -242,21 +242,21 @@ BASE_PARAMS_SCHEMA = {
     # A channel with more than tie_share of its values equal to one value warns, as
     # padded or sparse rows do.
     'tie_share': {'type': float, 'min': 0.0, 'default': 0.9},
-    # A call with fewer than small_sample rows reaching the estimator warns that the
+    # A call with fewer than warn_rows_below rows reaching the estimator warns that the
     # dataset is small (read from Training(...)).
-    'small_sample': {'type': int, 'min': 0, 'default': 200},
+    'warn_rows_below': {'type': int, 'min': 0, 'default': 200},
     # A call that keeps a smaller share of its windows than this warns about the windows that it dropped
     # (read from Training(...)). Above it the call says so in a line of the log.
     'warn_retained_window_fraction_below': {'type': float, 'min': 0.0, 'max': 1.0, 'default': 0.5},
-    # Training stops with TrainingError after nan_streak epochs in a row whose held-out
+    # Training stops with TrainingError after max_nan_epochs epochs in a row whose held-out
     # evaluation is NaN.
-    'nan_streak': {'type': int, 'min': 1, 'default': 3},
+    'max_nan_epochs': {'type': int, 'min': 1, 'default': 3},
 
     # Mixed-precision (AMP) training.
     # 'auto', enable on CUDA, no-op on CPU/MPS (safe default).
     # True, explicitly enable (CUDA only; silently no-ops on other devices).
     # False, explicitly disable.
-    'use_amp': {'type': (bool, str), 'default': 'auto'},
+    'use_mixed_precision': {'type': (bool, str), 'default': 'auto'},
 
     # Memory / device layout
     # 'cpu', store dataset tensors on CPU (default; safe for long sweeps).
@@ -269,9 +269,9 @@ BASE_PARAMS_SCHEMA = {
 # The settings by which the trainer judges the held-out curve and warns
 # (neural_mi/training/trainer.py, neural_mi/training/epochs.py). Each is a field of
 # Training(...).
-CURVE_SETTINGS = ('level_noise', 'start_noise', 'resolved_noise', 'fast_epochs', 'fall_noise', 'top_se',
-                  'band_share', 'clear_se', 'rising_epochs', 'rising_noise', 'ceiling_fraction',
-                  'saturation_fraction', 'saturated_epoch_fraction', 'gap_share', 'nan_streak')
+CURVE_SETTINGS = ('top_within_noise', 'plateau_start_within_noise', 'resolved_above_noise', 'too_fast_fall_epochs', 'too_fast_fall_noise', 'band_within_se',
+                  'flat_top_change_fraction', 'above_zero_se', 'still_rising_epochs', 'still_rising_noise', 'warn_ceiling_fraction_above',
+                  'saturated_above_ceiling_fraction', 'warn_saturated_epoch_fraction_above', 'warn_held_out_shortfall_above', 'max_nan_epochs')
 
 # The settings of the data check (neural_mi/preprocessing.py). Each is a field of
 # Preprocessing(...).
@@ -280,10 +280,10 @@ CHECK_SETTINGS = ('scale_band', 'predicted_share', 'check_rows', 'sample_rows', 
 
 # The settings that a call reads while it prepares its data, before the configurations of a grid exist.
 # input_scaling decides how the encoders scale each stream, from the kind of rows the stream gives.
-# shift_windows decides how the rows are built: once for the whole call, or by each task so that they can
+# use_random_window_offset decides how the rows are built: once for the whole call, or by each task so that they can
 # move. A grid over one of these runs one preparation per value, as a grid over processor parameters does,
 # so that every configuration computes what a separate call with its settings computes (INTERNALS.md).
-PREPARATION_SETTINGS = ('input_scaling', 'shift_windows')
+PREPARATION_SETTINGS = ('input_scaling', 'use_random_window_offset')
 
 # The settings of each augmentation (Training(augmentation_params=...)) with their defaults. An augmentation given
 # as True takes every default, and one given as a dict takes the defaults of the settings that it leaves out.
@@ -338,7 +338,7 @@ RIGOROUS_SETTINGS = {
     'leverage_threshold': {'type': float, 'default': 0.20},
     'left_out_share': {'type': float, 'min': 0.0, 'default': 0.5},
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
-    'min_reliable_samples': {'type': int, 'min': 1, 'default': None},
+    'warn_chunk_rows_below': {'type': int, 'min': 1, 'default': None},
 }
 
 

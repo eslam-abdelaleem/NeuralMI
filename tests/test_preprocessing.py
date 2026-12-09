@@ -228,14 +228,14 @@ class TestTheRowsPartOfTheCheck:
             settings = {key: value for key, value in params.items() if key not in window}
             nmi.mi(nmi.Spikes(spikes, **settings), nmi.Spikes(spikes, **settings), **window,
                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling=input_scaling),
-                   training=nmi.Training(n_epochs=1, shift_windows=False), show_progress=False, seed=0)
+                   training=nmi.Training(max_epochs=1, use_random_window_offset=False), show_progress=False, seed=0)
         return [str(w.message) for w in caught if 'typical scale' in str(w.message)]
 
     def test_it_reports_the_rows_their_held_out_count_and_scale(self, caplog):
         x = np.random.default_rng(18).standard_normal((300, 2)).astype(np.float32)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             nmi.mi(x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+                   training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         # 30 held-out rows are fewer than one default batch of 128, which the line says.
         assert ('Data check: 300 samples reach the estimator, 30 of them held out, fewer than one training '
                 'batch (batch_size=128)') in caplog.text
@@ -252,13 +252,13 @@ class TestTheRowsPartOfTheCheck:
         assert messages and 'normalize_bins=False keeps the counts' in messages[0]
 
     def test_rows_the_tasks_cut_are_checked_too(self, caplog):
-        """With shift_windows on, the default, each task cuts and moves its own rows. The check reads the
+        """With use_random_window_offset on, the default, each task cuts and moves its own rows. The check reads the
         rows at offset 0, so the call still reports their scale and warns."""
         rng = np.random.default_rng(17)
         spikes = [np.sort(rng.uniform(0, 20, 400)) for _ in range(3)]
         with warnings.catch_warnings(record=True) as caught, caplog.at_level(logging.INFO, logger='neural_mi'):
             warnings.simplefilter('always')
-            nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'), training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+            nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'), training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         assert any('spike times within each window' in str(w.message) for w in caught)
         assert 'their scale is x ' in caplog.text
 
@@ -316,7 +316,7 @@ class TestTheCheckSettings:
         """With the encoders' scaling off, the stream's scale warns, and a wider scale_band silences it."""
         x = np.random.default_rng(22).standard_normal((300, 2)).astype(np.float32) * 30
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
-                      training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+                      training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         _, plain = _caught(nmi.mi, x, x, **kwargs)
         result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
@@ -325,7 +325,7 @@ class TestTheCheckSettings:
     def test_a_named_quantity_passes_them_to_both_checks(self):
         x = (np.random.default_rng(23).standard_normal((400, 1)) * 30).astype(np.float32)
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
-                      training=nmi.Training(n_epochs=1), show_progress=False)
+                      training=nmi.Training(max_epochs=1), show_progress=False)
         _, plain = _caught(nmi.mi, x, x, window_size=1, **kwargs)
         _, wide = _caught(nmi.mi, x, x, window_size=1, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
@@ -397,7 +397,7 @@ class TestTheChecksOfInputScaling:
         rng = np.random.default_rng(36)
         x = np.exp(1.5 * rng.standard_normal((2000, 2)))
         _, messages = _caught(nmi.mi, x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                              training=nmi.Training(n_epochs=1), show_progress=False, seed=0,
+                              training=nmi.Training(max_epochs=1), show_progress=False, seed=0,
                               preprocessing=nmi.Preprocessing(channel='copula'))
         assert not any('heavy tails' in m for m in messages)
 

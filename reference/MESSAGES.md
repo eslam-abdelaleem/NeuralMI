@@ -42,11 +42,11 @@ limited by the bound rather than by the data.
 
 **`The held-out MI (...) is near its ceiling of log(...)`**
 The held-out value of the network at the chosen epoch is above
-`Evaluation(ceiling_fraction=...)` of $\log n$, where $n$ is the number of
+`Evaluation(warn_ceiling_fraction_above=...)` of $\log n$, where $n$ is the number of
 held-out rows that each evaluation scores. InfoNCE cannot give more than this
 ceiling, so the true value may be higher. A curve that flattens here has
 probably flattened against the bound. When the split has more held-out rows than
-one evaluation scores, raising `max_eval_samples` (and `test_subset_size`, if
+one evaluation scores, raising `max_eval_rows` (and `test_eval_rows`, if
 set) puts more of them into each evaluation. Otherwise only more held-out rows
 raise the ceiling, either from more data or from a lower
 `Split(train_fraction=...)`. `estimator='smile'` has no $\log n$ ceiling but has
@@ -55,29 +55,29 @@ at the chosen epoch (the conservative one), while `test_mi` and
 `test_saturation` describe the network at `best_epoch`.
 
 **`The estimate (...) is near its ceiling of log(...)`**
-The estimate is above `Evaluation(ceiling_fraction=...)` of $\log m$, where $m$ is
+The estimate is above `Evaluation(warn_ceiling_fraction_above=...)` of $\log m$, where $m$ is
 the number of training rows that each evaluation scores. The held-out value of
 the same network, however, is not near its own ceiling. A network can come this
 close to the ceiling on its training rows by memorising each row as well as by
 learning the information, so the estimate may lie far above the true value. The
 held-out value is a lower bound in expectation. `result.plot()` shows the
-held-out curve. `Output(eval_train=True)` adds the training curve. The call then
+held-out curve. `Output(track_train_mi=True)` adds the training curve. The call then
 does not also warn that the held-out value falls short of the estimate
 ([Training](#training)), because this message already states both values.
 
 **`The chosen epoch may be unreliable`**
-More than `Evaluation(saturated_epoch_fraction=...)` of the epochs of the smoothed
-held-out curve lie above `Evaluation(saturation_fraction=...)` of its ceiling. With
-so much of the curve near its ceiling, the epoch that `Evaluation(epoch_rule=...)`
+More than `Evaluation(warn_saturated_epoch_fraction_above=...)` of the epochs of the smoothed
+held-out curve lie above `Evaluation(saturated_above_ceiling_fraction=...)` of its ceiling. With
+so much of the curve near its ceiling, the epoch that `Evaluation(epoch_selection_method=...)`
 chooses and the value reported there are close to arbitrary. The top of the curve may then be the
-ceiling rather than the information. Raise `max_eval_samples` so that the curve
+ceiling rather than the information. Raise `max_eval_rows` so that the curve
 has room to separate, or set `peak_fraction` below 1 to take the value at an
 earlier epoch, before the curve reaches its top.
 
 **`Rigorous fit uses the saturated gamma=...`**
 The deep rungs of the ladder have the smallest chunks and the lowest ceilings.
 When they are saturated, the fitted slope and the extrapolated intercept reflect
-the ceiling as much as the bias. Raise `max_eval_samples`, or narrow
+the ceiling as much as the bias. Raise `max_eval_rows`, or narrow
 `gamma_range` to leave out the deep end while keeping at least
 `min_gamma_points` values.
 
@@ -88,7 +88,7 @@ The fit reports the same condition afterwards and sets `is_reliable` to `False`.
 The ceiling is the log of the held-out rows that one evaluation scores. When it
 caps the plateau, small embeddings reach the threshold early.
 The reported dimension can then fall below the dimension that it is meant to
-bound. Raise `max_eval_samples`.
+bound. Raise `max_eval_rows`.
 
 ---
 
@@ -102,7 +102,7 @@ group. With `estimator='ksg'` the terms are not separate estimates
 ([THEORY.md](THEORY.md#the-conditional-form)), so only a negative estimate is
 reported.
 
-**`... has an error-amplification factor of ...x, which reaches Evaluation(amplification_threshold=...)`**
+**`... has an error-amplification factor of ...x, which reaches Evaluation(warn_error_amplification_above=...)`**
 The result is a small residual of much larger estimates (two for a conditional
 quantity, three for interaction information). If the errors of the components
 were independent, a relative error on each component would become roughly the
@@ -162,7 +162,7 @@ network missed looks the same. The result is then off by the value of the term:
 too high for a term that is subtracted and too low for one that is added. Nothing
 else reveals this, because a difference with one term at 0 has an amplification
 factor of 1. Where the term should not be zero, estimate it on its own with more
-samples, or with more epochs when its training ran to `n_epochs`.
+samples, or with more epochs when its training ran to `max_epochs`.
 
 **`The extrapolated ... is negative`**
 The rigorous fit extrapolated below zero. The value is reported as 0 with the
@@ -185,26 +185,26 @@ how many negatives each training step sees and does not cap the reported value.
 Larger batches need more training samples, for example from a longer recording,
 a smaller `window_size` or a smaller `step_size`.
 
-**`train_subset_size=... exceeds the number of available training samples`**
+**`train_eval_rows=... exceeds the number of available training samples`**
 The subset is clamped to the size of the training set. Every sample in it is
-evaluated, in blocks of at most `max_eval_samples` when there are more samples
+evaluated, in blocks of at most `max_eval_rows` when there are more samples
 than that.
 
-**`test_subset_size=... exceeds the number of held-out samples`**
+**`test_eval_rows=... exceeds the number of held-out samples`**
 The subset is clamped to the size of the held-out set. Every sample in it is
-evaluated at every epoch, in blocks of at most `max_eval_samples` when there are
+evaluated at every epoch, in blocks of at most `max_eval_rows` when there are
 more samples than that.
 
-**`Only ... reach the estimator, which is fewer than Evaluation(small_sample=...)`**
+**`Only ... reach the estimator, which is fewer than Evaluation(warn_rows_below=...)`**
 Whether these few samples or windows are enough depends on the data. The number of samples that an estimate needs grows roughly as $N \sim d^2/I$ ([tutorial 02](https://eslam-abdelaleem.github.io/NeuralMI/tutorials/02_Your_First_Number.html), section 2). Neither the number $d$ of latent dimensions that carry the shared information nor the information $I$ itself is known before estimating. `rigorous=True` tests whether the estimate still changes with the sample size ([THEORY.md](THEORY.md#finite-sampling-bias)). The message also lists the regularisation that the call does not use yet and suggests smaller networks, giving their current sizes.
 
 When the call dropped windows, the message adds their number and the setting that brings back the windows of each cause. For a hole of a continuous stream that is the interpolation that fills the most frequent pause, with the number of the windows that it keeps. A short recording that keeps 180 of 300 windows then hears about the drop, although more than half of its windows are left.
 
-**`The held-out MI was still rising when training reached n_epochs=...`**
+**`The held-out MI was still rising when training reached max_epochs=...`**
 Training used every epoch that it was allowed, and the smoothed held-out curve
-rose by more than `Evaluation(rising_noise=...)` times its own noise over the last
-`Evaluation(rising_epochs=...)` epochs. The reported value may then come from a
-network that has not finished training. Raise `n_epochs`. `patience` still ends
+rose by more than `Evaluation(still_rising_noise=...)` times its own noise over the last
+`Evaluation(still_rising_epochs=...)` epochs. The reported value may then come from a
+network that has not finished training. Raise `max_epochs`. `patience` still ends
 training once the curve stops improving. A higher `learning_rate` instead gets
 further in each epoch. Raised too far, it moves the top into the first few
 epochs. The message about a top reached at epoch ... and gone soon after then
@@ -214,8 +214,8 @@ in the line of the data check on the rows, `Data check: ... reach the estimator,
 
 **`The held-out MI curve does not rise clearly above its own noise`**
 The top of the smoothed held-out curve lies less than
-`Evaluation(resolved_noise=...)` times the epoch-to-epoch noise of the curve above
-zero, or less than `Evaluation(clear_se=...)` standard errors of its held-out rows
+`Evaluation(resolved_above_noise=...)` times the epoch-to-epoch noise of the curve above
+zero, or less than `Evaluation(above_zero_se=...)` standard errors of its held-out rows
 ($\sqrt{2I/N}$ for a top of $I$ nats on $N$ rows). The epoch-to-epoch noise is
 measured from the curve itself, from its changes between epochs after any smooth
 trend is removed. Every epoch scores the same held-out rows, so their sampling
@@ -226,7 +226,7 @@ message ends with the estimate and the held-out value of the network at the
 chosen epoch. Only the held-out value is measured on rows that the network did
 not train on. For an estimate reported as 0 after a negative value, the message
 also gives the measured value. The message suggests more epochs only when
-training ran to `n_epochs`. When training stopped earlier because the curve had
+training ran to `max_epochs`. When training stopped earlier because the curve had
 stopped improving, more epochs would not change the curve, since the epochs after
 its top did not raise it. A curve whose values are all non-positive gets the
 message below instead.
@@ -234,19 +234,19 @@ message below instead.
 **`The held-out MI reached its top at epoch ... and fell clearly soon after`**
 The earliest epoch at the top of the smoothed curve lies within the reach of the
 smoothing from the start, and the curve then falls by more than
-`Evaluation(fall_noise=...)` noise units within `Evaluation(fast_epochs=...)` epochs.
-The message gives this reach in epochs. `median_window` and `smoothing_sigma` set
+`Evaluation(too_fast_fall_noise=...)` noise units within `Evaluation(too_fast_fall_epochs=...)` epochs.
+The message gives this reach in epochs. `curve_median_window` and `curve_smoothing_sigma` set
 it. Before the curve begins, the smoothing holds it at its first value, so the
 start of the curve determined that epoch. A lower `learning_rate` spreads the
 rise over more epochs.
 
-**`The held-out MI stays within Evaluation(top_se=...) standard errors of its top from epoch ... to epoch ...`**
+**`The held-out MI stays within Evaluation(band_within_se=...) standard errors of its top from epoch ... to epoch ...`**
 The *band* is the set of epochs whose smoothed held-out value lies within
-`Evaluation(top_se=...)` standard errors of the maximum of the curve
+`Evaluation(band_within_se=...)` standard errors of the maximum of the curve
 ($\sqrt{2I/N}$ for $I$ nats on $N$ held-out rows), so the held-out rows cannot
 tell these epochs apart. The trainer evaluates the estimate at the first and the
 last epoch of the band, on the same rows as the estimate. The message fires when
-these two values differ by more than `Evaluation(band_share=...)` of the estimate.
+these two values differ by more than `Evaluation(flat_top_change_fraction=...)` of the estimate.
 The estimate at the epoch that the rule chooses is then one of several values
 that the held-out rows support equally well. Another configuration may determine
 the estimate more precisely, or the data may not allow a finer estimate. A
@@ -255,12 +255,12 @@ values cover its warnings. `runs` keeps the epochs of the band as
 `band_first_epoch` and `band_last_epoch` and its two values as `band_low` and
 `band_high`. `result.plot()` shows the curve with the chosen epoch and the peak.
 
-**`At the chosen epoch, the held-out MI of the network (...) is less than Evaluation(gap_share=...) of the estimate`**
+**`At the chosen epoch, the held-out MI of the network (...) is less than Evaluation(warn_held_out_shortfall_above=...) of the estimate`**
 The estimate comes from the rows that the network trained on. The held-out value
 of the same network comes from rows that it did not train on. Their ratio has no
 units and says how much of the estimate the held-out rows confirm. The call warns
-when the held-out value is below `Evaluation(gap_share=...)` of a positive estimate
-and the difference is more than `Evaluation(clear_se=...)` of its standard errors.
+when the held-out value is below `Evaluation(warn_held_out_shortfall_above=...)` of a positive estimate
+and the difference is more than `Evaluation(above_zero_se=...)` of its standard errors.
 The second condition keeps a small estimate on few rows from warning because of
 noise alone. The estimate exceeds the information when the network fits its
 training rows beyond what generalises to new rows. The rest of the estimate may
@@ -279,7 +279,7 @@ you check the data. In a deliberate null, this is the expected outcome.
 
 **`The train MI at the reported epoch is negative (...) while the test MI (...) stands more than ... standard errors above zero`**
 The training value at the reported epoch came out negative. The held-out value of
-the network, however, lay more than `Evaluation(clear_se=...)` of its standard
+the network, however, lay more than `Evaluation(above_zero_se=...)` of its standard
 errors above zero ($\sqrt{2I/N}$ for a held-out value of $I$ nats on $N$ rows).
 MI cannot be negative, so the reported value is 0 and the measured value is kept
 as `raw_train_mi`. The two values of the network contradict each other, so a
@@ -287,18 +287,18 @@ quantity combined from several networks has no value in that repeat (see the
 entry in [Amplification](#amplification) on repeats left out). The usual causes
 are too few epochs or too few samples. Data far from unit scale can also cause it
 when the encoders do not scale their input. The message names too few epochs only
-when training ran to `n_epochs`.
+when training ran to `max_epochs`.
 
 **`The train MI at the reported epoch is negative (...) while the test MI (...) is within ... standard errors of zero`**
 Both values of the network lie within noise of zero. The training value is
-negative, and the held-out value lies less than `Evaluation(clear_se=...)` standard
+negative, and the held-out value lies less than `Evaluation(above_zero_se=...)` standard
 errors above zero. The network learned nothing distinguishable from zero, as it
 would for a dependence of zero. The reported value is 0 with the measured value
 kept as `raw_train_mi`. In a quantity combined from several networks, the term
 enters as 0.
 
-**`NaN MI detected at epoch ... (consecutive NaN streak: ... of Training(nan_streak=...))`**
-An epoch whose evaluation produced NaN is skipped for early stopping. `Training(nan_streak=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
+**`NaN MI detected at epoch ... (consecutive NaN streak: ... of Training(max_nan_epochs=...))`**
+An epoch whose evaluation produced NaN is skipped for early stopping. `Training(max_nan_epochs=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
 
 **`... failed to train. ... Its result records train_mi as NaN`**
 The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
@@ -339,7 +339,7 @@ A trial trains its networks with their warnings off. A network of a trial that f
 **`... of the ... spikes of ... (...) are exactly at the start of their window`**
 A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`no_spike_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `nmi.Spikes(spikes, start_pad_fraction=0.05)` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `no_spike_value=-1.0` is the other way.
 
-**`shift_windows=True has no effect here: the rows start one step apart`**
+**`use_random_window_offset=True has no effect here: the rows start one step apart`**
 At `stride=1`, the rows of a quantity built by time offsets cover every step of
 the series, so a shift would only relabel them. The rows shift when a stride
 above one thins them out. They are then built at every step, and each epoch keeps
@@ -401,7 +401,7 @@ small to evaluate reliably. The fit leaves out the rungs whose held-out curves d
 not resolve (see the entry on rungs that did not resolve, below). The rungs that
 do resolve can still be noisy. A straight line through noisy rungs still looks
 straight. Use a smaller `gamma_range` or more data.
-`Rigorous(min_reliable_samples=...)` moves the point at which this message fires.
+`Rigorous(warn_chunk_rows_below=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
 Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `runs`. The message gives the count at each $\gamma$.
@@ -598,7 +598,7 @@ A dot-product critic scores a pair by the inner product of its two embeddings. A
 **`Dimensionality: the curve of split(s) ... reached ... of its plateau only at the reference embedding_dim=...`**
 No fitted value below the reference reached the threshold, so the reported
 dimension equals the reference and bounds nothing below it. Training may have
-stopped short (raise `n_epochs`), the dimension may lie between the last grid
+stopped short (raise `max_epochs`), the dimension may lie between the last grid
 value and the reference (pass `embedding_dims` closer to it), or the reference
 may be too small (pass a larger `reference_dim`).
 
@@ -720,7 +720,7 @@ A setting given explicitly at its default value does not count. A `sweep_grid`
 over a setting that has no effect is refused before any work, because every
 configuration would train the same networks.
 
-**`shift_windows=True has no effect here: no window cuts the signals`**
+**`use_random_window_offset=True has no effect here: no window cuts the signals`**
 The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every mode except transfer entropy ([USING.md](USING.md#window-shifting)).
 
 **`drop_empty_windows=True in ... has no effect here`**
@@ -890,21 +890,21 @@ distinct values. Pass integer codes to choose the mapping yourself.
 The exclusion is active and leaves the listed neurons out of the estimate.
 
 **`Held-out MI evaluated on all ... rows in ... blocks of at most ... rows at every epoch, averaged`**
-The held-out subset (`test_subset_size`) is larger than `max_eval_samples`, the
+The held-out subset (`test_eval_rows`) is larger than `max_eval_rows`, the
 largest number of rows that one evaluation may use. At every epoch, each block is
 evaluated on its own and the values are averaged, weighted by block size. The
 precision is then that of all the rows, while the InfoNCE ceiling is that of one
-block. Every epoch costs one evaluation per block. Raising `max_eval_samples`
+block. Every epoch costs one evaluation per block. Raising `max_eval_rows`
 evaluates in fewer, larger blocks, at a memory cost that grows with the square of
 the block size.
 
 **`Train-side MI evaluated on all ... rows in ... blocks of at most ... rows, averaged`**
-The training subset behind the reported estimate (`train_subset_size`, or the
-per-epoch set of `eval_train`) is larger than `max_eval_samples`, the largest
+The training subset behind the reported estimate (`train_eval_rows`, or the
+per-epoch set of `track_train_mi`) is larger than `max_eval_rows`, the largest
 number of rows that one evaluation may use. Each block is evaluated on its own
 and the values are averaged, weighted by block size. The precision is then that
 of all the rows, while the InfoNCE ceiling is that of one block. Raising
-`max_eval_samples` evaluates in fewer, larger blocks, at a memory cost that grows
+`max_eval_rows` evaluates in fewer, larger blocks, at a memory cost that grows
 with the square of the block size.
 
 **`...=[] contains no width, so ... no hidden layer`**

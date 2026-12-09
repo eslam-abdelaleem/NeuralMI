@@ -22,7 +22,7 @@ from neural_mi.exceptions import CombinationWarning
 from neural_mi.defaults import default_of
 from neural_mi.training.epochs import stands_above_zero
 
-CLEAR_SE = default_of('clear_se')
+CLEAR_SE = default_of('above_zero_se')
 
 
 def _net(raw, test=0.5, eval_size=1000, nothing=False):

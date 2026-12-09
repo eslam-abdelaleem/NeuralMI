@@ -21,7 +21,7 @@ _BUILD = {
 
 # Shared model/training configs for the run()-based tests below.
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-_TRAINING = Training(n_epochs=1, learning_rate=1e-4, batch_size=8, patience=1)
+_TRAINING = Training(max_epochs=1, learning_rate=1e-4, batch_size=8, patience=1)
 
 
 # ---------------------------------------------------------------------------

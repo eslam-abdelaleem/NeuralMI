@@ -837,9 +837,9 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
 
            x, y, exact = generate_spike_pair(coding='timing', window_size=1.0)
            nmi.mi(nmi.Spikes(x), nmi.Spikes(y), window_size=1.0,
-                  training=nmi.Training(shift_windows=False))
+                  training=nmi.Training(use_random_window_offset=False))
 
-       With ``shift_windows`` left on (the default),
+       With ``use_random_window_offset`` left on (the default),
        or with a different ``window_size``, an analysis window spans two
        independent latent draws and can carry *more* than the returned value.
        An estimate above it therefore signals an error in the setup. A quick check: the number of windows built should

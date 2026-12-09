@@ -19,8 +19,8 @@ from neural_mi.data import RowsDataset
 from neural_mi.models.critics import SeparableCritic
 from neural_mi.models.embeddings import MLP
 
-_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1, batch_size=64),
-             show_progress=False, verbose=False, evaluation=nmi.Evaluation(max_eval_samples=200))
+_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(max_epochs=1, batch_size=64),
+             show_progress=False, verbose=False, evaluation=nmi.Evaluation(max_eval_rows=200))
 
 
 def _data(n=1200, seed=0):
@@ -100,7 +100,7 @@ def test_split_seed_isolates_the_split_from_other_draws():
         trainer = Trainer(SeparableCritic(embedding_net_x=net), lambda s, **k: s.mean(),
                           torch.optim.Adam(net.parameters(), lr=1e-3), torch.device('cpu'), split_seed=11)
         data = RowsDataset(torch.randn(300, 3), torch.randn(300, 3))
-        return trainer.train(data, train_settings(n_epochs=1, batch_size=32, verbose=False,
+        return trainer.train(data, train_settings(max_epochs=1, batch_size=32, verbose=False,
                                                   show_progress=False)).train_rows
 
     assert np.array_equal(split_of(0), split_of(17))

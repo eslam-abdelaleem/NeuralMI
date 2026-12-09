@@ -15,7 +15,7 @@ from neural_mi import Rigorous
 from neural_mi import Model, Training, Output
 
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
+_TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 # Full base_params (dict kept for the engine-level estimate_terms tests
 # that actually train a model, unlike the error-path-only tests elsewhere in this
@@ -30,7 +30,7 @@ def _components(result):
 
 _PARAMS = {k: v['default'] for k, v in _SCHEMA.items() if 'default' in v}
 _PARAMS.update({
-    'n_epochs': 3, 'learning_rate': 1e-3, 'batch_size': 64,
+    'max_epochs': 3, 'learning_rate': 1e-3, 'batch_size': 64,
     'patience': 2, 'embedding_dim': 4, 'hidden_dim': 16, 'n_layers': 1,
 })
 
@@ -220,11 +220,11 @@ class TestInteractionInformationAccuracy:
 
 
 class TestInteractionShiftWindows:
-    """shift_windows with a continuous W: one plan of X, W and Y, whose rows
+    """use_random_window_offset with a continuous W: one plan of X, W and Y, whose rows
     every term reads and one offset per epoch moves together."""
 
     def test_engages_silently_for_matching_continuous_pair(self):
-        """No warning: shift_windows must actually reach mode='interaction'
+        """No warning: use_random_window_offset must actually reach mode='interaction'
         when X and W are both 'continuous', not just stay silently inert."""
         import warnings
         np.random.seed(0)
@@ -236,14 +236,14 @@ class TestInteractionShiftWindows:
             warnings.simplefilter('always')
             nmi.interaction_information(
                 nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_consistent_components_under_shift(self):
         """W as an exact copy of X adds no information beyond X, so I(X,W;Y)
-        and I(W;Y) should both closely match I(X;Y) with shift_windows on. If
+        and I(W;Y) should both closely match I(X;Y) with use_random_window_offset on. If
         X and W moved apart, W would look like new information relative to X
         and inflate I(X,W;Y)."""
         np.random.seed(0)
@@ -255,7 +255,7 @@ class TestInteractionShiftWindows:
         results = nmi.interaction_information(
             nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
             step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         for a, b, name_a, name_b in [
@@ -265,19 +265,19 @@ class TestInteractionShiftWindows:
             assert np.isfinite(a) and np.isfinite(b)
             assert abs(a - b) < 0.3, (
                 f"W=X exactly should make {name_a}={a:.3f} closely match {name_b}={b:.3f} -- "
-                f"a large gap suggests X and W moved apart under shift_windows."
+                f"a large gap suggests X and W moved apart under use_random_window_offset."
             )
 
 
 class TestInteractionShiftWindowsRigorous:
-    """shift_windows for interaction's rigorous=True path.
+    """use_random_window_offset for interaction's rigorous=True path.
 
         Mirrors TestInteractionShiftWindows through the gamma ladder (neural_mi/analysis/ladder.py), whose
         chunks are stretches of the raw streams that each task windows.
     """
 
     def test_engages_silently_for_matching_continuous_pair_rigorous(self):
-        """No warning: shift_windows must actually reach the rigorous=True
+        """No warning: use_random_window_offset must actually reach the rigorous=True
         sub-path of mode='interaction' when X and W are both 'continuous'."""
         import warnings
         np.random.seed(0)
@@ -290,10 +290,10 @@ class TestInteractionShiftWindowsRigorous:
             nmi.interaction_information(
                 nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w),
                 rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
+                training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                 seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
 
     def test_w_equal_to_x_gives_consistent_components_under_shift_rigorous(self):
         """Correctness/desync check (rigorous=True path): W=X exactly should
@@ -309,7 +309,7 @@ class TestInteractionShiftWindowsRigorous:
             nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), rigorous=Rigorous(gamma_range=range(1, 4)),
             window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=10, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=10, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         # Every rung's combined value is near zero. On data without a dependence
         # the rungs may resolve too little for a line, and the fit then reports
@@ -327,14 +327,14 @@ class TestInteractionShiftWindowsRigorous:
 
 
 class TestInteractionShiftWindowsCategorical:
-    """shift_windows for a categorical X with a categorical W.
+    """use_random_window_offset for a categorical X with a categorical W.
 
         Each side keeps its own category count, encoded through
         shift_windowing.make_multi_categorical_encoder.
     """
 
     def test_engages_silently_with_different_category_counts(self):
-        """No warning, and a finite result: shift_windows must actually
+        """No warning, and a finite result: use_random_window_offset must actually
         reach mode='interaction' when X and W are both 'categorical', even
         when their category counts genuinely differ (X: 3, W: 5)."""
         import warnings
@@ -347,16 +347,16 @@ class TestInteractionShiftWindowsCategorical:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
                 nmi.Categorical(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_w_equal_to_x_gives_consistent_components_under_shift_categorical(self):
         """Correctness/desync check: W as an exact categorical copy of X
         should make I(X,W;Y) and I(W;Y) both closely match I(X;Y) -- with
-        shift_windows on."""
+        use_random_window_offset on."""
         np.random.seed(0)
         torch.manual_seed(0)
         T, window_size = 4000, 20
@@ -366,7 +366,7 @@ class TestInteractionShiftWindowsCategorical:
         results = nmi.interaction_information(
             nmi.Categorical(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
             step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         for a, b, name_a, name_b in [
@@ -382,7 +382,7 @@ class TestInteractionShiftWindowsCategorical:
 
 
 class TestInteractionShiftWindowsMixedTypes:
-    """shift_windows with X and W of different processor types (continuous and
+    """use_random_window_offset with X and W of different processor types (continuous and
     categorical): each stream is cut by its own processor on the one grid,
     and each part of the pair keeps its own window axis."""
 
@@ -397,10 +397,10 @@ class TestInteractionShiftWindowsMixedTypes:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
                 nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_engages_silently_categorical_x_continuous_w(self):
@@ -415,10 +415,10 @@ class TestInteractionShiftWindowsMixedTypes:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
                 nmi.Categorical(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
-                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                step_size=window_size, training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                 show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_categorical_w_recoding_of_continuous_x_gives_consistent_components(self):
@@ -440,7 +440,7 @@ class TestInteractionShiftWindowsMixedTypes:
             nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w, encoding='full_trajectory'),
             window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
         for a, b, name_a, name_b in [
@@ -451,13 +451,13 @@ class TestInteractionShiftWindowsMixedTypes:
             assert abs(a - b) < 0.3, (
                 f"W as a lossless categorical recoding of X should make {name_a}={a:.3f} "
                 f"closely match {name_b}={b:.3f}; a large gap suggests X and W moved "
-                f"apart under shift_windows."
+                f"apart under use_random_window_offset."
             )
 
 
 class TestInteractionShiftingSpikes:
     """A spike X with a spike W: every term reads the rows of one plan of X, W
-    and Y, which move together under shift_windows."""
+    and Y, which move together under use_random_window_offset."""
 
     def test_engages_silently_for_matching_spike_pair(self):
         import warnings
@@ -468,9 +468,9 @@ class TestInteractionShiftingSpikes:
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
-        msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
-        assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
+            r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
+        msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
+        assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
 
     def test_w_equal_to_x_gives_consistent_components_under_shift(self):
@@ -482,7 +482,7 @@ class TestInteractionShiftingSpikes:
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes = [s.copy() for s in x_spikes]  # exact copy of X
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1, show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=60, patience=10, batch_size=32, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         details = _components(results)
         for a, b, name_a, name_b in [
             (details['mi_xw_y'], details['mi_x_y'], 'I(X,W;Y)', 'I(X;Y)'),
@@ -503,7 +503,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -514,7 +514,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
@@ -526,7 +526,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -610,8 +610,8 @@ class TestThreeWayWindowAlignment:
 
     @staticmethod
     def _training():
-        return Training(n_epochs=3, learning_rate=1e-3, batch_size=64,
-                        patience=2, shift_windows=False)
+        return Training(max_epochs=3, learning_rate=1e-3, batch_size=64,
+                        patience=2, use_random_window_offset=False)
 
     def test_the_two_streams_really_do_disagree(self):
         """The premise. Without this the other tests would pass vacuously. Around the gap the categorical W keeps
@@ -720,7 +720,7 @@ class TestEarlyMergeFallback:
         return function(
             nmi.Continuous(x, timestamps=t, sample_rate=10), nmi.Spikes(spikes, bin_size=0.1), **signals,
             window_size=1.0, step_size=1.0,
-            model=_MODEL, training=Training(n_epochs=2, batch_size=64, shift_windows=True),
+            model=_MODEL, training=Training(max_epochs=2, batch_size=64, use_random_window_offset=True),
             show_progress=False, seed=0, n_workers=1,
         )
 

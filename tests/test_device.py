@@ -17,8 +17,8 @@ from neural_mi.analysis.estimate import pair_plan
 from neural_mi.data.plan import PAIR, TermRows
 
 
-def _tasks(n, n_epochs=100):
-    return [Task(rows=None, settings={'n_epochs': n_epochs}) for _ in range(n)]
+def _tasks(n, max_epochs=100):
+    return [Task(rows=None, settings={'max_epochs': max_epochs}) for _ in range(n)]
 
 
 @pytest.fixture
@@ -35,7 +35,7 @@ def timings(monkeypatch):
 
 
 def test_a_named_device_is_kept(timings):
-    tasks = [Task(rows=None, settings={'device': 'cpu', 'n_epochs': 100})]
+    tasks = [Task(rows=None, settings={'device': 'cpu', 'max_epochs': 100})]
     assert dev.with_device(tasks, 1) is tasks
 
 
@@ -84,7 +84,7 @@ def test_timing_a_task_does_not_train_it():
 def test_a_call_that_names_no_device_records_the_one_it_used():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3))
-    result = nmi.mi(x, x + rng.standard_normal(x.shape), training=nmi.Training(n_epochs=3), seed=0,
+    result = nmi.mi(x, x + rng.standard_normal(x.shape), training=nmi.Training(max_epochs=3), seed=0,
                     show_progress=False, verbose=False)
     assert result.runs['device'].tolist() == ['cpu']      # too short a call to time a GPU
 
@@ -118,7 +118,7 @@ def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
     function = nmi.dimensionality if mode == 'dimensionality' else nmi.mi
-    function(x, y, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, verbose=False, **kwargs)
+    function(x, y, training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False, verbose=False, **kwargs)
     assert calls, f"mode={mode} never consulted choose_device"
     assert seen and set(seen) == {'cpu'}
 
@@ -128,7 +128,7 @@ def _memory_warnings(**run_kwargs):
     x, y = _pair()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x[:300], y[:300], training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
+        nmi.mi(x[:300], y[:300], training=nmi.Training(max_epochs=1, batch_size=64, dataset_device='auto'),
                show_progress=False, verbose=False, **run_kwargs)
     return [w for w in caught if 'sequential tasks' in str(w.message)]
 
@@ -149,7 +149,7 @@ def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
     device once and trains every network on the choice (one_call)."""
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
-    settings = dict(training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, verbose=False)
+    settings = dict(training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False, verbose=False)
     if mode == 'conditional':
         nmi.conditional_mi(x, y, given=np.random.default_rng(1).standard_normal((400, 2)), **settings)
     else:

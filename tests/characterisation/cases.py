@@ -52,7 +52,7 @@ def _model(**more):
 
 
 def _training(**more):
-    return Training(n_epochs=3, batch_size=64, **more)
+    return Training(max_epochs=3, batch_size=64, **more)
 
 
 def _fast(**more):
@@ -116,7 +116,7 @@ def estimate_windows_with_step():
 @case
 def estimate_shifting_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, window_size=8, **_fast(training=_training(shift_windows=True)))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(training=_training(use_random_window_offset=True)))
 
 
 @case
@@ -176,7 +176,7 @@ def estimate_spike_times_deepsets():
 def estimate_spike_times_shifting():
     d = _data()
     return nmi.mi(_spike_times(d.spikes_x), _spike_times(d.spikes_y), window_size=2.0,
-                  **_fast(model=_model(embedding_model='deepsets'), training=_training(shift_windows=True)))
+                  **_fast(model=_model(embedding_model='deepsets'), training=_training(use_random_window_offset=True)))
 
 
 @case
@@ -189,7 +189,7 @@ def estimate_binned_spikes():
 def estimate_binned_spikes_shifting():
     d = _data()
     return nmi.mi(_spike_bins(d.spikes_x), _spike_bins(d.spikes_y), window_size=2.0,
-                  **_fast(training=_training(shift_windows=True)))
+                  **_fast(training=_training(use_random_window_offset=True)))
 
 
 @case

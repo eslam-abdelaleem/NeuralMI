@@ -103,7 +103,7 @@ class _SharedLatentOracle:
 
 # The plumbing tests use a small network and a short budget for speed. The accuracy tests use the defaults.
 _MODEL = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
-_TRAINING = Training(n_epochs=30, learning_rate=1e-3, batch_size=128, patience=8)
+_TRAINING = Training(max_epochs=30, learning_rate=1e-3, batch_size=128, patience=8)
 
 
 # --------------------------------------------------------------------------
@@ -405,7 +405,7 @@ class TestSweepShowProgressPropagation:
         monkeypatch.setattr(nmi.quantities, 'run', _spy)
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         model = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-        nmi.mi_rate(x, y, history_window=[0, 3], half_width=5, model=model, training=Training(n_epochs=2, patience=1),
+        nmi.mi_rate(x, y, history_window=[0, 3], half_width=5, model=model, training=Training(max_epochs=2, patience=1),
                    n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
@@ -426,7 +426,7 @@ class TestIterableAndGridCompose:
     @staticmethod
     def _cheap():
         return dict(model=nmi.Model(embedding_dim=4, hidden_dim=32),
-                    training=Training(n_epochs=2, batch_size=256),
+                    training=Training(max_epochs=2, batch_size=256),
                     show_progress=False, seed=0)
 
     @pytest.mark.parametrize("quantity", [
@@ -518,7 +518,7 @@ class TestConditionalQuantitiesReportTheirSpread:
     @staticmethod
     def _cheap():
         return dict(model=nmi.Model(embedding_dim=4, hidden_dim=32),
-                    training=Training(n_epochs=3, batch_size=256),
+                    training=Training(max_epochs=3, batch_size=256),
                     show_progress=False, seed=0)
 
     def test_combined_spread_matches_the_paired_difference(self):
@@ -601,7 +601,7 @@ class TestOffsetQuantitiesAcceptAGrid:
     @staticmethod
     def _cfg():
         return dict(model=Model(embedding_dim=8, hidden_dim=128, n_layers=2),
-                    training=Training(n_epochs=40, batch_size=256, patience=15),
+                    training=Training(max_epochs=40, batch_size=256, patience=15),
                     show_progress=False, seed=0)
 
     @staticmethod
@@ -761,7 +761,7 @@ class TestStride:
                 seen.clear()
                 nmi.transfer_entropy(source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=5,
                                      stride=4, model=_MODEL,
-                                     training=Training(**{**_TRAINING.__dict__, 'shift_windows': shift}),
+                                     training=Training(**{**_TRAINING.__dict__, 'use_random_window_offset': shift}),
                                      show_progress=False, seed=0)
                 assert seen['step'] == 4
                 assert seen['span'] == 5 + 1      # the history and the step it predicts
@@ -859,7 +859,7 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 1)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + rng.standard_normal((300, 1))).astype(np.float32)
-    settings = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+    settings = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(max_epochs=2, batch_size=64),
                     seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

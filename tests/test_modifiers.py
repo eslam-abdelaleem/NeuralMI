@@ -16,7 +16,7 @@ from neural_mi.analysis.modes import produce
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.data.plan import RowPlan, resolve_stream
 
-_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=2, batch_size=64),
+_FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(max_epochs=2, batch_size=64),
              window_size=1, seed=0, show_progress=False, verbose=False)
 
 

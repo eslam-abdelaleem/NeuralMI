@@ -19,7 +19,7 @@ from neural_mi.validation import _warn_ineffective_settings
 RNG = np.random.default_rng(0)
 X = RNG.standard_normal((400, 2)).astype(np.float32)
 Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
-QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
+QUICK = dict(training=nmi.Training(max_epochs=1), show_progress=False, seed=0, n_workers=1)
 # Each analysis that takes a grid, and plain MI with the correction.
 MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': [0, 1]},
                 'pairwise': {'pairwise': True}}

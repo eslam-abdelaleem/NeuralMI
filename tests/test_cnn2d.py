@@ -165,7 +165,7 @@ class TestFourDInputHandling:
         from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn2d',
-            'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
+            'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'output_units': 'nats',
             'verbose': False, 'show_progress': False,
@@ -186,7 +186,7 @@ class TestFourDInputHandling:
         from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn',
-            'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
+            'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'output_units': 'nats',
             'verbose': False, 'show_progress': False,
@@ -204,7 +204,7 @@ class TestFourDInputHandling:
         for model in ('gru', 'lstm', 'tcn', 'transformer'):
             params = {
                 'embedding_model': model,
-                'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
+                'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
                 'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
                 'estimator_name': 'infonce', 'output_units': 'nats',
                 'verbose': False, 'show_progress': False,
@@ -228,7 +228,7 @@ class TestFourDInputHandling:
         from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'mlp',
-            'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
+            'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'output_units': 'nats',
             'verbose': False, 'show_progress': False,
@@ -253,7 +253,7 @@ class TestFourDInputHandling:
         from neural_mi.analysis.task import Task, run_training_task
         params = {
             'embedding_model': 'cnn2d',
-            'n_epochs': 1, 'batch_size': 4, 'patience': 1000,
+            'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'output_units': 'nats',
             'verbose': False, 'show_progress': False,

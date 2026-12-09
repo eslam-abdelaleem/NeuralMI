@@ -72,7 +72,7 @@ def test_a_list_of_lags_gives_the_cross_correlation_function_in_bits(sample):
 def test_a_grid_runs_a_trained_and_the_gaussian_estimator_on_the_same_rows(sample):
     x, y = sample['x'][:2000], sample['y'][:2000]
     result = _quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator_name': ['smile', 'gaussian']},
-                                     training=nmi.Training(n_epochs=2), seed=0, show_progress=False))
+                                     training=nmi.Training(max_epochs=2), seed=0, show_progress=False))
     assert result.dataframe['estimator_name'].tolist() == ['smile', 'gaussian']
     assert np.isfinite(result.dataframe['mi_mean']).all()
 

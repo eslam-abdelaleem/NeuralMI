@@ -86,7 +86,7 @@ def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
         nmi.mi(x, x + rng.standard_normal((200, 3)).astype(np.float32),
                model=Model(critic_type='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
-               training=Training(n_epochs=1, batch_size=32), show_progress=False, seed=0)
+               training=Training(max_epochs=1, batch_size=32), show_progress=False, seed=0)
 
 
 class TestUseDecoderEndToEnd:
@@ -101,7 +101,7 @@ class TestUseDecoderEndToEnd:
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+            training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
     def test_cnn2d_embedding_use_decoder_trains_without_crashing(self):
@@ -113,7 +113,7 @@ class TestUseDecoderEndToEnd:
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn2d', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+            training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
     def test_cnn2d_embedding_use_decoder_asymmetric_xy_shapes(self):
@@ -125,7 +125,7 @@ class TestUseDecoderEndToEnd:
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn2d', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+            training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
 
@@ -154,7 +154,7 @@ class TestBottleneckWeighting:
             model=Model(embedding_model='mlp', hidden_dim=8, embedding_dim=4,
                         n_layers=1, use_decoder=True, decoder_lambda=lam,
                         use_variational=variational, beta=beta, **model_kw),
-            training=Training(n_epochs=1, batch_size=128, patience=100,
+            training=Training(max_epochs=1, batch_size=128, patience=100,
                               learning_rate=0.0),
             verbose=False, show_progress=False)
         return result.get('decoder_recon_loss')
@@ -206,7 +206,7 @@ class TestDecoderOfEachSide:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             nmi.mi(x, y, model=Model(embedding_dim=4, use_decoder=True, **model_kwargs),
-                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+                   training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         return calls
 
     def test_y_decoder_follows_the_y_settings(self, monkeypatch):
@@ -236,7 +236,7 @@ class TestDecoderOfEachSide:
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
                                 use_decoder=True),
-                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+                   training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
 
     def test_a_custom_encoder_named_like_a_built_in_still_gets_the_mlp_warning(self):
         from neural_mi.models.embeddings import MLP
@@ -250,7 +250,7 @@ class TestDecoderOfEachSide:
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
                                 use_decoder=True),
-                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+                   training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
 
 
 class TestTransformerDecoderHeads:

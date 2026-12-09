@@ -9,7 +9,7 @@ from neural_mi import Model, Training
 
 # Minimal model/training configs
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
+_TRAINING = Training(max_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
 
 N = 300   # samples
 N_CH = 4  # channels
@@ -61,7 +61,7 @@ class TestPairwiseMI:
         assert results.view['figure'] == 'matrix'
 
     def test_pairwise_deferred_windowing_preserves_channel_identity(self):
-        """Under shift_windows each pair windows its own raw per-channel
+        """Under use_random_window_offset each pair windows its own raw per-channel
         slices, not a pre-windowed array. A slicing bug in that path could silently swap or misalign
         channels; a real, channel-selective correlation structure would catch
         it, unlike the finite-value-only checks above."""
@@ -74,7 +74,7 @@ class TestPairwiseMI:
         ch2 = np.random.randn(T, 1).astype('float32')  # independent of ch0/ch1
         x = np.concatenate([ch0, ch1, ch2], axis=1)
 
-        training = Training(n_epochs=15, patience=5, batch_size=64, learning_rate=1e-3)
+        training = Training(max_epochs=15, patience=5, batch_size=64, learning_rate=1e-3)
         results = nmi.mi(nmi.Continuous(x), pairwise=True, window_size=10, step_size=10, model=_MODEL, training=training, n_workers=1, show_progress=False, seed=0)
 
         df = results.dataframe.set_index(['ch_x', 'ch_y'])
@@ -122,7 +122,7 @@ class TestPairsOfAQuantityWithADirection:
     nothing. bidirectional=True adds the other order of each pair. The rows of a pair are built from its own two
     channels, and the result names them channel_source and channel_target."""
 
-    FAST = dict(model=Model(embedding_dim=8, hidden_dim=32), training=Training(n_epochs=10, batch_size=128),
+    FAST = dict(model=Model(embedding_dim=8, hidden_dim=32), training=Training(max_epochs=10, batch_size=128),
                 seed=0, show_progress=False, verbose=False)
 
     @staticmethod
@@ -185,7 +185,7 @@ def test_a_lag_together_with_pairs():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         r = nmi.mi(x, pairwise=True, lag=[0, 1], model=Model(embedding_dim=4, hidden_dim=8),
-                   training=Training(n_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
+                   training=Training(max_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
     orders = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]
     assert r.dataframe[['lag', 'ch_x', 'ch_y']].values.tolist() == [[lag, i, j] for lag in (0, 1) for i, j in orders]
 

@@ -26,7 +26,7 @@ def _small_rigorous(n_workers):
     # so the same warning comes up once per chunk.
     x, y, _ = nmi.generators.generate_correlated_gaussians(300, 2, 1.0, use_torch=False, seed=0)
     return nmi.mi(x, y, rigorous=nmi.Rigorous(gamma_range=range(1, 6), min_gamma_points=3),
-                  training=nmi.Training(n_epochs=2, batch_size=256), n_workers=n_workers, seed=0,
+                  training=nmi.Training(max_epochs=2, batch_size=256), n_workers=n_workers, seed=0,
                   show_progress=False)
 
 
@@ -311,5 +311,5 @@ def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_worke
         nmi.mi(nmi.Spikes(x, **settings), nmi.Spikes(x[::-1], **settings), window_size=1.0,
                n_repeats=4,
                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-               training=nmi.Training(n_epochs=1, patience=1), n_workers=n_workers, seed=0, show_progress=False)
+               training=nmi.Training(max_epochs=1, patience=1), n_workers=n_workers, seed=0, show_progress=False)
     assert len([w for w in caught if 'given but not used' in str(w.message)]) == 1

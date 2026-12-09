@@ -21,7 +21,7 @@ from neural_mi.analysis.modes import MODES as DECLARED
 
 N = 360
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
-_TRAINING = Training(n_epochs=1, batch_size=64, patience=1, learning_rate=3e-2)   # every rung learns in one epoch
+_TRAINING = Training(max_epochs=1, batch_size=64, patience=1, learning_rate=3e-2)   # every rung learns in one epoch
 _COMMON = dict(model=_MODEL, training=_TRAINING, split=Split(mode='random'), n_workers=1,
                show_progress=False, seed=0)
 _RIGOROUS_FIT = dict(gamma_range=range(1, 3), min_gamma_points=2)

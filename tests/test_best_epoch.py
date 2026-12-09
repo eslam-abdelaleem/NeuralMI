@@ -2,7 +2,7 @@
 """The network evaluated is the one at the reported best epoch.
 
 The best epoch is read from the held-out curve smoothed after training: its
-peak (epoch_rule='peak'), or the earliest epoch at its top ('plateau_start', the
+peak (epoch_selection_method='peak'), or the earliest epoch at its top ('plateau_start', the
 default). The smoothed value at an epoch depends on the epochs after it, so the
 trainer keeps copies of the network for every epoch that can still turn out to
 be one that it evaluates (for peak_fraction < 1, the first epoch to reach that
@@ -66,21 +66,21 @@ def _train(monkeypatch, curve, custom_smoothing_fn=None, **kwargs):
                       torch.optim.Adam(net.parameters(), lr=1e-2), torch.device('cpu'),
                       custom_smoothing_fn=custom_smoothing_fn, split_seed=0)
     x = torch.randn(N, 3)
-    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), train_settings(n_epochs=len(curve), batch_size=32, patience=1000, split_mode='random', verbose=False, show_progress=False, **kwargs)).results
+    results = trainer.train(RowsDataset(x, x + torch.randn(N, 3)), train_settings(max_epochs=len(curve), batch_size=32, patience=1000, split_mode='random', verbose=False, show_progress=False, **kwargs)).results
     return results, at_epoch, train_side
 
 
 @pytest.mark.parametrize('seed', range(5))
 def test_evaluated_network_is_the_one_at_best_epoch(monkeypatch, seed):
     curve = _curve(seed)
-    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_rule='peak')
+    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_selection_method='peak')
     assert results['best_epoch'] == int(np.argmax(Trainer._smooth(None, list(curve), 1.0, 5)))
     assert train_side[-1] == at_epoch[results['best_epoch']]
 
 
 def test_conservative_epoch_evaluates_its_own_network(monkeypatch):
     curve = _curve(0)
-    results, at_epoch, train_side = _train(monkeypatch, curve, peak_fraction=0.5, epoch_rule='peak')
+    results, at_epoch, train_side = _train(monkeypatch, curve, peak_fraction=0.5, epoch_selection_method='peak')
     smoothed = Trainer._smooth(None, list(curve), 1.0, 5)
     expected = int(np.flatnonzero(smoothed >= 0.5 * smoothed.max())[0])
     assert results['conservative_epoch'] == expected < results['best_epoch']
@@ -97,14 +97,14 @@ def test_the_spectrum_describes_the_network_of_the_estimate(monkeypatch):
         return extract(trainer, x, y)
 
     monkeypatch.setattr(Trainer, '_extract_spectral_metrics', spectrum)
-    results, at_epoch, _ = _train(monkeypatch, _curve(0), peak_fraction=0.5, epoch_rule='peak')
+    results, at_epoch, _ = _train(monkeypatch, _curve(0), peak_fraction=0.5, epoch_selection_method='peak')
     assert results['conservative_epoch'] < results['best_epoch']
     assert seen == [at_epoch[results['conservative_epoch']]]
 
 
 def test_a_nan_epoch_is_never_chosen(monkeypatch):
     curve = _curve(1, nan_at=12)
-    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_rule='peak')
+    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_selection_method='peak')
     smoothed = Trainer._smooth(None, list(curve), 1.0, 5)
     assert results['best_epoch'] == int(np.nanargmax(smoothed)) != 12
     assert train_side[-1] == at_epoch[results['best_epoch']]
@@ -112,7 +112,7 @@ def test_a_nan_epoch_is_never_chosen(monkeypatch):
 
 def test_custom_smoothing_keeps_every_epoch(monkeypatch):
     curve = _curve(2)
-    results, at_epoch, train_side = _train(monkeypatch, curve, custom_smoothing_fn=np.asarray, epoch_rule='peak')
+    results, at_epoch, train_side = _train(monkeypatch, curve, custom_smoothing_fn=np.asarray, epoch_selection_method='peak')
     assert results['best_epoch'] == int(np.argmax(curve))
     assert train_side[-1] == at_epoch[results['best_epoch']]
 
@@ -132,13 +132,13 @@ def test_plateau_start_reads_and_evaluates_the_start_of_the_top(monkeypatch):
 
 
 @pytest.mark.parametrize('rule', ['plateau_start', 'peak'])
-@pytest.mark.parametrize('band_share, diagnosis', [(0.0, 'flat top'), (np.inf, 'ok')])
-def test_the_band_reads_the_networks_at_its_first_and_last_epochs(monkeypatch, rule, band_share, diagnosis):
+@pytest.mark.parametrize('flat_top_change_fraction, diagnosis', [(0.0, 'flat top'), (np.inf, 'ok')])
+def test_the_band_reads_the_networks_at_its_first_and_last_epochs(monkeypatch, rule, flat_top_change_fraction, diagnosis):
     """The estimate is read at the first and the last epoch of the band, on the same rows, before the network
-    reported. A band whose two readings differ by more than band_share of the estimate is a flat top."""
+    reported. A band whose two readings differ by more than flat_top_change_fraction of the estimate is a flat top."""
     e = np.arange(N_EPOCHS)
     curve = 0.6 * (1 - np.exp(-(e + 1) / 4)) + 0.002 * np.random.default_rng(4).standard_normal(N_EPOCHS)
-    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_rule=rule, band_share=band_share)
+    results, at_epoch, train_side = _train(monkeypatch, curve, epoch_selection_method=rule, flat_top_change_fraction=flat_top_change_fraction)
     first, last = top_band(Trainer._smooth(None, list(curve), 1.0, 5), N_TEST)
     assert (results['band_first_epoch'], results['band_last_epoch']) == (first, last) and first < last
     assert at_epoch[first] in train_side and at_epoch[last] in train_side
@@ -174,6 +174,6 @@ def test_peak_fraction_steps_back_from_a_saturating_top_under_either_rule(monkey
     smoothed = Trainer._smooth(None, list(curve), 1.0, 5)
     expected = int(np.flatnonzero(smoothed >= 0.8 * smoothed.max())[0])
     for rule in ('plateau_start', 'peak'):
-        results, at_epoch, train_side = _train(monkeypatch, curve, peak_fraction=0.8, epoch_rule=rule)
+        results, at_epoch, train_side = _train(monkeypatch, curve, peak_fraction=0.8, epoch_selection_method=rule)
         assert results['conservative_epoch'] == expected < results['best_epoch']
         assert at_epoch[expected] in train_side

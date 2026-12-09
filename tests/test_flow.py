@@ -30,7 +30,7 @@ from neural_mi.generators import generate_lagged_pair, generate_shared_latent_ga
 
 LN2 = math.log(2)
 
-FAST = dict(training=Training(n_epochs=3, batch_size=64), model=Model(embedding_dim=4, hidden_dim=16),
+FAST = dict(training=Training(max_epochs=3, batch_size=64), model=Model(embedding_dim=4, hidden_dim=16),
             seed=0, verbose=False, show_progress=False, device='cpu')
 KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
 

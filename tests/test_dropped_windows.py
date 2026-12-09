@@ -208,7 +208,7 @@ def test_the_small_sample_warning_names_the_remedy_of_every_cause():
     rng = np.random.default_rng(10)
     spikes_x = [np.sort(rng.uniform(0, 40.0, 60))]
     spikes_y = [np.sort(rng.uniform(0, 40.0, 200))]
-    message = _logged_message(lambda: nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), window_size=0.2, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False), 'fewer than Evaluation(small_sample')
+    message = _logged_message(lambda: nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), window_size=0.2, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False), 'fewer than Evaluation(warn_rows_below')
     assert "windows were dropped before they reached the estimator. nmi.Spikes(x, drop_empty_windows=False)" in message
 
 

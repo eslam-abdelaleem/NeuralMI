@@ -50,7 +50,7 @@ def _oracle_sample(w_noise, n=4000, seed=1):
     return orc, orc.sample(n, seed=seed)
 
 
-_RUN = dict(training=nmi.Training(n_epochs=25, patience=10),
+_RUN = dict(training=nmi.Training(max_epochs=25, patience=10),
             split=nmi.Split(mode='random'),
             n_workers=1, seed=0, show_progress=False)
 
@@ -84,7 +84,7 @@ class TestAmplificationFactorReported:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(s['x'], s['y'], given=s['w'], **_RUN)
-        assert r.get('amplification_factor') > default_of('amplification_threshold')
+        assert r.get('amplification_factor') > default_of('warn_error_amplification_above')
         text = ' '.join(str(c.message) for c in caught)
         assert 'amplification' in text, "high amplification must be surfaced to the user"
 
@@ -158,13 +158,13 @@ class TestCombinationWarnings:
         assert len(messages) == 1
         assert "three much larger estimates" in messages[0]
         assert all(k in messages[0] for k in ("'mi_xw_y'", "'mi_x_y'", "'mi_w_y'"))
-        assert "which reaches Evaluation(amplification_threshold=10)" in messages[0]
+        assert "which reaches Evaluation(warn_error_amplification_above=10)" in messages[0]
 
     def test_amplification_threshold_sets_when_the_factor_warns(self):
         terms = ("Conditional MI", 0.05, ("XW;Y", 0.55, 'mi_xw_y'), [("W;Y", 0.5, 'mi_w_y')])
         assert amplification_factor([0.55, 0.5], 0.05) < 30
         assert self._raised(*terms, self.NATS)
-        assert self._raised(*terms, {**self.NATS, 'amplification_threshold': 30.0}) == []
+        assert self._raised(*terms, {**self.NATS, 'warn_error_amplification_above': 30.0}) == []
 
     def test_interaction_warns_about_its_own_value(self, monkeypatch):
         """The two-term piece I(X,W;Y) - I(X;Y) is I(W;Y|X), and a warning
@@ -179,7 +179,7 @@ class TestCombinationWarnings:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.interaction_information(x, y, w, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                                        training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False)
+                                        training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False)
         assert len(calls) == 1
         args, kwargs = calls[0]
         assert kwargs.get('signed') is True and len(args[3]) == 2

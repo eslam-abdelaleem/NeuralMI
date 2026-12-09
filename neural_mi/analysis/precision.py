@@ -147,7 +147,7 @@ def run_precision_analysis(
     logger.info(f"Baseline MI established: {baseline_mi:.3f} nats")
 
     # 3. The Precision Sweep (Inference Only)
-    # Every tau scores the training rows behind the reported estimate (train_subset_size), as the baseline
+    # Every tau scores the training rows behind the reported estimate (train_eval_rows), as the baseline
     # does, so the value at tau = 0 is the reported estimate. The owner chose these rows on 8 Dec 2026.
     logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupted_signal}'...")
     trainer.model.eval()
@@ -156,7 +156,7 @@ def run_precision_analysis(
     # rows that this sweep corrupts.
     x_train_raw = run.x[run.estimate_rows, ...]
     y_train_raw = run.y[run.estimate_rows, ...]
-    max_eval = setting(base_params, 'max_eval_samples')
+    max_eval = setting(base_params, 'max_eval_rows')
 
     results_list = []
     # Every individual evaluation, one per tau for rounding and one per noise

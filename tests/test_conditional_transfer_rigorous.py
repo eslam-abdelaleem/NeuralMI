@@ -18,7 +18,7 @@ def _make_random_3d(N, C, W, seed=0):
 from neural_mi import Model, Training, Rigorous
 
 _MODEL = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-_TRAINING = Training(n_epochs=3, batch_size=64, patience=1000, learning_rate=1e-3)
+_TRAINING = Training(max_epochs=3, batch_size=64, patience=1000, learning_rate=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -41,7 +41,7 @@ class TestConditionalRigorous:
         result = nmi.conditional_mi(
             x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3), verbose=False,
+            training=Training(max_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3), verbose=False,
             show_progress=False, seed=0)
         assert result.mi_estimate is not None, "rigorous conditional should set mi_estimate"
         assert result.dataframe is not None, "rigorous conditional should set dataframe"
@@ -108,7 +108,7 @@ class TestTransferRigorous:
         # X's past drives Y strongly enough for every chunk's joint network to resolve it.
         result = nmi.transfer_entropy(
             source=x, target=y, history_window=5, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
+            model=_MODEL, training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
             verbose=False, show_progress=False, seed=0)
         assert result.mi_estimate is not None, "rigorous transfer should set mi_estimate"
         assert result.dataframe is not None, "rigorous transfer should set dataframe"
@@ -151,7 +151,7 @@ class TestTransferRigorous:
             result = nmi.transfer_entropy(
                 source=x, target=y, history_window=5, bidirectional=bidirectional,
                 rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), model=_MODEL,
-                training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10), verbose=False,
+                training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10), verbose=False,
                 show_progress=False, seed=0)
         return len(calls), result, [str(w.message) for w in caught]
 
@@ -241,7 +241,7 @@ class TestRigorousConditionalTransferUnitConversion:
         y = np.random.default_rng(1).normal(size=(50, 1)).astype(np.float32)
         w = np.random.default_rng(2).normal(size=(50, 1)).astype(np.float32)
         common = dict(model=Model(embedding_dim=4, hidden_dim=8),
-                     training=_Training(n_epochs=1, batch_size=32),
+                     training=_Training(max_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
@@ -264,7 +264,7 @@ class TestRigorousConditionalTransferUnitConversion:
         x = rng.normal(size=(200, 1)).astype(np.float32)
         y = rng.normal(size=(200, 1)).astype(np.float32)
         common = dict(model=Model(embedding_dim=4, hidden_dim=8),
-                     training=_Training(n_epochs=1, batch_size=32),
+                     training=_Training(max_epochs=1, batch_size=32),
                      split=Split(mode='random'), show_progress=False)
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \

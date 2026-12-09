@@ -14,7 +14,7 @@ import torch.nn as nn
 
 import neural_mi as nmi
 
-_TRAINING = nmi.Training(n_epochs=2, batch_size=32)
+_TRAINING = nmi.Training(max_epochs=2, batch_size=32)
 
 
 class Recipe(nmi.models.BaseCritic):

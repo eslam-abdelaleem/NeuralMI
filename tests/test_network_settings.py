@@ -151,7 +151,7 @@ class TestASettingNoNetworkReadsWarns:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.mi(x, y, model=nmi.Model(**{'hidden_dim': 8, 'embedding_dim': 4, **model}),
-                   training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
+                   training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0)
         return [str(w.message) for w in caught if 'no effect' in str(w.message)]
 
     def test_spectral_norm_on_a_recurrent_separable_critic(self):
@@ -249,7 +249,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((200, 2)).astype(np.float32)
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
-        quick = dict(training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
+        quick = dict(training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0)
         with pytest.raises(ValueError, match="sweep_grid varies 'dropout', which nothing in this call reads"):
             nmi.mi(x, y, model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
         with warnings.catch_warnings():
@@ -276,7 +276,7 @@ class TestADepthOfZeroForYIsAValue:
     def test_a_negative_depth_is_refused(self):
         x = np.zeros((50, 2), dtype=np.float32)
         with pytest.raises(ValueError, match="'n_layers_y' must be >= 0"):
-            nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(n_epochs=1), show_progress=False)
+            nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(max_epochs=1), show_progress=False)
 
     def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
         with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*embedding_model_y='gru'"):
@@ -366,7 +366,7 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(200, 3)).astype(np.float32)
         y = (x + rng.normal(size=(200, 3))).astype(np.float32)
-        fixed = dict(training=nmi.Training(n_epochs=2), seed=0, show_progress=False)
+        fixed = dict(training=nmi.Training(max_epochs=2), seed=0, show_progress=False)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             by_list = nmi.mi(x, y, model=nmi.Model(hidden_dim=[]), **fixed)
@@ -394,7 +394,7 @@ class TestADepthBesideAListOfWidthsWarns:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(x, y, model=nmi.Model(**{'embedding_dim': 4, **model}),
-                            training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0, **sweep)
+                            training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0, **sweep)
         return result, [str(w.message) for w in caught if 'is a list, so' in str(w.message)]
 
     @staticmethod

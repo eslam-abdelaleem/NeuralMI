@@ -90,7 +90,7 @@ class TestSettingsResolvedOnce:
         assert streams['y'].params['sample_rate'] == 100.0
         params = {'processor_type_x': 'continuous', 'processor_params_x': streams['x'].params,
                   'processor_type_y': 'categorical', 'processor_params_y': streams['y'].params,
-                  'shift_windows': True}
+                  'use_random_window_offset': True}
         plan = pair_plan(x, y, params)
         assert plan.streams['y'].params['sample_rate'] == 100.0
         assert plan.rows()['windows']['y'].shape[0] == len(plan)
@@ -405,7 +405,7 @@ class TestCreateDatasetReturnsTheRowsOfRun:
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
         nmi.mi(_record(kind_x, x, time_x, params_x), _record(kind_y, y, time_y, params_y), **window,
-               estimator=nmi.Estimator(name='ksg'), training=nmi.Training(shift_windows=shift), show_progress=False)
+               estimator=nmi.Estimator(name='ksg'), training=nmi.Training(use_random_window_offset=shift), show_progress=False)
         assert seen
         for built in seen:
             n = len(built['times'])
