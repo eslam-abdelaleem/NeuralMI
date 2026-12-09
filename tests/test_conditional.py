@@ -51,7 +51,7 @@ class TestConditionalMI:
 
     def test_cmi_correlated_xy_given_independent_w(self):
         """CMI(X;Y|W) > 0 when X and Y are correlated and W is independent."""
-        x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=1.0)
+        x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=1.0)
         rng = np.random.default_rng(1)
         w = torch.from_numpy(rng.standard_normal((N, 2)).astype(np.float32))
 
@@ -63,7 +63,7 @@ class TestConditionalMI:
 
     def test_cmi_returns_details_keys(self):
         """Confirms the result details dict contains CMI breakdown keys."""
-        x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
+        x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         w = _make_gaussian(N, 2)
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
@@ -75,7 +75,7 @@ class TestConditionalMI:
     def test_cmi_result_consistency(self):
         """CMI is I(XW;Y) - I(W;Y), reported as 0 when that comes out negative,
         with the measured difference kept as mi_raw."""
-        x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
+        x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         w = _make_gaussian(N, 2)
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
@@ -87,7 +87,7 @@ class TestConditionalMI:
         """Each repeat trains one network per term of the quantity, so no single
         network's embeddings describe the conditional MI. The request raises
         instead of returning one component's embeddings under the quantity's name."""
-        x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
+        x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         w = _make_gaussian(N, 2)
         with pytest.raises(ValueError, match="not available for .*one network per term"):
             nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING,

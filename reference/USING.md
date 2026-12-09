@@ -743,15 +743,14 @@ built.n_windows_retained, built.window_retention
 
 ### Generators with a known answer
 
-`nmi.generators` makes synthetic data with an exactly known MI or lag, so that
-you can check an analysis before you trust it on a recording.
+`nmi.generators` makes synthetic data with an exactly known MI or lag, so that you can check an analysis before you trust it on a recording. Every generator of a pair returns `x, y, exact`. `x` and `y` are numpy arrays, or lists of arrays of spike times for `generate_spike_pair`. `exact` is the known answer in bits. The docstring of each generator says which quantity it is.
 
 ```python
 from neural_mi import generators
 
-x, y = generators.generate_correlated_gaussians(n_samples=5000, dim=4, mi=1.5)     # mi in bits
-x, y = generators.generate_nonlinear_from_latent(n_samples=5000, latent_dim=2,
-                                                 observed_dim=8, mi=1.0)
+x, y, exact = generators.generate_correlated_gaussians(n_samples=5000, dim=4, mi=1.5)     # mi in bits
+x, y, exact = generators.generate_nonlinear_from_latent(n_samples=5000, latent_dim=2,
+                                                        observed_dim=8, mi=1.0)
 x, y, exact = generators.generate_categorical_pair(n_samples=5000, n_categories=3,
                                                    agreement=0.9)
 x, y, exact = generators.generate_xor_pair(n_samples=5000, noise=0.05)

@@ -559,7 +559,7 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
             def forward(self, x):
                 return self.net(x.reshape(x.shape[0], -1))
 
-        x, y = nmi.generators.generate_correlated_gaussians(
+        x, y, _ = nmi.generators.generate_correlated_gaussians(
             n_samples=2000, dim=4, mi=2.0, seed=0)
         result = nmi.mi(
             x, y, model=nmi.Model(custom_embedding_cls=Custom, embedding_dim=16, hidden_dim=64),

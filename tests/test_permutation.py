@@ -32,7 +32,7 @@ def _quantity(name, x, y, w, **kwargs):
 
 
 def _pair(mi=1.0):
-    return nmi.generators.generate_correlated_gaussians(N, dim=2, mi=mi)
+    return nmi.generators.generate_correlated_gaussians(N, dim=2, mi=mi)[:2]
 
 
 class TestPermutationTest:

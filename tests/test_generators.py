@@ -1,4 +1,4 @@
-# tests/test_generators.py
+# tests/testnmi.generators.py
 """Every generator reports the quantity an estimate should be checked against.
 
 These tests assert the reported value is right, not merely that data comes out
@@ -149,8 +149,8 @@ class TestXorPair:
             generate_xor_pair(10, noise=0.0)
 
     def test_torch_and_numpy_variants_agree_in_shape(self):
-        xt, yt, _ = generate_xor_pair(50, seed=0)
-        xn, yn, _ = generate_xor_pair(50, use_torch=False, seed=0)
+        xt, yt, _ = generate_xor_pair(50, use_torch=True, seed=0)
+        xn, yn, _ = generate_xor_pair(50, seed=0)
         assert isinstance(xt, torch.Tensor) and isinstance(xn, np.ndarray)
         assert tuple(xt.shape) == xn.shape == (50, 2)
         assert tuple(yt.shape) == yn.shape == (50, 1)
@@ -217,12 +217,12 @@ class TestLaggedPair:
 
 class TestGaussianGenerators:
     def test_correlated_gaussians_shape_and_type(self):
-        x, y = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=True)
+        x, y, _ = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=True)
         assert x.shape == (100, 5) and y.shape == (100, 5)
         assert isinstance(x, torch.Tensor)
 
     def test_correlated_gaussians_numpy(self):
-        x, y = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=False)
+        x, y, _ = generate_correlated_gaussians(n_samples=100, dim=5, mi=2.0, use_torch=False)
         assert isinstance(x, np.ndarray) and x.shape == (100, 5)
 
     def test_mi_to_rho_round_trips(self):
@@ -233,9 +233,9 @@ class TestGaussianGenerators:
             assert recovered == pytest.approx(mi)
 
     def test_nonlinear_from_latent_shapes(self):
-        x, y = generate_nonlinear_from_latent(100, 4, 50, 2.0)
+        x, y, _ = generate_nonlinear_from_latent(100, 4, 50, 2.0)
         assert x.shape == (100, 50) and y.shape == (100, 50)
-        xn, yn = generate_nonlinear_from_latent(100, 4, 50, 2.0, use_torch=False)
+        xn, yn, _ = generate_nonlinear_from_latent(100, 4, 50, 2.0, use_torch=False)
         assert isinstance(xn, np.ndarray)
 
 
@@ -271,3 +271,42 @@ class TestWindowedGenerators:
         _, _, oscillatory_mi = generate_windowed_oscillatory(
             n_windows=10, n_channels=1, f_carrier_hz=4.0, **common)
         assert multichannel_mi == pytest.approx(oscillatory_mi, rel=1e-5)
+
+
+# ---------------------------------------------------------------------------
+# One form for every generator (step A-09 of the plan)
+# ---------------------------------------------------------------------------
+
+_PAIRS = {
+    'generate_correlated_gaussians': lambda: nmi.generators.generate_correlated_gaussians(200, 2, 1.0),
+    'generate_windowed_oscillatory': lambda: nmi.generators.generate_windowed_oscillatory(50),
+    'generate_windowed_multichannel': lambda: nmi.generators.generate_windowed_multichannel(50),
+    'generate_nonlinear_from_latent': lambda: nmi.generators.generate_nonlinear_from_latent(200, 2, 4, 1.0),
+    'generate_spike_pair': lambda: nmi.generators.generate_spike_pair(n_windows=100),
+    'generate_xor_pair': lambda: nmi.generators.generate_xor_pair(200),
+    'generate_categorical_pair': lambda: nmi.generators.generate_categorical_pair(200),
+    'generate_lagged_pair': lambda: nmi.generators.generate_lagged_pair(n_samples=500),
+}
+
+
+def test_every_generator_is_checked():
+    exported = {name for name in nmi.generators.__all__ if name.startswith('generate_')}
+    assert exported == set(_PAIRS) | {'generate_shared_latent_gaussian'}
+
+
+@pytest.mark.parametrize('name', sorted(_PAIRS))
+def test_a_generator_of_a_pair_returns_numpy_rows_and_the_exact_mi(name):
+    """Every generator of a pair returns (x, y, mi) with the exact value in bits, and numpy arrays by default. The
+    spike generator returns a list of arrays of spike times for each side."""
+    x, y, exact = _PAIRS[name]()
+    assert isinstance(exact, float) and exact >= 0.0
+    for side in (x, y):
+        if isinstance(side, list):
+            assert all(isinstance(train, np.ndarray) for train in side)
+        else:
+            assert isinstance(side, np.ndarray)
+
+
+def test_the_generator_of_the_oracle_returns_the_data_and_the_oracle():
+    data, oracle = nmi.generators.generate_shared_latent_gaussian(T=1000, dims={'x': 2, 'y': 2})
+    assert set(data) == {'x', 'y'} and isinstance(oracle, nmi.generators.LatentGaussian)

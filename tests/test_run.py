@@ -17,7 +17,7 @@ NATS = Output(units='nats')
 @pytest.fixture
 def gaussian_data():
     """Generate pre-processed 3D correlated Gaussian data."""
-    x_data, y_data = nmi.generators.generate_correlated_gaussians(
+    x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(
         n_samples=200, dim=5, mi=2.0
     )
     # Shape: (n_samples, n_features, n_channels)
@@ -28,7 +28,7 @@ def gaussian_data():
 @pytest.fixture
 def raw_gaussian_data():
     """Generate raw 2D correlated Gaussian data."""
-    x_data, y_data = nmi.generators.generate_correlated_gaussians(
+    x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(
         n_samples=500, dim=5, mi=2.0
     )
     # run() expects (time, channels) for continuous data.

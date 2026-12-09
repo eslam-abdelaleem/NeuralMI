@@ -72,7 +72,7 @@ pip install -e ".[dev]"
 import neural_mi as nmi
 from neural_mi import Split
 
-x, y = nmi.generators.generate_correlated_gaussians(
+x, y, exact = nmi.generators.generate_correlated_gaussians(
     n_samples=2000, dim=5, mi=2.0, seed=0)
 
 result = nmi.mi(
@@ -82,7 +82,7 @@ result = nmi.mi(
 )
 
 print(f"estimate : {result.mi_estimate:.3f} bits")
-print(f"exact    : 2.000 bits")
+print(f"exact    : {exact:.3f} bits")
 ```
 
 ```

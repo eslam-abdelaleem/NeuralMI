@@ -30,7 +30,7 @@ of the system instead of a defect, and it is what makes the system a useful
 test of whether an estimator is measuring the estimand it claims to.
 """
 from collections import OrderedDict
-from typing import Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 from contextlib import contextmanager
 
@@ -511,12 +511,12 @@ def mi_to_rho(dim: int, mi: float) -> float:
 
 
 def generate_correlated_gaussians(
-    n_samples: int, dim: int, mi: float, use_torch: bool = True, seed: int = 0
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Generates two correlated multivariate Gaussian datasets.
+    n_samples: int, dim: int, mi: float, use_torch: bool = False, seed: int = 0
+) -> Tuple[Any, Any, float]:
+    """Two correlated multivariate Gaussian datasets, with their exact mutual information.
 
-    The ground truth mutual information between these two variables can be
-    calculated analytically.
+    Each channel of X is correlated with the same channel of Y, so the mutual information of the pair has a
+    closed form. The correlation is chosen so that the mutual information equals ``mi``.
 
     Parameters
     ----------
@@ -527,15 +527,14 @@ def generate_correlated_gaussians(
     mi : float
         The ground truth mutual information in bits.
     use_torch : bool, optional
-        If True, returns torch.Tensors; otherwise, returns NumPy arrays.
-        Defaults to True.
+        Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
 
     Returns
     -------
-    Tuple[np.ndarray, np.ndarray]
-        A tuple containing:
-        - **x** (*np.ndarray* or *torch.Tensor*): The first dataset, of shape `(n_samples, dim)`.
-        - **y** (*np.ndarray* or *torch.Tensor*): The second dataset, of shape `(n_samples, dim)`.
+    x : array of shape (n_samples, dim)
+    y : array of shape (n_samples, dim)
+    exact_mi : float
+        The mutual information ``I(X; Y)`` in bits, the argument ``mi``.
     """
     rho = mi_to_rho(dim, mi)
     mean = np.zeros(2 * dim)
@@ -548,8 +547,8 @@ def generate_correlated_gaussians(
     y = data[:, dim:]
     
     if use_torch:
-        return torch.from_numpy(x).float(), torch.from_numpy(y).float()
-    return x, y
+        return torch.from_numpy(x).float(), torch.from_numpy(y).float(), float(mi)
+    return x, y, float(mi)
 
 
 def generate_windowed_oscillatory(
@@ -704,7 +703,7 @@ def generate_windowed_multichannel(
 
 def generate_nonlinear_from_latent(
     n_samples: int, latent_dim: int, observed_dim: int, mi: float,
-    hidden_dim: int = 64, use_torch: bool = True, return_latents: bool = False,
+    hidden_dim: int = 64, use_torch: bool = False, return_latents: bool = False,
     seed: int = 0
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Generates two nonlinearly related datasets from a shared latent variable.
@@ -726,23 +725,22 @@ def generate_nonlinear_from_latent(
     hidden_dim : int, optional
         The hidden dimension of the transforming MLPs. Defaults to 64.
     use_torch : bool, optional
-        If True, returns torch.Tensors. Defaults to True.
+        Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
     return_latents : bool, optional
         If True, also return the shared latents `(z_x, z_y)` used to
         construct `x` and `y`. Defaults to False.
 
     Returns
     -------
-    Tuple[np.ndarray, np.ndarray]
-        A tuple containing:
-
-        - **x** (*np.ndarray* or *torch.Tensor*): The first dataset, of shape `(n_samples, observed_dim)`.
-        - **y** (*np.ndarray* or *torch.Tensor*): The second dataset, of shape `(n_samples, observed_dim)`.
-        - **z_x**, **z_y** (*np.ndarray* or *torch.Tensor*, optional): The shared latents,
-          of shape `(n_samples, latent_dim)`, only if `return_latents=True`.
+    x : array of shape (n_samples, observed_dim)
+    y : array of shape (n_samples, observed_dim)
+    exact_mi : float
+        The mutual information of the two latents in bits, the argument ``mi``. X and Y are functions of the
+        latents, so ``I(X; Y)`` cannot exceed it.
+    z_x, z_y : arrays of shape (n_samples, latent_dim)
+        The two latents, after ``exact_mi``, only with ``return_latents=True``.
     """
-    z_x, z_y = generate_correlated_gaussians(n_samples, latent_dim, mi,
-                                             use_torch=True, seed=seed)
+    z_x, z_y, _ = generate_correlated_gaussians(n_samples, latent_dim, mi, use_torch=True, seed=seed)
 
     # The two projections are part of the construction, so they are seeded too:
     # without this the "same" call returns different observables every time.
@@ -764,8 +762,8 @@ def generate_nonlinear_from_latent(
         x, y = x.numpy(), y.numpy()
         z_x, z_y = z_x.numpy(), z_y.numpy()
     if return_latents:
-        return x, y, z_x, z_y
-    return x, y
+        return x, y, float(mi), z_x, z_y
+    return x, y, float(mi)
 
 
 # ---------------------------------------------------------------------------
@@ -956,7 +954,7 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     return x_pop, y_pop, exact_mi
 
 
-def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = True,
+def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = False,
                       seed: int = 0):
     """The XOR synergy problem, with exact mutual information.
 
@@ -980,9 +978,9 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = True
         positive. At exactly zero, Y is discrete and this differential-entropy
         calculation does not apply; the limit is still 1 bit.
     use_torch : bool, optional
-        Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to True.
-    seed : int, optional
-        Defaults to None (uses global numpy state, matching the other generators).
+        Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
+    seed : int or None, optional
+        Defaults to 0. None draws fresh randomness, as for the other generators.
 
     Returns
     -------
@@ -997,11 +995,10 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = True
             f"and this differential-entropy calculation does not apply. The "
             f"limiting value is 1 bit.")
     rng = np.random.default_rng(seed)
-    x1 = rng.integers(0, 2, size=n_samples) if seed is not None else np.random.randint(0, 2, size=n_samples)
-    x2 = rng.integers(0, 2, size=n_samples) if seed is not None else np.random.randint(0, 2, size=n_samples)
+    x1 = rng.integers(0, 2, size=n_samples)
+    x2 = rng.integers(0, 2, size=n_samples)
     bit = np.bitwise_xor(x1, x2).astype(float)
-    y = bit + (rng.normal(size=n_samples) if seed is not None
-               else np.random.randn(n_samples)) * noise
+    y = bit + rng.normal(size=n_samples) * noise
 
     # H(Y): equal mixture of N(0, noise) and N(1, noise), by quadrature.
     grid = np.linspace(-6 * noise, 1 + 6 * noise, 20001)
@@ -1023,7 +1020,7 @@ def generate_xor_pair(n_samples: int, noise: float = 0.1, use_torch: bool = True
 def generate_categorical_pair(n_samples: int, n_channels: int = 1,
                               n_categories: int = 3, agreement: float = 0.9,
                               stay_probability: float = 0.95,
-                              use_torch: bool = True, seed: int = 0):
+                              use_torch: bool = False, seed: int = 0):
     """Two correlated categorical series, with exact per-channel MI.
 
     ``x`` is a Markov chain that holds its state with probability
@@ -1049,7 +1046,7 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
         Probability the chain holds its state. It sets the temporal smoothness
         without affecting the per-sample MI. Defaults to 0.95.
     use_torch : bool, optional
-        Defaults to True.
+        Return ``torch.Tensor`` instead of ``np.ndarray``. Defaults to False.
     seed : int, optional
         Defaults to None.
 
@@ -1076,7 +1073,6 @@ def generate_categorical_pair(n_samples: int, n_channels: int = 1,
         for t in range(1, n_samples):
             x[t, ch] = x[t - 1, ch] if rng.random() < stay_probability else rng.integers(K)
         copy = rng.random(n_samples) < agreement
-        x[:, ch] = x[:, ch]
         y[:, ch] = np.where(copy, x[:, ch], rng.integers(K, size=n_samples))
 
     if use_torch:

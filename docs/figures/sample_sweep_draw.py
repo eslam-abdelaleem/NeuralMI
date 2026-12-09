@@ -15,7 +15,7 @@ def one_dataset(task):
     """NeuralMI on its defaults and KSG averaged over k = 5 and 10, in bits, on one dataset."""
     n_samples, seed, latent_dim, observed_dim, mi = task
     warnings.filterwarnings('ignore')
-    x, y = nmi.generators.generate_nonlinear_from_latent(
+    x, y, _ = nmi.generators.generate_nonlinear_from_latent(
         n_samples=n_samples, latent_dim=latent_dim, observed_dim=observed_dim, mi=mi, seed=seed)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     neural = nmi.mi(x, y, split=nmi.Split(mode='random'), seed=seed, show_progress=False).mi_estimate

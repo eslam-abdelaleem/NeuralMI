@@ -130,7 +130,7 @@ class TestGridValues:
 
     @staticmethod
     def _data():
-        return nmi.generators.generate_correlated_gaussians(200, 2, 1.0, use_torch=False, seed=0)
+        return nmi.generators.generate_correlated_gaussians(200, 2, 1.0, use_torch=False, seed=0)[:2]
 
     @pytest.mark.parametrize('values', [
         [4, 8], (4, 8), np.array([4, 8]), torch.tensor([4, 8]), (d for d in [4, 8]), range(4, 9, 4)],

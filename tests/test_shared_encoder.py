@@ -93,7 +93,7 @@ def test_dimensionality_defaults_shared_encoder_true():
     succeeds (shared encoder should halve parameters and be valid here) and
     that no ValueError about shared_encoder is raised.
     """
-    x, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
+    x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
     results = nmi.dimensionality(
         x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1], model=_MODEL, training=_TRAINING,
         n_workers=1)
@@ -102,7 +102,7 @@ def test_dimensionality_defaults_shared_encoder_true():
 
 def test_dimensionality_shared_encoder_can_be_overridden():
     """Users can override shared_encoder=False in dimensionality mode."""
-    x, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
+    x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
     results = nmi.dimensionality(
         x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
         model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=False), training=_TRAINING,
@@ -116,7 +116,7 @@ def test_dimensionality_shared_encoder_can_be_overridden():
 
 def test_run_shared_encoder_shortcut():
     """Model(shared_encoder=True) should build a siamese critic without error."""
-    x, y = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=4, mi=0.5)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=4, mi=0.5)
     results = nmi.mi(
         x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=True), training=_TRAINING,
         n_workers=1)

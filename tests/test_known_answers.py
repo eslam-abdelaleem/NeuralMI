@@ -76,7 +76,7 @@ def test_the_rate_of_a_smooth_process_after_whitening():
 def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     """Without a transform the same data read 2 bits at unit scale and about 0 at a thousand times it or a
     thousandth of it."""
-    x, y = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel='zscore'),
                      split=nmi.Split(mode='random'), seed=0).mi_estimate
@@ -155,7 +155,7 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     rows, where no curve can resolve: its top, at most log(n) nats on n rows, stays within 3 standard errors,
     sqrt(2 log(n) / n), of zero. Those rungs read noise, the line through every rung extrapolated far below
     the exact value, and is_reliable was True. Without them too few values of gamma are left."""
-    x, y = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
+    x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
     r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(mode='random'), seed=0)
     fit = r.runs.iloc[0]

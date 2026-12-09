@@ -25,7 +25,7 @@ _TRAINING = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, patience=1)
 
 @pytest.fixture(scope='module')
 def simple_data():
-    x, y = nmi.generators.generate_correlated_gaussians(n_samples=500, dim=5, mi=1.0)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=500, dim=5, mi=1.0)
     return x, y
 
 

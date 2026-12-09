@@ -512,7 +512,7 @@ SMALL = dict(n_restarts=1, reference_dim=4, embedding_dims=[1, 2],
 
 
 def _data():
-    return nmi.generators.generate_nonlinear_from_latent(400, 2, 6, 1.0, seed=0, use_torch=False)
+    return nmi.generators.generate_nonlinear_from_latent(400, 2, 6, 1.0, seed=0, use_torch=False)[:2]
 
 
 def test_run_returns_the_curve_and_the_reading():

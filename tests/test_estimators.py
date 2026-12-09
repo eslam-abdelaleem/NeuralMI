@@ -49,7 +49,7 @@ class TestEstimators:
         learned nothing.
         """
         ground_truth_mi = 2.0
-        x_raw, y_raw = nmi.generators.generate_correlated_gaussians(
+        x_raw, y_raw, _ = nmi.generators.generate_correlated_gaussians(
             n_samples=2000, dim=5, mi=ground_truth_mi, seed=0
         )
         result = nmi.mi(
@@ -65,7 +65,7 @@ class TestEstimators:
         Tests that the 'smile' estimator's 'clip' parameter is correctly
         used within the full nmi.mi pipeline.
         """
-        x_data, y_data = nmi.generators.generate_correlated_gaussians(n_samples=1000, dim=5, mi=3.0)
+        x_data, y_data, _ = nmi.generators.generate_correlated_gaussians(n_samples=1000, dim=5, mi=3.0)
 
         model = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
         training = Training(n_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)

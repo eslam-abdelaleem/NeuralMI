@@ -491,6 +491,8 @@ an oracle. Four default to torch tensors and four to numpy arrays. The size argu
 
 **Done when.** A test calls every generator and checks the form of what it returns.
 
+**As executed.** `generate_correlated_gaussians` and `generate_nonlinear_from_latent` return the exact MI as their third value. With `return_latents=True`, the two latents follow it, as `x, y, exact, z_x, z_y`. The four generators with `use_torch` return numpy arrays by default. A call of `generate_xor_pair` with `seed=None` draws from `np.random.default_rng(None)`, as the other generators do. The branch that read the global state of numpy went. The docstring gives the default 0. This reading of `seed=None` is the author's. The size argument keeps its three names (`n_samples`, `n_windows`, `T`), because the change of the step does not list them. The quickstart of the README prints the third value in place of the written 2.000. Its output is unchanged (estimate 1.986 bits, exact 2.000 bits). The tests that need tensors pass `use_torch=True`. Tutorials 01, 02 and 05 unpack the third value. Their cells were edited and not run (rule 7). No number of the snapshot changed, because no case of the snapshot calls a generator.
+
 ### A-10 A Gaussian estimator gives the cheap linear answer
 
 **Decided.** The owner agreed to the estimator on 4 Dec 2026, in the thirteenth answer. The

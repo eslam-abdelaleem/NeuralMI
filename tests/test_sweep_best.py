@@ -60,7 +60,7 @@ def test_any_analysis_with_held_out_values_has_a_best():
 
 
 def test_a_sweep_through_run_ranks_its_configurations():
-    x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, n_repeats=2, sweep_grid={'hidden_dim': [4, 32]},
@@ -74,7 +74,7 @@ def test_a_sweep_through_run_ranks_its_configurations():
 def test_best_reads_the_top_se_of_the_call():
     """best reads Training(top_se=...) of the call. The call records it among its settings. With top_se=0 only the
     best configuration is left."""
-    x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
+    x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 8, 32]}, training=nmi.Training(n_epochs=3, top_se=0.0),
