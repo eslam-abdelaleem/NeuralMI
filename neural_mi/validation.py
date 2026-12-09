@@ -336,7 +336,7 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
 def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
-                quantity_keys=(), several_terms: bool = False) -> None:
+                quantity_keys=(), several_terms: bool = False, function: Optional[str] = None) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Split, Estimator and the
@@ -350,9 +350,9 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     spec = MODES[mode]
     if not sweep_grid:
         return
-    refuse(mode, 'grid', 'sweep_grid')
+    refuse(mode, 'grid', 'sweep_grid', function=function)
     if 'run_id' in sweep_grid:
-        refuse(mode, 'repeats', "sweep_grid={'run_id': ...}")
+        refuse(mode, 'repeats', "sweep_grid={'run_id': ...}", function=function)
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
             raise ValueError(
@@ -385,7 +385,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
                 "sweep_grid varies 'output_units'. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
-        raise refuse_name(grid_place('run'), key)
+        raise refuse_name(grid_place(function or 'mi'), key)
     # A setting that nothing reads in any configuration of the grid, asked the
     # way the settings warning asks about a fixed one.
     configs = {Model: model or Model(), Training: training or Training(), Output: output or Output()}
@@ -641,20 +641,21 @@ def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Opti
 
 
 def _check_requests(mode: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
-                    has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False) -> None:
+                    has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False,
+                    function: Optional[str] = None) -> None:
     """Refuse, before any work, what the call asks of a mode or critic that cannot give it: the rigorous
     correction, a permutation null, returned embeddings, or the embeddings of a critic that has none. What each
     analysis accepts is its row of analysis/modes.py, ANALYSES."""
     spec = MODES[mode]
     several = several_terms
     if several:
-        refuse(mode, 'several_terms', 'A quantity of several terms')
+        refuse(mode, 'several_terms', 'A quantity of several terms', function=function)
     if rigorous:
-        refuse(mode, 'rigorous', 'The rigorous correction')
+        refuse(mode, 'rigorous', 'The rigorous correction', function=function)
     if permutation:
-        refuse(mode, 'permutation', 'permutation=True',
+        refuse(mode, 'permutation', 'permutation=True', function=function,
                advice=f"Permutation testing is available for "
-                      f"{', '.join(repr(m) for m in MODES if refusal(m, 'permutation') is None)}.")
+                      f"{' and '.join(named(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
                 "permutation=True needs a second signal Y, because the null moves X against Y. The pairs of "
@@ -664,7 +665,7 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
                          'return_rotation_matrices') if output is not None and getattr(output, k)]
     if flags:
         refuse(mode, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
-               advice="Use mode='estimate' on the pair whose embeddings you want.")
+               function=function, advice="Call mi() on the pair whose embeddings you want.")
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
         critics = {(model.critic_type if model is not None else None) or _default_critic(mode)}
         if 'critic_type' in (sweep_grid or {}):
@@ -672,7 +673,7 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
         cannot = sorted(c for c in critics if not embeds_each_side(c))
         if cannot:
             raise ValueError(
-                f"{named(mode)} reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
+                f"{named(mode, function)} reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
                 f"gives none: it scores X and Y jointly. Use the default '{_default_critic(mode)}' or "
                 f"'separable'."
             )
@@ -692,7 +693,7 @@ def _check_estimator_params(estimator: Optional[Estimator]) -> None:
 
 
 def _check_custom_split(mode: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
-                        by_offsets: bool) -> None:
+                        by_offsets: bool, function: Optional[str] = None) -> None:
     """Refuse custom split indices wherever they would index the wrong rows.
 
     The indices address the rows the network trains on. They mean what the
@@ -711,7 +712,7 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
     if reason is not None:
         raise ValueError(
             f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
-            f"available for {named(mode)}, because {reason}. The indices would then address rows other "
+            f"available for {named(mode, function)}, because {reason}. The indices would then address rows other "
             f"than the ones you passed. Pass the prepared rows as the data or split with "
             f"Split(mode=...) and Split(train_fraction=...)."
         )

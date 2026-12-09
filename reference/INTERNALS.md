@@ -13,7 +13,7 @@ need none of it to use NeuralMI. [USING.md](USING.md) explains how to use it.
 
 ## Codebase map
 
-`neural_mi.run()` validates the settings of a call, prepares the streams and
+`neural_mi.engine.run()` validates the settings of a call, prepares the streams and
 hands the prepared data to the mode's producer. The producer trains and combines
 the networks and returns result rows that the shared assembly layer turns into a
 `Results`. A permutation test reruns the same producer on data in which X is

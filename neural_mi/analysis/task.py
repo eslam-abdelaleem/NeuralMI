@@ -480,7 +480,7 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
         # trained at all has two of them.
         raise ValueError(
             "Embedding extraction reached a trained task with no Y side. Both "
-            "sides exist by construction for every mode. This is a broken "
+            "sides exist by construction for every analysis. This is a broken "
             "internal invariant and a bug in NeuralMI."
         )
     model.eval()

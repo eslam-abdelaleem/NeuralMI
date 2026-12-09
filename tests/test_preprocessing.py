@@ -317,8 +317,8 @@ class TestTheCheckSettings:
         x = np.random.default_rng(22).standard_normal((300, 2)).astype(np.float32) * 30
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
                       training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
-        _, plain = _caught(nmi.run, x, x, **kwargs)
-        result, wide = _caught(nmi.run, x, x, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
+        _, plain = _caught(nmi.mi, x, x, **kwargs)
+        result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
         assert not result.params.get('preprocessing')
 
@@ -396,7 +396,7 @@ class TestTheChecksOfInputScaling:
         """The check reads the streams after Preprocessing, so a copula leaves no heavy tail to warn about."""
         rng = np.random.default_rng(36)
         x = np.exp(1.5 * rng.standard_normal((2000, 2)))
-        _, messages = _caught(nmi.run, x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+        _, messages = _caught(nmi.mi, x, x, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                               training=nmi.Training(n_epochs=1), show_progress=False, seed=0,
                               preprocessing=nmi.Preprocessing(channel='copula'))
         assert not any('heavy tails' in m for m in messages)

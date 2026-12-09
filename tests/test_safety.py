@@ -377,11 +377,11 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
 # setting that cannot take effect warns once.
 # ---------------------------------------------------------------------------
 
-def _shift_messages(**kwargs):
+def _shift_messages(x, y, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
-            nmi.run(model=_MODEL, show_progress=False, seed=0, **kwargs)
+            nmi.mi(x, y, model=_MODEL, show_progress=False, seed=0, **kwargs)
         except TrainingError:
             pass
     return [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
@@ -394,7 +394,7 @@ def _spikes(n=3, duration=60.0, rate=5.0, seed=0):
 
 def test_shift_windows_warns_when_no_processor_windows_the_streams():
     x = np.random.randn(500, 2).astype('float32')
-    msgs = _shift_messages(x_data=x, y_data=x.copy(), mode='estimate',
+    msgs = _shift_messages(x, x.copy(),
                            training=Training(n_epochs=1, patience=1, shift_windows=True))
     assert msgs and 'no window cuts the signals' in msgs[0]
 
@@ -404,7 +404,7 @@ def test_shift_windows_silent_unless_requested(shift):
     x = np.random.randn(500, 2).astype('float32')
     training = Training(n_epochs=1, patience=1) if shift is None else Training(n_epochs=1, patience=1,
                                                                                shift_windows=shift)
-    assert not _shift_messages(x_data=x, y_data=x.copy(), mode='estimate', training=training)
+    assert not _shift_messages(x, x.copy(), training=training)
 
 
 @pytest.mark.parametrize('mode', ['estimate', 'lag', 'pairwise'])
@@ -426,7 +426,7 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         data = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
         x, y, window = record(data), record(data.copy()), 20
     extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[mode]
-    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate', window_size=window,
+    msgs = _shift_messages(x, y, window_size=window,
                            training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
                            **extra)
     assert not msgs, msgs

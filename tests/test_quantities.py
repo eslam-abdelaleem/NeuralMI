@@ -862,7 +862,7 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         named = call(x, y, **settings)
-        direct = nmi.run(x, y if with_y else None, mode='estimate', _quantity=Quantity(name, **parameters),
-                         **settings)
+        from neural_mi.engine import run
+        direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
     assert named.mode == direct.mode
     assert named.runs['mi'].tolist() == pytest.approx(direct.runs['mi'].tolist(), rel=1e-9)

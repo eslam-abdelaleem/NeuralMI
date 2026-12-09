@@ -6,7 +6,7 @@ can share samples. Whatever builds them records how, once: the distance between
 the starts of consecutive rows (``row_step``) and the stretch one row covers,
 from its first sample to its last (``row_span``), both in one unit. The
 processors record their windows, the named quantities the offsets they slice
-(through :func:`neural_mi.run`), and transfer entropy its histories. Rows
+(through :func:`neural_mi.engine.run`), and transfer entropy its histories. Rows
 without the record are not known to be in time order: arrays passed in already
 built, or samples in no order.
 
@@ -103,7 +103,7 @@ def row_identity(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
     the dataset (``count``, ``origin``, ``step``, each stream's window in ``spans`` and a digest of the
     kept rows' start times in ``kept``), or else ``count`` and the recorded ``step``. Rows built by
     offset and kept from phase 0 also know their ``origin``. Rows built before the task, passed in or
-    windowed once by :func:`neural_mi.run`, are known by their count and the recorded geometry, and
+    windowed once by :func:`neural_mi.engine.run`, are known by their count and the recorded geometry, and
     every task of a call receives the same ones."""
     given = dataset.identity
     if given is not None:

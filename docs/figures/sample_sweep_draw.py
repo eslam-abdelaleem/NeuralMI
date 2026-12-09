@@ -18,7 +18,6 @@ def one_dataset(task):
     x, y = nmi.generators.generate_nonlinear_from_latent(
         n_samples=n_samples, latent_dim=latent_dim, observed_dim=observed_dim, mi=mi, seed=seed)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
-    neural = nmi.run(x, y, mode='estimate', split=nmi.Split(mode='random'),
-                     seed=seed, show_progress=False).mi_estimate
+    neural = nmi.mi(x, y, split=nmi.Split(mode='random'), seed=seed, show_progress=False).mi_estimate
     ksg = float(np.mean([nmi.estimators.ksg_mi(x, y, k=k) for k in (5, 10)]) / np.log(2))
     return float('nan') if neural is None else float(neural), ksg

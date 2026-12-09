@@ -1,13 +1,13 @@
 # Parameters
 
-This page lists every setting that `nmi.run()` accepts, with its default and what it does. The settings are grouped into config objects. A plain `dict` with the same keys stops the call with the object to write. A default of "X's" means that the setting falls back to the value given for X.
+This page lists every setting of the functions of the package, with its default and what it does. The settings are grouped into config objects. A plain `dict` with the same keys stops the call with the object to write. A default of "X's" means that the setting falls back to the value given for X.
 
 [USING.md](USING.md) shows how the settings combine for each task.
 [THEORY.md](THEORY.md) explains the settings whose meaning is statistical.
 
 ## Contents
 
-- [`run()`](#run)
+- [`mi()` and the other functions](#mi-and-the-other-functions)
 - [The records of a signal](#the-records-of-a-signal): [`Continuous`](#continuous), [`Spikes`](#spikes), [`Categorical`](#categorical)
 - [`Preprocessing`](#preprocessing)
 - [`Model`](#model)
@@ -18,14 +18,12 @@ This page lists every setting that `nmi.run()` accepts, with its default and wha
 - The steps: [`Rigorous`](#rigorous), [`Permutation`](#permutation)
 - The two measurements: [`dimensionality()`](#dimensionality), [`coding_precision()`](#coding_precision)
 
-## `run()`
+## `mi()` and the other functions
 
-The arguments of `nmi.run()` itself, beside the config objects. Every function of a quantity, such as `nmi.mi()`, takes the arguments of this table but `x_data`, `y_data` and `mode`. Its signals and the arguments of its quantity come first (`help(nmi.mi)`).
+The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of settings. `y` is optional with `pairwise` (the pairs of the channels of `x`). Every other function takes the arguments of this table that its signature lists (`help(nmi.transfer_entropy)`). Its signals and the arguments of its quantity come first.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `x_data`, `y_data` | required | The two variables. `y_data` is optional with `pairwise` (the pairs of the channels of X). |
-| `mode` | `'estimate'` | The analysis: `'estimate'`, `'precision'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`. That function runs the analysis `'estimate'`. |
 | `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the settings of the records of a signal, the window of a function that cuts windows and `lag`. A setting of a record reaches every signal whose record has it. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `window_size` | `None` | The window of the call. It cuts the rows of every record of a signal (`nmi.Continuous`, `nmi.Spikes`, `nmi.Categorical`) and of every plain array of one or two dimensions. Such an array is a continuous signal without a clock. It is in the unit of time of the signals ([USING.md](USING.md#units-of-time)). `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` take it. A function over time reads its signals at their time step and takes no window. |
 | `step_size` | `None` | The distance between the starts of two windows, in the unit of `window_size`. Without a step the windows tile the recording. |
@@ -46,7 +44,7 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 
 A record says what a signal is and how to read it. `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` take the data first and the settings of their kind as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. A record keeps the data and the settings and checks nothing when it is built. The function that receives the record reads it and builds the rows. A setting that is left out has the default of the table.
 
-The window of a call is an argument of the functions that cut windows (`window_size`, `step_size` and `step_fraction` in the table of [`run()`](#run)). It cuts every signal of the call. A plain array of one or two dimensions is then a continuous signal without a clock. Without a window a plain array holds the rows as given, of shape `(n_samples, n_channels)` or `(n_samples, n_channels, window_size)`. A function over time takes no window. It reads each record at its time step: one sample of a continuous signal and one bin of spikes.
+The window of a call is an argument of the functions that cut windows (`window_size`, `step_size` and `step_fraction` in the table of [`mi()`](#mi-and-the-other-functions)). It cuts every signal of the call. A plain array of one or two dimensions is then a continuous signal without a clock. Without a window a plain array holds the rows as given, of shape `(n_samples, n_channels)` or `(n_samples, n_channels, window_size)`. A function over time takes no window. It reads each record at its time step: one sample of a continuous signal and one bin of spikes.
 
 Every signal of a call is cut on one grid. On this grid a window covers the same interval in every signal and is kept only where every signal is valid. Every term of a quantity uses the rows of that grid ([USING.md](USING.md#one-grid-for-every-signal)).
 
@@ -290,7 +288,7 @@ These settings are those of the permutation test. A call asks for the test with 
 
 ### `dimensionality()`
 
-The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The function also takes the arguments of the table of [`run()`](#run) but `x_data`, `y_data`, `mode`, `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#dimensionality) describes the procedure.
+The arguments of `nmi.dimensionality(x, y=None, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#dimensionality) describes the procedure.
 
 | Parameter | Default | Meaning |
 |--|--|----|
@@ -310,7 +308,7 @@ With `embedding_dims='auto'` the function chooses the values of `embedding_dim` 
 
 ### `coding_precision()`
 
-The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The function also takes the arguments of the table of [`run()`](#run) but `x_data`, `y_data`, `mode`, `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#coding_precision) describes the procedure.
+The arguments of `nmi.coding_precision(x, y, ...)` that are its own. The function also takes the arguments of the table of [`mi()`](#mi-and-the-other-functions) but `lag`, `pairwise`, `rigorous` and `permutation`. [USING.md](USING.md#coding_precision) describes the procedure.
 
 | Parameter | Default | Meaning |
 |--|--|----|

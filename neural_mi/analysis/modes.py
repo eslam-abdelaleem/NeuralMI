@@ -293,23 +293,26 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
     return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 
 
-def named(mode: str) -> str:
+def named(mode: str, function: Optional[str] = None) -> str:
     """How a message names the analysis of ``mode``: the function that runs it, as ``dimensionality()``, the
-    argument that asks for it, as ``pairwise=True``, or else the mode, as ``mode='estimate'``."""
+    argument that asks for it, as ``pairwise=True``, or else ``function``, the public function that the call called,
+    as ``transfer_entropy()``. Without ``function`` the estimate is named by the functions of the quantities."""
     spec = MODES[mode]
     if spec.function is not None:
         return f"{spec.function}()"
     if spec.argument is not None:
         return f"{spec.argument}=True"
-    return f"mode='{mode}'"
+    return f"{function}()" if function is not None else "the functions of a quantity, such as mi()"
 
 
-def refuse(mode: str, request: str, asked: str, advice: str = '', **context) -> None:
+def refuse(mode: str, request: str, asked: str, advice: str = '', function: Optional[str] = None,
+           **context) -> None:
     """Raise when ``mode`` cannot give ``request`` (:func:`refusal`). ``asked`` names what the call asked for, and
-    ``advice`` says what to do instead."""
+    ``advice`` says what to do instead. ``function`` is the public function of the call (:func:`named`)."""
     reason = refusal(mode, request, **context)
     if reason is not None:
-        raise ValueError(f"{asked} is not available for {named(mode)}, because {reason}." + (f" {advice}" if advice else ''))
+        raise ValueError(f"{asked} is not available for {named(mode, function)}, because {reason}."
+                         + (f" {advice}" if advice else ''))
 
 
 def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
@@ -318,7 +321,7 @@ def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     time (see :mod:`neural_mi.analysis.permutation`).
 
     `ctx` carries the mode's own settings (``pairs``, the rigorous fit
-    settings, ``history_window``, ...), prepared once by :func:`neural_mi.run`.
+    settings, ``history_window``, ...), prepared once by :func:`neural_mi.engine.run`.
     """
     spec = MODES[mode]
     produced = spec.produce(mode, x, y, w, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)

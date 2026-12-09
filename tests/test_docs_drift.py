@@ -95,14 +95,13 @@ def test_every_documented_default_matches_the_code(cls):
         assert stated == actual, f"`{cls.__name__}.{name}`: documented {stated!r}, code {actual!r}"
 
 
-def test_run_arguments_are_documented():
-    params = inspect.signature(nmi.run).parameters
+def test_the_arguments_of_mi_are_documented():
+    """The table of mi() holds every argument of mi() but its two signals and the groups of settings."""
+    params = inspect.signature(nmi.mi).parameters
     config_args = {'preprocessing', 'model', 'training', 'split', 'estimator', 'output'}
-    # A leading underscore marks an argument the library passes to itself.
-    run_args = {n for n, p in params.items()
-                if p.kind is not p.VAR_KEYWORD and not n.startswith('_')} - config_args
-    assert set(TABLES['run']) == run_args
-    for name, cell in TABLES['run'].items():
+    run_args = {n for n, p in params.items() if p.kind is not p.VAR_KEYWORD} - config_args - {'x', 'y'}
+    assert set(TABLES['mi']) == run_args
+    for name, cell in TABLES['mi'].items():
         stated = _literal(cell)
         if stated is not _MISSING:
             assert stated == params[name].default, name
@@ -114,9 +113,9 @@ def test_every_argument_of_a_measurement_is_documented_with_its_default(function
     default of the signature. The signals and the shared arguments are documented once for every function."""
     from neural_mi.quantities import SHARED
     parameters = inspect.signature(function).parameters
-    # The window of a call is documented once, in the table of run().
+    # The window of a call is documented once, in the table of mi().
     own = {name: p for name, p in parameters.items()
-           if name not in {s.name for s in SHARED} | {'x', 'y'} | set(TABLES['run'])}
+           if name not in {s.name for s in SHARED} | {'x', 'y'} | set(TABLES['mi'])}
     documented = TABLES.get(function.__name__, {})
     assert set(documented) == set(own), function.__name__
     for name, cell in documented.items():

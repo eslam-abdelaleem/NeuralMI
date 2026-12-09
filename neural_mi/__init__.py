@@ -1,4 +1,4 @@
-# Expose the main run function and other key components at the top level
+# The public functions, the groups of settings and the records of a signal at the top level
 __version__ = "1.0.0"
 
 # Silence tqdm's "IProgress not found" warning, which a notebook without
@@ -8,7 +8,6 @@ import warnings as _warnings
 from tqdm import TqdmWarning as _TqdmWarning
 _warnings.filterwarnings("ignore", message="IProgress not found", category=_TqdmWarning)
 
-from .engine import run
 from .config import (
     Model, Training, Split, Estimator, Output, Preprocessing,
     Rigorous, Permutation, Continuous, Spikes, Categorical,
@@ -37,7 +36,6 @@ from . import visualize
 
 
 __all__ = [
-    'run',
     'Model', 'Training', 'Split', 'Estimator', 'Output', 'Preprocessing',
     'Rigorous', 'Permutation', 'Continuous', 'Spikes', 'Categorical',
     'Results',

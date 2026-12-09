@@ -9,8 +9,7 @@
 
 ## A first estimate
 
-Every analysis goes through `nmi.run()` with a `mode` that selects the
-quantity. The simplest mode gives a single estimate.
+Each quantity has a function of its own, such as `nmi.mi()`. The simplest call gives a single estimate.
 
 ```{include} ../../README.md
 :start-after: <!-- quickstart-start -->

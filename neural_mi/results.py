@@ -169,7 +169,7 @@ SUMMARIES = {
 
 @dataclass
 class Results:
-    """The outcome of one call to :func:`neural_mi.run` or a named quantity.
+    """The outcome of one call of a public function, such as :func:`neural_mi.mi`.
 
     Attributes
     ----------
@@ -308,8 +308,8 @@ class Results:
         for later analyses come from running the chosen configuration again.
         """
         if not self.view.get('ranks'):
-            raise ValueError(f"best ranks the configurations of an estimate (mode='estimate'). This result is "
-                             f"mode='{self.mode}'.")
+            raise ValueError("best ranks the configurations of an estimate. This result comes from another "
+                             "analysis.")
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
             raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "
@@ -526,8 +526,8 @@ class Results:
             return ax
 
         if figure is None:
-            raise NotImplementedError(f"Plotting is not implemented for mode='{self.mode}'.")
-        cid = self._one_config(config_id, f"Results.plot() for mode='{self.mode}'")
+            raise NotImplementedError("Results.plot() draws no figure for this result.")
+        cid = self._one_config(config_id, "Results.plot()")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
         runs = self.runs[self.runs['config_id'] == cid] if self.runs is not None else None
         panel = SimpleNamespace(cid=cid, row=row, runs=runs, entry=self.details.get(cid, {}),
@@ -566,7 +566,8 @@ class Results:
             raise ValueError("results_list must contain at least two Results objects to compare.")
         modes = [r.mode for r in results_list]
         if len(set(modes)) > 1:
-            raise ValueError(f"All Results objects must share the same mode. Found: {modes}.")
+            raise ValueError(f"compare() takes the results of one analysis. These come from "
+                             f"{', '.join(sorted(set(modes)))}.")
         if labels is None:
             labels = [f"Result {i}" for i in range(len(results_list))]
         if len(labels) != len(results_list):

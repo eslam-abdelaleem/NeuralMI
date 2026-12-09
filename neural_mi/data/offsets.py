@@ -9,7 +9,7 @@ stream on one grid of rows one step wide that tile time
 (:func:`one_step_series`). A row of that grid without a sample of its own is
 missing (:class:`MissingRows`), and a row of a quantity that reads a missing row
 is dropped. The rows a spec builds carry their geometry
-(:func:`spec_geometry`), which :func:`neural_mi.run` records for everything
+(:func:`spec_geometry`), which :func:`neural_mi.engine.run` records for everything
 that depends on the rows' time order (:mod:`neural_mi.data.rows`).
 """
 import dataclasses
@@ -263,10 +263,10 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
 
     Every quantity in the temporal taxonomy is ``I(A; B | C)`` under a
     different choice of which processes and time offsets go into each group.
-    This turns such a choice into the three arrays :func:`neural_mi.run`
+    This turns such a choice into the three arrays :func:`neural_mi.engine.run`
     consumes. Every named quantity defined by time offsets builds its rows
     here, and :func:`neural_mi.offset_quantity` runs any other spec the same
-    way, with the rows' geometry, which arrays passed to :func:`neural_mi.run`
+    way, with the rows' geometry, which arrays passed to :func:`neural_mi.engine.run`
     by hand do not carry.
 
     Offsets are in time bins relative to a common reference: negative is past,
@@ -328,10 +328,10 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     ...         'B': [('y', 0)],
     ...         'C': [('y', s) for s in range(-10, 0)]}
 
-    With ``C`` empty the pair goes to ``run(mode='estimate')``. With ``C``
-    populated it goes to ``run(mode='conditional', conditional=Conditional(
-    w_data=c))``, whose joint term reads the pair (A, C): the groups generally
-    have different window lengths, and each part keeps its own.
+    With ``C`` empty the pair is one MI estimate. With ``C`` populated the
+    quantity is a difference of two estimates. Its joint term reads the pair
+    (A, C). The groups generally have different window lengths, and each part
+    keeps its own.
     """
     if 'A' not in spec or 'B' not in spec:
         raise ValueError(f"spec needs both 'A' and 'B' keys, got {sorted(spec)}.")

@@ -38,7 +38,7 @@ from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Preprocessing,
-    Rigorous, Permutation, check_form, SIGNALS,
+    Rigorous, Permutation, SIGNALS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of, named
@@ -572,13 +572,14 @@ def run(
     x_data: Union[np.ndarray, torch.Tensor, List],
     y_data: Optional[Union[np.ndarray, torch.Tensor, List]] = None,
     *,
-    mode: str = 'estimate',
     # The quantity that a named function sets (analysis.quantity.Quantity). No page documents it.
     _quantity: Optional[Union[str, Quantity]] = None,
     # The procedure that the function of a measurement runs (a key of analysis.modes.MODES, such as
     # 'dimensionality'), with its settings, the arguments of that function. No page documents them.
     _procedure: Optional[str] = None,
     _settings: Optional[Dict[str, Any]] = None,
+    # The public function that the call called, which a message names. No page documents it.
+    _function: Optional[str] = None,
     preprocessing: Optional[Preprocessing] = None,
     model: Optional[Model] = None,
     training: Optional[Training] = None,
@@ -601,12 +602,12 @@ def run(
     device: Optional[str] = None,
     permutation: Union[bool, Permutation] = False,
 ) -> Results:
-    """Unified entry point for all NeuralMI analyses (config-based API).
+    """The engine of every public function of the package.
 
-    Parameters are grouped into a small set of typed config objects (see
-    :mod:`neural_mi.config`). Every config is optional. Omitted configs and unset fields fall back to the defaults in
-    :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`. A call takes each config as an
-    object of its class (:func:`neural_mi.config.check_form`).
+    Each public function, such as :func:`neural_mi.mi`, checks its call and calls this function with the quantity
+    or the procedure that it asks for. The package does not export this function. Every config is optional.
+    Omitted configs and unset fields fall back to the defaults in :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`.
+    The procedure of the call follows from the function that was called and from ``pairwise``.
 
     Parameters
     ----------
@@ -625,11 +626,6 @@ def run(
         the samples of a recording, so the chunks of the ladder are contiguous and the leak
         checks of the split apply. On the same arrays and seed the two calls can differ with a
         random split and an evaluation subset.
-    mode : {'estimate'}, default='estimate'
-        The analysis to run. Each quantity has a function of its own, such as
-        :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`, and so do
-        the two measurements :func:`neural_mi.dimensionality` and
-        :func:`neural_mi.coding_precision`.
     preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
         e.g. ``Preprocessing(channel='zscore')``. Recorded in
@@ -709,30 +705,13 @@ def run(
     Returns
     -------
     neural_mi.results.Results
-
-    Examples
-    --------
-    >>> import neural_mi as nmi
-    >>> from neural_mi import Model, Training, Split, Rigorous
-    >>> results = nmi.run(
-    ...     x_raw, y_raw, window_size=1,
-    ...     model=Model(embedding_dim=16, hidden_dim=64),
-    ...     training=Training(batch_size=128),
-    ...     split=Split(mode='random'),
-    ...     rigorous=Rigorous(confidence_level=0.68),
-    ...     n_workers=4, seed=42,
-    ... )
     """
     started = time.time()
-    for name, value in (('preprocessing', preprocessing), ('model', model),
-                        ('training', training), ('split', split), ('estimator', estimator), ('output', output),
-                        ('rigorous', rigorous), ('permutation', permutation)):
-        check_form('run', name, value)
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
     with call_verbosity(verbose), collect_repeats(), one_call():
         call = resolve_call(
-            x_data, y_data, mode=mode, quantity=_quantity, preprocessing=preprocessing,
+            x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
             correction=correction, procedure=_procedure, procedure_settings=_settings,
             window={k: v for k, v in (('window_size', window_size), ('step_size', step_size),
@@ -805,6 +784,8 @@ class Call:
     equalize_rows: bool = False
     # The values that a part of a preparation grid holds fixed, or None for the whole call.
     grid_part: Optional[Dict[str, Any]] = None
+    # The public function that the call called, which a message names (analysis.modes.named).
+    function: Optional[str] = None
 
     def data(self, name: str):
         """The data of the stream ``name``, or None when the call has no such stream."""
@@ -815,37 +796,34 @@ class Call:
         return self.streams['x'] if 'x' in self.streams else next(iter(self.streams.values()))
 
 
-def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, training, split,
+def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, split,
                  estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int,
                  warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
                  permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False,
                  pairwise: Any = False, procedure: Optional[str] = None,
                  procedure_settings: Optional[Dict[str, Any]] = None,
-                 window: Optional[Dict[str, Any]] = None) -> Call:
+                 window: Optional[Dict[str, Any]] = None, function: Optional[str] = None) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
     Each config is read through ``settings()``. The fields of the shared configs are base settings. The record of a
     signal says how its stream is read, and its channel names label the result. ``correction`` asks for
     the rigorous correction in every analysis that accepts it. ``procedure`` is the procedure that the function of
-    a measurement runs in place of ``mode``, with ``procedure_settings``, the arguments of that function. A
-    quantity defined by time offsets takes its windows from the call.
+    a measurement runs, with ``procedure_settings``, the arguments of that function. Without it the procedure is the
+    pairs of channels with ``pairwise`` and the estimate otherwise. ``function`` is the public function of the call,
+    which a message names. A quantity defined by time offsets takes its windows from the call.
     The checks that read the call as a whole run here: the grid, the requests that the analysis refuses, the
     estimator, the permutation test and custom split indices.
     """
-    # A procedure that an argument or a function asks for, such as the pairs of channels (pairwise) or
-    # dimensionality(), is no mode of a call.
-    modes = [name for name, spec in MODES.items() if spec.argument is None and spec.function is None]
+    # The procedure of the call: the one that the function of a measurement asks for, the one that pairwise= asks
+    # for, or else the estimate, the procedure that no argument and no function asks for.
     if procedure is not None:
         mode = procedure
-    elif mode not in modes:
-        raise ValueError(f"Unknown mode: '{mode}'. Expected one of: {', '.join(repr(m) for m in modes)}.")
-    pairs = _pairs_of(pairwise)
-    if pairwise is not False:
-        if MODES[mode].analysis != 'estimate':
-            raise ValueError(f"pairwise= is not available for {named(mode)}. It estimates the quantity of the call "
-                             f"for pairs of channels.")
+    elif pairwise is not False:
         mode = next(name for name, spec in MODES.items() if spec.argument == 'pairwise')
+    else:
+        mode = next(name for name, spec in MODES.items() if spec.argument is None and spec.function is None)
+    pairs = _pairs_of(pairwise)
     if model is not None:
         check_custom_critic(model.custom_critic)
     if preprocessing is not None:
@@ -858,7 +836,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, t
     _check_estimator_params(estimator)
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
-            f"{named(mode)} reads the embeddings of a trained critic, and estimator='{estimator.name}' "
+            f"{named(mode, function)} reads the embeddings of a trained critic, and estimator='{estimator.name}' "
             f"trains none. Use a critic estimator ('infonce' or 'smile')."
         )
     spec = MODES[mode]
@@ -885,9 +863,10 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, t
     own = {name: value for name, value in given_mode.items()
            if name in spec.settings and name not in RIGOROUS_SETTINGS and name != 'rigorous'}
     _check_grid(mode, grid, model, training, output, split, estimator,
-                quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several)
+                quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
+                function=function)
     _check_requests(mode, model, output, grid, y_data is not None or kind.offsets is not None,
-                    permutation is not None, corrected, several_terms=len(kind.terms) > 1)
+                    permutation is not None, corrected, several_terms=len(kind.terms) > 1, function=function)
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
     # quantities built on them) are separate trainings. They train and evaluate on the same rows only because
@@ -949,7 +928,8 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, t
                             rigorous=corrected,
                             # A lag of the call shifts X, and the lagged split of dimensionality() shifts one half.
                             lag=own.get('channel_split_method') == 'lagged' or 'lag' in (grid or {}),
-                            by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters))
+                            by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters),
+                            function=function)
 
     # A stream that a record or the window of the call describes counts as described by the caller.
     by_record = {key for name in described for key in _READING_KEYS.get(name, ())
@@ -973,7 +953,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, preprocessing, model, t
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
-                warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows))
+                warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows), function=function)
 
 
 def _run(call: Call) -> Results:
@@ -1085,7 +1065,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     processor_of = {'x': processor_type_x, 'y': processor_type_y, 'w': w_processor_type}
     if not offsets:
         prepared = _prepare_streams(OrderedDict(x=x_data, y=y_data, w=w_data), processor_of, call.preprocessing,
-                                    quantity=named(call.mode), rate=False, check=True,
+                                    quantity=named(call.mode, call.function), rate=False, check=True,
                                     encoder_scales=_encoders_scale(settings))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every mode cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under shift_windows
@@ -1111,7 +1091,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         if reads_w and w_data is None:
             raise ValueError(f"{kind.label} needs a third stream W, and this call gives none.")
         if y_data is None:
-            refuse(call.mode, 'without_y', 'A call without y_data')
+            refuse(call.mode, 'without_y', 'A call without y_data', function=call.function)
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
         # A task keeps one of those rows in every phase when a stride thins them and they shift.
         if windowed:

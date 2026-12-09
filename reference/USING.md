@@ -534,7 +534,7 @@ The terms of a difference quantity (conditional MI, transfer entropy, interactio
 
 A script that runs with `n_workers` above 1 needs a `__main__` guard. The
 workers start by re-importing the module that launched them, so a top-level
-`nmi.run(...)` would run again in every worker.
+`nmi.mi(...)` would run again in every worker.
 
 ```python
 if __name__ == '__main__':
@@ -951,7 +951,7 @@ spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
 r = nmi.offset_quantity({'x': x, 'y': y}, spec, stride=1)
 ```
 
-Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.params['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.offsets.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.run()` by hand, the library does not know that they are in time order.
+Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.params['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.offsets.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order.
 
 ---
 

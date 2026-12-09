@@ -145,7 +145,7 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_safety.py` | safety-critical regressions: shape errors, defaults, clamping warnings, the NaN-streak `TrainingError` and its `nan_streak`, a sweep that goes on when one network fails to train, sweep guards, and the mode/option combinations that are defined but easy to leave unexercised |
-| `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through `nmi.run` |
+| `test_validation.py` | `ParameterValidator` on records of a call and `DataValidator`, plus integration-level checks through the public functions |
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
 | `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line |
 | `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line, and a warning about a setting shown once with any number of workers |

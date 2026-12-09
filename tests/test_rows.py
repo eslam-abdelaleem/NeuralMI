@@ -94,7 +94,7 @@ class TestEveryBuilderRecordsItsRows:
     def test_rows_passed_in_built_are_not_known_to_be_in_time_order(self):
         rng = np.random.default_rng(1)
         x = rng.standard_normal((300, 2, 5)).astype(np.float32)
-        result, _ = _quiet(nmi.run, x, x + rng.standard_normal(x.shape).astype(np.float32))
+        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32))
         assert _recorded(result) == set()
 
 
@@ -170,7 +170,7 @@ class TestRigorousChunks:
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
-        result, _ = _quiet(nmi.run, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
+        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
         assert set(result.runs['chunking_mode']) == {'permuted'}
 
 
@@ -272,7 +272,7 @@ class TestShiftingRowsAStrideThins:
         training = nmi.Training(n_epochs=2, batch_size=16)
         window = {key: params[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params}
         clock = {key: value for key, value in params.items() if key not in window}
-        _, messages = _quiet(nmi.run, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
+        _, messages = _quiet(nmi.mi, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
                              training=training)
         assert any('Blocked split may leak' in m for m in messages)
 

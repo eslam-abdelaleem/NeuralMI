@@ -99,13 +99,6 @@ def test_the_function_of_a_procedure_takes_its_settings_with_their_defaults(name
         assert parameters[key].default == expected, (name, key)
 
 
-def test_run_takes_no_mode_that_an_argument_or_a_function_asks_for():
-    for name, mode in MODES.items():
-        if mode.argument is not None or mode.function is not None:
-            with pytest.raises(ValueError, match=f"Unknown mode: '{name}'"):
-                nmi.run([[1.0]], [[1.0]], mode=name)
-
-
 @pytest.mark.parametrize('name', list(MODES))
 def test_every_declaration_is_complete(name):
     mode = MODES[name]

@@ -43,7 +43,6 @@ names
   predictive_information (function)
   preprocessing (module)
   results (module)
-  run (function)
   set_verbosity (function)
   transfer_entropy (function)
   validation (module)
@@ -385,36 +384,6 @@ functions
     device=None
     verbose=None
     show_progress=True
-  )
-  run(
-    x_data
-    y_data=None
-    *
-    mode='estimate'
-    _quantity=None
-    _procedure=None
-    _settings=None
-    preprocessing=None
-    model=None
-    training=None
-    split=None
-    estimator=None
-    output=None
-    sweep_grid=None
-    window_size=None
-    step_size=None
-    step_fraction=None
-    rigorous=False
-    lag=0
-    equalize_rows=False
-    pairwise=False
-    n_workers=1
-    warn_networks_above=100
-    seed=None
-    verbose=None
-    show_progress=True
-    device=None
-    permutation=False
   )
   set_verbosity(
     level

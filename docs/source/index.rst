@@ -26,8 +26,8 @@ dimensions that carry exactly four bits. NeuralMI comes close to the four bits
 with fewer samples than channels. On the same data, KSG stays far below them
 and barely changes as the number of samples grows.
 
-Every analysis goes through the one function ``nmi.run()`` with a ``mode`` that
-selects the quantity.
+Each quantity has a function of its own, such as ``nmi.mi()`` and
+``nmi.transfer_entropy()``.
 
 Where to start
 --------------

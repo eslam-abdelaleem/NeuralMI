@@ -39,8 +39,8 @@ class TestEstimators:
     def test_estimator_accuracy_on_known_data(self, estimator_name):
         """Each estimator recovers a known ground-truth MI through the real API.
 
-        This goes through `nmi.run()`, the configuration the library produces.
-        Through `nmi.run()` SMILE is stable across 8 data draws.
+        This goes through `nmi.mi()`, the configuration the library produces.
+        Through `nmi.mi()` SMILE is stable across 8 data draws.
 
         Tolerance measured, not guessed: with the default model and training,
         InfoNCE lands in 2.08-2.12 and SMILE in 1.85-1.89 over three seeds
@@ -63,7 +63,7 @@ class TestEstimators:
     def test_smile_estimator_with_clip_param_full_pipeline(self):
         """
         Tests that the 'smile' estimator's 'clip' parameter is correctly
-        used within the full nmi.run pipeline.
+        used within the full nmi.mi pipeline.
         """
         x_data, y_data = nmi.generators.generate_correlated_gaussians(n_samples=1000, dim=5, mi=3.0)
 

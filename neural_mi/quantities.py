@@ -2,8 +2,8 @@
 """The functions of the quantities. Each quantity is a function of its own.
 
 Every function builds the request of its quantity (:class:`~neural_mi.analysis.quantity.Quantity`) and calls the
-entry of the engine, :func:`neural_mi.run`. The engine returns a :class:`~neural_mi.results.Results`. No function
-adds estimation logic of its own.
+engine (:func:`neural_mi.engine.run`, which the package does not export). The engine returns a
+:class:`~neural_mi.results.Results`. No function adds estimation logic of its own.
 
 The functions split by whether the quantity has a conditioning set:
 
@@ -112,7 +112,7 @@ _CHECKS_DOC = """    rigorous : bool or Rigorous, default=False
 _SETTINGS_DOC = """    preprocessing, model, training, split, estimator, output : objects of their classes, optional
         The groups of settings: the transforms of the streams, the networks, their training, the split of the
         rows, the estimator and the output. Each is an object of its class, as in
-        ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. :func:`neural_mi.run`
+        ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. ``reference/PARAMETERS.md``
         describes each group.
     sweep_grid : dict, optional
         Setting names mapped to the values to run. Every combination of values is one configuration, and
@@ -217,7 +217,8 @@ def _named(function):
             if key not in grid_keys(name):
                 raise refuse(grid_place(name), key)
         bound.apply_defaults()
-        return function(*bound.args, **bound.kwargs)
+        # The engine names the function of the call in its messages.
+        return function(*bound.args, **bound.kwargs, _function=name)
 
     checked.__signature__ = signature
     checked.__doc__ = (function.__doc__ or '').rstrip() + '\n' + (

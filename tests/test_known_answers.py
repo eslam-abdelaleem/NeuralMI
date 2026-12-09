@@ -78,7 +78,7 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     thousandth of it."""
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
-    values = [_quiet(nmi.run, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel='zscore'),
+    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel='zscore'),
                      split=nmi.Split(mode='random'), seed=0).mi_estimate
               for scale in (1.0, 1e3, 1e-3)]
     # The three scales reach the network as the same values up to float rounding,
@@ -141,7 +141,7 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
     together. The process is stationary, so the exact block MI holds at every placement."""
     g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, d=1, phi=0.9, coupling=1.0, seed=0)
     data = g.sample(3000 * 8, seed=0)
-    r = _quiet(nmi.run, data['x'], data['y'], window_size=5, step_size=8, seed=0)
+    r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
     exact = g.block_mi(5)
     assert abs(r.mi_estimate - exact) < 0.25 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
 
@@ -157,7 +157,7 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     the exact value, and is_reliable was True. Without them too few values of gamma are left."""
     x, y = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
-    r = _quiet(nmi.run, x, y, rigorous=True, split=nmi.Split(mode='random'), seed=0)
+    r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(mode='random'), seed=0)
     fit = r.runs.iloc[0]
     assert not fit['is_reliable'] and not fit['enough_gamma_points']
     assert fit['zero_rungs'] + fit['unresolved_rungs'] >= sum(range(5, 11))

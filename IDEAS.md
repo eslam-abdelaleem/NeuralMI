@@ -56,7 +56,7 @@ keyed by the names the library already reports in
 | interaction | `mi_xw_y`, `mi_x_y`, `mi_w_y` |
 
 ```python
-nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=w),
+nmi.interaction_information(x, y, w,
         model=Model(hidden_dim=128, dropout=0.1),
         terms={'mi_x_y': {'model': Model(hidden_dim=64, dropout=0.2)},
                'mi_w_y': {'training': Training(learning_rate=1e-5)}})

@@ -1,22 +1,10 @@
 API reference
 =============
 
-The ``run()`` function
-----------------------
-
-``run()`` is the entry point for every analysis. It prepares the data, trains
-the networks and assembles the ``Results`` for the chosen ``mode``.
-
-.. autofunction:: neural_mi.run
-
 Configuration objects
 ---------------------
 
-Every call to ``run()`` is configured with grouped, typed dataclasses. The
-shared configs apply to every mode, and each per-mode config carries the options
-of one analysis mode. All are importable from ``neural_mi``, as in
-``from neural_mi import Model, Training``. :doc:`PARAMETERS` describes every
-field with its default.
+Every function is configured with grouped, typed dataclasses. The shared configs apply to every function. All are importable from ``neural_mi``, as in ``from neural_mi import Model, Training``. :doc:`PARAMETERS` describes every field with its default.
 
 Shared configs:
 
@@ -32,18 +20,15 @@ The records of a signal:
 .. autoclass:: neural_mi.Spikes
 .. autoclass:: neural_mi.Categorical
 
-Per-mode configs:
+The steps:
 
 .. autoclass:: neural_mi.Rigorous
+.. autoclass:: neural_mi.Permutation
 
 Named quantities (``quantities``)
 ---------------------------------
 
-Functions for the standard information-theoretic quantities. Each names its
-quantity and calls ``run()``, so every one takes the keyword arguments of
-``run()`` and returns the same ``Results``. None adds
-estimation logic of its own. All are importable from ``neural_mi``, as in
-``from neural_mi import transfer_entropy``.
+Functions for the standard information-theoretic quantities. Each names its quantity and returns a ``Results``. Every function takes the groups of settings and the arguments that :doc:`PARAMETERS` lists. None adds estimation logic of its own. All are importable from ``neural_mi``, as in ``from neural_mi import transfer_entropy``.
 
 A quantity's own parameter (``k``, ``history_window``, ``window_size``, ``h``,
 ``half_width``) takes a scalar or an iterable. An iterable runs every value, in
@@ -61,7 +46,7 @@ explains how to read it before quoting a small value.
 The ``Results`` object
 ----------------------
 
-Every call to ``run()`` and every named quantity returns a ``Results``.
+Every function of a quantity and every measurement returns a ``Results``.
 ``runs`` holds one row per repeat, ``dataframe`` one row per configuration and
 axis value, ``mi_estimate`` the headline when there is exactly one such row,
 ``details`` the structured diagnostics of each configuration, and ``params`` the

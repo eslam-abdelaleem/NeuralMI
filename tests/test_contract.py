@@ -69,8 +69,8 @@ MODES = list(DECLARED) + list(FUNCTIONS)
 
 def _call(mode, x, y, w, **kwargs):
     """A call of the analysis ``mode``: a function, the function of its procedure (``Mode.function``), an
-    estimate with the argument that asks for the procedure (``Mode.argument``, as pairwise=True), or run() with
-    the mode."""
+    estimate with the argument that asks for the procedure (``Mode.argument``, as pairwise=True), or mi() for the
+    estimate."""
     if mode in FUNCTIONS:
         return FUNCTIONS[mode](x, y, w, **kwargs)
     spec = DECLARED.get(mode)
@@ -78,7 +78,7 @@ def _call(mode, x, y, w, **kwargs):
         return getattr(nmi, spec.function)(x, y, **kwargs)
     if spec is not None and spec.argument is not None:
         return nmi.mi(x, y, **{spec.argument: True}, **kwargs)
-    return nmi.run(x, y, mode=mode, **kwargs)
+    return nmi.mi(x, y, **kwargs)
 # Combinations that must refuse, with the message that says why.
 REFUSED = {
     ('dimensionality', 'repeats'): "n_restarts",

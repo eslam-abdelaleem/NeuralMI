@@ -29,7 +29,7 @@ def _build(name, **kwargs):
 
 
 class TestBuildDecoderDispatch:
-    """Unit-level: build_decoder's string dispatch, independent of nmi.run()."""
+    """Unit-level: build_decoder's string dispatch, independent of nmi.mi()."""
 
     def test_cnn_key_dispatches_to_cnn1d_decoder(self):
         """'cnn' is the real embedding_model name (see ALLOWED_VALUES); 'cnn1d' is not."""
@@ -90,7 +90,7 @@ def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
 
 
 class TestUseDecoderEndToEnd:
-    """End-to-end: use_decoder=True through nmi.run(), first-batch shapes."""
+    """End-to-end: use_decoder=True through nmi.mi(), first-batch shapes."""
 
     def test_cnn_embedding_use_decoder_trains_without_crashing(self):
         rng = np.random.default_rng(0)

@@ -1,5 +1,5 @@
 # neural_mi/config.py
-"""Typed configuration objects for :func:`neural_mi.run`.
+"""Typed configuration objects of the public functions of the package.
 
 These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,

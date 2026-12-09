@@ -771,6 +771,8 @@ unknown argument does, no message of the package names `mode` or `run` (principl
 "nmi\.run(" --include=*.py --include=*.md --include=*.ipynb .` shows nothing outside `plan/` and
 `CHANGELOG.md`.
 
+**As executed.** `run` left `neural_mi/__init__.py` and `__all__`. The engine keeps the function under its name in `neural_mi.engine`, without the argument `mode`. Each public function passes its name to the engine through the private argument `_function` (`quantities._named`), so a message names the function that was called. `modes.named` names an estimate by that function, as in `transfer_entropy()`. Item 3 had little left after A-02, A-03 and A-12. The engine read the record of a mode in 4 lines, where the plan counted 33 in `run.py`. The check of `mode` against the declared modes and the refusal of `pairwise` for a measurement went, because no call can write them. The engine no longer checks the form of the groups, because every function checks them under its own name. The docstring of the engine function shows no call. The tests that called `nmi.run` call the functions, and `test_run_takes_no_mode_that_an_argument_or_a_function_asks_for` went with `mode`. The search of Done when still finds one line of `paper.md` and stored outputs of cells of tutorials 01, 02, 04 and 05. P-13 updates the examples of `paper.md` (its item 5) and replaces the outputs when it runs the notebooks (rule 7). `Results.mode` and the repr of a result keep the word until A-07. `reference/USING.md` presents the modes until P-13 rewrites it. No number of the snapshot changed.
+
 ### A-14 Repeats are a setting of the run
 
 **Decided.** The owner decided this on 4 Dec 2026, in the fourth answer.

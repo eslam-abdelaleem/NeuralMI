@@ -59,9 +59,8 @@ WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
 
 def grid_keys(function: str) -> Tuple[str, ...]:
     """The keys that a sweep grid of ``function`` takes: the repeats, a setting of the schema, a setting of a signal,
-    the window of a function that cuts windows and an argument of the quantity of ``function``. ``function`` is
-    ``'run'`` for a call of :func:`neural_mi.run`. A key that a call must write elsewhere is refused later, with a
-    message of its own."""
+    the window of a function that cuts windows and an argument of the quantity of ``function``. ``'run'`` gives
+    the keys of every grid. A key that a call must write elsewhere is refused later, with a message of its own."""
     cuts = function == 'run' or 'window_size' in FUNCTIONS.get(function, ())
     signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
                     if cuts or name not in WINDOW_KEYS)
@@ -168,8 +167,8 @@ def estimator_place(estimator: str) -> Place:
 
 
 def grid_place(function: str) -> Place:
-    """The keys of a sweep grid of ``function``, or of :func:`neural_mi.run` for ``'run'``. An argument of the
-    function itself is a key of its grid, so no function is left out of the functions that take a name."""
+    """The keys of a sweep grid of ``function``. An argument of the function itself is a key of its grid, so no
+    function is left out of the functions that take a name."""
     return Place(f"sweep_grid of {function}() takes no key `{{name}}`.", grid_keys(function),
                  "reference/PARAMETERS.md lists the settings that a grid can vary.")
 
