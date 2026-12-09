@@ -43,7 +43,7 @@ def _quietly(call):
         return call()
 
 
-@pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': nmi.Lag(lag_range=[0, 2])}),
+@pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': [0, 2]}),
                                           ('conditional', {})])
 def test_a_processor_grid_checks_the_rows_of_each_setting(checked, mode, config):
     processing = nmi.Processing(x='continuous', x_params={'window_size': 5})
@@ -51,9 +51,10 @@ def test_a_processor_grid_checks_the_rows_of_each_setting(checked, mode, config)
     if mode == 'conditional':
         _quietly(lambda: nmi.conditional_mi(X, Y, given=W, sweep_grid=grid, processing=processing, **QUICK))
     else:
-        _quietly(lambda: nmi.run(X, Y, mode=mode, sweep_grid=grid, processing=processing, **config, **QUICK))
+        _quietly(lambda: nmi.mi(X, Y, sweep_grid=grid, processing=processing, **config, **QUICK))
+    # A list of lags prepares every window at every lag.
     counts = [n for n, _ in checked]
-    assert len(counts) == 2 and counts[0] > counts[1] > 0
+    assert len(counts) == (4 if mode == 'lag' else 2) and counts[0] > counts[1] > 0
 
 
 @pytest.mark.parametrize('route', ['series', 'processing'])

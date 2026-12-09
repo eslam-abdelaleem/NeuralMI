@@ -121,10 +121,10 @@ class TestEveryPathReadsTheSameSettings:
     def test_a_lag_scan_reads_y_in_xs_units(self):
         x, y, _ = _streams()
         training = nmi.Training(n_epochs=2, batch_size=32)
-        lags = nmi.Lag(lag_range=[0.0, 0.05])
-        inherited = _run(x, y, mode='lag', lag=lags, training=training,
+        lags = [0.0, 0.05]
+        inherited = _run(x, y, lag=lags, training=training,
                          processing=nmi.Processing(x='continuous', x_params=_X_PARAMS))
-        explicit = _run(x, y, mode='lag', lag=lags, training=training,
+        explicit = _run(x, y, lag=lags, training=training,
                         processing=nmi.Processing(x='continuous', x_params=_X_PARAMS, y='continuous',
                                                   y_params=_X_PARAMS))
         _same(inherited, explicit)

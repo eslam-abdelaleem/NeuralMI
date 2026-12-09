@@ -11,17 +11,14 @@ their own modules. They are module-level functions, so that a permutation trial 
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
-import numpy as np
-
 from neural_mi.analysis.dimensionality import (_dimensionality, _prepare_dimensionality,
                                                check_dimensionality_settings, mode_defaults as dimensionality_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
-from neural_mi.analysis.lag import _prepare_lag, check_lag_settings, produce_lag
 from neural_mi.analysis.pairwise import _prepare_pairwise, produce_pairwise
 from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
-from neural_mi.config import Dimensionality, Lag, Pairwise, Precision
+from neural_mi.config import Dimensionality, Pairwise, Precision
 from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 
@@ -58,8 +55,6 @@ class Mode:
     analysis: str = 'estimate'
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
-    # It windows inside each training task.
-    windows_in_task: bool = False
     # It reads a trained critic, which a nonparametric estimator does not train.
     reads_critic: bool = False
     # It reads the critic's embedding of each side.
@@ -97,12 +92,6 @@ MODES: Dict[str, Mode] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
     'estimate': Mode(produce_estimates, ranks=True, figure='training', overlay='training', summary='sweep'),
-    'lag': Mode(produce_lag, config=Lag, analysis='lag', axis=('lag',),
-                settings={**_WORKERS, 'lag_range': {'type': (range, list, np.ndarray), 'required': True},
-                          'equalize_n': {'type': bool, 'default': False}}, sets_itself={'lag': "Lag(lag_range=...)"},
-                windows_in_task=True,
-                prepare=_prepare_lag, check=check_lag_settings, figure='axis_curve', groups_by_axis=True,
-                axis_is_networks=True),
     'precision': Mode(produce_precision, config=Precision, analysis='precision', axis=('tau',),
                       settings={**_WORKERS, 'tau_grid': {'type': list, 'required': True},
                                 # corrupt_target: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
@@ -245,7 +234,6 @@ _NO_NULL = 'its curve has no null distribution'
 # What each analysis accepts. USING.md shows the table, and tests/test_mode_registry.py checks it.
 ANALYSES: Dict[str, Accepts] = {
     'estimate': Accepts(),
-    'lag': Accepts(custom_split='it trains on copies of the data shifted by each lag'),
     'pairwise': Accepts(without_y=True),
     'dimensionality': Accepts(several_terms='it reads the embeddings of one critic', rigorous=_NO_LADDER,
                               permutation=_NO_NULL, without_y=True,
@@ -305,8 +293,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
         if settings.get('rigorous'):
             per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
                                 ['gamma_range'])
-        lags = settings.get('lag_range')
-        estimates_of_a_repeat = {'lag': len(lags) if lags is not None else 0, 'pairwise': n_pairs}.get(spec.analysis, 1)
+        estimates_of_a_repeat = n_pairs if spec.analysis == 'pairwise' else 1
     return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 
 
@@ -323,9 +310,9 @@ def produce(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     through here with the same arguments, except that a trial's `x` is moved in
     time (see :mod:`neural_mi.analysis.permutation`).
 
-    `ctx` carries the mode's own settings (``lag_range``, the rigorous fit
+    `ctx` carries the mode's own settings (``pairs``, the rigorous fit
     settings, ``history_window``, ...), prepared once by :func:`neural_mi.run`.
     """
     spec = MODES[mode]
     produced = spec.produce(mode, x, y, w, base_params, grid, ctx=ctx, to_bits=to_bits, n_workers=n_workers)
-    return {**produced, 'axis_keys': list(spec.axis)}
+    return {**produced, 'axis_keys': produced.get('axis_keys', list(spec.axis))}

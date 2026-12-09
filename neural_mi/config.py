@@ -5,8 +5,7 @@ These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
 :class:`Estimator`, :class:`Output`, :class:`Processing`, :class:`Preprocessing`)
 plus the two steps (:class:`Rigorous`, :class:`Permutation`) and one config per
-analysis mode of ``run()`` (:class:`Precision`, :class:`Lag`, :class:`Dimensionality`,
-:class:`Pairwise`).
+analysis mode of ``run()`` (:class:`Precision`, :class:`Dimensionality`, :class:`Pairwise`).
 
 Design notes
 ------------
@@ -34,7 +33,7 @@ from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
-    "Rigorous", "Permutation", "Precision", "Lag", "Dimensionality", "Pairwise",
+    "Rigorous", "Permutation", "Precision", "Dimensionality", "Pairwise",
     "check_form",
 ]
 
@@ -375,18 +374,6 @@ class Precision:
         return _non_none(self)
 
 
-@_group('lag')
-@dataclass
-class Lag:
-    """Parameters for ``mode='lag'`` temporal-offset sweep."""
-    lag_range: Optional[Any] = None
-    equalize_n: Optional[bool] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names."""
-        return _non_none(self)
-
-
 @_group('dimensionality')
 @dataclass
 class Dimensionality:
@@ -434,8 +421,7 @@ class Pairwise:
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
 GROUPS: Dict[str, type] = {'processing': Processing, 'preprocessing': Preprocessing, 'model': Model,
                            'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output,
-                           'precision': Precision, 'lag': Lag, 'dimensionality': Dimensionality,
-                           'pairwise': Pairwise}
+                           'precision': Precision, 'dimensionality': Dimensionality, 'pairwise': Pairwise}
 
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
 STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}

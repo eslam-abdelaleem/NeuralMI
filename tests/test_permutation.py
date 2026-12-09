@@ -11,7 +11,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.defaults import PERMUTATION_SETTINGS
-from neural_mi import Model, Training, Rigorous, Lag
+from neural_mi import Model, Training, Rigorous
 
 _MODEL = Model(embedding_dim=4, hidden_dim=16, n_layers=1)
 _TRAINING = Training(n_epochs=3, learning_rate=1e-3, batch_size=64, patience=2)
@@ -72,11 +72,11 @@ class TestPermutationTest:
 
     def test_every_lag_gets_its_own_null(self):
         x, y = _pair(0.5)
-        result = nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(-1, 2)), model=_MODEL, training=_TRAINING,
-                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
-        null = result.details[0]['null_distribution']
-        assert sorted(null) == [-1, 0, 1]
-        assert all(len(v) == 2 for v in null.values())
+        result = nmi.mi(x, y, lag=range(-1, 2), model=_MODEL, training=_TRAINING,
+                        permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
+        # Each lag is a configuration with a null of its own.
+        assert result.dataframe['lag'].tolist() == [-1, 0, 1]
+        assert all(len(result.details[c]['null_distribution']) == 2 for c in range(3))
         assert len(result.dataframe['p_value']) == 3
 
     def test_the_null_is_in_the_output_units(self):

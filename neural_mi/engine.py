@@ -20,7 +20,7 @@ from .analysis.grid import grid_settings, split_grid, split_preparation
 from collections import OrderedDict
 from collections.abc import Mapping
 
-from .data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
+from .data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, kept_rows, record_rows, row_geometry
 from neural_mi.analysis.lag import _shift_streams
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
@@ -38,7 +38,7 @@ from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, Precision, Lag, Dimensionality, Pairwise, check_form, LABELS,
+    Rigorous, Permutation, Precision, Dimensionality, Pairwise, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
@@ -158,9 +158,13 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
-    lagged = (_lagged_streams(call, prep_grid['lag'], bool(call.mode_settings.get('equalize_n')))
-              if 'lag' in prep_grid else {})
-    parts = []
+    lagged = {}
+    if 'lag' in prep_grid:
+        # The data of the call are checked before the lags move them in time (DataValidator(lagged=...)).
+        DataValidator(call.x_stream().data, call.data('y'), call.settings.get('processor_type_x'),
+                      call.settings.get('processor_type_y')).validate()
+        lagged = _lagged_streams(call, prep_grid['lag'], call.equalize_rows)
+    records = []
     for fixed in split_grid(prep_grid)[0]:
         settings = dict(call.settings)
         streams = OrderedDict(call.streams)
@@ -193,12 +197,59 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
         part = replace(call, settings=settings, streams=streams, grid=inner, grid_part=fixed,
                        quantity_parameters=parameters, mode_settings=dict(call.mode_settings),
                        rigorous=dict(call.rigorous) if call.rigorous is not None else None)
-        parts.append((fixed, _run(part)))
+        records.append((fixed, part))
+    if call.equalize_rows and len(records) > 1:
+        records = _equalized(records)
+    parts = [(fixed, _run(part)) for fixed, part in records]
     params = dict(parts[0][1].params)
     for key in ('processor_params_x', 'processor_params_y'):
         params[key] = call.settings.get(key)
     params['base_params'] = {**params.get('base_params', {}), **prep_grid}
     return merge_results(parts, full_grid, params)
+
+
+def _equalized(records):
+    """The parts of a preparation grid, each cut to the rows that the part with the fewest rows has
+    (``equalize_rows=True``). A part keeps its first rows, as a lag does.
+
+    Each part is counted on the plan of its rows (:func:`_estimate` with ``rows_only``), on a copy of its record.
+    The count trains nothing, keeps its messages to itself and leaves the random state as it found it, so the call
+    reads what the run reads.
+    """
+    counts = []
+    state = (random.getstate(), np.random.get_state(), torch.get_rng_state())
+    try:
+        with call_verbosity(False), warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            for _, part in records:
+                copy = replace(part, settings=dict(part.settings), mode_settings=dict(part.mode_settings),
+                               rigorous=dict(part.rigorous) if part.rigorous is not None else None)
+                counts.append(_estimate(copy, rows_only=True))
+    finally:
+        random.setstate(state[0])
+        np.random.set_state(state[1])
+        torch.set_rng_state(state[2])
+    least = min(counts)
+    logger.info(f"equalize_rows=True: every point of the grid keeps its first {least} rows, as many as the point "
+                f"with the fewest has.")
+    return [(fixed, replace(part, settings={**part.settings, ROWS_AT_MOST_KEY: least})) for fixed, part in records]
+
+
+def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
+    """The grid of a call with the lags of ``lag`` as the key ``'lag'``. A list asks for every lag of the list
+    and a number other than 0 for that lag, as ``sweep_grid={'lag': [...]}`` does. The two forms of one request
+    cannot be given together. A lag is a number of samples, or of seconds with a sample rate."""
+    lags = list(lag) if isinstance(lag, (list, tuple, range, np.ndarray)) else ([] if lag in (None, 0) else [lag])
+    given = lags or list((grid or {}).get('lag', []))
+    bad = [v for v in given if isinstance(v, bool) or not isinstance(v, (int, float, np.integer, np.floating))]
+    if bad:
+        raise ValueError(f"A lag is a number, and the call gives {bad[:5]}{'...' if len(bad) > 5 else ''}. Use "
+                         f"range(-10, 11), a list of integers or np.arange(...) for lags in seconds.")
+    if not lags:
+        return grid
+    if 'lag' in (grid or {}):
+        raise ValueError("lag=[...] and sweep_grid={'lag': [...]} ask for the same thing. Give the lags once.")
+    return {'lag': lags, **(grid or {})}
 
 
 def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
@@ -256,6 +307,14 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
     sample_rate = next((params.get('sample_rate') for params in (call.settings.get('processor_params_x'),
                                                                   call.settings.get('processor_params_y')) if params
                         and params.get('sample_rate') is not None), None)
+    lags = list(lags)
+    if sample_rate is not None:
+        logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). Lag range [{min(lags)}, {max(lags)}]s = "
+                    f"[{int(round(min(lags) * sample_rate))}, {int(round(max(lags) * sample_rate))}] samples.")
+    elif all(kind == 'spike' for kind in kinds.values()):
+        logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
+    else:
+        logger.info("Lag units: samples (no sample_rate provided).")
     shifted = {lag: _shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
     if equalize:
         least = min(len(streams['x']) for streams in shifted.values())
@@ -398,7 +457,8 @@ def run(
     sweep_grid: Optional[Dict[str, list]] = None,
     rigorous: Union[bool, Rigorous] = False,
     precision: Optional[Precision] = None,
-    lag: Optional[Lag] = None,
+    lag: Any = 0,
+    equalize_rows: bool = False,
     dimensionality: Optional[Dimensionality] = None,
     pairwise: Optional[Pairwise] = None,
     n_workers: int = 1,
@@ -434,7 +494,7 @@ def run(
         that consecutive rows are consecutive steps, so their chunks are contiguous and the
         leak checks of the split apply. On the same arrays and seed the two can therefore
         differ with a random split and an evaluation subset.
-    mode : {'estimate', 'lag', 'precision', 'pairwise', 'dimensionality'}, default='estimate'
+    mode : {'estimate', 'precision', 'pairwise', 'dimensionality'}, default='estimate'
         The analysis to run. Each quantity has a function of its own, such as
         :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`.
     processing : Processing, optional
@@ -464,7 +524,16 @@ def run(
         every analysis that accepts it (``analysis.modes.ANALYSES``). ``True``
         takes the defaults of the fit, and ``Rigorous(...)`` sets them, e.g.
         ``rigorous=Rigorous(confidence_level=0.68)``.
-    precision, lag, dimensionality, pairwise : mode config, optional
+    lag : number or list, default=0
+        Moves X in time against the other streams. A number estimates the
+        quantity at that lag, and a list estimates it at every lag of the
+        list, as ``sweep_grid={'lag': [...]}`` does. A lag counts samples, or
+        seconds with a ``sample_rate`` or a spike stream.
+    equalize_rows : bool, default=False
+        Every point of a grid that changes the number of rows, such as a list
+        of lags or of window sizes, keeps as many rows as the point with the
+        fewest rows has: its first ones.
+    precision, dimensionality, pairwise : mode config, optional
         Mode-specific parameters. Only the one matching ``mode`` is used. E.g.
         ``precision=Precision(tau_grid=[...])``,
         ``pairwise=Pairwise(pairs=[(0, 1), (0, 2)])``.
@@ -518,7 +587,7 @@ def run(
     started = time.time()
     for name, value in (('processing', processing), ('preprocessing', preprocessing), ('model', model),
                         ('training', training), ('split', split), ('estimator', estimator), ('output', output),
-                        ('precision', precision), ('lag', lag), ('dimensionality', dimensionality),
+                        ('precision', precision), ('dimensionality', dimensionality),
                         ('pairwise', pairwise), ('rigorous', rigorous), ('permutation', permutation)):
         check_form('run', name, value)
     correction = Rigorous() if rigorous is True else (rigorous or None)
@@ -527,10 +596,10 @@ def run(
         call = resolve_call(
             x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
-            configs={'rigorous': correction, 'precision': precision, 'lag': lag, 'dimensionality': dimensionality,
+            configs={'rigorous': correction, 'precision': precision, 'dimensionality': dimensionality,
                      'pairwise': pairwise},
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
-            show_progress=show_progress, device=device, permutation=test)
+            show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows)
         result = _run(call)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
@@ -592,6 +661,8 @@ class Call:
     show_progress: bool
     device: Optional[str]
     warn_networks_above: int
+    # Every point of a grid that changes the rows keeps as many rows as the point with the fewest (_equalized).
+    equalize_rows: bool = False
     # The values that a part of a preparation grid holds fixed, or None for the whole call.
     grid_part: Optional[Dict[str, Any]] = None
 
@@ -607,7 +678,7 @@ class Call:
 def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessing, model, training, split,
                  estimator, output, sweep_grid, configs: Dict[str, Any], n_workers: int, warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
-                 permutation: Optional[Permutation]) -> Call:
+                 permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
     Each config is read through ``settings()``. The fields of the shared configs are base settings, the channel
@@ -624,6 +695,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = _normalise_grid(sweep_grid)
+    grid = _grid_with_lags(lag, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
     _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several)
     _check_estimator_params(estimator)
@@ -728,7 +800,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if settings.get('train_indices') is not None or settings.get('test_indices') is not None:
         _check_custom_split(mode, settings.get('train_indices'), settings.get('test_indices'),
                             processed=any(p is not None for p in (processor_x, processor_y, processor_w)),
-                            rigorous=corrected, lag=own.get('lag'),
+                            rigorous=corrected, lag=own.get('lag') or 'lag' in (grid or {}),
                             by_offsets=kind.offsets is not None and not _rows_are_the_input(kind, parameters))
 
     set_by_caller = frozenset(settings) | frozenset(reading) | frozenset(own) | frozenset(fit) | frozenset(grid or {})
@@ -749,7 +821,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
-                warn_networks_above=warn_networks_above)
+                warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows))
 
 
 def _run(call: Call) -> Results:
@@ -791,9 +863,10 @@ def _run(call: Call) -> Results:
         torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = previous_cudnn
 
 
-def _estimate(call: Call) -> Results:
+def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     """One preparation of the data of a call: check the record and fill its defaults, check the streams, build the
-    plan of the rows, run the analysis and build the result."""
+    plan of the rows, run the analysis and build the result. With ``rows_only`` it returns the number of rows of
+    the plan and trains nothing (:func:`_equalized`)."""
     validator = ParameterValidator(call)
     validator.validate()
     validator.apply_defaults()
@@ -823,7 +896,8 @@ def _estimate(call: Call) -> Results:
     for params in grid_settings(settings, grid, _LOSS_SETTINGS):
         _announce_loss(params)
 
-    DataValidator(x_data, y_data, processor_type_x, processor_type_y).validate()
+    DataValidator(x_data, y_data, processor_type_x, processor_type_y,
+                  lagged=bool(call.grid_part and 'lag' in call.grid_part)).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
@@ -895,43 +969,28 @@ def _estimate(call: Call) -> Results:
             given = OrderedDict([('x', Stream(x_data))] + ([('w', Stream(w_data))] if reads_w_rows else [])
                                 + ([('y', Stream(y_data))] if y_data is not None else []))
             plan = RowPlan(given, phases=int(settings.get(PHASES_KEY) or 1), row_geometry=row_geometry(settings))
+        # Every point of a grid keeps as many rows as the point with the fewest (equalize_rows): its first ones.
+        cap = settings.get(ROWS_AT_MOST_KEY)
+        if cap is not None and len(plan) > cap:
+            plan = plan.cut(np.arange(cap))
+        if rows_only:
+            return len(plan)
         processors = {name: s.processor for name, s in streams.items()}
-        if spec.windows_in_task:
-            # The lag analysis shifts the raw streams itself, so its plan stays unbuilt. Each lag trains on what
-            # the shift leaves, so the scan is counted at its largest lag from X's extent, window and step.
-            logger.info("Windowing inside each training task.")
-            lags = call.mode_settings.get('lag_range')
-            largest = max((abs(float(v)) for v in lags), default=0.0) if lags is not None else 0.0
-            counted = estimate._deferred_window_count(x_data, settings, largest)
-            if counted is not None:
-                # The data check reads the rows' scale from the rows at offset 0, which the tasks move from.
-                # Filters that remove windows later (drop_empty_windows) are not in the prediction, so those rows
-                # bound it from above.
-                at_zero = plan.rows()['windows']
-                report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
-                warn_spikes_at_window_start(plan)
-                n_counted, unit = counted
-                n_counted = min(n_counted, next(iter(at_zero.values())).shape[0])
-                estimate._warn_small_sample(n_counted, unit, base_params=settings, mode=call.mode,
-                                              rows=dict(at_zero), processors=processors, sweep_grid=grid,
-                                              encoder_scales=_encoders_scale(settings, processors),
-                                              dropped=drop_note(plan.rows()))
-        else:
-            # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
-            # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
-            # process.
-            n_rows = kept_rows(len(plan), settings)
-            report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
-            dropped = drop_note(plan.rows())
-            warn_spikes_at_window_start(plan)
-            if not shifts and plan.route != 'rows':
-                plan = plan.materialize()
-            built = plan.rows()
-            if plan.geometry() is not None:
-                record_rows(settings, plan.geometry())
-            estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
-                                          rows=dict(built['windows']), processors=processors, sweep_grid=grid,
-                                          encoder_scales=_encoders_scale(settings, processors), dropped=dropped)
+        # The rows at offset 0, built here for the count and the data check. Rows that do not shift are kept,
+        # and every task reads them. Rows that shift stay unbuilt, and each task builds them in its own
+        # process.
+        n_rows = kept_rows(len(plan), settings)
+        report_dropped(plan.rows(), setting(settings, 'warn_retained_window_fraction_below'))
+        dropped = drop_note(plan.rows())
+        warn_spikes_at_window_start(plan)
+        if not shifts and plan.route != 'rows':
+            plan = plan.materialize()
+        built = plan.rows()
+        if plan.geometry() is not None:
+            record_rows(settings, plan.geometry())
+        estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings, call.mode,
+                                      rows=dict(built['windows']), processors=processors, sweep_grid=grid,
+                                      encoder_scales=_encoders_scale(settings, processors), dropped=dropped)
     estimate._warn_if_shift_windows_dead(settings, call.mode, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
@@ -944,6 +1003,13 @@ def _estimate(call: Call) -> Results:
         # The messages about the rows by offset name the function of the quantity.
         where = f"{kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
+        cap = settings.get(ROWS_AT_MOST_KEY)
+        if cap is not None and len(plan) > cap:
+            plan = plan.cut(np.arange(cap))
+            if built_ctx.get('reverse') is not None:
+                built_ctx['reverse'] = built_ctx['reverse'].cut(np.arange(min(cap, len(built_ctx['reverse']))))
+        if rows_only:
+            return len(plan)
         ctx.update(built_ctx)
     if spec.prepare is not None:
         ctx.update(spec.prepare(call))

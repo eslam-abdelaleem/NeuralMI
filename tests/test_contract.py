@@ -39,7 +39,7 @@ def _mode_kwargs(mode, w, rigorous=False):
     correction = {'rigorous': nmi.Rigorous(**_RIGOROUS_FIT)} if rigorous else {}
     return correction | {
         'estimate': {},
-        'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
+        'lag': {},
         'precision': {'precision': nmi.Precision(tau_grid=[0.0, 0.5])},
         'conditional': {},
         'interaction': {},
@@ -57,8 +57,10 @@ GRIDS = {
     'both': {'embedding_dim': [4, 8], 'run_id': [0, 1]},
     'processor': {'window_size': [1, 2]},
 }
-# The quantities of several terms. Each is a function of its own beside the modes of run().
+# The quantities of several terms, each a function of its own, and a lag, an argument of a function. They stand
+# beside the modes of run().
 FUNCTIONS = {
+    'lag': lambda x, y, w, **kw: nmi.mi(x, y, lag=[0, 1], **kw),
     'conditional': lambda x, y, w, **kw: nmi.conditional_mi(x, y, given=w, **kw),
     'interaction': lambda x, y, w, **kw: nmi.interaction_information(x, y, w, **kw),
     'transfer': lambda x, y, w, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
@@ -67,7 +69,7 @@ MODES = list(DECLARED) + list(FUNCTIONS)
 
 
 def _call(mode, x, y, w, **kwargs):
-    """A call of the analysis ``mode``: the function of a quantity of several terms, or run() with the mode."""
+    """A call of the analysis ``mode``: a function, or run() with the mode."""
     if mode in FUNCTIONS:
         return FUNCTIONS[mode](x, y, w, **kwargs)
     return nmi.run(x, y, mode=mode, **kwargs)
@@ -88,8 +90,11 @@ def _expected_shape(mode, grid_name):
     grid = dict(GRIDS[grid_name] or {})
     run_ids = grid.pop('run_id', [0])
     configs = list(itertools.product(*grid.values())) or [()]
+    if mode == 'lag':
+        # The two lags are a key of the grid, before the keys of the call.
+        return ['lag'] + list(grid), 2 * len(configs), 1, len(run_ids)
     # dimensionality: one split at embedding_dim 1, 2 and the reference 4.
-    n_axis = {'lag': 2, 'precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(mode, 1)
+    n_axis = {'precision': 2, 'pairwise': 1, 'dimensionality': 3}.get(mode, 1)
     repeats = 2 if mode == 'dimensionality' else len(run_ids)
     return list(grid), len(configs), n_axis, repeats
 
@@ -239,7 +244,7 @@ def test_single_network_modes_keep_embeddings_per_repeat(mode, grid):
     kwargs['sweep_grid'] = grid
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode=mode, output=nmi.Output(return_embeddings=True), **kwargs)
+        result = _call(mode, x, y, w, output=nmi.Output(return_embeddings=True), **kwargs)
     embeddings = result.details[0]['embeddings']
     assert embeddings
     for entry in embeddings.values():
@@ -248,12 +253,14 @@ def test_single_network_modes_keep_embeddings_per_repeat(mode, grid):
 
 
 def test_lag_keeps_embeddings_per_lag_and_repeat():
-    x, y, w = _data()
+    """Each lag is a configuration of the result, and each configuration keeps the embeddings of its repeats."""
+    x, y, _ = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='lag', output=nmi.Output(return_embeddings=True),
-                         sweep_grid={'run_id': [0, 1]}, **_COMMON, **_mode_kwargs('lag', w))
-    assert set(result.details[0]['embeddings']) == {(0, 0), (0, 1), (1, 0), (1, 1)}
+        result = nmi.mi(x, y, lag=[0, 1], output=nmi.Output(return_embeddings=True),
+                        sweep_grid={'run_id': [0, 1]}, **_COMMON)
+    assert sorted(result.details) == [0, 1]
+    assert all(len(result.details[c]['embeddings']) == 2 for c in (0, 1))
 
 
 def test_n_workers_on_a_single_network_warns():

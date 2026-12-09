@@ -8,7 +8,6 @@ names
   Dimensionality (dataclass)
   Estimator (dataclass)
   InsufficientDataError (class)
-  Lag (dataclass)
   Model (dataclass)
   NeuralMIError (class)
   Output (dataclass)
@@ -68,6 +67,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -90,6 +90,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -102,6 +103,7 @@ functions
     y
     *
     given
+    lag=0
     rigorous=False
     permutation=False
     processing=None
@@ -112,6 +114,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -128,6 +131,7 @@ functions
     stride=1
     bidirectional=False
     prediction_horizon=1
+    lag=0
     rigorous=False
     permutation=False
     processing=None
@@ -138,6 +142,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -161,6 +166,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -184,6 +190,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -216,6 +223,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -238,6 +246,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -260,6 +269,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -271,6 +281,7 @@ functions
     x
     y
     *
+    lag=0
     rigorous=False
     permutation=False
     processing=None
@@ -281,6 +292,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -305,6 +317,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -327,6 +340,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -349,6 +363,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -372,7 +387,8 @@ functions
     sweep_grid=None
     rigorous=False
     precision=None
-    lag=None
+    lag=0
+    equalize_rows=False
     dimensionality=None
     pairwise=None
     n_workers=1
@@ -394,6 +410,7 @@ functions
     stride=1
     bidirectional=False
     prediction_horizon=1
+    lag=0
     rigorous=False
     permutation=False
     processing=None
@@ -404,6 +421,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    equalize_rows=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -435,9 +453,6 @@ dataclasses
   Estimator
     name=None
     params=None
-  Lag
-    lag_range=None
-    equalize_n=None
   Model
     embedding_model=None
     embedding_dim=None

@@ -25,6 +25,7 @@ from neural_mi.places import estimator_place, grid_place, refuse as refuse_name
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
+from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.training.split import SPLIT_MODES
@@ -71,7 +72,8 @@ ALLOWED_VALUES = {
 
 class DataValidator:
     """Validates the input data for type, shape, and content for two potentially different streams."""
-    def __init__(self, x_data: Any, y_data: Any, processor_type_x: Optional[str], processor_type_y: Optional[str]):
+    def __init__(self, x_data: Any, y_data: Any, processor_type_x: Optional[str], processor_type_y: Optional[str],
+                 lagged: bool = False):
         """
         Parameters
         ----------
@@ -83,9 +85,13 @@ class DataValidator:
             The processor type for X ('continuous', 'spike', 'categorical').
         processor_type_y : str, optional
             The processor type for Y ('continuous', 'spike', 'categorical').
+        lagged : bool, optional
+            The streams of one lag of a grid, which the library moved in time after it checked the data of the
+            call. A spike time may then lie before 0.
         """
         self.x_data, self.y_data = x_data, y_data
         self.proc_type_x, self.proc_type_y = processor_type_x, processor_type_y
+        self.lagged = lagged
 
     def validate(self):
         """Runs all validation checks in sequence for both data streams."""
@@ -158,7 +164,7 @@ class DataValidator:
         """Validates the content of the data (e.g., for NaNs, sorting)."""
         if proc_type == 'spike':
             for i, spikes in enumerate(data):
-                if len(spikes) > 0 and np.any(spikes < 0):
+                if len(spikes) > 0 and not self.lagged and np.any(spikes < 0):
                     raise ValueError(f"{name}[{i}] contains negative spike times.")
                 if len(spikes) > 1 and not np.all(spikes[:-1] <= spikes[1:]):
                     logger.info(
@@ -202,9 +208,10 @@ class ParameterValidator:
         self._validate_mode_settings()
 
     def _validate_base(self):
-        # The labels of a network (models.io.MODEL_LABELS) are the library's own key. A part of a preparation grid
-        # carries the values of the part in it (engine._run_preparation_grid).
-        bp = {key: value for key, value in self.call.settings.items() if key != MODEL_LABELS}
+        # The labels of a network (models.io.MODEL_LABELS) and the rows that a point of an equalized grid keeps
+        # (data.rows.ROWS_AT_MOST_KEY) are the library's own keys. A part of a preparation grid carries them
+        # (engine._run_preparation_grid).
+        bp = {key: value for key, value in self.call.settings.items() if key not in (MODEL_LABELS, ROWS_AT_MOST_KEY)}
         # Check for unknown parameters in the settings
         unknown_keys = set(bp.keys()) - set(BASE_PARAMS_SCHEMA.keys())
         if unknown_keys:

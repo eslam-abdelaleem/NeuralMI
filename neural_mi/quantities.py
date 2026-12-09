@@ -77,6 +77,7 @@ SHARED = (
     _shared('estimator', None, Optional[Estimator]),
     _shared('output', None, Optional[Output]),
     _shared('sweep_grid', None, Optional[Dict[str, Any]]),
+    _shared('equalize_rows', False, bool),
     _shared('n_workers', 1, int),
     _shared('warn_networks_above', 100, int),
     _shared('seed', None, Optional[int]),
@@ -104,6 +105,9 @@ _SHARED_DOC = """
     sweep_grid : dict, optional
         Setting names mapped to the values to run. Every combination of values is one configuration, and
         ``run_id`` repeats each one.
+    equalize_rows : bool, default=False
+        Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as
+        many rows as the point with the fewest rows has: its first ones.
     n_workers : int, default=1
         Worker processes. A list of windows runs its values in parallel. Otherwise the workers run the training
         tasks of the call.
@@ -205,7 +209,7 @@ def _is_sweep(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 @_named
-def mi(x, y, **call) -> Results:
+def mi(x, y, *, lag=0, **call) -> Results:
     r"""Mutual information :math:`I(X;Y)` between two signals.
 
     One network estimates it on each repeat. :func:`conditional_mi` is the same quantity given a third signal.
@@ -223,16 +227,20 @@ def mi(x, y, **call) -> Results:
         With ``processing=Processing(x='spike', ...)`` a signal is a list of 1-D arrays of spike times, one for each
         channel. Without ``processing`` a signal is rows that are built already, of the shape
         ``(n_samples, n_channels, window_size)`` or ``(n_samples, n_channels)``.
+    lag : number or list, default=0
+        Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
+        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('mi'), **call)
+    return run(x, y, _quantity=Quantity('mi'), lag=lag, **call)
 
 
 @_named
-def conditional_mi(x, y, *, given, **call) -> Results:
+def conditional_mi(x, y, *, given, lag=0, **call) -> Results:
     r"""Conditional mutual information :math:`I(X;Y \mid W)`: the information that X and Y share beyond what a
     third signal W explains.
 
@@ -247,12 +255,16 @@ def conditional_mi(x, y, *, given, **call) -> Results:
     given : array-like
         The third signal W, with the same rows as X and Y. ``processing=`` reads it with
         ``Processing(w=..., w_params=..., w_time=...)``, or with the settings of X when those are unset.
+    lag : number or list, default=0
+        Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
+        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    result = run({'x': x, 'y': y, 'w': given}, _quantity=Quantity('conditional'), **call)
+    result = run({'x': x, 'y': y, 'w': given}, _quantity=Quantity('conditional'), lag=lag, **call)
     result.params['quantity'] = 'conditional_mi'
     return result
 
@@ -439,7 +451,7 @@ def block_mi(x, y, *, window_size: Union[float, list], **call) -> Results:
 
 @_named
 def transfer_entropy(*, source, target, history_window: Union[int, list], stride: int = 1,
-                     bidirectional: bool = False, prediction_horizon: int = 1, **call) -> Results:
+                     bidirectional: bool = False, prediction_horizon: int = 1, lag=0, **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
 
@@ -475,6 +487,10 @@ def transfer_entropy(*, source, target, history_window: Union[int, list], stride
         warns that the reverse direction is not in the result.
     prediction_horizon : int, default=1
         The number of the next rows of the target that form its future. It is one whole number for the call.
+    lag : number or list, default=0
+        Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
+        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
 
     Returns
     -------
@@ -482,12 +498,13 @@ def transfer_entropy(*, source, target, history_window: Union[int, list], stride
     """
     return run(source, target, _quantity=Quantity('transfer_entropy', history_window=history_window,
                                                   prediction_horizon=prediction_horizon, stride=stride,
-                                                  bidirectional=bidirectional), **call)
+                                                  bidirectional=bidirectional), lag=lag, **call)
 
 
 @_named
 def conditional_transfer_entropy(*, source, target, given, history_window: Union[int, list], stride: int = 1,
-                                 bidirectional: bool = False, prediction_horizon: int = 1, **call) -> Results:
+                                 bidirectional: bool = False, prediction_horizon: int = 1, lag=0,
+                                 **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
     the source X to the target Y, given a third signal W.
 
@@ -517,6 +534,10 @@ def conditional_transfer_entropy(*, source, target, given, history_window: Union
         the direction from the source to the target only.
     prediction_horizon : int, default=1
         The number of the next rows of the target that form its future. It is one whole number for the call.
+    lag : number or list, default=0
+        Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
+        every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
+        Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
 
     Returns
     -------
@@ -525,7 +546,7 @@ def conditional_transfer_entropy(*, source, target, given, history_window: Union
     result = run({'x': source, 'y': target, 'w': given},
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
                                     prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
-                 **call)
+                 lag=lag, **call)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result
 

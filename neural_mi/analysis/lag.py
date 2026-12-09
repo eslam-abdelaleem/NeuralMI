@@ -1,20 +1,16 @@
 # neural_mi/analysis/lag.py
-"""The lag analysis: the estimate of a quantity with X moved in time against the other streams.
+"""The shift of a lag: X moved in time against the other streams.
 
-:func:`lag_plans` gives the plan of every lag of a range. Each lag is then one estimate of the quantity
-(neural_mi/analysis/modes.py, ``estimates``), plain or with the rigorous correction.
+A lag of a call is a key of the grid (``lag=[...]`` of a function, or ``sweep_grid={'lag': [...]}``). The engine
+shifts the streams of each lag with :func:`_shift_streams` and prepares the data of each lag apart
+(``engine._lagged_streams``).
 """
 import warnings
-from collections import OrderedDict
-from dataclasses import replace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 import numpy as np
 import torch
 
-from neural_mi.analysis.estimate import Part, _plan_of, estimates
-from neural_mi.data.plan import RowPlan
-from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
 
 
@@ -123,74 +119,3 @@ def _shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag
 def _n_items(data) -> int:
     """The number of samples, windows or spike trains of a stream."""
     return data.shape[0] if hasattr(data, 'shape') else len(data)
-
-
-def lag_plans(plan: RowPlan, params: Dict[str, Any], lag_range, equalize_n: bool) -> List[Tuple[Any, RowPlan]]:
-    """The plan of every lag of ``lag_range``, in its order: the streams of ``plan`` with X moved against every
-    other stream (:func:`_shift_streams`).
-
-    With ``equalize_n`` every lag keeps the first items of each stream, as many as the lag with the fewest has.
-    The plan of a lag keeps the processors, the shift and the row geometry of ``plan``.
-    """
-    kinds = {name: stream.processor for name, stream in plan.streams.items()}
-    params_x = params.get('processor_params_x') or {}
-    sample_rate = params_x.get('sample_rate', (params.get('processor_params_y') or {}).get('sample_rate'))
-    if sample_rate is not None:
-        logger.info(f"Lag units: seconds (sample_rate={sample_rate} Hz). "
-                    f"Lag range [{min(lag_range)}, {max(lag_range)}]s = "
-                    f"[{int(round(min(lag_range)*sample_rate))}, "
-                    f"{int(round(max(lag_range)*sample_rate))}] samples.")
-    elif all(kind == 'spike' for kind in kinds.values()):
-        logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
-    else:
-        logger.info("Lag units: samples (no sample_rate provided).")
-    data = {name: stream.data for name, stream in plan.streams.items()}
-    shifted = {lag: _shift_streams(data, kinds, lag, sample_rate=sample_rate) for lag in lag_range}
-    if equalize_n:
-        least = min(_n_items(streams['x']) for streams in shifted.values())
-        logger.info(f"equalize_n=True: truncating all lags to {least} samples "
-                    f"(limited by the largest lag in the range).")
-        shifted = {lag: {name: values[:least] for name, values in streams.items()} for lag, streams in shifted.items()}
-    return [(lag, RowPlan(OrderedDict((name, replace(stream, data=shifted[lag][name]))
-                                      for name, stream in plan.streams.items()),
-                          shift=plan.shift, row_geometry=plan.row_geometry, phases=plan.phases, kinds=plan.kinds))
-            for lag in lag_range]
-
-
-def check_lag_settings(call) -> None:
-    """lag_range entries must be numeric (int for sample lags, float for time lags)."""
-    lr = call.mode_settings.get('lag_range')
-    if lr is not None:
-        items = list(lr)
-        non_numeric = [x for x in items
-                       if not isinstance(x, (int, float, np.integer, np.floating))]
-        if non_numeric:
-            raise ValueError(
-                f"lag_range entries must all be numeric. Non-numeric "
-                f"values: {non_numeric[:5]}{'...' if len(non_numeric) > 5 else ''}. "
-                f"Use range(-10, 11), a list of integers or np.arange(...) for "
-                f"time-based lags (for example spike trains)."
-            )
-
-
-# ---------------------------------------------------------------------------
-# The producer of mode='lag' and its settings
-# ---------------------------------------------------------------------------
-
-def produce_lag(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    """mode='lag': the estimate of the call's quantity at every lag of ``lag_range``, plain or with the rigorous
-    correction, for every configuration and repeat (:func:`estimates`). X moves against the other streams
-    (:func:`neural_mi.analysis.lag.lag_plans`)."""
-    kind = ctx['quantity']
-    parts = [Part(plan, with_model_labels({**base_params, 'lag': lag}, lag=lag), {'lag': lag})
-             for lag, plan in lag_plans(_plan_of(x, y, base_params), base_params, ctx['lag_range'],
-                                        bool(ctx.get('equalize_n')))]
-    produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
-    if ctx.get('rigorous') is None and len(kind.terms) == 1:
-        produced['first_cols'] = ['n_windows_built']
-    return produced
-
-
-def _prepare_lag(call) -> Dict[str, Any]:
-    return {'lag_range': call.mode_settings['lag_range'], 'equalize_n': call.mode_settings['equalize_n']}
-

@@ -5,7 +5,7 @@ import torch
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Model, Training, Split, Output, Processing, Precision, Lag
+from neural_mi import Model, Training, Split, Output, Processing, Precision
 
 import neural_mi.engine as engine
 
@@ -188,8 +188,8 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
                                   'processor_params_x', 'hidden_dim'}
     assert call.labels == {'channel_names_x': ['a']}
-    nmi.run([[1]], [[1]], mode='lag', lag=Lag(lag_range=[0, 1]))
-    assert capture_engine['call'].set_by_caller == {'lag_range'}
+    nmi.mi([[1]], [[1]], lag=[0, 1])
+    assert capture_engine['call'].set_by_caller == {'lag'}
 
 
 @pytest.mark.parametrize('mode, output, named', [

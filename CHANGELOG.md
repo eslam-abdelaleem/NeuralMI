@@ -1145,6 +1145,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `lag` is an argument of the functions that allow it, and every function takes `equalize_rows`
+
+`mode='lag'` needed a second argument, `lag=nmi.Lag(lag_range=...)`. The mode and the class `Lag` are gone. `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` take `lag=0`, and so does `run()`. A number estimates the quantity at that lag. A list estimates it at every lag of the list. A list of lags is a key of the grid, so `lag=range(-10, 11)` and `sweep_grid={'lag': range(-10, 11)}` give the same result. A call that gives both stops. Each lag is a configuration of the result, where the lag was an axis within one configuration. The five cases of the snapshot with a lag give every value of their old records, lag by lag. Their tables now hold one configuration for each lag, and `n_windows_built` moved from `dataframe` to `runs`.
+
+`equalize_rows=False` is an argument of every function and of `run()`, where it was `Lag(equalize_n=...)`. With `True` every point of a grid that changes the number of rows keeps as many rows as the point with the fewest rows has: its first ones. It applies to a list of lags, as before, and to a grid over a window, such as `sweep_grid={'window_size': [2, 8]}`. The engine counts the rows of each point on its plan before any training.
+
+A list of lags shifts the streams before the data are prepared. The call checks the data that it was given before the shift, because a shifted spike stream may hold times before 0. The warning about more than 20 trainings in sequence on an accelerator counts the trainings of every batch of a call, so a list of 22 lags still warns.
+
 ### Removed: the modes and configs of conditional MI, interaction information and transfer entropy
 
 `mode='conditional'`, `mode='interaction'` and `mode='transfer'` named what is measured, while the other modes name what is done with the estimator. They are gone, together with the configs `Conditional`, `Interaction` and `Transfer` and the arguments `conditional=`, `interaction=` and `transfer=` of `run()`. The functions `conditional_mi`, `interaction_information`, `transfer_entropy` and `conditional_transfer_entropy` estimate these quantities. Each runs the analysis `estimate`, so its result has `mode='estimate'` and records the name of its function in `params['quantity']`. The figure and the summary of an estimate of several terms come from its quantity (`QuantityKind.figure` and `QuantityKind.summary`). Conditional MI and interaction information show their terms. Transfer entropy shows its two directions. The count of the networks of a call reads the terms that each estimate trains. A refusal of a request names the analysis, `mode='estimate'`.

@@ -14,7 +14,6 @@ import neural_mi as nmi
 from neural_mi.analysis.modes import produce
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.data.plan import RowPlan, resolve_stream
-from neural_mi.defaults import rigorous_settings
 
 _FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=2, batch_size=64),
              processing=nmi.Processing(x='continuous', x_params={'window_size': 1}),
@@ -49,13 +48,14 @@ def _rows(mode, plan, params, grid=None, **ctx):
 
 
 def test_a_lag_moves_x_against_y_and_w(streams):
-    x, w, y, params = streams
-    lagged = _rows('lag', _plan(x, w, y, params), params, lag_range=[0, 2])
-    assert [row['lag'] for row in lagged] == [0, 2]
-    by_hand = _rows('estimate', _plan(x[:-2], w[2:], y[2:], params), params)
-    as_they_are = _rows('estimate', _plan(x, w, y, params), params)
-    assert lagged[0]['mi_raw'] == pytest.approx(as_they_are[0]['mi_raw'], rel=1e-9)
-    assert lagged[1]['mi_raw'] == pytest.approx(by_hand[0]['mi_raw'], rel=1e-9)
+    """Each lag of a list is the call on the streams with X moved against Y and W by that lag."""
+    x, w, y, _ = streams
+    lagged = nmi.conditional_mi(x, y, given=w, lag=[0, 2], **_FAST)
+    assert lagged.runs['lag'].tolist() == [0, 2]
+    by_hand = nmi.conditional_mi(x[:-2], y[2:], given=w[2:], **_FAST)
+    as_they_are = nmi.conditional_mi(x, y, given=w, **_FAST)
+    assert lagged.runs['mi_raw'].iloc[0] == pytest.approx(as_they_are.runs['mi_raw'].iloc[0], rel=1e-9)
+    assert lagged.runs['mi_raw'].iloc[1] == pytest.approx(by_hand.runs['mi_raw'].iloc[0], rel=1e-9)
 
 
 def test_a_pair_keeps_w_whole(streams):
@@ -67,18 +67,16 @@ def test_a_pair_keeps_w_whole(streams):
 
 
 def test_every_lag_has_its_own_ladder(streams):
-    x, w, y, params = streams
-    settings = rigorous_settings({'gamma_range': [1, 2], 'min_gamma_points': 2})
-    with pytest.warns(UserWarning):
-        produced = produce('lag', _plan(x, w, y, params), None, None, params, None,
-                           ctx={'rigorous': settings, 'quantity': QUANTITIES['mi'], 'lag_range': [0, 1]},
-                           to_bits=False, n_workers=1)
-    assert [row['lag'] for row in produced['rows']] == [0, 1]
-    assert all('is_reliable' in row and 'mi_error' in row for row in produced['rows'])
-    trainings = produced['details'][0]['trainings']
-    assert sorted(set(trainings['lag'])) == [0, 1] and len(trainings) == 2 * 3
-    # Each lag of the configuration has its own half-width of the fit.
-    assert set(produced['row_scalars']) == {(0, 0), (1, 0)}
+    """Each lag is a configuration of the result with a ladder of its own."""
+    import warnings
+    x, _, y, _ = streams
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.mi(x, y, lag=[0, 1], rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2), **_FAST)
+    assert result.runs['lag'].tolist() == [0, 1]
+    assert all(c in result.runs.columns for c in ('is_reliable', 'mi_error'))
+    assert sorted(result.details) == [0, 1]
+    assert all(len(result.details[c]['trainings']) == 3 for c in (0, 1))
 
 
 def test_the_number_of_networks_multiplies_every_part_of_a_call():
@@ -88,7 +86,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     from neural_mi.analysis.modes import networks_of
     assert networks_of('estimate', None, {'rigorous': True}) == (55, True)
     assert networks_of('estimate', None, {'rigorous': True}, n_terms=2) == (110, True)
-    assert networks_of('lag', None, {'lag_range': range(-10, 11), 'rigorous': True}) == (1155, True)
+    assert networks_of('estimate', {'lag': list(range(-10, 11))}, {'rigorous': True}) == (1155, True)
     assert networks_of('estimate', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True},
                        n_terms=2) == (24, True)
     assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
@@ -118,7 +116,7 @@ def corrected():
     ladder = nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        lag = nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=[0, 1]), rigorous=ladder, **_FAST)
+        lag = nmi.mi(x, y, lag=[0, 1], rigorous=ladder, **_FAST)
         pairs = nmi.run(x, mode='pairwise', pairwise=nmi.Pairwise(pairs=[(0, 1)]), rigorous=ladder, **_FAST)
     return lag, pairs
 

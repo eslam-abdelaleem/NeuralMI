@@ -12,7 +12,7 @@ import torch
 
 import neural_mi as nmi
 import neural_mi.analysis.task as task
-from neural_mi import Lag, Model, Rigorous, Split, Training
+from neural_mi import Model, Rigorous, Split, Training
 from neural_mi.analysis.dimensionality import _halves
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.analysis.ladder import _Chunker
@@ -99,10 +99,10 @@ def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(mo
 def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair()
-    nmi.run(x, y, mode='lag', lag=Lag(lag_range=[0, 2]), **_KW)
+    nmi.mi(x, y, lag=[0, 2], **_KW)
     without = [s['network'] for s in seen]
     seen.clear()
-    nmi.run(x, y, mode='lag', lag=Lag(lag_range=[0, 2]), sweep_grid={'run_id': [0, 1]}, **_KW)
+    nmi.mi(x, y, lag=[0, 2], sweep_grid={'run_id': [0, 1]}, **_KW)
     with_run_id = [s['network'] for s in seen if s['params'].get('run_id') == 0]
     # Every lag of a repeat starts from the same seeds, whichever way the repeat is named.
     assert len(set(without)) == 1

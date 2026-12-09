@@ -118,11 +118,10 @@ def test_processing_keys_are_run_processor_keys():
 
 @pytest.mark.parametrize("cls,mode", [
     (cfg.Precision, "precision"),
-    (cfg.Lag, "lag"),
     (cfg.Dimensionality, "dimensionality"),
 ])
 def test_mode_config_keys_are_valid_mode_kwargs(cls, mode):
-    # Precision, Lag, and Dimensionality map exactly onto their modes' settings. Rigorous carries the settings of
+    # Precision and Dimensionality map exactly onto their modes' settings. Rigorous carries the settings of
     # the fit, which the ladder reads, so it is not asserted against the settings of a mode here.
     emitted = set(_fill_all(cls).settings())
     allowed = set(MODES[mode].settings)

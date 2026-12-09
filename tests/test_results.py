@@ -232,16 +232,17 @@ class TestResults:
             assert isinstance(json.load(f), dict)
 
     def test_to_json_contents(self, tmp_path):
-        rows = [{'config_id': 0, 'lag': lag, 'run_id': 0, 'mi': v}
-                for lag, v in ((0, 0.5), (1, 1.0))]
-        r = rf.make_results('lag', rows, axis_keys=('lag',))
+        # Two lags, each a configuration of an estimate.
+        rows = [{'config_id': i, 'lag': lag, 'run_id': 0, 'mi': v}
+                for i, (lag, v) in enumerate(((0, 0.5), (1, 1.0)))]
+        r = rf.make_results('estimate', rows, config_keys=('lag',))
         with open(r.to_json(str(tmp_path))) as f:
             data = json.load(f)
-        assert data['mode'] == 'lag'
+        assert data['mode'] == 'estimate'
         assert data['mi_estimate'] is None
         assert len(data['dataframe']) == 2
         assert len(data['runs']) == 2
-        assert data['view']['figure'] == 'axis_curve' and data['view']['axis'] == ['lag']
+        assert data['view']['figure'] == 'training' and data['view']['overlay'] is None
 
     # ------------------------------------------------------------------ #
     # summary() for mode-specific content                                 #
@@ -454,8 +455,9 @@ def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
         'transfer': rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
         'sweep': rf.sweep(),
         'precision': rf.precision(threshold_value=1.0, precision_tau=0.6),
-        'lag': rf.make_results('lag', [{'config_id': 0, 'lag': lag, 'run_id': 0, 'mi': v}
-                                       for lag, v in ((0, 0.5), (1, 1.0))], axis_keys=('lag',)),
+        'lag': rf.make_results('estimate', [{'config_id': i, 'lag': lag, 'run_id': 0, 'mi': v}
+                                            for i, (lag, v) in enumerate(((0, 0.5), (1, 1.0)))],
+                               config_keys=('lag',)),
     }
     paths = [result.save(str(tmp_path / f'{name}.pkl')) for name, result in results.items()]
     script = textwrap.dedent("""

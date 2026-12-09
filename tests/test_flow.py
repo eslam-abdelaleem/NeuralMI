@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Lag, Model, Output, Processing, Training
+from neural_mi import Model, Output, Processing, Training
 from neural_mi.analysis.quantity import te_spec
 from neural_mi.generators import generate_lagged_pair, generate_shared_latent_gaussian
 
@@ -126,7 +126,7 @@ def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
 
 
 def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
-    r = nmi.run(short[0], short[1], mode='lag', lag=Lag(lag_range=[0]), processing=WIN(4), **FAST)
+    r = nmi.mi(short[0], short[1], lag=[0], processing=WIN(4), **FAST)
     same(val(r), window4)
 
 
@@ -202,7 +202,7 @@ def test_lag_sign_when_y_follows_x_by_three_rows():
     out = generate_lagged_pair(n_samples=4000, lag=3, dim=1)
     xl, yl = (np.asarray(a, dtype=np.float32) for a in out[:2])
     lags = list(range(-5, 6))
-    r = nmi.run(xl, yl, mode='lag', lag=Lag(lag_range=lags), **KSG)
+    r = nmi.mi(xl, yl, lag=lags, **KSG)
     got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['mi_mean'])}
     assert max(got, key=got.get) == 3
 
@@ -339,7 +339,7 @@ def test_mode_interaction(gauss, exact):
 
 def test_mode_lag_follows_the_exact_curve(gauss, exact):
     x, y, _, _ = gauss
-    r = nmi.run(x, y, mode='lag', lag=Lag(lag_range=[-2, -1, 0, 1, 2]), **KSG)
+    r = nmi.mi(x, y, lag=[-2, -1, 0, 1, 2], **KSG)
     got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['mi_mean'])}
     # The pair is symmetric in time, so either convention of the sign fits the exact curve.
     conv = {'y later by lag': {l: exact([('x', 0)], [('y', l)]) for l in got},

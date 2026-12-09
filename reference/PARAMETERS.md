@@ -28,7 +28,9 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 |--|--|----|
 | `x_data`, `y_data` | required | The two variables. `y_data` is optional for `mode='pairwise'` (pairs within X) and `mode='dimensionality'` (two halves of X). |
 | `mode` | `'estimate'` | The analysis: `'estimate'`, `'lag'`, `'precision'`, `'pairwise'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`, which runs the analysis `'estimate'`. |
-| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`, which shifts X against the other streams by each value as `mode='lag'` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `lag` | `0` | Moves X in time against the other streams. A number estimates the quantity at that lag, and a list estimates it at every lag of the list, as `sweep_grid={'lag': [...]}` does. Each lag of a list is a configuration of the result. A lag counts samples, or seconds with a `sample_rate` or a spike stream. |
+| `equalize_rows` | `False` | Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as many rows as the point with the fewest rows has: its first ones. |
 | `rigorous` | `False` | Extrapolate each repeat to infinite data (the rigorous correction) in every analysis that accepts it ([USING.md](USING.md#what-each-analysis-accepts)). `True` takes the fit settings of `Rigorous` at their defaults, and `rigorous=Rigorous(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 | `n_workers` | `1` | Worker processes. Tasks run in parallel across repeats, configurations, chunks, pairs or permutation trials. Each worker gets an equal share of the CPU threads. Results do not depend on the count. |
 | `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder and the runs of a permutation test. The log gives the number for every call. |
@@ -38,7 +40,7 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 | `device` | `None` | Compute device, `'cpu'`, `'cuda'` or `'mps'`. `None` trains on the CPU unless a GPU, timed on the call's first network, is clearly faster ([USING.md](USING.md#speed-memory-and-logging)). |
 | `permutation` | `False` | Test every row of the result against a null built by rerunning the call with X moved in time, and add a `p_value` column. `True` takes the settings of `Permutation` at their defaults, and `permutation=Permutation(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 
-The mode configs are passed under the mode's own name: `run(..., mode='lag', lag=Lag(lag_range=range(-10, 11)))`. A config for another mode is ignored with a warning.
+The mode configs are passed under the mode's own name: `run(..., mode='precision', precision=Precision(tau_grid=[...]))`. A config for another mode is ignored with a warning.
 
 ## `Processing`
 
@@ -76,7 +78,7 @@ n_channels)`.
 | `window_size` | required | Window length in samples (seconds with `sample_rate` or a clock). |
 | `step_size` | one window | Distance between window starts, in the unit of `window_size`. |
 | `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
-| `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
+| `sample_rate` | `None` | A lag (`lag=`) counts in seconds with it. |
 | `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
 | `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
 | `bridged_share` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
@@ -111,7 +113,7 @@ Other values are mapped to consecutive integers with a warning.
 | `step_fraction` | `None` | The step as a fraction of `window_size`, so `0.25` is an overlap of 75%. A fraction above 1 leaves the samples between two windows unread. A call that also sets `step_size` stops. |
 | `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
-| `sample_rate` | `None` | `mode='lag'` uses it to put lags in seconds. |
+| `sample_rate` | `None` | A lag (`lag=`) counts in seconds with it. |
 | `max_encoding_width` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
 
 ## `Preprocessing`
@@ -314,15 +316,6 @@ For `mode='precision'`.
 | `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. |
 | `n_noise_samples` | `50` | Noise draws per $\tau$ under `'noise'`. |
 | `threshold_ratio` | `0.9` | The precision is the smallest $\tau$ at which MI falls below this fraction of the baseline. A list gives one threshold per value. |
-
-### `Lag`
-
-For `mode='lag'`.
-
-| Parameter | Default | Meaning |
-|--|--|----|
-| `lag_range` | required | The lags to test in samples (seconds with `sample_rate`). A positive lag compares X with Y's future. |
-| `equalize_n` | `False` | Cut every lag to the sample count of the largest one so that all lags use the same data. |
 
 ### `Pairwise`
 

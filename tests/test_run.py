@@ -374,12 +374,11 @@ def test_small_data_warning_on_the_spike_route():
 
 @pytest.mark.parametrize('lags, warns', [(range(-5, 6), False), (range(-1200, 1201, 600), True)])
 def test_small_data_warning_on_the_lag_route_counts_the_largest_lag(lags, warns):
-    from neural_mi import Lag
     rng = np.random.default_rng(0)
     x = rng.standard_normal((3000, 2)).astype(np.float32)
     y = (x + rng.standard_normal((3000, 2))).astype(np.float32)
     messages = _small_data_messages(
-        x, y, mode='lag', lag=Lag(lag_range=lags),
+        x, y, lag=lags,
         processing=Processing(x='continuous', x_params={'window_size': 10},
                               y='continuous', y_params={'window_size': 10}))
     assert bool(messages) == warns
@@ -400,8 +399,9 @@ def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, sug
     assert ("norm_layer='layer'" in messages[0]) == suggested
 
 
-def test_a_lag_in_sweep_grid_gives_the_numbers_of_mode_lag():
-    """A lag is a key of the grid that shifts X against the other streams, as mode='lag' does (step E-10)."""
+def test_a_list_of_lags_is_the_lag_as_a_key_of_the_grid():
+    """lag=[...] and sweep_grid={'lag': [...]} are one request: the lag is a key of the grid that shifts X against
+    the other streams."""
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
@@ -409,7 +409,25 @@ def test_a_lag_in_sweep_grid_gives_the_numbers_of_mode_lag():
                 seed=0, show_progress=False, verbose=False)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        by_mode = nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=[0, 1, 2]), **fast)
+        by_argument = nmi.mi(x, y, lag=[0, 1, 2], **fast)
         by_grid = nmi.mi(x, y, sweep_grid={'lag': [0, 1, 2]}, **fast)
-    assert by_grid.params['config_keys'] == ['lag']
-    assert by_grid.runs['mi'].tolist() == pytest.approx(by_mode.runs['mi'].tolist(), rel=1e-9)
+    assert by_grid.params['config_keys'] == by_argument.params['config_keys'] == ['lag']
+    assert by_grid.runs['mi'].tolist() == pytest.approx(by_argument.runs['mi'].tolist(), rel=1e-9)
+
+
+def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
+    """With equalize_rows=True every point of a grid that changes the number of rows keeps as many rows as the
+    point with the fewest has: its first ones. The point with the fewest keeps its rows, so its estimate stays."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 2)).astype(np.float32)
+    y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
+    fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
+                seed=0, show_progress=False, verbose=False)
+    windows = Processing(x='continuous', x_params={'window_size': 2})
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        whole = nmi.mi(x, y, processing=windows, sweep_grid={'window_size': [2, 8]}, **fast)
+        cut = nmi.mi(x, y, processing=windows, sweep_grid={'window_size': [2, 8]}, equalize_rows=True, **fast)
+    assert whole.runs['n_windows_built'].tolist() == [199, 49]
+    assert cut.runs['n_windows_built'].tolist() == [49, 49]
+    assert cut.runs['mi'].iloc[1] == pytest.approx(whole.runs['mi'].iloc[1], rel=1e-9)

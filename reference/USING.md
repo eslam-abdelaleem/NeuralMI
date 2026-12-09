@@ -92,14 +92,7 @@ Every call returns a `Results` object with the same fields in every mode.
 | `params` | the full configuration the call ran with, defaults included |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
-A *configuration* is one combination of the values in `sweep_grid`. A call
-without a grid has the single configuration `config_id=0`. Some modes add an
-*axis* inside each configuration: `lag` for `mode='lag'`, `tau` for
-`mode='precision'`, `ch_x` and `ch_y` for `mode='pairwise'`, and `split_id` and
-`embedding_dim` for `mode='dimensionality'`. A *repeat* is one independent run of
-the whole procedure on the same data. Each repeat has its own `run_id`.
-`params['config_keys']` and `params['axis_keys']` name the columns that index
-`dataframe`.
+A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some modes add an *axis* inside each configuration: `tau` for `mode='precision'`, `ch_x` and `ch_y` for `mode='pairwise'`, and `split_id` and `embedding_dim` for `mode='dimensionality'`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
 
 `dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(nan_streak=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
@@ -164,18 +157,7 @@ an exact round trip.
 
 ### Embeddings
 
-`Output(return_embeddings=True)` keeps the embedding of every window for each
-repeat, in the original order of the samples. The arrays therefore line up with
-the windowed data and with any labels indexed the same way. Their keys in
-`details[config_id]['embeddings']` are `run_id`, `(lag, run_id)` in `mode='lag'`,
-`(ch_x, ch_y, run_id)` in `mode='pairwise'` and `(split_id, embedding_dim, run_id)`
-in `mode='dimensionality'`. Each entry contains `embeddings_x` and
-`embeddings_y`. `mode='dimensionality'` also keeps, for each split, the
-embeddings of the best restart at the dimension that the split reports, in
-`details[config_id]['embeddings_at_bound']`.
-`Output(return_rotated_embeddings=True)` adds versions rotated so that dimension
-0 has the most variance shared between X and Y. `Output(track_embeddings=True)`
-keeps the embeddings at every epoch for `result.animate()`.
+`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` in `mode='pairwise'` and `(split_id, embedding_dim, run_id)` in `mode='dimensionality'`. Each entry contains `embeddings_x` and `embeddings_y`. `mode='dimensionality'` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
 
 Embeddings are available in the modes in which a repeat trains one network: `estimate`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
@@ -186,11 +168,7 @@ its best epoch, together with the settings needed to rebuild it. Later,
 `nmi.extract_embeddings(path, x, y)` embeds new data with a saved network and
 windows them the way the training data were windowed.
 
-A call that trains one network writes to the path as given and adds `.pt` when
-the path has no extension. A call that trains several networks saves each one
-under the path with its identifying labels added to the name. These labels are
-its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, `lag`,
-channel pair or `split_id` where the call has them.
+A call that trains one network writes to the path as given and adds `.pt` when the path has no extension. A call that trains several networks saves each one under the path with its identifying labels added to the name. These labels are its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, channel pair or `split_id` where the call has them.
 
 ```python
 result = nmi.mi(x, y, sweep_grid={'embedding_dim': [16, 32], 'run_id': range(2)},
@@ -210,7 +188,6 @@ Each mode reports one kind of quantity:
 | mode | reports | headline |
 |---|---|---|
 | `'estimate'` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
-| `'lag'` | $I(X;Y)$ with Y shifted by each lag | `dataframe` over `lag` |
 | `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
 | `'pairwise'` | MI between every pair of channels | `get('mi_matrix')` |
 | `'dimensionality'` | the smallest embedding size that carries `saturation_ratio` of the MI | `get('dimension_at_most')` |
@@ -242,8 +219,7 @@ different labels:
 
 - a key that no setting reads
 - a key that the mode reads only once from its config, such as `history_window`
-- a key that the mode sets itself, such as `lag` in `mode='lag'` or
-  `embedding_dim` and `run_id` in `mode='dimensionality'`
+- a key that the mode sets itself, such as `embedding_dim` and `run_id` in `mode='dimensionality'`
 - a setting that nothing in the call reads, such as `embedding_dim` under the
   concat critic
 
@@ -322,20 +298,13 @@ in time order. `Rigorous(temporal_chunking=True)` tells it that the array is.
 ### `lag`
 
 ```python
-from neural_mi import Lag
-
-result = nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(-20, 21)), n_workers=8)
+result = nmi.mi(x, y, lag=range(-20, 21), n_workers=8)
 df = result.dataframe
 peak = df.loc[df['mi_mean'].idxmax(), 'lag']
 result.plot()
 ```
 
-A positive lag compares X with the future of Y. Lags are in seconds for spike
-data and for streams with a `sample_rate`. For everything else they are in
-samples ([units of time](#units-of-time)). `dataframe` adds `test_mi_mean` and
-gives the number of windows at each lag in `n_windows_built`. Longer lags leave
-fewer samples. `Lag(equalize_n=True)` cuts every lag to the number of samples of
-the largest lag so that all lags use the same amount of data.
+`lag` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. A number estimates the quantity at that lag, and a list estimates it at every lag of the list. A list of lags is a key of the grid, so `lag=range(-20, 21)` and `sweep_grid={'lag': range(-20, 21)}` ask for the same estimates, and each lag is a configuration of the result. A positive lag compares X with the future of Y. Lags are in seconds for spike data and for streams with a `sample_rate`. For everything else they are in samples ([units of time](#units-of-time)). `runs` gives the number of windows at each lag in `n_windows_built`. Longer lags leave fewer samples. `equalize_rows=True`, an argument of every function, cuts every point of a grid that changes the number of rows to the rows of the point with the fewest, so that all lags use the same amount of data. A point keeps its first rows. The same argument applies to a grid over a window, such as `sweep_grid={'window_size': [...]}`.
 
 ### `precision`
 
@@ -566,12 +535,11 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The modes `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
 | analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
 | estimate | `estimate` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
-| lag | `lag` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | refused: it trains on copies of the data shifted by each lag |
 | pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
 | dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
 | precision | `precision` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise samples (Precision(n_noise_samples=...)) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
@@ -711,7 +679,7 @@ A window that starts on a sample contains every sample whose time stamp falls in
 
 ### Units of time
 
-A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. A window of a continuous stream on the grid starts with the sample nearest to its start, so the windows of the 30 Hz stream start up to about half a sample period away from the grid. A line of the log gives the largest distance and the steps that are a whole number of samples of every stream. The lags of `mode='lag'` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
+A stream with a clock (`x_time`, `y_time`, `w_time`) is windowed in the units of its clock. A continuous or categorical stream with a `sample_rate` but no clock is windowed in seconds on the clock $t_i = i / \mathrm{sample\_rate}$. A continuous or categorical stream with neither is windowed in samples. Spike times are taken as seconds. A spike stream therefore takes no clock, and a time vector given for it is reported and not read. `window_size` and `step_size` are in these units. Streams with different sample rates share one window and one step in time. When the step is a whole number of samples in every stream, each stream is cut by its own sample numbers. Otherwise the windows are placed on one grid in time. A step of 0.25 s is an example. It is 7.5 samples at 30 Hz and 25 samples at 100 Hz. A window of a continuous stream on the grid starts with the sample nearest to its start, so the windows of the 30 Hz stream start up to about half a sample period away from the grid. A line of the log gives the largest distance and the steps that are a whole number of samples of every stream. The lags of `lag=` are in seconds for spike data and for streams with a `sample_rate`. Every other stream counts its lags in samples even when it has a clock. On data that are already windowed, a lag counts windows. The library warns when this happens.
 
 `step_size` sets how far each window moves on, in the unit of `window_size`. `step_fraction` sets the same step as a fraction of `window_size`. A call that sets both stops, because both write the step between two windows.
 
@@ -914,13 +882,7 @@ x, y, exact = generators.generate_windowed_multichannel(n_windows=4000, n_channe
 rho = generators.mi_to_rho(dim=4, mi=1.5)
 ```
 
-The information in `generate_xor_pair` is purely synergistic. Each input alone
-carries no information about Y, but the two together determine it. `exact`
-approaches 1 bit as `noise` goes to zero. `generate_lagged_pair` puts the
-dependence at a known lag, so `mode='lag'` should peak at `lag` and approach
-`exact` there. `generate_spike_pair` puts the information in the spike count
-under `coding='count'` and in the position of a burst under `coding='timing'`.
-Under timing coding, the count is drawn independently.
+The information in `generate_xor_pair` is purely synergistic. Each input alone carries no information about Y, but the two together determine it. `exact` approaches 1 bit as `noise` goes to zero. `generate_lagged_pair` puts the dependence at a known lag, so `mi(x, y, lag=[...])` should peak at `lag` and approach `exact` there. `generate_spike_pair` puts the information in the spike count under `coding='count'` and in the position of a burst under `coding='timing'`. Under timing coding, the count is drawn independently.
 
 The `exact` of a windowed generator is the MI between the windows that it built,
 so the analysis has to use the same `window_size` and no shifting:
@@ -1512,14 +1474,7 @@ training curves of `estimate` results, the curves of results over one swept key,
 and the extrapolations of rigorous results. The overlays of training curves and
 of extrapolations take one repeat per result.
 
-`result.animate(output_path='training.gif')` animates the recorded training of
-one network: the MI, the spectral metrics, the spectrum and the embeddings. The
-embedding panel needs `Output(track_embeddings=True)`. `embedding_labels=`
-colours its points by one or more labels. A `.mp4` path writes a video.
-`config_id=` and `run_id=` pick the network, together with the axis values in
-`mode='lag'` (`lag=`), `'pairwise'` (`ch_x=` and `ch_y=`) and `'dimensionality'`
-(`split_id=` and `embedding_dim=`). A call that matches more than one network is
-refused with an error that names the keys to pass.
+`result.animate(output_path='training.gif')` animates the recorded training of one network: the MI, the spectral metrics, the spectrum and the embeddings. The embedding panel needs `Output(track_embeddings=True)`. `embedding_labels=` colours its points by one or more labels. A `.mp4` path writes a video. `config_id=` and `run_id=` pick the network, together with the axis values in `'pairwise'` (`ch_x=` and `ch_y=`) and `'dimensionality'` (`split_id=` and `embedding_dim=`). A call that matches more than one network is refused with an error that names the keys to pass.
 
 `neural_mi.visualize` contains the functions behind these figures. Each takes
 `ax=` and `show=` and returns the axes:

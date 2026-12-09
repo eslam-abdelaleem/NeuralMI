@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
-from neural_mi import Model, Training, Processing, Lag, Split
+from neural_mi import Model, Training, Processing, Split
 import torch
 from unittest.mock import patch
 from neural_mi.analysis.estimate import pair_plan
@@ -36,17 +36,12 @@ def test_run_lag_mode(processor_type):
         lag_range = np.arange(-0.05, 0.06, 0.01)
         processor_params = {'window_size': 0.1, 'max_spikes_per_window': 10} # Added max_spikes for robustness
 
-    results = nmi.run(
+    results = nmi.mi(
         x_data, y_data,
-        mode='lag',
         processing=Processing(x=processor_type, x_params=processor_params,
                               y=processor_type, y_params=processor_params),
-        sweep_grid={'run_id': range(2)},
-        model=MODEL_TEST, training=TRAINING_TEST,
-        lag=Lag(lag_range=lag_range),
-        n_workers=1,
-        seed=42
-    )
+        sweep_grid={'run_id': range(2)}, model=MODEL_TEST, training=TRAINING_TEST, lag=lag_range, n_workers=1,
+        seed=42)
 
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.dataframe, pd.DataFrame)
@@ -69,14 +64,12 @@ class TestLagRecoversKnownLag:
     def _profile(self, **run_kwargs):
         x, y, exact = nmi.generators.generate_lagged_pair(
             n_samples=4000, lag=self.TRUE_LAG, dim=1, seed=0)
-        results = nmi.run(
-            np.asarray(x, dtype='float32'), np.asarray(y, dtype='float32'),
-            mode='lag', lag=Lag(lag_range=range(0, 41, 10)),
+        results = nmi.mi(
+            np.asarray(x, dtype='float32'), np.asarray(y, dtype='float32'), lag=range(0, 41, 10),
             model=Model(embedding_dim=16, hidden_dim=64),
             training=Training(n_epochs=60, batch_size=128, patience=20,
                               learning_rate=1e-3),
-            split=Split(mode='blocked'), n_workers=1, show_progress=False,
-            seed=0, **run_kwargs)
+            split=Split(mode='blocked'), n_workers=1, show_progress=False, seed=0, **run_kwargs)
         df = results.dataframe
         return {int(a): float(b) for a, b in zip(df['lag'], df['mi_mean'])}, exact
 
@@ -117,10 +110,9 @@ class TestLagShiftWindows:
                           y='continuous', y_params={'window_size': 10, 'step_size': 10})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(-2, 3)), processing=proc,
-                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=Training(n_epochs=1, patience=1, shift_windows=True),
-                   n_workers=1, show_progress=False, seed=0)
+            nmi.mi(x, y, lag=range(-2, 3), processing=proc, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                   training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
+                   seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
 
@@ -133,12 +125,12 @@ class TestLagShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         proc = Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
                           y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
-        results = nmi.run(x, y, mode='lag', lag=Lag(lag_range=range(0, 1)), processing=proc,
-                          model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                          training=Training(n_epochs=1, patience=1, shift_windows=True),
-                          n_workers=1, show_progress=False, seed=0)
+        results = nmi.mi(x, y, lag=range(0, 1), processing=proc,
+                         model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                         training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                         show_progress=False, seed=0)
         # Canonical column name, shared with every other mode (task.py's).
-        n_windows = results.dataframe['n_windows_built'].iloc[0]
+        n_windows = results.runs['n_windows_built'].iloc[0]
         raw_sample_count = T  # lag=0 -> no truncation
         assert n_windows < raw_sample_count, (
             f"n_windows={n_windows} should be well below the raw sample count "

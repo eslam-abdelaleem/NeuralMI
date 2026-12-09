@@ -21,7 +21,7 @@ X = RNG.standard_normal((400, 2)).astype(np.float32)
 Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
 QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
 # Each analysis that takes a grid, and plain MI with the correction.
-MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
+MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': [0, 1]},
                 'pairwise': {}}
 
 
@@ -66,7 +66,7 @@ def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
 def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_mode(mode):
     """beta applies only with use_variational=True. A fixed beta is warned of, and a grid over it,
     which would train the same networks in every configuration, is refused the same way in every mode."""
-    analysis = 'estimate' if mode == 'rigorous' else mode
+    analysis = 'estimate' if mode in ('rigorous', 'lag') else mode
     with pytest.warns(UserWarning, match=r"beta \(use_variational=True only\)"):
         _warn_ineffective_settings(analysis, nmi.Model(beta=0.5), None)
     with pytest.raises(ValueError, match="sweep_grid varies 'beta', which nothing in this call reads"):
@@ -94,8 +94,12 @@ def test_dimensionality_takes_its_repeats_from_its_restarts():
         nmi.run(X, Y, mode='dimensionality', sweep_grid={'run_id': [1, 2]}, **QUICK)
 
 
-@pytest.mark.parametrize('mode, key', [('lag', 'lag'), ('dimensionality', 'embedding_dim')])
-def test_a_grid_over_a_key_the_mode_sets_itself_is_refused(mode, key):
-    kwargs = {'lag': nmi.Lag(lag_range=[0, 1])} if mode == 'lag' else {}
-    with pytest.raises(ValueError, match=f"sets '{key}' itself"):
-        nmi.run(X, Y, mode=mode, sweep_grid={key: [1, 2]}, **kwargs, **QUICK)
+def test_a_grid_over_a_key_the_mode_sets_itself_is_refused():
+    with pytest.raises(ValueError, match="sets 'embedding_dim' itself"):
+        nmi.run(X, Y, mode='dimensionality', sweep_grid={'embedding_dim': [1, 2]}, **QUICK)
+
+
+def test_the_lags_are_given_once():
+    """lag=[...] and sweep_grid={'lag': [...]} are one request, so a call gives one of the two."""
+    with pytest.raises(ValueError, match=r"lag=\[\.\.\.\] and sweep_grid=\{'lag': \[\.\.\.\]\} ask for the same thing"):
+        nmi.mi(X, Y, lag=[0, 1], sweep_grid={'lag': [1, 2]}, **QUICK)

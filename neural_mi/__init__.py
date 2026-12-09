@@ -11,7 +11,7 @@ _warnings.filterwarnings("ignore", message="IProgress not found", category=_Tqdm
 from .engine import run
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, Precision, Lag, Dimensionality, Pairwise,
+    Rigorous, Permutation, Precision, Dimensionality, Pairwise,
 )
 from neural_mi.messages import logger, set_verbosity
 from neural_mi.repeats import grouped_warnings
@@ -39,7 +39,7 @@ from . import visualize
 __all__ = [
     'run',
     'Model', 'Training', 'Split', 'Estimator', 'Output', 'Processing', 'Preprocessing',
-    'Rigorous', 'Permutation', 'Precision', 'Lag', 'Dimensionality', 'Pairwise',
+    'Rigorous', 'Permutation', 'Precision', 'Dimensionality', 'Pairwise',
     'Results',
     'logger',
     'set_verbosity',

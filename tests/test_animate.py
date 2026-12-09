@@ -389,14 +389,14 @@ def _axis_result(mode, axis):
 
 class TestPickOneNetwork:
     def test_the_axis_values_and_run_id_pick_the_network(self):
-        view = _axis_result('lag', {'lag': (0, 2)})._one_network(run_id=1, lag=2)
+        view = _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(run_id=1, ch_y=2)
         assert view['tag'] == (2, 1) and view['test_mi_history'][-1] == 3.0
 
     def test_an_ambiguous_call_names_the_keys_to_pass(self):
-        with pytest.raises(ValueError, match=r"Pass lag=\.\.\., run_id=\.\.\."):
-            _axis_result('lag', {'lag': (0, 2)})._one_network()
+        with pytest.raises(ValueError, match=r"Pass ch_y=\.\.\., run_id=\.\.\."):
+            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network()
         with pytest.raises(ValueError, match=r"Pass run_id=\.\.\. \(run_id in \[0, 1\]\)"):
-            _axis_result('lag', {'lag': (0, 2)})._one_network(lag=0)
+            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(ch_y=0)
 
     def test_a_dimensionality_network_is_picked_by_split_size_and_restart(self):
         result = _axis_result('dimensionality', {'split_id': (0, 1), 'embedding_dim': (2, 4)})
@@ -405,12 +405,12 @@ class TestPickOneNetwork:
             result._one_network(split_id=1, run_id=0)
 
     def test_a_value_no_network_has_is_refused(self):
-        with pytest.raises(ValueError, match='No network of configuration 0 has lag=5'):
-            _axis_result('lag', {'lag': (0, 2)})._one_network(lag=5, run_id=0)
+        with pytest.raises(ValueError, match='No network of configuration 0 has ch_y=5'):
+            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(ch_y=5, run_id=0)
 
     def test_an_axis_of_another_mode_is_refused(self):
-        with pytest.raises(ValueError, match="split_id does not pick a network of mode='lag'"):
-            _axis_result('lag', {'lag': (0, 2)})._one_network(split_id=0)
+        with pytest.raises(ValueError, match="split_id does not pick a network of mode='pairwise'"):
+            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(split_id=0)
 
     def test_animate_forwards_the_axis_values(self):
         result = _axis_result('pairwise', {'ch_x': (0,), 'ch_y': (1, 2)})

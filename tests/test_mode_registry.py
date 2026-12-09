@@ -60,7 +60,6 @@ def test_usings_table_of_what_each_analysis_accepts_is_the_table():
     ('precision', 'repeats', 'it trains one baseline network for each configuration'),
     ('dimensionality', 'repeats', 'its restarts are its repeats'),
     ('estimate', 'without_y', 'it estimates the dependence between X and Y'),
-    ('lag', 'custom_split', 'it trains on copies of the data shifted by each lag'),
 ])
 def test_every_refused_cell_gives_its_reason(mode, request_, reason):
     assert refusal(mode, request_).startswith(reason)
@@ -72,8 +71,8 @@ def test_every_refused_cell_gives_its_reason(mode, request_, reason):
     ({'rigorous': True}, 'custom_split', 'it trains on chunks of the data with the rigorous correction'),
 ])
 def test_a_quantity_of_several_terms_and_the_correction_refuse_in_every_analysis(context, request_, reason):
-    """In every analysis that accepts the request itself. The lag refuses custom split indices for its own reason."""
-    for mode in ('estimate', 'lag', 'pairwise'):
+    """In every analysis that accepts the request itself."""
+    for mode in ('estimate', 'pairwise'):
         if refusal(mode, request_) is None:
             assert refusal(mode, request_, **context).startswith(reason), mode
 
@@ -151,7 +150,7 @@ def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
         assert (view['figure'], view['summary'], view['overlay']) == (mode.figure, mode.summary, mode.overlay)
         assert view['axis'] == list(mode.axis), name
     assert view_of('estimate', rigorous=True)['figure'] == 'extrapolation'
-    assert view_of('lag', rigorous=True)['figure'] == 'axis_curve'
+    assert view_of('pairwise', rigorous=True)['figure'] == 'matrix'
 
 
 def test_the_registry_imports_neither_the_results_nor_the_figures():

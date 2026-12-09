@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import neural_mi as nmi
-from neural_mi import (Dimensionality, Lag, Model, Output, Pairwise, Precision, Processing, Rigorous, Split, Training)
+from neural_mi import (Dimensionality, Model, Output, Pairwise, Precision, Processing, Rigorous, Split, Training)
 
 CASES = {}
 
@@ -275,20 +275,19 @@ def sweep_two_workers():
 @case
 def lag():
     d = _data()
-    return nmi.run(d.x, d.y, mode='lag', lag=Lag(lag_range=range(-2, 3)), **_fast())
+    return nmi.mi(d.x, d.y, lag=range(-2, 3), **_fast())
 
 
 @case
 def lag_windows():
     d = _data()
-    return nmi.run(d.x, d.y, mode='lag', lag=Lag(lag_range=range(-2, 3)), processing=_windows(4), **_fast())
+    return nmi.mi(d.x, d.y, lag=range(-2, 3), processing=_windows(4), **_fast())
 
 
 @case
 def lag_spike_streams():
     d = _data()
-    return nmi.run(d.spikes_x, d.spikes_y, mode='lag', lag=Lag(lag_range=[-0.5, 0.0, 0.5]),
-                   processing=_spike_bins(), **_fast())
+    return nmi.mi(d.spikes_x, d.spikes_y, lag=[-0.5, 0.0, 0.5], processing=_spike_bins(), **_fast())
 
 
 @case
@@ -387,8 +386,7 @@ def transfer_rigorous():
 def lag_conditional():
     """A lag of conditional MI moves X against Y and W."""
     d = _data()
-    return nmi.run({'x': d.x, 'y': d.y, 'w': d.w}, mode='lag', _quantity='conditional', lag=Lag(lag_range=[0, 1]),
-                   **_fast())
+    return nmi.conditional_mi(d.x, d.y, given=d.w, lag=[0, 1], **_fast())
 
 
 @case
@@ -403,7 +401,7 @@ def pairwise_conditional():
 def lag_rigorous():
     """Each lag has a ladder of its own."""
     d = _data()
-    return nmi.run(d.x, d.y, mode='lag', lag=Lag(lag_range=[0, 1]), rigorous=Rigorous(**_ladder()), **_fast())
+    return nmi.mi(d.x, d.y, lag=[0, 1], rigorous=Rigorous(**_ladder()), **_fast())
 
 
 @case

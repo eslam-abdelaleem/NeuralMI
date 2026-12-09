@@ -134,14 +134,27 @@ def with_device(tasks: List[Task], n_workers: int) -> List[Task]:
 
 
 def _warn_memory(tasks: List[Task], n_workers: int) -> None:
-    """Warn before more than 20 trainings run in sequence with their data on an accelerator."""
+    """Warn before more than 20 trainings of one call run in sequence with their data on an accelerator.
+
+    The trainings of every batch of the call count (:func:`one_call`). A call whose preparation grid runs its
+    trainings in several batches, such as a list of lags, therefore warns once, as one batch would.
+    """
     where = setting(tasks[0].settings, 'dataset_device')
-    if n_workers > 1 or len(tasks) <= 20 or str(where).lower() in ('cpu', 'none'):
+    if n_workers > 1 or str(where).lower() in ('cpu', 'none'):
+        return
+    scope = _CALL_DEVICE.get()
+    count = len(tasks)
+    if scope is not None:
+        before = scope.get('sequential', 0)
+        scope['sequential'] = count = before + len(tasks)
+        if before > 20:
+            return
+    if count <= 20:
         return
     size = _nbytes(tasks[0].rows)
     if size > 0:
         warnings.warn(
-            f"Running {len(tasks)} sequential tasks with "
+            f"Running {count} sequential tasks with "
             f"dataset_device='{where}' (dataset ≈ {size / 1e9:.2f} GB). "
             f"On accelerators, freed tensors may linger in the allocator "
             f"cache between tasks and exhaust system memory. If you "

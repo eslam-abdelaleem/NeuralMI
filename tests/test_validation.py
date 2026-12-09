@@ -207,9 +207,6 @@ def test_run_refuses_a_config_it_does_not_take(small_data):
 
 def test_a_missing_required_mode_setting_names_its_config():
     """A setting that a mode needs and the call leaves out is refused with the config that takes it."""
-    with pytest.raises(ValueError, match=r"mode='lag' needs lag_range\. Pass it in the config of the mode, as in "
-                                         r"Lag\(lag_range=\.\.\.\)"):
-        ParameterValidator(make_call(mode='lag')).validate()
     with pytest.raises(ValueError, match=r"mode='precision' needs tau_grid"):
         ParameterValidator(make_call(mode='precision')).validate()
 
@@ -218,7 +215,7 @@ def test_the_defaults_of_the_mode_and_of_the_correction_are_filled():
     """apply_defaults fills the settings of the mode from its declaration and those of the correction from
     RIGOROUS_SETTINGS."""
     from neural_mi.defaults import rigorous_settings
-    call = make_call(mode='lag', mode_settings={'lag_range': [0, 1]}, rigorous={'min_gamma_points': 3})
+    call = make_call(mode='pairwise', mode_settings={}, rigorous={'min_gamma_points': 3})
     ParameterValidator(call).apply_defaults()
-    assert call.mode_settings == {'lag_range': [0, 1], 'equalize_n': False}
+    assert call.mode_settings == {'pairs': None}
     assert call.rigorous == rigorous_settings({'min_gamma_points': 3})

@@ -52,7 +52,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
 
 def test_only_an_estimate_has_a_best():
     with pytest.raises(ValueError, match="mode='estimate'"):
-        Results(mode='lag', params={}, view=view_of('lag')).best
+        Results(mode='pairwise', params={}, view=view_of('pairwise')).best
 
 
 def test_a_sweep_through_run_ranks_its_configurations():

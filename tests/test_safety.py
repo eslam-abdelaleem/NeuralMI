@@ -438,8 +438,8 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         x = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
         y = x.copy()
         proc = nmi.Processing(x=kind, x_params={'window_size': 20})
-    extra = {'lag': nmi.Lag(lag_range=[0, 1])} if mode == 'lag' else {}
-    msgs = _shift_messages(x_data=x, y_data=y, mode=mode, processing=proc,
+    extra = {'lag': [0, 1]} if mode == 'lag' else {}
+    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate' if mode == 'lag' else mode, processing=proc,
                            training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
                            **extra)
     assert not msgs, msgs
@@ -557,12 +557,12 @@ _CUSTOM_SPLIT = Split(train_indices=np.arange(0, 300), test_indices=np.arange(31
 def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
     """Rigorous chunks, lag shifts, transfer histories and windows are rows the
     library builds, so indices into the caller's rows would split the wrong rows."""
-    from neural_mi import Rigorous, Lag
+    from neural_mi import Rigorous
     x, y, w = _custom_split_data()
     windows = Processing(x='continuous', x_params={'window_size': 5}, y='continuous', y_params={'window_size': 5})
     calls = {
         'rigorous': lambda **kw: nmi.mi(x, y, rigorous=Rigorous(gamma_range=range(1, 3)), **kw),
-        'lag': lambda **kw: nmi.run(x, y, mode='lag', lag=Lag(lag_range=[0, 1]), **kw),
+        'lag': lambda **kw: nmi.mi(x, y, lag=[0, 1], **kw),
         'transfer': lambda **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
         'conditional_rigorous': lambda **kw: nmi.conditional_mi(x, y, given=w, rigorous=True, **kw),
         'dimensionality_lag': lambda **kw: nmi.run(np.hstack([x, y]), mode='dimensionality',

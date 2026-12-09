@@ -111,14 +111,14 @@ def _pair():
 
 @pytest.mark.parametrize('mode, kwargs', [
     ('estimate', {}),
-    ('lag', {'lag': nmi.Lag(lag_range=range(-1, 2))}),
+    ('lag', {'lag': range(-1, 2)}),
     ('dimensionality', {}),
 ])
 def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
-    nmi.run(x, y, mode=mode, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False,
-            verbose=False, **kwargs)
+    nmi.run(x, y, mode='estimate' if mode == 'lag' else mode, training=nmi.Training(n_epochs=2, batch_size=64),
+            show_progress=False, verbose=False, **kwargs)
     assert calls, f"mode={mode} never consulted choose_device"
     assert seen and set(seen) == {'cpu'}
 
@@ -135,14 +135,14 @@ def _memory_warnings(mode='estimate', **run_kwargs):
 
 def test_a_lag_call_gives_the_memory_warning_a_sweep_gives():
     sweep = _memory_warnings(sweep_grid={'run_id': list(range(22))})
-    lag = _memory_warnings(mode='lag', lag=nmi.Lag(lag_range=range(-11, 11)))
+    lag = _memory_warnings(lag=range(-11, 11))
     assert len(sweep) == 1
     assert len(lag) == 1
 
 
 @pytest.mark.parametrize('mode, kwargs', [
     ('conditional', {}),
-    ('lag', {'lag': nmi.Lag(lag_range=range(-1, 2))}),
+    ('lag', {'lag': range(-1, 2)}),
 ])
 def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
     """A conditional call trains two terms, and a lag call trains one network for each lag. Each call times the
@@ -153,6 +153,6 @@ def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
     if mode == 'conditional':
         nmi.conditional_mi(x, y, given=np.random.default_rng(1).standard_normal((400, 2)), **settings)
     else:
-        nmi.run(x, y, mode=mode, **settings, **kwargs)
+        nmi.mi(x, y, **settings, **kwargs)
     assert len(calls) == 1
     assert len(seen) > 1 and set(seen) == {'cpu'}
