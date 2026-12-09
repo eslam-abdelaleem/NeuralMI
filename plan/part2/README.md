@@ -3182,7 +3182,7 @@ contain nothing.
 - [x] A-07 A result names its quantity, lists its keys and shows what separates its best configurations
 - [x] A-08 The public names of the package
 - [ ] A-09 The generators return one form
-- [ ] A-10 A Gaussian estimator gives the cheap linear answer
+- [x] A-10 A Gaussian estimator gives the cheap linear answer
 - [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
 - [x] A-12 `dimensionality` and `coding_precision` are functions of their own
 - [x] A-13 `run` and `mode` leave the public surface

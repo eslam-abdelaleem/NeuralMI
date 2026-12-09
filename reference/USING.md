@@ -941,13 +941,14 @@ Offsets count rows, with negative offsets in the past and zero at the present. E
 The critic scores every pairing of samples in a batch. The estimator turns the
 matrix of scores into a bound on the MI
 ([THEORY.md](THEORY.md#estimating-mutual-information-with-a-critic)).
-`'ksg'` trains no critic and estimates from nearest neighbours instead.
+`'ksg'` trains no critic and estimates from nearest neighbours instead. `'gaussian'` trains no critic either and gives the linear answer ([The Gaussian estimator](#the-gaussian-estimator)).
 
 | `Estimator(name=...)` | bias and variance | ceiling |
 |---|---|---|
 | `'infonce'` (default) | low variance, biased low near its ceiling | $\log N$ nats, $N$ the number of samples evaluated |
 | `'smile'` | lower bias at large MI, higher variance | none |
 | `'ksg'` | no training; comes out too low at large MI and in many dimensions | none |
+| `'gaussian'` | no training; the information of a linear Gaussian relation, too low for a nonlinear one | none |
 
 InfoNCE cannot report more than the logarithm of the number of samples on which
 it is evaluated. For the held-out set, the library draws `eval_size` rows once
@@ -1003,6 +1004,24 @@ with its own noise, so a variable and an exact copy of it no longer look alike. 
 conditional estimate given that copy then comes out away from zero where the
 true value is 0. Use the trained estimators on spike data. KSG warns when most
 values of a column are tied.
+
+### The Gaussian estimator
+
+`estimator=nmi.Estimator('gaussian')` gives the information of Gaussian variables that have the covariance of the rows. It trains nothing and takes milliseconds, so run it first. It gives the linear answer that a trained estimate can be compared with. A grid over the name of the estimator runs both on the same rows:
+
+```python
+result = nmi.mi(x, y, sweep_grid={'estimator_name': ['infonce', 'gaussian']})
+result.dataframe[['estimator_name', 'mi_mean']]
+```
+
+The estimator reads the same rows as the trained estimators. A row is one vector, so the value depends on the kind of rows:
+
+- Rows of one sample give $-\frac{1}{2}\log(1 - r^2)$ for one channel per side, with $r$ the correlation coefficient. Several channels give the same sum over the canonical correlations.
+- A row that is a window is flattened. The value then contains the cross-covariance at every lag inside the window.
+- A conditional quantity reads the partial correlations given its conditioning group. Transfer entropy is then half the Granger causality statistic.
+- A list of lags gives the cross-correlation function in bits. `pairwise=True` gives the correlation map in bits.
+
+Behind `Preprocessing(channel='copula')` the estimator gives the Gaussian-copula estimate, because the transform maps each channel through its ranks to a normal variable. A call stops when its rows are not more numerous than the dimensions of a row, because their covariance is then singular. It warns when the rows are fewer than `warn_rows_per_dimension_below` times the dimensions, because the value is then biased upward. A window of many samples reaches this limit quickly, since its dimensions are the channels times the samples of the window. Padded spike times warn as well, because their covariance has no meaning. `ridge_fraction` adds a ridge to the diagonal of each covariance, as a share of the mean variance, so that the logarithm stays finite for channels that are nearly collinear. `neural_mi.estimators.gaussian_mi(x, y)` and `gaussian_cmi(x, y, z)` take arrays directly and return nats.
 
 ### Encoders
 

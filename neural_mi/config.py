@@ -215,8 +215,8 @@ class Split:
 @_group('estimator')
 @dataclass
 class Estimator:
-    """MI estimator selection: a critic's lower bound, or KSG, which trains nothing."""
-    name: Optional[str] = None                     # 'infonce'|'smile'|'ksg'
+    """MI estimator selection: a critic's lower bound, or KSG or the Gaussian estimator, which train nothing."""
+    name: Optional[str] = None                     # 'infonce'|'smile'|'tuba'|'nwj'|'ksg'|'gaussian'
     params: Optional[Dict[str, Any]] = None
 
     def settings(self) -> Dict[str, Any]:

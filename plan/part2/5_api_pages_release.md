@@ -563,6 +563,8 @@ rows.
 **Done when.** `nmi.mi(x, y, estimator=nmi.Estimator('gaussian'))` returns the exact value on
 Gaussian data within sampling error, and the same call with `lag=range(-3, 4)` returns a curve.
 
+**As executed.** `estimators/gaussian.py` holds `gaussian_mi` and `gaussian_cmi`. The registry marks the estimator with `reads_covariance`, and the engine warns about padded spike times for such an estimator. A grid over `estimator_name` with `'infonce'` and `'ksg'` already ran before the step, so item 6 adds no column. The test runs the grid with `'smile'` and `'gaussian'`. The defaults of the two options are the author's choice: 1e-6 for `ridge_fraction` and 10.0 for `warn_rows_per_dimension_below`. The owner has seen neither the names nor the defaults. A script compared half the Granger causality statistic with the Gaussian transfer entropy on the same rows of the oracle and found 0.006284 nats for both (`established/gaussian_transfer_entropy_is_half_granger.py`). The estimate of plain MI on the oracle with phi=0.9 spread by 0.0046 bits over five seeds at 20000 samples and by 0.0007 bits at 200000, around the exact 0.0781 bits. The tests therefore use 100000 samples and a tolerance of 0.005 bits. The test behind the copula transform uses the signal of `established/thirteenth_answer_facts.py`, part 2. The new snapshot case is `gaussian_estimate`. `INTERNALS.md` described registries of the estimators that no longer exist and now describes `EstimatorSpec`.
+
 ### A-11 An encoder is chosen, loaded and frozen by three settings
 
 **Decided.** The owner decided this form on 4 Dec 2026 (`names.md`, "The eighth answer of the

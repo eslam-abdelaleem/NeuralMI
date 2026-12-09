@@ -77,6 +77,7 @@ Each file covers one functional area. Run
 | file | covers |
 |---|---|
 | `test_estimators.py` | the InfoNCE and SMILE bound functions, accuracy on known-MI data, SMILE's `clip` through the full pipeline |
+| `test_gaussian_estimator.py` | the Gaussian estimator: one channel against $-\frac{1}{2}\log(1-r^2)$, the chain rule of its conditional form, MI, conditional MI and transfer entropy against `LatentGaussian.exact`, a list of lags, a grid that runs it beside a trained estimator, the refusal of too few rows, the warnings about few rows and spike times, and the copula transform on a signal with a heavy tail |
 | `test_ksg.py` | KSG and its conditional form: agreement with scikit-learn, accuracy on Gaussian data, invariance under monotone transforms, the k-d tree and brute-force paths, the time window, the warning about tied values and its `max_tied_share`, the modes through `run()`, and the refusal of fewer rows than the neighbours need |
 
 ### Known answers

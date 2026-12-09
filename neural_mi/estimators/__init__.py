@@ -2,7 +2,8 @@
 """The estimators of mutual information, each registered once under the name that ``estimator=`` takes.
 
 A bound (``'infonce'``, ``'smile'``, ``'tuba'``, ``'nwj'``) is computed from the score matrix of a trained
-critic. KSG (``'ksg'``) reads the information from the rows directly and trains no network.
+critic. KSG (``'ksg'``) and the Gaussian estimator (``'gaussian'``) read the information from the rows directly
+and train no network.
 """
 import inspect
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from typing import Callable, Optional, Tuple
 
 from neural_mi.places import register_estimator
 from .bounds import infonce_lower_bound, nwj_lower_bound, smile_lower_bound, tuba_lower_bound
+from .gaussian import gaussian_cmi, gaussian_mi
 from .ksg import ksg_cmi, ksg_mi
 
 
@@ -20,13 +22,15 @@ class EstimatorSpec:
     ``trains_network`` is true for a bound on the scores of a trained critic and false for an estimator that
     reads the rows directly. ``conditional_fn`` is the conditional form that the joint term of a difference
     uses, for an estimator that has one. ``log_n_ceiling`` is true for a bound that cannot exceed the log of
-    the number of rows that it scores.
+    the number of rows that it scores. ``reads_covariance`` is true for an estimator that reads the covariance of
+    the rows, which has no meaning for padded spike times.
     """
     name: str
     fn: Callable
     trains_network: bool
     conditional_fn: Optional[Callable] = None
     log_n_ceiling: bool = False
+    reads_covariance: bool = False
 
 
 ESTIMATORS = {spec.name: spec for spec in (
@@ -35,6 +39,7 @@ ESTIMATORS = {spec.name: spec for spec in (
     EstimatorSpec('tuba', tuba_lower_bound, trains_network=True),
     EstimatorSpec('nwj', nwj_lower_bound, trains_network=True),
     EstimatorSpec('ksg', ksg_mi, trains_network=False, conditional_fn=ksg_cmi),
+    EstimatorSpec('gaussian', gaussian_mi, trains_network=False, conditional_fn=gaussian_cmi, reads_covariance=True),
 )}
 
 

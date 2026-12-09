@@ -253,7 +253,7 @@ for _name, _sig in SIGNATURES.items():
 # A-10. That step also names its options and adds them here.
 ESTIMATOR_OPTIONS = {'infonce': (), 'smile': ('clip',),
                      'ksg': ('n_neighbors', 'gaussianize', 'exclusion_window', 'warn_tied_fraction_above'),
-                     'tuba': (), 'nwj': (), 'gaussian': ()}
+                     'tuba': (), 'nwj': (), 'gaussian': ('ridge_fraction', 'warn_rows_per_dimension_below')}
 assert {o for options in ESTIMATOR_OPTIONS.values() for o in options} | {'name'} == set(after('nmi.Estimator'))
 
 # The settings of each class that a call builds: the seven groups, the two steps and the three

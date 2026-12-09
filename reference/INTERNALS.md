@@ -218,13 +218,7 @@ augmentations run first, then the others and then the custom ones.
 
 ## Extending the library
 
-To add an estimator, put the bound in `neural_mi/estimators/bounds.py` and
-register its name in `ESTIMATORS` in `neural_mi/estimators/__init__.py`. An
-estimator that trains nothing is a function `(x, y, **params)` that returns
-nats. Register it in `NONPARAMETRIC`. Its conditional form `(x, y, z, **params)`
-is registered in `NONPARAMETRIC_CONDITIONAL` and is used by the difference
-quantities. `run_training_task` returns the value as `train_mi` before any
-network is built.
+To add an estimator, register an `EstimatorSpec` in `ESTIMATORS` in `neural_mi/estimators/__init__.py`. A bound on the scores of a critic goes in `neural_mi/estimators/bounds.py` with `trains_network=True`. An estimator that trains nothing is a function `(x, y, **options, seed)` that returns nats, as `ksg_mi` in `ksg.py` and `gaussian_mi` in `gaussian.py` are. Its conditional form `(x, y, z, **options, seed)` is its `conditional_fn`, and the difference quantities use it. `run_training_task` returns the value as `train_mi` before any network is built.
 
 To add a processor, subclass `TemporalWindowDataset` of `neural_mi/data/processors/base.py` in a module of its own in `neural_mi/data/processors/`. The class takes a stream with every setting of its processor (`data.plan.resolve_stream`) and reads its settings from `stream.params`. Add the settings with their defaults to `PROCESSOR_DEFAULTS` in `neural_mi/defaults.py`. Then declare the record of the processor in `PROCESSORS` in `neural_mi/data/processors/__init__.py`. The record takes its settings from `PROCESSOR_DEFAULTS`, says whether the samples of the processor sit on a regular clock and lists its forms. A form names its dataset class, the settings that the class reads, the kind of rows that the class gives and how `input_scaling='auto'` scales them. `create_single_dataset` builds each stream with the class of its form and needs no edit. Document the parameters in [PARAMETERS.md](PARAMETERS.md) so that `tests/test_docs_drift.py` can check them against the schema.
 

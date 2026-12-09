@@ -1,0 +1,113 @@
+# tests/test_gaussian_estimator.py
+"""The Gaussian estimator (step A-10 of the plan): the information between Gaussian variables that have the
+covariance of the rows. It trains nothing, so it gives the cheap linear answer beside a trained estimate."""
+import warnings
+
+import numpy as np
+import pytest
+
+import neural_mi as nmi
+from neural_mi.analysis.quantity import te_spec
+from neural_mi.estimators.gaussian import gaussian_cmi, gaussian_mi
+from neural_mi.generators.oracle import LatentGaussian
+
+GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
+ORACLE = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, d=1, phi=0.9, coupling=1.0, seed=0)
+# At 100000 samples the estimate of the oracle spreads by about 0.001 bits over seeds (a script of A-10 measured
+# 0.0007 bits at 200000 and 0.0046 bits at 20000), so 0.005 bits is several times that spread.
+TOLERANCE = 0.005
+
+
+def _quietly(call):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return call()
+
+
+@pytest.fixture(scope='module')
+def sample():
+    return ORACLE.sample(100000, seed=0)
+
+
+def test_one_channel_gives_minus_half_log_one_minus_r_squared():
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((50000, 1))
+    y = 0.6 * x + 0.8 * rng.standard_normal((50000, 1))
+    r = np.corrcoef(x[:, 0], y[:, 0])[0, 1]
+    assert gaussian_mi(x, y) == pytest.approx(-0.5 * np.log(1 - r ** 2), rel=1e-4)
+
+
+def test_the_conditional_form_follows_the_chain_rule():
+    """I(X,Z; Y) = I(Z; Y) + I(X; Y | Z) holds exactly for the Gaussian values."""
+    rng = np.random.default_rng(1)
+    z = rng.standard_normal((4000, 1))
+    x = z + rng.standard_normal((4000, 2))
+    y = x[:, :1] + z + rng.standard_normal((4000, 1))
+    joint = gaussian_mi(np.hstack([x, z]), y, ridge_fraction=0.0)
+    assert joint == pytest.approx(gaussian_mi(z, y, ridge_fraction=0.0) + gaussian_cmi(x, y, z, ridge_fraction=0.0))
+
+
+@pytest.mark.parametrize('quantity', ['mi', 'conditional_mi', 'transfer_entropy'])
+def test_the_estimate_of_the_oracle_is_its_exact_value(sample, quantity):
+    if quantity == 'mi':
+        result = _quietly(lambda: nmi.mi(sample['x'], sample['y'], **GAUSSIAN))
+        exact = ORACLE.exact([('x', 0)], [('y', 0)])
+    elif quantity == 'conditional_mi':
+        result = _quietly(lambda: nmi.conditional_mi(sample['x'], sample['y'], given=sample['w'], **GAUSSIAN))
+        exact = ORACLE.exact([('x', 0)], [('y', 0)], [('w', 0)])
+    else:
+        result = _quietly(lambda: nmi.transfer_entropy(source=sample['x'], target=sample['y'], history_window=2,
+                                                       **GAUSSIAN))
+        spec = te_spec(2)
+        exact = ORACLE.exact(spec['A'], spec['B'], spec['C'])
+    assert result.mi_estimate == pytest.approx(exact, abs=TOLERANCE)
+
+
+def test_a_list_of_lags_gives_the_cross_correlation_function_in_bits(sample):
+    result = _quietly(lambda: nmi.mi(sample['x'], sample['y'], lag=range(-3, 4), **GAUSSIAN))
+    curve = result.dataframe['mi_mean'].tolist()
+    assert len(curve) == 7 and int(np.argmax(curve)) == 3
+
+
+def test_a_grid_runs_a_trained_and_the_gaussian_estimator_on_the_same_rows(sample):
+    x, y = sample['x'][:2000], sample['y'][:2000]
+    result = _quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator_name': ['smile', 'gaussian']},
+                                     training=nmi.Training(n_epochs=2), seed=0, show_progress=False))
+    assert result.dataframe['estimator_name'].tolist() == ['smile', 'gaussian']
+    assert np.isfinite(result.dataframe['mi_mean']).all()
+
+
+def test_rows_not_more_numerous_than_their_dimensions_are_refused():
+    x = np.random.default_rng(2).standard_normal((20, 3, 5))
+    with pytest.raises(ValueError, match="needs more rows than the dimensions of a row"):
+        _quietly(lambda: nmi.mi(x, x, **GAUSSIAN))
+
+
+def test_few_rows_for_their_dimensions_warn():
+    rng = np.random.default_rng(3)
+    x = rng.standard_normal((50, 4))
+    with pytest.warns(UserWarning, match="Its value is then biased upward"):
+        gaussian_mi(x, x + rng.standard_normal((50, 4)))
+
+
+def test_padded_spike_times_warn():
+    rng = np.random.default_rng(4)
+    spikes = [np.sort(rng.uniform(0, 60, 300)) for _ in range(2)]
+    with pytest.warns(UserWarning, match="padded to a common length"):
+        nmi.mi(nmi.Spikes(spikes), nmi.Spikes([s[::-1].copy() for s in spikes]), window_size=1.0, **GAUSSIAN)
+
+
+def test_behind_the_copula_transform_it_reads_a_heavy_tail():
+    """The Gaussian-copula estimate: a monotone map with a heavy tail hides a Gaussian dependence of 0.750 bits
+    (plan/part2/established/thirteenth_answer_facts.py, part 2)."""
+    rng = np.random.default_rng(1)
+    z = rng.standard_normal(4000)
+    x = z + 0.5 * rng.standard_normal(4000)
+    y = z + 0.5 * rng.standard_normal(4000)
+    exact = -0.5 * np.log2(1 - np.corrcoef(x, y)[0, 1] ** 2)
+    heavy = np.exp(4 * x)[:, None].astype(np.float32)
+    copula = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32),
+                                     preprocessing=nmi.Preprocessing(channel='copula'), **GAUSSIAN))
+    raw = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32), **GAUSSIAN))
+    assert copula.mi_estimate == pytest.approx(exact, abs=0.03)
+    assert raw.mi_estimate < exact - 0.2

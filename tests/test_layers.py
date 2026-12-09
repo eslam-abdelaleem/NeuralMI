@@ -33,7 +33,7 @@ LAYERS = {
         'data.processors.binned', 'data.processors.categorical', 'data.processors.continuous',
         'data.processors.spikes', 'data.shifters', 'data.streams', 'visualize', 'visualize.figures',
         'visualize.plot', 'visualize.animate'),
-    2: ('estimators', 'estimators.bounds', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
+    2: ('estimators', 'estimators.bounds', 'estimators.gaussian', 'estimators.ksg', 'models', 'models.critics', 'models.decoders',
         'models.embeddings', 'training', 'training.epochs', 'training.augmentations', 'training.optim',
         'training.spectrum', 'training.split', 'training.trainer', 'models.factory', 'models.io', 'results'),
     3: ('analysis.task', 'analysis.assemble', 'analysis.grid', 'analysis.permutation',

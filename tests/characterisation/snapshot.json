@@ -7679,6 +7679,82 @@
     ]
    }
   },
+  "gaussian_estimate": {
+   "columns": {
+    "dataframe": [
+     "config_id",
+     "mi_mean",
+     "mi_std",
+     "n_failed",
+     "n_runs",
+     "n_zero"
+    ],
+    "runs": [
+     "config_id",
+     "device",
+     "eval_size",
+     "mi",
+     "n_windows_built",
+     "n_windows_retained",
+     "run_id",
+     "train_eval_size",
+     "train_mi",
+     "window_retention"
+    ]
+   },
+   "details": {},
+   "embeddings": {},
+   "tables": {
+    "dataframe.config_id": [
+     0
+    ],
+    "dataframe.mi_mean": [
+     1.9868933616805828
+    ],
+    "dataframe.mi_std": [
+     NaN
+    ],
+    "dataframe.n_failed": [
+     0
+    ],
+    "dataframe.n_runs": [
+     1
+    ],
+    "dataframe.n_zero": [
+     0
+    ],
+    "runs.config_id": [
+     0
+    ],
+    "runs.device": [
+     "cpu"
+    ],
+    "runs.eval_size": [
+     900
+    ],
+    "runs.mi": [
+     1.9868933616805828
+    ],
+    "runs.n_windows_built": [
+     null
+    ],
+    "runs.n_windows_retained": [
+     null
+    ],
+    "runs.run_id": [
+     0
+    ],
+    "runs.train_eval_size": [
+     900
+    ],
+    "runs.train_mi": [
+     1.9868933616805828
+    ],
+    "runs.window_retention": [
+     1.0
+    ]
+   }
+  },
   "interaction": {
    "columns": {
     "dataframe": [

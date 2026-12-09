@@ -413,6 +413,12 @@ def ksg_estimate():
 
 
 @case
+def gaussian_estimate():
+    d = _data()
+    return nmi.mi(d.x, d.y, estimator=nmi.Estimator('gaussian'), seed=0, verbose=False, show_progress=False)
+
+
+@case
 def ksg_conditional():
     d = _data()
     return nmi.conditional_mi(d.x[:, :1], d.y[:, :1], given=d.w[:, :1], **_ksg())

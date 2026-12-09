@@ -51,7 +51,7 @@ from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
                                  refuse_spike_times, signal_entry,
                                  warn_spikes_at_window_start)
-from neural_mi.estimators import trains_network
+from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.models.critics import embeds_each_side
 from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
@@ -1069,6 +1069,15 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         'y': (stream_kind_of(processor_type_y, processor_params_y) if y_data is not None
               else stream_kind_of(processor_type_x, processor_params_x))}
     settings['_scaled_streams'] = scaled_streams(settings, scaling_kinds)
+    # An estimator that reads the covariance of the rows reads nothing meaningful in padded spike times.
+    estimator_spec = ESTIMATORS.get(settings.get('estimator_name'))
+    times = [name for name, kind in scaling_kinds.items() if kind == 'spike_times' and call.data(name) is not None]
+    if estimator_spec is not None and estimator_spec.reads_covariance and times:
+        warnings.warn(
+            f"The estimator '{estimator_spec.name}' reads the covariance of the rows, and the rows of "
+            f"{', '.join(times)} hold spike times padded to a common length. Their covariance has no meaning. "
+            f"Give the spikes a bin_size, as in nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
+            UserWarning, stacklevel=user_stacklevel())
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
     # changes nothing (neural_mi/preprocessing.py). A quantity defined by time offsets takes both on its series,
     # once its streams are on one grid (estimate.prepare_offsets).
