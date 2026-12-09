@@ -18,6 +18,11 @@ def _threads(_) -> int:
     return torch.get_num_threads()
 
 
+def _process(_) -> tuple:
+    from neural_mi.parallel import in_worker, process_threads
+    return in_worker(), process_threads(), torch.get_num_threads()
+
+
 def _inner_workers(n: int) -> int:
     """The workers that a list of n tasks inside this task would get, when the call asks for 4."""
     return workers_for(n, 4)
@@ -61,3 +66,15 @@ class TestWorkerThreads:
         monkeypatch.delenv('MKL_NUM_THREADS', raising=False)      # set to 1 in xdist workers (conftest.py)
         with worker_pool(2) as pool:
             assert set(pool.map(_threads, range(4))) == {3}
+
+
+def test_a_worker_knows_that_it_is_one_and_uses_its_share_of_the_cores():
+    """A worker of worker_pool gets its share of the cores, and the KSG search uses that share. Any other process
+    is no worker, and the search uses the threads of a call that runs alone (threads_per_worker(1))."""
+    from neural_mi import parallel
+    with worker_pool(2) as pool:
+        inside = pool.map(_process, [0, 1])
+    assert all(flag and threads == share for flag, threads, share in inside)
+    assert not parallel.in_worker()
+    assert parallel.process_threads() == parallel.threads_per_worker(1)
+

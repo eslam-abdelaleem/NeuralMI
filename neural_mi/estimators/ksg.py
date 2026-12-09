@@ -42,10 +42,11 @@ from scipy.special import digamma
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
+from neural_mi.parallel import in_worker, process_threads
 from neural_mi.transforms import Copula, Standardize
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
-KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than k-d trees on the same threads
+KD_TREE_MAX_DIM = 20      # in a worker, above this many dimensions comparing every pair is as fast as k-d trees
 _CHUNK = 256              # rows compared with every row at once on the brute-force path
 
 
@@ -111,7 +112,7 @@ def _kth_distance(points: np.ndarray, k: int, exclude: int) -> np.ndarray:
     tree = cKDTree(points)
     n_query = min(n, k + 1 + 2 * exclude)
     while True:
-        dist, idx = tree.query(points, k=n_query, p=np.inf, workers=torch.get_num_threads())
+        dist, idx = tree.query(points, k=n_query, p=np.inf, workers=process_threads())
         kept = np.abs(idx - rows[:, None]) > exclude
         position = np.argmax(np.cumsum(kept, axis=1) >= k, axis=1)
         found = kept.sum(axis=1) >= k
@@ -126,7 +127,7 @@ def _count_within(points: np.ndarray, radius: np.ndarray, exclude: int) -> np.nd
     n = len(points)
     rows = np.arange(n)
     counts = cKDTree(points).query_ball_point(points, np.nextafter(radius, 0), p=np.inf, return_length=True,
-                                              workers=torch.get_num_threads())
+                                              workers=process_threads())
     for shift in range(-exclude, exclude + 1):           # take back the neighbours in time the search counted
         i = rows[max(0, -shift):n - max(0, shift)]
         close = np.abs(points[i] - points[i + shift]).max(axis=1) < radius[i]
@@ -134,16 +135,25 @@ def _count_within(points: np.ndarray, radius: np.ndarray, exclude: int) -> np.nd
     return counts
 
 
+def _trees_answer(n_dims: int) -> bool:
+    """Whether k-d trees answer a search over ``n_dims`` joint dimensions. In a process that is no worker of the
+    library the trees run on every core. There they took less time than comparing every pair on the threads of
+    torch from 100 to 10000 dimensions, and at most 1.45 times as long below 100 (ksg_tree_threads.py of the plan,
+    parts 3 and 4). In a worker both run on the worker's share of the cores, and the trees are faster only up to
+    ``KD_TREE_MAX_DIM`` dimensions."""
+    return not in_worker() or n_dims <= KD_TREE_MAX_DIM
+
+
 def _neighbours(spaces, groups, k: int, exclude: int):
     """The distance from each row to its k-th neighbour in the joint space (``spaces`` side by side), and for each
     group of spaces the rows strictly closer than that distance in the group's own space. Rows within ``exclude``
     rows of each other in time are never neighbours. Returns the distances and one array of counts per group.
 
-    With few dimensions in all, k-d trees answer each search, on the threads that torch has in this process. Otherwise
-    every row is compared with every other, once, on the same threads. In the max norm a distance over several
+    k-d trees answer each search where they are faster (:func:`_trees_answer`), on the threads that the library gives
+    this process. Otherwise every row is compared with every other, once, on the threads of torch. In the max norm a distance over several
     spaces is the largest of their distances, so one pass over the rows gives the k-th distance and every count."""
     joint = np.hstack(spaces)
-    if joint.shape[1] <= KD_TREE_MAX_DIM:
+    if _trees_answer(joint.shape[1]):
         eps = _kth_distance(joint, k, exclude)
         return eps, [_count_within(np.hstack([spaces[i] for i in g]), eps, exclude) for g in groups]
     n = len(joint)

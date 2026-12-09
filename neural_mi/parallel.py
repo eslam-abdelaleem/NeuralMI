@@ -63,7 +63,24 @@ def threads_per_worker(n_processes: int) -> int:
     return max(1, (os.cpu_count() or 1) // n_processes)
 
 
+# Whether this process is a worker of worker_pool. _init_worker sets it.
+_IN_WORKER = False
+
+
+def in_worker() -> bool:
+    """Whether this process is a worker of :func:`worker_pool`."""
+    return _IN_WORKER
+
+
+def process_threads() -> int:
+    """The CPU threads that the library gives this process: in a worker of :func:`worker_pool` its share of the
+    cores, and in any other process the threads of a call that runs alone, ``threads_per_worker(1)``."""
+    return torch.get_num_threads() if _IN_WORKER else threads_per_worker(1)
+
+
 def _init_worker(level: int, n_threads: int, words: dict) -> None:
+    global _IN_WORKER
+    _IN_WORKER = True
     _worker_log_init(level)
     torch.set_num_threads(n_threads)
     SIGNAL_WORDS.update(words)

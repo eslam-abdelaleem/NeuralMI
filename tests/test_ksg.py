@@ -57,18 +57,27 @@ class TestEstimator:
         x, y, z = (rng.standard_normal((800, 2)) for _ in range(3))
         y += x
         tree = ksg_mi(x, y, exclusion_window=exclude), ksg_cmi(x, y, z, exclusion_window=exclude)
-        monkeypatch.setattr(K, 'KD_TREE_MAX_DIM', 0)
+        monkeypatch.setattr(K, '_trees_answer', lambda n_dims: False)
         assert (ksg_mi(x, y, exclusion_window=exclude), ksg_cmi(x, y, z, exclusion_window=exclude)) == pytest.approx(tree, abs=1e-12)
 
     def test_one_pass_agrees_with_the_tree_when_one_space_is_large(self, monkeypatch):
-        """Above KD_TREE_MAX_DIM the joint search and every count come from one pass over the rows; the counts in the
-        small spaces must match the trees that answered them before."""
+        """Where the trees do not answer, the joint search and every count come from one pass over the rows. The
+        counts in the small spaces must match the trees that answer them otherwise."""
         rng = np.random.default_rng(1)
         x, z = rng.standard_normal((600, 1)), rng.standard_normal((600, 3))
         y = rng.standard_normal((600, 25)) + x
+        monkeypatch.setattr(K, '_trees_answer', lambda n_dims: False)
         one_pass = ksg_mi(x, y, exclusion_window=3), ksg_cmi(x, y, z, exclusion_window=3)
-        monkeypatch.setattr(K, 'KD_TREE_MAX_DIM', 1000)
+        monkeypatch.setattr(K, '_trees_answer', lambda n_dims: True)
         assert one_pass == pytest.approx((ksg_mi(x, y, exclusion_window=3), ksg_cmi(x, y, z, exclusion_window=3)), abs=1e-12)
+
+    def test_the_trees_answer_every_search_outside_a_worker(self, monkeypatch):
+        """Outside a worker of the library the trees run on every core and answer every search. In a worker the
+        search over all pairs answers above KD_TREE_MAX_DIM dimensions (ksg_tree_threads.py of the plan)."""
+        from neural_mi import parallel
+        assert K._trees_answer(10000)
+        monkeypatch.setattr(parallel, '_IN_WORKER', True)
+        assert K._trees_answer(K.KD_TREE_MAX_DIM) and not K._trees_answer(K.KD_TREE_MAX_DIM + 1)
 
     def test_values_that_mostly_tie_warn(self):
         """Counts tie, and KSG breaks each variable's ties apart, so a copy stops looking like a copy. It

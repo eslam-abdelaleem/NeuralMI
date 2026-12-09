@@ -49,7 +49,7 @@ Each side of a pair passes through an encoder. The encoders of the library are a
 
 ### Requirements
 
-NeuralMI needs Python 3.11 or later and torch 2.4 or later. The test suite runs on Python 3.11 and 3.12. One more run of the suite uses every dependency at its lowest allowed version. The extras `viz`, `vision`, `tutorials`, `docs` and `test` install optional packages ([README.md](README.md#installation)).
+NeuralMI needs Python 3.11 or later and torch 2.4 or later. The test suite runs on Python 3.11, 3.12 and 3.13. One more run of the suite uses every dependency at its lowest allowed version. The extras `viz`, `vision`, `tutorials`, `docs` and `test` install optional packages ([README.md](README.md#installation)).
 
 ### Known limits
 
@@ -64,6 +64,10 @@ Everything below is the detailed change record kept on the development branch.
 It is not part of the release notes.
 
 ## [Unreleased]
+
+### Changed: KSG searches its neighbours with k-d trees on every core when a call runs in one process
+
+KSG searched the neighbours of a row with k-d trees up to 20 joint dimensions and compared every pair of rows above that, both on the threads of torch. A call in one process keeps the default of torch, 6 threads on the 12 cores of the machine of the measurements. In a process that is no worker of the library, the trees now run on every core (`threads_per_worker(1)`, or `OMP_NUM_THREADS` when it is set) and answer every search. On dataset 0 of the sample sweep of the README, with 4000 rows and 10000 joint dimensions, the search took 12.2 s in place of 40.8 s. From 100 to 10000 dimensions the trees on every core took less time than the search over all pairs on 6 threads. Below 100 dimensions they took at most 1.45 times as long, at most 0.25 s more at 5000 rows. In a worker of a parallel call both searches run on the worker's share of the cores, and the trees answer up to 20 dimensions as before. The owner chose this rule on 9 Dec 2026 (`plan/part2/established/ksg_tree_threads.py`, parts 3 and 4). The estimates do not change, because both searches find the same neighbours.
 
 ### Fixed: the script of the sample sweep calls KSG with `n_neighbors`, and a return annotation is corrected
 

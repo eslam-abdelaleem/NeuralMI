@@ -21,7 +21,9 @@ Each time is the best of two runs of `ksg_mi` on the same rows, or one run when 
 script also prints the largest difference between the estimates of the three searches.
 
 Run `python plan/part2/established/ksg_tree_threads.py` for parts 1 and 2 (about 15 minutes) and
-`python plan/part2/established/ksg_tree_threads.py 3` for part 3 (about 10 minutes).
+`python plan/part2/established/ksg_tree_threads.py 3` for part 3 (about 10 minutes) and
+`python plan/part2/established/ksg_tree_threads.py 4` for part 4 (about 5 minutes). A search is forced through
+`_Forced`, which patches the rule of the library (`_trees_answer`) and the threads of the trees.
 
 Result on 9 Dec 2026 (the package at commit 8402664, with the threads of the trees). The times are in seconds.
 
@@ -109,6 +111,65 @@ On the 6 threads of torch the two searches take about the same time up to 5000 j
 trees take 25% less time. Most of the gap that the owner measured comes from the threads. The trees on 12
 threads take 2.5 times less time than on 6 at 10000 dimensions. The two searches give the same distances and
 counts at every width.
+
+Part 4 asks what a call in one process should do. It times the whole call of ksg_mi on the data of part 1, with
+the trees on every core against the search over all pairs on the threads of torch. The run of 9 Dec 2026 at
+commit 81906d2 gave, in seconds:
+
+Part 4. Trees on 12 threads against all pairs on 6 threads (torch).
+data          n    d |     tree   pairs | pairs/tree
+noise      1000   10 |     0.01    0.02 |       2.10
+noise      1000   20 |     0.02    0.02 |       1.45
+noise      1000   30 |     0.02    0.03 |       1.24
+noise      1000   50 |     0.04    0.03 |       0.97
+noise      1000  100 |     0.05    0.05 |       0.96
+noise      2000   10 |     0.02    0.04 |       2.39
+noise      2000   20 |     0.04    0.05 |       1.24
+noise      2000   30 |     0.05    0.06 |       1.11
+noise      2000   50 |     0.08    0.08 |       1.00
+noise      2000  100 |     0.13    0.13 |       1.04
+noise      5000   10 |     0.06    0.14 |       2.49
+noise      5000   20 |     0.17    0.18 |       1.06
+noise      5000   30 |     0.24    0.22 |       0.90
+noise      5000   50 |     0.38    0.30 |       0.79
+noise      5000  100 |     0.66    0.56 |       0.84
+shared     1000   10 |     0.01    0.02 |       1.86
+shared     1000   20 |     0.02    0.02 |       1.26
+shared     1000   30 |     0.02    0.03 |       1.13
+shared     1000   50 |     0.03    0.03 |       1.07
+shared     1000  100 |     0.05    0.05 |       1.04
+shared     2000   10 |     0.02    0.05 |       2.38
+shared     2000   20 |     0.05    0.07 |       1.32
+shared     2000   30 |     0.08    0.09 |       1.07
+shared     2000   50 |     0.08    0.11 |       1.31
+shared     2000  100 |     0.18    0.19 |       1.01
+shared     5000   10 |     0.07    0.18 |       2.51
+shared     5000   20 |     0.18    0.22 |       1.21
+shared     5000   30 |     0.29    0.26 |       0.90
+shared     5000   50 |     0.48    0.33 |       0.69
+shared     5000  100 |     0.78    0.53 |       0.69
+windows    1000   10 |     0.01    0.02 |       1.71
+windows    1000   20 |     0.02    0.03 |       1.48
+windows    1000   30 |     0.03    0.03 |       1.02
+windows    1000   50 |     0.04    0.04 |       1.04
+windows    1000  100 |     0.05    0.06 |       1.07
+windows    2000   10 |     0.03    0.06 |       2.22
+windows    2000   20 |     0.04    0.06 |       1.48
+windows    2000   30 |     0.06    0.08 |       1.23
+windows    2000   50 |     0.08    0.10 |       1.18
+windows    2000  100 |     0.14    0.15 |       1.01
+windows    5000   10 |     0.07    0.17 |       2.39
+windows    5000   20 |     0.15    0.20 |       1.32
+windows    5000   30 |     0.24    0.23 |       0.96
+windows    5000   50 |     0.41    0.33 |       0.80
+windows    5000  100 |     0.79    0.57 |       0.73
+
+The trees on every core take less time up to 20 dimensions, about as long at 30, and up to 1.45 times as long
+at 50 and 100 dimensions with 5000 rows (at most 0.25 s more). In part 3 they took less time at every width from
+100 to 10000 dimensions, and 3.3 times less at 10000. The owner chose on 9 Dec 2026 that a call in one process
+runs the trees on every core. The library therefore lets the trees answer every search in a process that is no
+worker (`ksg._trees_answer`). A worker keeps the limit of 20 dimensions, because there both searches share the
+worker's cores (part 3, the columns of 6 threads).
 """
 import os
 import time
@@ -142,19 +203,31 @@ def _windows(n, d, rng):
 DATA = {'noise': _noise, 'shared': _shared, 'windows': _windows}
 
 
+class _Forced:
+    """The search `search` on `threads` threads, whatever the rule of the library would choose: the trees get
+    `threads` workers and torch gets `threads` threads."""
+
+    def __init__(self, search, threads):
+        self.search, self.threads = search, threads
+
+    def __enter__(self):
+        self.saved = torch.get_num_threads(), ksg._trees_answer, ksg.process_threads
+        torch.set_num_threads(self.threads)
+        ksg._trees_answer = lambda n_dims: self.search == 'tree'
+        ksg.process_threads = lambda: self.threads
+
+    def __exit__(self, *_):
+        torch.set_num_threads(self.saved[0])
+        ksg._trees_answer, ksg.process_threads = self.saved[1:]
+
+
 def _run(search, threads, x, y, exclude, z=None):
     """ksg_mi, or ksg_cmi given `z`, with the search `search` on `threads` threads, and the seconds it took."""
-    previous, limit = torch.get_num_threads(), ksg.KD_TREE_MAX_DIM
-    torch.set_num_threads(threads)
-    ksg.KD_TREE_MAX_DIM = 10 ** 9 if search == 'tree' else -1
-    try:
+    with _Forced(search, threads):
         start = time.perf_counter()
         value = (ksg.ksg_mi(x, y, exclusion_window=exclude) if z is None
                  else ksg.ksg_cmi(x, y, z, exclusion_window=exclude))
         return value, time.perf_counter() - start
-    finally:
-        torch.set_num_threads(previous)
-        ksg.KD_TREE_MAX_DIM = limit
 
 
 def _best(search, threads, x, y, exclude, z=None):
@@ -182,16 +255,10 @@ def part1():
 def _search(search, threads, spaces, k=5, exclude=0):
     """The neighbour search of ksg_mi alone, on prepared rows: the k-th distances and the counts of X and Y, and
     the seconds it took."""
-    previous, limit = torch.get_num_threads(), ksg.KD_TREE_MAX_DIM
-    torch.set_num_threads(threads)
-    ksg.KD_TREE_MAX_DIM = 10 ** 9 if search == 'tree' else -1
-    try:
+    with _Forced(search, threads):
         start = time.perf_counter()
         out = ksg._neighbours(spaces, [[0], [1]], k, exclude)
         return out, time.perf_counter() - start
-    finally:
-        torch.set_num_threads(previous)
-        ksg.KD_TREE_MAX_DIM = limit
 
 
 def part3():
@@ -213,6 +280,22 @@ def part3():
         (eps_t, counts_t), (eps_p, counts_p) = runs[0][0], runs[2][0]
         same = np.allclose(eps_t, eps_p) and all(np.array_equal(a, b) for a, b in zip(counts_t, counts_p))
         print(f"{width:>6}{2 * width:>7} | " + ''.join(f"{t:>7.2f}" for _, t in runs) + f" | {str(same):>5}", flush=True)
+
+
+def part4():
+    """A call in one process: the trees on every core (os.cpu_count()) against the search over all pairs on the
+    threads of torch, on the data of part 1. Each time is the whole call of ksg_mi, as in part 1."""
+    every = os.cpu_count()
+    print(f"Part 4. Trees on {every} threads against all pairs on {THREADS} threads (torch).")
+    print(f"{'data':<9}{'n':>6}{'d':>5} | {'tree':>8}{'pairs':>8} | {'pairs/tree':>10}")
+    for name, make in DATA.items():
+        for n in (1000, 2000, 5000):
+            for d in (10, 20, 30, 50, 100):
+                x, y, exclude = make(n, d, np.random.default_rng(0))
+                tree, t_tree = _best('tree', every, x, y, exclude)
+                pairs, t_pairs = _best('pairs', THREADS, x, y, exclude)
+                assert tree == pairs, (name, n, d, tree, pairs)
+                print(f"{name:<9}{n:>6}{d:>5} | {t_tree:>8.2f}{t_pairs:>8.2f} | {t_pairs / t_tree:>10.2f}", flush=True)
 
 
 def part2():
@@ -239,4 +322,4 @@ if __name__ == '__main__':
     import sys
     parts = sys.argv[1:] or ['1', '2']
     for part in parts:
-        {'1': part1, '2': part2, '3': part3}[part]()
+        {'1': part1, '2': part2, '3': part3, '4': part4}[part]()
