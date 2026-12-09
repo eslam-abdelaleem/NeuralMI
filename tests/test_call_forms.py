@@ -80,7 +80,7 @@ REFUSED = [
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, given=w),
      "transfer_entropy() takes no `given`. nmi.conditional_transfer_entropy() is the same quantity with `given`."),
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, window_size=10),
-     "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), block_mi(), "
+     "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), "
      "interaction_information(), dimensionality() and coding_precision(). It is a setting of a 'continuous', "
      "'spike' and 'categorical' stream, as in processing=nmi.Processing(x='continuous', "
      "x_params={'window_size': ...})."),

@@ -274,10 +274,6 @@ class TestNamedQuantitiesRunTheirSpecs:
         printed = {'A': _past('x', 6), 'B': [('y', s) for s in range(0, 6)]}
         assert self._spec_used(monkeypatch, lambda: nmi.cross_predictive_information(source=xy[0], target=xy[1], k=6)) == printed
 
-    def test_instantaneous_mi(self, monkeypatch, xy):
-        printed = {'A': [('x', 0)], 'B': [('y', 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.instantaneous_mi(*xy)) == printed
-
     def test_mi_rate(self, monkeypatch, xy):
         w, h = 5, 4
         printed = {'A': [('x', s) for s in range(-w, w + 1)], 'B': [('y', 0)],

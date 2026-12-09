@@ -177,7 +177,7 @@ def _with(base, **settings):
 # entropy, whose rows its own mode builds.
 PATHS = {
     'conditional': lambda kw, grid=None: nmi.conditional_mi(1000 * X, Y, given=W, sweep_grid=grid, **_objects(kw)),
-    'block_mi': lambda kw, grid=None: nmi.block_mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
+    'block_mi': lambda kw, grid=None: nmi.mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
     'active_information_storage': lambda kw, grid=None: nmi.active_information_storage(
         XS, k=3, stride=3, sweep_grid=grid, **_objects(kw)),
     # Shifting changes transfer entropy only once its networks train for longer than the others here.

@@ -4,7 +4,8 @@
 A signal is a plain array or a record of its kind: ``nmi.Continuous``, ``nmi.Spikes`` or ``nmi.Categorical``. A record
 keeps the data and the settings and checks nothing when it is built. The function that receives it reads it. The
 window of a call is an argument of the functions that cut windows. A function over time reads each signal at its
-time step.
+time step. ``mi(x, y, window_size=1)`` is the instantaneous MI and ``mi(x, y, window_size=10)`` the block MI of two
+recordings. The snapshot records both numbers (tests/characterisation, named_instantaneous_mi and named_block_mi).
 """
 import warnings
 
@@ -75,16 +76,6 @@ class TestTheWindowOfACall:
             x='spike', x_params={'window_size': 0.1, 'bin_size': 0.01}, y='continuous', y_time=t)))
         assert new.runs['n_windows_built'].tolist() == today.runs['n_windows_built'].tolist()
         assert new.mi_estimate == today.mi_estimate
-
-    @pytest.mark.parametrize('window_size, today', [(1, 'instantaneous_mi'), (10, 'block_mi')])
-    def test_a_plain_array_with_a_window_is_a_signal_without_a_clock(self, window_size, today):
-        """mi(x, y, window_size=1) is the instantaneous MI and mi(x, y, window_size=10) the block MI of today. The
-        snapshot records both numbers (tests/characterisation, named_instantaneous_mi and named_block_mi)."""
-        x, y = _pair()
-        old = getattr(nmi, today)
-        kwargs = {} if today == 'instantaneous_mi' else {'window_size': window_size}
-        assert _quietly(lambda: nmi.mi(x, y, window_size=window_size, **FAST)).mi_estimate == \
-            _quietly(lambda: old(x, y, **kwargs, **FAST)).mi_estimate
 
     def test_a_record_without_a_window_stops_and_names_window_size(self):
         with pytest.raises(ValueError, match=r"the call has no window_size\. Pass window_size=\.\.\. to the function"):

@@ -112,12 +112,10 @@ def test_a_step_fraction_reaches_the_shift_path():
     z = rng.standard_normal((T, 2))
     x = z + 0.5 * rng.standard_normal((T, 2))
     y = z + 0.5 * rng.standard_normal((T, 2))
-    proc = nmi.Processing(x='continuous', y='continuous',
-                          x_params={'step_fraction': 0.5}, y_params={'step_fraction': 0.5})
     counts = {}
     for shift in (True, False):
-        result = nmi.block_mi(
-            x, y, window_size=10, processing=proc,
+        result = nmi.mi(
+            x, y, window_size=10, step_fraction=0.5,
             model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1),
             training=nmi.Training(n_epochs=2, batch_size=64, patience=2,
                                   shift_windows=shift),

@@ -285,11 +285,11 @@ def test_a_named_quantity_agrees_with_run_about_scaling():
         model = nmi.Model(hidden_dim=16, embedding_dim=4, input_scaling=scaling)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            large = nmi.instantaneous_mi(x * 1e3, y * 1e3, model=model, show_progress=False, seed=0,
+            large = nmi.mi(x * 1e3, y * 1e3, window_size=1, model=model, show_progress=False, seed=0,
                                          training=nmi.Training(n_epochs=4, batch_size=64))
         assert any('typical scale' in str(w.message) for w in caught) == warns, scaling
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        unit = nmi.instantaneous_mi(x, y, model=nmi.Model(hidden_dim=16, embedding_dim=4),
+        unit = nmi.mi(x, y, window_size=1, model=nmi.Model(hidden_dim=16, embedding_dim=4),
                                     training=nmi.Training(n_epochs=4, batch_size=64), show_progress=False, seed=0)
     assert large.mi_estimate == pytest.approx(unit.mi_estimate, abs=1e-3)

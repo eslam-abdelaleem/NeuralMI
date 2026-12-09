@@ -448,7 +448,7 @@ def named_predictive_information():
 @case
 def named_instantaneous_mi():
     d = _data()
-    return nmi.instantaneous_mi(d.x, d.y, **_fast())
+    return nmi.mi(d.x, d.y, window_size=1, **_fast())
 
 
 @case
@@ -460,7 +460,7 @@ def named_cross_predictive_information():
 @case
 def named_block_mi():
     d = _data()
-    return nmi.block_mi(d.x, d.y, window_size=4, **_fast())
+    return nmi.mi(d.x, d.y, window_size=4, **_fast())
 
 
 @case

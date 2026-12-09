@@ -342,7 +342,36 @@ def _refuse_spike_times(argument: str, data) -> None:
                              f"nmi.Spikes({argument}, bin_size=...).")
 
 
-def _described_signals(data_of, given, window: Dict[str, Any], kind) -> Tuple['OrderedDict[str, tuple]', dict]:
+def _rows_are_the_samples(described, data_of, given) -> bool:
+    """Whether every stream of the call is a plain array that a window of one sample cuts with a step of one sample:
+    the rows are then the samples that the call passed, in order, and custom split indices still address them."""
+    plain = [entry for name, entry in described.items() if not isinstance(data_of[name], tuple(SIGNALS.values()))]
+    return (bool(plain) and len(plain) == len(described) and all(entry[2] is None for entry in given.values())
+            and all(entry[3].get('window_size') == 1 and entry[3].get('step_size') in (None, 1)
+                    and entry[3].get('step_fraction') in (None, 1) for entry in plain))
+
+
+def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dict[str, Any], Optional[dict]]:
+    """The window of a call with a list in place of a value: the values of the list are a key of the grid, before
+    the keys that the grid gives, as the values of a list of lags are (E-10). The window keeps the first value, so
+    that every signal that it cuts has a window before the grid sets one. A key that the call writes as an argument
+    and in sweep_grid is refused, because the call asks for it twice."""
+    fixed, swept = {}, {}
+    for key, value in window.items():
+        if grid and key in grid:
+            raise ValueError(f"{key} is written twice: as an argument and in sweep_grid. Write it once.")
+        if isinstance(value, (list, tuple, range, np.ndarray)):
+            values = list(value)
+            if not values:
+                raise ValueError(f"{key} is an empty list. It needs one value at least.")
+            swept[key], fixed[key] = values, values[0]
+        else:
+            fixed[key] = value
+    return fixed, ({**swept, **(grid or {})} if swept else grid)
+
+
+def _described_signals(data_of, given, window: Dict[str, Any], kind,
+                       grid: Optional[dict] = None) -> Tuple['OrderedDict[str, tuple]', dict]:
     """The streams that a signal of the call describes, each as ``(data, clock, processor, settings)``, with the
     channel names that the records give under the keys of ``Output``.
 
@@ -351,7 +380,8 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind) -> Tuple['O
     or two dimensions. Such an array is a continuous signal without a clock. A function over time reads each signal at its
     time step: the bin of spikes and one sample of a continuous signal. When the signals give different steps, the
     grid has the shortest one, so every recorded sample has a row. ``given`` holds what ``processing=`` says of each
-    stream, and a stream described there and by a record is refused.
+    stream, and a stream described there and by a record is refused. A window key of the grid is the window of the
+    call for every signal that it cuts.
     """
     over_time = kind.offsets is not None
     records = OrderedDict((name, signal) for name, signal in data_of.items()
@@ -376,6 +406,9 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind) -> Tuple['O
         cut = {'window_size': min(steps.values())} if steps else {}
     else:
         cut = dict(window)
+        for key in ('window_size', 'step_size', 'step_fraction'):
+            if key not in cut and key in (grid or {}):
+                cut[key] = list(grid[key])[0]
         if records and 'window_size' not in cut:
             name, record = next(iter(records.items()))
             raise ValueError(f"The rows of the signal `{_argument_of(name, kind)}`, {record!r}, are cut by the window "
@@ -385,12 +418,11 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind) -> Tuple['O
     # processing= describes leaves its plain lists to that processor.
     by_processing = any(entry[2] is not None for entry in given.values())
     for name, signal in data_of.items():
-        processed = given.get(name, (None,) * 4)[2] is not None
         if name in records:
             record = records[name]
             described[name] = (record.data, getattr(record, 'timestamps', None), record.kind,
                                {**record.settings(), **cut})
-        elif not over_time and cut and not processed and getattr(signal, 'ndim', None) in (1, 2):
+        elif not over_time and 'window_size' in cut and not by_processing and getattr(signal, 'ndim', None) in (1, 2):
             described[name] = (signal, None, 'continuous', dict(cut))
         elif not by_processing:
             _refuse_spike_times(_argument_of(name, kind), signal)
@@ -404,7 +436,7 @@ def _described_signals(data_of, given, window: Dict[str, Any], kind) -> Tuple['O
 
 def _rows_are_the_input(kind, parameters) -> bool:
     """Whether the rows that a quantity builds by offset are the rows that the call passed, in order: every
-    offset is 0 and the stride is 1 (``instantaneous_mi``). Custom split indices then still address them."""
+    offset is 0 and the stride is 1. Custom split indices then still address them."""
     first = {k: (v[0] if isinstance(v, list) else v) for k, v in parameters.items()}
     spec = offsets_of(kind, first)
     return int(first.get('stride') or 1) == 1 and all(offset == 0 for group in spec.values()
@@ -609,10 +641,10 @@ def run(
         (2-D, treated as a trailing window size of 1).
 
         Rows given without a processor carry no order in time, so a rigorous ladder cuts
-        them in a random order. The named functions such as :func:`instantaneous_mi` record
-        that consecutive rows are consecutive steps, so their chunks are contiguous and the
-        leak checks of the split apply. On the same arrays and seed the two can therefore
-        differ with a random split and an evaluation subset.
+        them in a random order. A window of one sample (``window_size=1``) reads the rows as
+        the samples of a recording, so the chunks of the ladder are contiguous and the leak
+        checks of the split apply. On the same arrays and seed the two calls can differ with a
+        random split and an evaluation subset.
     mode : {'estimate'}, default='estimate'
         The analysis to run. Each quantity has a function of its own, such as
         :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`, and so do
@@ -843,6 +875,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = _normalise_grid(sweep_grid)
     grid = _grid_with_lags(lag, grid)
+    window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
     _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several)
     _check_estimator_params(estimator)
@@ -913,7 +946,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         data_of['w'] = w_data
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
-    described, named_channels = _described_signals(data_of, given, window or {}, kind)
+    described, named_channels = _described_signals(data_of, given, window, kind, grid)
     for key, value in named_channels.items():
         if labels.get(key) is not None:
             raise ValueError(f"The channel names of a signal are written twice: in its record and in "
@@ -950,7 +983,8 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     # The custom split indices address the rows that the caller passed (validation._check_custom_split).
     if settings.get('train_indices') is not None or settings.get('test_indices') is not None:
         _check_custom_split(mode, settings.get('train_indices'), settings.get('test_indices'),
-                            processed=any(p is not None for p in (processor_x, processor_y, processor_w)),
+                            processed=(any(p is not None for p in (processor_x, processor_y, processor_w))
+                                       and not _rows_are_the_samples(described, data_of, given)),
                             rigorous=corrected,
                             # A lag of the call shifts X, and the lagged split of dimensionality() shifts one half.
                             lag=own.get('channel_split_method') == 'lagged' or 'lag' in (grid or {}),

@@ -326,8 +326,8 @@ class TestTheCheckSettings:
         x = (np.random.default_rng(23).standard_normal((400, 1)) * 30).astype(np.float32)
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
                       training=nmi.Training(n_epochs=1), show_progress=False)
-        _, plain = _caught(nmi.instantaneous_mi, x, x, **kwargs)
-        _, wide = _caught(nmi.instantaneous_mi, x, x, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
+        _, plain = _caught(nmi.mi, x, x, window_size=1, **kwargs)
+        _, wide = _caught(nmi.mi, x, x, window_size=1, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
 
 

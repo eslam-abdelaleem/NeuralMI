@@ -794,7 +794,6 @@ By default, `Training(shift_windows=True)` moves the windows of the training row
 |---|---|---|
 | `mi`, `conditional_mi`, `interaction_information` and the modes of `run()` | shifted | not shifted |
 | `transfer_entropy`, the other named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
-| `block_mi` | shifted | not shifted |
 
 On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.
 
@@ -917,15 +916,15 @@ directed.exact([(0, -1)], [(4, 0)])                  # one channel of X to one o
 
 `nmi.transfer_entropy`, `nmi.mi_rate` and the other named functions each build the arrays that their quantity needs and then run the analysis `estimate`. They take the arguments that every function of a quantity takes (`help(nmi.mi)` lists them) and return a `Results`. [THEORY.md](THEORY.md#temporal-information-quantities) defines each quantity and the identities between them.
 
-The named functions record that consecutive rows are consecutive steps in time, so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows given to `mi()` without a processor carry no order in time, so a ladder cuts them in a random order. On the same arrays and seed, `mi(x, y)` and `instantaneous_mi(x, y)` agree by default but can differ with a random split and an evaluation subset.
+The named functions record that consecutive rows are consecutive steps in time, so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows given to `mi()` without a window carry no order in time, so a ladder cuts them in a random order. `mi(x, y, window_size=1)` reads the rows as the samples of a recording, so its ladder cuts contiguous chunks. On the same arrays and seed, `mi(x, y)` and `mi(x, y, window_size=1)` agree by default but can differ with a random split and an evaluation subset.
 
 | function | quantity |
 |---|---|
 | `active_information_storage(x, k=k, future_k=1)` | $I(X_{past}(k); X_0)$ |
 | `predictive_information(x, k=k)` | $I(X_{past}(k); X_{fut}(k))$ |
-| `instantaneous_mi(x, y)` | $I(X_0; Y_0)$ |
+| `mi(x, y, window_size=1)` | $I(X_0; Y_0)$ |
 | `cross_predictive_information(source=x, target=y, k=k)` | $I(X_{past}(k); Y_{fut}(k))$ |
-| `block_mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, windowed by the processors |
+| `mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, windowed by the processors |
 | `transfer_entropy(source=x, target=y, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
 | `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ |
@@ -956,17 +955,11 @@ r = nmi.active_information_storage(
                                                 'drop_empty_windows': False}))
 ```
 
-The library refuses a grid whose rows are wider than one step or overlap,
-because an offset of one row would then skip the steps inside a row or reach back
-into the row before. `instantaneous_mi` builds its rows the same way as the
-`k=0` forms of `instantaneous_exchange` and `directed_information_rate`. Pass
-rows built in any other way to `nmi.run()`.
+The library refuses a grid whose rows are wider than one step or overlap, because an offset of one row would then skip the steps inside a row or reach back into the row before. Pass rows built in any other way to `nmi.mi()`.
 
 The grid keeps every row, because dropping one would put two distant rows next to each other and change what an offset means. For the same reason, keep `drop_empty_windows=False` on spike streams. A row of a continuous stream holds the sample of that stream that is nearest to its time. Each sample belongs to the one row that is nearest to it. The rows of a stream that is slower than the grid therefore share its samples out. A row without a sample of its own is missing. Such rows lie inside a hole of the recording and between the samples of a slower stream. A row of the quantity reads several rows of the grid at its offsets. It is dropped when one of them is missing. A line of the log gives the number of the dropped rows. The call stops when no row of the quantity is left. Its message names the step at which every row of the slower stream has a sample. The transforms of `Preprocessing` are fitted on the rows that are not missing. Under `Preprocessing(time='ar')` a row whose filter reads a missing row is missing as well.
 
-`block_mi` is the one quantity that windows the data itself. It sets
-`window_size`, merges it into the given `Processing` and treats the data as
-continuous when no `Processing` is given.
+The five functions that cut windows (`mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision`) take the window as their argument `window_size`. It cuts every signal of the call. A plain array is then a continuous signal without a clock.
 
 `mi_rate`, `instantaneous_exchange` and `directed_information_rate` condition on
 a group with its own window length. Like every joint term, their joint term takes
@@ -988,10 +981,7 @@ as much as on `h`.
 Every window parameter (`k`, `future_k`, `h`, `half_width`, `history_window`) is
 a whole number of steps and is checked the way `stride` is. The conditioning
 histories (`h` of `mi_rate`, and `k` of `instantaneous_exchange` and
-`directed_information_rate`) may be 0. There is then nothing to condition on, so
-the call computes `instantaneous_mi` with one network and warns. For `mi_rate`,
-this is the MI between the present of Y and the whole window of X. In the sweep
-above, the `h=0` point is this baseline.
+`directed_information_rate`) may be 0. There is then nothing to condition on, so the call computes $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`, with one network and warns. For `mi_rate`, this is the MI between the present of Y and the whole window of X. In the sweep above, the `h=0` point is this baseline.
 
 ### Sweeps, repeats and rigour
 

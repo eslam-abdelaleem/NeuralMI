@@ -15,7 +15,6 @@ OFFSETS = [
     ('active_information_storage', (2, 2), {'A': [('x', -2), ('x', -1)], 'B': [('x', 0), ('x', 1)]}),
     ('predictive_information', (2,), {'A': [('x', -2), ('x', -1)], 'B': [('x', 0), ('x', 1)]}),
     ('cross_predictive_information', (2,), {'A': [('x', -2), ('x', -1)], 'B': [('y', 0), ('y', 1)]}),
-    ('instantaneous_mi', (), {'A': [('x', 0)], 'B': [('y', 0)]}),
     ('mi_rate', (2, 1), {'A': [('x', -1), ('x', 0), ('x', 1)], 'B': [('y', 0)], 'C': [('y', -2), ('y', -1)]}),
     ('mi_rate', (0, 1), {'A': [('x', -1), ('x', 0), ('x', 1)], 'B': [('y', 0)]}),
     ('instantaneous_exchange', (2,),

@@ -154,7 +154,7 @@ class TestConvenienceFunctionsReturnResults:
 
     def test_instantaneous_mi_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        r = nmi.instantaneous_mi(x, y, model=_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.mi(x, y, window_size=1, model=_MODEL, training=_TRAINING, show_progress=False)
         assert isinstance(r, nmi.Results)
 
     def test_cross_predictive_information_returns_results(self):
@@ -165,7 +165,7 @@ class TestConvenienceFunctionsReturnResults:
 
     def test_block_mi_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        r = nmi.block_mi(x, y, window_size=4, model=_MODEL, training=_TRAINING,
+        r = nmi.mi(x, y, window_size=4, model=_MODEL, training=_TRAINING,
                           show_progress=False)
         assert isinstance(r, nmi.Results)
 
@@ -272,7 +272,7 @@ class TestConvenienceFunctionsSweep:
 
     def test_block_mi_sweep_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        r = nmi.block_mi(x, y, window_size=[2, 4], model=_MODEL, training=_TRAINING,
+        r = nmi.mi(x, y, window_size=[2, 4], model=_MODEL, training=_TRAINING,
                            n_workers=2, show_progress=False)
         assert isinstance(r, nmi.Results)
         assert list(r.dataframe['window_size']) == [2, 4]
@@ -337,8 +337,8 @@ class TestAccuracyAgainstOracle:
     def test_instantaneous_mi_accuracy(self):
         x, y = self._oracle.sample(4000, seed=3)
         exact = self._oracle.instantaneous_mi_exact()
-        r = nmi.instantaneous_mi(
-            torch.from_numpy(x), torch.from_numpy(y),
+        r = nmi.mi(
+            torch.from_numpy(x), torch.from_numpy(y), window_size=1,
             show_progress=False, seed=0,
         )
         assert abs(r.mi_estimate - exact) < 0.15 * exact
@@ -350,7 +350,7 @@ class TestAccuracyAgainstOracle:
         w = 3
         x, y = self._oracle.sample(4000, seed=4)
         exact = self._oracle.block_mi_exact(w)
-        r = nmi.block_mi(
+        r = nmi.mi(
             torch.from_numpy(x), torch.from_numpy(y), window_size=w,
             show_progress=False, seed=0,
         )
@@ -390,7 +390,7 @@ class TestSweepShowProgressPropagation:
 
         monkeypatch.setattr(nmi.quantities, 'run', _spy)
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        nmi.block_mi(x, y, window_size=[2, 3], model=_MODEL, training=_TRAINING,
+        nmi.mi(x, y, window_size=[2, 3], model=_MODEL, training=_TRAINING,
                     n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
@@ -442,7 +442,7 @@ class TestIterableAndGridCompose:
                 x, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'cross_predictive_information': lambda: nmi.cross_predictive_information(
                 source=x, target=y, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
-            'block_mi': lambda: nmi.block_mi(
+            'block_mi': lambda: nmi.mi(
                 x, y, window_size=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'transfer_entropy': lambda: nmi.transfer_entropy(
                 source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
@@ -480,11 +480,11 @@ class TestIterableAndGridCompose:
 
     def test_a_scalar_parameter_with_repeats_is_one_row(self):
         x, y, _ = self._data()
-        repeats = nmi.block_mi(x, y, window_size=3, sweep_grid={'run_id': [0, 1]}, **self._cheap())
+        repeats = nmi.mi(x, y, window_size=3, sweep_grid={'run_id': [0, 1]}, **self._cheap())
         assert len(repeats.dataframe) == 1 and repeats.dataframe['n_runs'].iloc[0] == 2
         assert len(repeats.runs) == 2
         assert 'train_ceiling_mi' in repeats.runs.columns
-        assert repeats.params['window_size'] == 3
+        assert repeats.params['processor_params_x']['window_size'] == 3
 
     def test_rigorous_runs_on_a_single_mi_quantity(self):
         x, _, _ = self._data()
@@ -793,7 +793,7 @@ class TestStride:
                                            show_progress=False, seed=0)
 
     def test_fractional_stride_points_to_step_fraction(self):
-        """The message has to explain why a fraction works for block_mi and not here."""
+        """The message has to explain why a fraction works for mi() with a window and not here."""
         x, _y = self._oracle.sample(400, seed=5)
         with pytest.raises(ValueError, match="no fractional reading(.|\n)*step_fraction"):
             nmi.active_information_storage(torch.from_numpy(x), k=3, stride=0.5,
@@ -836,8 +836,9 @@ class TestWindowParameters:
             nmi.mi_rate(*self._xy(), h=2)
 
     @pytest.mark.parametrize('call, computes', [
-        (lambda x, y: nmi.instantaneous_exchange(x, y, k=0), 'computes instantaneous_mi'),
-        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=[0, 2]), 'computes instantaneous_mi'),
+        (lambda x, y: nmi.instantaneous_exchange(x, y, k=0), 'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=[0, 2]),
+         'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
         (lambda x, y: nmi.mi_rate(x, y, h=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
     ], ids=['exchange', 'directed_rate_sweep', 'mi_rate'])
     def test_an_empty_history_names_the_quantity_computed(self, monkeypatch, call, computes):

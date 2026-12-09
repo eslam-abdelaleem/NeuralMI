@@ -23,7 +23,6 @@ names
   TrainingError (class)
   TrainingFailedWarning (class)
   active_information_storage (function)
-  block_mi (function)
   coding_precision (function)
   conditional_mi (function)
   conditional_transfer_entropy (function)
@@ -36,7 +35,6 @@ names
   generators (module)
   grouped_warnings (function)
   instantaneous_exchange (function)
-  instantaneous_mi (function)
   interaction_information (function)
   logger (Logger)
   mi (function)
@@ -59,29 +57,6 @@ functions
     k
     future_k=1
     stride=1
-    rigorous=False
-    permutation=False
-    processing=None
-    preprocessing=None
-    model=None
-    training=None
-    split=None
-    estimator=None
-    output=None
-    sweep_grid=None
-    equalize_rows=False
-    n_workers=1
-    warn_networks_above=100
-    seed=None
-    device=None
-    verbose=None
-    show_progress=True
-  )
-  block_mi(
-    x
-    y
-    *
-    window_size
     rigorous=False
     permutation=False
     processing=None
@@ -282,29 +257,6 @@ functions
     y
     *
     k
-    stride=1
-    rigorous=False
-    permutation=False
-    processing=None
-    preprocessing=None
-    model=None
-    training=None
-    split=None
-    estimator=None
-    output=None
-    sweep_grid=None
-    equalize_rows=False
-    n_workers=1
-    warn_networks_above=100
-    seed=None
-    device=None
-    verbose=None
-    show_progress=True
-  )
-  instantaneous_mi(
-    x
-    y
-    *
     stride=1
     rigorous=False
     permutation=False

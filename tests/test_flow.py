@@ -122,7 +122,7 @@ def test_rows_given_equal_windows_of_one_sample(short, estimate):
 
 
 def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
-    same(val(nmi.block_mi(short[0], short[1], window_size=4, **FAST)), window4)
+    same(val(nmi.mi(short[0], short[1], window_size=4, **FAST)), window4)
 
 
 def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
@@ -216,7 +216,7 @@ def test_run_xy(gauss, exact):
 
 def test_instantaneous_mi(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.instantaneous_mi(x, y, **KSG)), exact([('x', 0)], [('y', 0)]))
+    near(val(nmi.mi(x, y, window_size=1, **KSG)), exact([('x', 0)], [('y', 0)]))
 
 
 def test_active_information_storage(gauss, exact):
@@ -236,7 +236,7 @@ def test_cross_predictive_information(gauss, exact):
 
 def test_block_mi(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.block_mi(x, y, window_size=2, **KSG)),
+    near(val(nmi.mi(x, y, window_size=2, **KSG)),
          exact([('x', 0), ('x', 1)], [('y', 0), ('y', 1)]))
 
 

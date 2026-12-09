@@ -1148,6 +1148,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: `instantaneous_mi` and `block_mi`
+
+Plain MI is one function. `mi(x, y, window_size=1)` is the instantaneous MI. `mi(x, y, window_size=10)` is the block MI of two recordings. The two functions are gone, and so is the kind `instantaneous_mi` of `analysis/quantity.py`. A list of windows is a key of the grid before the keys of the call, as `block_mi` had it, and the call starts with the first value. A key `window_size` of the grid is the window of the call for every signal that it cuts, so `mi(x, y, sweep_grid={'window_size': [1, 2]})` gives the numbers of `mi(x, y, window_size=[1, 2])`. A custom split still addresses the rows of `mi(x, y, window_size=1)`, because a window of one sample gives one row for each sample that the call passed.
+
+The snapshot case of the block MI gives its record unchanged. The case of the instantaneous MI gives its estimate unchanged. Its held-out MI differs in the fifth significant digit (0.0111397 against 0.0111403). Its runs now record the counts of their windows. Both cases were recorded again. The notes of the quantities over time that compute $I(X_0; Y_0)$ at an empty history and the two messages that named the functions now name `mi(x, y, window_size=1)` and `mi()` with a window.
+
 ### Added: the records of a signal and the window of a call
 
 A signal of a call can be a record of its kind: `nmi.Continuous`, `nmi.Spikes` or `nmi.Categorical`. A record takes the data as its first argument and the settings of its kind as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. It computes and checks nothing when it is built. The call that receives it reads it and stops on a wrong value. `bin_size` joins the settings of a stream that must be positive numbers, so `nmi.Spikes(spike_times, bin_size=-1)` stops the call. A setting of a record is an attribute, as in `spikes.bin_size`. A record prints its kind, the size of its data and the settings that are set. The settings keep their names of today until N-02. `timestamps` and `channel_names` are new and name the clock and the channel names of the signal. The three classes are places of the rule on a misplaced name, so `nmi.mi(x, y, bin_size=0.01)` says "It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...)."

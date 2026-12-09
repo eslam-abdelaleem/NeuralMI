@@ -590,7 +590,7 @@ def test_custom_split_still_applies_where_rows_are_the_ones_passed(call):
     if call == 'estimate':
         result = nmi.mi(x, y, split=_CUSTOM_SPLIT, model=_MODEL, training=_TRAINING, show_progress=False)
     else:
-        result = nmi.instantaneous_mi(x, y, split=_CUSTOM_SPLIT, model=_MODEL, training=_TRAINING,
+        result = nmi.mi(x, y, window_size=1, split=_CUSTOM_SPLIT, model=_MODEL, training=_TRAINING,
                                       show_progress=False)
     assert np.isfinite(result.mi_estimate)
 

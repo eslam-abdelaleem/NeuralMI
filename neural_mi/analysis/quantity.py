@@ -210,7 +210,7 @@ def _spec_mi_rate(h: int, half_width: int) -> dict:
 
 def _spec_instantaneous_exchange(k: int) -> dict:
     """X_0 and Y_0 given both pasts of ``k`` steps, X's channels first. At ``k=0`` it is
-    instantaneous MI."""
+    the MI of the present samples, I(X_0; Y_0)."""
     spec = _spec_instantaneous_mi()
     if k > 0:
         spec['C'] = _steps('x', -k, -1) + _steps('y', -k, -1)
@@ -284,23 +284,20 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('cross_predictive_information', 'cross_predictive_information', _PLAIN, joint='mi',
                  parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information,
                  signals=_DIRECTED),
-    QuantityKind('instantaneous_mi', 'instantaneous_mi', _PLAIN, joint='mi', parameters=dict(_STRIDE),
-                 offsets=_spec_instantaneous_mi),
     QuantityKind('mi_rate', 'mi_rate', _conditional('X_all,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_all;Y_0|Y_past)', title='MI rate components', shows_terms=True,
                  parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate,
-                 unconditioned=('h', 'I(X_{-L..L}; Y_0) for L = half_width, which is instantaneous_mi at '
-                                     'half_width=0')),
+                 unconditioned=('h', 'I(X_{-L..L}; Y_0) for L = half_width')),
     QuantityKind('instantaneous_exchange', 'instantaneous_exchange',
                  _conditional('X_0,X_past,Y_past;Y_0', 'X_past,Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_0;Y_0|X_past,Y_past)', title='Instantaneous exchange components', shows_terms=True,
                  parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange,
-                 unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
+                 unconditioned=('k', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
     QuantityKind('directed_information_rate', 'directed_information_rate',
                  _conditional('X_past,X_0,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_past,X_0;Y_0|Y_past)', title='Directed information rate components', shows_terms=True,
                  parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate, signals=_DIRECTED,
-                 unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
+                 unconditioned=('k', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
     QuantityKind('offset_quantity', 'offset_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
                  symbol='I(A;B|C)', title='Offset quantity components', shows_terms=True,
                  parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),

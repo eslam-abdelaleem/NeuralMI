@@ -56,11 +56,10 @@ def _as_tensor(data) -> torch.Tensor:
         raise TypeError(
             "Raw spike times were passed to a quantity that indexes by integer "
             "time offset. That needs a regularly sampled (n_timepoints, "
-            "n_channels) series. processing=Processing(x='spike', "
-            "x_params={'window_size': b, 'bin_size': b}) puts the spikes on a grid "
-            "of one bin per row first, keeping silent bins so that consecutive "
-            "rows stay one bin apart. block_mi windows the data itself and takes "
-            "spike times through processing=Processing(x='spike', y='spike')."
+            "n_channels) series. nmi.Spikes(x, bin_size=b) puts the spikes on a "
+            "grid of one bin per row first, keeping silent bins so that consecutive "
+            "rows stay one bin apart. mi() with a window_size cuts windows of the "
+            "spike times of nmi.Spikes(x) itself."
         )
     return torch.as_tensor(np.asarray(data), dtype=torch.float32)
 

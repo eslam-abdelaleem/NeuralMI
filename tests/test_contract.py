@@ -228,10 +228,21 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
         assert built[2] < built[1]
 
 
-def test_a_processor_key_without_a_processor_is_refused():
+def test_a_key_of_a_signal_that_no_signal_has_is_refused():
     x, y, _ = _data()
     with pytest.raises(ValueError, match="No stream in this call has a processor"):
-        nmi.mi(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
+        nmi.mi(x, y, sweep_grid={'bin_size': [0.01, 0.02]}, **_COMMON)
+
+
+def test_a_window_key_of_the_grid_is_the_window_of_the_call():
+    """sweep_grid={'window_size': [...]} cuts plain arrays as window_size=[...] does."""
+    x, y, _ = _data()
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        by_grid = nmi.mi(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
+        by_argument = nmi.mi(x, y, window_size=[1, 2], **_COMMON)
+    assert by_grid.dataframe['mi_mean'].tolist() == by_argument.dataframe['mi_mean'].tolist()
+    assert list(by_grid.dataframe['window_size']) == [1, 2]
 
 
 def test_rigorous_difference_quantities_refuse_embeddings():

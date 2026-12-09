@@ -8,8 +8,7 @@ adds estimation logic of its own.
 The functions split by whether the quantity has a conditioning set:
 
 * **Unconditioned**, :math:`I(A;B)`, one network per repeat: :func:`mi`, :func:`active_information_storage`,
-  :func:`predictive_information`, :func:`instantaneous_mi`, :func:`cross_predictive_information` and
-  :func:`block_mi`.
+  :func:`predictive_information` and :func:`cross_predictive_information`.
 * **Conditioned**, :math:`I(A;B \\mid C)`, the difference of two larger estimates: :func:`conditional_mi`,
   :func:`transfer_entropy`, :func:`conditional_transfer_entropy`, :func:`mi_rate`,
   :func:`instantaneous_exchange` and :func:`directed_information_rate`. The joint term reads the pair (A, C),
@@ -43,7 +42,6 @@ list. A list runs every value, in parallel across ``n_workers``, and the values 
 """
 import functools
 import inspect
-from dataclasses import replace
 from typing import Any, Dict, Optional, Union
 
 import numpy as np
@@ -246,10 +244,11 @@ def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0
 
     One network estimates it on each repeat. :func:`conditional_mi` is the same quantity given a third signal.
 
-    Rows given without a processor carry no order in time, so the rigorous correction cuts them in a random
-    order. :func:`instantaneous_mi` records that consecutive rows are consecutive steps, so its chunks are
-    contiguous and the leak checks of the split apply. On the same arrays and seed the two can therefore differ
-    with a random split and an evaluation subset.
+    ``mi(x, y)`` takes the rows as given, one row for each observation. The rows carry no order in time, so the
+    rigorous correction cuts them in a random order. ``mi(x, y, window_size=1)`` reads the rows as the samples of
+    a recording, one sample for each row. Its chunks are contiguous in time. The leak checks of the split apply to
+    them. ``mi(x, y, window_size=10)`` reads windows of 10 samples. It gives the MI of blocks of the two recordings.
+    On the same arrays and seed the first two calls can differ with a random split and an evaluation subset.
 
     Parameters
     ----------
@@ -387,32 +386,6 @@ def predictive_information(x, *, k: Union[int, list], stride: int = 1, **call) -
 
 
 @_named
-def instantaneous_mi(x, y, *, stride: int = 1, **call) -> Results:
-    r"""Instantaneous mutual information :math:`I(X_0; Y_0)`.
-
-    MI at matching time steps, built from the same rows as the ``k=0`` forms of :func:`instantaneous_exchange` and
-    :func:`directed_information_rate`. :func:`mi` computes MI on rows built in any other way.
-
-    This function records that consecutive rows are consecutive steps, so the rigorous correction cuts contiguous
-    chunks and the leak checks of the split apply. :func:`mi` treats rows given without a processor as unordered
-    and cuts them in a random order, so the two agree by default but can differ with a random split and an
-    evaluation subset.
-
-    Parameters
-    ----------
-    x, y : array-like, shape (T, n_channels)
-        Raw time series with the same leading dimension, or any streams that ``processing`` can put on a grid.
-    stride : int, default=1
-        See :func:`active_information_storage`.
-
-    Returns
-    -------
-    neural_mi.results.Results
-    """
-    return run(x, y, _quantity=Quantity('instantaneous_mi', stride=stride), **call)
-
-
-@_named
 def cross_predictive_information(*, source, target, k: Union[int, list], stride: int = 1, **call) -> Results:
     r"""Cross-predictive information :math:`I(X_{past}(k); Y_{fut}(k))` from the source X to the target Y.
 
@@ -440,63 +413,6 @@ def cross_predictive_information(*, source, target, k: Union[int, list], stride:
     neural_mi.results.Results
     """
     return run(source, target, _quantity=Quantity('cross_predictive_information', k=k, stride=stride), **call)
-
-
-def _processing_with_window(processing, window_size):
-    """The caller's ``Processing`` with ``window_size`` set for X and Y.
-
-    ``block_mi`` is the one quantity that windows through a processor instead of slicing by offset, so it owns
-    ``window_size`` while the caller owns everything else about how the data are read. Without a ``Processing``
-    both streams are read as continuous.
-    """
-    if processing is None:
-        return Processing(x='continuous', y='continuous',
-                          x_params={'window_size': window_size},
-                          y_params={'window_size': window_size})
-    merged = replace(processing)
-    merged.x = processing.x if processing.x is not None else 'continuous'
-    merged.y = processing.y if processing.y is not None else merged.x
-    merged.x_params = {**(processing.x_params or {}), 'window_size': window_size}
-    merged.y_params = {**(processing.y_params or {}), 'window_size': window_size}
-    return merged
-
-
-@_named
-def block_mi(x, y, *, window_size: Union[float, list], **call) -> Results:
-    r"""Block mutual information :math:`I(X_{1:w}; Y_{1:w})`.
-
-    MI between windows of length ``window_size``. :func:`mi` computes the same quantity with a windowed
-    ``Processing``. It grows with ``window_size``. ``THEORY.md`` explains why values at different window sizes are
-    not comparable without normalising.
-
-    Parameters
-    ----------
-    x, y : array-like, shape (T, n_channels)
-        Raw time series with the same leading dimension.
-    window_size : float or list of float
-        A list runs every value through the processor grid of :func:`neural_mi.run`, with ``window_size`` a column
-        of ``dataframe``. ``processing=`` sets how X and Y are read (a spike processor, a sample rate). This function
-        sets its ``window_size``.
-
-    Returns
-    -------
-    neural_mi.results.Results
-    """
-    grid = dict(call.pop('sweep_grid') or {})
-    if 'window_size' in grid:
-        raise ValueError(
-            "block_mi() takes 'window_size' as its own argument. Pass the values as "
-            "window_size=[...] and leave 'window_size' out of sweep_grid."
-        )
-    values = list(window_size) if _is_sweep(window_size) else [window_size]
-    processing = _processing_with_window(call.pop('processing'), values[0])
-    if _is_sweep(window_size):
-        grid = {'window_size': values, **grid}
-    result = run(x, y, mode='estimate', processing=processing, sweep_grid=grid or None, **call)
-    result.params['quantity'] = 'block_mi'
-    if not _is_sweep(window_size):
-        result.params['window_size'] = window_size
-    return result
 
 
 # ---------------------------------------------------------------------------

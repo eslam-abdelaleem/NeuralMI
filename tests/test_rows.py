@@ -69,8 +69,8 @@ class TestEveryBuilderRecordsItsRows:
         (lambda x, y, **kw: nmi.active_information_storage(x, k=4, stride=2, **kw), (2.0, 5.0)),
         (lambda x, y, **kw: nmi.predictive_information(x, k=3, **kw), (1.0, 6.0)),
         (lambda x, y, **kw: nmi.cross_predictive_information(source=x, target=y, k=3, **kw), (1.0, 6.0)),
-        (lambda x, y, **kw: nmi.instantaneous_mi(x, y, **kw), (1.0, 1.0)),
-        (lambda x, y, **kw: nmi.block_mi(x, y, window_size=4, **kw), (4.0, 4.0)),
+        (lambda x, y, **kw: nmi.mi(x, y, window_size=1, **kw), (1.0, 1.0)),
+        (lambda x, y, **kw: nmi.mi(x, y, window_size=4, **kw), (4.0, 4.0)),
         (lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=3, stride=2, **kw), (2.0, 4.0)),
         (lambda x, y, **kw: nmi.conditional_transfer_entropy(source=x, target=y, given=y[::-1].copy(),
                                                              history_window=3, **kw),
@@ -129,7 +129,7 @@ class TestTheSplitReadsTheRecord:
 
     def test_a_random_split_of_rows_that_share_nothing_is_quiet(self):
         x, y = _series()
-        _, messages = _quiet(nmi.instantaneous_mi, x, y, split=nmi.Split(mode='random'))
+        _, messages = _quiet(nmi.mi, x, y, window_size=1, split=nmi.Split(mode='random'))
         assert not any('Random split of rows' in m for m in messages)
 
     def test_the_split_dimensionality_shares_runs_the_same_checks(self):

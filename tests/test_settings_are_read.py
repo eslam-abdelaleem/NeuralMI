@@ -170,7 +170,7 @@ def test_a_grid_over_a_data_check_setting_is_refused():
 def test_a_data_check_setting_is_validated_where_it_is_first_read():
     x, y = _pair()
     with pytest.raises(ValueError, match=r"Preprocessing\(scale_band=0.5\) must be a number of at least 1"):
-        neural_mi.instantaneous_mi(x, y, preprocessing=neural_mi.Preprocessing(scale_band=0.5), show_progress=False)
+        neural_mi.mi(x, y, window_size=1, preprocessing=neural_mi.Preprocessing(scale_band=0.5), show_progress=False)
     with pytest.raises(ValueError, match=r"Preprocessing\(check_rows=2.5\) must be a whole number"):
         neural_mi.mi(x, y, preprocessing=neural_mi.Preprocessing(check_rows=2.5), show_progress=False)
 
