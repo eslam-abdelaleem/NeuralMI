@@ -291,7 +291,7 @@ def iid_3d_data():
 def test_random_split_mode(iid_3d_data):
     """Random split mode runs without error and returns a float MI estimate."""
     x, y = iid_3d_data
-    results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(mode='random'), verbose=False)
+    results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='random'), verbose=False)
     assert results.mi_estimate is not None
     assert not np.isnan(results.mi_estimate)
 
@@ -312,7 +312,7 @@ def test_default_blocked_split(iid_3d_data):
     """Default blocked split mode runs correctly."""
     x, y = iid_3d_data
     results = nmi.mi(
-        x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(mode='blocked'), verbose=False)
+        x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='blocked'), verbose=False)
     assert results.mi_estimate is not None
     assert not np.isnan(results.mi_estimate)
 

@@ -58,7 +58,7 @@ Every setting belongs to a config object: `Model` for the networks, `Training` f
 from neural_mi import Model, Training, Split, Output
 
 result = nmi.mi(x, y, model=Model(embedding_dim=32, hidden_dim=128),
-                training=Training(max_epochs=100, batch_size=256), split=Split(mode='random'),
+                training=Training(max_epochs=100, batch_size=256), split=Split(split_method='random'),
                 output=Output(units='nats'), seed=0)
 ```
 
@@ -193,7 +193,7 @@ result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(mode=...)` becomes `split_mode` and `Split(gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(x, y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid, `Split(split_method=...)` becomes `split_method` and `Split(split_gap_fraction=...)` becomes `split_gap_fraction`. `Estimator(name=...)` and `Estimator(params=...)` become `estimator_name` and `estimator_params`.
 
 The grid refuses four kinds of key, because each would run the same call under
 different labels:

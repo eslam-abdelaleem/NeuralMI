@@ -360,7 +360,7 @@ class Results:
                              "Its estimator trains no network.")
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
-        to_nats = LN2 if setting(self.params, 'output_units') == 'bits' else 1.0
+        to_nats = LN2 if setting(self.params, 'units') == 'bits' else 1.0
         rows = self.runs.loc[self.runs['config_id'] == top['config_id'], 'eval_size'].dropna()
         floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
                            _top_se(self, top)) / to_nats
@@ -451,7 +451,7 @@ class Results:
     def summary(self) -> None:
         """Print a readable summary of the result to stdout."""
         sep = "─" * 56
-        units = setting(self.params, 'output_units')
+        units = setting(self.params, 'units')
         df = self.dataframe
         print(sep)
         # A result of the rigorous correction says so beside the function of its call, as the call asked for it.
@@ -533,7 +533,7 @@ class Results:
             lies more than this from zero.
         """
         show = kwargs.pop('show', True)
-        units = kwargs.pop('units', setting(self.params, 'output_units'))
+        units = kwargs.pop('units', setting(self.params, 'units'))
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
         figure = self.view.get('figure')
@@ -626,7 +626,7 @@ class Results:
 
         show = kwargs.pop('show', True)
         figsize = kwargs.pop('figsize', (10, 6))
-        units = kwargs.pop('units', setting(results_list[0].params, 'output_units'))
+        units = kwargs.pop('units', setting(results_list[0].params, 'units'))
         if ax is None:
             _, ax = plt.subplots(1, 1, figsize=figsize)
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]

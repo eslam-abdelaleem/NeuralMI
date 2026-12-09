@@ -36,17 +36,17 @@ def capture_engine(monkeypatch):
 def test_shared_configs_route_to_engine(capture_engine):
     out = nmi.mi(
         [[1]], [[1]], model=Model(embedding_dim=8, dropout=0.1), training=Training(max_epochs=5),
-        split=Split(mode='random', gap_fraction=0.0), estimator=nmi.Estimator(name='smile'),
+        split=Split(split_method='random', split_gap_fraction=0.0), estimator=nmi.Estimator(name='smile'),
         output=Output(units='nats'), n_workers=3, seed=7)
     assert out == "ENGINE_CALLED"
     call = capture_engine['call']
     settings = call.settings
     assert settings['embedding_dim'] == 8 and settings['dropout'] == 0.1
     assert settings['max_epochs'] == 5
-    assert settings['split_mode'] == 'random'
+    assert settings['split_method'] == 'random'
     assert settings['split_gap_fraction'] == 0.0
     assert settings['estimator_name'] == 'smile'
-    assert settings['output_units'] == 'nats'
+    assert settings['units'] == 'nats'
     assert call.seed == 7 and settings['random_seed'] == 7
     assert call.n_workers == 3
     assert call.mode == 'estimate'
@@ -99,7 +99,7 @@ def test_end_to_end_estimate_runs():
     x = rng.standard_normal((400, 1)).astype('float32')
     y = (x + 0.3 * rng.standard_normal((400, 1))).astype('float32')
     res = nmi.mi(
-        x, y, split=Split(mode='random'), model=Model(embedding_dim=8, hidden_dim=32),
+        x, y, split=Split(split_method='random'), model=Model(embedding_dim=8, hidden_dim=32),
         training=Training(max_epochs=5, batch_size=64), seed=0, show_progress=False)
     assert np.isfinite(res.mi_estimate)
 
@@ -123,8 +123,8 @@ def test_ineffective_setting_warns(capture_engine, model, training, named):
 
 
 def test_split_settings_that_custom_indices_replace_warn(capture_engine):
-    split = Split(mode='random', train_fraction=0.8, train_indices=np.arange(8), test_indices=np.arange(8, 10))
-    with pytest.warns(UserWarning, match="no effect in this call.*Split mode, train_fraction"):
+    split = Split(split_method='random', train_fraction=0.8, train_indices=np.arange(8), test_indices=np.arange(8, 10))
+    with pytest.warns(UserWarning, match="no effect in this call.*split_method, train_fraction"):
         nmi.mi([[1]], [[1]], split=split)
 
 
@@ -177,10 +177,10 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
     The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
     nmi.mi(nmi.Continuous([[1]], channel_names=['a']), nmi.Continuous([[1]]), model=Model(embedding_dim=8),
-           training=Training(max_epochs=5), split=Split(mode='random'), output=Output(units='nats'), window_size=1,
+           training=Training(max_epochs=5), split=Split(split_method='random'), output=Output(units='nats'), window_size=1,
            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
     call = capture_engine['call']
-    assert call.set_by_caller == {'embedding_dim', 'max_epochs', 'split_mode', 'output_units', 'processor_type_x',
+    assert call.set_by_caller == {'embedding_dim', 'max_epochs', 'split_method', 'units', 'processor_type_x',
                                   'processor_params_x', 'processor_type_y', 'processor_params_y', 'hidden_dim'}
     assert call.labels == {'channel_names_x': ['a']}
     nmi.mi([[1]], [[1]], lag=[0, 1])

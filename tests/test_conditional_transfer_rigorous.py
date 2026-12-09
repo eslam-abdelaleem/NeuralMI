@@ -228,7 +228,7 @@ class TestRigorousConditionalTransferUnitConversion:
     Two bugs found together in the engine's rigorous conditional/transfer branches:
     (1) _convert_mi_units's dict branch never converted 'mi_corrected'/'mi_error'/
         'mi_error_pred'/'slope' (only the DataFrame and list-of-dicts branches did),
-        so these stayed in nats even with output_units='bits' (the default).
+        so these stayed in nats even with units='bits' (the default).
     (2) 'raw_results_df' was converted once inside _convert_mi_units(rig_details, ...)
         (dict branch recurses into it), then popped and converted a SECOND time,
         double-scaling 'train_mi' by NATS_TO_BITS**2 instead of NATS_TO_BITS.
@@ -242,7 +242,7 @@ class TestRigorousConditionalTransferUnitConversion:
         w = np.random.default_rng(2).normal(size=(50, 1)).astype(np.float32)
         common = dict(model=Model(embedding_dim=4, hidden_dim=8),
                      training=_Training(max_epochs=1, batch_size=32),
-                     split=Split(mode='random'), show_progress=False)
+                     split=Split(split_method='random'), show_progress=False)
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
@@ -265,7 +265,7 @@ class TestRigorousConditionalTransferUnitConversion:
         y = rng.normal(size=(200, 1)).astype(np.float32)
         common = dict(model=Model(embedding_dim=4, hidden_dim=8),
                      training=_Training(max_epochs=1, batch_size=32),
-                     split=Split(mode='random'), show_progress=False)
+                     split=Split(split_method='random'), show_progress=False)
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):

@@ -60,8 +60,8 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 ALLOWED_VALUES = {
     'critic_type': list(CRITICS),
     'embedding_model': list(ENCODERS),
-    'split_mode': list(SPLIT_MODES),
-    'output_units': list(UNITS),
+    'split_method': list(SPLIT_MODES),
+    'units': list(UNITS),
     'estimator_name': list(ESTIMATORS),
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
@@ -382,7 +382,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
             )
         # A key of the schema is a setting of the network or of the training, such as Model(bidirectional=...)
         # for a recurrent encoder, even where the quantity of the call has an argument of the same name.
-        if key in BASE_PARAMS_SCHEMA and key != 'output_units':
+        if key in BASE_PARAMS_SCHEMA and key != 'units':
             continue
         if key in mode_keys:
             raise ValueError(
@@ -391,9 +391,9 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
                 f"or use a named quantity whose own parameter takes a list (such as "
                 f"transfer_entropy(history_window=[...]))."
             )
-        if key == 'output_units':
+        if key == 'units':
             raise ValueError(
-                "sweep_grid varies 'output_units'. That setting fixes the units of the whole "
+                "sweep_grid varies 'units'. That setting fixes the units of the whole "
                 "result. Set Output(units=...) and leave it out of the grid."
             )
         raise refuse_name(grid_place(function or 'mi'), key)
@@ -627,13 +627,10 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             groups.append(([key], f"{key} ({named(mode)} sets it from {through})"))
     groups += _rotation_settings_ignored(output, chosen)
     if split is not None and (split.train_indices is not None or split.test_indices is not None):
-        keys = {'mode': 'split_mode', 'train_fraction': 'train_fraction', 'n_test_blocks': 'n_test_blocks',
-                'gap_fraction': 'split_gap_fraction'}
-        replaced = [name for name, key in keys.items()
-                    if getattr(split, name) not in (None, BASE_PARAMS_SCHEMA[key]['default'])]
+        keys = ('split_method', 'train_fraction', 'n_test_blocks', 'split_gap_fraction')
+        replaced = [key for key in keys if getattr(split, key) not in (None, BASE_PARAMS_SCHEMA[key]['default'])]
         if replaced:
-            groups.append(([keys[name] for name in replaced],
-                           f"Split {', '.join(replaced)} (train_indices and test_indices replace the split)"))
+            groups.append((replaced, f"{', '.join(replaced)} (train_indices and test_indices replace the split)"))
     return groups
 
 
@@ -730,5 +727,5 @@ def _check_custom_split(mode: str, train_indices, test_indices, processed: bool,
             f"Split(train_indices=..., test_indices=...) indexes the rows the network trains on. It is not "
             f"available for {named(mode, function)}, because {reason}. The indices would then address rows other "
             f"than the ones you passed. Pass the prepared rows as the data or split with "
-            f"Split(mode=...) and Split(train_fraction=...)."
+            f"Split(split_method=...) and Split(train_fraction=...)."
         )

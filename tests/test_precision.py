@@ -391,7 +391,7 @@ def test_precision_baseline_trains_with_every_setting_other_modes_honour(monkeyp
     y = x + 0.5 * rng.standard_normal((400, 2))
     nmi.coding_precision(x, y, corruption_levels=[0.5],
                          model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_decoder=True),
-                         training=Training(max_epochs=2, batch_size=32), split=Split(gap_fraction=0.3),
+                         training=Training(max_epochs=2, batch_size=32), split=Split(split_gap_fraction=0.3),
                          show_progress=False, seed=0, evaluation=nmi.Evaluation(curve_smoothing_sigma=2.0),
                          output=nmi.Output(track_train_mi=True))
     assert seen['train']['split_gap_fraction'] == 0.3

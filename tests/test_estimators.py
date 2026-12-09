@@ -53,7 +53,7 @@ class TestEstimators:
             n_samples=2000, dim=5, mi=ground_truth_mi, seed=0
         )
         result = nmi.mi(
-            np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(mode='random'),
+            np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(split_method='random'),
             estimator=nmi.Estimator(name=estimator_name), n_workers=1, show_progress=False, seed=0)
         estimated_mi = result.mi_estimate
         assert abs(estimated_mi - ground_truth_mi) < 0.6, (

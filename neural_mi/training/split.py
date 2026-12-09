@@ -14,7 +14,7 @@ from neural_mi.data.rows import warn_if_blocked_split_leaks, warn_if_random_spli
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
 
-# How the trainer holds out rows (Split(mode=...)). 'blocked' holds out contiguous blocks of rows.
+# How the trainer holds out rows (Split(split_method=...)). 'blocked' holds out contiguous blocks of rows.
 # 'random' holds out rows drawn at random.
 SPLIT_MODES = ('blocked', 'random')
 
@@ -226,7 +226,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
                rng=np.random) -> Tuple[np.ndarray, np.ndarray]:
     """The training and the held-out rows of the ``n_rows`` rows of a task, as its settings ask.
 
-    ``train_indices`` and ``test_indices`` give the split when both are set. Otherwise ``split_mode`` chooses
+    ``train_indices`` and ``test_indices`` give the split when both are set. Otherwise ``split_method`` chooses
     :func:`create_random_split` or :func:`create_blocked_split`. ``rows`` is the geometry of the rows
     (:func:`neural_mi.data.rows.row_geometry`), or None for rows without one. With it the split warns when a
     training row and a held-out row share samples. ``shifter`` moves the training rows between epochs when
@@ -236,7 +236,7 @@ def split_rows(n_rows: int, settings: Mapping[str, Any], rows=None, shifter=None
     if train_indices is not None and test_indices is not None:
         return train_indices, test_indices
     train_fraction = setting(settings, 'train_fraction')
-    if setting(settings, 'split_mode') == 'random':
+    if setting(settings, 'split_method') == 'random':
         if rows is not None and rows.overlapping:
             warn_if_random_split_leaks(rows)
         return create_random_split(n_rows, train_fraction, rng)
@@ -270,7 +270,7 @@ def evaluated_rows(train_idx: np.ndarray, test_idx: np.ndarray, settings: Mappin
     max_eval_rows = setting(settings, 'max_eval_rows')
     test_eval_rows = setting(settings, 'test_eval_rows')
     train_eval_rows = setting(settings, 'train_eval_rows')
-    contiguous = rows is not None or setting(settings, 'split_mode') != 'random'
+    contiguous = rows is not None or setting(settings, 'split_method') != 'random'
 
     if isinstance(test_eval_rows, str):
         if test_eval_rows != 'full':

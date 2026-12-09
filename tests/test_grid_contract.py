@@ -29,10 +29,9 @@ WINDOWED = {'window_size': 6, 'step_size': 3}
 
 BASE = {'model': {'hidden_dim': 16, 'embedding_dim': 8},
         'training': {'max_epochs': 3, 'batch_size': 64, 'patience': 100},
-        'split': {'mode': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}, 'evaluation': {}}
+        'split': {'split_method': 'random'}, 'estimator': {'name': 'infonce'}, 'output': {}, 'evaluation': {}}
 # Settings that a grid knows by another name than their config field.
-RENAMED = {'split_mode': ('split', 'mode'), 'split_gap_fraction': ('split', 'gap_fraction'),
-           'estimator_name': ('estimator', 'name'), 'estimator_params': ('estimator', 'params')}
+RENAMED = {'estimator_name': ('estimator', 'name'), 'estimator_params': ('estimator', 'params')}
 OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.Training), ('split', nmi.Split),
                                          ('estimator', nmi.Estimator), ('output', nmi.Output),
                                          ('evaluation', nmi.Evaluation))
@@ -40,7 +39,7 @@ OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.T
 
 # Two values for the settings whose schema default and type give no obvious second value.
 ALTERNATIVES = {
-    'split_mode': ['random', 'blocked'], 'whitening': ['std', None], 'input_scaling': ['auto', 'none'],
+    'split_method': ['random', 'blocked'], 'whitening': ['std', None], 'input_scaling': ['auto', 'none'],
     'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic_type': ['separable', 'concat'],
     'embedding_model': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],
@@ -88,7 +87,7 @@ NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', '
              'processor_type_y', 'processor_params_x', 'processor_params_y', 'custom_critic',
              'custom_embedding_cls', 'custom_embedding_cls_y', 'train_indices', 'test_indices', 'gamma', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'pytorch_predefined', 'pretrained',
-             'random_seed', 'output_units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
+             'random_seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
              'warn_retained_window_fraction_below',
              *CHECK_SETTINGS}
 

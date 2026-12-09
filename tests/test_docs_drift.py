@@ -61,9 +61,7 @@ CONFIGS = [cfg.Model, cfg.Training, cfg.Evaluation, cfg.Split, cfg.Estimator, cf
            cfg.Rigorous,
            cfg.Permutation, *cfg.SIGNALS.values()]
 # Config fields stored under another name in the parameter schema.
-SCHEMA_NAME = {'Split': {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction'},
-               'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'},
-               'Output': {'units': 'output_units'}}
+SCHEMA_NAME = {'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'}}
 # The functions of the two measurements, whose own arguments PARAMETERS.md documents in a table of each.
 MEASUREMENTS = [getattr(nmi, mode.function) for mode in MODES.values() if mode.function is not None]
 

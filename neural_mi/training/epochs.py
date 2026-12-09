@@ -175,7 +175,7 @@ def _values_read(values: Optional[Tuple[float, float, float]], units: str) -> st
 
 
 def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int], max_epochs: int,
-                     units: str = 'bits', held_out: Optional[int] = None,
+                     units: str = default_of('units'), held_out: Optional[int] = None,
                      values: Optional[Tuple[float, float, float]] = None,
                      band: Optional[Tuple[int, int, float, float]] = None, *,
                      resolved_above_noise: float = default_of('resolved_above_noise'), above_zero_se: float = default_of('above_zero_se'),
@@ -244,7 +244,7 @@ def falls_short(estimate: float, held: Optional[float], estimate_se: float, n_ro
     return bool(estimate - held > above_zero_se * float(np.hypot(estimate_se, held_se)))
 
 
-def warn_about_gap(estimate: float, held: float, units: str = 'bits', warn_held_out_shortfall_above: float = default_of('warn_held_out_shortfall_above'),
+def warn_about_gap(estimate: float, held: float, units: str = default_of('units'), warn_held_out_shortfall_above: float = default_of('warn_held_out_shortfall_above'),
                    above_zero_se: float = default_of('above_zero_se')) -> None:
     """The warning for a held-out value that falls short of the estimate (:func:`falls_short`), both in
     ``units``."""
@@ -262,7 +262,7 @@ def warn_about_gap(estimate: float, held: float, units: str = 'bits', warn_held_
 
 def warn_about_ceiling(estimate: float, held: Optional[float], train_ceiling: Optional[float],
                        test_ceiling: Optional[float], train_rows: Optional[int], test_rows: Optional[int],
-                       held_out_rows: int, units: str = 'bits',
+                       held_out_rows: int, units: str = default_of('units'),
                        warn_ceiling_fraction_above: float = default_of('warn_ceiling_fraction_above')) -> Optional[str]:
     """Warn when a value of the network at the chosen epoch lies above ``warn_ceiling_fraction_above`` of the InfoNCE ceiling of its
     side, the log of the rows that each evaluation of that side scores (``train_rows``, ``test_rows``). The

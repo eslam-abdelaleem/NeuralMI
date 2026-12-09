@@ -77,7 +77,7 @@ x, y, exact = nmi.generators.generate_correlated_gaussians(
 
 result = nmi.mi(
     x, y,
-    split=Split(mode='random'),   # for independent samples
+    split=Split(split_method='random'),   # for independent samples
     seed=0,
 )
 

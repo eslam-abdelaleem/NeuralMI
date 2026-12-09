@@ -431,7 +431,7 @@ class Trainer:
 
         ``settings`` is the resolved mapping of the task (:func:`neural_mi.defaults.base_settings`). A setting that
         it leaves out takes the default of the schema, as in ``run()``. ``reference/PARAMETERS.md`` says what each
-        setting does. The trainer reads the settings of the split (``split_mode``, ``train_fraction``,
+        setting does. The trainer reads the settings of the split (``split_method``, ``train_fraction``,
         ``n_test_blocks``, ``split_gap_fraction``, ``train_indices`` and ``test_indices``), of the loop
         (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction`` and ``use_random_window_offset``), of the evaluation
         (``max_eval_rows``, ``train_eval_rows``, ``test_eval_rows`` and ``track_train_mi``), of the reported
@@ -462,7 +462,7 @@ class Trainer:
         max_eval_rows = setting(settings, 'max_eval_rows')
         track_embedding_spectrum = setting(settings, 'track_embedding_spectrum')
         max_nan_epochs = setting(settings, 'max_nan_epochs')
-        output_units = setting(settings, 'output_units')
+        output_units = setting(settings, 'units')
         verbose = setting(settings, 'verbose')
         show_progress = setting(settings, 'show_progress')
         epoch_selection_method = setting(settings, 'epoch_selection_method')

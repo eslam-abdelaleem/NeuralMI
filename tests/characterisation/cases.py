@@ -215,7 +215,7 @@ def estimate_images_cnn2d():
 @case
 def estimate_random_split():
     d = _data()
-    return nmi.mi(d.x, d.y, split=Split(mode='random'), **_fast())
+    return nmi.mi(d.x, d.y, split=Split(split_method='random'), **_fast())
 
 
 @case

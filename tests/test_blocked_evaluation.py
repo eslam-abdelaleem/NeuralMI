@@ -67,7 +67,7 @@ class TestTrainSubsetSize:
 
     def _train(self, **kwargs):
         x, y = _rows(400, seed=1)
-        return _trainer().train(RowsDataset(x, y), train_settings(max_epochs=2, batch_size=32, split_mode='random', output_units='nats', verbose=False, show_progress=False, **kwargs)).results
+        return _trainer().train(RowsDataset(x, y), train_settings(max_epochs=2, batch_size=32, split_method='random', units='nats', verbose=False, show_progress=False, **kwargs)).results
 
     def test_default_is_unchanged(self):
         results = self._train(max_eval_rows=50)
@@ -117,7 +117,7 @@ class TestHeldOutRows:
                           torch.optim.Adam(list(net.parameters()) + list(y_net.parameters()), lr=1e-3),
                           torch.device('cpu'), split_seed=3)
         kwargs = {'max_epochs': 3, 'batch_size': 64, 'max_eval_rows': 100,
-                  'output_units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
+                  'units': 'nats', 'verbose': False, 'show_progress': False, **kwargs}
         run = trainer.train(self._data(), train_settings(**kwargs))
         return seen, run.results, run
 
@@ -131,15 +131,15 @@ class TestHeldOutRows:
         second, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows='full')
         assert np.array_equal(first[0], second[0])
 
-    @pytest.mark.parametrize('split_mode, contiguous', [('blocked', True), ('random', False)])
-    def test_rows_follow_the_split(self, monkeypatch, split_mode, contiguous):
-        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows=150, split_mode=split_mode)
+    @pytest.mark.parametrize('split_method, contiguous', [('blocked', True), ('random', False)])
+    def test_rows_follow_the_split(self, monkeypatch, split_method, contiguous):
+        seen, _, _ = self._held_out_rows(monkeypatch, 100, train_eval_rows=150, split_method=split_method)
         runs = np.sum(np.diff(seen[0]) > 1) + 1
         assert (runs == 5) if contiguous else (runs > 20)               # one stretch per held-out block
 
-    @pytest.mark.parametrize('split_mode, contiguous', [('blocked', True), ('random', False)])
-    def test_training_subset_follows_the_split_too(self, monkeypatch, split_mode, contiguous):
-        seen, _, run = self._held_out_rows(monkeypatch, 150, train_eval_rows=150, split_mode=split_mode)
+    @pytest.mark.parametrize('split_method, contiguous', [('blocked', True), ('random', False)])
+    def test_training_subset_follows_the_split_too(self, monkeypatch, split_method, contiguous):
+        seen, _, run = self._held_out_rows(monkeypatch, 150, train_eval_rows=150, split_method=split_method)
         runs = np.sum(np.diff(seen[-1]) > 1) + 1                        # the reported value's rows
         train = np.sort(run.train_rows)
         starts = train[np.r_[0, np.flatnonzero(np.diff(train) > 1) + 1]]

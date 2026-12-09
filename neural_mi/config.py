@@ -14,11 +14,9 @@ Design notes
   :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA` (via ``apply_defaults``) remains
   the *only* place default values live. The config layer never duplicates a
   default value, so the two cannot drift.
-* **Pure grouping + rename layer.** Field names equal the underlying
-  ``base_params`` schema keys except for a few friendlier names (``Split.mode``
-  → ``split_mode``, ``Split.gap_fraction`` → ``split_gap_fraction``,
-  ``Estimator.name`` → ``estimator_name``, ``Estimator.params`` →
-  ``estimator_params``). Validation of the lowered values is still performed by
+* **Pure grouping layer.** Field names equal the underlying
+  ``base_params`` schema keys. The two fields of ``Estimator`` are the keys
+  ``estimator_name`` and ``estimator_params``. Validation of the lowered values is still performed by
   the existing ``ParameterValidator``.
 * **One form.** A call takes a group as an object of its class and a step as
   ``True`` or an object of its class (:func:`check_form`). A setting that a
@@ -205,17 +203,16 @@ class Evaluation:
 @dataclass
 class Split:
     """Train/test splitting strategy."""
-    mode: Optional[str] = None                     # 'blocked'|'random'
+    split_method: Optional[str] = None             # 'blocked'|'random'
     train_fraction: Optional[float] = None
     n_test_blocks: Optional[int] = None
-    gap_fraction: Optional[float] = None
+    split_gap_fraction: Optional[float] = None
     train_indices: Optional[Any] = None
     test_indices: Optional[Any] = None
 
     def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names: ``mode`` is ``split_mode`` and ``gap_fraction`` is
-        ``split_gap_fraction``."""
-        return _non_none(self, rename={"mode": "split_mode", "gap_fraction": "split_gap_fraction"})
+        """The fields that are set, under their schema names."""
+        return _non_none(self)
 
 
 @_group('estimator')
@@ -247,8 +244,8 @@ class Output:
     save_best_model_path: Optional[str] = None
 
     def settings(self) -> Dict[str, Any]:
-        """The fields that are set, under their schema names: ``units`` is ``output_units``."""
-        return _non_none(self, rename={"units": "output_units"})
+        """The fields that are set, under their schema names."""
+        return _non_none(self)
 
 
 @_group('preprocessing')

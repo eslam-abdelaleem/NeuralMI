@@ -167,7 +167,7 @@ class TestFourDInputHandling:
             'embedding_model': 'cnn2d',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
-            'estimator_name': 'infonce', 'output_units': 'nats',
+            'estimator_name': 'infonce', 'units': 'nats',
             'verbose': False, 'show_progress': False,
         }
         try:
@@ -188,7 +188,7 @@ class TestFourDInputHandling:
             'embedding_model': 'cnn',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
-            'estimator_name': 'infonce', 'output_units': 'nats',
+            'estimator_name': 'infonce', 'units': 'nats',
             'verbose': False, 'show_progress': False,
         }
         with pytest.raises(ValueError, match="CNN1D"):
@@ -206,7 +206,7 @@ class TestFourDInputHandling:
                 'embedding_model': model,
                 'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
                 'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
-                'estimator_name': 'infonce', 'output_units': 'nats',
+                'estimator_name': 'infonce', 'units': 'nats',
                 'verbose': False, 'show_progress': False,
             }
             with warnings.catch_warnings(record=True) as caught:
@@ -230,7 +230,7 @@ class TestFourDInputHandling:
             'embedding_model': 'mlp',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
-            'estimator_name': 'infonce', 'output_units': 'nats',
+            'estimator_name': 'infonce', 'units': 'nats',
             'verbose': False, 'show_progress': False,
         }
         with warnings.catch_warnings(record=True) as caught:
@@ -255,7 +255,7 @@ class TestFourDInputHandling:
             'embedding_model': 'cnn2d',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
-            'estimator_name': 'infonce', 'output_units': 'nats',
+            'estimator_name': 'infonce', 'units': 'nats',
             'verbose': False, 'show_progress': False,
         }
         with warnings.catch_warnings(record=True) as caught:

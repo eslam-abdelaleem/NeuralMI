@@ -173,7 +173,7 @@ def warn_if_blocked_split_leaks(gap_size: int, block: int, step: float,
         f"Blocked split may leak raw samples between train and test{_where}. A gap of "
         f"{gap_size} rows, whose starts are {step:.3g} apart, buys {buffer:.3g} of separation "
         f"against the {span:.3g} one row covers, so a training row and a held-out row can share "
-        f"up to {span - buffer:.3g} of it. Increase Split(gap_fraction=...) to at least "
+        f"up to {span - buffer:.3g} of it. Increase Split(split_gap_fraction=...) to at least "
         f"{min_gap_fraction:.4f} (currently {gap_fraction}) to eliminate this.",
         UserWarning, stacklevel=user_stacklevel()
     )
@@ -195,7 +195,7 @@ def warn_if_random_split_leaks(rows) -> None:
         f"averages over positions, treats those rows as copies of the held-out one. Its held-out curve "
         f"then follows the training rows and keeps rising as the network overfits, so the library "
         f"chooses a late epoch with a value that is too high. An encoder that weights each position "
-        f"separately, such as the default MLP, is less exposed. Split(mode='blocked') holds out "
+        f"separately, such as the default MLP, is less exposed. Split(split_method='blocked') holds out "
         f"contiguous blocks with a gap around each.",
         UserWarning, stacklevel=user_stacklevel()
     )

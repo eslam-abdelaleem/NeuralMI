@@ -70,7 +70,7 @@ def xy():
 def analyse(monkeypatch, fake, x, y=None, **kwargs):
     monkeypatch.setattr(dim, '_fit', fake)
     kwargs.setdefault('n_restarts', 2)
-    return run_dimensionality_analysis(x, {'split_mode': 'random'}, y_data=y, **kwargs)
+    return run_dimensionality_analysis(x, {'split_method': 'random'}, y_data=y, **kwargs)
 
 
 # ---------------------------------------------------------------------------

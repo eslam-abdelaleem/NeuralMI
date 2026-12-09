@@ -64,8 +64,8 @@ def test_unset_fields_dropped():
 
 
 def test_split_renames():
-    d = cfg.Split(mode="random", gap_fraction=0.0).settings()
-    assert d == {"split_mode": "random", "split_gap_fraction": 0.0}
+    d = cfg.Split(split_method="random", split_gap_fraction=0.0).settings()
+    assert d == {"split_method": "random", "split_gap_fraction": 0.0}
 
 
 def test_estimator_renames():
@@ -73,8 +73,8 @@ def test_estimator_renames():
     assert d == {"estimator_name": "smile", "estimator_params": {"clip": 5.0}}
 
 
-def test_output_units_are_renamed():
-    assert cfg.Output(units="nats").settings() == {"output_units": "nats"}
+def test_the_units_keep_the_name_of_their_field():
+    assert cfg.Output(units="nats").settings() == {"units": "nats"}
 
 
 @pytest.mark.parametrize("value", [{"confidence_level": 0.9}, "yes", None])

@@ -362,11 +362,11 @@ The gap around each test block is shorter than the stretch that one row covers,
 so rows on either side of a boundary share raw samples. The rows can be the
 windows of a processor, the rows that a named quantity cuts by offset or the
 histories of transfer entropy. Each kind records how far apart its rows start and
-how much one row covers. Raise `Split(gap_fraction=...)` to the value that the
+how much one row covers. Raise `Split(split_gap_fraction=...)` to the value that the
 message gives.
 
 **`Random split of rows that share samples`**
-`Split(mode='random')` drew the held-out rows one by one from rows that overlap
+`Split(split_method='random')` drew the held-out rows one by one from rows that overlap
 in time, so each held-out row lies among training rows that share most of its
 samples. An encoder that responds to a pattern wherever it lies in a row treats
 those rows as copies of the held-out one. Recurrent encoders and CNNs that average
@@ -375,7 +375,7 @@ the training rows from learning the dependence. The curve keeps rising as the
 network overfits, the library picks a late epoch, and the value there is too
 high. An encoder that takes each position of a row on its own treats a row
 shifted by one step as a different input and is less exposed. The default MLP is
-such an encoder. Use the default `Split(mode='blocked')`. It holds out contiguous
+such an encoder. Use the default `Split(split_method='blocked')`. It holds out contiguous
 blocks with a gap around each block.
 
 **`Blocked split parameters produced an invalid configuration`**

@@ -196,7 +196,7 @@ def animate_training(
         raise ValueError("No panels could be created. Check panels= against what this repeat recorded.")
 
     ncols = len(col_spec)
-    units = setting(result.params, 'output_units')
+    units = setting(result.params, 'units')
     figsize = kwargs.pop('figsize', (max(5 * ncols, 6), 4))
 
     # ---- build figure with per-column projections ----

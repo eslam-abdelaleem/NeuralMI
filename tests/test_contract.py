@@ -22,7 +22,7 @@ from neural_mi.analysis.modes import MODES as DECLARED
 N = 360
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
 _TRAINING = Training(max_epochs=1, batch_size=64, patience=1, learning_rate=3e-2)   # every rung learns in one epoch
-_COMMON = dict(model=_MODEL, training=_TRAINING, split=Split(mode='random'), n_workers=1,
+_COMMON = dict(model=_MODEL, training=_TRAINING, split=Split(split_method='random'), n_workers=1,
                show_progress=False, seed=0)
 _RIGOROUS_FIT = dict(n_chunks=range(1, 3), min_fit_points=2)
 
@@ -289,12 +289,12 @@ def test_n_workers_on_a_single_network_warns():
 
 @pytest.mark.parametrize('grid, mode, extra, error, match', [
     ({'banana': [1, 2]}, 'estimate', {}, TypeError, "takes no key `banana`. No other part of the library has it"),
-    ({'mode': ['random']}, 'estimate', {}, TypeError, "In a grid it is the key `split_mode`"),
+    ({'mode': ['random']}, 'estimate', {}, TypeError, "takes no key `mode`"),
     ({'history_window': [1, 3]}, 'transfer', {}, ValueError,
      "transfer_entropy\\(\\) takes 'history_window' as its own argument"),
     ({'n_channel_splits': [2, 3]}, 'dimensionality', {}, TypeError,
      r"sweep_grid of dimensionality\(\) takes no key `n_channel_splits`\. It is an argument of dimensionality\(\)\."),
-    ({'output_units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
+    ({'units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
 def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):
     x, y, w = _data()
@@ -306,5 +306,5 @@ def test_renamed_config_fields_are_swept_under_their_schema_names():
     x, y, _ = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, sweep_grid={'split_mode': ['blocked', 'random']}, **{**_COMMON, 'split': None})
-    assert result.dataframe['split_mode'].tolist() == ['blocked', 'random']
+        result = nmi.mi(x, y, sweep_grid={'split_method': ['blocked', 'random']}, **{**_COMMON, 'split': None})
+    assert result.dataframe['split_method'].tolist() == ['blocked', 'random']

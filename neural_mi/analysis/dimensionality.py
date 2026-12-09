@@ -123,12 +123,12 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int)
     if existing_train is not None:
         return existing_train, analysis_params.get('test_indices')
 
-    split_mode = setting(analysis_params, 'split_mode')
+    split_method = setting(analysis_params, 'split_method')
     train_fraction = setting(analysis_params, 'train_fraction')
     rows = row_geometry(analysis_params)
     # The split draws from a generator of the call's seed, as the trainer draws from its own (training/split.py).
     rng = np.random.RandomState(network_seed(setting(analysis_params, 'random_seed'), 0, 'held-out rows'))
-    if split_mode == 'random':
+    if split_method == 'random':
         if rows is not None and rows.overlapping:
             warn_if_random_split_leaks(rows)
         return create_random_split(n_samples, train_fraction, rng)

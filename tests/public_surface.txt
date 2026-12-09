@@ -590,10 +590,10 @@ dataclasses
     start_pad_fraction=None
     channel_names=None
   Split
-    mode=None
+    split_method=None
     train_fraction=None
     n_test_blocks=None
-    gap_fraction=None
+    split_gap_fraction=None
     train_indices=None
     test_indices=None
   Training

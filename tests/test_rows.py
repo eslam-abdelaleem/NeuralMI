@@ -112,13 +112,13 @@ class TestTheSplitReadsTheRecord:
         and a CNN averaging over positions read a random split far above the exact value, and the MLP
         did not."""
         x, _ = _series()
-        _, messages = _quiet(nmi.active_information_storage, x, history_window=4, split=nmi.Split(mode='random'))
+        _, messages = _quiet(nmi.active_information_storage, x, history_window=4, split=nmi.Split(split_method='random'))
         leak = [m for m in messages if 'Random split of rows that share samples' in m]
         assert leak and 'recurrent' in leak[0] and 'default MLP, is less exposed' in leak[0]
 
     def test_a_random_split_of_rows_that_share_nothing_is_quiet(self):
         x, y = _series()
-        _, messages = _quiet(nmi.mi, x, y, window_size=1, split=nmi.Split(mode='random'))
+        _, messages = _quiet(nmi.mi, x, y, window_size=1, split=nmi.Split(split_method='random'))
         assert not any('Random split of rows' in m for m in messages)
 
     def test_the_split_dimensionality_shares_runs_the_same_checks(self):
@@ -126,7 +126,7 @@ class TestTheSplitReadsTheRecord:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0}, 1000)
-            _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0, 'split_mode': 'random'}, 1000)
+            _get_or_create_shared_split({'row_step': 1.0, 'row_span': 50.0, 'split_method': 'random'}, 1000)
         messages = [str(w.message) for w in caught]
         assert any('Blocked split may leak' in m for m in messages)
         assert any('Random split of rows that share samples' in m for m in messages)

@@ -12,6 +12,7 @@ import numpy as np
 from matplotlib.ticker import MaxNLocator
 from typing import Optional, Dict, Any
 from matplotlib.lines import Line2D
+from neural_mi.defaults import default_of
 from neural_mi.messages import logger as _logger
 
 
@@ -86,7 +87,7 @@ def set_publication_style():
 def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = 'mi_mean',
                      std_col: str = 'mi_std', true_value: Optional[float] = None,
                      estimated_values: Optional[Any] = None, ax: Optional[plt.Axes] = None,
-                     units: str = 'bits', show: bool = True, **kwargs):
+                     units: str = default_of('units'), show: bool = True, **kwargs):
     """Plots the results of a hyperparameter sweep.
 
     This function creates a curve of the mean MI estimate against the values
@@ -165,7 +166,7 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
 
 def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
                        mean_col: str = 'mi_mean', ax: Optional[plt.Axes] = None,
-                       units: str = 'bits', show: bool = True, **kwargs) -> plt.Axes:
+                       units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 2-parameter sweep as a heatmap (``param_x`` × ``param_y`` → MI).
 
     Use this instead of :func:`plot_sweep_curve` when exactly two parameters
@@ -230,7 +231,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
 
 def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = 'mi_mean',
                    std_col: str = 'mi_std', ax: Optional[plt.Axes] = None,
-                   units: str = 'bits', show: bool = True, **kwargs) -> plt.Axes:
+                   units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 3-or-more-parameter sweep as a bar chart over parameter combinations.
 
     Each bar is one combination of ``param_cols``, labelled on the x-axis as
@@ -305,7 +306,7 @@ def plot_dimensionality_curve(
     details: Dict[str, Any],
     ax: Optional[plt.Axes] = None,
     show: bool = True,
-    units: str = 'bits',
+    units: str = default_of('units'),
     **kwargs,
 ) -> plt.Axes:
     """MI against embedding dimension, with every restart, the curve and the reading.
@@ -377,7 +378,7 @@ def plot_dimensionality_curve(
 
 
 def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dict[str, Any],
-                             ax: Optional[plt.Axes] = None, units: str = 'bits',
+                             ax: Optional[plt.Axes] = None, units: str = default_of('units'),
                              show: bool = True, label: Optional[str] = None,
                              color: Optional[str] = None, **kwargs):
     """Plots the results of a rigorous, bias-corrected analysis.

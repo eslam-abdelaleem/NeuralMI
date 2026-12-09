@@ -256,7 +256,7 @@ def _save_call(tmp_path, function=None, **kwargs):
     x = rng.standard_normal((300, 2))
     y = 0.8 * x + 0.5 * rng.standard_normal((300, 2))
     base = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                split=nmi.Split(mode='random'), show_progress=False, seed=0, device='cpu')
+                split=nmi.Split(split_method='random'), show_progress=False, seed=0, device='cpu')
     base.update(kwargs)
     return (function or nmi.mi)(x, y, **base)
 

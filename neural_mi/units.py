@@ -42,10 +42,10 @@ def mi_report_units(base_params: Optional[Dict[str, Any]] = None,
 
     Examples
     --------
-    >>> scale, units = mi_report_units({'output_units': 'bits'})
+    >>> scale, units = mi_report_units({'units': 'bits'})
     >>> f"{0.6931 * scale:.3f} {units}"
     '1.000 bits'
     """
-    units = output_units or setting(base_params or {}, 'output_units')
+    units = output_units or setting(base_params or {}, 'units')
     to_bits = units == 'bits'
     return (NATS_TO_BITS if to_bits else 1.0), ('bits' if to_bits else 'nats')

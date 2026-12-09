@@ -29,8 +29,8 @@ TABLES = {
     'optimizer': (_OPTIMIZERS,),
     'scheduler': (_SCHEDULER_NAMES,),
     'activation': (ACTIVATIONS,),
-    'split_mode': (SPLIT_MODES,),
-    'output_units': (UNITS,),
+    'split_method': (SPLIT_MODES,),
+    'units': (UNITS,),
     'norm_layer': (NO_NORM_LAYER, NORM_LAYERS),
     'input_scaling': (INPUT_SCALINGS,),
 }

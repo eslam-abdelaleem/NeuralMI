@@ -51,7 +51,7 @@ def _oracle_sample(w_noise, n=4000, seed=1):
 
 
 _RUN = dict(training=nmi.Training(max_epochs=25, patience=10),
-            split=nmi.Split(mode='random'),
+            split=nmi.Split(split_method='random'),
             n_workers=1, seed=0, show_progress=False)
 
 
@@ -107,7 +107,7 @@ class TestAmplificationFactorReported:
 class TestCombinationWarnings:
     """What a combined quantity's warning says follows from its components."""
 
-    NATS = {'output_units': 'nats'}
+    NATS = {'units': 'nats'}
 
     def _raised(self, *args, **kwargs):
         from neural_mi.analysis.quantity import warn_combination
@@ -256,6 +256,6 @@ class TestQuantitiesThatCannotBeNegative:
             warnings.simplefilter('always')
             warn_combination("TE(Y→X)", -0.03, ("yx_past;x_future", 0.0, 'i_yxpast_xfuture'),
                              [("x_past;x_future", 0.03, 'i_xpast_xfuture')],
-                             {'output_units': 'nats'}, raw_key='te_yx_raw')
+                             {'units': 'nats'}, raw_key='te_yx_raw')
         assert "reported as 0 nats" in str(caught[0].message)
         assert "kept as te_yx_raw" in str(caught[0].message)

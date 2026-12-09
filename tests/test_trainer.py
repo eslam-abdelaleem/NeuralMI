@@ -40,7 +40,7 @@ def test_trainer_basic_execution(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
     
-    results = trainer.train(dummy_data, train_settings(max_epochs=2, batch_size=20, split_mode='random', train_fraction=0.8, verbose=False)).results
+    results = trainer.train(dummy_data, train_settings(max_epochs=2, batch_size=20, split_method='random', train_fraction=0.8, verbose=False)).results
     
     assert 'train_mi' in results
     assert 'test_mi' in results
@@ -53,7 +53,7 @@ def test_trainer_safe_eval_chunking(dummy_data, dummy_model):
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
     
-    results = trainer.train(dummy_data, train_settings(max_epochs=1, batch_size=20, split_mode='random', max_eval_rows=5, verbose=False)).results
+    results = trainer.train(dummy_data, train_settings(max_epochs=1, batch_size=20, split_method='random', max_eval_rows=5, verbose=False)).results
     
     assert not np.isnan(results['test_mi'])
 
@@ -439,7 +439,7 @@ class TestShiftEvaluationConsistency:
         critic = SeparableCritic(embedding_net_x=net_x, embedding_net_y=net_y)
         optimizer = torch.optim.Adam(critic.parameters(), lr=1e-3)
         trainer = Trainer(critic, infonce_lower_bound, optimizer, torch.device('cpu'))
-        results = trainer.train(dataset, train_settings(max_epochs=6, batch_size=32, patience=3, train_indices=train_idx, test_indices=test_idx, use_random_window_offset=True, show_progress=False, verbose=False, output_units='nats')).results
+        results = trainer.train(dataset, train_settings(max_epochs=6, batch_size=32, patience=3, train_indices=train_idx, test_indices=test_idx, use_random_window_offset=True, show_progress=False, verbose=False, units='nats')).results
         with torch.no_grad():
             manual_mi = trainer.evaluate(x0[test_idx], y0[test_idx], 5000)
         assert abs(results['test_mi'] - manual_mi) < 1e-6, (
@@ -488,7 +488,7 @@ def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
                             training=nmi.Training(max_epochs=2, learning_rate=1e-4, batch_size=8,
                                                    patience=1),
-                            split=nmi.Split(mode='random'), seed=seed, show_progress=False)
+                            split=nmi.Split(split_method='random'), seed=seed, show_progress=False)
         row = result.runs.iloc[0]
         said = any('reported epoch is negative' in str(w.message) for w in caught)
         assert result.mi_estimate >= 0 and row['train_mi'] >= 0

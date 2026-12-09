@@ -664,7 +664,7 @@ def run(
     evaluation : Evaluation, optional
         How the estimate is read from a training run and checked, e.g. ``Evaluation(max_eval_rows=4096)``.
     split : Split, optional
-        Splitting strategy, e.g. ``Split(mode='random')``.
+        Splitting strategy, e.g. ``Split(split_method='random')``.
     estimator : Estimator, optional
         The MI estimator, e.g. ``Estimator(name='smile', params={'clip': 5.0})``.
     output : Output, optional
@@ -1209,7 +1209,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         ctx.update(built_ctx)
     if spec.prepare is not None:
         ctx.update(spec.prepare(call))
-    to_bits = settings['output_units'] == 'bits'
+    to_bits = settings['units'] == 'bits'
     produced = produce(call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
     result = build_results(record, produced['rows'],
                            config_keys=produced['config_keys'],
@@ -1248,7 +1248,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
               'processor_params_y': settings.get('processor_params_y'),
               'base_params': {**settings, **call.grid},
               'sweep_grid': call.grid or None,
-              'output_units': settings['output_units'],
+              'units': settings['units'],
               'estimator': settings['estimator_name'],
               'random_seed': call.seed,
               'n_workers': call.n_workers,

@@ -22,7 +22,7 @@ def make_results(mode, rows, *, config_keys=(), axis_keys=(), details=None, unit
     # the view. Without it the quantity of the parameters names it, as the call of a named quantity does.
     quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('quantity'))
     view = view_of(mode, quantity, rigorous) if mode in MODES else {}
-    return build_results({'output_units': units, **params}, rows,
+    return build_results({'units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
                          first_cols=first_cols, details=details or {},
                          row_scalars=row_scalars, view=view)

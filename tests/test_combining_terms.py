@@ -189,7 +189,7 @@ class TestInteractionInformation:
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         kind = QUANTITIES['interaction']
-        results = estimate.estimate_terms(plan, kind, {'output_units': 'nats'}, {'run_id': [0, 1]})
+        results = estimate.estimate_terms(plan, kind, {'units': 'nats'}, {'run_id': [0, 1]})
         out, caught = _caught(combine_results, kind, results, warn=True)
         assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
         spread = combined_spread(out['per_run'], tuple(term.sign for term in kind.terms))

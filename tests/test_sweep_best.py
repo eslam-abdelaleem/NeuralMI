@@ -21,7 +21,7 @@ def _sweep(held, band_within_se=1.0, units='bits', eval_size=100):
                               'mi_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
     runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
     # A call records Training(band_within_se=...) among its settings.
-    params = {'config_keys': ['hidden_dim'], 'output_units': units, 'base_params': {'band_within_se': band_within_se}}
+    params = {'config_keys': ['hidden_dim'], 'units': units, 'base_params': {'band_within_se': band_within_se}}
     return Results(params=params, dataframe=dataframe, runs=runs, view=view_of('estimate'))
 
 
@@ -64,7 +64,7 @@ def test_a_sweep_through_run_ranks_its_configurations():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, n_repeats=2, sweep_grid={'hidden_dim': [4, 32]},
-                        split=nmi.Split(mode='random'), training=nmi.Training(max_epochs=10), seed=0,
+                        split=nmi.Split(split_method='random'), training=nmi.Training(max_epochs=10), seed=0,
                         show_progress=False)
     best = result.best
     assert best['test_mi_mean'].iloc[0] == result.dataframe['test_mi_mean'].max()

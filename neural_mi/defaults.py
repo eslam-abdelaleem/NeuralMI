@@ -19,7 +19,7 @@ BASE_PARAMS_SCHEMA = {
     # windows keep the curve rising for longer, and a curve without shifting often
     # tops early and falls.
     'patience': {'type': int, 'min': 0, 'default': 30},
-    'output_units': {'type': str, 'default': 'bits'},
+    'units': {'type': str, 'default': 'bits'},
     # Real-time grids for X and Y, carried so that windowing deferred to the
     # task layer sees the same grid the eager path gets via create_dataset.
     'x_time': {'type': (object, type(None))},
@@ -29,7 +29,7 @@ BASE_PARAMS_SCHEMA = {
     # The call warns when it trains more networks than this, the runs of a permutation test included.
     'warn_networks_above': {'type': int, 'min': 1, 'default': 100},
     'device': {'type': (str, type(None), torch.device), 'default': None},
-    'split_mode': {'type': str, 'default': 'blocked'},
+    'split_method': {'type': str, 'default': 'blocked'},
     # Every epoch the windows a processor cuts start one offset later, the same
     # for every stream, drawn within one step (neural_mi/data/plan.py).
     'use_random_window_offset': {'type': bool, 'default': True},

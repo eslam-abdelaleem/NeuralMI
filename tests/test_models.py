@@ -296,7 +296,7 @@ def test_concat_with_variational_runs_through_run():
     x = rng.standard_normal((400, 2))
     result = nmi.mi(x, x + 0.5 * rng.standard_normal((400, 2)),
                     model=nmi.Model(critic_type='concat', hidden_dim=16, n_layers=1, use_variational=True),
-                    training=nmi.Training(max_epochs=2, batch_size=64), split=nmi.Split(mode='random'),
+                    training=nmi.Training(max_epochs=2, batch_size=64), split=nmi.Split(split_method='random'),
                     show_progress=False, seed=0, device='cpu')
     assert np.isfinite(result.mi_estimate)
 
@@ -563,7 +563,7 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
             n_samples=2000, dim=4, mi=2.0, seed=0)
         result = nmi.mi(
             x, y, model=nmi.Model(custom_embedding_cls=Custom, embedding_dim=16, hidden_dim=64),
-            training=nmi.Training(max_epochs=30, batch_size=128), split=nmi.Split(mode='random'),
+            training=nmi.Training(max_epochs=30, batch_size=128), split=nmi.Split(split_method='random'),
             show_progress=False, seed=0, n_workers=1)
         assert abs(result.mi_estimate - 2.0) < 0.5
 

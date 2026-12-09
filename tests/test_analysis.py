@@ -67,7 +67,7 @@ class TestLagRecoversKnownLag:
             model=Model(embedding_dim=16, hidden_dim=64),
             training=Training(max_epochs=60, batch_size=128, patience=20,
                               learning_rate=1e-3),
-            split=Split(mode='blocked'), n_workers=1, show_progress=False, seed=0, **run_kwargs)
+            split=Split(split_method='blocked'), n_workers=1, show_progress=False, seed=0, **run_kwargs)
         df = results.dataframe
         return {int(a): float(b) for a, b in zip(df['lag'], df['mi_mean'])}, exact
 

@@ -29,7 +29,7 @@ class TestPretrainedBackboneSpatialMismatch:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.mi(
-                X, Y, split=Split(mode='random'),
+                X, Y, split=Split(split_method='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),  # avoid downloading weights
@@ -51,7 +51,7 @@ class TestPretrainedBackboneSpatialMismatch:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.mi(
-                X, Y, split=Split(mode='random'),
+                X, Y, split=Split(split_method='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),

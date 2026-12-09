@@ -18,7 +18,7 @@ from neural_mi import Model, Training, Split
 
 _MODEL = Model(embedding_dim=8, hidden_dim=16)
 _TRAINING = Training(max_epochs=3, batch_size=64)
-_SPLIT = Split(mode='random')
+_SPLIT = Split(split_method='random')
 
 
 def _make_data(seed=0, n=300):

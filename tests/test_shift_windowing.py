@@ -118,7 +118,7 @@ def test_a_step_fraction_reaches_the_shift_path():
             model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1),
             training=nmi.Training(max_epochs=2, batch_size=64, patience=2,
                                   use_random_window_offset=shift),
-            split=nmi.Split(mode='blocked'), estimator=nmi.Estimator('infonce'),
+            split=nmi.Split(split_method='blocked'), estimator=nmi.Estimator('infonce'),
             show_progress=False, n_workers=1, seed=0,
         )
         assert result.get('row_step') == 5

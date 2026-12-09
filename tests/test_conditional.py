@@ -140,7 +140,7 @@ class TestConditionalMICategoricalW:
         """Each categorical encoding must produce a valid CMI estimate, not a shape error."""
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=50, window_size=10)
         window_size = 10
-        results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(mode='random'), model=_MODEL, training=_TRAINING, n_workers=1)
+        results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=_MODEL, training=_TRAINING, n_workers=1)
         assert np.isfinite(results.mi_estimate)
 
     @pytest.mark.slow
@@ -177,11 +177,11 @@ class TestConditionalMICategoricalW:
         for run_seed in range(3):
             raw = nmi.mi(
                 nmi.Continuous(x_raw), nmi.Continuous(y_raw), window_size=window_size, step_size=window_size,
-                split=nmi.Split(mode='random'), model=model, training=training, n_workers=1, seed=run_seed,
+                split=nmi.Split(split_method='random'), model=model, training=training, n_workers=1, seed=run_seed,
                 show_progress=False)
             conditioned = nmi.conditional_mi(
                 nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding),
-                window_size=window_size, step_size=window_size, split=nmi.Split(mode='random'), model=model,
+                window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=model,
                 training=training, n_workers=1, seed=run_seed, show_progress=False)
             raw_estimates.append(raw.mi_estimate)
             conditioned_estimates.append(conditioned.mi_estimate)

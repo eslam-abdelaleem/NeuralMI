@@ -221,7 +221,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
-               split=nmi.Split(mode='blocked', gap_fraction=0.05, n_test_blocks=3), training=train_cfg,
+               split=nmi.Split(split_method='blocked', split_gap_fraction=0.05, n_test_blocks=3), training=train_cfg,
                n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning; got: {[str(w.message) for w in caught]}"
@@ -232,7 +232,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
-               split=nmi.Split(mode='blocked', gap_fraction=min(recommended_gap_fraction, 0.99),
+               split=nmi.Split(split_method='blocked', split_gap_fraction=min(recommended_gap_fraction, 0.99),
                                n_test_blocks=3),
                training=train_cfg, n_workers=1, show_progress=False, seed=0)
     leak_msgs_after = [str(w.message) for w in caught if 'may leak' in str(w.message)]
@@ -250,7 +250,7 @@ def test_blocked_split_leakage_no_warning_with_large_gap_fraction():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
-               split=nmi.Split(mode='blocked', gap_fraction=0.9, n_test_blocks=3),
+               split=nmi.Split(split_method='blocked', split_gap_fraction=0.9, n_test_blocks=3),
                training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
@@ -270,7 +270,7 @@ def test_transfer_path_leakage_warns_when_history_window_exceeds_gap():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
-                             split=nmi.Split(mode='blocked', gap_fraction=0.1, n_test_blocks=3),
+                             split=nmi.Split(split_method='blocked', split_gap_fraction=0.1, n_test_blocks=3),
                              training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning on the transfer path; got: {[str(w.message) for w in caught]}"
@@ -284,7 +284,7 @@ def test_transfer_path_leakage_no_warning_with_large_gap():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
-                             split=nmi.Split(mode='blocked', gap_fraction=0.95, n_test_blocks=3),
+                             split=nmi.Split(split_method='blocked', split_gap_fraction=0.95, n_test_blocks=3),
                              training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
@@ -300,7 +300,7 @@ def test_blocked_split_leakage_check_skips_on_static_path():
     np.random.seed(0)
     xw = np.random.randn(500, 5, 20).astype('float32')
     yw = np.random.randn(500, 5, 20).astype('float32')
-    result = nmi.mi(xw, yw, split=nmi.Split(mode='blocked', gap_fraction=0.05),
+    result = nmi.mi(xw, yw, split=nmi.Split(split_method='blocked', split_gap_fraction=0.05),
                     training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     assert result.mi_estimate is not None
 
@@ -319,7 +319,7 @@ def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(split_method='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('train_eval_size') > result.get('eval_size'), (
         "The scenario needs train_eval_size larger than eval_size; otherwise "
         "it does not exercise the divergence this test checks."
@@ -344,7 +344,7 @@ def test_saturated_test_trace_warns_and_records_fraction():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True):
         warnings.simplefilter('always')
-        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(split_method='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('test_trace_saturated_fraction') is not None
     assert result.get('test_trace_saturated_fraction') is not None
 
@@ -361,7 +361,7 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
     x = np.random.randn(3000, 2).astype('float32')
     y = np.random.randn(3000, 2).astype('float32')
     result = nmi.transfer_entropy(source=x, target=y, history_window=20, future_window=1,
-                                  split=nmi.Split(mode='blocked'), training=Training(max_epochs=2, patience=2),
+                                  split=nmi.Split(split_method='blocked'), training=Training(max_epochs=2, patience=2),
                                   n_workers=1, show_progress=False, seed=0)
     trainings = result.details[0]['trainings'].set_index('component')
     for component in ('i_xypast_yfuture', 'i_ypast_yfuture'):

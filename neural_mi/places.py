@@ -30,8 +30,7 @@ CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
 ESTIMATORS: Dict[str, Tuple[str, ...]] = {}
 # The settings of a group that a grid takes under another name, the name of the schema.
-GRID_NAMES = {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction',
-              'name': 'estimator_name', 'params': 'estimator_params'}
+GRID_NAMES = {'name': 'estimator_name', 'params': 'estimator_params'}
 
 
 def register_function(name: str, parameters: Sequence[str], own: Sequence[str]) -> None:
@@ -73,7 +72,7 @@ def _taken_elsewhere() -> set:
 
 
 def grid_only() -> Tuple[str, ...]:
-    """The keys of a grid that no other place has, such as ``split_mode``."""
+    """The keys of a grid that no other place has, such as ``split_method``."""
     elsewhere = _taken_elsewhere()
     return tuple(key for key in grid_keys('run') if key not in elsewhere)
 

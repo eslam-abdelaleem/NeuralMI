@@ -79,7 +79,7 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel='zscore'),
-                     split=nmi.Split(mode='random'), seed=0).mi_estimate
+                     split=nmi.Split(split_method='random'), seed=0).mi_estimate
               for scale in (1.0, 1e3, 1e-3)]
     # The three scales reach the network as the same values up to float rounding,
     # which training grows into a few hundredths of a bit (seeds 0 to 5 drift
@@ -157,7 +157,7 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     the exact value, and is_reliable was True. Without them too few values of gamma are left."""
     x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
-    r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(mode='random'), seed=0)
+    r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)
     fit = r.runs.iloc[0]
     assert not fit['is_reliable'] and not fit['enough_gamma_points']
     assert fit['zero_rungs'] + fit['unresolved_rungs'] >= sum(range(5, 11))
