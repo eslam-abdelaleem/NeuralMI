@@ -521,3 +521,20 @@ After the push the session ran item 4 of P-13 and fixed one more point of the en
 - `7858583` holds the new runs of the five tutorials and of the figure notebook (item 4 of P-13). All six ran without an error. No page and no text of a notebook quotes a number that changed. Tutorial 03 lost two sentences about a warning that the new run no longer gives.
 
 The fast suite then gave 3164 passed and 2 skipped tests, and the site built with `-W`. To run the notebooks, the session installed ipykernel in the environment of the repository and registered it as the kernel `nmi-venv` (`.venv/share/jupyter/kernels/nmi-venv`). The name `python3` that the notebooks give resolves to the Python of Anaconda on this machine.
+
+### 9 Dec 2026: the answers to the report of phases N and A, and P-01, P-12 and P-13
+
+The owner answered the report on 9 Dec 2026. The plans of the rewrites of P-12 and of items 1 and 2 of P-13 are approved. The owner updates `paper.md` separately. The changelog of `main` starts fresh with the notes of the first release, and `main` is not touched yet. `release.yml` waits ("not yet"), and P-14 comes later. The older entries of `CHANGELOG.md` keep their line breaks. Three points of the report were not clear to the owner: the classifier of P-03, the two files of P-11 and the variation of a held-out value. The next report explains them again with examples.
+
+The owner sent the case of the measurement of KSG: dataset 0 of the sample sweep, 5000 channels per side and 4000 rows. Part 3 of `plan/part2/established/ksg_tree_threads.py` timed the neighbour search on that case at several widths. On the 6 threads of torch the k-d trees and the search over all pairs take about the same time up to 5000 joint dimensions. At 10000 the trees take 25% less. The gap of 6 s against 30 s that the owner measured comes mostly from 12 threads against 6. The limit of 20 dimensions stays. The report asks whether KSG should use every core when a call runs in one process.
+
+The commits of this round:
+
+- `383a025` records part 3 of the timings of KSG. The script of the sample sweep calls `ksg_mi` with `n_neighbors`, and the annotation of `generate_nonlinear_from_latent` names its three returns.
+- `48123b9` is P-01: the notes of 1.0.0 open the changelog, and the notes of 30 Sep 2026 moved unchanged into the development record. The date comes with the tag.
+- `689a572` is P-12: `INTERNALS.md` opens with the path of a call, the layers, the tree and the home of each concept. `TESTING.md` describes the three tests that guard every change.
+- `a663b89` is items 1, 2, 3 and 5 of P-13: `USING.md` follows the functions. Its table of what each function accepts is built from the signatures and checked by `tests/test_docs_drift.py`.
+
+`INTERNALS.md` has a fifth recipe beside the four of the plan, for a measurement. It replaces the old recipe for an analysis mode, and the report asks whether it stays.
+
+The steps left in phase P wait for the owner: P-03, P-05, P-06, P-11 and P-14, and P-07 items 2 and 3 at the end of the plan. None of the commits after `1e2d30d` is pushed, because phase P is not finished.
