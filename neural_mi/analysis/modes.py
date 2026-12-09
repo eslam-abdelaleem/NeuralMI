@@ -15,10 +15,10 @@ from neural_mi.analysis.dimensionality import (_dimensionality, _prepare_dimensi
                                                check_dimensionality_settings, mode_defaults as dimensionality_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
-from neural_mi.analysis.pairwise import _prepare_pairwise, produce_pairwise
+from neural_mi.analysis.pairwise import _prepare_pairwise, pair_keys, produce_pairwise
 from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
-from neural_mi.config import Dimensionality, Pairwise, Precision
+from neural_mi.config import Dimensionality, Precision
 from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 
@@ -53,6 +53,9 @@ class Mode:
     axis: Tuple[str, ...] = ()
     # Its analysis, whose row of ANALYSES says what it accepts.
     analysis: str = 'estimate'
+    # The argument of a call that asks for it, such as pairwise. A procedure with such an argument is no mode of a
+    # call.
+    argument: Optional[str] = None
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
     # It reads a trained critic, which a nonparametric estimator does not train.
@@ -102,7 +105,7 @@ MODES: Dict[str, Mode] = {
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
+    'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True),
@@ -191,7 +194,7 @@ def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[b
         'overlay': 'extrapolations' if extrapolates and overlay == 'training' else overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
-        'axis': list(spec.axis),
+        'axis': list(pair_keys(kind)) if spec.analysis == 'pairwise' else list(spec.axis),
         'signed': kind.signed,
         'extrapolates': extrapolates,
         'ranks': spec.ranks and not terms,

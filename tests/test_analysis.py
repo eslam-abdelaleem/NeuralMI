@@ -18,7 +18,7 @@ TRAINING_TEST = Training(n_epochs=2, learning_rate=1e-4, batch_size=32,
 @pytest.mark.parametrize("processor_type", ["continuous", "categorical", "spike"])
 def test_run_lag_mode(processor_type):
     """
-    Tests that mode='lag' runs for all processor types and returns a valid
+    Tests that a list of lags runs for all processor types and returns a valid
     DataFrame with the correct columns.
     """
     if processor_type == "continuous":
@@ -51,7 +51,7 @@ def test_run_lag_mode(processor_type):
 
 
 class TestLagRecoversKnownLag:
-    """mode='lag' must find the lag it was given, both with and without an
+    """A list of lags must find the lag it was given, both with and without an
     explicit processing= argument.
 
     With raw arrays and no processing=, the data must still be shifted by
@@ -95,11 +95,8 @@ class TestLagRecoversKnownLag:
 
 
 class TestLagShiftWindows:
-    """shift_windows already engages mechanically for mode='lag' with
-    regular-grid data (try_build_shift_windows_dataset is mode-agnostic) --
-    the only thing that was wrong is _warn_if_shift_windows_dead's
-    reachable-modes list not including 'lag', producing a false "has no
-    effect" warning when a user explicitly requests it."""
+    """shift_windows engages for a list of lags with regular-grid data, and a
+    call that asks for it gets no warning that it has no effect."""
 
     def test_no_false_dead_warning_when_explicitly_requested(self):
         import warnings

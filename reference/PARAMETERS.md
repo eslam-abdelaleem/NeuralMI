@@ -18,7 +18,7 @@ means that the setting falls back to the value given for X.
 - [`Split`](#split)
 - [`Estimator`](#estimator)
 - [`Output`](#output)
-- Mode configs: [`Rigorous`](#rigorous), [`Permutation`](#permutation), [`Precision`](#precision), [`Lag`](#lag), [`Pairwise`](#pairwise), [`Dimensionality`](#dimensionality)
+- Mode configs: [`Rigorous`](#rigorous), [`Permutation`](#permutation), [`Precision`](#precision), [`Dimensionality`](#dimensionality)
 
 ## `run()`
 
@@ -26,11 +26,12 @@ The arguments of `nmi.run()` itself, beside the config objects. Every function o
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `x_data`, `y_data` | required | The two variables. `y_data` is optional for `mode='pairwise'` (pairs within X) and `mode='dimensionality'` (two halves of X). |
-| `mode` | `'estimate'` | The analysis: `'estimate'`, `'lag'`, `'precision'`, `'pairwise'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`, which runs the analysis `'estimate'`. |
+| `x_data`, `y_data` | required | The two variables. `y_data` is optional with `pairwise` (the pairs of the channels of X) and for `mode='dimensionality'` (two halves of X). |
+| `mode` | `'estimate'` | The analysis: `'estimate'`, `'precision'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`. That function runs the analysis `'estimate'`. |
 | `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`. A lag in the grid shifts X against the other streams by each value, as the argument `lag` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `lag` | `0` | Moves X in time against the other streams. A number estimates the quantity at that lag, and a list estimates it at every lag of the list, as `sweep_grid={'lag': [...]}` does. Each lag of a list is a configuration of the result. A lag counts samples, or seconds with a `sample_rate` or a spike stream. |
 | `equalize_rows` | `False` | Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as many rows as the point with the fewest rows has: its first ones. |
+| `pairwise` | `False` | Estimates the quantity for pairs of channels. `True` takes every pair. A list of pairs, as in `[(0, 1), (2, 5)]`, takes the listed pairs. Without `y_data` the pairs are pairs of the channels of X. `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` take it ([USING.md](USING.md#pairwise)). |
 | `rigorous` | `False` | Extrapolate each repeat to infinite data (the rigorous correction) in every analysis that accepts it ([USING.md](USING.md#what-each-analysis-accepts)). `True` takes the fit settings of `Rigorous` at their defaults, and `rigorous=Rigorous(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 | `n_workers` | `1` | Worker processes. Tasks run in parallel across repeats, configurations, chunks, pairs or permutation trials. Each worker gets an equal share of the CPU threads. Results do not depend on the count. |
 | `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder and the runs of a permutation test. The log gives the number for every call. |
@@ -316,14 +317,6 @@ For `mode='precision'`.
 | `corruption_method` | `'rounding'` | `'rounding'` (move each value to the centre of its bin of width $\tau$) or `'noise'` (add uniform jitter on $[-\tau/2, \tau/2]$). Either way, entries that contain no measurement, such as unused spike-time slots, stay as they are. |
 | `n_noise_samples` | `50` | Noise draws per $\tau$ under `'noise'`. |
 | `threshold_ratio` | `0.9` | The precision is the smallest $\tau$ at which MI falls below this fraction of the baseline. A list gives one threshold per value. |
-
-### `Pairwise`
-
-For `mode='pairwise'`.
-
-| Parameter | Default | Meaning |
-|--|--|----|
-| `pairs` | every pair | The channel pairs `(i, j)` to estimate. |
 
 ### `Dimensionality`
 

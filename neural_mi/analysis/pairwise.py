@@ -28,10 +28,18 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from neural_mi.analysis.estimate import Part, _streams_of, estimates, pair_plan
+from neural_mi.analysis.estimate import Part, _streams_of, estimates, offsets_plan, pair_plan
+from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.data.plan import RowPlan, Stream, select_channels
 from neural_mi.messages import logger
+
+
+def pair_keys(kind) -> Tuple[str, str]:
+    """The keys under which a result names the two channels of a pair: ``channel_source`` and ``channel_target``
+    for a quantity whose function names its signals ``source`` and ``target`` (``QuantityKind.signals``), and
+    ``ch_x`` and ``ch_y`` for every other quantity."""
+    return ('channel_source', 'channel_target') if kind.signals[0] == 'source' else ('ch_x', 'ch_y')
 
 
 def _n_channels_of(data) -> int:
@@ -51,7 +59,7 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
     """
     if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
         raise ValueError(
-            "mode='pairwise' expects x_data of shape (n_samples, n_channels, window_size), "
+            "pairwise expects X of shape (n_samples, n_channels, window_size), "
             "raw (n_samples, n_channels) or a list of per-neuron spike-time arrays. "
             f"Got {type(x_data).__name__}"
             + (f" with shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
@@ -73,9 +81,7 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
     else:
         n_channels = _n_channels_of(x_data)
         if n_channels < 2:
-            raise ValueError(
-                f"Pairwise MI requires at least 2 channels, got n_channels={n_channels}."
-            )
+            raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_channels}.")
         shape = (n_channels, n_channels)
         if pairs is None:
             pairs = [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)]
@@ -93,33 +99,86 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
 
 
 # ---------------------------------------------------------------------------
-# The producer of mode='pairwise' and its settings
+# The producer of the pairs of channels and its settings
 # ---------------------------------------------------------------------------
 
+def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
+    """The plans of the pairs of a quantity that builds its rows by offset, each from the two channels of its
+    pair: channel i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. With
+    ``bidirectional`` each pair also has the plan of the reverse direction. Returns the pairs with their plans,
+    the shape of the matrix and whether X and Y are two signals."""
+    parameters, kinds, missing, reach = ctx['offsets']
+    # The plan holds each series as rows of one step, with a window axis of length 1.
+    series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
+              for name, v in series_plan.rows()['windows'].items()}
+    cross = 'y' in series
+    n_x = series['x'].shape[1]
+    shape = (n_x, series['y'].shape[1]) if cross else (n_x, n_x)
+    pairs = ctx.get('pairs')
+    if pairs is None:
+        pairs = ([(i, j) for i in range(shape[0]) for j in range(shape[1])] if cross
+                 else [(i, j) for i in range(n_x) for j in range(i + 1, n_x)])
+    if not cross and n_x < 2:
+        raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_x}.")
+    both = bool(ctx.get('bidirectional'))
+    source, target = pair_keys(kind)
+    logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"
+                + ('. bidirectional=True also estimates the other order of each pair.' if both
+                   else ". bidirectional=True would also estimate the other order of each pair."))
+    plans = []
+    for i, j in pairs:
+        pair = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if cross else series['x'])[:, [j]])
+        if 'w' in series:
+            pair['w'] = series['w']
+        pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
+                      for name in pair}
+        plan, built = offsets_plan(pair, kind, parameters, params, pair_kinds, missing=missing, reach=reach)
+        reverse = (offsets_plan(pair, QUANTITIES[kind.reverse], parameters, params, pair_kinds, missing=missing,
+                                reach=reach)[0] if both else None)
+        plans.append((i, j, plan, reverse, built))
+    return plans, shape, cross
+
+
 def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
-    """mode='pairwise': the estimate of the call's quantity for every channel pair, plain or with the rigorous
-    correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every pair.
+    """The procedure of the pairs: the estimate of the call's quantity for every channel pair, plain or with the
+    rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
+    pair.
 
     ``details[config_id]['mi_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
     quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
-    transfer entropy, is estimated from the channel with the smaller index to the other one and is not mirrored.
+    transfer entropy, is estimated from its first channel to its second and is not mirrored. Such a quantity
+    builds the rows of each pair from the two channels of the pair, and its result names them
+    ``channel_source`` and ``channel_target`` (:func:`pair_keys`). With ``bidirectional`` the other order of each
+    pair fills the other half of the matrix.
     """
     kind = ctx['quantity']
-    x_data, y_data = _streams_of(x, y)
-    plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
-                                     w=x.streams.get('w') if isinstance(x, RowPlan) else None)
-    parts = [Part(plan, with_model_labels(base_params, ch_x=i, ch_y=j), {'ch_x': i, 'ch_y': j})
-             for i, j, plan in plans]
+    first, second = pair_keys(kind)
+    if 'offsets' in ctx:
+        offset_plans, shape, cross = _offset_pairs(x, kind, base_params, ctx)
+        for *_, built in offset_plans[:1]:
+            base_params.update(built)
+        plans = [(i, j, plan) for i, j, plan, _, _ in offset_plans]
+        reverses = {(i, j): reverse for i, j, _, reverse, _ in offset_plans}
+    else:
+        x_data, y_data = _streams_of(x, y)
+        plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
+                                         w=x.streams.get('w') if isinstance(x, RowPlan) else None)
+        reverses = {}
+    parts = [Part(plan, with_model_labels(base_params, **{first: i, second: j}), {first: i, second: j},
+                  reverses.get((i, j))) for i, j, plan in plans]
     produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
     names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')
     for cid, entry in produced['details'].items():
         matrix = np.zeros(shape)
         for i, j, _ in plans:
-            values = [row['mi'] for row in produced['rows']
-                      if row['config_id'] == cid and row['ch_x'] == i and row['ch_y'] == j and row['mi'] is not None]
+            rows = [row for row in produced['rows'] if row['config_id'] == cid and row[first] == i and row[second] == j]
+            values = [row['mi'] for row in rows if row['mi'] is not None]
             matrix[i, j] = float(np.mean(values)) if values else float('nan')
             if not cross and kind.reverse is None:
                 matrix[j, i] = matrix[i, j]
+            elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
+                back = [row['te_yx'] for row in rows if row.get('te_yx') is not None]
+                matrix[j, i] = float(np.mean(back)) if back else float('nan')
         entry.update(mi_matrix=matrix, n_channels=shape if cross else shape[0])
         if cross:
             if names_x is not None:
@@ -131,6 +190,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
             entry['variable_names_y'] = list(names_x)[:shape[0]]
     if ctx.get('rigorous') is None and len(kind.terms) == 1:
         produced['first_cols'] = ['eval_size']
+    produced['axis_keys'] = [first, second]
     return produced
 
 

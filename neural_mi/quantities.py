@@ -131,13 +131,20 @@ def _check_direction(function: str, signature: inspect.Signature, args: tuple, k
     required = [p.name for p in signature.parameters.values()
                 if p.kind is p.KEYWORD_ONLY and p.default is p.empty and p.name not in ('source', 'target')]
     written = f"Write {function}(source=..., target=..., {', '.join(f'{name}=...' for name in required)})."
+    named = [role for role in ('source', 'target') if kwargs.get(role) is not None]
+    args = args or ((kwargs['x'],) if kwargs.get('x') is not None else ())
     if len(args) >= 2:
         raise TypeError(f"{function}() takes its two signals by name, because its value depends on their order. "
                         f"{written}")
-    if args:
+    if args and named:
+        raise TypeError(f"{function}() takes two signals as `source` and `target`, or one recording alone with "
+                        f"pairwise. It got both forms.")
+    if args and 'pairwise' not in signature.parameters:
         raise TypeError(f"{function}() takes its two signals by name. {written}")
-    named = [role for role in ('source', 'target') if kwargs.get(role) is not None]
-    if len(named) < 2:
+    if args and kwargs.get('pairwise', False) is False:
+        raise TypeError(f"{function}() needs `source` and `target`. With one recording, pairwise=True estimates "
+                        f"every pair of its channels.")
+    if not args and len(named) < 2:
         got = f"`{named[0]}` alone" if named else 'neither'
         raise TypeError(f"{function}() needs `source` and `target`. It got {got}.")
 
@@ -183,6 +190,11 @@ def _named(function):
         for signal in required:
             if bound.arguments.get(signal) is None:
                 _refuse_missing(name, signal)
+        # The second signal may be left out only when the call asks for the pairs of the channels of the first.
+        if 'y' in accepted and 'pairwise' in accepted and bound.arguments.get('y') is None \
+                and bound.arguments.get('pairwise', False) is False:
+            raise TypeError(f"{name}() needs a second signal `y`. With one signal, pairwise=True estimates every "
+                            f"pair of its channels.")
         for keyword, value in kwargs.items():
             if keyword in GROUPS or keyword in STEPS:
                 check_form(name, keyword, value)
@@ -209,7 +221,7 @@ def _is_sweep(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 @_named
-def mi(x, y, *, lag=0, **call) -> Results:
+def mi(x, y=None, *, lag=0, pairwise=False, **call) -> Results:
     r"""Mutual information :math:`I(X;Y)` between two signals.
 
     One network estimates it on each repeat. :func:`conditional_mi` is the same quantity given a third signal.
@@ -231,16 +243,20 @@ def mi(x, y, *, lag=0, **call) -> Results:
         Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
         Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+    pairwise : bool or list of pairs, default=False
+        Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
+        ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
+        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('mi'), lag=lag, **call)
+    return run(x, y, _quantity=Quantity('mi'), lag=lag, pairwise=pairwise, **call)
 
 
 @_named
-def conditional_mi(x, y, *, given, lag=0, **call) -> Results:
+def conditional_mi(x, y=None, *, given, lag=0, pairwise=False, **call) -> Results:
     r"""Conditional mutual information :math:`I(X;Y \mid W)`: the information that X and Y share beyond what a
     third signal W explains.
 
@@ -259,12 +275,17 @@ def conditional_mi(x, y, *, given, lag=0, **call) -> Results:
         Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
         Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+    pairwise : bool or list of pairs, default=False
+        Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
+        ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
+        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    result = run({'x': x, 'y': y, 'w': given}, _quantity=Quantity('conditional'), lag=lag, **call)
+    streams = {'x': x, 'w': given} if y is None else {'x': x, 'y': y, 'w': given}
+    result = run(streams, _quantity=Quantity('conditional'), lag=lag, pairwise=pairwise, **call)
     result.params['quantity'] = 'conditional_mi'
     return result
 
@@ -450,8 +471,9 @@ def block_mi(x, y, *, window_size: Union[float, list], **call) -> Results:
 # ---------------------------------------------------------------------------
 
 @_named
-def transfer_entropy(*, source, target, history_window: Union[int, list], stride: int = 1,
-                     bidirectional: bool = False, prediction_horizon: int = 1, lag=0, **call) -> Results:
+def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[int, list], stride: int = 1,
+                     bidirectional: bool = False, prediction_horizon: int = 1, lag=0, pairwise=False,
+                     **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
 
@@ -472,6 +494,9 @@ def transfer_entropy(*, source, target, history_window: Union[int, list], stride
 
     Parameters
     ----------
+    x : array-like, optional
+        One recording alone, with ``pairwise``: the pairs are pairs of its channels, each from its first channel
+        to its second.
     source, target : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension. The call builds its own history and prediction arrays, so
         do not window these first. ``processing=`` puts spike times or streams on separate clocks onto one grid of
@@ -491,20 +516,25 @@ def transfer_entropy(*, source, target, history_window: Union[int, list], stride
         Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
         Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+    pairwise : bool or list of pairs, default=False
+        Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
+        ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
+        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    return run(source, target, _quantity=Quantity('transfer_entropy', history_window=history_window,
-                                                  prediction_horizon=prediction_horizon, stride=stride,
-                                                  bidirectional=bidirectional), lag=lag, **call)
+    signals = (x, None) if x is not None else (source, target)
+    return run(*signals, _quantity=Quantity('transfer_entropy', history_window=history_window,
+                                            prediction_horizon=prediction_horizon, stride=stride,
+                                            bidirectional=bidirectional), lag=lag, pairwise=pairwise, **call)
 
 
 @_named
-def conditional_transfer_entropy(*, source, target, given, history_window: Union[int, list], stride: int = 1,
-                                 bidirectional: bool = False, prediction_horizon: int = 1, lag=0,
-                                 **call) -> Results:
+def conditional_transfer_entropy(x=None, *, source=None, target=None, given, history_window: Union[int, list],
+                                 stride: int = 1, bidirectional: bool = False, prediction_horizon: int = 1, lag=0,
+                                 pairwise=False, **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
     the source X to the target Y, given a third signal W.
 
@@ -519,6 +549,9 @@ def conditional_transfer_entropy(*, source, target, given, history_window: Union
 
     Parameters
     ----------
+    x : array-like, optional
+        One recording alone, with ``pairwise``: the pairs are pairs of its channels, each from its first channel
+        to its second.
     source, target : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
     given : array-like, shape (T, n_channels)
@@ -538,15 +571,20 @@ def conditional_transfer_entropy(*, source, target, given, history_window: Union
         Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
         Y. A lag counts samples, or seconds with a ``sample_rate`` or a spike stream.
+    pairwise : bool or list of pairs, default=False
+        Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
+        ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
+        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    result = run({'x': source, 'y': target, 'w': given},
+    streams = {'x': x, 'w': given} if x is not None else {'x': source, 'y': target, 'w': given}
+    result = run(streams,
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
                                     prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
-                 lag=lag, **call)
+                 lag=lag, pairwise=pairwise, **call)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result
 

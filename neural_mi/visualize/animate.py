@@ -41,7 +41,6 @@ def animate_training(
     embedding_labels: Optional[Union[np.ndarray, Dict[str, np.ndarray]]] = None,
     config_id: Optional[int] = None,
     run_id=None,
-    lag=None,
     ch_x=None,
     ch_y=None,
     split_id=None,
@@ -104,11 +103,11 @@ def animate_training(
     config_id, run_id : optional
         The configuration and repeat of the network to animate, needed only
         when the result holds more than one.
-    lag, ch_x, ch_y, split_id, embedding_dim : optional
-        The axis values that pick the network in ``mode='lag'`` (``lag``),
-        ``'pairwise'`` (``ch_x`` and ``ch_y``) and ``'dimensionality'``
-        (``split_id`` and ``embedding_dim``). A call that matches more than one
-        network is refused and names the keys to pass.
+    ch_x, ch_y, split_id, embedding_dim : optional
+        The axis values that pick the network of a pair of channels (``ch_x``
+        and ``ch_y``) and of ``mode='dimensionality'`` (``split_id`` and
+        ``embedding_dim``). A call that matches more than one network is
+        refused and names the keys to pass.
     **kwargs
         ``figsize`` : tuple, forwarded to ``plt.figure``.
 
@@ -132,7 +131,7 @@ def animate_training(
     ...     reduction='umap',
     ... )
     """
-    axis = {k: v for k, v in dict(lag=lag, ch_x=ch_x, ch_y=ch_y, split_id=split_id,
+    axis = {k: v for k, v in dict(ch_x=ch_x, ch_y=ch_y, split_id=split_id,
                                    embedding_dim=embedding_dim).items() if v is not None}
     # The result names the axes that pick a network in its view (Results._one_network).
     details = result._one_network(config_id, run_id, what="animate()", **axis)

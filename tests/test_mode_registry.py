@@ -44,7 +44,8 @@ def _cell(value):
 
 def test_usings_table_of_what_each_analysis_accepts_is_the_table():
     assert _table() == {
-        name: [', '.join(f'`{m}`' for m, mode in MODES.items() if mode.analysis == name)]
+        name: [', '.join(f'`{m}`' if mode.argument is None else f'the argument `{mode.argument}`'
+                         for m, mode in MODES.items() if mode.analysis == name)]
         + [_cell(getattr(accepts, column)) for column in _COLUMNS]
         for name, accepts in ANALYSES.items()}
 

@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import neural_mi as nmi
-from neural_mi import (Dimensionality, Model, Output, Pairwise, Precision, Processing, Rigorous, Split, Training)
+from neural_mi import (Dimensionality, Model, Output, Precision, Processing, Rigorous, Split, Training)
 
 CASES = {}
 
@@ -293,13 +293,13 @@ def lag_spike_streams():
 @case
 def pairwise():
     d = _data()
-    return nmi.run(d.x, mode='pairwise', **_fast())
+    return nmi.mi(d.x, pairwise=True, **_fast())
 
 
 @case
 def pairwise_x_and_y():
     d = _data()
-    return nmi.run(d.x, d.y, mode='pairwise', pairwise=Pairwise(), **_fast())
+    return nmi.mi(d.x, d.y, pairwise=True, **_fast())
 
 
 @case
@@ -393,8 +393,7 @@ def lag_conditional():
 def pairwise_conditional():
     """Each pair of channels of conditional MI keeps W whole."""
     d = _data()
-    return nmi.run({'x': d.x, 'w': d.w}, mode='pairwise', _quantity='conditional', pairwise=Pairwise(pairs=[(0, 1)]),
-                   **_fast())
+    return nmi.conditional_mi(d.x, given=d.w, pairwise=[(0, 1)], **_fast())
 
 
 @case
@@ -408,8 +407,7 @@ def lag_rigorous():
 def pairwise_rigorous():
     """Each pair has a ladder of its own."""
     d = _data()
-    return nmi.run(d.x, mode='pairwise', pairwise=Pairwise(pairs=[(0, 1)]), rigorous=Rigorous(**_ladder()),
-                   **_fast())
+    return nmi.mi(d.x, pairwise=[(0, 1)], rigorous=Rigorous(**_ladder()), **_fast())
 
 
 # KSG trains no network.

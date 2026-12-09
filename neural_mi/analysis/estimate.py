@@ -581,34 +581,19 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     declaration says what it computes then. ``where`` names the call in messages.
     """
     kind, parameters = call.quantity, call.quantity_parameters
-    streams = call.streams
-    processors = {name: stream.processor for name, stream in streams.items()}
-    missing, reach = None, 0
-    if any(processor is not None for processor in processors.values()):
-        series, missing, reach = one_step_series(OrderedDict(
-            (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
-                        processor_params=stream.params)) for name, stream in streams.items()), where)
-    else:
-        # A message names each stream with the word of the call (QuantityKind.signals).
-        signal = dict(zip(('x', 'y', 'w'), kind.signals))
-        series = OrderedDict((name, _series_of(stream.data, signal.get(name, name), where))
-                             for name, stream in streams.items())
-    kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
+    series, kinds, missing, reach, processors = _offset_series(call, where)
     params = call.settings
-    reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
-    # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
-    # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
-    prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
-                       encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'),
-                                                                        kinds[name]) is not None for name in series},
-                       missing=None if missing is None else missing.rows)
-    if missing is not None:
-        missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
-    series = prepared
     # The rows are built here, so the training tasks read them as given.
     params['processor_type_x'] = None
     params['processor_type_y'] = None
     ctx = {'bidirectional': bool(parameters.get('bidirectional'))}
+    if 'pairs' in call.mode_settings:
+        # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
+        # channels of the pair (analysis/pairwise.py). The plan holds the series, so that a permutation trial
+        # moves the series of X.
+        ctx['offsets'] = (parameters, kinds, missing, reach)
+        logger.info(f"{kind.label}: the rows of each pair of channels are built from its own two channels.")
+        return RowPlan(OrderedDict((name, Stream(values)) for name, values in series.items())), ctx
     spec = offsets_of(kind, parameters, 'w' in series)
     if len(kind.terms) > 1 and not spec.get('C'):
         # Nothing to condition on: one MI estimate of the two groups.
@@ -632,6 +617,38 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
                                   encoder_scales=_encoders_scale(params, processors),
                                   dropped=drop_note(rows, unit='rows'))
     return plan, ctx
+
+
+def _offset_series(call, where: str):
+    """The series of the streams of a call whose quantity builds its rows by offset, prepared: each on one grid of
+    rows one step wide when a processor reads it, transformed by ``Preprocessing`` and checked. Returns the
+    series, the kind of each stream, the rows of the grid without a sample of their own, the reach of the
+    encoders and the processor of each stream."""
+    kind = call.quantity
+    streams = call.streams
+    processors = {name: stream.processor for name, stream in streams.items()}
+    missing, reach = None, 0
+    if any(processor is not None for processor in processors.values()):
+        series, missing, reach = one_step_series(OrderedDict(
+            (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
+                        processor_params=stream.params)) for name, stream in streams.items()), where)
+    else:
+        # A message names each stream with the word of the call (QuantityKind.signals).
+        signal = dict(zip(('x', 'y', 'w'), kind.signals))
+        series = OrderedDict((name, _series_of(stream.data, signal.get(name, name), where))
+                             for name, stream in streams.items())
+    kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
+    params = call.settings
+    reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
+    # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
+    # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
+    prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
+                       encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'),
+                                                                        kinds[name]) is not None for name in series},
+                       missing=None if missing is None else missing.rows)
+    if missing is not None:
+        missing = missing.after_preprocessing(missing_after(series, prepared, missing.rows))
+    return prepared, kinds, missing, reach, processors
 
 
 # ---------------------------------------------------------------------------

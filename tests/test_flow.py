@@ -138,7 +138,7 @@ def test_grid_over_window_size_equals_separate_calls(short, window4):
 
 
 def test_pairwise_for_one_pair_equals_estimate(short, estimate):
-    r = nmi.run(np.hstack([short[0], short[1]]), mode='pairwise', **FAST)
+    r = nmi.mi(np.hstack([short[0], short[1]]), pairwise=True, **FAST)
     same(val(r), val(estimate))
 
 
@@ -277,13 +277,15 @@ def test_prediction_horizon_is_one_whole_number(short):
 
 
 def test_transfer_entropy_takes_every_argument_by_name():
-    """The value depends on the order of the two signals, so the call names them, and every other argument too."""
+    """The value depends on the order of the two signals, so the call names them, and every other argument too.
+    One recording alone goes by position, for the pairs of its channels (pairwise=True)."""
     import inspect
-    for function, leading in ((nmi.transfer_entropy, ['source', 'target', 'history_window']),
-                              (nmi.conditional_transfer_entropy, ['source', 'target', 'given', 'history_window'])):
+    for function, leading in ((nmi.transfer_entropy, ['x', 'source', 'target', 'history_window']),
+                              (nmi.conditional_transfer_entropy, ['x', 'source', 'target', 'given',
+                                                                  'history_window'])):
         parameters = inspect.signature(function).parameters
         assert list(parameters)[:len(leading)] == leading
-        assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters.values())
+        assert [name for name, p in parameters.items() if p.kind is not inspect.Parameter.KEYWORD_ONLY] == ['x']
 
 
 def test_transfer_entropy_y_to_x(gauss, exact):
@@ -351,7 +353,7 @@ def test_mode_lag_follows_the_exact_curve(gauss, exact):
 
 def test_mode_pairwise_map(gauss, exact):
     x, y, w, _ = gauss
-    r = nmi.run(np.hstack([x, y, w]), mode='pairwise', **KSG)
+    r = nmi.mi(np.hstack([x, y, w]), pairwise=True, **KSG)
     names = ['x', 'y', 'w']
     for _, row in r.dataframe.iterrows():
         i, j = int(row['ch_x']), int(row['ch_y'])

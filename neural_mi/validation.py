@@ -660,9 +660,8 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
                       f"{', '.join(repr(m) for m in MODES if refusal(m, 'permutation') is None)}.")
         if not has_y:
             raise ValueError(
-                f"permutation=True needs y_data for mode='{mode}'. The null moves X against Y. "
-                f"Without Y every pair is two channels of X, which move together and leave no null "
-                f"to compute."
+                f"permutation=True needs a second signal Y, because the null moves X against Y. The pairs of "
+                f"the channels of one recording move together and leave no null to compute."
             )
     flags = [k for k in ('return_embeddings', 'track_embeddings', 'return_rotated_embeddings',
                          'return_rotation_matrices') if output is not None and getattr(output, k)]

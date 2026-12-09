@@ -869,7 +869,7 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
     rho : float, optional
         Probability the two populations share the same level. Defaults to 0.85.
     lag_windows : int, optional
-        Whole-window delay of Y relative to X. The exact MI is unchanged and sits at this lag instead of at zero, the lag ``mode='lag'`` should recover. Defaults to 0.
+        Whole-window delay of Y relative to X. The exact MI is unchanged and sits at this lag instead of at zero, the lag that ``nmi.mi(x, y, lag=[...])`` should recover. Defaults to 0.
     counts : sequence of int, optional
         ``coding='count'`` only: the spike count for each latent level.
         Defaults to ``[2, 5, 8, 11]`` truncated or extended to ``n_levels``.
@@ -1093,8 +1093,8 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     """A pair whose dependence sits at a known lag, with exact MI at that lag.
 
     Built from :meth:`LatentGaussian.shared` and then offset, so both the lag
-    and the mutual information at it are known. ``mode='lag'`` should recover
-    ``lag`` as the peak, and the MI it reports there should approach
+    and the mutual information at it are known. An estimate over a list of lags
+    (``nmi.mi(x, y, lag=[...])``) should recover ``lag`` as the peak, and the MI it reports there should approach
     ``exact_mi``.
 
     Parameters
@@ -1123,7 +1123,8 @@ def generate_lagged_pair(n_samples: int = 5000, lag: int = 30, dim: int = 1,
     exact_mi : float
         ``I`` in bits at the peak, i.e. between ``x[t]`` and ``y[t + lag]``.
         Y trails X by ``lag`` samples, so the dependence sits at ``x[t - lag]``
-        for a given ``y[t]``. ``mode='lag'`` reports the peak at ``+lag``.
+        for a given ``y[t]``. An estimate over a list of lags reports the peak
+        at ``+lag``.
 
     Examples
     --------

@@ -92,7 +92,7 @@ Every call returns a `Results` object with the same fields in every mode.
 | `params` | the full configuration the call ran with, defaults included |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
-A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some modes add an *axis* inside each configuration: `tau` for `mode='precision'`, `ch_x` and `ch_y` for `mode='pairwise'`, and `split_id` and `embedding_dim` for `mode='dimensionality'`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
+A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `mode='precision'`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `mode='dimensionality'`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
 
 `dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(nan_streak=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
@@ -189,10 +189,9 @@ Each mode reports one kind of quantity:
 |---|---|---|
 | `'estimate'` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
 | `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
-| `'pairwise'` | MI between every pair of channels | `get('mi_matrix')` |
 | `'dimensionality'` | the smallest embedding size that carries `saturation_ratio` of the MI | `get('dimension_at_most')` |
 
-Conditional MI, interaction information and transfer entropy are functions of their own: `conditional_mi(x, y, given=w)`, `interaction_information(x, y, w)` and `transfer_entropy(source=x, target=y, history_window=...)`. They run the analysis `estimate`, as `mi(x, y)` does. The functions of [the named quantities](#the-named-quantities) build their arrays, run one of these modes and return its `Results`.
+Conditional MI, interaction information and transfer entropy are functions of their own: `conditional_mi(x, y, given=w)`, `interaction_information(x, y, w)` and `transfer_entropy(source=x, target=y, history_window=...)`. They run the analysis `estimate`, as `mi(x, y)` does. The arguments `lag` and `pairwise` of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` estimate the quantity at several lags ([`lag`](#lag)) and for pairs of channels ([`pairwise`](#pairwise)). The functions of [the named quantities](#the-named-quantities) build their arrays, run one of these modes and return its `Results`.
 
 ### `estimate`
 
@@ -411,19 +410,17 @@ refused.
 ### `pairwise`
 
 ```python
-result = nmi.run(x, mode='pairwise', n_workers=8)          # every pair of X's channels
-result = nmi.run(x, y, mode='pairwise', n_workers=8)       # X's channels against Y's
+result = nmi.mi(x, pairwise=True, n_workers=8)          # every pair of X's channels
+result = nmi.mi(x, y, pairwise=True, n_workers=8)       # X's channels against Y's
 matrix = result.get('mi_matrix')
-result.plot()                                               # the matrix as a heatmap
+result.plot()                                            # the matrix as a heatmap
 ```
 
-`mode='pairwise'` trains one network per pair of channels. `dataframe` has one
-row per pair with the values averaged over repeats. `mi_matrix` arranges these
-values as a matrix. Without `y_data`, each pair is estimated once and written to
-both halves of a matrix with a zero diagonal, so adding the matrix to its
-transpose would double every entry. With `Pairwise(pairs=[(0, 1), (2, 5)])`,
-only the listed pairs are estimated and the other entries stay 0.
-`Output(channel_names_x=...)` labels the heatmap.
+`pairwise` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. `pairwise=True` estimates the quantity for each pair of channels. `dataframe` has one row per pair with the values averaged over repeats. `mi_matrix` arranges these values as a matrix. Without a second signal, the pairs are the pairs of the channels of X. Each pair is then estimated once and written to both halves of a matrix with a zero diagonal, so adding the matrix to its transpose would double every entry. A list of pairs, as in `pairwise=[(0, 1), (2, 5)]`, estimates only the listed pairs. The other entries stay 0. `Output(channel_names_x=...)` labels the heatmap.
+
+Transfer entropy changes when the two channels change places. `transfer_entropy(x, history_window=5, pairwise=True)` takes one recording by position and estimates the transfer from channel `i` to channel `j` for every pair with `i < j`. The other half of the matrix stays 0 unless `bidirectional=True` also estimates the transfer from channel `j` to channel `i`. The columns of the pair are `channel_source` and `channel_target`. A list of pairs gives the direction of each pair, from its first channel to its second.
+
+With a list of lags, each lag is a configuration with a matrix of its own in `result.details[config_id]['mi_matrix']`.
 
 ### `dimensionality`
 
@@ -535,12 +532,12 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The modes `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The argument `pairwise` runs the analysis `pairwise`. It makes the estimate for each pair of channels. The modes `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
-| analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
+| analysis | mode or argument | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
 | estimate | `estimate` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
-| pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
+| pairwise | the argument `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
 | dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
 | precision | `precision` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise samples (Precision(n_noise_samples=...)) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
 

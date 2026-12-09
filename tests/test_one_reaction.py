@@ -22,7 +22,7 @@ Y = (X + RNG.standard_normal((400, 2))).astype(np.float32)
 QUICK = dict(training=nmi.Training(n_epochs=1), show_progress=False, seed=0, n_workers=1)
 # Each analysis that takes a grid, and plain MI with the correction.
 MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': [0, 1]},
-                'pairwise': {}}
+                'pairwise': {'pairwise': True}}
 
 
 def _quietly(*args, **kwargs):
@@ -70,8 +70,8 @@ def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_mode(mode):
     with pytest.warns(UserWarning, match=r"beta \(use_variational=True only\)"):
         _warn_ineffective_settings(analysis, nmi.Model(beta=0.5), None)
     with pytest.raises(ValueError, match="sweep_grid varies 'beta', which nothing in this call reads"):
-        nmi.run(X, None if mode == 'pairwise' else Y, mode=analysis, sweep_grid={'beta': [0.5, 1.0]},
-                **MODE_CONFIGS[mode], **QUICK)
+        nmi.mi(X, None if mode == 'pairwise' else Y, sweep_grid={'beta': [0.5, 1.0]}, **MODE_CONFIGS[mode],
+               **QUICK)
 
 
 def test_a_grid_runs_when_some_configuration_reads_the_setting():

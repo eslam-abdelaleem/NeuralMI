@@ -160,10 +160,10 @@ class TestReproducibilityUnderParallelism:
     def test_pairwise_matches_between_serial_and_parallel(self):
         rng = np.random.default_rng(0)
         d = rng.normal(size=(300, 4)).astype(np.float32)
-        kw = dict(mode='pairwise', model=Model(embedding_dim=4, hidden_dim=16),
+        kw = dict(pairwise=True, model=Model(embedding_dim=4, hidden_dim=16),
                   training=_TRAINING, split=_SPLIT, seed=3, show_progress=False)
-        m1 = np.asarray(nmi.run(d, n_workers=1, **kw).get('mi_matrix'))
-        m2 = np.asarray(nmi.run(d, n_workers=2, **kw).get('mi_matrix'))
+        m1 = np.asarray(nmi.mi(d, n_workers=1, **kw).get('mi_matrix'))
+        m2 = np.asarray(nmi.mi(d, n_workers=2, **kw).get('mi_matrix'))
         np.testing.assert_allclose(np.nan_to_num(m2), np.nan_to_num(m1), rtol=self.rtol)
 
 

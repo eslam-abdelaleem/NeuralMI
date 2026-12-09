@@ -409,7 +409,7 @@ class TestPickOneNetwork:
             _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(ch_y=5, run_id=0)
 
     def test_an_axis_of_another_mode_is_refused(self):
-        with pytest.raises(ValueError, match="split_id does not pick a network of mode='pairwise'"):
+        with pytest.raises(ValueError, match="split_id does not pick a network of this result"):
             _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(split_id=0)
 
     def test_animate_forwards_the_axis_values(self):

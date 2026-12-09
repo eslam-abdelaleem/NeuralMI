@@ -38,7 +38,7 @@ from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, Precision, Dimensionality, Pairwise, check_form, LABELS,
+    Rigorous, Permutation, Precision, Dimensionality, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
@@ -233,6 +233,20 @@ def _equalized(records):
     logger.info(f"equalize_rows=True: every point of the grid keeps its first {least} rows, as many as the point "
                 f"with the fewest has.")
     return [(fixed, replace(part, settings={**part.settings, ROWS_AT_MOST_KEY: least})) for fixed, part in records]
+
+
+def _pairs_of(pairwise) -> Optional[List[Tuple[int, int]]]:
+    """The pairs of channels that ``pairwise`` names: None for every pair (``True`` or ``False``), or the list of
+    pairs as written. A pair is two channel indices."""
+    if isinstance(pairwise, bool):
+        return None
+    if not isinstance(pairwise, (list, tuple)) or not all(
+            isinstance(p, (list, tuple)) and len(p) == 2 and all(isinstance(c, (int, np.integer)) and
+                                                                 not isinstance(c, bool) for c in p)
+            for p in pairwise):
+        raise TypeError(f"pairwise takes True, for every pair of channels, or a list of pairs of channel indices, "
+                        f"as in pairwise=[(0, 1), (2, 5)]. It got {pairwise!r}.")
+    return [(int(i), int(j)) for i, j in pairwise]
 
 
 def _grid_with_lags(lag, grid: Optional[dict]) -> Optional[dict]:
@@ -460,7 +474,7 @@ def run(
     lag: Any = 0,
     equalize_rows: bool = False,
     dimensionality: Optional[Dimensionality] = None,
-    pairwise: Optional[Pairwise] = None,
+    pairwise: Union[bool, List[Tuple[int, int]]] = False,
     n_workers: int = 1,
     warn_networks_above: int = 100,
     seed: Optional[int] = None,
@@ -479,8 +493,9 @@ def run(
     Parameters
     ----------
     x_data, y_data : array-like
-        Input data for variables X and Y. ``y_data`` is required for all modes
-        except ``'dimensionality'``/``'pairwise'`` (self-pairwise). With
+        Input data for variables X and Y. ``y_data`` may be left out with
+        ``pairwise`` (the pairs of the channels of X) and for
+        ``mode='dimensionality'`` (two halves of X). With
         ``processing=Processing(x='continuous'|'categorical', ...)``, raw arrays
         are shape ``(n_timepoints, n_channels)`` (a 1-D array is treated as
         ``(n_timepoints, 1)``). With ``processing=Processing(x='spike', ...)``,
@@ -494,7 +509,7 @@ def run(
         that consecutive rows are consecutive steps, so their chunks are contiguous and the
         leak checks of the split apply. On the same arrays and seed the two can therefore
         differ with a random split and an evaluation subset.
-    mode : {'estimate', 'precision', 'pairwise', 'dimensionality'}, default='estimate'
+    mode : {'estimate', 'precision', 'dimensionality'}, default='estimate'
         The analysis to run. Each quantity has a function of its own, such as
         :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`.
     processing : Processing, optional
@@ -533,10 +548,13 @@ def run(
         Every point of a grid that changes the number of rows, such as a list
         of lags or of window sizes, keeps as many rows as the point with the
         fewest rows has: its first ones.
-    precision, dimensionality, pairwise : mode config, optional
-        Mode-specific parameters. Only the one matching ``mode`` is used. E.g.
-        ``precision=Precision(tau_grid=[...])``,
-        ``pairwise=Pairwise(pairs=[(0, 1), (0, 2)])``.
+    pairwise : bool or list of pairs, default=False
+        Estimates the quantity for pairs of channels. ``True`` takes every pair,
+        and a list of pairs ``[(i, j), ...]`` takes those pairs. Without
+        ``y_data`` the pairs are pairs of channels of X.
+    precision, dimensionality : mode config, optional
+        Mode-specific parameters. Only the one matching ``mode`` is used, e.g.
+        ``precision=Precision(tau_grid=[...])``.
     n_workers : int, default=1
         Worker processes for parallelisable modes.
     warn_networks_above : int, default=100
@@ -588,7 +606,7 @@ def run(
     for name, value in (('processing', processing), ('preprocessing', preprocessing), ('model', model),
                         ('training', training), ('split', split), ('estimator', estimator), ('output', output),
                         ('precision', precision), ('dimensionality', dimensionality),
-                        ('pairwise', pairwise), ('rigorous', rigorous), ('permutation', permutation)):
+                        ('rigorous', rigorous), ('permutation', permutation)):
         check_form('run', name, value)
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
@@ -596,10 +614,10 @@ def run(
         call = resolve_call(
             x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
-            configs={'rigorous': correction, 'precision': precision, 'dimensionality': dimensionality,
-                     'pairwise': pairwise},
+            configs={'rigorous': correction, 'precision': precision, 'dimensionality': dimensionality},
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
-            show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows)
+            show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
+            pairwise=pairwise)
         result = _run(call)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
@@ -678,7 +696,8 @@ class Call:
 def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessing, model, training, split,
                  estimator, output, sweep_grid, configs: Dict[str, Any], n_workers: int, warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
-                 permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False) -> Call:
+                 permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False,
+                 pairwise: Any = False) -> Call:
     """The record of a call of :func:`run` (:class:`Call`), built from its arguments.
 
     Each config is read through ``settings()``. The fields of the shared configs are base settings, the channel
@@ -688,8 +707,16 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     The checks that read the call as a whole run here: the grid, the requests that the analysis refuses, the
     estimator, the permutation test and custom split indices.
     """
-    if mode not in MODES:
-        raise ValueError(f"Unknown mode: '{mode}'. Expected one of: {', '.join(repr(m) for m in MODES)}.")
+    # A procedure that an argument asks for, such as the pairs of channels (pairwise), is no mode of a call.
+    modes = [name for name, spec in MODES.items() if spec.argument is None]
+    if mode not in modes:
+        raise ValueError(f"Unknown mode: '{mode}'. Expected one of: {', '.join(repr(m) for m in modes)}.")
+    pairs = _pairs_of(pairwise)
+    if pairwise is not False:
+        if MODES[mode].analysis != 'estimate':
+            raise ValueError(f"pairwise= is not available for mode='{mode}'. It estimates the quantity of the call "
+                             f"for pairs of channels.")
+        mode = next(name for name, spec in MODES.items() if spec.argument == 'pairwise')
     if model is not None:
         check_custom_critic(model.custom_critic)
     if preprocessing is not None:
@@ -732,6 +759,8 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         )
     mode_cfg = configs.get(mode) if spec.config is not None else None
     given_mode = mode_cfg.settings() if mode_cfg is not None else {}
+    if pairwise is not False:
+        given_mode['pairs'] = pairs
     if correction is not None:
         given_mode.update(correction.settings(), rigorous=True)
     kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
@@ -938,7 +967,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
                                     encoder_scales=_encoders_scale(settings))
         x_data, y_data, w_data = prepared['x'], prepared['y'], prepared['w']
     # Every mode cuts its rows from one plan of the streams it reads (neural_mi/data/plan.py). Under shift_windows
-    # the rows move each epoch, and a call whose rows move and mode='lag' leave the cutting to each training task.
+    # the rows move each epoch, so a call whose rows move leaves the cutting to each training task.
     # Every other call cuts them once, here. Every stream is read by a processor, its own or X's, or arrives as
     # rows built already, and the two cannot share a call.
     reads_w_rows = reads_w and not offsets and w_data is not None

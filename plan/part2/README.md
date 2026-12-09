@@ -3175,7 +3175,7 @@ contain nothing.
 **A. Public API**
 - [x] A-01 `rigorous` is one argument of every quantity
 - [x] A-02 Each quantity is a function of its own
-- [ ] A-03 `lag` and `pairwise` are arguments of the functions that allow them
+- [x] A-03 `lag` and `pairwise` are arguments of the functions that allow them
 - [x] A-04 `permutation` is one argument
 - [ ] A-05 `history_window` and `future_window` name every window in time
 - [x] A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes

@@ -78,17 +78,15 @@ class TestNamedVariables:
         """channel_names_x appears as variable_names_x and variable_names_y in self-pairwise details."""
         x_3ch = np.random.randn(N, 3)  # 3 channels, treated as (N, 3, 1)
         names = ['alpha', 'beta', 'gamma']
-        r = nmi.run(x_3ch, mode='pairwise',
-                    model=_MODEL, training=_training(),
-                    output=Output(channel_names_x=names), n_workers=1)
+        r = nmi.mi(x_3ch, pairwise=True, model=_MODEL, training=_training(), output=Output(channel_names_x=names),
+                   n_workers=1)
         assert r.get('variable_names_x') == names
         assert r.get('variable_names_y') == names
 
     def test_channel_names_fallback_integer_when_omitted(self):
         """Without channel_names, pairwise details contain no variable_names keys."""
         x_3ch = np.random.randn(N, 3)
-        r = nmi.run(x_3ch, mode='pairwise',
-                    model=_MODEL, training=_training(), n_workers=1)
+        r = nmi.mi(x_3ch, pairwise=True, model=_MODEL, training=_training(), n_workers=1)
         # The details should not have variable_names_x injected
         assert 'variable_names_x' not in r.details[0]
         assert 'variable_names_y' not in r.details[0]

@@ -19,6 +19,7 @@ _rng = np.random.default_rng(0)
 x = _rng.standard_normal((300, 1))
 y = x + 0.5 * _rng.standard_normal((300, 1))
 w = _rng.standard_normal((300, 1))
+xy = np.hstack([x, y])
 FAST = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(n_epochs=1, batch_size=64),
             seed=0, verbose=False, show_progress=False, device='cpu')
 KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
@@ -44,6 +45,14 @@ EXAMPLES = {
                                 **{k: v for k, v in KSG.items() if k != 'estimator'}),
     'model': lambda: nmi.mi(x, y, **{**FAST, 'model': nmi.Model(embedding_dim=4, hidden_dim=8)}),
     'repeats': lambda: nmi.mi(x, y, sweep_grid={'run_id': range(2)}, **FAST),
+    'lag': lambda: nmi.mi(x, y, lag=3, **FAST),
+    'lags': lambda: nmi.mi(x, y, lag=range(-1, 2), **FAST),
+    'pairs': lambda: nmi.mi(xy, pairwise=True, **FAST),
+    'listed pairs': lambda: nmi.mi(xy, xy, pairwise=[(0, 1)], **FAST),
+    'pairs of transfer entropy at two lags': lambda: nmi.transfer_entropy(xy, history_window=2, pairwise=True,
+                                                                          lag=[0, 1], **FAST),
+    'one listed pair of transfer entropy': lambda: nmi.transfer_entropy(xy, history_window=2, pairwise=[(1, 0)],
+                                                                        **FAST),
 }
 
 
@@ -54,6 +63,9 @@ def test_an_example_runs(name):
         result = EXAMPLES[name]()
     # The call runs and gives a result. On these few rows the rigorous fit may give no estimate.
     assert isinstance(result, nmi.Results) and len(result.runs)
+    if 'pairs' in name:
+        # Each configuration (here each lag) has its own matrix of the pairs.
+        assert result.details and all('mi_matrix' in entry for entry in result.details.values())
 
 
 # The wrong calls of call_forms.py that the package can make, with the names of today, and their messages.
@@ -109,8 +121,11 @@ REFUSED = [
      "transfer_entropy() takes its two signals by name, because its value depends on their order. Write "
      "transfer_entropy(source=..., target=..., history_window=...)."),
     (lambda: nmi.transfer_entropy(x, history_window=5),
-     "transfer_entropy() takes its two signals by name. Write transfer_entropy(source=..., target=..., "
-     "history_window=...)."),
+     "transfer_entropy() needs `source` and `target`. With one recording, pairwise=True estimates every pair of "
+     "its channels."),
+    (lambda: nmi.transfer_entropy(x, source=x, history_window=5, pairwise=True),
+     "transfer_entropy() takes two signals as `source` and `target`, or one recording alone with pairwise. It got "
+     "both forms."),
     (lambda: nmi.transfer_entropy(source=x, history_window=5),
      "transfer_entropy() needs `source` and `target`. It got `source` alone."),
     (lambda: nmi.conditional_transfer_entropy(x, y, w, history_window=5),
@@ -123,7 +138,8 @@ REFUSED = [
      "cross_predictive_information() takes its two signals by name. Write cross_predictive_information("
      "source=..., target=..., k=...)."),
     # an argument that is missing
-    (lambda: nmi.mi(x), "missing a required argument: 'y'"),
+    (lambda: nmi.mi(x),
+     "mi() needs a second signal `y`. With one signal, pairwise=True estimates every pair of its channels."),
     (lambda: nmi.transfer_entropy(source=x, target=y), "missing a required argument: 'history_window'"),
     # a group or a step that is not written in its one form
     (lambda: nmi.mi(x, y, estimator='smile'),

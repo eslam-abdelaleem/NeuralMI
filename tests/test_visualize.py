@@ -566,7 +566,7 @@ class TestRigorousCompareReliability:
 # ---------------------------------------------------------------------------
 
 class TestPairwisePlotFigsize:
-    """Results.plot() for mode='pairwise' must use its own channel-count-aware
+    """Results.plot() for the pairs of channels must use its own channel-count-aware
     default figure size, not the generic (10, 6) every other mode gets --
     the generic top-level axes creation in plot() was pre-empting pairwise's
     own sizing logic before it ever ran (figsize was already consumed and ax

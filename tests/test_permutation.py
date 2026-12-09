@@ -223,8 +223,8 @@ class TestPairwisePermutation:
         y = rng.standard_normal((N, 2)).astype('float32')
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            res = nmi.run(x, y, mode='pairwise', model=self._MODEL_P, training=self._TRAINING_P,
-                          permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
+            res = nmi.mi(x, y, pairwise=True, model=self._MODEL_P, training=self._TRAINING_P,
+                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.details[0]['null_distribution']
         assert sorted(null) == [(i, j) for i in range(3) for j in range(2)]
         assert all(len(v) == 2 and not all(np.isnan(v)) for v in null.values())
@@ -237,9 +237,9 @@ class TestPairwisePermutation:
         so the request is refused before any work, as every request a mode cannot serve."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 3)).astype('float32')
-        with pytest.raises(ValueError, match="permutation=True needs y_data for mode='pairwise'"):
-            nmi.run(x, mode='pairwise', model=self._MODEL_P, training=self._TRAINING_P,
-                    permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
+        with pytest.raises(ValueError, match="permutation=True needs a second signal Y"):
+            nmi.mi(x, pairwise=True, model=self._MODEL_P, training=self._TRAINING_P,
+                   permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
 
 
 class TestConditionalInteractionRawDeferredPermutation:

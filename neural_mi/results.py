@@ -337,7 +337,7 @@ class Results:
         unknown = sorted(set(axis) - set(network_axes))
         if unknown:
             raise ValueError(
-                f"{', '.join(unknown)} does not pick a network of mode='{self.mode}'. Its "
+                f"{', '.join(unknown)} does not pick a network of this result. Its "
                 f"networks are picked by {', '.join(network_axes + ('run_id',))}."
             )
         record: Dict[str, Any] = {}
@@ -578,9 +578,10 @@ class Results:
         """Animate one network's training history as a GIF or MP4.
 
         A thin wrapper around :func:`neural_mi.visualize.animate_training`.
-        ``config_id``, ``run_id`` and the axis values of the mode (``lag``;
-        ``ch_x`` and ``ch_y``; ``split_id`` and ``embedding_dim``) pick the
-        network when the result holds more than one. Every other keyword
+        ``config_id``, ``run_id`` and the axis values of the analysis (``ch_x``
+        and ``ch_y`` of the pairs of channels, ``split_id`` and
+        ``embedding_dim`` of ``mode='dimensionality'``) pick the network when
+        the result holds more than one. Every other keyword
         argument is forwarded unchanged.
         """
         return animate_training(self, config_id=config_id, run_id=run_id, **kwargs)

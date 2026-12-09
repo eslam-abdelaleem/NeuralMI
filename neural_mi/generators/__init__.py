@@ -36,7 +36,8 @@ there is nothing in this package that fails to provide one.
 **Exact lag**
 
 - :func:`generate_lagged_pair` places the dependence at a known lag *and*
-  reports the MI at that peak, so ``mode='lag'`` can be checked on both.
+  reports the MI at that peak, so an estimate over a list of lags can be
+  checked on both.
 
 :func:`generate_spike_pair`'s value is the MI
 between windows that align with its own. Analysis must use the same

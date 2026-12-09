@@ -117,7 +117,7 @@ def corrected():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         lag = nmi.mi(x, y, lag=[0, 1], rigorous=ladder, **_FAST)
-        pairs = nmi.run(x, mode='pairwise', pairwise=nmi.Pairwise(pairs=[(0, 1)]), rigorous=ladder, **_FAST)
+        pairs = nmi.mi(x, pairwise=[(0, 1)], rigorous=ladder, **_FAST)
     return lag, pairs
 
 

@@ -425,7 +425,7 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
     """One plan per call cuts the rows of every processor, and its rows move in every mode that windows
     raw streams (neural_mi/data/plan.py)."""
     if mode == 'pairwise' and kind == 'mixed':
-        pytest.skip("mode='pairwise' pairs channels of streams of one kind")
+        pytest.skip("pairwise= pairs channels of streams of one kind")
     rng = np.random.default_rng(0)
     if kind == 'spike':
         x, y = _spikes(seed=0), _spikes(seed=1)
@@ -438,8 +438,8 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         x = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
         y = x.copy()
         proc = nmi.Processing(x=kind, x_params={'window_size': 20})
-    extra = {'lag': [0, 1]} if mode == 'lag' else {}
-    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate' if mode == 'lag' else mode, processing=proc,
+    extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[mode]
+    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate', processing=proc,
                            training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
                            **extra)
     assert not msgs, msgs

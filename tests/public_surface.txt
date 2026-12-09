@@ -11,7 +11,6 @@ names
   Model (dataclass)
   NeuralMIError (class)
   Output (dataclass)
-  Pairwise (dataclass)
   Permutation (dataclass)
   Precision (dataclass)
   Preprocessing (dataclass)
@@ -100,10 +99,11 @@ functions
   )
   conditional_mi(
     x
-    y
+    y=None
     *
     given
     lag=0
+    pairwise=False
     rigorous=False
     permutation=False
     processing=None
@@ -123,15 +123,17 @@ functions
     show_progress=True
   )
   conditional_transfer_entropy(
+    x=None
     *
-    source
-    target
+    source=None
+    target=None
     given
     history_window
     stride=1
     bidirectional=False
     prediction_horizon=1
     lag=0
+    pairwise=False
     rigorous=False
     permutation=False
     processing=None
@@ -279,9 +281,10 @@ functions
   )
   mi(
     x
-    y
+    y=None
     *
     lag=0
+    pairwise=False
     rigorous=False
     permutation=False
     processing=None
@@ -390,7 +393,7 @@ functions
     lag=0
     equalize_rows=False
     dimensionality=None
-    pairwise=None
+    pairwise=False
     n_workers=1
     warn_networks_above=100
     seed=None
@@ -403,14 +406,16 @@ functions
     level
   )
   transfer_entropy(
+    x=None
     *
-    source
-    target
+    source=None
+    target=None
     history_window
     stride=1
     bidirectional=False
     prediction_horizon=1
     lag=0
+    pairwise=False
     rigorous=False
     permutation=False
     processing=None
@@ -504,8 +509,6 @@ dataclasses
     return_rotation_matrices=None
     channel_names_x=None
     channel_names_y=None
-  Pairwise
-    pairs=None
   Permutation
     n_permutations=None
     shuffle_method=None

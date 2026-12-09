@@ -1,6 +1,7 @@
 # tests/test_pairwise.py
 """Tests for the pairwise MI matrix analysis mode."""
 import numpy as np
+import pytest
 import pandas as pd
 import torch
 import neural_mi as nmi
@@ -15,17 +16,12 @@ N_CH = 4  # channels
 
 
 class TestPairwiseMI:
-    """Tests for mode='pairwise'."""
+    """Tests for pairwise=."""
 
     def test_pairwise_self_returns_upper_triangle(self):
         """x_data only → upper triangle of (n_ch x n_ch) matrix = C(n_ch, 2) pairs."""
         x = torch.from_numpy(np.random.randn(N, N_CH).astype(np.float32))
-        results = nmi.run(
-            x_data=x,
-            mode='pairwise',
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         expected_pairs = N_CH * (N_CH - 1) // 2  # C(4, 2) = 6
         assert results.dataframe is not None
         assert isinstance(results.dataframe, pd.DataFrame)
@@ -34,12 +30,7 @@ class TestPairwiseMI:
     def test_pairwise_self_dataframe_columns(self):
         """Pairwise DataFrame must have ch_x, ch_y, mi_mean, and mi_std columns."""
         x = torch.from_numpy(np.random.randn(N, N_CH).astype(np.float32))
-        results = nmi.run(
-            x_data=x,
-            mode='pairwise',
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         for col in ('ch_x', 'ch_y', 'mi_mean', 'mi_std'):
             assert col in results.dataframe.columns, f"Missing column: {col}"
         assert 'mi_estimate' not in results.dataframe.columns, (
@@ -51,23 +42,13 @@ class TestPairwiseMI:
         N_CHX, N_CHY = 3, 2
         x = torch.from_numpy(np.random.randn(N, N_CHX).astype(np.float32))
         y = torch.from_numpy(np.random.randn(N, N_CHY).astype(np.float32))
-        results = nmi.run(
-            x_data=x, y_data=y,
-            mode='pairwise',
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.mi(x, y, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         assert len(results.dataframe) == N_CHX * N_CHY
 
     def test_pairwise_all_estimates_finite(self):
         """Every MI mean in the pairwise matrix should be finite."""
         x = torch.from_numpy(np.random.randn(N, 3).astype(np.float32))
-        results = nmi.run(
-            x_data=x,
-            mode='pairwise',
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         assert np.all(np.isfinite(results.dataframe['mi_mean'].values))
         # One run per pair: there is no spread to report, so mi_std is NaN.
         assert results.dataframe['mi_std'].isna().all()
@@ -76,12 +57,7 @@ class TestPairwiseMI:
     def test_pairwise_mode_field(self):
         """Results.mode should be 'pairwise'."""
         x = torch.from_numpy(np.random.randn(N, 2).astype(np.float32))
-        results = nmi.run(
-            x_data=x,
-            mode='pairwise',
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
         assert results.mode == 'pairwise'
 
     def test_pairwise_deferred_windowing_preserves_channel_identity(self):
@@ -100,9 +76,8 @@ class TestPairwiseMI:
 
         proc = nmi.Processing(x='continuous', x_params={'window_size': 10, 'step_size': 10})
         training = Training(n_epochs=15, patience=5, batch_size=64, learning_rate=1e-3)
-        results = nmi.run(x, mode='pairwise', processing=proc,
-                          model=_MODEL, training=training,
-                          n_workers=1, show_progress=False, seed=0)
+        results = nmi.mi(x, pairwise=True, processing=proc, model=_MODEL, training=training, n_workers=1,
+                         show_progress=False, seed=0)
 
         df = results.dataframe.set_index(['ch_x', 'ch_y'])
         mi_01 = df.loc[(0, 1), 'mi_mean']
@@ -128,9 +103,8 @@ class TestEmbeddingsAreKeptPerPair:
 
     def test_embeddings_are_kept_per_pair_and_run(self):
         from neural_mi import Output
-        result = nmi.run(x_data=self._x(), mode='pairwise', model=_MODEL,
-                         training=_TRAINING, output=Output(return_embeddings=True),
-                         n_workers=1, show_progress=False)
+        result = nmi.mi(self._x(), pairwise=True, model=_MODEL, training=_TRAINING,
+                        output=Output(return_embeddings=True), n_workers=1, show_progress=False)
         embeddings = result.details[0]['embeddings']
         pairs = [(i, j) for i in range(N_CH) for j in range(i + 1, N_CH)]
         assert sorted(embeddings) == sorted((i, j, 0) for i, j in pairs)
@@ -140,6 +114,84 @@ class TestEmbeddingsAreKeptPerPair:
         assert result.get('mi_matrix').shape == (N_CH, N_CH)
 
     def test_no_embeddings_are_kept_unless_asked_for(self):
-        result = nmi.run(x_data=self._x(), mode='pairwise', model=_MODEL,
-                         training=_TRAINING, n_workers=1, show_progress=False)
+        result = nmi.mi(self._x(), pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1,
+                        show_progress=False)
         assert 'embeddings' not in result.details[0]
+
+
+class TestPairsOfAQuantityWithADirection:
+    """transfer_entropy with pairwise estimates each pair once, from its first channel to its second, and mirrors
+    nothing. bidirectional=True adds the other order of each pair. The rows of a pair are built from its own two
+    channels, and the result names them channel_source and channel_target."""
+
+    FAST = dict(model=Model(embedding_dim=8, hidden_dim=32), training=Training(n_epochs=10, batch_size=128),
+                seed=0, show_progress=False, verbose=False)
+
+    @staticmethod
+    def _x():
+        # Channel 0 drives channel 1, and channel 2 drives channel 0, each one step later.
+        rng = np.random.default_rng(0)
+        n = 1200
+        x = rng.standard_normal((n, 4)).astype(np.float32)
+        x[:, 0] = 0.9 * np.roll(x[:, 2], 1) + 0.3 * rng.standard_normal(n)
+        x[:, 1] = 0.9 * np.roll(x[:, 0], 1) + 0.3 * rng.standard_normal(n)
+        return x
+
+    def test_true_estimates_each_pair_from_the_smaller_index_to_the_larger(self):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, **self.FAST)
+        assert r.dataframe[['channel_source', 'channel_target']].values.tolist() == [[0, 1], [0, 2], [1, 2]]
+        matrix = r.get('mi_matrix')
+        assert np.all(matrix[np.tril_indices(3)] == 0)
+        assert matrix[0, 1] > 0.1
+
+    def test_bidirectional_fills_the_other_half_and_gives_the_index_of_each_pair(self):
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, bidirectional=True,
+                                     **self.FAST)
+        matrix = r.get('mi_matrix')
+        for _, row in r.dataframe.iterrows():
+            i, j = int(row['channel_source']), int(row['channel_target'])
+            assert matrix[i, j] == pytest.approx(row['mi_mean'])
+            assert matrix[j, i] == pytest.approx(row['te_yx_mean'])
+        assert r.dataframe['directionality_index_mean'].notna().all()
+        assert matrix[2, 0] > 0.1
+
+    def test_a_listed_pair_is_the_call_with_its_two_channels(self):
+        import warnings
+        x = self._x()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            pair = nmi.transfer_entropy(x, history_window=2, pairwise=[(3, 0)], **self.FAST)
+            alone = nmi.transfer_entropy(source=x[:, [3]], target=x[:, [0]], history_window=2, **self.FAST)
+        assert pair.dataframe[['channel_source', 'channel_target']].values.tolist() == [[3, 0]]
+        assert pair.runs['mi_raw'].tolist() == pytest.approx(alone.runs['mi_raw'].tolist(), rel=1e-9)
+
+    def test_a_recording_together_with_source_is_refused(self):
+        x = self._x()
+        with pytest.raises(TypeError, match=r"transfer_entropy\(\) takes two signals as `source` and `target`, or "
+                                            r"one recording alone with pairwise\. It got both forms\."):
+            nmi.transfer_entropy(x, source=x, history_window=2, pairwise=True)
+
+
+def test_a_lag_together_with_pairs():
+    """Every lag of a list runs every pair, and the result names the lag and the two channels of each row."""
+    import warnings
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((400, 3)).astype(np.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        r = nmi.mi(x, pairwise=True, lag=[0, 1], model=Model(embedding_dim=4, hidden_dim=8),
+                   training=Training(n_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
+    assert r.dataframe[['lag', 'ch_x', 'ch_y']].values.tolist() == [
+        [0, 0, 1], [0, 0, 2], [0, 1, 2], [1, 0, 1], [1, 0, 2], [1, 1, 2]]
+
+
+def test_one_signal_without_pairwise_is_refused():
+    with pytest.raises(TypeError, match=r"mi\(\) needs a second signal `y`\. With one signal, pairwise=True "
+                                        r"estimates every pair of its channels\."):
+        nmi.mi(np.zeros((50, 3)))

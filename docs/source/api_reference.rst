@@ -15,9 +15,8 @@ Configuration objects
 Every call to ``run()`` is configured with grouped, typed dataclasses. The
 shared configs apply to every mode, and each per-mode config carries the options
 of one analysis mode. All are importable from ``neural_mi``, as in
-``from neural_mi import Model, Training``, and a plain ``dict`` with the same keys
-works wherever a config is accepted. :doc:`PARAMETERS` describes every field
-with its default.
+``from neural_mi import Model, Training``. :doc:`PARAMETERS` describes every
+field with its default.
 
 Shared configs:
 
@@ -32,12 +31,7 @@ Per-mode configs:
 
 .. autoclass:: neural_mi.Rigorous
 .. autoclass:: neural_mi.Precision
-.. autoclass:: neural_mi.Lag
-.. autoclass:: neural_mi.Transfer
 .. autoclass:: neural_mi.Dimensionality
-.. autoclass:: neural_mi.Conditional
-.. autoclass:: neural_mi.Interaction
-.. autoclass:: neural_mi.Pairwise
 
 Named quantities (``quantities``)
 ---------------------------------

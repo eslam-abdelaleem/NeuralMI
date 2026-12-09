@@ -69,9 +69,13 @@ MODES = list(DECLARED) + list(FUNCTIONS)
 
 
 def _call(mode, x, y, w, **kwargs):
-    """A call of the analysis ``mode``: a function, or run() with the mode."""
+    """A call of the analysis ``mode``: a function, run() with the mode, or an estimate with the argument that
+    asks for the procedure (``Mode.argument``, as pairwise=True)."""
     if mode in FUNCTIONS:
         return FUNCTIONS[mode](x, y, w, **kwargs)
+    argument = DECLARED[mode].argument if mode in DECLARED else None
+    if argument is not None:
+        return nmi.mi(x, y, **{argument: True}, **kwargs)
     return nmi.run(x, y, mode=mode, **kwargs)
 # Combinations that must refuse, with the message that says why.
 REFUSED = {
