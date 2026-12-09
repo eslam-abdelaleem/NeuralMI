@@ -75,7 +75,8 @@ BASE_PARAMS_SCHEMA = {
     'estimator': {'type': str, 'default': 'infonce'},
     # The options of the estimators, each a key of its own. An estimator reads only its own options
     # (estimators.options_of): 'smile' the clip, 'ksg' the next four and 'gaussian' the last two.
-    'clip': {'type': float, 'min': 0.0, 'default': 5.0},
+    # A number, or 'none' for no clip.
+    'clip': {'type': (float, str), 'min': 0.0, 'default': 5.0},
     'n_neighbors': {'type': int, 'min': 1, 'default': 4},
     'gaussianize': {'type': bool, 'default': True},
     # A number of rows, or 'auto' for the autocorrelation time of the rows.

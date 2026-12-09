@@ -19,6 +19,19 @@ class TestEstimators:
         mi = smile_lower_bound(scores)
         assert isinstance(mi, torch.Tensor) and mi.ndim == 0
 
+    def test_the_word_none_switches_the_clip_of_smile_off(self):
+        """With clip='none' the unpaired scores of 9 enter the normalising term as they are, so the estimate is
+        12 - 9 = 3. A call takes the word, and the check refuses any other word."""
+        scores = torch.full((8, 8), 9.0)
+        scores.fill_diagonal_(12.0)
+        assert torch.isclose(smile_lower_bound(scores, clip='none'), torch.tensor(3.0))
+        x = torch.randn(200, 2)
+        fast = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Training(max_epochs=1),
+                    show_progress=False, verbose=False)
+        nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='none'), **fast)
+        with pytest.raises(ValueError, match="takes a number or one of \\['none'\\]"):
+            nmi.mi(x, x, estimator=nmi.Estimator('smile', clip='off'), **fast)
+
     def test_smile_clips_only_the_unpaired_scores(self):
         """Song and Ermon's form: the clip enters the normalising term only. The paired scores count in full,
         so the estimate can exceed twice the clip, and they keep the gradient of the Jensen-Shannon bound."""

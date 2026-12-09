@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the clip of SMILE can be switched off
+
+Before N-05, `Estimator(name='smile', params={'clip': None})` switched the clip of SMILE off. Since N-05 `None` means that an option is not set, so the default 5.0 applied, and no value switched the clip off. `nmi.Estimator('smile', clip='none')` now switches it off, because an off state is the word `'none'` (the rules of the values in `plan/part2/names.md`). The check of the settings refuses any other word for `clip`.
+
 ### Changed: every warning names its threshold with its place (N-08)
 
 A warning that compares a threshold names the setting where a call sets it, with its value. A setting of a group or a step is written with its class, as in `Evaluation(warn_ceiling_fraction_above=0.85)`. A setting of a record of a signal is written with the record, as in `nmi.Continuous(warn_bridged_fraction_above=0.3)`. An argument of a function is written with the function, as in `dimensionality(warn_restart_spread_above=0.1)`. The warning about many networks names the function of the call. An option of an estimator is written with the estimator, as in `nmi.Estimator('ksg', warn_tied_fraction_above=0.5)`. Ten warnings, a line of the data check and a line of the debug log changed. The warning about the leverage of a fit now says in words what it measures. Two warnings no longer start with the name of an internal class (`ContinuousWindowDataset`, `CategoricalWindowDataset`). A test walks over the 26 thresholds of the registers and finds the named form of each in a message of the package.

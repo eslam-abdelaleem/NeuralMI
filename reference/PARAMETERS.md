@@ -244,7 +244,7 @@ after any transform, whether or not it asks for one.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE) `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
-| `clip` | `5.0` | An option of `'smile'`. The scores of the unpaired samples are clipped to `[-clip, clip]` in the normalising term. |
+| `clip` | `5.0` | An option of `'smile'`. The scores of the unpaired samples are clipped to `[-clip, clip]` in the normalising term. `'none'` switches the clip off. |
 | `n_neighbors` | `4` | An option of `'ksg'`. The number of neighbours of each row. |
 | `gaussianize` | `True` | An option of `'ksg'`. Map each column through its ranks to a standard normal before the search. |
 | `exclusion_window` | `'auto'` | An option of `'ksg'`. Rows within this many rows of each other in time are never neighbours. `'auto'` takes the autocorrelation time of the rows. |

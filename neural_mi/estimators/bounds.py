@@ -126,7 +126,7 @@ def js_fgan_lower_bound(scores: torch.Tensor) -> torch.Tensor:
     second_term = (torch.sum(F.softplus(scores)) - torch.sum(F.softplus(f_diag))) / (n * (n - 1.))
     return first_term - second_term
 
-def smile_lower_bound(scores: torch.Tensor, clip: Optional[float] = default_of('clip')) -> torch.Tensor:
+def smile_lower_bound(scores: torch.Tensor, clip: Union[float, str, None] = default_of('clip')) -> torch.Tensor:
     """Computes the SMILE estimate of mutual information.
 
     SMILE (Smoothed Mutual Information "Lower-bound" Estimator) trains the
@@ -148,7 +148,7 @@ def smile_lower_bound(scores: torch.Tensor, clip: Optional[float] = default_of('
         is the critic's output for the pair `(x[i], y[j])`.
     clip : float, optional
         The scores of the unpaired samples are clipped to `[-clip, clip]` in
-        the normalising term. If None, no clipping is applied. Defaults to 5.0.
+        the normalising term. ``'none'`` applies no clip, and None takes the default, 5.0.
 
     Returns
     -------
@@ -156,7 +156,8 @@ def smile_lower_bound(scores: torch.Tensor, clip: Optional[float] = default_of('
         A scalar tensor with the value of the SMILE estimate and the gradient
         of the Jensen-Shannon bound.
     """
-    scores_clipped = torch.clamp(scores, -clip, clip) if clip is not None else scores
+    clip = default_of('clip') if clip is None else clip
+    scores_clipped = scores if clip == 'none' else torch.clamp(scores, -clip, clip)
     z = logmeanexp_nodiag(scores_clipped, dim=(0, 1))
     dv = scores.diag().mean() - z
     js = js_fgan_lower_bound(scores)

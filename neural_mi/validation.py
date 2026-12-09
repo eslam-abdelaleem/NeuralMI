@@ -58,7 +58,7 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 
 
 # The words that a setting of numbers also takes.
-WORDS = {'exclusion_window': ('auto',)}
+WORDS = {'exclusion_window': ('auto',), 'clip': ('none',)}
 
 ALLOWED_VALUES = {
     'critic': list(CRITICS),
