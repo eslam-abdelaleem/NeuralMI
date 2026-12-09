@@ -160,9 +160,13 @@ BASE_PARAMS_SCHEMA = {
     # A mean-centring `norm_layer` is served by an affine-free RMSNorm when
     # this is off, since centring would otherwise undo the property.
     'use_bias': {'type': (bool, type(None)), 'default': True},
-    # PretrainedBackboneEmbedding: torchvision model name and pretrained flag.
-    'pytorch_predefined': {'type': (str, type(None)), 'default': None},
+    # The weights of a network of torchvision, and an encoder that stays fixed while a head on top of it trains.
+    # The switches of Y apply to a Y side with an encoder of its own. Unset, such a side has neither, and a
+    # Y side without an encoder of its own follows X.
     'use_pretrained_weights': {'type': bool, 'default': False},
+    'freeze_encoder': {'type': bool, 'default': False},
+    'use_pretrained_weights_y': {'type': (bool, type(None)), 'default': None},
+    'freeze_encoder_y': {'type': (bool, type(None)), 'default': None},
 
     # Settings that the call passes down to its tasks: how each stream is read, the caller's objects and indices.
     'processor_type_x': {'type': (str, type(None))},

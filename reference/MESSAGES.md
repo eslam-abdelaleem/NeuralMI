@@ -564,8 +564,10 @@ Training looks normal, but it never applies an augmentation whose key is not in
 the vocabulary. The message lists the valid keys. The cause is usually a typo.
 
 **`encoder='...' received 4-D input`**
-The encoder flattens the spatial axes. Use `cnn2d` or `pretrained_backbone` for
-image-shaped input.
+The encoder flattens the spatial axes. Use `cnn2d` or a network of torchvision, such as `resnet18`, for image-shaped input.
+
+**`The images are ...x.... The encoder resizes them to ...x... with a bilinear upsampling before the network ... of torchvision reads them`**
+A network of torchvision as the encoder reads images of 224 by 224 pixels. Images of another size are resized on the first forward pass. The upsampling adds no detail, so the pretrained features of very small images can be of lower quality.
 
 **`Spatial augmentations ... require 4-D input`**
 The image augmentations are skipped because the batch is not image-shaped.
@@ -682,11 +684,9 @@ call does not use, and the message names it. The settings apply as follows:
 - `kernel_size` applies to `'cnn'`, `'cnn2d'` and `'tcn'`.
 - `use_bidirectional` applies to `'gru'` and `'lstm'`.
 - `n_heads` applies to `'transformer'`.
-- `pytorch_predefined` and `use_pretrained_weights` apply to `'pretrained_backbone'`.
-- `use_spectral_norm`, `dropout` and `use_bias` apply to the MLP encoder and to the
-  MLPs that the library builds around the encoders: the head of the hybrid
-  critic, the network of the concat critic, the head of the branched encoder of a
-  difference term and the head of the pretrained backbone.
+- `use_pretrained_weights` applies to a network of torchvision, such as `'resnet18'`. With an encoder that has no weights to load the call stops instead.
+- `use_pretrained_weights_y` and `freeze_encoder_y` apply to a Y side with an encoder of its own, set by `encoder_y` or `custom_encoder_y`. Any other Y side takes the switches of X.
+- `use_spectral_norm`, `dropout` and `use_bias` apply to the MLP encoder and to the MLPs that the library builds around the encoders: the head of the hybrid critic, the network of the concat critic, the head of the branched encoder of a difference term, the head of a network of torchvision and the head of a frozen encoder.
 - `norm_layer` applies to every built-in encoder and to the same MLPs.
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or
   LSTM of more than one layer.
@@ -759,9 +759,7 @@ only the first samples.
 ## Other
 
 **`No dedicated decoder exists for encoder='...'`**
-With `use_decoder=True`, the encoder of a side has no decoder of its own. A custom
-encoder, `'pretrained_backbone'` and `'deepsets'` are such encoders, and the message
-names the class of a custom one. An MLP decoder rebuilds that side for the
+With `use_decoder=True`, the encoder of a side has no decoder of its own. A custom encoder, a network of torchvision and `'deepsets'` are such encoders. The message names the class of a custom one. An MLP decoder rebuilds that side for the
 reconstruction loss, so the loss does not mirror the encoder. Each side's decoder
 follows the settings of its own side, and the Y side takes X's settings where its
 own (`encoder_y`, `hidden_dim_y`, `n_layers_y`) are unset.
@@ -795,9 +793,10 @@ values kept in `estimate_raw`. The crossing of the threshold comes before them a
 not affected.
 
 **`use_bias=False was requested and ... carries an input-independent additive term`**
-A positional encoding or the biases of a pretrained backbone keep an all-zero
-input from embedding to zero, even when the bias terms of the encoder are
-removed.
+A positional encoding or the biases inside a network of torchvision keep an all-zero input from embedding to zero, even when the bias terms of the encoder are removed.
+
+**`... is frozen with random weights. Only the head on top of it trains`**
+An encoder frozen by `Model(freeze_encoder=True)` keeps the weights that it was built with. Only the head on top of it learns from the data. An encoder of the library starts from random weights, so the estimate measures what a head can read from random features of the signal. `Model(use_pretrained_weights=True)` loads trained weights for a network of torchvision, such as `encoder='resnet18'`. The message for Y names `freeze_encoder_y` and `use_pretrained_weights_y`. A frozen class of your own does not warn, because it can load its own weights when it is built.
 
 **``use_bias=False applies to the embedding layers. ....__init__ does not accept a `use_bias` argument``**
 A custom encoder that cannot receive the setting keeps the bias terms in its
@@ -935,9 +934,8 @@ grid or a rigorous ladder can take a lot of disk space. To keep one model, rerun
 the configuration that you want on its own with this path
 ([USING.md](USING.md#saving-the-trained-networks)).
 
-**`PretrainedBackboneEmbedding: input has ... channel(s) but backbone '...' expects ...`**, **`PretrainedBackboneEmbedding: input spatial size (...) does not match`**
-A trainable channel adapter or an upsampling layer was inserted so that the
-backbone can run. Both add parameters that are not part of the pretrained model.
+**`The network ... of torchvision expects ... channel(s). The images have .... A trainable 1x1 convolution maps the channels`**
+The encoder puts a trainable convolution before the network, so that the network can read the images. Its weights are not part of the pretrained network and train with the head, also when the network is frozen.
 
 **`Each permutation reruns the whole call`**
 Every null trial repeats the full call with every configuration of the grid, so the test costs `n_permutations` times as much as the call. 

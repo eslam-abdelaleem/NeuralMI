@@ -3183,7 +3183,7 @@ contain nothing.
 - [x] A-08 The public names of the package
 - [x] A-09 The generators return one form
 - [x] A-10 A Gaussian estimator gives the cheap linear answer
-- [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
+- [x] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
 - [x] A-12 `dimensionality` and `coding_precision` are functions of their own
 - [x] A-13 `run` and `mode` leave the public surface
 - [x] A-14 Repeats are a setting of the run

@@ -129,7 +129,7 @@ after any transform, whether or not it asks for one.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `encoder` | `'mlp'` | The encoder: `'mlp'`, `'cnn'`, `'cnn2d'`, `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'`, `'deepsets'` or `'pretrained_backbone'`. In a difference quantity it encodes each part of X on a branch of its own ([USING.md](USING.md#the-encoder-of-a-difference)). |
+| `encoder` | `'mlp'` | The encoder: `'mlp'`, `'cnn'`, `'cnn2d'`, `'gru'`, `'lstm'`, `'lru'`, `'tcn'`, `'transformer'`, `'deepsets'` or the name of a network of torchvision, such as `'resnet18'` ([USING.md](USING.md#networks-of-torchvision-pretrained-weights-and-frozen-encoders)). In a difference quantity it encodes each part of X on a branch of its own ([USING.md](USING.md#the-encoder-of-a-difference)). |
 | `embedding_dim` | `64` | Size of each embedding. `dimensionality()` sets it from its argument `embedding_dims` ([`dimensionality()`](#dimensionality)) and ignores this value. |
 | `hidden_dim` | `64` | Hidden width. A list such as `[256, 1024, 256]` sets each layer and overrides `n_layers` (MLP, CNN, CNN2D and TCN). A call that sets `n_layers` to another number than the length of the list warns. The warning says how to ask for that many layers of one width. An empty list `[]` sets no hidden layer. The MLP is then the linear encoder of `n_layers=0`, and the call says so at the info level. The CNN, the CNN2D and the TCN need at least one width. |
 | `n_layers` | `2` | Encoder depth. For the MLP, 0 gives a linear encoder that maps the input straight to the embedding. Of the MLP settings a linear encoder reads only `use_bias`. It has no hidden layer for `dropout`, `norm_layer`, `use_spectral_norm` and `activation` to act on. It adds no `use_linear_path`, because it is linear already. The other encoders need at least one layer. |
@@ -158,8 +158,10 @@ after any transform, whether or not it asks for one.
 | `custom_critic` | `None` | A class or function that builds the whole critic. Every task calls it under its own seed, so each repeat and each term of a difference trains its own critic. The call passes the parameters that it names among `input_dim_x`, `input_dim_y`, `n_channels_x`, `n_channels_y`, `window_size_x`, `window_size_y`, `embedding_dim`, `hidden_dim`, `n_layers` and the network settings above. In the joint term of a difference, X comes as the pair (rest of X, conditioning set). Each size of X is then a pair. An object is refused. Settings that the critic does not name are ignored with a warning. |
 | `custom_encoder` | `None` | An encoder class to use in place of `encoder`, as each branch in a difference quantity. |
 | `custom_encoder_y` | X's | Y's encoder class. |
-| `pytorch_predefined` | `None` | A torchvision model name, such as `'resnet18'`, for `encoder='pretrained_backbone'`. `None` means `'resnet18'`. |
-| `use_pretrained_weights` | `False` | Load that backbone's ImageNet weights. |
+| `use_pretrained_weights` | `False` | Load the default weights of a network of torchvision. The call stops for an encoder without weights to load. |
+| `freeze_encoder` | `False` | Keep the encoder fixed while a head on top of it trains. A frozen encoder of the library with random weights warns. |
+| `use_pretrained_weights_y` | `None` | Y's `use_pretrained_weights`, for a Y side with an encoder of its own (`encoder_y` or `custom_encoder_y`). `None` means off. A Y side without an encoder of its own takes the switch of X. |
+| `freeze_encoder_y` | `None` | Y's `freeze_encoder`, for a Y side with an encoder of its own. `None` means off. A Y side without an encoder of its own takes the switch of X. |
 | `use_variational` | `False` | A variational encoder for any `encoder`, trained with a KL term (see [THEORY.md](THEORY.md)). Under `critic='concat'` it makes each pair's score variational. |
 | `mi_weight` | `1024.0` | Weight of the MI term against the KL term in the variational loss. |
 | `use_decoder` | `False` | Add a decoder that reconstructs each input from its embedding. Needs a critic that gives an embedding of each side (not `critic='concat'`). |

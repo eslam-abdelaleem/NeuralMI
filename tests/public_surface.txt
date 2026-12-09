@@ -519,8 +519,10 @@ dataclasses
     custom_critic=None
     custom_encoder=None
     custom_encoder_y=None
-    pytorch_predefined=None
     use_pretrained_weights=None
+    freeze_encoder=None
+    use_pretrained_weights_y=None
+    freeze_encoder_y=None
     use_variational=None
     mi_weight=None
     use_decoder=None

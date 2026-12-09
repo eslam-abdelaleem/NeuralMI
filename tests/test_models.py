@@ -437,42 +437,40 @@ torchvision_available = pytest.mark.skipif(
 )
 
 
-class TestPretrainedBackboneEmbedding:
-    """Tests for PretrainedBackboneEmbedding (frozen torchvision backbone + MLP head)."""
+class TestTorchvisionEncoder:
+    """Tests for TorchvisionEncoder (a network of torchvision with an MLP head) and FrozenEncoder."""
+
+    @staticmethod
+    def _encoder(n_layers=1):
+        from neural_mi.models.embeddings import TorchvisionEncoder
+        return TorchvisionEncoder(input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=n_layers, network='resnet18')
 
     @torchvision_available
-    def test_output_shape_no_pretrained(self):
-        from neural_mi.models.embeddings import PretrainedBackboneEmbedding
-        model = PretrainedBackboneEmbedding(
-            input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=2,
-            pytorch_predefined='resnet18', use_pretrained_weights=False,
-        )
+    def test_output_shape(self):
+        model = self._encoder(n_layers=2)
         x = torch.randn(4, 3, 64, 64)
-        with pytest.warns(UserWarning, match="spatial size") as caught:
+        with pytest.warns(UserWarning, match="resizes them to 224x224") as caught:
             out = model(x)
         assert out.shape == (4, 8)
         # Raised in forward, which torch calls, and still named at this line.
         assert caught[0].filename == __file__
 
     @torchvision_available
-    def test_backbone_frozen(self):
-        from neural_mi.models.embeddings import PretrainedBackboneEmbedding
-        model = PretrainedBackboneEmbedding(
-            input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', use_pretrained_weights=False,
-        )
-        for p in model.backbone.parameters():
-            assert not p.requires_grad, "Backbone parameters should be frozen"
+    def test_the_network_trains_unless_frozen(self):
+        from neural_mi.models.embeddings import FrozenEncoder
+        model = self._encoder()
+        assert all(p.requires_grad for p in model.backbone.parameters())
+        frozen = FrozenEncoder(model, embedding_dim=8, hidden_dim=16, n_layers=1)
+        assert not any(p.requires_grad for p in model.backbone.parameters())
+        assert all(p.requires_grad for p in model.head.parameters())
+        assert frozen.head is None
 
     @torchvision_available
     def test_head_trainable_grads_flow(self):
-        from neural_mi.models.embeddings import PretrainedBackboneEmbedding
-        model = PretrainedBackboneEmbedding(
-            input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', use_pretrained_weights=False,
-        )
+        model = self._encoder()
         x = torch.randn(4, 3, 64, 64)
-        out = model(x)
+        with pytest.warns(UserWarning, match="resizes them to 224x224"):
+            out = model(x)
         out.sum().backward()
         # MLP head parameters should have gradients
         for p in model.head.parameters():
@@ -480,13 +478,10 @@ class TestPretrainedBackboneEmbedding:
 
     @torchvision_available
     def test_no_nan_inf(self):
-        from neural_mi.models.embeddings import PretrainedBackboneEmbedding
-        model = PretrainedBackboneEmbedding(
-            input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', use_pretrained_weights=False,
-        )
+        model = self._encoder()
         x = torch.randn(4, 3, 64, 64)
-        out = model(x)
+        with pytest.warns(UserWarning, match="resizes them to 224x224"):
+            out = model(x)
         assert not torch.isnan(out).any()
         assert not torch.isinf(out).any()
 

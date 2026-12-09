@@ -1,7 +1,7 @@
 """The critic factory: the network that the settings of a call name.
 
 `build_critic` builds the critic of a call from its settings. It is a library critic of encoders that
-`ENCODERS` names, or a custom critic from a recipe of the user. `ARCHITECTURE_KEYS` lists every setting
+`ENCODERS` or torchvision names, or a custom critic from a recipe of the user. `ARCHITECTURE_KEYS` lists every setting
 that the build reads, so that a saved network is rebuilt as it was trained.
 """
 import inspect
@@ -14,7 +14,8 @@ from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
-from neural_mi.models.embeddings import ENCODERS, MLP, VariationalWrapper, InputScaling, BranchedEncoder
+from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenEncoder, InputScaling,
+                                         TorchvisionEncoder, VariationalWrapper, encoder_class, unknown_encoder)
 
 
 
@@ -30,8 +31,8 @@ def _accepts_kwarg(cls: type, name: str) -> bool:
 
 
 # The Model settings an encoder or a head can read beyond its sizes: the union of the settings that the
-# built-in encoders declare (BaseEncoder.settings).
-MODEL_SETTINGS = tuple(sorted(set().union(*(cls.settings for cls in ENCODERS.values()))))
+# encoders of the library and the networks of torchvision declare (BaseEncoder.settings).
+MODEL_SETTINGS = tuple(sorted(set().union(*(cls.settings for cls in (*ENCODERS.values(), TorchvisionEncoder)))))
 
 
 def takes_width_list(name: str) -> bool:
@@ -55,6 +56,7 @@ ARCHITECTURE_KEYS = (
     'use_variational', 'use_shared_encoder', 'max_rows_at_once',
     'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
     'difference_term', 'processor_params_x', 'processor_params_y', 'use_input_scaling',
+    'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y',
     'input_scaling_x', 'input_scaling_y', 'warn_first_layer_parameters_above', 'use_zero_start',
 ) + MODEL_SETTINGS
 
@@ -267,12 +269,17 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # settings are alternatives and the explicit one wins.
     _y_model = embedding_params.get('encoder_y')
     _y_custom = embedding_params.get('custom_encoder_y')
+    # A Y side with an encoder of its own has switches of its own, off unless set. Otherwise Y takes the
+    # switches of X.
+    _own_y = bool(_y_model or _y_custom)
     spec_x = {
         'model_type': setting(embedding_params, 'encoder').lower(),
         'custom_cls': custom_encoder,
         'hidden_dim': setting(embedding_params, 'hidden_dim'),
         'n_layers': setting(embedding_params, 'n_layers'),
         'embedding_dim': setting(embedding_params, 'embedding_dim'),
+        'use_pretrained_weights': bool(setting(embedding_params, 'use_pretrained_weights')),
+        'freeze_encoder': bool(setting(embedding_params, 'freeze_encoder')),
     }
     spec_y = {
         'model_type': _y_model.lower() if _y_model else spec_x['model_type'],
@@ -284,6 +291,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         'n_layers': (spec_x['n_layers'] if embedding_params.get('n_layers_y') is None
                      else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
+        'use_pretrained_weights': (bool(embedding_params.get('use_pretrained_weights_y')) if _own_y
+                                   else spec_x['use_pretrained_weights']),
+        'freeze_encoder': bool(embedding_params.get('freeze_encoder_y')) if _own_y else spec_x['freeze_encoder'],
     }
     _Y_KEYS = ('encoder_y', 'custom_encoder_y', 'hidden_dim_y',
                'n_layers_y', 'embedding_dim_y')
@@ -334,14 +344,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             )
         if spec['custom_cls']:
             EmbeddingModel = spec['custom_cls']
-        elif spec['model_type'] in ENCODERS:
-            EmbeddingModel = ENCODERS[spec['model_type']]
         else:
-            raise ValueError(
-                f"Unknown encoder: {spec['model_type']!r}. Built-in options: "
-                f"{sorted(ENCODERS)}. Pass a class via custom_encoder "
-                f"for anything else."
-            )
+            EmbeddingModel = encoder_class(spec['model_type'])
+            if EmbeddingModel is None:
+                raise unknown_encoder(spec['model_type'], 'encoder_y' if side == 'y' and _y_model else 'encoder')
         if (not spec['custom_cls'] and EmbeddingModel.hidden_dim_list is False
                 and isinstance(spec['hidden_dim'], list)):
             raise ValueError(
@@ -360,6 +366,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 model_kwargs['use_bias'] = values['use_bias']
         else:
             model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
+        # Each side loads weights by its own switch, and a network of torchvision is built by its name.
+        if 'use_pretrained_weights' in model_kwargs:
+            model_kwargs['use_pretrained_weights'] = spec['use_pretrained_weights']
+        if EmbeddingModel is TorchvisionEncoder and not spec['custom_cls']:
+            model_kwargs['network'] = spec['model_type']
         # A class's own `input_style` (see BaseEncoder) decides the input_dim
         # convention it's built with -- 'channels' (raw channel count, the
         # window/sequence axis handled internally by the class) or 'flattened'
@@ -449,9 +460,17 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             params = embedding_params.get(key) or {}
             kwargs['padding_value'] = processor_setting('spike', params, 'padding_value')
 
-    net_x_base = (BranchedEncoder(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
-                  if difference_term else Model_x(input_dim_x, **model_kwargs))
-    net_y_base = net_x_base if use_shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
+    def _frozen(net: nn.Module, spec: Dict[str, Any]) -> nn.Module:
+        """``net`` kept fixed under a head that trains (FrozenEncoder) when its side asks for it
+        (Model(freeze_encoder=True))."""
+        if not spec['freeze_encoder']:
+            return net
+        return FrozenEncoder(net, spec['embedding_dim'], spec['hidden_dim'], spec['n_layers'], **head_settings)
+
+    net_x_base = _frozen(BranchedEncoder(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
+                         if difference_term else Model_x(input_dim_x, **model_kwargs), spec_x)
+    # A shared encoder is one network, frozen once with X's switch.
+    net_y_base = net_x_base if use_shared_encoder else _frozen(Model_y(input_dim_y, **model_kwargs_y), spec_y)
 
     # Model(use_input_scaling=True): each input reaches its encoder with its units
     # and offset removed, as the stream behind it asks (data.processors.SCALING_OF_KIND),

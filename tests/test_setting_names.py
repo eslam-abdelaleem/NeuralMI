@@ -150,9 +150,9 @@ RULES = {
 NOT_SETTINGS = {'x', 'y', 'w', 'data', 'spec', 'preprocessing', 'model', 'training', 'evaluation', 'split',
                 'estimator', 'output'}
 # A setting that a later step of the plan removes, with the step. The step deletes its line.
-LEAVING = {'pytorch_predefined': 'A-11'}
-# Three switches that step A-11 adds. The step deletes them here.
-COMING = {'freeze_encoder', 'freeze_encoder_y', 'use_pretrained_weights_y'}
+LEAVING = {}
+# A setting that a later step of the plan adds. The step deletes its name here.
+COMING = set()
 
 
 def _settings():

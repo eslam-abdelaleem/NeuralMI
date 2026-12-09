@@ -22,7 +22,8 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import estimator_place, grid_place, refuse as refuse_name
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS
+from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, TorchvisionEncoder, encoder_class,
+                                         loads_pretrained_weights, unknown_encoder)
 from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
@@ -62,7 +63,6 @@ WORDS = {'exclusion_window': ('auto',), 'clip': ('none',)}
 
 ALLOWED_VALUES = {
     'critic': list(CRITICS),
-    'encoder': list(ENCODERS),
     'split_method': list(SPLIT_MODES),
     'units': list(UNITS),
     'estimator': list(ESTIMATORS),
@@ -439,7 +439,8 @@ _HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
 # What a critic without an encoder per side (the concat critic) does not
 # build: it scores the raw pair with one MLP.
 _ENCODER_ONLY = ('encoder', 'embedding_dim', 'custom_encoder', 'encoder_y',
-                 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_encoder_y', 'use_shared_encoder')
+                 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_encoder_y', 'use_shared_encoder',
+                 'freeze_encoder', 'use_pretrained_weights_y', 'freeze_encoder_y')
 
 
 def _unread_model_settings(mode: str, model: Model, chosen: set,
@@ -467,7 +468,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
         return n_layers if n_layers is not None else n_default
 
     def encoder(custom, name):
-        return custom if custom is not None else ENCODERS.get((name or 'mlp').lower())
+        return custom if custom is not None else encoder_class((name or 'mlp').lower())
 
     x_cls = encoder(model.custom_encoder, model.encoder)
     if model.custom_encoder_y is not None or model.encoder_y is not None:
@@ -492,7 +493,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     def reads(cls, name, n_layers):
         if cls is None:          # an unknown encoder, which the build refuses
             return True
-        if cls in ENCODERS.values():
+        if cls in ENCODERS.values() or cls is TorchvisionEncoder:
             return cls.reads(name, n_layers)
         return _names(cls, name) or (name == 'use_bias' and _accepts_kwarg(cls, 'use_bias'))
 
@@ -510,11 +511,15 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
 
     ignored = []
     for name in MODEL_SETTINGS:
-        if name not in chosen:
+        # check_encoders stops a call whose encoder cannot load weights, so only a critic without encoders
+        # leaves use_pretrained_weights unread.
+        if name not in chosen or (name == 'use_pretrained_weights' and sides):
             continue
         if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
         where = [f"'{key}'" for key, cls in ENCODERS.items() if name in cls.settings]
+        if name in TorchvisionEncoder.settings:
+            where.append("'resnet18' and the other networks of torchvision")
         text = f"encoder {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
             text += (" and to the MLP heads of critic='hybrid' or 'concat' and of a difference "
@@ -525,6 +530,11 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
                                      and 'dropout' in cls.settings for cls, _ in sides):
             text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
         ignored.append(([name], f"{name} (applies to {text.strip()})"))
+    # The switches of Y apply to a Y side with an encoder of its own. Any other Y side is built like X.
+    own_y = [name for name in ('use_pretrained_weights_y', 'freeze_encoder_y') if name in chosen]
+    if own_y and sides and model.encoder_y is None and model.custom_encoder_y is None:
+        ignored.append((own_y, f"{', '.join(own_y)} (applies to a Y side with an encoder of its own, set by "
+                               f"encoder_y or custom_encoder_y)"))
     if not embeds_each_side(critic):
         unbuilt = [name for name in _ENCODER_ONLY if name in chosen]
         if unbuilt:
@@ -558,6 +568,52 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
     if asked('return_rotation_matrices') and not rotated:
         ignored.append((['return_rotation_matrices'], "return_rotation_matrices (needs return_rotated_embeddings)"))
     return ignored
+
+
+# The settings that choose the encoder of each side and how it is loaded and trained (check_encoders).
+ENCODER_CHOICES = ('critic', 'custom_critic', 'encoder', 'custom_encoder', 'use_pretrained_weights', 'freeze_encoder',
+                   'encoder_y', 'custom_encoder_y', 'use_pretrained_weights_y', 'freeze_encoder_y')
+
+
+def check_encoders(params: Dict[str, Any], mode: str) -> None:
+    """The encoders of one configuration of a call, checked before any work.
+
+    An encoder that neither the library nor torchvision knows stops the call. So does
+    ``use_pretrained_weights=True`` for an encoder without weights to load. A frozen encoder with random weights
+    warns. The encoder of X is ``custom_encoder`` or ``encoder``. A Y side with an encoder of its own
+    (``encoder_y`` or ``custom_encoder_y``) reads the switches of Y. Any other Y side is built like X, as
+    ``models.factory.build_critic`` builds it, so the checks of X cover it.
+    """
+    for key in ('encoder', 'encoder_y'):
+        name = params.get(key)
+        if isinstance(name, str) and encoder_class(name) is None:
+            raise unknown_encoder(name, key)
+    critic = params.get('critic') or _default_critic(mode)
+    if params.get('custom_critic') is not None or not embeds_each_side(critic):
+        return
+    sides = [('', params.get('custom_encoder'), params.get('encoder') or default_of('encoder'))]
+    if params.get('encoder_y') is not None or params.get('custom_encoder_y') is not None:
+        sides.append(('_y', params.get('custom_encoder_y'), params.get('encoder_y')))
+    for suffix, custom, name in sides:
+        load, freeze = params.get(f'use_pretrained_weights{suffix}'), params.get(f'freeze_encoder{suffix}')
+        shown = (f"custom_encoder{suffix}={getattr(custom, '__name__', custom)}" if custom is not None
+                 else f"encoder{suffix}={name!r}")
+        has_weights = (getattr(custom, 'has_pretrained_weights', False) if custom is not None
+                       else loads_pretrained_weights(name))
+        if load and not has_weights:
+            own = " A class of your own loads its own weights when it is built." if custom is not None else ""
+            raise ValueError(
+                f"Model(use_pretrained_weights{suffix}=True) loads the trained weights of a network of torchvision, "
+                f"such as encoder{suffix}='resnet18'. {shown} has no weights to load.{own}"
+            )
+        if freeze and not load and custom is None:
+            how = (f"Model(use_pretrained_weights{suffix}=True) loads its trained weights." if has_weights else
+                   f"Model(use_pretrained_weights{suffix}=True) loads the trained weights of a network of "
+                   f"torchvision, such as encoder{suffix}='resnet18'.")
+            warnings.warn(
+                f"{shown} is frozen with random weights. Only the head on top of it trains. {how}",
+                UserWarning, stacklevel=user_stacklevel(),
+            )
 
 
 def _default_critic(mode: str) -> str:

@@ -58,10 +58,10 @@ class TestBuildDecoderDispatch:
         assert isinstance(d, MLPDecoder)
         assert "some_unregistered_model" in str(rec[0].message)
 
-    def test_pretrained_backbone_falls_back_to_mlp_and_says_so(self):
-        """pretrained_backbone has no dedicated decoder; the swap is a warning, not silent."""
+    def test_a_network_of_torchvision_falls_back_to_mlp_and_says_so(self):
+        """A network of torchvision has no dedicated decoder. The swap is a warning and is not silent."""
         with pytest.warns(UserWarning, match="No dedicated decoder"):
-            d = _build('pretrained_backbone', embedding_dim=4, hidden_dim=8,
+            d = _build('resnet18', embedding_dim=4, hidden_dim=8,
                               n_channels=3, window_size=49, n_layers=2)
         assert isinstance(d, MLPDecoder)
 

@@ -1,5 +1,6 @@
 # neural_mi/models/embeddings.py
 
+import functools
 import torch
 import torch.nn as nn
 import math
@@ -118,8 +119,8 @@ class BaseEncoder(nn.Module):
     ``use_bias=False``. With no additive term anywhere, an all-zero input embeds to
     exactly zero, so a window consisting entirely of padding contributes
     nothing. Architectures carrying an input-independent additive term cannot
-    do this: the Transformer adds a positional encoding, and a pretrained
-    backbone has biases baked into its weights. Those set
+    do this: the Transformer adds a positional encoding, and a network of
+    torchvision has biases baked into its weights. Those set
     ``zero_preserving = False``, and ``build_critic`` warns when ``use_bias=False``
     is asked of them.
 
@@ -129,7 +130,7 @@ class BaseEncoder(nn.Module):
     about a setting that no network of the call reads (``reads``). A custom
     class receives every ``Model`` setting its ``__init__`` names.
 
-    Four more class attributes say what the library may assume about the class.
+    Five more class attributes say what the library may assume about the class.
     ``image_input`` is true for a class that reads an image ``(N, C, H, W)``.
     ``needs_time_axis`` is true for a class that reads its input as a sequence
     in time, so it needs a processor that cuts windows. ``hidden_dim_list`` is
@@ -138,7 +139,9 @@ class BaseEncoder(nn.Module):
     that a list is refused. ``None`` means that the class reads ``hidden_dim``
     itself. ``needs_rectangular_input`` is true for a class that reads its input
     as a rectangle of known axes, so it cannot take a set of pixels cut out of
-    an image or an image whose axes it would have to guess.
+    an image or an image whose axes it would have to guess. ``has_pretrained_weights``
+    is true for a class that can load trained weights, so that
+    ``Model(use_pretrained_weights=True)`` can ask for them.
     """
     input_style: str = 'flattened'
     zero_preserving: bool = True
@@ -147,6 +150,7 @@ class BaseEncoder(nn.Module):
     needs_time_axis: bool = False
     hidden_dim_list: Optional[bool] = None
     needs_rectangular_input: bool = False
+    has_pretrained_weights: bool = False
 
     def __init__(self):
         super().__init__()
@@ -978,207 +982,226 @@ class CNN2D(BaseEncoder):
 
 
 
-class PretrainedBackboneEmbedding(BaseEncoder):
-    """Image embedding using a frozen pretrained torchvision backbone + trainable MLP head.
+class TorchvisionEncoder(BaseEncoder):
+    """An encoder of images built from a network of ``torchvision.models``, with an MLP head.
 
-    Input shape: ``(N, C, H, W)``: image batch, identical to the input expected
-    by ``CNN2D`` and ``cnn2d`` mode.
+    ``Model(encoder='resnet18')`` selects it, as does every other name of ``torchvision.models.list_models()``.
+    Input shape: ``(N, C, H, W)``, as for ``CNN2D``. The classification head of the network is dropped. A global
+    average pool turns its features into one vector for any size of image, and an MLP head maps the vector to the
+    embedding, with ``hidden_dim``, ``n_layers`` and ``embedding_dim``. When the images have another number of
+    channels than the network expects, a trainable 1x1 convolution maps them. Images of another size than 224 by
+    224 pixels are resized to it with a bilinear upsampling.
 
-    **Inductive bias:** A pretrained CNN backbone (e.g. ResNet, VGG, EfficientNet)
-    from ``torchvision.models`` encodes powerful visual representations learned from
-    large image datasets.  The backbone is used as a fixed feature extractor (all
-    weights frozen), and a small trainable MLP head maps the backbone's feature
-    vector to the embedding dimension.  This dramatically reduces the number of
-    samples needed to estimate MI because the backbone already encodes the
-    perceptually relevant structure.
-
-    The backbone's original classification head is stripped; only the convolutional
-    / feature-extraction layers are retained.  A global adaptive average pool is
-    applied to collapse the spatial dimensions, producing a fixed-size feature
-    vector regardless of the input image size.
-
-    The trainable MLP head uses the same ``hidden_dim``, ``embedding_dim``, and
-    ``n_layers`` parameters as the standard MLP embedding, so all existing
-    hyperparameter sweeps work unchanged.
+    The whole network trains by default. ``use_pretrained_weights=True`` loads its default weights.
+    ``Model(freeze_encoder=True)`` keeps the network fixed (:class:`FrozenEncoder`), and the channel adapter and the
+    head still train.
 
     Parameters
     ----------
     input_dim : int
-        Number of input channels (used to verify compatibility; must match the
-        backbone's expected input channels, typically 3 for RGB).
-    hidden_dim : int
-        Hidden size of the trainable MLP head.
-    embedding_dim : int
-        Dimensionality of the output embedding.
-    n_layers : int
-        Number of hidden layers in the MLP head.
-    pytorch_predefined : str, optional
-        Name of a ``torchvision.models`` model (e.g. ``'resnet18'``, ``'vgg16'``,
-        ``'efficientnet_b0'``). Case-insensitive. Defaults to ``'resnet18'``.
+        The number of channels of the images.
+    hidden_dim, embedding_dim, n_layers
+        The MLP head's.
+    network : str
+        The name of the network in ``torchvision.models``, such as ``'resnet18'`` or ``'efficientnet_b0'``.
     use_pretrained_weights : bool, optional
-        If True, load ImageNet-pretrained weights. Defaults to False.
-    use_spectral_norm, dropout, norm_layer, use_bias
-        The trainable head's, as :class:`MLP` takes them.
+        Load the default weights of the network. Defaults to False.
+    use_spectral_norm, dropout, norm_layer, use_bias, activation
+        The MLP head's, as :class:`MLP` takes them.
 
     Notes
     -----
-    Requires ``torchvision``. Install with ``pip install torchvision`` if not
-    already available.
-
-    The backbone is always frozen (``requires_grad=False``) regardless of the
-    ``use_pretrained_weights`` flag.  Only the MLP head is trainable.
+    Requires ``torchvision`` (``pip install "neural_mi[vision]"``).
     """
-    zero_preserving = False   # a frozen pretrained backbone has biases baked into its weights
+    zero_preserving = False   # a network of torchvision has biases baked into its weights
     input_style = 'channels'
-    settings = frozenset({'pytorch_predefined', 'use_pretrained_weights', 'use_spectral_norm', 'dropout', 'norm_layer', 'use_bias',
+    settings = frozenset({'use_pretrained_weights', 'use_spectral_norm', 'dropout', 'norm_layer', 'use_bias',
                           'activation'})
     image_input = True
+    has_pretrained_weights = True
 
-    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 pytorch_predefined: Optional[str] = None,
-                 use_pretrained_weights: bool = default_of('use_pretrained_weights'), use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
+    def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int, network: str = 'resnet18',
+                 use_pretrained_weights: bool = default_of('use_pretrained_weights'),
+                 use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
                  norm_layer: Optional[str] = None, use_bias: bool = default_of('use_bias'),
                  activation: str = default_of('activation')):
         super().__init__()
-        try:
-            import torchvision.models as _tv_models
-        except ImportError as exc:
-            raise ImportError(
-                "PretrainedBackboneEmbedding requires torchvision. "
-                "Install it with:  pip install torchvision"
-            ) from exc
+        _tv_models = _torchvision_models(network)
+        self.network = network
+        full = _tv_models.get_model(network, weights='DEFAULT' if use_pretrained_weights else None)
 
-        model_name = (pytorch_predefined or 'resnet18').lower()
-
-        # --- Load backbone from torchvision ---
-        weights_arg = 'DEFAULT' if use_pretrained_weights else None
-        backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
-
-        # --- Strip classification head, keep feature extractor ---
-        # torchvision models expose a consistent .features or children() hierarchy.
-        # We use AdaptiveAvgPool2d to make the backbone input-size agnostic.
-        if hasattr(backbone_full, 'features'):
+        # The classification head goes, and the feature extractor stays.
+        if hasattr(full, 'features'):
             # VGG, AlexNet, EfficientNet, etc.
-            self.backbone = backbone_full.features
+            self.backbone = full.features
         else:
-            # ResNet, DenseNet, etc.: drop the final (fc / classifier) layer
-            children = list(backbone_full.children())
-            # The last child is typically the linear classification head
-            self.backbone = nn.Sequential(*children[:-1])
+            # ResNet, DenseNet, etc.: the last child is the classification head.
+            self.backbone = nn.Sequential(*list(full.children())[:-1])
 
-        # Global pool to collapse (H, W) → (1, 1), then flatten
-        self.global_pool = nn.Sequential(
-            nn.AdaptiveAvgPool2d(1),
-            nn.Flatten(),
-        )
+        # A global pool turns (H, W) into (1, 1) for any size of image.
+        self.global_pool = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten())
 
-        # --- Detect backbone's expected input channel count from its first Conv2d ---
-        _backbone_in_ch = 3  # sensible default for all standard ImageNet models
+        # The number of channels that the network expects, from its first convolution.
+        _backbone_in_ch = 3
         for _m in self.backbone.modules():
             if isinstance(_m, nn.Conv2d):
                 _backbone_in_ch = _m.in_channels
                 break
 
-        # --- Channel adapter: trainable 1×1 conv when input_dim != backbone_in_ch ---
+        # A trainable 1x1 convolution maps the channels of the images to those of the network.
         if input_dim != _backbone_in_ch:
             logger.info(
-                f"PretrainedBackboneEmbedding: input has {input_dim} channel(s) but "
-                f"backbone '{pytorch_predefined}' expects {_backbone_in_ch}. "
-                f"Adding a trainable 1×1 conv channel adapter."
+                f"The network {network!r} of torchvision expects {_backbone_in_ch} channel(s). The images have "
+                f"{input_dim}. A trainable 1x1 convolution maps the channels."
             )
-            self._channel_adapt: Optional[nn.Module] = nn.Conv2d(
-                input_dim, _backbone_in_ch, kernel_size=1, bias=False
-            )
+            self._channel_adapt: Optional[nn.Module] = nn.Conv2d(input_dim, _backbone_in_ch, kernel_size=1, bias=False)
         else:
             self._channel_adapt = None
 
-        # --- Detect expected input spatial size via a dummy forward at standard resolution ---
+        # The size of the features, from one input at the standard resolution of the network.
         _probe_size = 224
         self.backbone.eval()
         with torch.no_grad():
-            dummy = torch.zeros(1, _backbone_in_ch, _probe_size, _probe_size)
-            feat = self.global_pool(self.backbone(dummy))
+            feat = self.global_pool(self.backbone(torch.zeros(1, _backbone_in_ch, _probe_size, _probe_size)))
             backbone_out_dim = feat.shape[1]
-
-        # --- Spatial mismatch handling ---
-        # Store the expected spatial size; actual upsample layer created lazily on first forward.
+        self.backbone.train()
         self._expected_spatial = _probe_size
-        self._pretrained = use_pretrained_weights
-        self._upsample: Optional[nn.Module] = None  # set on first forward if needed
+        self._upsample: Optional[nn.Module] = None  # set on the first forward if the size differs
 
-        # Freeze all backbone parameters
-        for param in self.backbone.parameters():
-            param.requires_grad = False
-
-        # --- Trainable MLP head, built with the call's MLP settings ---
+        # The trainable MLP head, built with the call's MLP settings.
         self.head = MLP(backbone_out_dim, hidden_dim, embedding_dim, n_layers, use_linear_path=False,
                         use_spectral_norm=use_spectral_norm, dropout=dropout, norm_layer=norm_layer, use_bias=use_bias,
                         activation=activation)
 
     @property
+    def frozen_part(self) -> nn.Module:
+        """The part that ``Model(freeze_encoder=True)`` keeps fixed: the network of torchvision. The channel
+        adapter and the MLP head still train."""
+        return self.backbone
+
+    @property
     def readout(self) -> Optional[nn.Module]:
-        """The readout of the MLP head on the frozen backbone."""
+        """The readout of the MLP head."""
         return self.head.readout
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """Extract frozen backbone features then project via the trainable head.
-
-        Parameters
-        ----------
-        x : torch.Tensor
-            Shape ``(N, C, H, W)``.
-
-        Returns
-        -------
-        torch.Tensor
-            Shape ``(N, embedding_dim)``.
-        """
-        # Channel adapter: map input channels to backbone's expected channel count
+        """The features of the network, pooled, through the MLP head: ``(N, C, H, W)`` to ``(N, embedding_dim)``."""
         if self._channel_adapt is not None:
             x = self._channel_adapt(x)
-
-        # Lazy upsample: detect spatial size on first forward and add bilinear resize if needed.
-        # Created here instead of in __init__ because the required size isn't known
-        # until the first real input arrives. This module is never moved by an
-        # earlier `.to(device)` call on the parent -- it only works because
-        # nn.Upsample is parameter-free (no weights to be on the wrong device);
-        # a lazily-created submodule with actual parameters would need an
-        # explicit `.to(x.device)` here.
+        # The upsampling is created on the first forward, when the size of the images is known. It has no
+        # parameters, so it needs no move to the device of the network.
         H, W = x.shape[-2], x.shape[-1]
         if self._upsample is None and (H != self._expected_spatial or W != self._expected_spatial):
             import warnings as _warnings
             _warnings.warn(
-                f"PretrainedBackboneEmbedding: input spatial size ({H}×{W}) does not match "
-                f"the expected size ({self._expected_spatial}×{self._expected_spatial}). "
-                f"Adding a bilinear upsample layer. This may reduce the quality of pretrained "
-                f"features at very small input sizes but is generally acceptable.",
+                f"The images are {H}x{W}. The encoder resizes them to {self._expected_spatial}x{self._expected_spatial} "
+                f"with a bilinear upsampling before the network {self.network!r} of torchvision reads them. This can "
+                f"lower the quality of pretrained features of very small images.",
                 UserWarning,
                 stacklevel=user_stacklevel(),
             )
-            self._upsample = nn.Upsample(
-                size=(self._expected_spatial, self._expected_spatial),
-                mode='bilinear',
-                align_corners=False,
-            )
+            self._upsample = nn.Upsample(size=(self._expected_spatial, self._expected_spatial), mode='bilinear',
+                                         align_corners=False)
         if self._upsample is not None:
             x = self._upsample(x)
-        # No torch.no_grad() here: the backbone params are already frozen via
-        # requires_grad=False, and no_grad would additionally sever the
-        # gradient path back through self._channel_adapt.
-        feat = self.global_pool(self.backbone(x))  # (N, backbone_out_dim)
-        return self.head(feat)
+        return self.head(self.global_pool(self.backbone(x)))
+
+
+class FrozenEncoder(BaseEncoder):
+    """An encoder that stays fixed while a head on top of it trains (``Model(freeze_encoder=True)``).
+
+    Every parameter of the frozen part keeps its value, and the part stays in eval mode, so that its BatchNorm
+    statistics stay as well. An encoder names its frozen part in the property ``frozen_part``, as
+    :class:`TorchvisionEncoder` names its network, and the rest of it trains. Every other encoder is frozen whole and
+    gets an MLP head that trains. The head maps the embedding of the encoder to an embedding of the same size, with
+    ``hidden_dim`` and ``n_layers``. ``head_settings`` are the settings of :class:`MLP` for the head.
+    """
+
+    def __init__(self, encoder: nn.Module, embedding_dim: int, hidden_dim, n_layers: int, **head_settings):
+        super().__init__()
+        self.encoder = encoder
+        frozen = self._frozen
+        for param in frozen.parameters():
+            param.requires_grad = False
+        frozen.eval()
+        self.head = (None if frozen is not encoder
+                     else MLP(embedding_dim, hidden_dim, embedding_dim, n_layers,
+                              **{'use_linear_path': False, **head_settings}))
+
+    @property
+    def _frozen(self) -> nn.Module:
+        """The part that stays fixed, looked up on each use, so that it is no submodule of its own beside
+        ``encoder``."""
+        return getattr(self.encoder, 'frozen_part', self.encoder)
+
+    @property
+    def readout(self) -> Optional[nn.Module]:
+        """The readout of the head that trains."""
+        return self.head.readout if self.head is not None else getattr(self.encoder, 'readout', None)
+
+    def forward(self, x):
+        z = self.encoder(x)
+        return z if self.head is None else self.head(z)
 
     def train(self, mode: bool = True):
-        """Set training mode, but keep the frozen backbone in eval() always.
-
-        A frozen pretrained backbone with BatchNorm must stay in eval mode so
-        its running stats and normalization are fixed; otherwise the
-        trainer's ``.train()`` call would put BN into batch-statistic mode
-        and corrupt the "frozen features" guarantee.
-        """
+        """Set the training mode, but keep the frozen part in eval mode."""
         super().train(mode)
-        self.backbone.eval()
+        self._frozen.eval()
         return self
+
+
+def _torchvision_models(network: str):
+    """``torchvision.models``, or the error that names the extra that installs it."""
+    try:
+        import torchvision.models as models
+    except ImportError as exc:
+        raise ImportError(
+            f"encoder={network!r} is a network of torchvision. Install torchvision with "
+            f"pip install \"neural_mi[vision]\"."
+        ) from exc
+    return models
+
+
+@functools.lru_cache(maxsize=None)
+def torchvision_names() -> Tuple[str, ...]:
+    """The names of the networks of ``torchvision.models``, or none without torchvision."""
+    try:
+        import torchvision.models as models
+    except ImportError:
+        return ()
+    return tuple(models.list_models(module=models))
+
+
+def encoder_class(name: Optional[str]) -> Optional[type]:
+    """The class of the encoder ``name``: an encoder of the library (``ENCODERS``), or :class:`TorchvisionEncoder`
+    for a name of ``torchvision.models.list_models()``. None for a name that neither knows."""
+    if name in ENCODERS:
+        return ENCODERS[name]
+    return TorchvisionEncoder if name in torchvision_names() else None
+
+
+def loads_pretrained_weights(name: Optional[str]) -> bool:
+    """Whether ``Model(use_pretrained_weights=True)`` can load weights for the encoder ``name``: a class with
+    ``has_pretrained_weights``, and for a network of torchvision one with default weights."""
+    cls = encoder_class(name)
+    if not getattr(cls, 'has_pretrained_weights', False):
+        return False
+    if cls is not TorchvisionEncoder:
+        return True
+    import torchvision.models as models
+    try:
+        return len(list(models.get_model_weights(name))) > 0
+    except (ValueError, KeyError):
+        return False
+
+
+def unknown_encoder(name: str, key: str = 'encoder') -> ValueError:
+    """The error for an encoder that neither the library nor torchvision knows."""
+    vision = ("Every name of torchvision.models.list_models() is accepted as well." if torchvision_names()
+              else "Every name of torchvision.models.list_models() is accepted once torchvision is installed: "
+                   "pip install \"neural_mi[vision]\".")
+    return ValueError(f"{key}={name!r} is no encoder. The encoders of the library are "
+                      f"{', '.join(repr(n) for n in ENCODERS)}. {vision} A class of your own goes in custom_encoder.")
 
 
 class ChannelScaling(nn.Module):
@@ -1422,6 +1445,12 @@ class BranchedEncoder(BaseEncoder):
         self.head = MLP(len(dims) * embedding_dim, embedding_dim, embedding_dim, 1, **(head or {}))
 
     @property
+    def frozen_part(self) -> nn.Module:
+        """The part that ``Model(freeze_encoder=True)`` keeps fixed: the frozen part of every branch. The head
+        that joins the branches still trains."""
+        return nn.ModuleList(getattr(branch, 'frozen_part', branch) for branch in self.branches)
+
+    @property
     def readout(self) -> Optional[nn.Module]:
         """The readout of the head that joins the branches."""
         return self.head.readout
@@ -1441,7 +1470,6 @@ ENCODERS = {
     'lstm': LSTM,
     'tcn': TCN,
     'transformer': Transformer,
-    'pretrained_backbone': PretrainedBackboneEmbedding,
     'lru': LRUEncoder,
     'deepsets': DeepSets,
 }

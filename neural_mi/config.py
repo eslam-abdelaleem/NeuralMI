@@ -116,8 +116,12 @@ class Model:
     custom_critic: Optional[Any] = None            # class or function that builds the critic
     custom_encoder: Optional[type] = None
     custom_encoder_y: Optional[type] = None
-    pytorch_predefined: Optional[str] = None       # torchvision backbone name
+    # A network of torchvision is a value of encoder. These two switches load its weights and keep an encoder
+    # fixed while a head on top of it trains. A Y side with an encoder of its own has switches of its own.
     use_pretrained_weights: Optional[bool] = None
+    freeze_encoder: Optional[bool] = None
+    use_pretrained_weights_y: Optional[bool] = None
+    freeze_encoder_y: Optional[bool] = None
     use_variational: Optional[bool] = None
     mi_weight: Optional[float] = None
     # Optional decoder / information-bottleneck head

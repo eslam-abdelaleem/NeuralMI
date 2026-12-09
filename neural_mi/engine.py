@@ -24,9 +24,9 @@ from collections.abc import Mapping
 from .data.rows import PHASES_KEY, ROWS_AT_MOST_KEY, kept_rows, record_rows, row_geometry
 from neural_mi.analysis.lag import _shift_streams
 from .results import Results
-from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
+from .validation import (DataValidator, ENCODER_CHOICES, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
                          _check_estimator_options, _check_grid, _check_requests, _normalise_grid, _stream_processors,
-                         _warn_ineffective_settings)
+                         _warn_ineffective_settings, check_encoders)
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
@@ -1104,6 +1104,9 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         settings.update(spec.overrides(settings, call.set_by_caller, y_data is not None))
     # A depth beside a list of widths is not read by the network that takes the list.
     _warn_depths_beside_a_list(settings, grid, call.set_by_caller)
+    # The encoders of every configuration of a grid, and how each is loaded and trained.
+    for params in grid_settings(settings, grid, ENCODER_CHOICES):
+        check_encoders(params, call.mode)
     # Announce what mi_weight and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
     # grid that differs in them is announced.
     for params in grid_settings(settings, grid, _LOSS_SETTINGS):

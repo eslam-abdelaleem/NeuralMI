@@ -1148,6 +1148,14 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: an encoder is chosen, loaded and frozen by three settings (A-11)
+
+`encoder` takes the name of every network of `torchvision.models.list_models()`, as in `nmi.Model(encoder='resnet18')`. The value `'pretrained_backbone'` and the setting `pytorch_predefined` go. The class `PretrainedBackboneEmbedding` is `TorchvisionEncoder`. A network of torchvision now trains by default, together with its channel adapter and its MLP head. Two switches say how an encoder starts and which of its parts train. `use_pretrained_weights=True` loads the default weights of a network of torchvision. For an encoder without weights to load, such as `'mlp'` or a class of the user, the call stops before any work. The new switch `freeze_encoder=True` keeps any encoder fixed while a head on top of it trains (`FrozenEncoder`). A frozen network of torchvision keeps its own head. Any other frozen encoder gets an MLP head from its embedding to an embedding of the same size. A frozen encoder of the library with random weights warns. A Y side with an encoder of its own has the switches `use_pretrained_weights_y` and `freeze_encoder_y`. Both are off unless set. Any other Y side takes the switches of X.
+
+`check_encoders` in `validation.py` checks the encoders of every configuration of a grid before any work. A name that neither the library nor torchvision knows stops the call. The message lists the encoders of the library and says that every name of torchvision is accepted. Without torchvision it names the extra `vision`. The check replaces the entry of `encoder` in `ALLOWED_VALUES`. It checks `encoder_y` as well, so `encoder_y` takes the names of `encoder` in lower case only. A saved network carries the three new settings, so `extract_embeddings` rebuilds a frozen encoder as it was trained.
+
+The old form `encoder='pretrained_backbone'` and the new form `encoder='resnet18', freeze_encoder=True` give the same numbers to every digit in three cases: images of 3 channels at 32x32 pixels, and images of 3 and of 1 channel at 16x16 pixels. The last case goes through the channel adapter. No other call changes, because both switches are off by default.
+
 ### Fixed: the clip of SMILE can be switched off
 
 Before N-05, `Estimator(name='smile', params={'clip': None})` switched the clip of SMILE off. Since N-05 `None` means that an option is not set, so the default 5.0 applied, and no value switched the clip off. `nmi.Estimator('smile', clip='none')` now switches it off, because an off state is the word `'none'` (the rules of the values in `plan/part2/names.md`). The check of the settings refuses any other word for `clip`.

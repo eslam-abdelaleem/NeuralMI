@@ -30,8 +30,7 @@ root of the repository:
 pip install .
 ```
 
-The `[viz]` extra adds scikit-learn and umap-learn for the embedding plots. The
-`[vision]` extra adds torchvision for `encoder='pretrained_backbone'`.
+The `[viz]` extra adds scikit-learn and umap-learn for the embedding plots. The `[vision]` extra adds torchvision for the networks of torchvision as encoders, such as `encoder='resnet18'`.
 
 ```python
 import numpy as np
@@ -1031,13 +1030,9 @@ outputs an array of shape `(batch, embedding_dim)`.
 | `'tcn'` | `(N, C, W)` | long windows (dilated convolutions) |
 | `'transformer'` | `(N, C, W)` | self-attention over the window with `n_heads` heads |
 | `'deepsets'` | `(N, C, W)` | raw spike times, invariant to the order of a window's spikes |
-| `'pretrained_backbone'` | `(N, C, H, W)` | a frozen torchvision network with a trainable head |
+| a network of torchvision, such as `'resnet18'` | `(N, C, H, W)` | images, with a network of `torchvision.models` and an MLP head ([below](#networks-of-torchvision-pretrained-weights-and-frozen-encoders)) |
 
-The encoder classes in the table are importable from `neural_mi.models`.
-`pretrained_backbone` takes the name of the torchvision network in
-`pytorch_predefined` and loads ImageNet weights with `use_pretrained_weights=True`. Input of
-a size other than 224 by 224 pixels is resized by bilinear upsampling on the
-first forward pass, with a warning.
+The encoder classes in the table are importable from `neural_mi.models`. The class `TorchvisionEncoder` builds a network of torchvision.
 
 `encoder` sets the encoder of both sides. `encoder_y`,
 `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y`
@@ -1058,10 +1053,7 @@ refuses any asymmetry.
 `use_bias=False` builds the encoders without bias terms, so that an all-zero input
 has an embedding of exactly zero. The MLP then uses an RMS normalisation without
 learned parameters, because `LayerNorm` and `BatchNorm` subtract the mean and
-move a zero away from zero. Spectral normalisation is unaffected. The positional
-encoding of the transformer and the frozen biases of a pretrained backbone add
-terms that do not depend on the input, so these two encoders warn that the
-setting cannot fully apply.
+move a zero away from zero. Spectral normalisation is unaffected. The positional encoding of the transformer and the biases inside a network of torchvision add terms that do not depend on the input, so these encoders warn that the setting cannot fully apply.
 
 `Model(activation=...)` sets the nonlinearity of every rectified hidden layer
 that the library builds. These are the hidden layers of the MLP, CNN, CNN2D, TCN
@@ -1085,6 +1077,30 @@ every direction. The path is defined only for the flattened input of the MLP, so
 the other encoders have none. Neither do the MLP heads of the hybrid and concat
 critics. An MLP without hidden layers is already linear and has no path either.
 `use_linear_path=False` builds the MLP without it.
+
+### Networks of torchvision, pretrained weights and frozen encoders
+
+`encoder` takes the name of every network of `torchvision.models.list_models()`, as in `encoder='resnet18'`. The extra `[vision]` installs torchvision. The library drops the classification head of the network. A global average pool turns the features of the network into one vector for any size of image. An MLP head with `hidden_dim`, `n_layers` and `embedding_dim` maps the vector to the embedding. The whole network trains by default. Images with another number of channels than the network expects first pass through a trainable 1x1 convolution. Images of another size than 224 by 224 pixels are resized by a bilinear upsampling on the first forward pass, with a warning.
+
+Two switches say how an encoder starts and which of its parts train. Both are off by default, so every encoder starts from random weights and trains as a whole.
+
+- `use_pretrained_weights=True` loads the default weights of a network of torchvision. In torchvision 0.29 these are ImageNet weights for every network. The call stops before any training for an encoder without weights to load, such as `'mlp'` or a class of your own.
+- `freeze_encoder=True` keeps the encoder fixed while a head on top of it trains. Its parameters keep their values. Its BatchNorm layers keep their statistics. The switch works with every encoder and with `custom_encoder`. When a network of torchvision is frozen, its channel adapter and its MLP head still train. Any other frozen encoder gets an MLP head with `hidden_dim` and `n_layers`. That head maps the embedding of the encoder to an embedding of the same size. A frozen encoder with random weights warns, because only its head learns from the data. A frozen class of your own does not warn, because it can load its own weights when it is built.
+
+A Y side with an encoder of its own (`encoder_y` or `custom_encoder_y`) has the switches `use_pretrained_weights_y` and `freeze_encoder_y`. Both are off unless set. A Y side without an encoder of its own is built like the X side, with the switches of X.
+
+```python
+model = nmi.Model(encoder='resnet18')                               # trained from scratch
+model = nmi.Model(encoder='resnet18', use_pretrained_weights=True)  # ImageNet weights, trained further
+model = nmi.Model(encoder='resnet18', use_pretrained_weights=True,
+                  freeze_encoder=True)                              # only the head trains
+model = nmi.Model(encoder='mlp', use_pretrained_weights=True)       # stops: 'mlp' has no weights to load
+model = nmi.Model(custom_encoder=MyNet, freeze_encoder=True)        # a network of the user stays fixed
+model = nmi.Model(encoder='resnet18', use_pretrained_weights=True, freeze_encoder=True,
+                  encoder_y='mlp')                                  # images on X, another signal on Y
+```
+
+In the last call the two switches describe `encoder`, the network of X. The MLP of Y trains from scratch.
 
 ### The encoder of a difference
 

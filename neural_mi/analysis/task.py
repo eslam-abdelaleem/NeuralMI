@@ -13,7 +13,7 @@ from typing import Dict, Any
 from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
 from neural_mi.devices import get_device
 from neural_mi.exceptions import TrainingError, TrainingFailedWarning
-from neural_mi.models.embeddings import ENCODERS
+from neural_mi.models.embeddings import encoder_class
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_rotation
 from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
@@ -221,7 +221,7 @@ def _input_sizes(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
             sizes['input_height_x'] = _x.shape[2]
             sizes['input_width_x'] = _x.shape[3]
             _emb = setting(params, 'encoder')
-            _cls = ENCODERS.get(str(_emb).lower())
+            _cls = encoder_class(str(_emb).lower())
             if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
                 raise ValueError(
                     f"encoder='{_emb}' ({_cls.__name__}) does not support 4-D input "

@@ -8,7 +8,7 @@ It is organized into two main submodules:
 from .embeddings import (
     MLP, VariationalWrapper, BaseEncoder, CNN1D, CNN2D,
     GRU, LSTM, LRUEncoder, TCN, Transformer, DeepSets,
-    PretrainedBackboneEmbedding, BranchedEncoder,
+    TorchvisionEncoder, BranchedEncoder,
 )
 from .critics import (
     SeparableCritic, ConcatCritic, BaseCritic, HybridCritic
@@ -16,7 +16,7 @@ from .critics import (
 
 __all__ = [
     'MLP', 'VariationalWrapper', 'BaseEncoder', 'CNN1D', 'CNN2D',
-    'GRU', 'LSTM', 'LRUEncoder', 'TCN', 'Transformer', 'PretrainedBackboneEmbedding',
+    'GRU', 'LSTM', 'LRUEncoder', 'TCN', 'Transformer', 'TorchvisionEncoder',
     'DeepSets',
     'BranchedEncoder',
     'SeparableCritic', 'ConcatCritic', 'BaseCritic', 'HybridCritic',

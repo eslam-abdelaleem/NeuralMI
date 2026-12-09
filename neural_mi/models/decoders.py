@@ -567,7 +567,7 @@ def build_decoder(
     )
     decoder = DECODERS.get(embedding_model.lower())
     if decoder is None:
-        # Custom or unknown encoder (e.g. 'pretrained_backbone') has no
+        # A custom encoder or a network of torchvision (e.g. 'resnet18') has no
         # dedicated decoder -- fall back to MLP and make that visible, so a
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.

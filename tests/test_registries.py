@@ -1,8 +1,10 @@
 """Each table of names in the code is the one list of its names.
 
-The check of the settings (``ALLOWED_VALUES`` in ``neural_mi/validation.py``) limits ten settings to sets of
-values. It reads the names of the critics, encoders, estimators, optimisers, schedulers and activations from
-their tables, and the values of four more settings from constants beside the code that reads them. The
+The check of the settings (``ALLOWED_VALUES`` in ``neural_mi/validation.py``) limits nine settings to sets of
+values. It reads the names of the critics, estimators, optimisers, schedulers and activations from their
+tables, and the values of four more settings from constants beside the code that reads them. The names of
+the encoders are the table of the library and the networks of torchvision. ``check_encoders`` reads both
+(``tests/test_torchvision_encoder.py``). The
 processors are the records of ``PROCESSORS``. These tests check that every name of a table passes the check and
 that every value the check allows comes from a table. A name added to a table therefore needs no other edit to
 be accepted.
@@ -13,7 +15,7 @@ from neural_mi.data.processors import PROCESSORS
 from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
 from neural_mi.estimators import ESTIMATORS
 from neural_mi.models.critics import CRITICS
-from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, NORM_LAYERS
+from neural_mi.models.embeddings import ACTIVATIONS, NORM_LAYERS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
 from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
@@ -25,7 +27,6 @@ from tests.call_factory import make_call
 # in which the check lists them.
 TABLES = {
     'critic': (CRITICS,),
-    'encoder': (ENCODERS,),
     'estimator': (ESTIMATORS,),
     'optimizer': (_OPTIMIZERS,),
     'scheduler': (_SCHEDULER_NAMES,),
