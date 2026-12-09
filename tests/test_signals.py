@@ -11,8 +11,11 @@ import warnings
 
 import numpy as np
 import pytest
+import torch
 
 import neural_mi as nmi
+from neural_mi.data import create_dataset
+from neural_mi.data.plan import RowPlan
 from neural_mi.exceptions import DataShapeError
 
 FAST = dict(model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1), training=nmi.Training(n_epochs=3, batch_size=64),
@@ -34,6 +37,19 @@ def _pair(n=1200, seed=0):
     rng = np.random.default_rng(seed)
     x = rng.standard_normal((n, 2)).astype(np.float32)
     return x, (x + rng.standard_normal((n, 2))).astype(np.float32)
+
+
+def _rows_read(monkeypatch, call):
+    """The rows of the first plan that ``call`` builds, by the name of each signal."""
+    seen, rows = [], RowPlan.rows
+
+    def spy(plan):
+        built = rows(plan)
+        seen.append(built['windows'])
+        return built
+    monkeypatch.setattr(RowPlan, 'rows', spy)
+    _quietly(call)
+    return seen[0]
 
 
 class TestARecord:
@@ -67,21 +83,18 @@ class TestARecord:
 
 class TestTheWindowOfACall:
     def test_spikes_beside_a_position_give_the_rows_of_today(self):
+        """The form of the call with processing= built 598 windows of these signals before this step removed it."""
         spike_times = _spikes()
         t = np.arange(0, 60, 0.02)
         position = np.sin(t)[:, None]
-        new = _quietly(lambda: nmi.mi(nmi.Spikes(spike_times, bin_size=0.01), nmi.Continuous(position, timestamps=t),
-                                      window_size=0.1, **FAST))
-        today = _quietly(lambda: nmi.mi(spike_times, position, **FAST, processing=nmi.Processing(
-            x='spike', x_params={'window_size': 0.1, 'bin_size': 0.01}, y='continuous', y_time=t)))
-        assert new.runs['n_windows_built'].tolist() == today.runs['n_windows_built'].tolist()
-        assert new.mi_estimate == today.mi_estimate
+        result = _quietly(lambda: nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
+                                         nmi.Continuous(position, timestamps=t), window_size=0.1, **FAST))
+        assert result.runs['n_windows_built'].tolist() == [598]
 
     def test_one_record_gives_other_rows_in_another_call(self):
         """One description of spike times cannot know its rows, because the window of a call cuts them
         (plan/part2/established/rows_of_a_record.py). The plan printed 595 rows for the window of 0.1 s at its
         commit of 7 Dec 2026. The form of processing= gives 594 since then, and so does the record."""
-        from neural_mi.data import create_dataset
         rng = np.random.default_rng(0)
         spike_times = [np.sort(rng.uniform(0, 60, size=600)) for _ in range(5)]
         t = np.arange(0, 60, 0.01)
@@ -116,29 +129,28 @@ class TestTheWindowOfACall:
 
 
 class TestAFunctionOverTime:
-    def test_it_reads_spikes_at_their_bin(self):
-        s1, s2 = _spikes(2, 30, 300, seed=1), _spikes(2, 30, 300, seed=2)
-        new = _quietly(lambda: nmi.transfer_entropy(source=nmi.Spikes(s1, bin_size=0.05),
-                                                    target=nmi.Spikes(s2, bin_size=0.05), history_window=2, **FAST))
-        step = {'window_size': 0.05, 'bin_size': 0.05}
-        today = _quietly(lambda: nmi.transfer_entropy(source=s1, target=s2, history_window=2, **FAST,
-                                                      processing=nmi.Processing(x='spike', x_params=step,
-                                                                                y='spike', y_params=step)))
-        assert new.mi_estimate == today.mi_estimate
+    """A function over time reads each signal at its time step. Its rows are the windows of one step of each signal.
+    The form of the call with processing= wrote that step as the window_size of each stream, and it gave the same
+    estimates as the records before this step removed it."""
 
-    def test_it_reads_spikes_beside_a_continuous_signal_with_a_period_of_one_bin(self):
-        """The call of today writes that step as the window_size of each stream."""
+    @staticmethod
+    def _assert_rows_of_one_step(monkeypatch, source, target, step):
+        read = _rows_read(monkeypatch, lambda: nmi.transfer_entropy(source=source, target=target, history_window=2,
+                                                                    **FAST))
+        windows = create_dataset(source, target, window_size=step, validate_windows=False)
+        assert read['x'].shape == windows.x_data.shape and read['y'].shape == windows.y_data.shape
+        assert torch.equal(read['x'], windows.x_data)
+        assert torch.allclose(read['y'], windows.y_data, equal_nan=True)
+
+    def test_it_reads_spikes_at_their_bin(self, monkeypatch):
+        s1, s2 = _spikes(2, 30, 300, seed=1), _spikes(2, 30, 300, seed=2)
+        self._assert_rows_of_one_step(monkeypatch, nmi.Spikes(s1, bin_size=0.05), nmi.Spikes(s2, bin_size=0.05), 0.05)
+
+    def test_it_reads_spikes_beside_a_continuous_signal_with_a_period_of_one_bin(self, monkeypatch):
         spikes = _spikes(2, 30, 300, seed=3)
         t = np.arange(0, 30, 0.05)
-        signal = np.sin(t)[:, None]
-        new = _quietly(lambda: nmi.transfer_entropy(source=nmi.Spikes(spikes, bin_size=0.05),
-                                                    target=nmi.Continuous(signal, timestamps=t), history_window=2,
-                                                    **FAST))
-        today = _quietly(lambda: nmi.transfer_entropy(source=spikes, target=signal, history_window=2, **FAST,
-                                                      processing=nmi.Processing(
-                                                          x='spike', x_params={'window_size': 0.05, 'bin_size': 0.05},
-                                                          y='continuous', y_params={'window_size': 0.05}, y_time=t)))
-        assert new.mi_estimate == today.mi_estimate
+        self._assert_rows_of_one_step(monkeypatch, nmi.Spikes(spikes, bin_size=0.05),
+                                      nmi.Continuous(np.sin(t)[:, None], timestamps=t), 0.05)
 
     def test_spikes_without_a_bin_stop(self):
         with pytest.raises(ValueError, match=r"The signal `source` is a nmi.Spikes\(\) signal without bin_size"):

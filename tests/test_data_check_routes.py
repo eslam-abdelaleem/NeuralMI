@@ -45,25 +45,25 @@ def _quietly(call):
 
 @pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': [0, 2]}),
                                           ('conditional', {})])
-def test_a_processor_grid_checks_the_rows_of_each_setting(checked, mode, config):
-    processing = nmi.Processing(x='continuous', x_params={'window_size': 5})
+def test_a_grid_of_windows_checks_the_rows_of_each_window(checked, mode, config):
     grid = {'window_size': [5, 10], 'run_id': [0]}
     if mode == 'conditional':
-        _quietly(lambda: nmi.conditional_mi(X, Y, given=W, sweep_grid=grid, processing=processing, **QUICK))
+        _quietly(lambda: nmi.conditional_mi(nmi.Continuous(X), nmi.Continuous(Y), given=nmi.Continuous(W),
+                                            sweep_grid=grid, **QUICK))
     else:
-        _quietly(lambda: nmi.mi(X, Y, sweep_grid=grid, processing=processing, **config, **QUICK))
+        _quietly(lambda: nmi.mi(nmi.Continuous(X), nmi.Continuous(Y), sweep_grid=grid, **config, **QUICK))
     # A list of lags prepares every window at every lag.
     counts = [n for n, _ in checked]
     assert len(counts) == (4 if mode == 'lag' else 2) and counts[0] > counts[1] > 0
 
 
-@pytest.mark.parametrize('route', ['series', 'processing'])
+@pytest.mark.parametrize('route', ['series', 'records'])
 def test_transfer_entropy_checks_the_histories_it_trains_on(checked, route):
-    if route == 'processing':
-        processing = nmi.Processing(x='continuous', x_params={'window_size': 1})
-        _quietly(lambda: nmi.transfer_entropy(source=X, target=Y, history_window=3, processing=processing, **QUICK))
+    if route == 'records':
+        _quietly(lambda: nmi.transfer_entropy(source=nmi.Continuous(X), target=nmi.Continuous(Y), history_window=3,
+                                              **QUICK))
     else:
         _quietly(lambda: nmi.transfer_entropy(source=X, target=Y, history_window=3, **QUICK))
     # Three steps of each past and one of Y's future: one history per step but the first three, on
-    # every route. processing= puts the streams on a grid of one-step rows, one per sample.
+    # every route. Records put the signals on a grid of rows one step wide, one row per sample.
     assert checked == [(len(X) - 3, 'samples')]

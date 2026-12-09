@@ -69,15 +69,10 @@ def test_a_configuration_reads_the_same_alone_and_in_a_grid_in_any_order():
     assert value(grid, 4) == value(flipped, 4)
 
 
-def test_a_processor_setting_reads_the_same_in_a_grid_and_alone():
+def test_the_step_of_a_window_reads_the_same_in_a_grid_and_alone():
     x, y = _pair(n=800)
-
-    def processing(step):
-        params = {'window_size': 4, 'step_size': step}
-        return nmi.Processing(x='continuous', x_params=params, y_params=params)
-
-    grid = nmi.mi(x, y, sweep_grid={'step_size': [2, 4]}, processing=processing(2), **_KW)
-    alone = nmi.mi(x, y, processing=processing(4), **_KW)
+    grid = nmi.mi(x, y, window_size=4, sweep_grid={'step_size': [2, 4]}, **_KW)
+    alone = nmi.mi(x, y, window_size=4, step_size=4, **_KW)
     assert grid.runs.loc[grid.runs['step_size'] == 4, 'mi'].item() == alone.mi_estimate
 
 

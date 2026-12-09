@@ -11,7 +11,7 @@ import torch
 import neural_mi as nmi
 from neural_mi import Rigorous
 from tests.train_settings import train_settings
-from neural_mi import Model, Training, Processing, Split
+from neural_mi import Model, Training, Split
 from neural_mi.analysis.estimate import grid_tasks
 from neural_mi.defaults import default_of
 from neural_mi.exceptions import TrainingError
@@ -218,14 +218,13 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
     np.random.seed(0)
     x = np.random.randn(20000, 2).astype('float32')
     y = np.random.randn(20000, 2).astype('float32')
-    proc = nmi.Processing(x='continuous', x_params={'window_size': 200, 'step_size': 10},
-                          y='continuous', y_params={'window_size': 200, 'step_size': 10})
     train_cfg = Training(n_epochs=1, patience=1)
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, y, processing=proc, split=nmi.Split(mode='blocked', gap_fraction=0.05, n_test_blocks=3),
-               training=train_cfg, n_workers=1, show_progress=False, seed=0)
+        nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
+               split=nmi.Split(mode='blocked', gap_fraction=0.05, n_test_blocks=3), training=train_cfg,
+               n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert leak_msgs, f"Expected a leakage warning; got: {[str(w.message) for w in caught]}"
     match = re.search(r"at least ([\d.]+)", leak_msgs[0])
@@ -234,7 +233,7 @@ def test_blocked_split_leakage_warns_on_small_gap_fraction():
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, y, processing=proc,
+        nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
                split=nmi.Split(mode='blocked', gap_fraction=min(recommended_gap_fraction, 0.99),
                                n_test_blocks=3),
                training=train_cfg, n_workers=1, show_progress=False, seed=0)
@@ -250,11 +249,10 @@ def test_blocked_split_leakage_no_warning_with_large_gap_fraction():
     np.random.seed(0)
     x = np.random.randn(20000, 2).astype('float32')
     y = np.random.randn(20000, 2).astype('float32')
-    proc = nmi.Processing(x='continuous', x_params={'window_size': 200, 'step_size': 10},
-                          y='continuous', y_params={'window_size': 200, 'step_size': 10})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, y, processing=proc, split=nmi.Split(mode='blocked', gap_fraction=0.9, n_test_blocks=3),
+        nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=200, step_size=10,
+               split=nmi.Split(mode='blocked', gap_fraction=0.9, n_test_blocks=3),
                training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
     assert not leak_msgs, f"Did not expect a leakage warning; got: {leak_msgs}"
@@ -323,12 +321,7 @@ def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.mi(
-            x, y,
-            processing=nmi.Processing(x='continuous', x_params={'window_size': 50, 'step_size': None},
-                                      y='continuous', y_params={'window_size': 50, 'step_size': None}),
-            split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128),
-            training=Training(n_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(n_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('train_eval_size') > result.get('eval_size'), (
         "The scenario needs train_eval_size larger than eval_size; otherwise "
         "it does not exercise the divergence this test checks."
@@ -353,12 +346,7 @@ def test_saturated_test_trace_warns_and_records_fraction():
     y = (x + 0.3 * np.random.randn(n, 4).astype('float32')).astype('float32')
     with warnings.catch_warnings(record=True):
         warnings.simplefilter('always')
-        result = nmi.mi(
-            x, y,
-            processing=nmi.Processing(x='continuous', x_params={'window_size': 50, 'step_size': None},
-                                      y='continuous', y_params={'window_size': 50, 'step_size': None}),
-            split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128),
-            training=Training(n_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
+        result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(mode='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(n_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
     assert result.get('test_trace_saturated_fraction') is not None
     assert result.get('test_trace_saturated_fraction') is not None
 
@@ -428,18 +416,17 @@ def test_shift_windows_reaches_every_processor_in_every_mode(mode, kind):
         pytest.skip("pairwise= pairs channels of streams of one kind")
     rng = np.random.default_rng(0)
     if kind == 'spike':
-        x, y = _spikes(seed=0), _spikes(seed=1)
-        proc = nmi.Processing(x='spike', x_params={'window_size': 0.5}, y='spike')
+        x, y, window = nmi.Spikes(_spikes(seed=0)), nmi.Spikes(_spikes(seed=1)), 0.5
     elif kind == 'mixed':
-        x, y = _spikes(seed=0), rng.standard_normal((6000, 2)).astype('float32')
-        proc = nmi.Processing(x='spike', x_params={'window_size': 0.5}, y='continuous',
-                              y_params={'sample_rate': 100.0})
+        x = nmi.Spikes(_spikes(seed=0))
+        y = nmi.Continuous(rng.standard_normal((6000, 2)).astype('float32'), sample_rate=100.0)
+        window = 0.5
     else:
-        x = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
-        y = x.copy()
-        proc = nmi.Processing(x=kind, x_params={'window_size': 20})
+        record = nmi.Categorical if kind == 'categorical' else nmi.Continuous
+        data = rng.integers(0, 3, (3000, 2)) if kind == 'categorical' else rng.standard_normal((3000, 2))
+        x, y, window = record(data), record(data.copy()), 20
     extra = {'estimate': {}, 'lag': {'lag': [0, 1]}, 'pairwise': {'pairwise': True}}[mode]
-    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate', processing=proc,
+    msgs = _shift_messages(x_data=x, y_data=y, mode='estimate', window_size=window,
                            training=Training(n_epochs=1, patience=1, batch_size=16, shift_windows=True),
                            **extra)
     assert not msgs, msgs
@@ -462,13 +449,11 @@ def test_the_rows_of_every_processor_move():
 
 @pytest.mark.parametrize('stream', ['y', 'w'])
 def test_a_stream_built_already_beside_a_windowed_one_is_refused(stream):
-    """Y and W given as rows built already (3-D) inherit no processor and meet one refusal: rows built
-    already have no time axis to align X's windows against. A Y like this used to inherit X's processor
-    and fail in training without saying why."""
+    """Y and W given as rows built already (3-D) beside a signal that the window cuts meet one refusal, because
+    rows built already have no time axis to align the windows of X against."""
     x = np.random.randn(3000, 2).astype('float32')
     built = np.random.randn(150, 2, 20).astype('float32')
-    proc = nmi.Processing(x='continuous', x_params={'window_size': 20})
-    kwargs = dict(processing=proc, training=Training(n_epochs=1), show_progress=False, n_workers=1)
+    kwargs = dict(window_size=20, training=Training(n_epochs=1), show_progress=False, n_workers=1)
     with pytest.raises(ValueError, match=rf"\['{stream}'\] is built already"):
         if stream == 'y':
             nmi.mi(x, built, **kwargs)
@@ -491,7 +476,7 @@ def test_rows_built_already_of_different_counts_are_refused():
 # Guards and combinations that no other test exercises.
 # ---------------------------------------------------------------------------
 
-class TestPermutationAndProcessingGuards:
+class TestPermutationAndWindowGuards:
     """Mode/option combinations whose behaviour is defined but was untested."""
 
     @staticmethod
@@ -501,19 +486,12 @@ class TestPermutationAndProcessingGuards:
         y = np.roll(x, lag, axis=0) + 0.5 * rng.standard_normal((n, 2)).astype('float32')
         return x, y
 
-    def test_transfer_refuses_windowed_input(self):
-        """A windowed processor collapses the temporal structure TE needs, so
-        mode='transfer' refuses rows wider than one time step instead of
-        estimating from them."""
+    def test_transfer_takes_no_window(self):
+        """A function over time reads each signal at its time step, so it takes no window."""
         x, y = self._lagged_pair()
-        with pytest.raises(ValueError, match="one time step wide"):
-            nmi.transfer_entropy(
-                source=x, target=y, history_window=5,
-                processing=Processing(x='continuous', y='continuous',
-                                      x_params={'window_size': 4},
-                                      y_params={'window_size': 4}),
-                model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                training=Training(n_epochs=1, batch_size=64, patience=1), n_workers=1, show_progress=False)
+        with pytest.raises(TypeError, match=r"transfer_entropy\(\) takes no `window_size`\. It is an argument of "
+                                            r"mi\(\)"):
+            nmi.transfer_entropy(source=nmi.Continuous(x), target=nmi.Continuous(y), history_window=5, window_size=5)
 
     def test_permutation_test_runs_for_transfer(self):
         """mode='transfer' is listed as supporting permutation_test, so it must
@@ -551,13 +529,12 @@ _CUSTOM_SPLIT = Split(train_indices=np.arange(0, 300), test_indices=np.arange(31
 
 
 @pytest.mark.parametrize('case', ['rigorous', 'lag', 'transfer', 'conditional_rigorous',
-                                  'dimensionality_lag', 'processing'])
+                                  'dimensionality_lag', 'window'])
 def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
     """Rigorous chunks, lag shifts, transfer histories and windows are rows the
     library builds, so indices into the caller's rows would split the wrong rows."""
     from neural_mi import Rigorous
     x, y, w = _custom_split_data()
-    windows = Processing(x='continuous', x_params={'window_size': 5}, y='continuous', y_params={'window_size': 5})
     calls = {
         'rigorous': lambda **kw: nmi.mi(x, y, rigorous=Rigorous(gamma_range=range(1, 3)), **kw),
         'lag': lambda **kw: nmi.mi(x, y, lag=[0, 1], **kw),
@@ -565,7 +542,7 @@ def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
         'conditional_rigorous': lambda **kw: nmi.conditional_mi(x, y, given=w, rigorous=True, **kw),
         'dimensionality_lag': lambda **kw: nmi.dimensionality(np.hstack([x, y]), channel_split_method='lagged',
                                                               temporal_lag=2, **kw),
-        'processing': lambda **kw: nmi.mi(x, y, processing=windows, **kw),
+        'window': lambda **kw: nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=5, **kw),
     }
     with pytest.raises(ValueError, match="indexes the rows the network trains on"):
         calls[case](split=_CUSTOM_SPLIT, training=_TRAINING, show_progress=False)

@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Model, Output, Processing, Training
+from neural_mi import Model, Output, Training
 from neural_mi.analysis.quantity import te_spec
 from neural_mi.generators import generate_lagged_pair, generate_shared_latent_gaussian
 
@@ -33,10 +33,6 @@ LN2 = math.log(2)
 FAST = dict(training=Training(n_epochs=3, batch_size=64), model=Model(embedding_dim=4, hidden_dim=16),
             seed=0, verbose=False, show_progress=False, device='cpu')
 KSG = dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
-
-
-def WIN(n):
-    return Processing(x='continuous', x_params={'window_size': n})
 
 
 def val(r, col='mi_mean', where=None):
@@ -102,7 +98,7 @@ def estimate(short):
 
 @pytest.fixture(scope='module')
 def window4(short):
-    return val(nmi.mi(short[0], short[1], processing=WIN(4), **FAST))
+    return val(nmi.mi(short[0], short[1], window_size=4, **FAST))
 
 
 @pytest.fixture(scope='module')
@@ -118,7 +114,7 @@ def test_estimate_equals_sweep_with_one_repeat(short, estimate):
 
 
 def test_rows_given_equal_windows_of_one_sample(short, estimate):
-    same(val(estimate), val(nmi.mi(short[0], short[1], processing=WIN(1), **FAST)))
+    same(val(estimate), val(nmi.mi(short[0], short[1], window_size=1, **FAST)))
 
 
 def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
@@ -126,14 +122,14 @@ def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
 
 
 def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
-    r = nmi.mi(short[0], short[1], lag=[0], processing=WIN(4), **FAST)
+    r = nmi.mi(short[0], short[1], lag=[0], window_size=4, **FAST)
     same(val(r), window4)
 
 
 def test_grid_over_window_size_equals_separate_calls(short, window4):
     xs, ys, _ = short
-    g = nmi.mi(xs, ys, sweep_grid={'window_size': [2, 4]}, processing=WIN(2), **FAST)
-    same(val(g, where={'window_size': 2}), val(nmi.mi(xs, ys, processing=WIN(2), **FAST)))
+    g = nmi.mi(xs, ys, sweep_grid={'window_size': [2, 4]}, **FAST)
+    same(val(g, where={'window_size': 2}), val(nmi.mi(xs, ys, window_size=2, **FAST)))
     same(val(g, where={'window_size': 4}), window4)
 
 

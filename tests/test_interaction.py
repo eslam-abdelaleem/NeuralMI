@@ -1,6 +1,5 @@
 # tests/test_interaction.py
 """Tests for mode='interaction' (interaction information)."""
-import dataclasses
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -233,15 +232,12 @@ class TestInteractionShiftWindows:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 1).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.interaction_information(
-                x, y, w,
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
 
@@ -256,12 +252,9 @@ class TestInteractionShiftWindows:
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.interaction_information(
-            x, y, w,
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+            nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
+            step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
@@ -292,13 +285,11 @@ class TestInteractionShiftWindowsRigorous:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 1).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.interaction_information(
-                x, y, w, rigorous=Rigorous(gamma_range=range(1, 4)),
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
+                nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w),
+                rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
                 training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
                 seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
@@ -314,11 +305,9 @@ class TestInteractionShiftWindowsRigorous:
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.interaction_information(
-            x, y, w, rigorous=Rigorous(gamma_range=range(1, 4)),
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
+            nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), rigorous=Rigorous(gamma_range=range(1, 4)),
+            window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=10, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
@@ -354,15 +343,12 @@ class TestInteractionShiftWindowsCategorical:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randint(0, 5, size=(3000, 1)).astype('int64')
         window_size = 20
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
-                x, y, w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Categorical(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -377,12 +363,9 @@ class TestInteractionShiftWindowsCategorical:
         x = np.random.randint(0, 4, size=(T, 1)).astype('int64')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.interaction_information(
-            x, y, w,
-            processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+            nmi.Categorical(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
+            step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
@@ -396,21 +379,6 @@ class TestInteractionShiftWindowsCategorical:
                 f"(categorical) -- a large gap suggests desync or category-count conflation."
             )
 
-    def test_mismatched_window_size_raises_clear_error(self):
-        """A W whose window_size differs from X's is refused: the streams of
-        one quantity share one grid."""
-        np.random.seed(0)
-        x = np.random.randint(0, 3, size=(2000, 1)).astype('int64')
-        y = np.random.randn(2000, 2).astype('float32')
-        w = np.random.randint(0, 5, size=(2000, 1)).astype('int64')
-        processing = nmi.Processing(x='categorical', x_params={'window_size': 20, 'step_size': 20},
-                                    y='continuous', y_params={'window_size': 20, 'step_size': 20})
-        with pytest.raises(ValueError, match="window_size"):
-            nmi.interaction_information(
-                x, y, w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': 10, 'step_size': 10}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
 
 
 class TestInteractionShiftWindowsMixedTypes:
@@ -425,15 +393,12 @@ class TestInteractionShiftWindowsMixedTypes:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randint(0, 4, size=(3000, 1)).astype('int64')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
-                x, y, w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -446,15 +411,12 @@ class TestInteractionShiftWindowsMixedTypes:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 2).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.interaction_information(
-                x, y, w,
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Categorical(x), nmi.Continuous(y), nmi.Continuous(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -474,12 +436,9 @@ class TestInteractionShiftWindowsMixedTypes:
         x = labels.astype('float32')
         w = labels.astype('int64')
         y = np.random.randn(T, 2).astype('float32')
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.interaction_information(
-            x, y, w,
-            processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size,
-                                                        'encoding': 'full_trajectory'}),
+            nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w, encoding='full_trajectory'),
+            window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
@@ -509,12 +468,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.interaction_information(
-                x_spikes, y_spikes, w_spikes,
-                processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-                model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+            r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'shift_windows' in str(w_msg.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -528,12 +482,7 @@ class TestInteractionShiftingSpikes:
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes = [s.copy() for s in x_spikes]  # exact copy of X
-        results = nmi.interaction_information(
-            x_spikes, y_spikes, w_spikes,
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1,
-            show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         details = _components(results)
         for a, b, name_a, name_b in [
             (details['mi_xw_y'], details['mi_x_y'], 'I(X,W;Y)', 'I(X;Y)'),
@@ -554,12 +503,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.interaction_information(
-            x_spikes, y_spikes, w_spikes, rigorous=Rigorous(gamma_range=range(1, 4)),
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-            seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -570,12 +514,7 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.interaction_information(
-            x_spikes, y_spikes, w_spikes,
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False,
-            seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
@@ -587,27 +526,19 @@ class TestInteractionShiftingSpikes:
             n_neurons=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.interaction_information(
-            x_spikes, y_spikes, w_spikes, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-            training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1,
-            show_progress=False, seed=0)
+        results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
 
-class TestWProcessorInheritance:
-    """A W without a processor of its own reads with X's.
+class TestPlainW:
+    """A plain W beside records of X and Y is a continuous signal that the window of the call cuts.
 
-        `nmi.interaction_information(x, y, w, processing=Processing(x='continuous',
-        x_params={'window_size': ...}))` is the natural three-population call, and
-        W must be windowed exactly as X is. These assert the value, not merely
-        that nothing raises: an inherited W must give the same answer as an
-        explicitly declared one.
+        `nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y), w, window_size=5)` cuts W with the window
+        of the call. These tests assert the value. A plain W gives the same answer as `nmi.Continuous(w)`.
     """
 
-    WP = {'window_size': 5, 'step_size': 5}
+    WINDOW = {'window_size': 5, 'step_size': 5}
 
     @staticmethod
     def _triple(T=1200, seed=0):
@@ -621,29 +552,22 @@ class TestWProcessorInheritance:
         return dict(model=_MODEL, training=_TRAINING, n_workers=1,
                     show_progress=False, seed=0)
 
-    def test_interaction_inherits_x_processor_for_w(self):
+    def test_interaction_reads_a_plain_w_as_continuous(self):
         x, y, w = self._triple()
-        proc = nmi.Processing(x='continuous', x_params=self.WP,
-                              y='continuous', y_params=self.WP)
-        inherited = nmi.interaction_information(x, y, w, processing=proc, **self._common())
-        explicit = nmi.interaction_information(
-            x, y, w, processing=dataclasses.replace(proc, w='continuous', w_params=self.WP), **self._common())
-        assert inherited.mi_estimate == explicit.mi_estimate
+        plain = nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y), w, **self.WINDOW, **self._common())
+        record = nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), **self.WINDOW,
+                                             **self._common())
+        assert plain.mi_estimate == record.mi_estimate
 
-    def test_conditional_inherits_x_processor_for_w(self):
+    def test_conditional_reads_a_plain_w_as_continuous(self):
         x, y, w = self._triple()
-        proc = nmi.Processing(x='continuous', x_params=self.WP,
-                              y='continuous', y_params=self.WP)
-        inherited = nmi.conditional_mi(x, y, given=w, processing=proc, **self._common())
-        explicit = nmi.conditional_mi(
-            x, y, given=w, processing=dataclasses.replace(proc, w='continuous', w_params=self.WP),
-            **self._common())
-        assert inherited.mi_estimate == explicit.mi_estimate
+        plain = nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=w, **self.WINDOW, **self._common())
+        record = nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), **self.WINDOW,
+                                    **self._common())
+        assert plain.mi_estimate == record.mi_estimate
 
     def test_preprocessed_3d_w_is_left_alone(self):
-        """The inheritance must not reach a W the caller already windowed.
-        No processing= here, so processor_type_x is None and nothing is
-        inherited; a 3-D W would also be excluded on its own."""
+        """A call without a window takes signals of three dimensions as rows that are built already."""
         x, y, w = self._triple(T=1000)
         xw = torch.from_numpy(x.reshape(200, 3, 5))
         yw = torch.from_numpy(y.reshape(200, 3, 5))
@@ -668,9 +592,7 @@ class TestThreeWayWindowAlignment:
     """
 
     WIN, STEP, DT, T = 2.0, 1.0, 0.1, 1200
-    X_PARAMS = {'window_size': WIN, 'step_size': STEP}
-    Y_PARAMS = {'window_size': WIN, 'step_size': STEP}
-    W_PARAMS = {'window_size': WIN, 'step_size': STEP}
+    WINDOW = {'window_size': WIN, 'step_size': STEP}
 
     @classmethod
     def _series(cls, gap, seed=0):
@@ -682,10 +604,9 @@ class TestThreeWayWindowAlignment:
         y = (0.8 * x + 0.4 * w + 0.5 * rng.standard_normal((cls.T, 1))).astype('float32')
         return t, x, y, w
 
-    @classmethod
-    def _proc(cls, t, **w):
-        return nmi.Processing(x='continuous', x_params=cls.X_PARAMS, x_time=t,
-                              y='continuous', y_params=cls.Y_PARAMS, y_time=t, **w)
+    @staticmethod
+    def _signals(t, x, y, w):
+        return nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=t), nmi.Categorical(w, timestamps=t)
 
     @staticmethod
     def _training():
@@ -697,8 +618,8 @@ class TestThreeWayWindowAlignment:
         two windows that the continuous X drops."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=3.0)
-        xy = create_dataset(nmi.Continuous(x, timestamps=t), **self.X_PARAMS)
-        wy = create_dataset(nmi.Categorical(w, timestamps=t), **self.W_PARAMS)
+        xy = create_dataset(nmi.Continuous(x, timestamps=t), **self.WINDOW)
+        wy = create_dataset(nmi.Categorical(w, timestamps=t), **self.WINDOW)
         tx = np.asarray(xy.window_times)
         tw = np.asarray(wy.window_times)
         assert len(tx) != len(tw), "fixture no longer produces a divergence"
@@ -710,17 +631,15 @@ class TestThreeWayWindowAlignment:
 
     def test_interaction_runs_when_validity_rules_differ(self):
         t, x, y, w = self._series(gap=3.0)
-        r = nmi.interaction_information(x, y, w,
-                                        processing=self._proc(t, w='categorical', w_params=self.W_PARAMS, w_time=t),
-                                        model=_MODEL, training=self._training(), n_workers=1, show_progress=False,
-                                        seed=0)
+        r = nmi.interaction_information(*self._signals(t, x, y, w), **self.WINDOW, model=_MODEL,
+                                        training=self._training(), n_workers=1, show_progress=False, seed=0)
         assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
 
     def test_conditional_runs_when_validity_rules_differ(self):
         t, x, y, w = self._series(gap=3.0)
-        r = nmi.conditional_mi(x, y, given=w,
-                               processing=self._proc(t, w='categorical', w_params=self.W_PARAMS, w_time=t),
-                               model=_MODEL, training=self._training(), n_workers=1, show_progress=False, seed=0)
+        xs, ys, ws = self._signals(t, x, y, w)
+        r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
+                               n_workers=1, show_progress=False, seed=0)
         assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
 
     def test_the_last_window_is_the_same_for_every_stream(self):
@@ -729,15 +648,14 @@ class TestThreeWayWindowAlignment:
         or truncate."""
         from neural_mi.data import create_dataset
         t, x, y, w = self._series(gap=0.0)
-        xy = create_dataset(nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=t), **self.X_PARAMS)
-        wy = create_dataset(nmi.Categorical(w, timestamps=t), nmi.Continuous(y, timestamps=t), **self.W_PARAMS)
+        xy = create_dataset(nmi.Continuous(x, timestamps=t), nmi.Continuous(y, timestamps=t), **self.WINDOW)
+        wy = create_dataset(nmi.Categorical(w, timestamps=t), nmi.Continuous(y, timestamps=t), **self.WINDOW)
         assert np.array_equal(xy.window_times, wy.window_times)
 
+        xs, ys, ws = self._signals(t, x, y, w)
         with _capture_warnings() as seen:
-            r = nmi.conditional_mi(x, y, given=w,
-                                   processing=self._proc(t, w='categorical', w_params=self.W_PARAMS, w_time=t),
-                                   model=_MODEL, training=self._training(), n_workers=1, show_progress=False,
-                                   seed=0)
+            r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
+                                   n_workers=1, show_progress=False, seed=0)
         assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
         assert not any('Truncating all three' in m for m in seen)
 
@@ -745,13 +663,10 @@ class TestThreeWayWindowAlignment:
         """When both pairings already agree the alignment must change nothing,
         so two identical runs stay bit-identical."""
         t, x, y, w = self._series(gap=0.0)
-        proc = nmi.Processing(x='continuous', x_params=self.Y_PARAMS, x_time=t,
-                              y='continuous', y_params=self.Y_PARAMS, y_time=t,
-                              w='categorical', w_params=self.W_PARAMS, w_time=t)
-        kw = dict(model=_MODEL, training=self._training(), n_workers=1,
-                  show_progress=False, seed=0)
-        a = nmi.conditional_mi(x, y, given=w, processing=proc, **kw)
-        b = nmi.conditional_mi(x, y, given=w, processing=proc, **kw)
+        xs, ys, ws = self._signals(t, x, y, w)
+        kw = dict(**self.WINDOW, model=_MODEL, training=self._training(), n_workers=1, show_progress=False, seed=0)
+        a = nmi.conditional_mi(xs, ys, given=ws, **kw)
+        b = nmi.conditional_mi(xs, ys, given=ws, **kw)
         assert a.mi_estimate == b.mi_estimate
 
 
@@ -800,14 +715,11 @@ class TestEarlyMergeFallback:
     def _run(self, quantity):
         t, x, w, spikes = self._spike_y_data()
         function = nmi.interaction_information if quantity == 'interaction' else nmi.conditional_mi
+        w = nmi.Continuous(w, sample_rate=10)
         signals = dict(w=w) if quantity == 'interaction' else dict(given=w)
         return function(
-            x, spikes, **signals,
-            processing=nmi.Processing(
-                x='continuous', y='spike', w='continuous', x_time=t,
-                x_params={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': 10},
-                y_params={'window_size': 1.0, 'step_size': 1.0, 'bin_size': 0.1},
-                w_params={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': 10}),
+            nmi.Continuous(x, timestamps=t, sample_rate=10), nmi.Spikes(spikes, bin_size=0.1), **signals,
+            window_size=1.0, step_size=1.0,
             model=_MODEL, training=Training(n_epochs=2, batch_size=64, shift_windows=True),
             show_progress=False, seed=0, n_workers=1,
         )

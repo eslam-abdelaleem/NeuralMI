@@ -654,24 +654,17 @@ def test_binned_spikes_unsorted_equal_sorted_through_run():
     shuffled, sorted_ = _shuffled_and_sorted(n=300)
     estimates = []
     for x in (shuffled, sorted_):
-        r = nmi.mi(x, x[::-1],
-                   processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
-                                              y='spike', y_params={'window_size': 1.0, 'bin_size': 0.1}),
-                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(x[::-1], bin_size=0.1), window_size=1.0, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         estimates.append(r.mi_estimate)
     assert estimates[0] == estimates[1]
 
 
-def test_spike_stream_sample_rate_is_an_unknown_setting(spike_data):
-    """A spike stream has no sample_rate, so it is reported as every other unknown processor setting."""
+def test_spikes_take_no_sample_rate(spike_data):
+    """A spike signal has no sample_rate, so nmi.Spikes refuses it as every other setting that it does not have."""
     import neural_mi as nmi
-    with pytest.raises(TypeError, match="A 'spike' stream has no setting `sample_rate`.*It is a setting of a "
-                                        "'continuous' and 'categorical' stream"):
-        nmi.mi(spike_data, spike_data,
-               processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'sample_rate': 1000.0}),
-               model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-               training=nmi.Training(n_epochs=1, patience=1), n_workers=1, show_progress=False)
+    with pytest.raises(TypeError, match=r"nmi.Spikes\(\) has no setting `sample_rate`. It is a setting of "
+                                        r"nmi.Continuous\(\) and of nmi.Categorical\(\)"):
+        nmi.Spikes(spike_data, sample_rate=1000.0)
 
 
 def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
@@ -742,7 +735,9 @@ def _run_with(params):
     x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, x[::-1], processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+        window = {key: params[key] for key in ('window_size', 'step_size') if key in params}
+        settings = {key: value for key, value in params.items() if key not in window}
+        nmi.mi(nmi.Spikes(x, **settings), nmi.Spikes(x[::-1], **settings), **window,
                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
     return _setting_warnings(caught)
@@ -770,40 +765,11 @@ def test_spike_setting_of_the_other_form_is_reported(route, name, value, reader_
     assert route({'window_size': 1.0, 'bin_size': 0.1}) == []
 
 
-# A time vector given for a spike stream
-_SPIKE_CLOCK_NOT_READ = "A time vector was given for a spike stream"
-
-
-def _spike_population():
-    rng = np.random.default_rng(0)
-    return [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
-
-
-def _run_spike_x(params, x_time):
+def test_spikes_take_no_timestamps():
+    """Spike times are their own clock, so a record of spikes has no timestamps."""
     import neural_mi as nmi
-    x = _spike_population()
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        result = nmi.mi(x, x[::-1],
-                        processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params,
-                                                   x_time=x_time),
-                        model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                        training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
-    return (torch.tensor(result.dataframe['mi_mean'].to_numpy()),
-            [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)])
-
-
-@pytest.mark.parametrize('route', [_run_spike_x], ids=['run'])
-@pytest.mark.parametrize('params', [{'window_size': 1.0}, {'window_size': 1.0, 'bin_size': 0.1}],
-                         ids=['spike times', 'binned'])
-def test_a_time_vector_of_a_spike_stream_is_reported_and_not_read(route, params):
-    """A spike stream is its own clock, because its values are the spike times. A time vector given for it
-    is reported once, and the stream is built as without it, in both forms of the processor."""
-    without, silent = route(params, None)
-    with_clock, said = route(params, np.arange(200) * 0.1)
-    assert silent == []
-    assert len(said) == 1
-    assert torch.equal(with_clock, without)
+    with pytest.raises(TypeError, match=r"nmi.Spikes\(\) has no setting `timestamps`"):
+        nmi.Spikes([np.array([0.1, 0.4])], timestamps=np.arange(2) * 0.1)
 
 
 class TestTrajectoryPlacesALabelAtItsTime:

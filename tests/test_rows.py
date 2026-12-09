@@ -86,21 +86,10 @@ class TestEveryBuilderRecordsItsRows:
         result, _ = _quiet(call, x, y)
         assert _recorded(result) == {expected}
 
-    def test_a_grid_puts_the_rows_one_step_apart(self):
+    def test_records_put_the_rows_one_step_apart(self):
         x, y = _series()
-        processing = nmi.Processing(x='continuous', y='continuous', x_params={'window_size': 1})
-        result, _ = _quiet(nmi.mi_rate, x, y, h=1, half_width=1, processing=processing)
+        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), h=1, half_width=1)
         assert _recorded(result) == {(1.0, 3.0)}
-
-    @pytest.mark.parametrize('x_params, message', [
-        ({'window_size': 4}, 'one time step wide'),
-        ({'window_size': 1, 'step_fraction': 0.5}, 'tile time'),
-    ], ids=['wide', 'overlapping'])
-    def test_a_grid_whose_rows_are_not_single_steps_is_refused(self, x_params, message):
-        x, y = _series()
-        processing = nmi.Processing(x='continuous', y='continuous', x_params=x_params)
-        with pytest.raises(ValueError, match=message):
-            _quiet(nmi.mi_rate, x, y, h=1, half_width=1, processing=processing)
 
     def test_rows_passed_in_built_are_not_known_to_be_in_time_order(self):
         rng = np.random.default_rng(1)
@@ -212,11 +201,11 @@ class TestOffsetQuantity:
         assert result.params['spec'] == spec and result.mode == 'estimate'
         assert _recorded(result) == {(2.0, 4.0)}
 
-    def test_processing_needs_the_stream_names_it_reads(self):
+    def test_records_of_any_name_go_onto_one_grid(self):
         x, y = _series()
-        with pytest.raises(ValueError, match="Name the streams 'x', 'y' and 'w'"):
-            nmi.offset_quantity({'a': x, 'b': y}, {'A': [('a', -1)], 'B': [('b', 0)]},
-                                processing=nmi.Processing(x='continuous', x_params={'window_size': 1}))
+        signals = {'a': nmi.Continuous(x), 'b': nmi.Continuous(y)}
+        result, _ = _quiet(nmi.offset_quantity, signals, {'A': [('a', -1)], 'B': [('b', 0)]})
+        assert _recorded(result) == {(1.0, 2.0)}
 
 
 class TestShiftingRowsAStrideThins:
@@ -281,8 +270,10 @@ class TestShiftingRowsAStrideThins:
         is short of a shifting row's reach. The rows move by whole samples either way, so both warn."""
         x, y = _series(605)
         training = nmi.Training(n_epochs=2, batch_size=16)
-        processing = nmi.Processing(x='continuous', x_params=params, y='continuous', y_params=params)
-        _, messages = _quiet(nmi.run, x, y, processing=processing, training=training)
+        window = {key: params[key] for key in ('window_size', 'step_size', 'step_fraction') if key in params}
+        clock = {key: value for key, value in params.items() if key not in window}
+        _, messages = _quiet(nmi.run, nmi.Continuous(x, **clock), nmi.Continuous(y, **clock), **window,
+                             training=training)
         assert any('Blocked split may leak' in m for m in messages)
 
     def test_a_block_of_rows_built_at_every_step_holds_one_span(self):

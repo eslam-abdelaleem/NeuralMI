@@ -87,11 +87,7 @@ def test_precision_mode_never_corrupts_unused_spike_slots(monkeypatch):
         return original(self, x_eval, y_eval, max_eval, **kwargs)
 
     monkeypatch.setattr(Trainer, 'evaluate', spy)
-    nmi.coding_precision(x, y, corruption_levels=[0.05, 0.3], corruption_method='noise', n_noise_draws=2,
-                         processing=nmi.Processing(x='spike', x_params={'window_size': 1.0}, y='spike'),
-                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=nmi.Training(n_epochs=1, batch_size=64, shift_windows=False),
-                         show_progress=False, seed=0, device='cpu')
+    nmi.coding_precision(nmi.Spikes(x), nmi.Spikes(y), corruption_levels=[0.05, 0.3], corruption_method='noise', n_noise_draws=2, window_size=1.0, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, batch_size=64, shift_windows=False), show_progress=False, seed=0, device='cpu')
     # The sweep scores the training partition, clean data first; the other calls are
     # the held-out evaluations made during training.
     sweep = [t for t in seen if t.shape == seen[-1].shape]

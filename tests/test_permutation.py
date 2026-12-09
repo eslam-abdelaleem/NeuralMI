@@ -257,14 +257,12 @@ class TestConditionalInteractionRawDeferredPermutation:
         x = rng.standard_normal((T, 1)).astype('float32')
         w = rng.integers(0, 4, size=(T, 1)).astype('int64')
         y = rng.standard_normal((T, 1)).astype('float32')
-        processing = nmi.Processing(x='continuous', x_params={'window_size': 20, 'step_size': 20},
-                                    y='continuous', w='categorical')
-        return x, y, w, processing
+        return nmi.Continuous(x), nmi.Continuous(y), nmi.Categorical(w)
 
     @pytest.mark.parametrize("mode", ['conditional', 'interaction'])
     def test_mixed_type_shift_windows_not_all_nan(self, mode):
-        x, y, w, processing = self._mixed()
-        res = _quantity(mode, x, y, w, processing=processing, model=self._MODEL_P,
+        x, y, w = self._mixed()
+        res = _quantity(mode, x, y, w, window_size=20, step_size=20, model=self._MODEL_P,
                         training=Training(n_epochs=2, patience=1, shift_windows=True, batch_size=32),
                         permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.get('null_distribution')
@@ -276,10 +274,7 @@ class TestConditionalInteractionRawDeferredPermutation:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        res = nmi.conditional_mi(x_spikes, y_spikes, given=w_spikes,
-                                 processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
-                                 model=self._MODEL_P, training=self._TRAINING_P,
-                                 permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
+        res = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=self._MODEL_P, training=self._TRAINING_P, permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False)
         null = res.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)
@@ -357,24 +352,14 @@ class TestSpikePermutationShuffle:
         # no_spike_value is pinned: the test needs a real estimate for the null
         # to sit below, and the signal that survives the spike representation
         # depends on the padding sentinel.
-        r = nmi.mi(x_spikes, y_spikes,
-                   processing=nmi.Processing(x='spike', x_params={'window_size': 0.05,
-                                                           'no_spike_value': -1.0}),
-                   model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                   training=Training(n_epochs=15, patience=5, batch_size=32),
-                   permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1,
-                   show_progress=False, seed=0)
+        r = nmi.mi(nmi.Spikes(x_spikes, no_spike_value=-1.0), nmi.Spikes(y_spikes, no_spike_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
         null_mean = np.nanmean(r.get('null_distribution'))
         assert null_mean < r.mi_estimate - 0.02, (null_mean, r.mi_estimate)
 
     def test_block_shuffle_end_to_end(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
-        r = nmi.mi(x_spikes, y_spikes, processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
-                   model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                   training=Training(n_epochs=2, patience=1),
-                   permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1,
-                   show_progress=False, seed=0)
+        r = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1), permutation=nmi.Permutation(n_permutations=2, shuffle_method='block'), n_workers=1, show_progress=False, seed=0)
         null = r.get('null_distribution')
         assert len(null) == 2
         assert not all(np.isnan(v) for v in null)

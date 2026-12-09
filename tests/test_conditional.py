@@ -1,6 +1,5 @@
 # tests/test_conditional.py
 """Tests for the conditional mutual information analysis mode."""
-import dataclasses
 import pytest
 import numpy as np
 import torch
@@ -141,14 +140,7 @@ class TestConditionalMICategoricalW:
         """Each categorical encoding must produce a valid CMI estimate, not a shape error."""
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=50, window_size=10)
         window_size = 10
-        results = nmi.conditional_mi(
-            x_raw, y_raw, given=w_raw,
-            processing=nmi.Processing(
-                x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                y='continuous', y_params={'window_size': window_size, 'step_size': window_size}, w='categorical', w_params={'window_size': window_size, 'step_size': window_size,
-                                    'encoding': encoding}
-            ),
-            split=nmi.Split(mode='random'), model=_MODEL, training=_TRAINING, n_workers=1)
+        results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(mode='random'), model=_MODEL, training=_TRAINING, n_workers=1)
         assert np.isfinite(results.mi_estimate)
 
     @pytest.mark.slow
@@ -180,22 +172,17 @@ class TestConditionalMICategoricalW:
         # reaches shift_windows, so leaving it at its default for the mode='estimate'
         # call would make `raw` and `conditioned` trained under different dynamics.
         training = Training(n_epochs=40, patience=15, shift_windows=False)
-        processing = nmi.Processing(
-            x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-            y='continuous', y_params={'window_size': window_size, 'step_size': window_size},
-        )
 
         raw_estimates, conditioned_estimates = [], []
         for run_seed in range(3):
             raw = nmi.mi(
-                x_raw, y_raw, processing=processing, split=nmi.Split(mode='random'), model=model,
-                training=training, n_workers=1, seed=run_seed, show_progress=False)
-            conditioned = nmi.conditional_mi(
-                x_raw, y_raw, given=w_raw,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size,
-                                        'encoding': encoding}),
+                nmi.Continuous(x_raw), nmi.Continuous(y_raw), window_size=window_size, step_size=window_size,
                 split=nmi.Split(mode='random'), model=model, training=training, n_workers=1, seed=run_seed,
                 show_progress=False)
+            conditioned = nmi.conditional_mi(
+                nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding=encoding),
+                window_size=window_size, step_size=window_size, split=nmi.Split(mode='random'), model=model,
+                training=training, n_workers=1, seed=run_seed, show_progress=False)
             raw_estimates.append(raw.mi_estimate)
             conditioned_estimates.append(conditioned.mi_estimate)
 
@@ -224,16 +211,13 @@ class TestConditionalShiftWindows:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 1).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         import warnings
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.conditional_mi(
-                x, y, given=w,
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
 
@@ -248,12 +232,9 @@ class TestConditionalShiftWindows:
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.conditional_mi(
-            x, y, given=w,
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
+            step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
         details = _components(results)
@@ -283,14 +264,12 @@ class TestConditionalShiftWindowsRigorous:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 1).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         import warnings
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             nmi.conditional_mi(
-                x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4)),
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
+                nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
+                rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
                 training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
                 seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
@@ -307,11 +286,9 @@ class TestConditionalShiftWindowsRigorous:
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.conditional_mi(
-            x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4)),
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
+            rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=10, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
@@ -348,15 +325,12 @@ class TestConditionalShiftWindowsCategorical:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randint(0, 5, size=(3000, 1)).astype('int64')
         window_size = 20
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
-                x, y, given=w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Categorical(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -373,34 +347,15 @@ class TestConditionalShiftWindowsCategorical:
         x = np.random.randint(0, 4, size=(T, 1)).astype('int64')
         y = np.random.randn(T, 2).astype('float32')
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.conditional_mi(
-            x, y, given=w,
-            processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
+            nmi.Categorical(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
+            step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
         assert abs(results.mi_estimate) < 0.3, (
             f"CMI should be near zero when W=X exactly (categorical), got {results.mi_estimate:.3f}"
         )
-
-    def test_mismatched_window_size_raises_clear_error(self):
-        """A W whose window_size differs from X's is refused: the streams of
-        one quantity share one grid."""
-        np.random.seed(0)
-        x = np.random.randint(0, 3, size=(2000, 1)).astype('int64')
-        y = np.random.randn(2000, 2).astype('float32')
-        w = np.random.randint(0, 5, size=(2000, 1)).astype('int64')
-        processing = nmi.Processing(x='categorical', x_params={'window_size': 20, 'step_size': 20},
-                                    y='continuous', y_params={'window_size': 20, 'step_size': 20})
-        with pytest.raises(ValueError, match="window_size"):
-            nmi.conditional_mi(
-                x, y, given=w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': 10, 'step_size': 10}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
 
 
 class TestConditionalShiftWindowsMixedTypes:
@@ -415,15 +370,12 @@ class TestConditionalShiftWindowsMixedTypes:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randint(0, 4, size=(3000, 1)).astype('int64')
         window_size = 20
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
-                x, y, given=w,
-                processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -436,15 +388,12 @@ class TestConditionalShiftWindowsMixedTypes:
         y = np.random.randn(3000, 2).astype('float32')
         w = np.random.randn(3000, 2).astype('float32')
         window_size = 20
-        processing = nmi.Processing(x='categorical', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(
-                x, y, given=w,
-                processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+                nmi.Categorical(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=window_size,
+                step_size=window_size, training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -465,12 +414,9 @@ class TestConditionalShiftWindowsMixedTypes:
         x = labels.astype('float32')
         w = labels.astype('int64')
         y = np.random.randn(T, 2).astype('float32')
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.conditional_mi(
-            x, y, given=w,
-            processing=dataclasses.replace(processing, w='categorical', w_params={'window_size': window_size, 'step_size': window_size,
-                                                        'encoding': 'full_trajectory'}),
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Categorical(w, encoding='full_trajectory'),
+            window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
             show_progress=False, seed=0)
@@ -499,12 +445,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.conditional_mi(
-                x_spikes, y_spikes, given=w_spikes,
-                processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-                model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-                training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-                seed=0)
+            r = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
         assert not msgs, f"Did not expect a shift_windows warning; got: {msgs}"
         assert np.isfinite(r.mi_estimate)
@@ -519,12 +460,7 @@ class TestConditionalShiftingSpikes:
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes = [s.copy() for s in x_spikes]  # exact copy of X
-        results = nmi.conditional_mi(
-            x_spikes, y_spikes, given=w_spikes,
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1,
-            show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=60, patience=10, batch_size=32, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
@@ -545,12 +481,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(
-            x_spikes, y_spikes, given=w_spikes, rigorous=Rigorous(gamma_range=range(1, 4)),
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
-            seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -561,12 +492,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(
-            x_spikes, y_spikes, given=w_spikes,
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False,
-            seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False), n_workers=1, show_progress=False, seed=0)
         assert np.isfinite(results.mi_estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
@@ -578,12 +504,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(
-            x_spikes, y_spikes, given=w_spikes, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}, w='spike', w_params={'window_size': 0.05}),
-            model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-            training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1,
-            show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(n_epochs=2, patience=1, shift_windows=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -596,19 +517,16 @@ class TestSpikePairWithARegularW:
     @staticmethod
     def _streams():
         rng = np.random.default_rng(0)
-        x = [np.sort(rng.uniform(0, 60, 300)) for _ in range(3)]
-        y = [np.sort(rng.uniform(0, 60, 300)) for _ in range(3)]
-        w = rng.standard_normal((6000, 2)).astype('float32')
-        processing = nmi.Processing(x='spike', x_params={'window_size': 0.5},
-                                    y='spike', y_params={'window_size': 0.5},
-                                    w='continuous', w_params={'sample_rate': 100.0},
-                                    w_time=np.arange(6000) / 100.0)
-        return x, y, w, processing
+        x = nmi.Spikes([np.sort(rng.uniform(0, 60, 300)) for _ in range(3)])
+        y = nmi.Spikes([np.sort(rng.uniform(0, 60, 300)) for _ in range(3)])
+        w = nmi.Continuous(rng.standard_normal((6000, 2)).astype('float32'), sample_rate=100.0,
+                           timestamps=np.arange(6000) / 100.0)
+        return x, y, w
 
     @pytest.mark.parametrize('shift', [True, False])
     def test_the_terms_read_one_grid(self, shift):
-        x, y, w, processing = self._streams()
-        result = nmi.conditional_mi(x, y, given=w, processing=processing,
+        x, y, w = self._streams()
+        result = nmi.conditional_mi(x, y, given=w, window_size=0.5,
                                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                                     training=Training(n_epochs=1, batch_size=32, shift_windows=shift),
                                     show_progress=False, seed=0)
@@ -616,8 +534,8 @@ class TestSpikePairWithARegularW:
 
     def test_ksg_reads_the_pair(self):
         """KSG reads each part of the pair as it is, so spike slots and samples need no common layout."""
-        x, y, w, processing = self._streams()
-        result = nmi.conditional_mi(x, y, given=w, processing=processing, estimator=nmi.Estimator(name='ksg'),
+        x, y, w = self._streams()
+        result = nmi.conditional_mi(x, y, given=w, window_size=0.5, estimator=nmi.Estimator(name='ksg'),
                                     show_progress=False)
         assert np.isfinite(result.mi_estimate)
 
@@ -653,20 +571,16 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, shift_window
     spikes = [np.sort(rng.uniform(t[0], t[-1], rng.poisson(8.0 * (t[-1] - t[0]))))
               for _ in range(6)]
 
-    win = {'window_size': 1.0, 'step_fraction': 0.5}
-    cont = dict(win)
-
+    signals = (nmi.Continuous(pos, timestamps=t), nmi.Spikes(spikes), nmi.Categorical(direction, timestamps=t))
     kwargs = dict(
-        processing=nmi.Processing(x='continuous', x_params=cont, x_time=t,
-                                  y='spike', y_params=win,
-                                  w='categorical', w_params=win, w_time=t),
+        window_size=1.0, step_fraction=0.5,
         model=_MODEL,
         training=Training(n_epochs=2, learning_rate=1e-3, batch_size=32,
                           patience=1, shift_windows=shift_windows),
         n_workers=1, seed=0, show_progress=False,
     )
-    result = (nmi.conditional_mi(pos, spikes, given=direction, **kwargs) if mode == 'conditional'
-              else nmi.interaction_information(pos, spikes, direction, **kwargs))
+    result = (nmi.conditional_mi(signals[0], signals[1], given=signals[2], **kwargs) if mode == 'conditional'
+              else nmi.interaction_information(*signals, **kwargs))
 
     assert result.mi_estimate is not None
     assert np.isfinite(result.mi_estimate)
@@ -695,16 +609,11 @@ class TestThirdStreamSharesTheGrid:
 
     def _run(self, mode, x, y, w, t, w_rate):
         function = nmi.conditional_mi if mode == 'conditional' else nmi.interaction_information
+        w = nmi.Categorical(w, timestamps=t, sample_rate=w_rate, encoding='full_trajectory')
         signals = dict(given=w) if mode == 'conditional' else dict(w=w)
         return function(
-            x, y, **signals,
-            processing=nmi.Processing(
-                x='continuous', y='continuous', w='categorical',
-                x_time=self._x_time, y_time=t, w_time=t,
-                x_params={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': 10},
-                y_params={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': 10},
-                w_params={'window_size': 1.0, 'step_size': 1.0, 'sample_rate': w_rate,
-                          'encoding': 'full_trajectory'}),
+            nmi.Continuous(x, timestamps=self._x_time, sample_rate=10), nmi.Continuous(y, timestamps=t, sample_rate=10),
+            **signals, window_size=1.0, step_size=1.0,
             model=Model(embedding_dim=4, hidden_dim=32),
             training=Training(n_epochs=3, batch_size=128, shift_windows=False),
             show_progress=False, seed=0, n_workers=1,
@@ -764,15 +673,8 @@ class TestLegsShareOneShift:
 
         shift_mod.WindowShifter.random_shift = spy
         try:
-            nmi.conditional_mi(x, y, given=w,
-                               processing=nmi.Processing(
-                        x='continuous', y='continuous',
-                        x_params={'window_size': 10, 'step_size': 10},
-                        y_params={'window_size': 10, 'step_size': 10}, w='continuous', w_params={'window_size': 10, 'step_size': 10}),
-                               model=Model(embedding_dim=4, hidden_dim=32),
-                               training=Training(n_epochs=6, batch_size=64, patience=99,
-                                      shift_windows=True),
-                               show_progress=False, seed=0, n_workers=1)
+            nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), window_size=10, step_size=10, model=Model(embedding_dim=4, hidden_dim=32), training=Training(n_epochs=6, batch_size=64, patience=99,
+                                      shift_windows=True), show_progress=False, seed=0, n_workers=1)
         finally:
             shift_mod.WindowShifter.random_shift = real
 

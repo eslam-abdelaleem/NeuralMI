@@ -224,7 +224,9 @@ class TestTheRowsPartOfTheCheck:
         spikes = [np.sort(rng.uniform(0, 20, 400)) for _ in range(3)]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(spikes, spikes, processing=nmi.Processing(x='spike', x_params=params),
+            window = {key: params[key] for key in ('window_size', 'step_size') if key in params}
+            settings = {key: value for key, value in params.items() if key not in window}
+            nmi.mi(nmi.Spikes(spikes, **settings), nmi.Spikes(spikes, **settings), **window,
                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling=input_scaling),
                    training=nmi.Training(n_epochs=1, shift_windows=False), show_progress=False, seed=0)
         return [str(w.message) for w in caught if 'typical scale' in str(w.message)]
@@ -256,9 +258,7 @@ class TestTheRowsPartOfTheCheck:
         spikes = [np.sort(rng.uniform(0, 20, 400)) for _ in range(3)]
         with warnings.catch_warnings(record=True) as caught, caplog.at_level(logging.INFO, logger='neural_mi'):
             warnings.simplefilter('always')
-            nmi.mi(spikes, spikes, processing=nmi.Processing(x='spike', x_params={'window_size': 0.01}),
-                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
-                   training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+            nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'), training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
         assert any('spike times within each window' in str(w.message) for w in caught)
         assert 'their scale is x ' in caplog.text
 

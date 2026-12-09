@@ -113,10 +113,9 @@ class TestSettingsResolvedOnce:
         rng = np.random.default_rng(0)
         x, y = rng.standard_normal((600, 1)), rng.standard_normal((600, 1))
         w = rng.integers(0, 3, (600, 1))
-        processing = nmi.Processing(x='continuous', x_params={'window_size': 10}, y='continuous',
-                                    w='categorical', w_params={'encoding': 'probability'})
-        nmi.interaction_information(x, y, w, processing=processing, estimator=nmi.Estimator(name='ksg'),
-                                    show_progress=False)
+        nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y),
+                                    nmi.Categorical(w, encoding='probability'), window_size=10,
+                                    estimator=nmi.Estimator(name='ksg'), show_progress=False)
         assert seen[0]['w'].params['encoding'] == 'probability'
 
     @pytest.mark.parametrize('key, value', [('window_size', 20), ('step_size', 5)])
@@ -173,13 +172,11 @@ class TestMovingRows:
 def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 100, 400))]
-    processing = nmi.Processing(x='spike', x_params={'window_size': 0.1, 'bin_size': 0.1,
-                                                     'drop_empty_windows': True})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
-            nmi.active_information_storage(spikes, k=2, processing=processing, estimator=nmi.Estimator(name='ksg'),
-                                           show_progress=False)
+            nmi.active_information_storage(nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), k=2,
+                                           estimator=nmi.Estimator(name='ksg'), show_progress=False)
         except Exception:
             pass
     assert any("drop_empty_windows=True has no effect on stream 'x' here" in str(w.message) for w in caught)
@@ -255,8 +252,9 @@ class TestAWindowContainsEverySampleStampedInsideIt:
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
         x, params, _ = self._plan()
-        nmi.mi(x, x, processing=nmi.Processing(x='continuous', x_params=params),
-               estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        signal = nmi.Continuous(x, sample_rate=params['sample_rate'])
+        nmi.mi(signal, signal, window_size=params['window_size'], estimator=nmi.Estimator(name='ksg'),
+               show_progress=False)
         assert widths and set(widths) == {13}
 
     def test_the_unfold_route_says_how_many_samples_a_window_takes(self, caplog):
@@ -399,10 +397,8 @@ class TestCreateDatasetReturnsTheRowsOfRun:
             seen.append(built)
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
-        processing = nmi.Processing(x=kind_x, x_params=params_x, x_time=time_x, y=kind_y, y_params=params_y,
-                                    y_time=time_y)
-        nmi.mi(x, y, processing=processing, estimator=nmi.Estimator(name='ksg'),
-               training=nmi.Training(shift_windows=shift), show_progress=False)
+        nmi.mi(_record(kind_x, x, time_x, params_x), _record(kind_y, y, time_y, params_y), **window,
+               estimator=nmi.Estimator(name='ksg'), training=nmi.Training(shift_windows=shift), show_progress=False)
         assert seen
         for built in seen:
             n = len(built['times'])

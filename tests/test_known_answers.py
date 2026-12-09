@@ -100,11 +100,8 @@ class TestAWThatStartsLate:
     def test_spike_trains_read_no_conditional_information(self):
         x, y, _ = nmi.generators.generate_spike_pair(n_windows=400, window_size=1.0, coding='count', seed=0)
         w = [s[s >= 40.0] for s in x]
-        p = {'window_size': 1.0}
-        r = _quiet(nmi.conditional_mi, x, y, given=w, seed=0,
-                   sweep_grid={'run_id': range(3)},
-                   processing=nmi.Processing(x='spike', x_params=p, y='spike', y_params=p,
-                                             w='spike', w_params=p))
+        r = _quiet(nmi.conditional_mi, nmi.Spikes(x), nmi.Spikes(y), given=nmi.Spikes(w), window_size=1.0, seed=0,
+                   sweep_grid={'run_id': range(3)})
         components = r.dataframe.iloc[0]
         assert components['mi_w_y_mean'] > 0.5                         # X, and so W, says much about Y
         assert abs(r.mi_estimate) < 0.15
@@ -117,11 +114,10 @@ class TestAWThatStartsLate:
         data = g.sample(12000, seed=0)
         t = np.arange(12000) / 100.0
         late = t >= 40.0
-        p = {'window_size': 0.05, 'sample_rate': 100.0}
-        r = _quiet(nmi.conditional_mi, data['x'], data['y'], given=data['x'][late],
-                   estimator=nmi.Estimator(name='ksg'), seed=0,
-                   processing=nmi.Processing(x='continuous', x_params=p, y='continuous', y_params=p,
-                                             w='continuous', w_params=p, x_time=t, y_time=t, w_time=t[late]))
+        r = _quiet(nmi.conditional_mi, nmi.Continuous(data['x'], timestamps=t, sample_rate=100.0),
+                   nmi.Continuous(data['y'], timestamps=t, sample_rate=100.0),
+                   given=nmi.Continuous(data['x'][late], timestamps=t[late], sample_rate=100.0), window_size=0.05,
+                   estimator=nmi.Estimator(name='ksg'), seed=0)
         components = r.dataframe.iloc[0]
         assert components['mi_w_y_mean'] > 0.1
         assert abs(components['mi_xw_y_mean'] - components['mi_w_y_mean']) < 0.01
@@ -131,16 +127,6 @@ class TestAWWindowUnlikeX:
     """I(X[-4..0]; Y[0] | W[-9..-1]) on a Gaussian with an exact answer: W's window is not X's."""
     _model = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, d=2, phi=0.7, coupling=2.0, seed=0)
     _spec = {'A': [('x', s) for s in range(-4, 1)], 'B': [('y', 0)], 'C': [('w', s) for s in range(-9, 0)]}
-
-    def test_run_refuses_a_processor_window_unlike_xs(self):
-        """One grid has one window and one step, so run() cannot place W's window of its own."""
-        data = self._model.sample(2000, seed=0)
-        with pytest.raises(ValueError, match="Stream 'w' asks for window_size=.* share one grid"):
-            nmi.conditional_mi(data['x'], data['y'], given=data['w'],
-                               processing=nmi.Processing(x='continuous', x_params={'window_size': 5},
-                                              y='continuous', y_params={'window_size': 5},
-                                              w='continuous', w_params={'window_size': 9}),
-                               show_progress=False)
 
     @pytest.mark.slow
     def test_offset_quantity_places_it_and_reads_the_exact_value(self):
@@ -155,9 +141,7 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
     together. The process is stationary, so the exact block MI holds at every placement."""
     g = LatentGaussian.shared(dims={'x': 2, 'y': 2}, d=1, phi=0.9, coupling=1.0, seed=0)
     data = g.sample(3000 * 8, seed=0)
-    p = {'window_size': 5, 'step_size': 8}
-    r = _quiet(nmi.run, data['x'], data['y'], seed=0,
-               processing=nmi.Processing(x='continuous', x_params=p, y='continuous', y_params=p))
+    r = _quiet(nmi.run, data['x'], data['y'], window_size=5, step_size=8, seed=0)
     exact = g.block_mi(5)
     assert abs(r.mi_estimate - exact) < 0.25 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
 

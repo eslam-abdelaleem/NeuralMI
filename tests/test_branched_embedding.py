@@ -4,7 +4,6 @@ conditioning set has a window length of its own (mi_rate, instantaneous_exchange
 
 Ground truth is the exact Gaussian log-det formula in its conditional form.
 """
-import dataclasses
 import numpy as np
 import pytest
 import torch
@@ -350,25 +349,6 @@ class TestPairUnderShiftWindows:
     one offset per epoch moves every stream, so the two parts of the pair
     move together and both terms read the same rows."""
 
-    @pytest.mark.parametrize('w_params, key', [({'window_size': 8, 'step_size': 8}, 'window_size'),
-                                               ({'window_size': 20, 'step_size': 10}, 'step_size')])
-    def test_a_c_window_or_step_unlike_x_is_refused(self, w_params, key):
-        """A C with a window or step of its own would put C on a grid of its
-        own, so the two terms would read different rows."""
-        np.random.seed(0)
-        T = 3000
-        x = np.random.randn(T, 2).astype('float32')
-        c = np.random.randn(T, 1).astype('float32')
-        y = np.random.randn(T, 2).astype('float32')
-        processing = nmi.Processing(x='continuous', x_params={'window_size': 20, 'step_size': 20},
-                                    y='continuous', y_params={'window_size': 20, 'step_size': 20})
-        with pytest.raises(ValueError, match=f"Stream 'w' asks for {key}=.* The streams of one quantity "
-                                             f"share one grid"):
-            nmi.conditional_mi(
-                x, y, given=c, processing=dataclasses.replace(processing, w='continuous', w_params=w_params),
-                model=_DB_MODEL, training=Training(n_epochs=2, patience=1, shift_windows=True), n_workers=1,
-                show_progress=False, seed=0)
-
     def test_c_equal_to_x_gives_near_zero_cmi_under_shift(self):
         """C as an exact copy of X carries no information beyond X, so
         I(X,C;Y) should closely match I(C;Y) and CMI should be near zero with
@@ -380,13 +360,11 @@ class TestPairUnderShiftWindows:
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
         c = x.copy()  # an exact copy of X: no information beyond X
-        processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                                    y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
         results = nmi.conditional_mi(
-            x, y, given=c,
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=_DB_MODEL, training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True),
-            n_workers=1, show_progress=False, seed=0)
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c), window_size=window_size,
+            step_size=window_size, model=_DB_MODEL,
+            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True), n_workers=1,
+            show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
@@ -406,11 +384,9 @@ class TestPairUnderShiftWindows:
         x = np.random.randn(T, 2).astype('float32')
         c = np.random.randn(T, 1).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
-        processing = nmi.Processing(x='continuous', x_params={'window_size': 20, 'step_size': 20},
-                                    y='continuous', y_params={'window_size': 20, 'step_size': 20})
         result = nmi.conditional_mi(
-            x, y, given=c, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': 20, 'step_size': 20}),
+            nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c),
+            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=20, step_size=20,
             model=_DB_MODEL, training=Training(n_epochs=1, patience=1, shift_windows=True, min_reliable_samples=1),
             n_workers=1, show_progress=False, seed=0)
         assert result.details[0]['trainings'].shape[0] == 6

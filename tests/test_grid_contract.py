@@ -25,7 +25,7 @@ XS = _rng.normal(size=(1200, 2)).cumsum(0) * 0.1
 YS = np.roll(XS, 1, axis=0) + 0.3 * _rng.normal(size=(1200, 2))
 XL = _rng.normal(size=(3000, 2)).cumsum(0) * 0.1
 YL = np.roll(XL, 1, axis=0) + 0.3 * _rng.normal(size=(3000, 2))
-WINDOWED = {'processing': nmi.Processing(x='continuous', x_params={'window_size': 6, 'step_size': 3})}
+WINDOWED = {'window_size': 6, 'step_size': 3}
 
 BASE = {'model': {'hidden_dim': 16, 'embedding_dim': 8},
         'training': {'n_epochs': 3, 'batch_size': 64, 'patience': 100},

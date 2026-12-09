@@ -594,17 +594,10 @@ class TestPerSideEncoders:
              + 0.4 * rng.standard_normal((500, 3))).astype(np.float32)
         return x, y
 
-    @staticmethod
-    def _windowed():
-        from neural_mi import Processing
-        return Processing(x='continuous', y='continuous',
-                          x_params={'window_size': 10, 'step_size': 10},
-                          y_params={'window_size': 10, 'step_size': 10})
-
     def _go(self, model):
         from neural_mi import Training
         x, y = self._pair()
-        return nmi.mi(x, y, model=model, processing=self._windowed(), training=Training(n_epochs=2), n_workers=1,
+        return nmi.mi(x, y, window_size=10, step_size=10, model=model, training=Training(n_epochs=2), n_workers=1,
                       show_progress=False)
 
     def test_the_two_sides_take_different_architectures(self):

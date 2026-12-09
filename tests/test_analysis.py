@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
-from neural_mi import Model, Training, Processing, Split
+from neural_mi import Model, Training, Split
 import torch
 from unittest.mock import patch
 from neural_mi.analysis.estimate import pair_plan
@@ -36,10 +36,10 @@ def test_run_lag_mode(processor_type):
         lag_range = np.arange(-0.05, 0.06, 0.01)
         processor_params = {'window_size': 0.1, 'max_spikes_per_window': 10} # Added max_spikes for robustness
 
+    record = {'continuous': nmi.Continuous, 'categorical': nmi.Categorical, 'spike': nmi.Spikes}[processor_type]
+    settings = {key: value for key, value in processor_params.items() if key != 'window_size'}
     results = nmi.mi(
-        x_data, y_data,
-        processing=Processing(x=processor_type, x_params=processor_params,
-                              y=processor_type, y_params=processor_params),
+        record(x_data, **settings), record(y_data, **settings), window_size=processor_params['window_size'],
         sweep_grid={'run_id': range(2)}, model=MODEL_TEST, training=TRAINING_TEST, lag=lag_range, n_workers=1,
         seed=42)
 
@@ -51,12 +51,10 @@ def test_run_lag_mode(processor_type):
 
 
 class TestLagRecoversKnownLag:
-    """A list of lags must find the lag it was given, both with and without an
-    explicit processing= argument.
+    """A list of lags must find the lag it was given, for rows given as they are and for windows of one sample.
 
-    With raw arrays and no processing=, the data must still be shifted by
-    each lag: a flat profile would mean every lag saw the unshifted data. The
-    recovered peak is checked in both cases.
+    With rows given as they are, the data must still be shifted by each lag. A flat profile would mean that every
+    lag saw the unshifted data. The recovered peak is checked in both cases.
     """
 
     TRUE_LAG = 20
@@ -74,8 +72,8 @@ class TestLagRecoversKnownLag:
         return {int(a): float(b) for a, b in zip(df['lag'], df['mi_mean'])}, exact
 
     @pytest.mark.slow
-    def test_recovers_known_lag_without_processing(self):
-        """Raw arrays, no processing=: each lag still shifts the data."""
+    def test_recovers_known_lag_of_rows_given_as_they_are(self):
+        """Rows given as they are: each lag still shifts the data."""
         prof, _ = self._profile()
         peak = max(prof, key=prof.get)
         assert peak == self.TRUE_LAG, f"peak at {peak}, expected {self.TRUE_LAG}: {prof}"
@@ -85,11 +83,8 @@ class TestLagRecoversKnownLag:
             f"like: {prof}")
 
     @pytest.mark.slow
-    def test_recovers_known_lag_with_processing(self):
-        prof, _ = self._profile(
-            processing=Processing(x='continuous', y='continuous',
-                                  x_params={'window_size': 1, 'step_size': 1},
-                                  y_params={'window_size': 1, 'step_size': 1}))
+    def test_recovers_known_lag_with_windows_of_one_sample(self):
+        prof, _ = self._profile(window_size=1, step_size=1)
         peak = max(prof, key=prof.get)
         assert peak == self.TRUE_LAG, f"peak at {peak}, expected {self.TRUE_LAG}: {prof}"
 
@@ -103,11 +98,10 @@ class TestLagShiftWindows:
         np.random.seed(0)
         x = np.random.randn(2000, 2).astype('float32')
         y = np.random.randn(2000, 2).astype('float32')
-        proc = Processing(x='continuous', x_params={'window_size': 10, 'step_size': 10},
-                          y='continuous', y_params={'window_size': 10, 'step_size': 10})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(x, y, lag=range(-2, 3), processing=proc, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+            nmi.mi(nmi.Continuous(x), nmi.Continuous(y), lag=range(-2, 3), window_size=10, step_size=10,
+                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                    training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1, show_progress=False,
                    seed=0)
         msgs = [str(w.message) for w in caught if 'shift_windows' in str(w.message)]
@@ -120,10 +114,8 @@ class TestLagShiftWindows:
         T, window_size = 2000, 10
         x = np.random.randn(T, 2).astype('float32')
         y = np.random.randn(T, 2).astype('float32')
-        proc = Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                          y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
-        results = nmi.mi(x, y, lag=range(0, 1), processing=proc,
-                         model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+        results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), lag=range(0, 1), window_size=window_size,
+                         step_size=window_size, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                          training=Training(n_epochs=1, patience=1, shift_windows=True), n_workers=1,
                          show_progress=False, seed=0)
         # Canonical column name, shared with every other mode (task.py's).

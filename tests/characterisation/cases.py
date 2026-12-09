@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import numpy as np
 
 import neural_mi as nmi
-from neural_mi import (Model, Output, Processing, Rigorous, Split, Training)
+from neural_mi import (Model, Output, Rigorous, Split, Training)
 
 CASES = {}
 
@@ -67,16 +67,14 @@ def _ksg(**more):
     return dict(estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False, **more)
 
 
-def _windows(size, **more):
-    return Processing(x='continuous', x_params={'window_size': size, **more})
+def _spike_times(spikes):
+    """Spike times kept in windows of 2 s, up to 12 spikes in a window."""
+    return nmi.Spikes(spikes, max_spikes_per_window=12)
 
 
-def _spike_times():
-    return Processing(x='spike', x_params={'window_size': 2.0, 'max_spikes_per_window': 12})
-
-
-def _spike_bins():
-    return Processing(x='spike', x_params={'window_size': 2.0, 'bin_size': 0.25})
+def _spike_bins(spikes):
+    """Spike counts in bins of 0.25 s."""
+    return nmi.Spikes(spikes, bin_size=0.25)
 
 
 def _ladder(**more):
@@ -106,19 +104,19 @@ def estimate_smile():
 @case
 def estimate_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8), **_fast())
+    return nmi.mi(d.x, d.y, window_size=8, **_fast())
 
 
 @case
 def estimate_windows_with_step():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8, step_size=4), **_fast())
+    return nmi.mi(d.x, d.y, window_size=8, step_size=4, **_fast())
 
 
 @case
 def estimate_shifting_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8), **_fast(training=_training(shift_windows=True)))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(training=_training(shift_windows=True)))
 
 
 @case
@@ -127,22 +125,20 @@ def estimate_late_y_stream():
     time that starts where Y starts."""
     d = _data()
     t = np.arange(len(d.x), dtype=float)
-    processing = Processing(x='continuous', x_params={'window_size': 8},
-                            y='continuous', y_params={'window_size': 8},
-                            x_time=t, y_time=t + 50.5)
-    return nmi.mi(d.x, d.y, processing=processing, **_fast())
+    return nmi.mi(nmi.Continuous(d.x, timestamps=t), nmi.Continuous(d.y, timestamps=t + 50.5), window_size=8,
+                  **_fast())
 
 
 @case
 def estimate_gru_on_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8), **_fast(model=_model(embedding_model='gru')))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(embedding_model='gru')))
 
 
 @case
 def estimate_cnn_on_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8), **_fast(model=_model(embedding_model='cnn')))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(embedding_model='cnn')))
 
 
 @case
@@ -166,50 +162,47 @@ def estimate_variational():
 @case
 def estimate_decoder():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8), **_fast(model=_model(use_decoder=True)))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(use_decoder=True)))
 
 
 @case
 def estimate_spike_times_deepsets():
     d = _data()
-    return nmi.mi(d.spikes_x, d.spikes_y, processing=_spike_times(),
+    return nmi.mi(_spike_times(d.spikes_x), _spike_times(d.spikes_y), window_size=2.0,
                   **_fast(model=_model(embedding_model='deepsets')))
 
 
 @case
 def estimate_spike_times_shifting():
     d = _data()
-    return nmi.mi(d.spikes_x, d.spikes_y, processing=_spike_times(),
+    return nmi.mi(_spike_times(d.spikes_x), _spike_times(d.spikes_y), window_size=2.0,
                   **_fast(model=_model(embedding_model='deepsets'), training=_training(shift_windows=True)))
 
 
 @case
 def estimate_binned_spikes():
     d = _data()
-    return nmi.mi(d.spikes_x, d.spikes_y, processing=_spike_bins(), **_fast())
+    return nmi.mi(_spike_bins(d.spikes_x), _spike_bins(d.spikes_y), window_size=2.0, **_fast())
 
 
 @case
 def estimate_binned_spikes_shifting():
     d = _data()
-    return nmi.mi(d.spikes_x, d.spikes_y, processing=_spike_bins(),
+    return nmi.mi(_spike_bins(d.spikes_x), _spike_bins(d.spikes_y), window_size=2.0,
                   **_fast(training=_training(shift_windows=True)))
 
 
 @case
 def estimate_categorical_y():
     d = _data()
-    processing = Processing(x='continuous', x_params={'window_size': 4},
-                            y='categorical', y_params={'window_size': 4})
-    return nmi.mi(d.x, d.labels, processing=processing, **_fast())
+    return nmi.mi(nmi.Continuous(d.x), nmi.Categorical(d.labels), window_size=4, **_fast())
 
 
 @case
 def estimate_spikes_x_continuous_y():
     d = _data()
-    processing = Processing(x='spike', x_params={'window_size': 2.0, 'bin_size': 0.5},
-                            y='continuous', y_params={'window_size': 2.0, 'sample_rate': 2.0})
-    return nmi.mi(d.spikes_x, d.y[:600], processing=processing, **_fast())
+    return nmi.mi(nmi.Spikes(d.spikes_x, bin_size=0.5), nmi.Continuous(d.y[:600], sample_rate=2.0), window_size=2.0,
+                  **_fast())
 
 
 @case
@@ -246,7 +239,7 @@ def estimate_permutation_test():
 @case
 def estimate_permutation_test_on_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(8),
+    return nmi.mi(d.x, d.y, window_size=8,
                   permutation=nmi.Permutation(n_permutations=3, warn_permutations_below=3), **_fast())
 
 
@@ -261,7 +254,7 @@ def sweep_repeats():
 @case
 def sweep_window_sizes():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(4), sweep_grid={'window_size': [4, 8]}, **_fast())
+    return nmi.mi(d.x, d.y, sweep_grid={'window_size': [4, 8]}, **_fast())
 
 
 @case
@@ -281,13 +274,14 @@ def lag():
 @case
 def lag_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, lag=range(-2, 3), processing=_windows(4), **_fast())
+    return nmi.mi(d.x, d.y, lag=range(-2, 3), window_size=4, **_fast())
 
 
 @case
 def lag_spike_streams():
     d = _data()
-    return nmi.mi(d.spikes_x, d.spikes_y, lag=[-0.5, 0.0, 0.5], processing=_spike_bins(), **_fast())
+    return nmi.mi(_spike_bins(d.spikes_x), _spike_bins(d.spikes_y), lag=[-0.5, 0.0, 0.5], window_size=2.0,
+                  **_fast())
 
 
 @case
@@ -333,7 +327,7 @@ def conditional():
 @case
 def conditional_windows():
     d = _data()
-    return nmi.conditional_mi(d.x, d.y, given=d.w, processing=_windows(4), **_fast())
+    return nmi.conditional_mi(d.x, d.y, given=d.w, window_size=4, **_fast())
 
 
 @case
@@ -366,7 +360,7 @@ def rigorous():
 @case
 def rigorous_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, processing=_windows(4), rigorous=Rigorous(**_ladder()), **_fast())
+    return nmi.mi(d.x, d.y, window_size=4, rigorous=Rigorous(**_ladder()), **_fast())
 
 
 @case

@@ -5,7 +5,7 @@ import torch
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Model, Training, Split, Output, Processing
+from neural_mi import Model, Training, Split, Output
 
 # The function of each analysis that a test names. mi() runs the estimate.
 FUNCTION = {'estimate': nmi.mi, 'dimensionality': nmi.dimensionality}
@@ -52,10 +52,9 @@ def test_shared_configs_route_to_engine(capture_engine):
     assert call.mode == 'estimate'
 
 
-def test_processing_and_precision_route(capture_engine):
-    nmi.coding_precision(
-        [[1]], [[1]], corruption_levels=[0.1, 0.2], corrupted_signal='y',
-        processing=Processing(x='spike', x_params={'bin_size': 0.01}))
+def test_the_signals_and_the_precision_route(capture_engine):
+    nmi.coding_precision(nmi.Spikes([[1]], bin_size=0.01), nmi.Spikes([[1]], bin_size=0.01), window_size=0.1,
+                         corruption_levels=[0.1, 0.2], corrupted_signal='y')
     call = capture_engine['call']
     assert call.settings['processor_type_x'] == 'spike'
     assert call.settings['processor_params_x']['bin_size'] == 0.01
@@ -177,13 +176,10 @@ def test_known_estimator_parameter_is_accepted(capture_engine):
 def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
     The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
-    nmi.mi([[1]], [[1]], model=Model(embedding_dim=8), training=Training(n_epochs=5), split=Split(mode='random'),
-           output=Output(units='nats', channel_names_x=['a']),
-           processing=Processing(x='continuous', x_params={'window_size': 1}), sweep_grid={'hidden_dim': [4, 8]},
-           seed=3, show_progress=False)
+    nmi.mi(nmi.Continuous([[1]]), nmi.Continuous([[1]]), model=Model(embedding_dim=8), training=Training(n_epochs=5), split=Split(mode='random'), output=Output(units='nats', channel_names_x=['a']), window_size=1, sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
     call = capture_engine['call']
     assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
-                                  'processor_params_x', 'hidden_dim'}
+                                  'processor_params_x', 'processor_type_y', 'processor_params_y', 'hidden_dim'}
     assert call.labels == {'channel_names_x': ['a']}
     nmi.mi([[1]], [[1]], lag=[0, 1])
     assert capture_engine['call'].set_by_caller == {'lag'}

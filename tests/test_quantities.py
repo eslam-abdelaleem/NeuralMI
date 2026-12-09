@@ -578,11 +578,10 @@ class TestConditionalQuantitiesReportTheirSpread:
 
 
 class TestOffsetQuantitiesAcceptAGrid:
-    """``processing=`` builds the grid these quantities index.
+    """Records of signals put the signals on the grid that these quantities index.
 
-        Given a Processing, the streams go onto one grid first, so offsets index
-        rows that are uniformly spaced and mean the same instant in every stream.
-        That is what lets them take spike times at all.
+        The signals go onto one grid first, so offsets index rows that are uniformly spaced and mean the same
+        instant in every signal. That is what lets these quantities take spike times at all.
     """
 
     @staticmethod
@@ -604,50 +603,42 @@ class TestOffsetQuantitiesAcceptAGrid:
                     training=Training(n_epochs=40, batch_size=256, patience=15),
                     show_progress=False, seed=0)
 
-    def _processing(self, t, bin_size):
-        return nmi.Processing(
-            x='spike', y='continuous', y_time=t,
-            x_params={'window_size': bin_size, 'bin_size': bin_size,
-                      'drop_empty_windows': False},
-            y_params={'window_size': bin_size, 'sample_rate': 1 / bin_size})
+    @staticmethod
+    def _signals(spikes, pos, t, bin_size):
+        return (nmi.Spikes(spikes, bin_size=bin_size, drop_empty_windows=False),
+                nmi.Continuous(pos, timestamps=t, sample_rate=1 / bin_size))
 
     @pytest.mark.slow
     def test_spike_input_now_works_and_finds_real_structure(self):
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
-        proc = self._processing(t, bin_size)
-        driven = nmi.cross_predictive_information(source=spikes, target=pos, k=10, processing=proc, **self._cfg())
+        source, target = self._signals(spikes, pos, t, bin_size)
+        driven = nmi.cross_predictive_information(source=source, target=target, k=10, **self._cfg())
         assert driven.mi_estimate > 0.5
 
     def test_and_reports_nothing_when_there_is_nothing(self):
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
         rng = np.random.default_rng(1)
         randomised = [np.sort(rng.uniform(0, 600.0, len(s))) for s in spikes]
-        flat = nmi.cross_predictive_information(
-            source=randomised, target=pos, k=10, processing=self._processing(t, bin_size), **self._cfg())
+        source, target = self._signals(randomised, pos, t, bin_size)
+        flat = nmi.cross_predictive_information(source=source, target=target, k=10, **self._cfg())
         assert abs(flat.mi_estimate) < 0.2
 
     def test_a_raw_array_is_unchanged_by_the_new_route(self):
-        """No Processing means slice the array directly, exactly as before."""
+        """A plain array is sliced directly."""
         ramp = torch.arange(200, dtype=torch.float32).reshape(200, 1)
         past, present = build_past_future(ramp, past_len=5, future_len=1)
         assert past.shape == (195, 1, 5)
         assert past[0, 0].tolist() == [0.0, 1.0, 2.0, 3.0, 4.0]
         assert float(present[0, 0, 0]) == 5.0
 
-    def test_transfer_entropy_refuses_a_grid_it_cannot_index(self):
-        """A categorical stream spends its trailing axis on categories, which
-        mode='transfer' cannot flatten without changing what a lag means."""
+    def test_transfer_entropy_refuses_a_categorical_signal(self):
+        """A categorical signal spends the last axis of its rows on its categories. A function over time cannot
+        flatten such rows without changing what a lag means."""
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
         labels = (pos[:, 0] > 0).astype(np.int64)[:, None]
-        with pytest.raises(ValueError, match="one time step"):
-            nmi.transfer_entropy(
-                source=spikes, target=labels, history_window=8,
-                processing=nmi.Processing(
-                    x='spike', y='categorical', y_time=t,
-                    x_params={'window_size': bin_size, 'bin_size': bin_size,
-                              'drop_empty_windows': False},
-                    y_params={'window_size': bin_size, 'sample_rate': 1 / bin_size}),
-                **self._cfg())
+        with pytest.raises(ValueError, match="A categorical signal spends the last axis of its rows on its "
+                                             "categories, so a function over time cannot read it"):
+            nmi.transfer_entropy(source=nmi.Spikes(spikes, bin_size=bin_size, drop_empty_windows=False), target=nmi.Categorical(labels, timestamps=t, sample_rate=1 / bin_size), history_window=8, **self._cfg())
 
 
 class TestStride:

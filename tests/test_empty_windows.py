@@ -85,25 +85,15 @@ class TestReachableThroughRun:
         import neural_mi as nmi
         spikes = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=0)
         other = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=1)
-        r = nmi.mi(
-            spikes, other,
-            processing=nmi.Processing(
-                x='spike', x_params={'window_size': 0.25, 'drop_empty_windows': False},
-                y='spike', y_params={'window_size': 0.25, 'drop_empty_windows': False}),
-            model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-            training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Spikes(other, drop_empty_windows=False), window_size=0.25, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         assert np.isfinite(r.mi_estimate)
         assert r.get('window_retention') == pytest.approx(1.0)
 
-    def test_unknown_spike_param_still_rejected(self):
+    def test_an_unknown_setting_of_spikes_is_refused(self):
         import neural_mi as nmi
         spikes = _sparse_spikes(n_neurons=2, duration=20.0, rate=5.0)
-        with pytest.raises(TypeError, match="A 'spike' stream has no setting `nonsense`"):
-            nmi.mi(spikes, spikes,
-                   processing=nmi.Processing(x='spike',
-                                              x_params={'window_size': 0.5, 'nonsense': 1}),
-                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=nmi.Training(n_epochs=1, patience=1), n_workers=1, show_progress=False)
+        with pytest.raises(TypeError, match=r"nmi.Spikes\(\) has no setting `nonsense`"):
+            nmi.Spikes(spikes, nonsense=1)
 
 
 class TestContinuousRuleIsIndependent:
@@ -154,13 +144,7 @@ class TestRetentionReporting:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(600, 2)).astype('float32')
         y = (0.8 * x + 0.3 * rng.normal(size=(600, 2))).astype('float32')
-        return nmi.mi(x, y,
-                      processing=nmi.Processing(x='continuous', y='continuous',
-                                                 x_params={'window_size': 10},
-                                                 y_params={'window_size': 10}),
-                      model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                      training=nmi.Training(n_epochs=1, patience=1, **training_kwargs), n_workers=1, seed=0,
-                      show_progress=False)
+        return nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=10, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1, **training_kwargs), n_workers=1, seed=0, show_progress=False)
 
     @pytest.mark.parametrize('deferred', [False, True],
                              ids=['run-builds-dataset', 'windowing-deferred'])
@@ -184,10 +168,7 @@ class TestRetentionReporting:
         import neural_mi as nmi
         spikes_x = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=1)
         spikes_y = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=2)
-        r = nmi.mi(spikes_x, spikes_y, sweep_grid={'window_size': [0.05, 0.5]},
-                   processing=nmi.Processing(x='spike', x_params={}, y='spike', y_params={}),
-                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                   training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
+        r = nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), sweep_grid={'window_size': [0.05, 0.5]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         raw = r.runs
         assert 'window_retention' in raw.columns
         by_size = raw.groupby('window_size')['window_retention'].first()

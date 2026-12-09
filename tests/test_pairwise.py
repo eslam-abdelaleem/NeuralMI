@@ -74,10 +74,8 @@ class TestPairwiseMI:
         ch2 = np.random.randn(T, 1).astype('float32')  # independent of ch0/ch1
         x = np.concatenate([ch0, ch1, ch2], axis=1)
 
-        proc = nmi.Processing(x='continuous', x_params={'window_size': 10, 'step_size': 10})
         training = Training(n_epochs=15, patience=5, batch_size=64, learning_rate=1e-3)
-        results = nmi.mi(x, pairwise=True, processing=proc, model=_MODEL, training=training, n_workers=1,
-                         show_progress=False, seed=0)
+        results = nmi.mi(nmi.Continuous(x), pairwise=True, window_size=10, step_size=10, model=_MODEL, training=training, n_workers=1, show_progress=False, seed=0)
 
         df = results.dataframe.set_index(['ch_x', 'ch_y'])
         mi_01 = df.loc[(0, 1), 'mi_mean']

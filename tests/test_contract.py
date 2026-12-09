@@ -84,7 +84,7 @@ REFUSED = {
     ('dimensionality', 'repeats'): "n_restarts",
     ('dimensionality', 'configs'): "embedding_dims",
     ('dimensionality', 'both'): "n_restarts",
-    ('transfer', 'processor'): "one time step wide",
+    ('transfer', 'processor'): "No stream in this call has a processor that reads it",
 }
 # precision trains one baseline network for each configuration, and its noise samples are its repeats.
 REFUSED.update({('precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
@@ -111,9 +111,6 @@ def _run(mode, grid_name, rigorous=False):
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w, rigorous))
     if grid is not None:
         kwargs['sweep_grid'] = grid
-    if grid_name == 'processor' or mode == 'transfer' and grid_name == 'processor':
-        kwargs['processing'] = nmi.Processing(x='continuous', x_params={'window_size': 1},
-                                              y='continuous')
     y_arg = y[:, :1] if mode == 'pairwise' else y
     x_arg = x[:, :1] if mode == 'pairwise' else x
     with warnings.catch_warnings():

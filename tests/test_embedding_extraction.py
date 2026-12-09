@@ -80,14 +80,9 @@ def test_return_embeddings_uses_frozen_snapshot_not_live_shift_state(tmp_path, m
     # time training ends.
     monkeypatch.setattr(WindowShifter, 'random_shift', lambda self, generator=None: window_size // 2)
 
-    proc = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
-                          y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
     model_path = str(tmp_path / 'model.pt')
-    results = nmi.mi(
-        x, y, processing=proc, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-        training=Training(n_epochs=5, patience=10, shift_windows=True,
-                          save_best_model_path=model_path),
-        output=Output(return_embeddings=True), n_workers=1, show_progress=False, seed=0)
+    results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=window_size, step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=5, patience=10, shift_windows=True,
+                          save_best_model_path=model_path), output=Output(return_embeddings=True), n_workers=1, show_progress=False, seed=0)
 
     # Rows that shift leave one step at the end for the shift.
     n_windows = safe_n_windows(T, window_size, window_size, window_size - 1)

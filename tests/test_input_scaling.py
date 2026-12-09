@@ -41,11 +41,11 @@ def _params(**overrides):
     return params
 
 
-def _saved(tmp_path, x, y, name, processing=None, **model):
+def _saved(tmp_path, x, y, name, window_size=None, **model):
     """The state dict and build settings of the network a run saves."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model), processing=processing,
+        result = nmi.mi(x, y, window_size=window_size, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
                         training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False,
                                                save_best_model_path=str(tmp_path / name)),
                         show_progress=False, seed=0, n_workers=1)
@@ -213,15 +213,12 @@ def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path
 
 
 def test_spike_rows_take_one_scale_for_the_stream(tmp_path):
-    p = {'window_size': 1.0}
-    processing = nmi.Processing(x='spike', x_params=p, y='spike', y_params=p)
-    state, built = _saved(tmp_path, _spikes(), _spikes(), 'times.pt', processing=processing)
+    state, built = _saved(tmp_path, nmi.Spikes(_spikes()), nmi.Spikes(_spikes()), 'times.pt', window_size=1.0)
     assert built['input_scaling_x'] == ('times',)
     assert bool((state['embedding_net_x.scalers.0.shift'] == 0).all())
     assert len(set(state['embedding_net_x.scalers.0.scale'].tolist())) == 1
-    counts = {'window_size': 1.0, 'bin_size': 0.1}
-    processing = nmi.Processing(x='spike', x_params=counts, y='spike', y_params=counts)
-    state, built = _saved(tmp_path, _spikes(), _spikes(), 'counts.pt', processing=processing)
+    state, built = _saved(tmp_path, nmi.Spikes(_spikes(), bin_size=0.1), nmi.Spikes(_spikes(), bin_size=0.1),
+                          'counts.pt', window_size=1.0)
     assert built['input_scaling_x'] == ('counts',)
     assert len(set(state['embedding_net_x.scalers.0.scale'].tolist())) == 1
 
@@ -256,10 +253,9 @@ def test_spike_times_read_the_same_in_any_unit():
     mean square, so the estimates agree."""
     readings = []
     for f in (1.0, 1000.0):
-        p = {'window_size': 1.0 * f}
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            readings.append(nmi.mi(_spikes(f), _spikes(f), processing=nmi.Processing(x='spike', x_params=p),
+            readings.append(nmi.mi(nmi.Spikes(_spikes(f)), nmi.Spikes(_spikes(f)), window_size=1.0 * f,
                                    model=nmi.Model(hidden_dim=8, embedding_dim=4),
                                    training=nmi.Training(n_epochs=3, batch_size=64, shift_windows=False),
                                    show_progress=False, seed=0, n_workers=1).mi_estimate)

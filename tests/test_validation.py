@@ -2,7 +2,7 @@
 import pytest
 import numpy as np
 import neural_mi as nmi
-from neural_mi import Training, Estimator, Processing, Rigorous
+from neural_mi import Training, Estimator, Rigorous
 from neural_mi.validation import ParameterValidator, DataValidator
 from neural_mi.exceptions import DataShapeError
 from tests.call_factory import make_call
@@ -119,13 +119,10 @@ def test_run_detects_invalid_choice_values(small_data):
         nmi.mi(x, y, model=nmi.Model(critic_type='bla'), n_workers=1)
 
 
-def test_run_detects_invalid_processor_params(small_data):
-    x, y = small_data
-    with pytest.raises(TypeError, match="A 'continuous' stream has no setting `invalid_param`"):
-        nmi.mi(x, y,
-               processing=Processing(x='continuous',
-                                      x_params={'window_size': 1, 'invalid_param': 5}),
-               training=nmi.Training(n_epochs=1), n_workers=1)
+def test_a_record_refuses_a_setting_that_it_does_not_have(small_data):
+    x, _ = small_data
+    with pytest.raises(TypeError, match=r"nmi.Continuous\(\) has no setting `invalid_param`"):
+        nmi.Continuous(x, invalid_param=5)
 
 
 def test_validator_apply_defaults_logic():

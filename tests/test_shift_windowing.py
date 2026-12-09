@@ -92,11 +92,9 @@ def test_a_step_fraction_steps_by_its_share_of_the_window():
 def test_a_call_with_step_size_and_step_fraction_stops():
     import neural_mi as nmi
     x = np.random.default_rng(0).standard_normal((200, 2))
-    processing = nmi.Processing(x='continuous', x_params={'window_size': 10, 'step_size': 5,
-                                                          'step_fraction': 0.5})
     with pytest.raises(ValueError, match="step_size=5 and step_fraction=0.5 both write the step between two "
                                          "windows. Pass one of them."):
-        nmi.mi(x, x, processing=processing, estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        nmi.mi(nmi.Continuous(x), nmi.Continuous(x), window_size=10, step_size=5, step_fraction=0.5, estimator=nmi.Estimator(name='ksg'), show_progress=False)
 
 
 def test_a_step_fraction_reaches_the_shift_path():
@@ -422,18 +420,18 @@ def test_the_small_sample_warning_counts_the_windows_that_are_built():
     """Three neurons fire in the first 60 s of a recording of 300 s. Windows that hold no spike are dropped,
     so 60 windows are built, and the warning is given whether or not the windows shift."""
     import neural_mi as nmi
-    from neural_mi.config import Processing, Training, Model
+    from neural_mi.config import Training, Model
 
     def spikes(seed):
         r = np.random.default_rng(seed)
         return [np.sort(r.uniform(0, 60.0, 300)) for _ in range(3)]
 
-    p = {'window_size': 1.0, 'step_size': 1.0, 'n_seconds': 300.0}
     shown = {}
     for shift in (True, False):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(spikes(0), spikes(1), processing=Processing(x='spike', x_params=p, y='spike', y_params=p),
+            nmi.mi(nmi.Spikes(spikes(0), n_seconds=300.0), nmi.Spikes(spikes(1), n_seconds=300.0), window_size=1.0,
+                   step_size=1.0,
                    training=Training(n_epochs=1, patience=1, shift_windows=shift, batch_size=16),
                    model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,
                    show_progress=False)

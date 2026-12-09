@@ -3,7 +3,7 @@ import pytest
 import numpy as np
 import torch
 import neural_mi as nmi
-from neural_mi import Model, Training, Estimator, Processing
+from neural_mi import Model, Training, Estimator
 from neural_mi.estimators import ESTIMATORS, infonce_lower_bound, smile_lower_bound
 
 class TestEstimators:
@@ -69,19 +69,12 @@ class TestEstimators:
 
         model = Model(embedding_dim=8, hidden_dim=32, n_layers=1)
         training = Training(n_epochs=5, batch_size=64, learning_rate=1e-3, patience=3)
-        proc = Processing(x='continuous', x_params={'window_size': 1},
-                          y='continuous', y_params={'window_size': 1})
 
         # Run without clipping
-        results_unclipped = nmi.mi(
-            x_data, y_data, estimator=nmi.Estimator(name='smile'), processing=proc, model=model, training=training,
-            verbose=False, seed=42, n_workers=1)
+        results_unclipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=nmi.Estimator(name='smile'), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
         # Run with a strong clipping value
-        results_clipped = nmi.mi(
-            x_data, y_data,
-            estimator=Estimator(name='smile', params={'clip': 0.1}),  # strong clipping
-            processing=proc, model=model, training=training, verbose=False, seed=42, n_workers=1)
+        results_clipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=Estimator(name='smile', params={'clip': 0.1}), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
         assert isinstance(results_unclipped.mi_estimate, float)
         assert isinstance(results_clipped.mi_estimate, float)

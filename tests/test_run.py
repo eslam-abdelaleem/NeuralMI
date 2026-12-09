@@ -5,7 +5,7 @@ import torch
 import numpy as np
 import pandas as pd
 import neural_mi as nmi
-from neural_mi import Model, Training, Output, Processing, Rigorous
+from neural_mi import Model, Training, Output, Rigorous
 from neural_mi.results import Results
 from unittest.mock import patch
 
@@ -126,11 +126,7 @@ def test_run_with_continuous_processor_returns_results(raw_gaussian_data):
     Tests that the raw data pipeline returns a correct Results object.
     """
     x_raw, y_raw = raw_gaussian_data
-    result = nmi.mi(
-        x_raw, y_raw,
-        processing=Processing(x='continuous', x_params={'window_size': 10},
-                              y='continuous', y_params={'window_size': 10}),
-        model=MODEL, training=TRAINING, output=NATS, n_workers=1)
+    result = nmi.mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), window_size=10, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
     assert isinstance(result, Results)
     assert isinstance(result.mi_estimate, float)
 
@@ -220,9 +216,7 @@ TRAINING_INTEGRATION = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, p
 def test_run_sweep_mode_processor_param(raw_gaussian_data):
     """Tests a sweep over a processor parameter (window_size), distinct from model param sweeps."""
     x, y = raw_gaussian_data
-    results = nmi.mi(
-        x, y, processing=Processing(x='continuous', x_params={}), model=MODEL_INTEGRATION,
-        training=TRAINING_INTEGRATION, sweep_grid={'window_size': [5, 10]}, seed=42, n_workers=1)
+    results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), model=MODEL_INTEGRATION, training=TRAINING_INTEGRATION, sweep_grid={'window_size': [5, 10]}, seed=42, n_workers=1)
     assert isinstance(results.dataframe, pd.DataFrame)
     assert len(results.dataframe) == 2
 
@@ -233,14 +227,8 @@ def test_rigorous_mode_with_spike_data():
     for every rung to resolve."""
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
-    results = nmi.mi(
-        x_spikes, y_spikes,
-        processing=Processing(x='spike', x_params={'window_size': 1.0},
-                              y='spike', y_params={'window_size': 1.0}),
-        model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-        training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
-                          shift_windows=False),
-        rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
+    results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
+                          shift_windows=False), rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.mi_estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty
@@ -315,12 +303,10 @@ def test_one_small_data_warning_for_both_routes(route):
     n = 150 if route == 'arrays' else 150 * 10
     x = rng.standard_normal((n, 2)).astype(np.float32)
     y = (x + rng.standard_normal((n, 2))).astype(np.float32)
-    processing = (None if route == 'arrays' else
-                  Processing(x='continuous', x_params={'window_size': 10},
-                             y='continuous', y_params={'window_size': 10}))
+    window = {} if route == 'arrays' else {'window_size': 10}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.mi(x, y, processing=processing, model=MODEL, training=TRAINING, show_progress=False)
+        nmi.mi(x, y, **window, model=MODEL, training=TRAINING, show_progress=False)
     small = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     unit = 'samples' if route == 'arrays' else 'windows'
     # Shifted windows keep a one-window margin, so 1,500 samples give 149.
@@ -352,9 +338,7 @@ def test_small_data_warning_on_the_spike_route():
     """Spike windows are built inside each task. The count comes from the time span."""
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 10.0, 80)) for _ in range(3)]      # 10 s of spikes
-    messages = _small_data_messages(
-        spikes, spikes, processing=Processing(x='spike', x_params={'window_size': 0.1},
-                                              y='spike', y_params={'window_size': 0.1}))
+    messages = _small_data_messages(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.1)
     assert len(messages) == 1 and messages[0].startswith("Only 9")   # about 99 windows
 
 
@@ -363,10 +347,7 @@ def test_small_data_warning_on_the_lag_route_counts_the_largest_lag(lags, warns)
     rng = np.random.default_rng(0)
     x = rng.standard_normal((3000, 2)).astype(np.float32)
     y = (x + rng.standard_normal((3000, 2))).astype(np.float32)
-    messages = _small_data_messages(
-        x, y, lag=lags,
-        processing=Processing(x='continuous', x_params={'window_size': 10},
-                              y='continuous', y_params={'window_size': 10}))
+    messages = _small_data_messages(x, y, lag=lags, window_size=10)
     assert bool(messages) == warns
 
 
@@ -409,11 +390,10 @@ def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
     fast = dict(model=Model(embedding_dim=4, hidden_dim=8), training=Training(n_epochs=2, batch_size=64),
                 seed=0, show_progress=False, verbose=False)
-    windows = Processing(x='continuous', x_params={'window_size': 2})
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        whole = nmi.mi(x, y, processing=windows, sweep_grid={'window_size': [2, 8]}, **fast)
-        cut = nmi.mi(x, y, processing=windows, sweep_grid={'window_size': [2, 8]}, equalize_rows=True, **fast)
+        whole = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, **fast)
+        cut = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, equalize_rows=True, **fast)
     assert whole.runs['n_windows_built'].tolist() == [199, 49]
     assert cut.runs['n_windows_built'].tolist() == [49, 49]
     assert cut.runs['mi'].iloc[1] == pytest.approx(whole.runs['mi'].iloc[1], rel=1e-9)
