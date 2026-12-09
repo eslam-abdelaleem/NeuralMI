@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: a test of the names of the settings (N-02, part 5)
+
+`tests/test_setting_names.py` carries the grammar of the names of the settings into the test suite. A name has up to four parts in one order: a role, the thing, a unit and a side. Each of eleven rules lists the settings that it covers, such as the counts for the rule that a count starts with `n_`. The test checks both directions. Each setting that a rule covers shows the mark of the rule. Each setting whose name shows the mark is in the list of the rule. Every setting has a role, a unit or the name of a plain thing. The test reads the settings from the registers of `neural_mi.places`. A setting that a later change adds therefore has to follow the rules and to appear in the list of each rule that covers it.
+
 ### Changed: six more settings of `Model` and the switch of transfer entropy have their names (N-02, part 4b)
 
 Six settings of `Model` whose names of today are also other words of the code have the names of `names.md`. `embedding_model` and `embedding_model_y` are `encoder` and `encoder_y`. `critic_type` is `critic`. `bias`, `bidirectional` and `pretrained` are `use_bias`, `use_bidirectional` and `use_pretrained_weights`. The encoder classes take the settings under these names. A custom encoder receives `use_bias` when its `__init__` accepts it. The layers of torch keep their own keywords `bias` and `bidirectional`. The argument `bidirectional` of `transfer_entropy` and of `conditional_transfer_entropy` is `both_directions`, also as the key of the engine and in `result.params`. The two switches of the same name shared one entry of the schema, so the default of the switch of transfer entropy was the default of the recurrent encoder. The switch now has its own default in the parameters of its quantity. Internal functions keep the names of their parameters, as `build_decoder` keeps `embedding_model`. No default and no meaning changed.
@@ -1158,7 +1162,7 @@ Six settings of `Model` whose names of today are also other words of the code ha
 
 ### Changed: settings whose names of today are other words of the code have their names (N-02, part 3b)
 
-Six settings whose names of today are also other words of the code were renamed where they name the setting, and nowhere else. `Preprocessing(channel=..., time=...)` is `Preprocessing(channel_transform=..., time_transform=...)`. The domains `'channel'` and `'time'` of a transform keep their names. The options `k` and `exclude` of `ksg` are `n_neighbors` and `exclusion_window`, as arguments of `ksg_mi` and `ksg_cmi` and as keys of `Estimator(params=...)`. The setting `encoding` of `nmi.Categorical` is `encoding_method`, and `n_seconds` of `nmi.Spikes` is `duration`. The setting `whitening` of `Output` is `embedding_whitening_method`, also as the key that the spectral history records. The messages name the settings as a call writes them, as in "KSG needs n_neighbors=4 neighbours for each row". No default and no meaning changed.
+Seven settings whose names of today are also other words of the code were renamed where they name the setting, and nowhere else. `Preprocessing(channel=..., time=...)` is `Preprocessing(channel_transform=..., time_transform=...)`. The domains `'channel'` and `'time'` of a transform keep their names. The options `k` and `exclude` of `ksg` are `n_neighbors` and `exclusion_window`, as arguments of `ksg_mi` and `ksg_cmi` and as keys of `Estimator(params=...)`. The setting `encoding` of `nmi.Categorical` is `encoding_method`, and `n_seconds` of `nmi.Spikes` is `duration`. The setting `whitening` of `Output` is `embedding_whitening_method`, also as the key that the spectral history records. The messages name the settings as a call writes them, as in "KSG needs n_neighbors=4 neighbours for each row". No default and no meaning changed.
 
 ### Changed: `Split` and the units have one name each (N-02, part 3a)
 
