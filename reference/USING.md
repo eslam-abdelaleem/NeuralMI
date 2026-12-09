@@ -73,16 +73,15 @@ result = nmi.mi(x, y, model=Model(embedding_dim=32, hidden_dim=128),
 
 ## What comes back
 
-Every call returns a `Results` object with the same fields in every mode.
+Every call returns a `Results` object with the same fields in every analysis.
 
 | field | holds |
 |---|---|
-| `mode` | the analysis mode that produced it |
 | `mi_estimate` | the headline value of a one-row result (`None` otherwise) |
-| `dataframe` | one row per configuration and per value of the mode's axis |
+| `dataframe` | one row per configuration and per value of the axis of its analysis |
 | `runs` | one row per repeat of the procedure |
 | `details` | structured diagnostics, keyed by `config_id` |
-| `params` | the full configuration the call ran with, defaults included |
+| `params` | the full configuration the call ran with, defaults included, and `function`, the function that the call called |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
 A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. `n_repeats` sets how many repeats each configuration runs. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
@@ -138,7 +137,7 @@ result.get('no_such_key', default=0)  # nothing holds it: the default
 quantity it also prints the components, and for a rigorous fit it prints the
 reliability together with the checks behind it.
 
-`result.save(path)` pickles the whole object and returns the absolute path. Without a path, or with a directory, the file is named `neuralmi_{mode}_{YYYYMMDD_HHMMSS}.pkl`. The method never overwrites an existing file. `Results.load(path)` loads the object back. A loaded result draws and summarises itself from its `view`, so it needs none of the modules that computed it.
+`result.save(path)` pickles the whole object and returns the absolute path. Without a path, or with a directory, the file is named `neuralmi_{function}_{YYYYMMDD_HHMMSS}.pkl` after the function of the call. The method never overwrites an existing file. `Results.load(path)` loads the object back. A loaded result draws and summarises itself from its `view`, so it needs none of the modules that computed it.
 
 `result.to_dict()` converts every field into values that JSON can store, with
 arrays as nested lists and tables as lists of records. `result.to_json(path)`

@@ -383,7 +383,7 @@ def _axis_result(mode, axis):
         embeddings[(*point, rid)] = {'embedding_history_x': [np.zeros((4, 2))],
                                      'embedding_history_y': [np.zeros((4, 2))],
                                      'tag': (*point, rid)}
-    return Results(mode=mode, params={'axis_keys': names}, runs=pd.DataFrame(rows),
+    return Results(params={'axis_keys': names}, runs=pd.DataFrame(rows),
                    details={0: {'embeddings': embeddings}}, view=view_of(mode))
 
 

@@ -138,7 +138,6 @@ def numbers_of(result):
     for config_id, entry in result.details.items():
         _details(entry, str(config_id), details)
     return {
-        'mode': result.mode,
         'columns': {name: sorted(getattr(result, name).columns) for name in ('dataframe', 'runs')
                     if getattr(result, name) is not None},
         'tables': {f'{name}.{column}': values for name in ('dataframe', 'runs') if getattr(result, name) is not None
@@ -182,7 +181,7 @@ def _equal(expected, actual):
 def differences(expected, actual):
     """The parts of one case whose values differ from the snapshot, one line each."""
     lines = []
-    for part in ('mode', 'columns'):
+    for part in ('columns',):
         if expected[part] != actual[part]:
             lines.append(f'{part}: the snapshot has {expected[part]}, this run gives {actual[part]}')
     for part in ('tables', 'details', 'embeddings'):

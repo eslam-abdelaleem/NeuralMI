@@ -55,10 +55,10 @@ class TestPairwiseMI:
         assert (results.dataframe['n_runs'] == 1).all()
 
     def test_pairwise_mode_field(self):
-        """Results.mode should be 'pairwise'."""
+        """A pairwise result draws the matrix of its pairs."""
         x = torch.from_numpy(np.random.randn(N, 2).astype(np.float32))
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
-        assert results.mode == 'pairwise'
+        assert results.view['figure'] == 'matrix'
 
     def test_pairwise_deferred_windowing_preserves_channel_identity(self):
         """Under shift_windows each pair windows its own raw per-channel

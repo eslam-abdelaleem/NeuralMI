@@ -192,7 +192,7 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
 
     # Verify the final Results object formatting
     assert isinstance(result, Results)
-    assert result.mode == 'precision'
+    assert result.params['function'] == 'coding_precision'
     assert isinstance(result.dataframe, pd.DataFrame)
 
     # One row per tau, so there is no single estimate; the baseline and the

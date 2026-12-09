@@ -17,7 +17,7 @@ class TestResults:
     def test_repr(self):
         r = rf.estimate(mi=1.2345)
         text = repr(r)
-        assert "mode='estimate'" in text
+        assert text.startswith("Results(mi, symbol='I(X;Y)'")
         assert "mi_estimate=1.2345" in text
         assert "dataframe_rows=1" in text
         assert "runs=1" in text
@@ -72,7 +72,7 @@ class TestResults:
     def test_summary_estimate_mode(self, capsys):
         rf.estimate(mi=1.2345).summary()
         captured = capsys.readouterr().out
-        assert "mode = 'estimate'" in captured
+        assert "NeuralMI Results  |  mi" in captured
         assert "1.2345" in captured
         assert "bits" in captured
 
@@ -86,7 +86,7 @@ class TestResults:
     def test_summary_of_several_rows_points_to_the_dataframe(self, capsys):
         rf.sweep().summary()
         captured = capsys.readouterr().out
-        assert "mode = 'estimate'" in captured
+        assert "NeuralMI Results  |  mi" in captured
         assert "4 rows over 4 configuration(s)" in captured
 
     def test_summary_rigorous_reliable(self, capsys):
@@ -94,7 +94,7 @@ class TestResults:
                                'is_reliable': True}], units='nats')
         r.summary()
         captured = capsys.readouterr().out
-        assert "mode = 'estimate', rigorous=True" in captured
+        assert "NeuralMI Results  |  mi, rigorous=True" in captured
         assert "0.8000" in captured
         assert "0.0500" in captured   # CI half-width
         assert "0.0900" in captured   # PI half-width
@@ -196,7 +196,7 @@ class TestResults:
         filepath = rf.estimate(mi=1.5).save(str(tmp_path))
         assert os.path.exists(filepath)
         assert filepath.endswith('.pkl')
-        assert 'estimate' in filepath
+        assert os.path.basename(filepath).startswith('neuralmi_mi_')
 
     def test_save_no_overwrite(self, tmp_path):
         r = rf.estimate()
@@ -210,7 +210,7 @@ class TestResults:
     def test_load_roundtrip(self, tmp_path):
         r = rf.sweep(units='nats')
         r2 = Results.load(r.save(str(tmp_path)))
-        assert r2.mode == r.mode
+        assert r2.view == r.view and r2.params == r.params
         assert r2.mi_estimate == r.mi_estimate
         assert list(r2.dataframe.columns) == list(r.dataframe.columns)
         assert len(r2.runs) == len(r.runs)
@@ -238,7 +238,7 @@ class TestResults:
         r = rf.make_results('estimate', rows, config_keys=('lag',))
         with open(r.to_json(str(tmp_path))) as f:
             data = json.load(f)
-        assert data['mode'] == 'estimate'
+        assert 'mode' not in data and data['view']['quantity']['name'] == 'mi'
         assert data['mi_estimate'] is None
         assert len(data['dataframe']) == 2
         assert len(data['runs']) == 2
@@ -301,7 +301,7 @@ class TestToDict:
 
     def test_to_dict_keys(self):
         assert set(rf.estimate().to_dict().keys()) == {
-            'mode', 'mi_estimate', 'params', 'details', 'dataframe', 'runs', 'view'}
+            'mi_estimate', 'params', 'details', 'dataframe', 'runs', 'view'}
 
     def test_to_dict_arrays_as_nested_lists(self):
         r = rf.estimate(embeddings={'embeddings_x': np.array([[0.1, 0.2], [0.3, 0.4]])})
@@ -418,7 +418,7 @@ class TestNamedQuantityTitle:
         rf.difference('mi_rate', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
         out = capsys.readouterr().out
         assert "quantity    : mi_rate" in out
-        assert "mode = 'estimate'" in out
+        assert "NeuralMI Results  |  mi_rate" in out
 
     def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
         r = rf.difference('conditional', self.COMPONENTS, 0.82)

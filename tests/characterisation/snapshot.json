@@ -165,7 +165,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.4413480233311728
@@ -319,7 +318,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -595,7 +593,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -727,7 +724,6 @@
     "0.stopped_early": false
    },
    "embeddings": {},
-   "mode": "dimensionality",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -3237,7 +3233,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -3419,7 +3414,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -3601,7 +3595,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -3783,7 +3776,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -3960,7 +3952,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -4123,7 +4114,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -4323,7 +4313,6 @@
      "sum": 102.94591101360129
     }
    },
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -4521,7 +4510,6 @@
      "sum": 32.0
     }
    },
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -4697,7 +4685,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -4877,7 +4864,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5051,7 +5037,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5225,7 +5210,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5401,7 +5385,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5593,7 +5576,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5784,7 +5766,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -5967,7 +5948,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -6141,7 +6121,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -6317,7 +6296,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -6497,7 +6475,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -6673,7 +6650,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -6855,7 +6831,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -7037,7 +7012,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -7217,7 +7191,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -7393,7 +7366,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -7575,7 +7547,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -7912,7 +7883,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      29.33898305084746
@@ -8030,7 +8000,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.1578290966754905
@@ -8110,7 +8079,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -8234,7 +8202,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.5795362265824022
@@ -8338,7 +8305,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -8972,7 +8938,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.4413480233311728,
@@ -9717,7 +9682,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -9912,7 +9876,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -10204,7 +10167,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -10598,7 +10560,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -10837,7 +10798,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -11144,7 +11104,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      7.363636363636364
@@ -11248,7 +11207,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -11554,7 +11512,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0116166505324298
@@ -11782,7 +11739,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0239726027397258
@@ -11886,7 +11842,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -12223,7 +12178,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      29.33898305084746
@@ -12349,7 +12303,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0622137207192548
@@ -12453,7 +12406,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -12635,7 +12587,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -12942,7 +12893,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -13096,7 +13046,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -13264,7 +13213,6 @@
     "0.n_channels": 3
    },
    "embeddings": {},
-   "mode": "pairwise",
    "tables": {
     "dataframe.ch_x": [
      0,
@@ -13699,7 +13647,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "pairwise",
    "tables": {
     "dataframe.amplification_factor": [
      2.0486641221374047
@@ -14151,7 +14098,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "pairwise",
    "tables": {
     "dataframe.ch_x": [
      0
@@ -14331,7 +14277,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "pairwise",
    "tables": {
     "dataframe.ch_x": [
      0,
@@ -14763,7 +14708,6 @@
     "0.threshold_value": 0.008102653026629677
    },
    "embeddings": {},
-   "mode": "precision",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -14867,7 +14811,6 @@
     "1.threshold_value": 0.013087329386176976
    },
    "embeddings": {},
-   "mode": "precision",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -15308,7 +15251,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -15780,7 +15722,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -15930,7 +15871,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -16186,7 +16126,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -16417,7 +16356,6 @@
    },
    "details": {},
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0,
@@ -16781,7 +16719,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -17103,7 +17040,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      3.0
@@ -17290,7 +17226,6 @@
     ]
    },
    "embeddings": {},
-   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0

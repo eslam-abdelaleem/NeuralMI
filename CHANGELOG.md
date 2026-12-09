@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Removed: the mode of a result
+
+A result records no mode. `Results.mode` is gone, and so is `params['mode']`. `params['function']` names the public function that the call called. The representation and the summary of a result name that function and the symbol of the quantity, as in `Results(transfer_entropy(), symbol='TE(source→target)', ...)`. A result built without a call names its quantity. `save` and `to_json` name their files after the function, as in `neuralmi_transfer_entropy_20261208_120000.pkl`. `to_dict` has no key `mode`. `compare()` takes results that draw the same overlay. The view of a result chooses its figure and its summary, as it did. `build_results` and `merge_results` take no mode. The snapshot stores no mode, and every case gives its numbers unchanged.
+
 ### Added: `Results.keys()`, the quantity in the representation and the gap in `best`
 
 `Results.keys()` lists the keys that `Results.get` reads, in the order in which `get` searches its tables: `dataframe`, `details`, the kept embeddings and `runs`. A key that several rows, configurations or repeats hold is left out, because `get` refuses it. The characterisation test checks on every case of the snapshot that `keys()` lists exactly the keys that `get` reads. The representation of a result names its quantity and its symbol. `best` works on a result of any analysis whose rows record a held-out MI. Its table has the column `train_minus_held_out`, the estimate minus the held-out MI. Its docstring says that the smallest value of that column and the smallest network are two reasonable ways to choose among the configurations that the held-out rows cannot tell apart, and that neither has a basis in theory. The runs record no number of parameters of a network, so the table has no column for it. The flag `ranks` of `Mode` and of the view of a result is gone.

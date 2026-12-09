@@ -1156,7 +1156,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         ctx.update(spec.prepare(call))
     to_bits = settings['output_units'] == 'bits'
     produced = produce(call.mode, plan, None, None, settings, grid, ctx=ctx, to_bits=to_bits, n_workers=call.n_workers)
-    result = build_results(call.mode, record, produced['rows'],
+    result = build_results(record, produced['rows'],
                            config_keys=produced['config_keys'],
                            axis_keys=produced['axis_keys'],
                            mean_cols=produced['mean_cols'], first_cols=produced['first_cols'],
@@ -1186,7 +1186,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
     names its quantity, or a quantity defined by time offsets, records the quantity and the values of its
     parameters that the grid does not vary."""
     settings = call.settings
-    params = {'mode': call.mode,
+    params = {'function': call.function,
               'processor_type_x': settings.get('processor_type_x'),
               'processor_params_x': settings.get('processor_params_x'),
               'processor_type_y': settings.get('processor_type_y'),

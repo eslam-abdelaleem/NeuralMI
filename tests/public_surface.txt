@@ -520,7 +520,6 @@ dataclasses
     tail_band=None
     tie_share=None
   Results
-    mode
     params=dict()
     mi_estimate=None
     dataframe=None

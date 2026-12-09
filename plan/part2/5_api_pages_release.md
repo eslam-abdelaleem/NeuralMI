@@ -434,6 +434,8 @@ the user nothing to choose by.
 **Done when.** `set(result.keys())` equals the set of keys for which `result.get` succeeds, in
 a test over every case of the snapshot, and the table of `best` has a column for the gap.
 
+**As executed.** The step ran in two parts. h1 added `Results.keys()`, the quantity and its symbol in the representation and the column `train_minus_held_out` of `best`. Readers of `names.md` took a gap for a stretch of time, so the column says what it computes: the estimate minus the held-out MI. The runs record no number of parameters of a network, so the table has no column for it. `best` works on a result of any analysis whose rows record a held-out MI, and the flag `ranks` of `Mode` and of the view went. `tests/test_characterisation.py` checks `keys()` on every case of the snapshot, also on a machine whose numbers it skips. h2 removed the mode of a result. `params['function']` names the function of the call, and the representation, the summary and the names of the files of `save` and `to_json` read it. `compare()` checks that its results draw the same overlay. The view chose the figure and the summary before this step, so item 6 changed no figure. A result of one configuration with several repeats still draws the training curve of each repeat, as A-06 left it. The snapshot dropped the mode of its 65 cases, and every case gave its numbers unchanged.
+
 ### A-08 The public names of the package
 
 **Why.** `__all__` exports `utils`, `validation` and `results` as public modules

@@ -93,7 +93,7 @@ class TestInteractionInformationPlumbing:
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.mode == 'estimate' and r.params['quantity'] == 'interaction_information'
+        assert r.params['quantity'] == 'interaction_information'
         assert r.mi_estimate is not None
         assert np.isfinite(r.mi_estimate)
 

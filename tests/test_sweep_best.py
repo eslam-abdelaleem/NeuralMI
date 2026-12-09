@@ -22,7 +22,7 @@ def _sweep(held, top_se=1.0, units='bits', eval_size=100):
     runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
     # A call records Training(top_se=...) among its settings.
     params = {'config_keys': ['hidden_dim'], 'output_units': units, 'base_params': {'top_se': top_se}}
-    return Results(mode='estimate', params=params, dataframe=dataframe, runs=runs, view=view_of('estimate'))
+    return Results(params=params, dataframe=dataframe, runs=runs, view=view_of('estimate'))
 
 
 def test_the_best_comes_first_and_those_within_top_se_follow():
@@ -54,7 +54,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
 def test_any_analysis_with_held_out_values_has_a_best():
     """best ranks the configurations of every analysis whose rows record a held-out MI (A-07)."""
     sweep = _sweep([0.5, 1.0, 0.9, 0.85])
-    pairs = Results(mode='pairwise', params=sweep.params, dataframe=sweep.dataframe, runs=sweep.runs,
+    pairs = Results(params=sweep.params, dataframe=sweep.dataframe, runs=sweep.runs,
                     view=view_of('pairwise'))
     assert pairs.best['config_id'].tolist() == [1, 2, 3]
 

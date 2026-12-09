@@ -41,7 +41,7 @@ class TestConditionalMI:
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
         assert results is not None
-        assert results.mode == 'estimate' and results.params['quantity'] == 'conditional_mi'
+        assert results.params['quantity'] == 'conditional_mi'
         assert results.mi_estimate is not None
         assert isinstance(results.mi_estimate, float)
         # For independent signals CMI could be slightly negative due to noise;

@@ -262,7 +262,7 @@ class TestConvenienceFunctionsSweep:
         r = nmi.active_information_storage(x, history_window=[2, 3, 4], model=_MODEL, training=_TRAINING,
                                              n_workers=2, show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.mode == 'estimate'
+        assert r.params['function'] == 'active_information_storage'
         assert r.mi_estimate is None          # a sweep is a curve, not one number
         df = r.dataframe
         assert list(df['history_window']) == [2, 3, 4]
@@ -492,7 +492,7 @@ class TestIterableAndGridCompose:
         result = nmi.active_information_storage(
             x, history_window=2, rigorous=nmi.Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
             **self._cheap())
-        assert result.mode == 'estimate' and result.view['extrapolates']
+        assert result.view['extrapolates']
         assert 'trainings' in result.details[0]
 
 
@@ -866,5 +866,5 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
         named = call(x, y, **settings)
         from neural_mi.engine import run
         direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
-    assert named.mode == direct.mode
+    assert named.view == direct.view
     assert named.runs['mi'].tolist() == pytest.approx(direct.runs['mi'].tolist(), rel=1e-9)

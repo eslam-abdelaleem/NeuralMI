@@ -68,7 +68,7 @@ class TestTransferEntropy:
             source=x, target=y, history_window=H, future_window=1, model=_MODEL, training=_TRAINING,
             n_workers=1)
         assert results is not None
-        assert results.mode == 'estimate' and results.params['quantity'] == 'transfer_entropy'
+        assert results.params['quantity'] == 'transfer_entropy'
         assert results.mi_estimate is not None
         assert isinstance(results.mi_estimate, float)
         assert np.isfinite(results.mi_estimate)

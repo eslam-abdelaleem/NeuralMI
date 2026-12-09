@@ -1,8 +1,8 @@
 # neural_mi/results.py
-"""The `Results` object every analysis mode returns.
+"""The `Results` object that every public function returns.
 
-Every mode fills the same fields: ``runs`` holds one row per repeat,
-``dataframe`` one row per configuration (and per value of the mode's own axis),
+Every analysis fills the same fields: ``runs`` holds one row per repeat,
+``dataframe`` one row per configuration (and per value of the axis of its analysis),
 ``mi_estimate`` the headline when there is exactly one such row, ``params`` the
 full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
@@ -173,12 +173,11 @@ class Results:
 
     Attributes
     ----------
-    mode : str
-        The analysis mode that produced the result.
     params : dict
         The full configuration the call ran with, defaults included. Swept
         keys hold their grid; ``config_keys`` and ``axis_keys`` name the
-        columns that index ``dataframe``.
+        columns that index ``dataframe``. ``function`` names the public
+        function that the call called.
     mi_estimate : float or None
         ``dataframe['mi_mean']`` when ``dataframe`` has exactly one row,
         otherwise ``None``. In the units set by ``Output(units=...)``.
@@ -205,7 +204,6 @@ class Results:
     Read a single value with :meth:`get`. It finds the value in whichever of
     these holds it, as long as the answer is unambiguous.
     """
-    mode: str
     params: Dict[str, Any] = field(default_factory=dict)
     mi_estimate: Optional[float] = None
     dataframe: Optional[pd.DataFrame] = None
@@ -217,11 +215,17 @@ class Results:
     # Reading values
     # ------------------------------------------------------------------
 
+    def _origin(self) -> str:
+        """What the result comes from: the public function of the call, as ``transfer_entropy()``, or else the
+        name of its quantity."""
+        function = self.params.get('function')
+        if function:
+            return f"{function}()"
+        return (self.view.get('quantity') or {}).get('name') or 'result'
+
     def __repr__(self) -> str:
-        rep = f"Results(mode='{self.mode}'"
+        rep = f"Results({self._origin()}"
         quantity = self.view.get('quantity') or {}
-        if quantity.get('name'):
-            rep += f", quantity='{quantity['name']}'"
         if quantity.get('symbol'):
             rep += f", symbol='{quantity['symbol']}'"
         if self.mi_estimate is not None:
@@ -365,6 +369,10 @@ class Results:
         near = near.assign(train_minus_held_out=near['mi_mean'] - near['test_mi_mean'])
         return near[['config_id', *keys, 'test_mi_mean', 'mi_mean', 'train_minus_held_out']].reset_index(drop=True)
 
+    def _stem(self) -> str:
+        """The name of a file of the result: the public function of the call, or else the name of its quantity."""
+        return self.params.get('function') or (self.view.get('quantity') or {}).get('name') or 'result'
+
     def _one_config(self, config_id: Optional[int], what: str) -> int:
         ids = self.config_ids or [0]
         if config_id is not None:
@@ -446,8 +454,8 @@ class Results:
         units = setting(self.params, 'output_units')
         df = self.dataframe
         print(sep)
-        # A result of the rigorous correction says so beside its mode, as the call asked for it.
-        print(f"  NeuralMI Results  |  mode = '{self.mode}'" + (", rigorous=True" if self._is_rigorous() else ""))
+        # A result of the rigorous correction says so beside the function of its call, as the call asked for it.
+        print(f"  NeuralMI Results  |  {self._origin()}" + (", rigorous=True" if self._is_rigorous() else ""))
         print(sep)
         quantity = self.params.get('quantity')
         if quantity:
@@ -605,10 +613,10 @@ class Results:
             raise ValueError("results_list is empty.")
         if len(results_list) < 2:
             raise ValueError("results_list must contain at least two Results objects to compare.")
-        modes = [r.mode for r in results_list]
-        if len(set(modes)) > 1:
-            raise ValueError(f"compare() takes the results of one analysis. These come from "
-                             f"{', '.join(sorted(set(modes)))}.")
+        overlays = [r.view.get('overlay') for r in results_list]
+        if len(set(overlays)) > 1:
+            raise ValueError(f"compare() overlays results that draw the same figure. These results draw "
+                             f"{', '.join(sorted(str(o) for o in set(overlays)))}.")
         if labels is None:
             labels = [f"Result {i}" for i in range(len(results_list))]
         if len(labels) != len(results_list):
@@ -648,9 +656,9 @@ class Results:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _free_path(path: Optional[str], mode: str, ext: str) -> str:
+    def _free_path(path: Optional[str], stem: str, ext: str) -> str:
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        base_name = f"neuralmi_{mode}_{timestamp}{ext}"
+        base_name = f"neuralmi_{stem}_{timestamp}{ext}"
         if path is None:
             filepath = os.path.join(os.getcwd(), base_name)
         elif os.path.isdir(path):
@@ -669,10 +677,10 @@ class Results:
         """Pickle this result and return the absolute path written.
 
         With no `path`, or a directory, the file is named
-        ``neuralmi_{mode}_{YYYYMMDD_HHMMSS}.pkl``. A numeric suffix is appended
-        to avoid overwriting an existing file.
+        ``neuralmi_{function}_{YYYYMMDD_HHMMSS}.pkl`` after the function of the
+        call. A numeric suffix is appended to avoid overwriting an existing file.
         """
-        filepath = self._free_path(path, self.mode, '.pkl')
+        filepath = self._free_path(path, self._stem(), '.pkl')
         with open(filepath, 'wb') as f:
             pickle.dump(self, f)
         logger.info(f"Results saved to {filepath}")
@@ -705,7 +713,6 @@ class Results:
             return f"<{type(obj).__name__}>"
 
         return {
-            'mode': self.mode,
             'mi_estimate': self.mi_estimate,
             'params': cvt(self.params or {}),
             'dataframe': cvt(self.dataframe) if self.dataframe is not None else None,
@@ -721,7 +728,7 @@ class Results:
         :meth:`save` and :meth:`load`.
         """
         payload = self.to_dict()
-        filepath = self._free_path(path, self.mode, '.json')
+        filepath = self._free_path(path, self._stem(), '.json')
         with open(filepath, 'w') as f:
             json.dump(payload, f, indent=2)
         logger.info(f"Results exported to {filepath}")

@@ -244,7 +244,7 @@ def shown_as(view: Dict[str, Any], dataframe: Optional[pd.DataFrame]) -> Dict[st
     return view
 
 
-def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
+def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
                   config_keys: Sequence[str] = (), axis_keys: Sequence[str] = (),
                   mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
                   details: Optional[Dict[int, Dict[str, Any]]] = None,
@@ -255,8 +255,6 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
 
     Parameters
     ----------
-    mode : str
-        The analysis mode.
     params : dict
         The full resolved configuration of the call.
     runs_rows : list of dict
@@ -323,13 +321,12 @@ def build_results(mode: str, params: Dict[str, Any], runs_rows: List[Dict[str, A
     mi_estimate = float(dataframe['mi_mean'].iloc[0]) if len(dataframe) == 1 else None
     if mi_estimate is not None and math.isnan(mi_estimate):
         mi_estimate = None
-    return Results(mode=mode, params=params, mi_estimate=mi_estimate,
+    return Results(params=params, mi_estimate=mi_estimate,
                    dataframe=dataframe, runs=runs.reset_index(drop=True),
                    details={int(k): v for k, v in (details or {}).items()}, view=shown_as(view or {}, dataframe))
 
 
-def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any],
-                  mode: Optional[str] = None):
+def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]):
     """Combine calls that each ran part of one ``sweep_grid`` into one Results.
 
     Used when a grid varies a processor parameter: the data are prepared once
@@ -344,8 +341,6 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
         The full grid the caller passed.
     params : dict
         The call's parameters, recorded on the merged result.
-    mode : str, optional
-        The merged result's mode. Defaults to the first part's.
     """
 
     config_keys, _, find = config_lookup(sweep_grid)
@@ -384,8 +379,7 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     mi_estimate = None
     if len(dataframe) == 1 and not math.isnan(float(dataframe['mi_mean'].iloc[0])):
         mi_estimate = float(dataframe['mi_mean'].iloc[0])
-    mode = mode or (parts[0][1].mode if parts else params.get('mode'))
     # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
     view = dict(parts[0][1].view) if parts else {}
-    return Results(mode=mode, params=merged_params, mi_estimate=mi_estimate,
+    return Results(params=merged_params, mi_estimate=mi_estimate,
                    dataframe=dataframe, runs=runs, details=details, view=shown_as(view, dataframe))
