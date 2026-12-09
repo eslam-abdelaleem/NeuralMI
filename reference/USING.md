@@ -204,7 +204,7 @@ different labels:
 - a setting that nothing in the call reads, such as `embedding_dim` under the
   concat critic
 
-A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes. The window, the settings of a record, `input_scaling` and `use_random_window_offset` change how the call prepares its data, so a grid over one of them prepares the data once for each of its values. Before you commit to a rigorous run, sweep the capacity of the network (`embedding_dim`, `hidden_dim`, `n_layers`) and `max_epochs` to find a configuration whose estimate no longer changes.
+A fixed setting that nothing reads is ignored with a warning instead. Each configuration of a grid computes what a separate call with its settings computes. The window, the settings of a record, `use_input_scaling` and `use_random_window_offset` change how the call prepares its data, so a grid over one of them prepares the data once for each of its values. Before you commit to a rigorous run, sweep the capacity of the network (`embedding_dim`, `hidden_dim`, `n_layers`) and `max_epochs` to find a configuration whose estimate no longer changes.
 
 ### `rigorous`
 
@@ -396,7 +396,7 @@ from which the reported dimension is taken. The participation ratios are
 participation ratios of the reference fit (`pr_singular` and `pr_eig`) and
 `stopped_early`.
 
-The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `max_epochs` is 500 with `patience` 50. Without `y`, `shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
+The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `max_epochs` is 500 with `patience` 50. Without `y`, `use_shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
 
 ---
 
@@ -1019,12 +1019,12 @@ outputs an array of shape `(batch, embedding_dim)`.
 | `embedding_model` | input | for |
 |---|---|---|
 | `'mlp'` (default) | `(N, C, W)`, flattened | a general default |
-| `'cnn'` | `(N, C, W)` | local patterns along the window, kept at their positions (`cnn_pooling='mean'` averages them over the window) |
+| `'cnn'` | `(N, C, W)` | local patterns along the window, kept at their positions (`pooling_method='mean'` averages them over the window) |
 | `'cnn2d'` | `(N, C, H, W)` | image-like input of any size |
 | `'gru'`, `'lstm'` | `(N, C, W)` | sequences, optionally bidirectional |
 | `'lru'` | `(N, C, W)` | long sequences (a linear recurrent unit) |
 | `'tcn'` | `(N, C, W)` | long windows (dilated convolutions) |
-| `'transformer'` | `(N, C, W)` | self-attention over the window with `nhead` heads |
+| `'transformer'` | `(N, C, W)` | self-attention over the window with `n_heads` heads |
 | `'deepsets'` | `(N, C, W)` | raw spike times, invariant to the order of a window's spikes |
 | `'pretrained_backbone'` | `(N, C, H, W)` | a frozen torchvision network with a trainable head |
 
@@ -1035,7 +1035,7 @@ a size other than 224 by 224 pixels is resized by bilinear upsampling on the
 first forward pass, with a warning.
 
 `embedding_model` sets the encoder of both sides. `embedding_model_y`,
-`custom_embedding_cls_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y`
+`custom_encoder_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y`
 override it for Y:
 
 ```python
@@ -1047,7 +1047,7 @@ A separable critic scores a pair by the dot product of the two embeddings and
 needs one `embedding_dim`. Only the hybrid critic accepts a different
 `embedding_dim_y`. The concat critic builds no encoder, so it ignores every
 encoder setting with a warning, including the settings for Y and
-`shared_encoder`. `shared_encoder=True` uses one encoder for both sides and
+`use_shared_encoder`. `use_shared_encoder=True` uses one encoder for both sides and
 refuses any asymmetry.
 
 `bias=False` builds the encoders without bias terms, so that an all-zero input
@@ -1070,7 +1070,7 @@ the LRU block keep their own nonlinearities. A call whose networks have none of
 these layers is told that the setting has no effect.
 
 An MLP encoder also has a linear path from its input to its embedding
-(`Model(linear_path=True)`). The path is a linear map with spectral
+(`Model(use_linear_path=True)`). The path is a linear map with spectral
 normalisation, multiplied by one trainable number that starts at zero. The path
 therefore starts closed and opens as training finds a use for it. It gives the
 encoder the linear part of the dependence directly. This helps when the
@@ -1079,7 +1079,7 @@ layers of the network would otherwise fit the training rows before they find
 every direction. The path is defined only for the flattened input of the MLP, so
 the other encoders have none. Neither do the MLP heads of the hybrid and concat
 critics. An MLP without hidden layers is already linear and has no path either.
-`linear_path=False` builds the MLP without it.
+`use_linear_path=False` builds the MLP without it.
 
 ### The encoder of a difference
 
@@ -1089,7 +1089,7 @@ takes the conditioning set alone, while the joint term takes it together with
 the rest of X. Every term of such a difference encodes X with one branch per part
 of X and one small MLP head on top (`BranchedEmbedding`). The joint term has two
 branches and every other term has one. Each branch is the encoder that
-`embedding_model` or `custom_embedding_cls` names. The conditioning set therefore
+`embedding_model` or `custom_encoder` names. The conditioning set therefore
 takes the same path, branch and then head, in every term that uses it. The terms
 learn what they share in the same way, so their errors on it cancel in the
 difference ([THEORY.md](THEORY.md#the-encoder-of-a-difference)). Each term keeps
@@ -1101,7 +1101,7 @@ takes the pair: the decoder reconstructs each part, the augmentations and the
 corruptions act on each part, a permutation null moves the part of the pair that
 belongs to X, and the `'concat'` critic joins the flattened parts. KSG estimates
 the joint term as the MI of the conditioning set with Y plus the conditional MI
-of the rest given the conditioning set. `shared_encoder=True` is refused for these
+of the rest given the conditioning set. `use_shared_encoder=True` is refused for these
 terms, because the encoder of X is branched and the encoder of Y is not.
 
 ### Critics
@@ -1130,7 +1130,7 @@ divides out the overall scale of each sample's hidden activations, so the
 estimate can come out lower where that scale carries information.
 
 Every score of a critic that the library builds starts at exactly zero
-(`Model(zero_start=True)`). The separable critic starts half of the readout rows
+(`Model(use_zero_start=True)`). The separable critic starts half of the readout rows
 of each side at zero: the first half for X and the second half for Y. The two
 embeddings then start in complementary halves, so their dot product is zero for
 every pair, while each zeroed row receives a gradient from the live half of the
@@ -1172,14 +1172,14 @@ class MySequenceEmbedding(BaseEmbedding):
         _, h = self.net(x.permute(0, 2, 1))
         return h.squeeze(0)
 
-result = nmi.mi(x, y, model=Model(custom_embedding_cls=MyEmbedding, embedding_dim=32))
+result = nmi.mi(x, y, model=Model(custom_encoder=MyEmbedding, embedding_dim=32))
 ```
 
 A class receives `bias` only when its `__init__` accepts it, directly or through
 `**kwargs`. An explicit `bias=False` that cannot reach the class warns.
 
 `Model(custom_critic=...)` takes a class or function that builds the whole
-critic, in the same way as `custom_embedding_cls` takes an encoder class. Every
+critic, in the same way as `custom_encoder` takes an encoder class. Every
 task calls it under its own seed and passes the parameters that it names. These
 can be input sizes (`input_dim_x`, `input_dim_y`, `n_channels_x`, `n_channels_y`,
 `window_size_x`, `window_size_y`) and architecture settings (`embedding_dim`,
@@ -1188,11 +1188,11 @@ of a difference therefore trains its own critic, sized for its X. In the joint
 term of a difference, X is the pair (rest of X, conditioning set). The critic then
 receives a tuple of two tensors. Each size of X that it names is a pair of the
 sizes of the two parts. An architecture setting that the critic does not name is
-ignored with a warning. `input_scaling` reaches the critic only when the critic
+ignored with a warning. `use_input_scaling` reaches the critic only when the critic
 names it.
 
-`use_variational` and `beta` apply as they do to any critic. The loss is then the
-KL term that its `forward` returns minus `beta` times the MI term. A recipe gives
+`use_variational` and `mi_weight` apply as they do to any critic. The loss is then the
+KL term that its `forward` returns minus `mi_weight` times the MI term. A recipe gives
 the embedding of each side by defining a method `get_embeddings(x, y)`
 that returns `(z_x, z_y)`. A decoder rebuilds each side from this embedding. The
 library uses these embeddings wherever it uses those of a critic (decoders,
@@ -1219,7 +1219,7 @@ result = nmi.mi(x, y, model=Model(custom_critic=MyCritic, embedding_dim=16))
 ### The scale of the rows
 
 The networks start from weights sized for inputs near zero and of unit scale. By
-default (`Model(input_scaling='auto')`), each encoder therefore removes the units
+default (`Model(use_input_scaling='auto')`), each encoder therefore removes the units
 and the offset of its input before its first layer. It uses statistics of the
 training rows, so that an estimate does not depend on the units of the data. How
 it does so depends on the kind of stream behind the input:
@@ -1240,7 +1240,7 @@ so its input is scaled without centring. DeepSets tells a spike from padding by
 the padding value, so its scaling leaves that value in place. X, Y and W each
 have their own statistics, as does each side of a shared encoder. The statistics
 are part of the network. They are saved with it and applied by
-`extract_embeddings`. `Model(input_scaling='none')` leaves every input as it is.
+`extract_embeddings`. `Model(use_input_scaling='none')` leaves every input as it is.
 
 Scaling channel by channel gives every channel of a continuous stream the same
 weight. This is right when the channels differ only in units, but it amplifies
@@ -1254,7 +1254,7 @@ tails, `Preprocessing(channel_transform='copula')` is a better choice
 ### Regularised objectives
 
 `Model(use_variational=True)` makes any encoder variational and adds a KL term
-weighted against the MI term by `beta`. Under the concat critic, the variational
+weighted against the MI term by `mi_weight`. Under the concat critic, the variational
 layer acts on the score of each pair, because there are no separate encoders.
 
 `Model(use_decoder=True)` adds a decoder that reconstructs each input from its
@@ -1263,7 +1263,7 @@ gives. It needs a critic that gives an embedding of each side. The separable and
 hybrid critics do, and a custom critic does through `get_embeddings`.
 `critic_type='concat'` scores the pair without embedding either side, so it
 refuses the decoder. The reconstruction loss keeps the embedding from
-collapsing. `decoder_lambda` (or `decoder_lambda_x` and `decoder_lambda_y`) sets
+collapsing. `reconstruction_weight` (or `reconstruction_weight_x` and `reconstruction_weight_y`) sets
 its weight. The decoder mirrors the encoder: an MLP, CNN, CNN2D, GRU, LSTM, LRU,
 TCN or transformer decoder for the matching encoder, and an MLP decoder with a
 warning for the others. `decoder_output_activation_x` and `_y` choose `'linear'`
@@ -1346,7 +1346,7 @@ of extrapolations take one repeat per result.
 A call that names no device trains on the CPU unless a GPU is clearly faster for it. A GPU pays a fixed cost for every operation, so on the small networks and batches that are typical of neural data the CPU can be several times faster. Parallel workers that share one GPU also wait for each other, whereas each worker gets its own share of the CPU. Before the trainings start, NeuralMI times a few training steps of the first network on the CPU, with the number of threads that each worker will get. If all the trainings would take less than `GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set in `neural_mi/analysis/runner.py`. The choice holds for every training of the call. The decision is logged at the info level. `runs` or the trainings table records the `device` of each network. A worker process started by `n_workers` trains on the CPU unless the call names a device. `device='cpu'`, `'cuda'` or `'mps'` skips all of this. `Training(use_mixed_precision='auto')` uses mixed precision on CUDA.
 
 `Evaluation(max_eval_rows=...)` limits memory by capping the number of samples
-that any one evaluation uses. `Model(max_n_batches=...)` limits it by capping the
+that any one evaluation uses. `Model(max_rows_at_once=...)` limits it by capping the
 size of the block of the score matrix that is computed at once. The default
 `Training(dataset_device='cpu')` keeps the data in main memory and moves each
 batch to the device. `'auto'` keeps the data on the device and is faster when the

@@ -348,7 +348,7 @@ class TestTheWarningsAboutTheValueRead:
         # only when the scores start spread out, so this run keeps the networks' own start.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
+            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_zero_start=False),
                             training=nmi.Training(max_epochs=4), show_progress=False, seed=0,
                             evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.0))
         assert result.runs.iloc[0]['mi'] == 0

@@ -22,7 +22,7 @@ from neural_mi.defaults import default_of
 
 def _build(name, **kwargs):
     """build_decoder with the settings a call fills from the schema, as task.py passes them."""
-    for key in ('n_layers', 'kernel_size', 'nhead', 'dropout', 'activation'):
+    for key in ('n_layers', 'kernel_size', 'n_heads', 'dropout', 'activation'):
         kwargs.setdefault(key, default_of(key))
     kwargs.setdefault('output_activation', default_of('decoder_output_activation_x'))
     return build_decoder(name, **kwargs)
@@ -69,7 +69,7 @@ class TestBuildDecoderDispatch:
     def test_the_transformer_decoder_drops_out_at_the_calls_rate(self, dropout):
         """Its layers used PyTorch's own dropout of 0.1 whatever Model(dropout) said."""
         d = _build('transformer', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=2,
-                   nhead=2, dropout=dropout)
+                   n_heads=2, dropout=dropout)
         rates = {m.p for m in d.modules() if isinstance(m, torch.nn.Dropout)}
         assert rates == {dropout}
 
@@ -130,18 +130,18 @@ class TestUseDecoderEndToEnd:
 
 
 class TestBottleneckWeighting:
-    """The reconstruction term sits inside beta's bracket.
+    """The reconstruction term sits inside mi_weight's bracket.
 
-    The objective is ``KL - beta * [MI - lambda_x * rec_x - lambda_y * rec_y]``,
-    so beta scales reconstruction and MI together and each lambda is read
+    The objective is ``KL - mi_weight * [MI - lambda_x * rec_x - lambda_y * rec_y]``,
+    so mi_weight scales reconstruction and MI together and each lambda is read
     against the MI term. ``decoder_recon_loss`` reports the contribution with
     those coefficients attached, which makes the scaling checkable: freezing
     the weights with ``learning_rate=0.0`` leaves the reported value as exactly
-    ``beta * lambda * MSE`` at initialisation.
+    ``mi_weight * lambda * MSE`` at initialisation.
     """
 
     @staticmethod
-    def _recon(beta=1.0, lam=0.01, variational=True, **model_kw):
+    def _recon(mi_weight=1.0, lam=0.01, variational=True, **model_kw):
         import random
         random.seed(7)
         np.random.seed(7)
@@ -152,37 +152,37 @@ class TestBottleneckWeighting:
         result = nmi.mi(
             x, y,
             model=Model(embedding_model='mlp', hidden_dim=8, embedding_dim=4,
-                        n_layers=1, use_decoder=True, decoder_lambda=lam,
-                        use_variational=variational, beta=beta, **model_kw),
+                        n_layers=1, use_decoder=True, reconstruction_weight=lam,
+                        use_variational=variational, mi_weight=mi_weight, **model_kw),
             training=Training(max_epochs=1, batch_size=128, patience=100,
                               learning_rate=0.0),
             verbose=False, show_progress=False)
         return result.get('decoder_recon_loss')
 
     def test_beta_scales_the_reconstruction_term(self):
-        base = self._recon(beta=1.0)
+        base = self._recon(mi_weight=1.0)
         assert base > 0
-        assert self._recon(beta=4.0) == pytest.approx(4.0 * base, rel=1e-6)
+        assert self._recon(mi_weight=4.0) == pytest.approx(4.0 * base, rel=1e-6)
 
     def test_lambda_scales_the_reconstruction_term(self):
         base = self._recon(lam=0.01)
         assert self._recon(lam=0.02) == pytest.approx(2.0 * base, rel=1e-6)
 
     def test_beta_is_inert_without_a_variational_encoder(self):
-        # With no KL term there is nothing for beta to trade against, so the
-        # lambdas carry their own weight and beta drops out entirely. The call
+        # With no KL term there is nothing for mi_weight to trade against, so the
+        # lambdas carry their own weight and mi_weight drops out entirely. The call
         # says so before it trains.
-        inert = r"no effect in this call.*beta \(use_variational=True only\)"
+        inert = r"no effect in this call.*mi_weight \(use_variational=True only\)"
         with pytest.warns(UserWarning, match=inert):
-            base = self._recon(beta=1.0, variational=False)
+            base = self._recon(mi_weight=1.0, variational=False)
         with pytest.warns(UserWarning, match=inert):
-            assert self._recon(beta=4.0, variational=False) == pytest.approx(base, rel=1e-6)
+            assert self._recon(mi_weight=4.0, variational=False) == pytest.approx(base, rel=1e-6)
 
     def test_shared_lambda_reaches_both_axes(self):
-        # decoder_lambda_x/y are present as None once defaults are applied, so
-        # the shared decoder_lambda has to survive that None on the way through.
+        # reconstruction_weight_x/y are present as None once defaults are applied, so
+        # the shared reconstruction_weight has to survive that None on the way through.
         both = self._recon(lam=0.01)
-        x_only = self._recon(decoder_lambda_x=0.01, decoder_lambda_y=0.0)
+        x_only = self._recon(reconstruction_weight_x=0.01, reconstruction_weight_y=0.0)
         assert 0.0 < x_only < both
 
 
@@ -211,7 +211,7 @@ class TestDecoderOfEachSide:
 
     def test_y_decoder_follows_the_y_settings(self, monkeypatch):
         calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=1,
-                          embedding_model_y='gru', hidden_dim_y=12, n_layers_y=2, shared_encoder=False)
+                          embedding_model_y='gru', hidden_dim_y=12, n_layers_y=2, use_shared_encoder=False)
         assert calls[0] == dict(embedding_model='mlp', hidden_dim=8, n_layers=1)
         assert calls[1] == dict(embedding_model='gru', hidden_dim=12, n_layers=2)
 
@@ -221,7 +221,7 @@ class TestDecoderOfEachSide:
 
     def test_a_y_depth_of_zero_is_a_value(self, monkeypatch):
         calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
-                          shared_encoder=False)
+                          use_shared_encoder=False)
         assert calls[0]['n_layers'] == 2 and calls[1]['n_layers'] == 0
 
     def test_a_custom_encoder_gets_the_mlp_warning(self):
@@ -234,7 +234,7 @@ class TestDecoderOfEachSide:
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class MyEncoder'"):
             nmi.mi(x, x + 0.1,
-                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
+                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=MyEncoder,
                                 use_decoder=True),
                    training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
 
@@ -248,7 +248,7 @@ class TestDecoderOfEachSide:
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class GRU'"):
             nmi.mi(x, x + 0.1,
-                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
+                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=GRU,
                                 use_decoder=True),
                    training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
 
@@ -257,11 +257,11 @@ class TestTransformerDecoderHeads:
     """The decoder refuses a width that its heads do not divide, as the transformer encoder does."""
 
     def test_a_width_that_the_heads_do_not_divide_raises(self):
-        with pytest.raises(ValueError, match=r"hidden_dim \(30\) must be divisible by nhead \(4\)\."):
-            TransformerDecoder(embedding_dim=8, hidden_dim=30, n_channels=2, window_size=5, nhead=4)
+        with pytest.raises(ValueError, match=r"hidden_dim \(30\) must be divisible by n_heads \(4\)\."):
+            TransformerDecoder(embedding_dim=8, hidden_dim=30, n_channels=2, window_size=5, n_heads=4)
 
     def test_a_width_that_the_heads_divide_is_kept(self):
-        d = TransformerDecoder(embedding_dim=8, hidden_dim=32, n_channels=2, window_size=5, nhead=4)
+        d = TransformerDecoder(embedding_dim=8, hidden_dim=32, n_channels=2, window_size=5, n_heads=4)
         assert d.memory_proj.out_features == 32
 
 

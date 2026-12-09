@@ -20,7 +20,7 @@ Variational training objective (``use_variational=True``):
         - β * [MI(Z_X; Z_Y) - λ_x * MSE(X, X̂) - λ_y * MSE(Y, Ŷ)]
 
 β scales every term the objective is asked to preserve, so each λ
-(``decoder_lambda_x`` / ``decoder_lambda_y``) is measured against the MI term
+(``reconstruction_weight_x`` / ``reconstruction_weight_y``) is measured against the MI term
 and the effective weight on a reconstruction is β * λ when variational and λ
 on its own otherwise.
 
@@ -393,7 +393,7 @@ class TransformerDecoder(BaseDecoder):
     ``nn.TransformerDecoder`` with learned positional queries to regenerate a
     sequence of length ``window_size``.
     """
-    reads = ('window_size', 'nhead', 'dropout', 'activation')
+    reads = ('window_size', 'n_heads', 'dropout', 'activation')
     def __init__(
         self,
         embedding_dim: int,
@@ -401,7 +401,7 @@ class TransformerDecoder(BaseDecoder):
         n_channels: int,
         window_size: int,
         n_layers: int = default_of('n_layers'),
-        nhead: int = default_of('nhead'),
+        n_heads: int = default_of('n_heads'),
         output_activation: str = default_of('decoder_output_activation_x'),
         dropout: float = default_of('dropout'),
         activation: str = default_of('activation'),
@@ -411,8 +411,8 @@ class TransformerDecoder(BaseDecoder):
         self.window_size = window_size
         self._act = _get_output_activation(output_activation)
 
-        if hidden_dim % nhead != 0:
-            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by nhead ({nhead}).")
+        if hidden_dim % n_heads != 0:
+            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
 
         self.memory_proj = nn.Linear(embedding_dim, hidden_dim)
         # Learned position queries (one per time step)
@@ -420,7 +420,7 @@ class TransformerDecoder(BaseDecoder):
         # Model(dropout), as the transformer encoder reads it. PyTorch's own
         # default of 0.1 applied whatever the call set.
         decoder_layer = nn.TransformerDecoderLayer(
-            d_model=hidden_dim, nhead=nhead, dropout=dropout, activation=_resolve_activation(activation)(),
+            d_model=hidden_dim, nhead=n_heads, dropout=dropout, activation=_resolve_activation(activation)(),
             batch_first=True
         )
         self.transformer_decoder = nn.TransformerDecoder(decoder_layer, num_layers=max(1, n_layers))
@@ -516,7 +516,7 @@ def build_decoder(
     n_layers: int,
     output_activation: str,
     kernel_size: int,
-    nhead: int,
+    n_heads: int,
     dropout: float,
     activation: str,
     height: Optional[int] = None,
@@ -542,9 +542,9 @@ def build_decoder(
         Number of decoder layers.
     output_activation : str
         Final activation: ``'linear'``, ``'sigmoid'``, or ``'softmax'``.
-    kernel_size, nhead, dropout, activation
+    kernel_size, n_heads, dropout, activation
         The call's settings, each read by the decoders that have the part it
-        names: ``kernel_size`` by the CNN, CNN2D and TCN decoders, ``nhead`` by
+        names: ``kernel_size`` by the CNN, CNN2D and TCN decoders, ``n_heads`` by
         the transformer's, ``dropout`` by the LRU and transformer decoders,
         the only ones with layers that drop out, and ``activation`` by the MLP,
         CNN, CNN2D, TCN and transformer decoders, the ones with rectified
@@ -582,7 +582,7 @@ def build_decoder(
         # to a square spatial layout inferred from window_size (= H*W).
         side = max(1, int(round(math.sqrt(window_size))))
         height, width = height or side, width or side
-    given = dict(window_size=window_size, kernel_size=kernel_size, nhead=nhead, dropout=dropout,
+    given = dict(window_size=window_size, kernel_size=kernel_size, n_heads=n_heads, dropout=dropout,
                  activation=activation, height=height, width=width)
     return decoder(**common, **{name: given[name] for name in decoder.reads})
 

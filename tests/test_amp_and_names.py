@@ -78,7 +78,7 @@ class TestNamedVariables:
         """The channel names of the record of X appear as variable_names_x and variable_names_y in the details of
         the pairs of its channels."""
         x_3ch = np.random.randn(N, 3)
-        names = ['alpha', 'beta', 'gamma']
+        names = ['alpha', 'mi_weight', 'gamma']
         r = nmi.mi(nmi.Continuous(x_3ch, channel_names=names), pairwise=True, window_size=1, model=_MODEL,
                    training=_training(), n_workers=1)
         assert r.get('variable_names_x') == names

@@ -45,7 +45,7 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
     numeric tower. Without this, `gap_fraction=1` fails while `gap_fraction=1.0`
     succeeds, a distinction no caller expects to have to make, and it
     applies to every float-typed parameter in the schema (`learning_rate=1`,
-    `dropout=0`, `beta=1024` and so on). `bool` is still excluded, so
+    `dropout=0`, `mi_weight=1024` and so on). `bool` is still excluded, so
     `dropout=True` does not quietly become 1.0.
     """
     allowed = expected_type if isinstance(expected_type, tuple) else (expected_type,)
@@ -66,7 +66,7 @@ ALLOWED_VALUES = {
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
     'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
-    'input_scaling': [None, *INPUT_SCALINGS],
+    'use_input_scaling': [None, *INPUT_SCALINGS],
     'activation': [None, *ACTIVATIONS],
 }
 
@@ -433,8 +433,8 @@ _HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
 
 # What a critic without an encoder per side (the concat critic) does not
 # build: it scores the raw pair with one MLP.
-_ENCODER_ONLY = ('embedding_model', 'embedding_dim', 'custom_embedding_cls', 'embedding_model_y',
-                 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_embedding_cls_y', 'shared_encoder')
+_ENCODER_ONLY = ('embedding_model', 'embedding_dim', 'custom_encoder', 'embedding_model_y',
+                 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_encoder_y', 'use_shared_encoder')
 
 
 def _unread_model_settings(mode: str, model: Model, chosen: set,
@@ -464,9 +464,9 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     def encoder(custom, name):
         return custom if custom is not None else ENCODERS.get((name or 'mlp').lower())
 
-    x_cls = encoder(model.custom_embedding_cls, model.embedding_model)
-    if model.custom_embedding_cls_y is not None or model.embedding_model_y is not None:
-        y_cls = encoder(model.custom_embedding_cls_y, model.embedding_model_y)
+    x_cls = encoder(model.custom_encoder, model.embedding_model)
+    if model.custom_encoder_y is not None or model.embedding_model_y is not None:
+        y_cls = encoder(model.custom_encoder_y, model.embedding_model_y)
     else:
         y_cls = x_cls
     # Y takes X's width and depth where its own are unset, as models.factory.build_critic builds it.
@@ -528,7 +528,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     return ignored
 
 
-_DECODER_SETTINGS = ('decoder_lambda', 'decoder_lambda_x', 'decoder_lambda_y',
+_DECODER_SETTINGS = ('reconstruction_weight', 'reconstruction_weight_x', 'reconstruction_weight_y',
                      'decoder_output_activation_x', 'decoder_output_activation_y')
 
 
@@ -600,14 +600,14 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
     if model is not None and model.custom_critic is not None:
         takes = critic_recipe_takes(model.custom_critic)
         taken = set(CRITIC_SETTINGS) if takes is None else takes
-        # The trainer reads use_variational and beta whatever builds the critic:
-        # the loss is the KL term the critic returns minus beta times the MI term.
-        others = sorted(model_set - {'custom_critic', 'use_variational', 'beta'} - taken)
+        # The trainer reads use_variational and mi_weight whatever builds the critic:
+        # the loss is the KL term the critic returns minus mi_weight times the MI term.
+        others = sorted(model_set - {'custom_critic', 'use_variational', 'mi_weight'} - taken)
         if others:
             groups.append((others, f"{', '.join(others)} (custom_critic builds the critic and takes only the "
                                    f"settings it names)"))
-        if 'beta' in model_set and not (model.use_variational or False):
-            groups.append((['beta'], "beta (use_variational=True only)"))
+        if 'mi_weight' in model_set and not (model.use_variational or False):
+            groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
     else:
         if model is not None:
             groups += _unread_model_settings(mode, model, model_set, several_terms)
@@ -617,8 +617,8 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             head.append('learning_rate_factor_head')
         if head and critic != 'hybrid':
             groups.append((head, f"{', '.join(head)} (critic_type='hybrid' only)"))
-        if 'beta' in model_set and not (model.use_variational or False):
-            groups.append((['beta'], "beta (use_variational=True only)"))
+        if 'mi_weight' in model_set and not (model.use_variational or False):
+            groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
         if decoder and not (model.use_decoder or False):
             groups.append((decoder, f"{', '.join(decoder)} (use_decoder=True only)"))

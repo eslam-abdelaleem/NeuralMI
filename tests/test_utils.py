@@ -46,8 +46,8 @@ DUMMY_EMBEDDING_PARAMS = {
     'input_dim_x': 10, 'input_dim_y': 10, 'embedding_dim': 4,
     'hidden_dim': 16, 'n_layers': 1, 'n_channels_x': 2, 'n_channels_y': 2,
     'window_size': 5,
-    'use_variational': False, 'embedding_model': 'mlp', 'max_n_batches': 512,
-    'kernel_size': 3, 'bidirectional': False, 'nhead': 4
+    'use_variational': False, 'embedding_model': 'mlp', 'max_rows_at_once': 512,
+    'kernel_size': 3, 'bidirectional': False, 'n_heads': 4
 }
 
 def test_build_critic_concat():
@@ -81,7 +81,7 @@ def test_build_critic_custom_embedding_minimal_signature():
             return self.net(x.view(x.shape[0], -1))
 
     critic = build_critic('separable', DUMMY_EMBEDDING_PARAMS,
-                          custom_embedding_cls=MinimalCustom)
+                          custom_encoder=MinimalCustom)
     assert isinstance(critic, SeparableCritic)
     assert isinstance(critic.embedding_net_x, MinimalCustom)
 
@@ -107,7 +107,7 @@ def test_build_critic_custom_embedding_input_style_channels():
             return self.net(x.mean(dim=-1))
 
     critic = build_critic('separable', DUMMY_EMBEDDING_PARAMS,
-                          custom_embedding_cls=ChannelsStyleCustom)
+                          custom_encoder=ChannelsStyleCustom)
     # DUMMY_EMBEDDING_PARAMS: n_channels_x=2 (raw channels), input_dim_x=10
     # (flattened n_channels*window_size) -- input_style='channels' must
     # select the former, not the latter.
@@ -438,7 +438,7 @@ class TestBias:
         params = dict(DUMMY_EMBEDDING_PARAMS, bias=False,
                       processor_type_x='spike', processor_type_y='spike')
         with pytest.warns(UserWarning, match='does not accept a `bias` argument'):
-            critic = build_critic('separable', params, custom_embedding_cls=Minimal)
+            critic = build_critic('separable', params, custom_encoder=Minimal)
         assert isinstance(critic, SeparableCritic)
 
     def test_architecture_that_cannot_preserve_zero_warns(self):

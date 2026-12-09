@@ -960,7 +960,7 @@ plateau.
 Unless you set `critic_type`, the critic is the hybrid critic. It embeds each
 view on its own into $k$ dimensions and scores the pair with a small network on
 the concatenation of the two embeddings. Without `y`, the two views share
-one encoder unless you set `shared_encoder=False`. A separable critic scores the
+one encoder unless you set `use_shared_encoder=False`. A separable critic scores the
 pair by the dot product of the two embeddings, so it can need more dimensions
 than the shared structure has. Unless you set `Model(norm_layer=...)`, the
 hybrid critic of this function applies layer normalisation in its encoders and in
@@ -1173,7 +1173,7 @@ $$
 $$
 
 with $\hat{X} = d_X(Z_X)$ and $\hat{Y} = d_Y(Z_Y)$. $\lambda_X$ and $\lambda_Y$
-(`decoder_lambda_x`, `decoder_lambda_y`) set how much reconstruction error
+(`reconstruction_weight_x`, `reconstruction_weight_y`) set how much reconstruction error
 counts against one nat of shared information. Both default to the small value
 0.001. The reconstruction loss depends on the output activation of the decoder:
 

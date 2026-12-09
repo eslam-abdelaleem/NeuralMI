@@ -154,10 +154,10 @@ def test_task_parameter_routing():
         'embedding_dim': 4,
         'use_variational': False,
         'embedding_model': 'mlp',
-        'max_n_batches': 512,
+        'max_rows_at_once': 512,
         'kernel_size': 3,
         'bidirectional': False,
-        'nhead': 4,
+        'n_heads': 4,
         # Our newly wired parameters:
         'max_eval_rows': 42,
         'track_embedding_spectrum': True,

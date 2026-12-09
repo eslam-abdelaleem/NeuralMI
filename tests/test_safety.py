@@ -53,21 +53,21 @@ def test_transfer_mode_accepts_2d_data():
 
 
 # ---------------------------------------------------------------------------
-# beta default unified to 1024
+# mi_weight default unified to 1024
 # ---------------------------------------------------------------------------
 
 def test_trainer_beta_default_is_1024():
-    """Trainer.__init__ default for beta must be 1024 (not 512)."""
+    """Trainer.__init__ default for mi_weight must be 1024 (not 512)."""
     sig = inspect.signature(Trainer.__init__)
-    assert sig.parameters['beta'].default == 1024, (
-        f"Expected beta default=1024, got {sig.parameters['beta'].default}"
+    assert sig.parameters['mi_weight'].default == 1024, (
+        f"Expected mi_weight default=1024, got {sig.parameters['mi_weight'].default}"
     )
 
 
 def test_defaults_schema_beta_is_1024():
-    """BASE_PARAMS_SCHEMA['beta']['default'] must be 1024."""
+    """BASE_PARAMS_SCHEMA['mi_weight']['default'] must be 1024."""
     from neural_mi.defaults import BASE_PARAMS_SCHEMA
-    assert BASE_PARAMS_SCHEMA['beta']['default'] == 1024.0
+    assert BASE_PARAMS_SCHEMA['mi_weight']['default'] == 1024.0
 
 
 # ---------------------------------------------------------------------------
@@ -112,9 +112,9 @@ def test_nan_streak_raises_training_error(streak):
     params = {
         'use_variational': False, 'embedding_model': 'mlp',
         'hidden_dim': 8, 'n_layers': 1, 'embedding_dim': 4,
-        'max_n_batches': 512,
+        'max_rows_at_once': 512,
         'input_dim_x': 2, 'input_dim_y': 2, 'n_channels_x': 2, 'n_channels_y': 2,
-        'shared_encoder': False,
+        'use_shared_encoder': False,
     }
     critic = build_critic('separable', params)
     optimizer = torch.optim.Adam(critic.parameters(), lr=1e-3)

@@ -508,8 +508,8 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
         widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
         depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
         model_x = str(setting(params, 'embedding_model')).lower()
-        custom_x = params.get('custom_embedding_cls')
-        custom_y = params.get('custom_embedding_cls_y') or (None if params.get('embedding_model_y') else custom_x)
+        custom_x = params.get('custom_encoder')
+        custom_y = params.get('custom_encoder_y') or (None if params.get('embedding_model_y') else custom_x)
         takes_x = custom_x is None and takes_width_list(model_x)
         takes_y = custom_y is None and takes_width_list(params.get('embedding_model_y') or model_x)
 
@@ -547,25 +547,25 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
 
 
 # The settings that the loss of a network with decoders or a variational encoder reads.
-_LOSS_SETTINGS = ('use_decoder', 'use_variational', 'beta', 'decoder_lambda', 'decoder_lambda_x',
-                  'decoder_lambda_y')
+_LOSS_SETTINGS = ('use_decoder', 'use_variational', 'mi_weight', 'reconstruction_weight', 'reconstruction_weight_x',
+                  'reconstruction_weight_y')
 
 
 def _announce_loss(params: dict) -> None:
-    """Say what beta and the lambdas of one configuration mean whenever the bottleneck terms are in play,
+    """Say what mi_weight and the lambdas of one configuration mean whenever the bottleneck terms are in play,
     and warn about a lambda that outweighs the MI term."""
     variational = bool(setting(params, 'use_variational'))
     if setting(params, 'use_decoder'):
-        beta = float(setting(params, 'beta'))
+        mi_weight = float(setting(params, 'mi_weight'))
         lam_x = _decoder_lambda(params, 'x')
         lam_y = _decoder_lambda(params, 'y')
         if variational:
             logger.info(
                 f"With decoders and a variational encoder the loss is "
-                f"KL - beta * (MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda "
+                f"KL - mi_weight * (MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda "
                 f"is measured against the MI term. The effective weight on "
-                f"reconstruction is beta * lambda ({beta * float(lam_x):.4g} for X and "
-                f"{beta * float(lam_y):.4g} for Y at beta={beta:g}). Lower the lambdas "
+                f"reconstruction is mi_weight * lambda ({mi_weight * float(lam_x):.4g} for X and "
+                f"{mi_weight * float(lam_y):.4g} for Y at mi_weight={mi_weight:g}). Lower the lambdas "
                 f"to hold reconstruction further back."
             )
         else:
@@ -573,10 +573,10 @@ def _announce_loss(params: dict) -> None:
                 f"With decoders the loss is "
                 f"-(MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda is measured "
                 f"against the MI term and carries its full weight here "
-                f"({float(lam_x):.4g} for X and {float(lam_y):.4g} for Y). beta "
+                f"({float(lam_x):.4g} for X and {float(lam_y):.4g} for Y). mi_weight "
                 f"applies only once a variational encoder supplies a KL term."
             )
-        for name, value in (('decoder_lambda_x', lam_x), ('decoder_lambda_y', lam_y)):
+        for name, value in (('reconstruction_weight_x', lam_x), ('reconstruction_weight_y', lam_y)):
             if float(value) >= 1.0:
                 warnings.warn(
                     f"{name}={float(value):g} weighs reconstruction at least as "
@@ -587,8 +587,8 @@ def _announce_loss(params: dict) -> None:
                 )
     elif variational:
         logger.info(
-            f"With a variational encoder the loss is KL - beta * MI. "
-            f"beta={float(setting(params, 'beta')):g} sets how far the MI term "
+            f"With a variational encoder the loss is KL - mi_weight * MI. "
+            f"mi_weight={float(setting(params, 'mi_weight')):g} sets how far the MI term "
             f"outweighs the KL penalty on the embedding."
         )
 
@@ -1079,7 +1079,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         settings.update(spec.overrides(settings, call.set_by_caller, y_data is not None))
     # A depth beside a list of widths is not read by the network that takes the list.
     _warn_depths_beside_a_list(settings, grid, call.set_by_caller)
-    # Announce what beta and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
+    # Announce what mi_weight and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
     # grid that differs in them is announced.
     for params in grid_settings(settings, grid, _LOSS_SETTINGS):
         _announce_loss(params)
@@ -1106,7 +1106,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
                 f"{stream.upper()}, or switch {name} to 'mlp' or 'linear'."
             )
 
-    # How the encoders scale each stream (Model(input_scaling=...)), decided once here from the kind of rows each
+    # How the encoders scale each stream (Model(use_input_scaling=...)), decided once here from the kind of rows each
     # stream gives, before the paths below clear the processor types of rows they build themselves
     # (data.processors.stream_scaling). Without y_data, Y is half of X's channels.
     scaling_kinds = {

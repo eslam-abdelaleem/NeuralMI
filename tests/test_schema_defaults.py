@@ -131,7 +131,7 @@ def test_every_default_of_a_setting_is_the_schemas(label, fn):
             continue
         if (label, name) in _OTHER_MEANING or (name == 'norm_layer' and parameter.default is None):
             continue           # norm_layer arrives resolved: 'auto' is None outside dimensionality()
-        expected = default_of('decoder_lambda') if name.startswith('decoder_lambda_') else default_of(name)
+        expected = default_of('reconstruction_weight') if name.startswith('reconstruction_weight_') else default_of(name)
         assert parameter.default == expected, f"{label}({name}={parameter.default!r}) is not the schema's {expected!r}"
 
 
@@ -147,11 +147,11 @@ class TestASavedNetworkRebuildsAsTrained:
 
     @pytest.mark.parametrize('overrides, x', [
         ({'bias': False, 'critic_type': 'hybrid', 'hidden_dim_head': 5}, torch.randn(7, 2, 3)),
-        ({'embedding_model': 'cnn', 'cnn_pooling': 'mean'}, torch.randn(7, 2, 3)),
+        ({'embedding_model': 'cnn', 'pooling_method': 'mean'}, torch.randn(7, 2, 3)),
         ({'difference_term': True, 'n_channels_x': (1, 1), 'input_dim_x': (3, 5)},
          (torch.randn(7, 1, 3), torch.randn(7, 1, 5))),
         ({'embedding_model_y': 'gru', 'critic_type': 'hybrid'}, torch.randn(7, 2, 3)),
-    ], ids=['bias_and_head', 'cnn_pooling', 'difference_term', 'y_side'])
+    ], ids=['bias_and_head', 'pooling_method', 'difference_term', 'y_side'])
     def test_extract_embeddings_rebuilds_it(self, tmp_path, overrides, x):
         params = _params(save_best_model_path=str(tmp_path / 'net.pt'), **overrides)
         critic = build_critic(params['critic_type'], params).eval()
@@ -178,12 +178,12 @@ class TestASavedNetworkRebuildsAsTrained:
             def forward(self, x):
                 return self.net(x.reshape(x.shape[0], -1))
 
-        params = _params(save_best_model_path=str(tmp_path / 'net.pt'), custom_embedding_cls=Local)
+        params = _params(save_best_model_path=str(tmp_path / 'net.pt'), custom_encoder=Local)
         path = save_network(build_critic('separable', params), params, ARCHITECTURE_KEYS)
         x, y = torch.randn(5, 2, 3), torch.randn(5, 2, 2)
-        with pytest.raises(ValueError, match='custom_embedding_cls'):
+        with pytest.raises(ValueError, match='custom_encoder'):
             extract_embeddings(path, x, y)
-        zx, _ = extract_embeddings(path, x, y, base_params={'custom_embedding_cls': Local})
+        zx, _ = extract_embeddings(path, x, y, base_params={'custom_encoder': Local})
         assert zx.shape == (5, 4)
 
 

@@ -21,7 +21,7 @@ def _params(**overrides):
     # These tests read the encoders themselves. The scaling in front of them has tests of its own
     # (test_input_scaling.py).
     params.update(input_dim_x=6, input_dim_y=6, n_channels_x=2, n_channels_y=2, hidden_dim=8,
-                  embedding_dim=4, n_layers=2, input_scaling='none')
+                  embedding_dim=4, n_layers=2, use_input_scaling='none')
     params.update(overrides)
     return params
 
@@ -93,7 +93,7 @@ class TestTheEncodersReadTheirSettings:
             def forward(self, x):
                 return self.net(x.reshape(x.shape[0], -1))
 
-        build_critic('separable', _params(custom_embedding_cls=Custom, norm_layer='batch', kernel_size=5))
+        build_critic('separable', _params(custom_encoder=Custom, norm_layer='batch', kernel_size=5))
         assert seen == {'norm_layer': 'batch', 'kernel_size': 5}
 
 
@@ -137,7 +137,7 @@ class TestTheActivationReachesEveryRectifiedLayer:
         from neural_mi.models.decoders import build_decoder
         for name, kind in self.ARMS:
             decoder = build_decoder(model, 4, 8, 2, 16, n_layers=2, output_activation='linear', kernel_size=3,
-                                    nhead=4, dropout=0.0, activation=name, height=4, width=4)
+                                    n_heads=4, dropout=0.0, activation=name, height=4, width=4)
             assert self._rectifiers(decoder) == {kind}, (model, name)
 
 
@@ -185,7 +185,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
 
     # Two values of each MLP setting. A network reads a setting when the two values build different networks.
     VALUES = {'use_spectral_norm': (False, True), 'dropout': (0.0, 0.5), 'norm_layer': (None, 'layer'),
-              'bias': (False, True), 'activation': ('relu', 'tanh'), 'linear_path': (False, True)}
+              'bias': (False, True), 'activation': ('relu', 'tanh'), 'use_linear_path': (False, True)}
     messages = staticmethod(TestASettingNoNetworkReadsWarns._messages)
 
     @staticmethod
@@ -207,9 +207,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
 
     def test_each_setting_that_the_linear_encoder_does_not_read_is_named(self):
         messages = self.messages(n_layers=0, dropout=0.2, norm_layer='layer', use_spectral_norm=False,
-                                 activation='tanh', linear_path=False)
+                                 activation='tanh', use_linear_path=False)
         assert len(messages) == 1
-        for name in ('dropout', 'norm_layer', 'use_spectral_norm', 'activation', 'linear_path'):
+        for name in ('dropout', 'norm_layer', 'use_spectral_norm', 'activation', 'use_linear_path'):
             assert f"{name} (applies to" in messages[0]
         assert 'an MLP without a hidden layer (n_layers=0) is one linear layer and reads only bias' in messages[0]
 
@@ -222,9 +222,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert self.messages(**model) == []
 
     def test_the_hybrid_head_reads_the_settings_of_a_head(self):
-        messages = self.messages(critic_type='hybrid', n_layers=0, dropout=0.2, linear_path=False)
+        messages = self.messages(critic_type='hybrid', n_layers=0, dropout=0.2, use_linear_path=False)
         assert len(messages) == 1
-        assert 'linear_path (applies to' in messages[0] and 'dropout (applies to' not in messages[0]
+        assert 'use_linear_path (applies to' in messages[0] and 'dropout (applies to' not in messages[0]
 
     def test_the_concat_network_is_built_at_the_depth_of_the_call(self):
         built = build_critic('concat', _params(n_layers=0, dropout=0.3, norm_layer='layer'))
@@ -241,9 +241,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         params = _params(n_layers=0, difference_term=True, dropout=0.3)
         assert _modules(build_critic('separable', params).embedding_net_x.head, nn.Dropout)
         assert _unread_settings('estimate', nmi.Model(n_layers=0, dropout=0.3), None, several_terms=True) == []
-        named = [names for names, _ in _unread_settings('estimate', nmi.Model(n_layers=0, linear_path=False),
+        named = [names for names, _ in _unread_settings('estimate', nmi.Model(n_layers=0, use_linear_path=False),
                                                          None, several_terms=True)]
-        assert named == [['linear_path']]
+        assert named == [['use_linear_path']]
 
     def test_a_grid_over_a_setting_that_the_linear_encoder_does_not_read_is_refused(self):
         rng = np.random.default_rng(0)
@@ -493,7 +493,7 @@ class TestADepthBesideAListOfWidthsWarns:
 
         assert len(named()) == 1
         # A custom encoder and a custom critic read the list and the depth as they like.
-        assert named(custom_embedding_cls=nn.Module) == []
+        assert named(custom_encoder=nn.Module) == []
         assert named(custom_critic=nn.Module) == []
         # An encoder that takes one width refuses the list when it is built.
         assert named(embedding_model='gru') == []
@@ -502,7 +502,7 @@ class TestADepthBesideAListOfWidthsWarns:
 
 
 class TestTheNoteOnALargeFirstLayer:
-    """A first embedding layer larger than Model(large_first_layer=...) is noted at the info level."""
+    """A first embedding layer larger than Model(warn_first_layer_parameters_above=...) is noted at the info level."""
 
     def test_the_setting_sets_the_size_noted(self, caplog):
         import logging
@@ -510,8 +510,8 @@ class TestTheNoteOnALargeFirstLayer:
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             build_critic('separable', params)
         assert 'Large first embedding layer detected' in caplog.text
-        assert 'more than Model(large_first_layer=500000)' in caplog.text
+        assert 'more than Model(warn_first_layer_parameters_above=500000)' in caplog.text
         caplog.clear()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            build_critic('separable', {**params, 'large_first_layer': 10 ** 6})
+            build_critic('separable', {**params, 'warn_first_layer_parameters_above': 10 ** 6})
         assert 'Large first embedding layer' not in caplog.text

@@ -49,25 +49,25 @@ BASE_PARAMS_SCHEMA = {
     # An encoder's input with its units and offset removed by the training rows'
     # statistics, saved with the network: 'auto' scales each stream as its kind asks
     # (data.processors.stream_scaling), and 'none' leaves every input as it is.
-    'input_scaling': {'type': (str, type(None)), 'default': 'auto'},
+    'use_input_scaling': {'type': (str, type(None)), 'default': 'auto'},
     # Every score of a critic the library builds starts at exactly zero
     # (BaseCritic.start_at_zero), so the start does not depend on the data's
     # dimension or on the spread of the first scores.
-    'zero_start': {'type': bool, 'default': True},
+    'use_zero_start': {'type': bool, 'default': True},
     # An MLP encoder adds a linear map from its input to its embedding, which
     # starts closed (embeddings.MLP).
-    'linear_path': {'type': bool, 'default': True},
+    'use_linear_path': {'type': bool, 'default': True},
     # The nonlinearity of every rectified hidden layer the library builds
     # (embeddings.ACTIVATIONS): in the MLP, CNN, CNN2D, TCN, transformer and
     # DeepSets encoders, the MLP heads and the decoders that mirror them.
     'activation': {'type': str, 'default': 'leaky_relu'},
     # A first embedding layer with more parameters than this is noted at the info
     # level: it may overfit a small dataset.
-    'large_first_layer': {'type': int, 'min': 0, 'default': 500_000},
+    'warn_first_layer_parameters_above': {'type': int, 'min': 0, 'default': 500_000},
     'use_decoder': {'type': bool, 'default': False},
-    'decoder_lambda': {'type': float, 'min': 0.0, 'default': 0.001},
-    'decoder_lambda_x': {'type': (float, type(None)), 'min': 0.0, 'default': None},
-    'decoder_lambda_y': {'type': (float, type(None)), 'min': 0.0, 'default': None},
+    'reconstruction_weight': {'type': float, 'min': 0.0, 'default': 0.001},
+    'reconstruction_weight_x': {'type': (float, type(None)), 'min': 0.0, 'default': None},
+    'reconstruction_weight_y': {'type': (float, type(None)), 'min': 0.0, 'default': None},
     'decoder_output_activation_x': {'type': str, 'default': 'linear'},
     'decoder_output_activation_y': {'type': str, 'default': 'linear'},
     'max_gradient_norm': {'type': (float, type(None)), 'default': None},
@@ -81,7 +81,7 @@ BASE_PARAMS_SCHEMA = {
     'augmentation_params_x': {'type': (dict, type(None)), 'default': None},
     'augmentation_params_y': {'type': (dict, type(None)), 'default': None},
     'use_variational': {'type': bool, 'default': False},
-    'beta': {'type': float, 'min': 0.0, 'default': 1024.0},
+    'mi_weight': {'type': float, 'min': 0.0, 'default': 1024.0},
     'train_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
     'n_test_blocks': {'type': int, 'min': 1, 'default': 5},
     'optimizer': {'type': (str, type), 'default': 'adam'},
@@ -118,7 +118,7 @@ BASE_PARAMS_SCHEMA = {
     'return_rotation_matrices': {'type': bool, 'default': False},
 
     # Model architecture parameters
-    'shared_encoder': {'type': bool, 'default': False},
+    'use_shared_encoder': {'type': bool, 'default': False},
     'embedding_dim': {'type': int, 'min': 1, 'default': 64},
     # hidden_dim may be an int (uniform width) or a list of ints (per-layer widths).
     # When a list is given, n_layers is inferred from the list length and any
@@ -130,16 +130,16 @@ BASE_PARAMS_SCHEMA = {
     'critic_type': {'type': str, 'default': 'separable'},
     'embedding_model': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS
     'kernel_size': {'type': int, 'min': 1, 'default': 3}, # CNN/TCN
-    'cnn_pooling': {'type': str, 'default': 'flatten'},   # CNN: 'flatten' keeps every position, 'mean' averages
+    'pooling_method': {'type': str, 'default': 'flatten'},   # CNN: 'flatten' keeps every position, 'mean' averages
     'bidirectional': {'type': bool, 'default': False}, # RNN
-    'nhead': {'type': int, 'min': 1, 'default': 4}, # Transformer
+    'n_heads': {'type': int, 'min': 1, 'default': 4}, # Transformer
     # Per-side encoder overrides. None means "same as X" throughout.
     'embedding_model_y': {'type': str, 'default': None},
     'embedding_dim_y': {'type': int, 'default': None},
     'hidden_dim_y': {'type': (int, list), 'default': None},
     'n_layers_y': {'type': int, 'min': 0, 'default': None},
-    'custom_embedding_cls_y': {'type': type, 'default': None},
-    'max_n_batches': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
+    'custom_encoder_y': {'type': type, 'default': None},
+    'max_rows_at_once': {'type': int, 'min': 1, 'default': 512}, # Critic chunking
     'dropout': {'type': float, 'min': 0.0, 'default': 0.0},
     # 'auto' is layer normalisation for the hybrid critic of dimensionality()
     # and none otherwise. Layer norm stops the fits of that mode from stalling. It
@@ -160,7 +160,7 @@ BASE_PARAMS_SCHEMA = {
     'processor_params_x': {'type': (dict, type(None))},
     'processor_params_y': {'type': (dict, type(None))},
     'custom_critic': {'type': (object, type(None))}, # class or function that builds the critic
-    'custom_embedding_cls': {'type': (type, type(None))},
+    'custom_encoder': {'type': (type, type(None))},
     'train_indices': {'type': (object, type(None))}, # numpy array
     'test_indices': {'type': (object, type(None))},
     'gamma': {'type': (int, float)}, # Rigorous
@@ -279,11 +279,11 @@ CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 
                   'warn_heavy_tail_above', 'warn_constant_fraction_above')
 
 # The settings that a call reads while it prepares its data, before the configurations of a grid exist.
-# input_scaling decides how the encoders scale each stream, from the kind of rows the stream gives.
+# use_input_scaling decides how the encoders scale each stream, from the kind of rows the stream gives.
 # use_random_window_offset decides how the rows are built: once for the whole call, or by each task so that they can
 # move. A grid over one of these runs one preparation per value, as a grid over processor parameters does,
 # so that every configuration computes what a separate call with its settings computes (INTERNALS.md).
-PREPARATION_SETTINGS = ('input_scaling', 'use_random_window_offset')
+PREPARATION_SETTINGS = ('use_input_scaling', 'use_random_window_offset')
 
 # The settings of each augmentation (Training(augmentation_params=...)) with their defaults. An augmentation given
 # as True takes every default, and one given as a dict takes the defaults of the settings that it leaves out.

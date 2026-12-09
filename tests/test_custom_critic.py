@@ -2,7 +2,7 @@
 
 ``Model(custom_critic=...)`` takes a class or function, which every task calls
 under its own seed with the sizes and settings it names, as
-``custom_embedding_cls`` works. Every repeat and every term of a difference
+``custom_encoder`` works. Every repeat and every term of a difference
 therefore trains a critic of its own. An object is refused.
 """
 import warnings
@@ -106,14 +106,14 @@ def test_a_setting_the_recipe_does_not_take_says_so():
 
 
 def test_the_variational_settings_apply_and_are_not_called_ignored():
-    """The trainer's loss is the KL term the critic returns minus beta times the MI term, whatever builds
+    """The trainer's loss is the KL term the critic returns minus mi_weight times the MI term, whatever builds
     the critic, so the two settings change the training and the warning does not list them."""
     x, y = _data()
-    _, messages = _run(x, y, model=nmi.Model(custom_critic=Recipe, use_variational=True, beta=4.0), seed=0)
+    _, messages = _run(x, y, model=nmi.Model(custom_critic=Recipe, use_variational=True, mi_weight=4.0), seed=0)
     said = ' '.join(m for m in messages if 'no effect' in m)
-    assert 'use_variational' not in said and 'beta' not in said
-    _, messages = _run(x, y, model=nmi.Model(custom_critic=Recipe, beta=4.0), seed=0)
-    assert any('beta (use_variational=True only)' in m for m in messages)
+    assert 'use_variational' not in said and 'mi_weight' not in said
+    _, messages = _run(x, y, model=nmi.Model(custom_critic=Recipe, mi_weight=4.0), seed=0)
+    assert any('mi_weight (use_variational=True only)' in m for m in messages)
 
 
 class WithEmbeddings(Recipe):
@@ -142,9 +142,9 @@ def test_a_decoder_needs_the_embedding_of_each_side():
 
 def test_input_scaling_the_recipe_does_not_take_leaves_the_scale_check_on():
     """Rows far from unit scale warn unless the encoders scale them. A recipe that does not name
-    input_scaling never receives it, so the check still warns."""
+    use_input_scaling never receives it, so the check still warns."""
     x, y = _data()
-    _, messages = _run(1000 * x, 1000 * y, model=nmi.Model(custom_critic=Recipe, input_scaling='auto'),
+    _, messages = _run(1000 * x, 1000 * y, model=nmi.Model(custom_critic=Recipe, use_input_scaling='auto'),
                        seed=0)
     assert any('from unit scale' in m for m in messages)
 

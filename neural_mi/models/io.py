@@ -177,7 +177,7 @@ def extract_embeddings(
         Input data for variable Y.
     base_params : dict, optional
         Supplies what could not be saved with the network, such as a
-        ``custom_embedding_cls`` defined inside a function, and overrides the
+        ``custom_encoder`` defined inside a function, and overrides the
         saved ``build_params`` for the keys that it holds.
     device : str, optional
         Compute device (e.g., ``'cpu'``, ``'cuda'``).  Auto-detected if None.

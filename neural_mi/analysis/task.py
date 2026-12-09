@@ -34,7 +34,7 @@ from neural_mi.training.trainer import _to_device
 # Saved with a network: every setting build_critic reads (models.factory.ARCHITECTURE_KEYS),
 # which extract_embeddings rebuilds it from, and the decoder's settings.
 _BUILD_PARAMS_KEYS = [*ARCHITECTURE_KEYS,
-                      'use_decoder', 'decoder_lambda', 'decoder_lambda_x', 'decoder_lambda_y',
+                      'use_decoder', 'reconstruction_weight', 'reconstruction_weight_x', 'reconstruction_weight_y',
                       'decoder_output_activation_x', 'decoder_output_activation_y']
 
 
@@ -81,18 +81,18 @@ def _decoder_lambda(params: Dict[str, Any], axis: str) -> float:
 
     The per-axis keys carry an explicit ``None`` once defaults have been
     applied, so a plain ``dict.get`` fallback would return that ``None``
-    instead of the shared ``decoder_lambda``. Both levels are therefore
+    instead of the shared ``reconstruction_weight``. Both levels are therefore
     checked for ``None`` by hand.
     """
-    value = params.get(f'decoder_lambda_{axis}')
+    value = params.get(f'reconstruction_weight_{axis}')
     if value is None:
-        value = params.get('decoder_lambda')
-    return default_of('decoder_lambda') if value is None else float(value)
+        value = params.get('reconstruction_weight')
+    return default_of('reconstruction_weight') if value is None else float(value)
 
 
 def _reported(params: Dict[str, Any]) -> Dict[str, Any]:
     """The task's settings as its result carries them, without the objects of the caller."""
-    return {k: v for k, v in params.items() if k not in ('custom_critic', 'custom_embedding_cls')}
+    return {k: v for k, v in params.items() if k not in ('custom_critic', 'custom_encoder')}
 
 
 def _seeds(task: Task):
@@ -303,7 +303,7 @@ def _train(task: Task, dataset, rows, sizes: Dict[str, Any], device, task_seed, 
 
 
 def _scale_inputs(task: Task) -> None:
-    """Record in the settings which inputs the encoders scale (Model(input_scaling=...)): each part of X and Y as
+    """Record in the settings which inputs the encoders scale (Model(use_input_scaling=...)): each part of X and Y as
     the stream behind it decides. The record goes with the network, so that it rebuilds the same way
     (data.processors.side_scaling)."""
     params, rows = task.settings, task.rows
@@ -326,7 +326,7 @@ def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):
     without one (the concat critic, or a custom critic without a get_embeddings of its own) cannot serve
     them, which is said before it trains.
     """
-    critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_embedding_cls'))
+    critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_encoder'))
     if not embeds_each_side(critic):
         _wanted = [f"{name}={setting(params, name)!r}" for name in _READ_EMBEDDINGS if setting(params, name)]
         if _wanted:
@@ -359,8 +359,8 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
             )
 
     _y_model = params.get('embedding_model_y')
-    _x_custom = params.get('custom_embedding_cls')
-    _y_custom = params.get('custom_embedding_cls_y') or (None if _y_model else _x_custom)
+    _x_custom = params.get('custom_encoder')
+    _y_custom = params.get('custom_encoder_y') or (None if _y_model else _x_custom)
     _side = {
         'x': (setting(params, 'embedding_model'), _x_custom, setting(params, 'hidden_dim'),
               setting(params, 'n_layers')),
@@ -381,7 +381,7 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
             n_layers=_layers,
             output_activation=activation,
             kernel_size=setting(params, 'kernel_size'),
-            nhead=setting(params, 'nhead'),
+            n_heads=setting(params, 'n_heads'),
             height=height,
             width=width,
             dropout=setting(params, 'dropout'),
@@ -398,7 +398,7 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
         decoder_x = _decoder('x', sizes['n_channels_x'], sizes['input_dim_x'], _act_x, _size_x,
                              sizes.get('input_height_x'), sizes.get('input_width_x'))
     # Always build a dedicated decoder_y -- X and Y may differ in n_channels/
-    # window_size/activation even when shared_encoder=True.
+    # window_size/activation even when use_shared_encoder=True.
     decoder_y = _decoder('y', sizes['n_channels_y'], sizes['input_dim_y'],
                          setting(params, 'decoder_output_activation_y'), _size_y,
                          sizes.get('input_height_y'), sizes.get('input_width_y'))
@@ -426,15 +426,15 @@ def _trainer(critic, decoder_x, decoder_y, params: Dict[str, Any], device, task_
         optimizer=optimizer,
         device=device,
         use_variational=setting(params, 'use_variational'),
-        beta=setting(params, 'beta'),
+        mi_weight=setting(params, 'mi_weight'),
         estimator_params=params.get('estimator_params'),
         custom_smoothing_fn=params.get('custom_smoothing_fn'),
         whitening=setting(params, 'embedding_whitening_method'),
         max_gradient_norm=setting(params, 'max_gradient_norm'),
         decoder_x=decoder_x,
         decoder_y=decoder_y,
-        decoder_lambda_x=_decoder_lambda(params, 'x'),
-        decoder_lambda_y=_decoder_lambda(params, 'y'),
+        reconstruction_weight_x=_decoder_lambda(params, 'x'),
+        reconstruction_weight_y=_decoder_lambda(params, 'y'),
         decoder_output_activation_x=setting(params, 'decoder_output_activation_x'),
         decoder_output_activation_y=setting(params, 'decoder_output_activation_y'),
         use_mixed_precision=setting(params, 'use_mixed_precision'),

@@ -98,32 +98,32 @@ class Model:
     hidden_dim_head: Optional[Union[int, List[int]]] = None
     critic_type: Optional[str] = None              # 'separable'|'concat'|'hybrid'
     kernel_size: Optional[int] = None              # CNN/TCN
-    cnn_pooling: Optional[str] = None              # CNN: 'flatten' (every position) | 'mean'
+    pooling_method: Optional[str] = None              # CNN: 'flatten' (every position) | 'mean'
     bidirectional: Optional[bool] = None           # RNN
-    nhead: Optional[int] = None                    # Transformer
+    n_heads: Optional[int] = None                    # Transformer
     dropout: Optional[float] = None
     norm_layer: Optional[str] = None               # 'auto'|'layer'|'batch'|'none'; 'auto' = layer for hybrid in dimensionality()
     use_spectral_norm: Optional[bool] = None
-    input_scaling: Optional[str] = None            # 'auto' (each stream as its kind asks) | 'none'
-    zero_start: Optional[bool] = None              # every score starts at exactly zero; default True
-    linear_path: Optional[bool] = None             # MLP encoders: a linear path from input to embedding; default True
+    use_input_scaling: Optional[str] = None            # 'auto' (each stream as its kind asks) | 'none'
+    use_zero_start: Optional[bool] = None              # every score starts at exactly zero; default True
+    use_linear_path: Optional[bool] = None             # MLP encoders: a linear path from input to embedding; default True
     activation: Optional[str] = None               # every rectified hidden layer; default 'leaky_relu'
-    large_first_layer: Optional[int] = None        # a first layer with more parameters is noted
+    warn_first_layer_parameters_above: Optional[int] = None        # a first layer with more parameters is noted
     bias: Optional[bool] = None                    # embedding-layer bias terms; default True
-    shared_encoder: Optional[bool] = None
-    max_n_batches: Optional[int] = None            # critic chunking
+    use_shared_encoder: Optional[bool] = None
+    max_rows_at_once: Optional[int] = None            # critic chunking
     custom_critic: Optional[Any] = None            # class or function that builds the critic
-    custom_embedding_cls: Optional[type] = None
-    custom_embedding_cls_y: Optional[type] = None
+    custom_encoder: Optional[type] = None
+    custom_encoder_y: Optional[type] = None
     pytorch_predefined: Optional[str] = None       # torchvision backbone name
     pretrained: Optional[bool] = None
     use_variational: Optional[bool] = None
-    beta: Optional[float] = None
+    mi_weight: Optional[float] = None
     # Optional decoder / information-bottleneck head
     use_decoder: Optional[bool] = None
-    decoder_lambda: Optional[float] = None       # reconstruction weight measured against the MI term; effective weight is beta * lambda when variational
-    decoder_lambda_x: Optional[float] = None
-    decoder_lambda_y: Optional[float] = None
+    reconstruction_weight: Optional[float] = None       # reconstruction weight measured against the MI term; effective weight is mi_weight * lambda when variational
+    reconstruction_weight_x: Optional[float] = None
+    reconstruction_weight_y: Optional[float] = None
     decoder_output_activation_x: Optional[str] = None
     decoder_output_activation_y: Optional[str] = None
 

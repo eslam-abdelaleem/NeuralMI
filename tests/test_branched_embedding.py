@@ -167,7 +167,7 @@ class TestEveryTermOfADifference:
     def test_a_custom_encoder_is_the_branch(self, encoders):
         x, y, _ = _data()
         nmi.transfer_entropy(source=x, target=y, history_window=3,
-                             **{**_FAST, 'model': Model(custom_embedding_cls=GRU)})
+                             **{**_FAST, 'model': Model(custom_encoder=GRU)})
         assert all(set(branches) == {GRU} for _, branches, _ in encoders)
 
     def test_a_single_mi_is_not_branched(self, encoders):
@@ -177,9 +177,9 @@ class TestEveryTermOfADifference:
 
     def test_shared_encoder_is_refused(self):
         x, y, _ = _data()
-        with pytest.raises(ValueError, match="shared_encoder"):
+        with pytest.raises(ValueError, match="use_shared_encoder"):
             nmi.transfer_entropy(source=x, target=y, history_window=3,
-                                 **{**_FAST, 'model': Model(shared_encoder=True)})
+                                 **{**_FAST, 'model': Model(use_shared_encoder=True)})
 
 
 class TestPairOfDifferentLengths:
@@ -244,7 +244,7 @@ class TestPairOfDifferentLengths:
     def test_the_concat_critic_takes_the_pair(self):
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
-                               model=Model(critic_type='concat', hidden_dim=16, n_layers=1, input_scaling='auto'),
+                               model=Model(critic_type='concat', hidden_dim=16, n_layers=1, use_input_scaling='auto'),
                                training=Training(max_epochs=2, patience=1), show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 

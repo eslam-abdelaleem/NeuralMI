@@ -310,15 +310,15 @@ class Trainer:
     MI score, and the ability to save the best model checkpoint.
     """
     def __init__(self, model: nn.Module, estimator_fn: Callable, optimizer: torch.optim.Optimizer,
-                 device: torch.device, use_variational: bool = default_of('use_variational'), beta: float = default_of('beta'),
+                 device: torch.device, use_variational: bool = default_of('use_variational'), mi_weight: float = default_of('mi_weight'),
                  estimator_params: Optional[Dict[str, Any]] = None,
                  custom_smoothing_fn: Optional[Callable] = None,
                  whitening: Optional[str] = default_of('embedding_whitening_method'),
                  max_gradient_norm: Optional[float] = default_of('max_gradient_norm'),
                  decoder_x: Optional[nn.Module] = None,
                  decoder_y: Optional[nn.Module] = None,
-                 decoder_lambda_x: float = default_of('decoder_lambda'),
-                 decoder_lambda_y: float = default_of('decoder_lambda'),
+                 reconstruction_weight_x: float = default_of('reconstruction_weight'),
+                 reconstruction_weight_y: float = default_of('reconstruction_weight'),
                  decoder_output_activation_x: str = default_of('decoder_output_activation_x'),
                  decoder_output_activation_y: str = default_of('decoder_output_activation_y'),
                  use_mixed_precision: Union[bool, str] = default_of('use_mixed_precision'),
@@ -343,11 +343,11 @@ class Trainer:
             If True, the trainer will expect the model to return a KL divergence
             loss term, which will be incorporated into the total loss.
             Defaults to False.
-        beta : float, optional
+        mi_weight : float, optional
             Weight applied to the MI term in the variational loss:
-            ``L = KL - beta * MI``.  A large ``beta`` (default 1024.0) causes
+            ``L = KL - mi_weight * MI``.  A large ``mi_weight`` (default 1024.0) causes
             MI maximisation to dominate while the KL term acts as a mild
-            regulariser on the embedding distributions.  Decrease ``beta``
+            regulariser on the embedding distributions.  Decrease ``mi_weight``
             to increase the influence of the KL prior relative to MI.
             Only used when ``use_variational=True``.  Defaults to 1024.0.
         estimator_params : dict, optional
@@ -370,13 +370,13 @@ class Trainer:
             bottleneck bracket. Defaults to ``None`` (no decoder).
         decoder_y : nn.Module, optional
             Decoder module for Y. Defaults to ``None``.
-        decoder_lambda_x : float, optional
+        reconstruction_weight_x : float, optional
             What reconstructing X is worth *relative to the MI term*, so the
-            coefficient it actually contributes with is ``beta * decoder_lambda_x``
-            when ``use_variational`` and ``decoder_lambda_x`` otherwise. Defaults
-            to 0.001, so at the default ``beta`` of 1024 a reconstruction enters
+            coefficient it actually contributes with is ``mi_weight * reconstruction_weight_x``
+            when ``use_variational`` and ``reconstruction_weight_x`` otherwise. Defaults
+            to 0.001, so at the default ``mi_weight`` of 1024 a reconstruction enters
             the loss with an absolute coefficient near 1.
-        decoder_lambda_y : float, optional
+        reconstruction_weight_y : float, optional
             The same for Y. Defaults to 0.001.
         decoder_output_activation_x : str, optional
             Output activation of decoder_x: ``'linear'``, ``'sigmoid'``, or ``'softmax'``.
@@ -410,15 +410,15 @@ class Trainer:
         self.estimator_fn, self.optimizer = estimator_fn, optimizer
         # A bound that cannot exceed the log of the rows it scores, read from the record of its function.
         self.log_n_ceiling = any(spec.fn is estimator_fn and spec.log_n_ceiling for spec in ESTIMATORS.values())
-        self.use_variational, self.beta = use_variational, beta
+        self.use_variational, self.mi_weight = use_variational, mi_weight
         self.estimator_params = estimator_params if estimator_params is not None else {}
         self.custom_smoothing_fn = custom_smoothing_fn
         self.whitening = whitening
         self.max_gradient_norm = max_gradient_norm
         self.decoder_x = decoder_x.to(device) if decoder_x is not None else None
         self.decoder_y = decoder_y.to(device) if decoder_y is not None else None
-        self.decoder_lambda_x = decoder_lambda_x if decoder_lambda_x is not None else default_of('decoder_lambda')
-        self.decoder_lambda_y = decoder_lambda_y if decoder_lambda_y is not None else default_of('decoder_lambda')
+        self.reconstruction_weight_x = reconstruction_weight_x if reconstruction_weight_x is not None else default_of('reconstruction_weight')
+        self.reconstruction_weight_y = reconstruction_weight_y if reconstruction_weight_y is not None else default_of('reconstruction_weight')
         self.decoder_output_activation_x = decoder_output_activation_x or default_of('decoder_output_activation_x')
         self.decoder_output_activation_y = decoder_output_activation_y or default_of('decoder_output_activation_y')
         self.use_mixed_precision = use_mixed_precision
@@ -519,7 +519,7 @@ class Trainer:
         display_progress = show_progress if show_progress is not None else verbose
         epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not display_progress)
 
-        # Model(input_scaling='auto'): the scaling of every encoder's input
+        # Model(use_input_scaling='auto'): the scaling of every encoder's input
         # takes its statistics from the training rows, before the first epoch.
         if has_input_scaling(self.model):
             fit_input_scaling(self.model, _index_batch(x_source, train_eval), y_source[train_eval, ...])
@@ -693,13 +693,13 @@ class Trainer:
         with torch.no_grad():
             x, y = _to_device(x, self.device), y.to(self.device)
             zx, zy = self.model.get_embeddings(x, y)
-            weight = self.beta if self.use_variational else 1.0
+            weight = self.mi_weight if self.use_variational else 1.0
             loss = 0.0
             if self.decoder_x is not None:
-                loss += weight * self.decoder_lambda_x * float(
+                loss += weight * self.reconstruction_weight_x * float(
                     self._decoder_loss(self.decoder_x(zx), x, self.decoder_output_activation_x).item())
             if self.decoder_y is not None:
-                loss += weight * self.decoder_lambda_y * float(
+                loss += weight * self.reconstruction_weight_y * float(
                     self._decoder_loss(self.decoder_y(zy), y, self.decoder_output_activation_y).item())
         return loss
 
@@ -733,14 +733,14 @@ class Trainer:
         with _fwd_ctx:
             scores, kl_loss = self.model(x_batch, y_batch)
             mi_estimate = self.estimator_fn(scores, **self.estimator_params)
-            # In the bottleneck Lagrangian beta scales everything on the
+            # In the bottleneck Lagrangian mi_weight scales everything on the
             # relevance side, the MI term and both reconstructions alike.
             # Keeping the reconstructions inside it is what lets the
             # lambdas stay relative to the MI term: without it, changing
-            # beta would silently re-weight reconstruction against MI.
-            mi_coeff = self.beta if self.use_variational else 1.0
+            # mi_weight would silently re-weight reconstruction against MI.
+            mi_coeff = self.mi_weight if self.use_variational else 1.0
             if self.use_variational:
-                loss = kl_loss - self.beta * mi_estimate
+                loss = kl_loss - self.mi_weight * mi_estimate
             else:
                 loss = -mi_estimate
             # Optional decoder reconstruction loss
@@ -748,11 +748,11 @@ class Trainer:
                 z_x, z_y = self.model.get_embeddings(x_batch, y_batch)
                 if self.decoder_x is not None:
                     recon_x = self.decoder_x(z_x)
-                    loss = loss + mi_coeff * self.decoder_lambda_x * self._decoder_loss(
+                    loss = loss + mi_coeff * self.reconstruction_weight_x * self._decoder_loss(
                         recon_x, x_batch, self.decoder_output_activation_x)
                 if self.decoder_y is not None:
                     recon_y = self.decoder_y(z_y)
-                    loss = loss + mi_coeff * self.decoder_lambda_y * self._decoder_loss(
+                    loss = loss + mi_coeff * self.reconstruction_weight_y * self._decoder_loss(
                         recon_y, y_batch, self.decoder_output_activation_y)
         if scaler is not None:
             scaler.scale(loss).backward()

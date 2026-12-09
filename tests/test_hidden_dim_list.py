@@ -29,7 +29,7 @@ def test_encoders_of_one_width_refuse_a_list(name):
 def test_the_y_side_refuses_a_list_too(name):
     with pytest.raises(ValueError, match="one hidden width"):
         build_critic('separable', {**_BASE, 'embedding_model': 'mlp', 'embedding_model_y': name,
-                                   'hidden_dim_y': [16, 16], 'shared_encoder': False})
+                                   'hidden_dim_y': [16, 16], 'use_shared_encoder': False})
 
 
 def test_deepsets_class_refuses_a_list():

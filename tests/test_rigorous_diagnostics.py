@@ -311,7 +311,7 @@ class TestDecoderModels:
         """The settings build_decoder requires, at their schema defaults unless given."""
         from neural_mi.defaults import default_of
         return {'n_layers': default_of('n_layers'), 'kernel_size': default_of('kernel_size'),
-                'nhead': default_of('nhead'), 'dropout': default_of('dropout'), 'activation': default_of('activation'),
+                'n_heads': default_of('n_heads'), 'dropout': default_of('dropout'), 'activation': default_of('activation'),
                 'output_activation': default_of('decoder_output_activation_x'), **given}
 
     @pytest.mark.parametrize("model_name,kwargs", [
@@ -320,7 +320,7 @@ class TestDecoderModels:
         ('gru', {}),
         ('lstm', {}),
         ('tcn', {'kernel_size': 3}),
-        ('transformer', {'nhead': 4}),
+        ('transformer', {'n_heads': 4}),
     ])
     def test_decoder_output_shape(self, model_name, kwargs):
         from neural_mi.models.decoders import build_decoder
@@ -387,7 +387,7 @@ class TestDecoderInTraining:
         result = nmi.mi(
             x, y,
             model=Model(embedding_model='mlp', hidden_dim=16, embedding_dim=8,
-                        n_layers=1, use_decoder=True, decoder_lambda=0.5),
+                        n_layers=1, use_decoder=True, reconstruction_weight=0.5),
             training=Training(max_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
             show_progress=False)
         assert result.mi_estimate is not None
@@ -411,7 +411,7 @@ class TestGetEmbeddings:
             'n_channels_y': 2,
             'use_variational': False,
             'use_spectral_norm': False,
-            'max_n_batches': 512,
+            'max_rows_at_once': 512,
         }
         critic = build_critic('separable', params)
         critic.train()

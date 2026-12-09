@@ -392,7 +392,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
             warnings.warn(
                 f"Preprocessing leaves {name}, a nmi.{SIGNALS[kind].__name__}() signal, as it is. The "
                 f"settings of its record ({settings}) set the values of its rows."
-                + (" Model(input_scaling='auto'), the default, divides the rows of a spike signal by one "
+                + (" Model(use_input_scaling='auto'), the default, divides the rows of a spike signal by one "
                    "number for the whole signal inside the network." if kind == 'spike' else ""),
                 UserWarning, stacklevel=user_stacklevel())
             continue

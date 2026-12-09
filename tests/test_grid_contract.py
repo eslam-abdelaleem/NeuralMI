@@ -39,7 +39,7 @@ OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.T
 
 # Two values for the settings whose schema default and type give no obvious second value.
 ALTERNATIVES = {
-    'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', None], 'input_scaling': ['auto', 'none'],
+    'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', None], 'use_input_scaling': ['auto', 'none'],
     'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic_type': ['separable', 'concat'],
     'embedding_model': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],
@@ -50,27 +50,27 @@ ALTERNATIVES = {
     'augmentation_params_x': [None, {'noise_std': 0.1}], 'augmentation_params_y': [None, {'noise_std': 0.1}],
     'embedding_model_y': [None, 'gru'], 'embedding_dim_y': [None, 4], 'hidden_dim_y': [None, 32],
     'n_layers_y': [None, 1], 'n_layers_head': [None, 1], 'hidden_dim_head': [None, 32],
-    'learning_rate_factor_head': [None, 2.0], 'decoder_lambda_x': [None, 0.01], 'decoder_lambda_y': [None, 0.01],
+    'learning_rate_factor_head': [None, 2.0], 'reconstruction_weight_x': [None, 0.01], 'reconstruction_weight_y': [None, 0.01],
     'decoder_output_activation_x': ['linear', 'sigmoid'], 'decoder_output_activation_y': ['linear', 'sigmoid'],
     'max_gradient_norm': [None, 1.0], 'train_eval_rows': [None, 100], 'test_eval_rows': [None, 10],
-    'max_eval_rows': [5000, 20], 'large_first_layer': [500000, 10], 'max_n_batches': [512, 2],
-    'cnn_pooling': ['flatten', 'mean'], 'kernel_size': [3, 5], 'nhead': [4, 2], 'bias': [True, False],
+    'max_eval_rows': [5000, 20], 'warn_first_layer_parameters_above': [500000, 10], 'max_rows_at_once': [512, 2],
+    'pooling_method': ['flatten', 'mean'], 'kernel_size': [3, 5], 'n_heads': [4, 2], 'bias': [True, False],
     'dataset_device': ['cpu', None], 'scheduler_params': [{}, {'eta_min': 1e-5}],
 }
 # Settings that are read only in another context, and the rows a windowed processor builds.
 CONTEXT = {
-    'decoder_lambda': {'model': {'use_decoder': True}}, 'decoder_lambda_x': {'model': {'use_decoder': True}},
-    'decoder_lambda_y': {'model': {'use_decoder': True}},
+    'reconstruction_weight': {'model': {'use_decoder': True}}, 'reconstruction_weight_x': {'model': {'use_decoder': True}},
+    'reconstruction_weight_y': {'model': {'use_decoder': True}},
     'decoder_output_activation_x': {'model': {'use_decoder': True}},
     'decoder_output_activation_y': {'model': {'use_decoder': True}},
-    'beta': {'model': {'use_variational': True}},
+    'mi_weight': {'model': {'use_variational': True}},
     'n_layers_head': {'model': {'critic_type': 'hybrid'}}, 'hidden_dim_head': {'model': {'critic_type': 'hybrid'}},
     'learning_rate_factor_head': {'model': {'critic_type': 'hybrid'}},
     'embedding_dim_y': {'model': {'critic_type': 'hybrid'}},
     'bidirectional': {'model': {'embedding_model': 'gru'}, 'windowed': True},
     'kernel_size': {'model': {'embedding_model': 'cnn'}, 'windowed': True},
-    'cnn_pooling': {'model': {'embedding_model': 'cnn'}, 'windowed': True},
-    'nhead': {'model': {'embedding_model': 'transformer'}, 'windowed': True},
+    'pooling_method': {'model': {'embedding_model': 'cnn'}, 'windowed': True},
+    'n_heads': {'model': {'embedding_model': 'transformer'}, 'windowed': True},
     'embedding_model': {'windowed': True}, 'embedding_model_y': {'windowed': True},
     # Rows that shift from a base that does not shift: the case a decision made once per call got wrong.
     'use_random_window_offset': {'training': {'use_random_window_offset': False}, 'windowed': True},
@@ -85,7 +85,7 @@ CONTEXT = {
 # that the grid refuses because they change no estimate.
 NOT_SWEPT = {'x_time', 'y_time', 'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'processor_type_x',
              'processor_type_y', 'processor_params_x', 'processor_params_y', 'custom_critic',
-             'custom_embedding_cls', 'custom_embedding_cls_y', 'train_indices', 'test_indices', 'gamma', 'lag',
+             'custom_encoder', 'custom_encoder_y', 'train_indices', 'test_indices', 'gamma', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'pytorch_predefined', 'pretrained',
              'random_seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
              'warn_retained_window_fraction_below',
@@ -168,7 +168,7 @@ def _with(base, **settings):
     """SMALL with ``settings`` added to its model or training settings."""
     out = {**base, 'model': dict(base['model']), 'training': dict(base['training'])}
     for name, value in settings.items():
-        out['model' if name == 'input_scaling' else 'training'][name] = value
+        out['model' if name == 'use_input_scaling' else 'training'][name] = value
     return out
 
 
@@ -185,7 +185,7 @@ PATHS = {
         source=XL, target=YL, history_window=3, stride=3, sweep_grid=grid,
         **_objects({**kw, 'training': {**kw['training'], 'max_epochs': 20}})),
 }
-CASES = [('conditional', 'input_scaling', ['auto', 'none']), ('block_mi', 'input_scaling', ['auto', 'none']),
+CASES = [('conditional', 'use_input_scaling', ['auto', 'none']), ('block_mi', 'use_input_scaling', ['auto', 'none']),
          ('active_information_storage', 'use_random_window_offset', [True, False]),
          ('transfer_entropy', 'use_random_window_offset', [True, False])]
 

@@ -99,8 +99,8 @@ class TestBuildCriticCNN2D:
             'input_dim_x': 3 * 8 * 8,
             'input_dim_y': 3 * 8 * 8,
             'use_variational': False,
-            'shared_encoder': False,
-            'max_n_batches': 16,
+            'use_shared_encoder': False,
+            'max_rows_at_once': 16,
             'kernel_size': 3,
         }
         p.update(overrides)
@@ -116,12 +116,12 @@ class TestBuildCriticCNN2D:
         assert isinstance(critic.embedding_net_x, CNN2D)
 
     def test_shared_encoder_same_object(self):
-        params = self._base_params(shared_encoder=True)
+        params = self._base_params(use_shared_encoder=True)
         critic = build_critic('separable', params)
         assert critic.embedding_net_x is critic.embedding_net_y
 
     def test_independent_encoders(self):
-        params = self._base_params(shared_encoder=False)
+        params = self._base_params(use_shared_encoder=False)
         critic = build_critic('separable', params)
         assert critic.embedding_net_x is not critic.embedding_net_y
 
@@ -341,13 +341,13 @@ class TestSpatialSplits:
 
     def test_uneven_split_disables_shared_encoder(self, caplog):
         with caplog.at_level('INFO', logger='neural_mi'):
-            [(_, _, params)] = self._split(self._4d(h=4, w=5), 'diagonal', {'shared_encoder': True})
-        assert params['shared_encoder'] is False
+            [(_, _, params)] = self._split(self._4d(h=4, w=5), 'diagonal', {'use_shared_encoder': True})
+        assert params['use_shared_encoder'] is False
         assert 'produced unequal halves' in caplog.text
 
     def test_even_split_keeps_shared_encoder(self):
-        [(_, _, params)] = self._split(self._4d(), 'horizontal', {'shared_encoder': True})
-        assert params['shared_encoder'] is True
+        [(_, _, params)] = self._split(self._4d(), 'horizontal', {'use_shared_encoder': True})
+        assert params['use_shared_encoder'] is True
 
     @pytest.mark.parametrize('model', ['cnn2d', 'cnn'])
     def test_triangular_splits_refuse_convolutional_encoders(self, model):

@@ -1,4 +1,4 @@
-"""Model(input_scaling=...) removes the units and the offset of an encoder's input by the training rows.
+"""Model(use_input_scaling=...) removes the units and the offset of an encoder's input by the training rows.
 
 'auto', the default, scales each stream as its kind asks (data.processors.SCALING_OF_KIND), one scale per unit:
 each channel of a continuous stream, or of rows passed in built already, by its own mean and spread; spike
@@ -36,7 +36,7 @@ def _estimate(x, y, **model):
 def _params(**overrides):
     params = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
     params.update(input_dim_x=6, input_dim_y=6, n_channels_x=2, n_channels_y=2, hidden_dim=8, embedding_dim=4,
-                  input_scaling='auto', input_scaling_x=('channel',), input_scaling_y='channel')
+                  use_input_scaling='auto', input_scaling_x=('channel',), input_scaling_y='channel')
     params.update(overrides)
     return params
 
@@ -63,7 +63,7 @@ def _spikes(f=1.0, n=300, seed=0):
 
 def test_how_each_kind_of_stream_is_scaled():
     from neural_mi.data.processors import stream_kind_of, stream_scaling
-    assert BASE_PARAMS_SCHEMA['input_scaling']['default'] == 'auto'
+    assert BASE_PARAMS_SCHEMA['use_input_scaling']['default'] == 'auto'
     assert stream_kind_of(None) == stream_kind_of('continuous') == 'continuous'
     assert stream_kind_of('spike', {'bin_size': 0.01}) == 'spike_counts'
     assert stream_kind_of('spike', {'window_size': 1.0}) == 'spike_times'
@@ -185,7 +185,7 @@ def test_each_side_of_a_shared_encoder_has_statistics_of_its_own():
     their windows differ in length."""
     from neural_mi.models.critics import fit_input_scaling
     for variational in (False, True):
-        critic = build_critic('separable', _params(shared_encoder=True, embedding_model='cnn',
+        critic = build_critic('separable', _params(use_shared_encoder=True, embedding_model='cnn',
                                                    use_variational=variational))
         net_x, net_y = critic.embedding_net_x, critic.embedding_net_y
         if variational:
@@ -205,9 +205,9 @@ def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path
     x, y = _data()
     state, built = _saved(tmp_path, x, y, 'default.pt')
     assert 'embedding_net_x.scalers.0.shift' in state and 'embedding_net_y.scalers.0.shift' in state
-    assert built['input_scaling'] == 'auto' and built['input_scaling_x'] == ('channel',)
+    assert built['use_input_scaling'] == 'auto' and built['input_scaling_x'] == ('channel',)
     assert built['input_scaling_y'] == 'channel'
-    state, built = _saved(tmp_path, x, y, 'none.pt', input_scaling='none')
+    state, built = _saved(tmp_path, x, y, 'none.pt', use_input_scaling='none')
     assert not any('scalers' in key for key in state) and built['input_scaling_x'] == (None,)
 
 
@@ -275,7 +275,7 @@ def test_a_named_quantity_agrees_with_run_about_scaling():
     the encoders, whose estimate then does not depend on the units, as run() does."""
     x, y = _data()
     for scaling, warns in (('none', True), (None, False)):
-        model = nmi.Model(hidden_dim=16, embedding_dim=4, input_scaling=scaling)
+        model = nmi.Model(hidden_dim=16, embedding_dim=4, use_input_scaling=scaling)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             large = nmi.mi(x * 1e3, y * 1e3, window_size=1, model=model, show_progress=False, seed=0,

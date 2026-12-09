@@ -639,11 +639,11 @@ def _offset_series(call, where: str):
                              for name, stream in streams.items())
     kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
     params = call.settings
-    reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))
+    reaches = encoders_scale(setting(params, 'use_input_scaling'), params.get('custom_critic'))
     # A row of the grid without a sample of its own is missing. The preprocessing fits on the other rows, and a
     # row that a time transform computes from a missing row is missing too (data.streams.missing_after).
     prepared = prepare(series, processors, call.preprocessing, quantity=where, rate=kind.name in RATE_QUANTITIES,
-                       encoder_scales={name: reaches and stream_scaling(setting(params, 'input_scaling'),
+                       encoder_scales={name: reaches and stream_scaling(setting(params, 'use_input_scaling'),
                                                                         kinds[name]) is not None for name in series},
                        missing=None if missing is None else missing.rows)
     if missing is not None:
@@ -748,7 +748,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
             warnings.warn(
                 f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
                 f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
-                f"{held_in} Model(input_scaling='auto'), the default, divides them by one number for the whole "
+                f"{held_in} Model(use_input_scaling='auto'), the default, divides them by one number for the whole "
                 f"stream. That removes the unit and keeps the neurons' relative scales.",
                 UserWarning, stacklevel=user_stacklevel(),
             )

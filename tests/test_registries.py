@@ -32,7 +32,7 @@ TABLES = {
     'split_method': (SPLIT_MODES,),
     'units': (UNITS,),
     'norm_layer': (NO_NORM_LAYER, NORM_LAYERS),
-    'input_scaling': (INPUT_SCALINGS,),
+    'use_input_scaling': (INPUT_SCALINGS,),
 }
 
 

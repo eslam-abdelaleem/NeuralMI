@@ -384,10 +384,10 @@ class TestSettings:
     def test_halves_of_x_share_an_encoder_and_x_and_y_do_not(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, xy[0], channel_split_method='spatial', embedding_dims=[1, 2, 3])
-        assert fake.params[0]['shared_encoder'] is True
+        assert fake.params[0]['use_shared_encoder'] is True
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, *xy, embedding_dims=[1, 2, 3])
-        assert fake.params[0]['shared_encoder'] is False
+        assert fake.params[0]['use_shared_encoder'] is False
 
     def test_a_concat_critic_is_refused_before_any_work(self, xy):
         """The mode reads the critic's embedding of each side, which the concat critic does not give, in
@@ -468,15 +468,15 @@ class TestHalves:
 
     def test_unequal_halves_turn_off_a_shared_encoder_the_user_chose_with_a_warning(self):
         with pytest.warns(UserWarning, match='produced unequal halves'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'random', 1,
+            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'random', 1,
                                            first_side_channels=[0, 1], shared_chosen=True)
-        assert params['shared_encoder'] is False
+        assert params['use_shared_encoder'] is False
 
     def test_unequal_halves_turn_off_the_modes_shared_encoder_quietly(self, caplog, recwarn):
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'shared_encoder': True}, 'spatial', 1,
+            [(_, _, params)] = dim._halves(torch.randn(20, 5), {'use_shared_encoder': True}, 'spatial', 1,
                                            shared_chosen=False)
-        assert params['shared_encoder'] is False
+        assert params['use_shared_encoder'] is False
         assert 'produced unequal halves' in caplog.text and not recwarn
 
     @pytest.mark.parametrize('indices, match', [

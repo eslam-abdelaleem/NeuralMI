@@ -217,12 +217,12 @@ class MLP(_BaseMLP):
     output_layer : nn.Linear
         The final linear layer that maps to the embedding dimension.
     """
-    settings = frozenset({'use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'activation', 'linear_path'})
+    settings = frozenset({'use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'activation', 'use_linear_path'})
     image_input = True
     hidden_dim_list = True
     # A head (the hybrid critic's, the concat critic's network, a branched encoder's) scores or joins
     # embeddings rather than encoding an input, so it reads every setting but the linear path.
-    head_settings = settings - {'linear_path'}
+    head_settings = settings - {'use_linear_path'}
 
     @classmethod
     def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
@@ -234,7 +234,7 @@ class MLP(_BaseMLP):
                  use_spectral_norm: bool = default_of('use_spectral_norm'),
                  dropout: float = default_of('dropout'),
                  norm_layer: Optional[str] = None, bias: bool = default_of('bias'),
-                 linear_path: bool = default_of('linear_path')):
+                 use_linear_path: bool = default_of('use_linear_path')):
         """
         Parameters
         ----------
@@ -276,7 +276,7 @@ class MLP(_BaseMLP):
               for small datasets where batch statistics are unreliable.
             - ``'batch'``: ``nn.BatchNorm1d``. Effective on large batches but can
               be unstable when batch_size is small (< ~32).
-        linear_path : bool, optional
+        use_linear_path : bool, optional
             Adds a linear map from the flattened input to the embedding, with
             spectral normalisation, multiplied by one trainable number that
             starts at zero. The map starts closed and opens as training finds a
@@ -306,9 +306,9 @@ class MLP(_BaseMLP):
         self.output_layer = nn.Linear(widths[-1], embedding_dim, bias=bias)
         # The linear path: spectral norm bounds the map, and one number that starts at zero opens it, at a
         # rate that does not grow with the number of inputs.
-        linear_path = linear_path and len(widths) > 1
-        self.path = _spectral_norm(nn.Linear(input_dim, embedding_dim, bias=False)) if linear_path else None
-        self.path_scale = nn.Parameter(torch.zeros(1)) if linear_path else None
+        use_linear_path = use_linear_path and len(widths) > 1
+        self.path = _spectral_norm(nn.Linear(input_dim, embedding_dim, bias=False)) if use_linear_path else None
+        self.path_scale = nn.Parameter(torch.zeros(1)) if use_linear_path else None
         _xavier(self, (nn.Linear,))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -323,8 +323,8 @@ class CNN1D(BaseEmbedding):
     """A 1D CNN embedding network for sequential data.
 
     This network runs 1D convolutions along the window, then reads their output
-    at every position of the window (``cnn_pooling='flatten'``, the default) or
-    averages it over the window (``cnn_pooling='mean'``). Flattening keeps where in
+    at every position of the window (``pooling_method='flatten'``, the default) or
+    averages it over the window (``pooling_method='mean'``). Flattening keeps where in
     the window a pattern occurs, which a lag or a history window needs, and
     takes the window length from ``window_size``. Averaging makes the encoder
     indifferent to where a pattern occurs and to the window length.
@@ -342,14 +342,14 @@ class CNN1D(BaseEmbedding):
         The number of feature channels after the CNN layers.
     """
     input_style = 'channels'
-    settings = frozenset({'kernel_size', 'cnn_pooling', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'kernel_size', 'pooling_method', 'norm_layer', 'bias', 'activation'})
     hidden_dim_list = True
     needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
                  bias: bool = default_of('bias'), window_size: Optional[int] = None,
-                 cnn_pooling: str = default_of('cnn_pooling'), norm_layer: Optional[str] = None):
+                 pooling_method: str = default_of('pooling_method'), norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -371,8 +371,8 @@ class CNN1D(BaseEmbedding):
             The size of the convolutional kernel. Must be an odd number.
         window_size : int, optional
             The window length. ``build_critic`` passes it. Needed by
-            ``cnn_pooling='flatten'``.
-        cnn_pooling : {'flatten', 'mean'}, optional
+            ``pooling_method='flatten'``.
+        pooling_method : {'flatten', 'mean'}, optional
             Read the convolutions' output at every position of the window
             (``'flatten'``, the default) or average it over the window
             (``'mean'``).
@@ -382,12 +382,12 @@ class CNN1D(BaseEmbedding):
             ``None`` (default) adds none.
         """
         super().__init__()
-        if cnn_pooling not in ('flatten', 'mean'):
-            raise ValueError(f"cnn_pooling={cnn_pooling!r} is not a recognised value. Use 'flatten' or 'mean'.")
-        if cnn_pooling == 'flatten' and window_size is None:
+        if pooling_method not in ('flatten', 'mean'):
+            raise ValueError(f"pooling_method={pooling_method!r} is not a recognised value. Use 'flatten' or 'mean'.")
+        if pooling_method == 'flatten' and window_size is None:
             raise ValueError(
-                "cnn_pooling='flatten' reads every position of the window and needs window_size, the window "
-                "length. Pass it, or cnn_pooling='mean' to average over the window."
+                "pooling_method='flatten' reads every position of the window and needs window_size, the window "
+                "length. Pass it, or pooling_method='mean' to average over the window."
             )
         if kernel_size % 2 == 0:
             raise ValueError("kernel_size must be an odd number for 'same' padding.")
@@ -403,10 +403,10 @@ class CNN1D(BaseEmbedding):
         self.conv_layers = nn.Sequential(*layers)
         # 'same' padding keeps the window length, so flattening gives ch[-1] * window_size
         # features, one set per position. Averaging collapses any length to ch[-1].
-        reduce = [nn.Flatten()] if cnn_pooling == 'flatten' else [nn.AdaptiveAvgPool1d(1), nn.Flatten()]
+        reduce = [nn.Flatten()] if pooling_method == 'flatten' else [nn.AdaptiveAvgPool1d(1), nn.Flatten()]
         self.final_layers = nn.Sequential(
             *reduce,
-            *_normed(nn.Linear(ch[-1] * (window_size if cnn_pooling == 'flatten' else 1), ch[-1], bias=bias),
+            *_normed(nn.Linear(ch[-1] * (window_size if pooling_method == 'flatten' else 1), ch[-1], bias=bias),
                      _make_norm(norm_layer, ch[-1], bias), activation_fn()),
             nn.Linear(ch[-1], embedding_dim, bias=bias)
         )
@@ -722,7 +722,7 @@ class Transformer(BaseEmbedding):
     """A Transformer Encoder model for sequential data."""
     zero_preserving = False   # the positional encoding is an additive, input-independent term
     input_style = 'channels'
-    settings = frozenset({'nhead', 'dropout', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'n_heads', 'dropout', 'norm_layer', 'bias', 'activation'})
     hidden_dim_list = False
 
     class PositionalEncoding(nn.Module):
@@ -745,7 +745,7 @@ class Transformer(BaseEmbedding):
             return x + self.pe[:seq_len]
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 nhead: int = default_of('nhead'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
+                 n_heads: int = default_of('n_heads'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
                  activation: str = default_of('activation'), norm_layer: Optional[str] = None):
         """
         Parameters
@@ -753,12 +753,12 @@ class Transformer(BaseEmbedding):
         input_dim : int
             The number of input channels.
         hidden_dim : int
-            The main model dimension (`d_model`). Must be divisible by nhead.
+            The main model dimension (`d_model`). Must be divisible by n_heads.
         embedding_dim : int
             The dimensionality of the output embedding.
         n_layers : int
             The number of stacked Transformer encoder layers.
-        nhead : int, optional
+        n_heads : int, optional
             The number of multi-head attention heads. Defaults to 4.
         dropout : float, optional
             Dropout inside each encoder layer, as ``nn.TransformerEncoderLayer`` applies it.
@@ -771,13 +771,13 @@ class Transformer(BaseEmbedding):
             (default) adds none.
         """
         super().__init__()
-        if hidden_dim % nhead != 0:
-            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by nhead ({nhead}).")
+        if hidden_dim % n_heads != 0:
+            raise ValueError(f"hidden_dim ({hidden_dim}) must be divisible by n_heads ({n_heads}).")
         
         self.model_dim = hidden_dim
         self.pos_encoder = Transformer.PositionalEncoding(hidden_dim)
         self.input_proj = nn.Linear(input_dim, hidden_dim, bias=bias)
-        encoder_layers = nn.TransformerEncoderLayer(d_model=hidden_dim, nhead=nhead, dropout=dropout,
+        encoder_layers = nn.TransformerEncoderLayer(d_model=hidden_dim, nhead=n_heads, dropout=dropout,
                                                     activation=_resolve_activation(activation)(),
                                                     batch_first=True, bias=bias)
         # The nested-tensor fast path needs biased attention and a ReLU or GELU
@@ -1111,7 +1111,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
             param.requires_grad = False
 
         # --- Trainable MLP head, built with the call's MLP settings ---
-        self.head = MLP(backbone_out_dim, hidden_dim, embedding_dim, n_layers, linear_path=False,
+        self.head = MLP(backbone_out_dim, hidden_dim, embedding_dim, n_layers, use_linear_path=False,
                         use_spectral_norm=use_spectral_norm, dropout=dropout, norm_layer=norm_layer, bias=bias,
                         activation=activation)
 
@@ -1202,7 +1202,7 @@ class ChannelScaling(nn.Module):
     them, in double precision. A channel that does not vary keeps a scale of 1,
     judged against the channel that varies most, as the data check judges it
     (:func:`neural_mi.preprocessing.constant_channels`), so data in any unit is
-    scaled. ``Model(input_scaling='auto')`` puts one in front of an encoder's input
+    scaled. ``Model(use_input_scaling='auto')`` puts one in front of an encoder's input
     (:class:`InputScaling`), or of each side of the concat critic.
     """
 
@@ -1388,7 +1388,7 @@ class BranchedEmbedding(BaseEmbedding):
     the joint term's with ``A``'s branch removed. Both terms then learn their shared part the same way, and the
     errors they make on it largely cancel in the difference (``THEORY.md``, amplification). ``build_critic``
     builds it for every term of a difference, with the call's X encoder (the built-in ``embedding_model`` or
-    ``custom_embedding_cls``) as ``branch_cls``.
+    ``custom_encoder``) as ``branch_cls``.
 
     A joint X arrives as the pair ``(a, c)``, each part at its own window length and channel count.
 

@@ -473,7 +473,7 @@ def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
     Either way raw_train_mi keeps the measured value, and the second case warns.
 
     Small, briefly trained runs produce both cases when their scores start
-    spread out, so these runs keep the networks' own start (zero_start=False).
+    spread out, so these runs keep the networks' own start (use_zero_start=False).
     The scan requires at least one run of the second kind, so the rule is
     exercised and not assumed.
     """
@@ -485,7 +485,7 @@ def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
         y = (x + rng.standard_normal((60, 2))).astype(np.float32)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
+            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_zero_start=False),
                             training=nmi.Training(max_epochs=2, learning_rate=1e-4, batch_size=8,
                                                    patience=1),
                             split=nmi.Split(split_method='random'), seed=seed, show_progress=False)

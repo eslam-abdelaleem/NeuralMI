@@ -227,7 +227,7 @@ class TestVariationalWrapperAllEncoders:
         self._check_variational_output(wrapper, seq_input, self.EMBED_DIM)
 
     def test_transformer_variational(self, seq_input):
-        base = Transformer(input_dim=4, hidden_dim=self.HIDDEN_DIM, embedding_dim=self.EMBED_DIM, n_layers=2, nhead=4)
+        base = Transformer(input_dim=4, hidden_dim=self.HIDDEN_DIM, embedding_dim=self.EMBED_DIM, n_layers=2, n_heads=4)
         wrapper = VariationalWrapper(base, embedding_dim=self.EMBED_DIM)
         self._check_variational_output(wrapper, seq_input, self.EMBED_DIM)
 
@@ -281,7 +281,7 @@ def test_build_critic_makes_the_concat_score_variational():
     """use_variational=True reaches the concat critic, which has no encoders of its own."""
     from neural_mi.models.factory import build_critic
     params = dict(embedding_dim=8, hidden_dim=16, n_layers=1, input_dim_x=4, input_dim_y=4,
-                  use_variational=True, embedding_model='mlp', max_n_batches=512)
+                  use_variational=True, embedding_model='mlp', max_rows_at_once=512)
     critic = build_critic('concat', params)
     assert isinstance(critic.embedding_net, VariationalWrapper)
     critic.train()
@@ -325,12 +325,12 @@ def test_critic_chunking_equivalency(critic_type):
     else:
         critic_class = SeparableCritic
 
-    # 1. Run without chunking (max_n_batches > batch_size). A critic chunks only in evaluation.
-    critic_full = critic_class(**kwargs, max_n_batches=100).eval()
+    # 1. Run without chunking (max_rows_at_once > batch_size). A critic chunks only in evaluation.
+    critic_full = critic_class(**kwargs, max_rows_at_once=100).eval()
     scores_full, kl_full = critic_full(x_data, y_data)
 
-    # 2. Run with aggressive chunking (max_n_batches < batch_size)
-    critic_chunked = critic_class(**kwargs, max_n_batches=3).eval()
+    # 2. Run with aggressive chunking (max_rows_at_once < batch_size)
+    critic_chunked = critic_class(**kwargs, max_rows_at_once=3).eval()
     scores_chunked, kl_chunked = critic_chunked(x_data, y_data)
 
     # 3. Assert mathematical equivalence.
@@ -345,18 +345,18 @@ def test_critic_chunking_equivalency(critic_type):
 
 
 def test_a_critic_in_training_embeds_the_whole_batch_at_once():
-    """In training an encoder embeds the whole batch at once, whatever max_n_batches says. Chunks would normalise
+    """In training an encoder embeds the whole batch at once, whatever max_rows_at_once says. Chunks would normalise
     each chunk of a batch-norm layer by its own statistics (plan/part2/established/chunking_in_training.py)."""
     from neural_mi.models.factory import build_critic
     params = dict(embedding_model='mlp', hidden_dim=16, n_layers=2, embedding_dim=4, norm_layer='batch',
                   input_dim_x=6, input_dim_y=6, n_channels_x=6, n_channels_y=6, use_variational=False,
-                  shared_encoder=False)
+                  use_shared_encoder=False)
     x = torch.randn(96, 6, 1) * torch.linspace(0.5, 3, 96)[:, None, None]
     y = torch.randn(96, 6, 1)
     embedded = []
-    for max_n_batches in (512, 16):
+    for max_rows_at_once in (512, 16):
         torch.manual_seed(1)
-        critic = build_critic('separable', dict(params, max_n_batches=max_n_batches)).train()
+        critic = build_critic('separable', dict(params, max_rows_at_once=max_rows_at_once)).train()
         embedded.append(critic.get_embeddings(x, y)[0])
     assert torch.equal(embedded[0], embedded[1])
 
@@ -415,14 +415,14 @@ def test_critic_get_embeddings(x_data, y_data):
     """Test that critics can expose their embeddings for spectral analysis."""
     # Test Separable
     net_x = MLP(input_dim=32, hidden_dim=64, embedding_dim=16, n_layers=1)
-    critic_sep = SeparableCritic(embedding_net_x=net_x, max_n_batches=5)
+    critic_sep = SeparableCritic(embedding_net_x=net_x, max_rows_at_once=5)
     zx, zy = critic_sep.get_embeddings(x_data, y_data)
     assert zx.shape == (10, 16)
     assert zy.shape == (10, 16)
 
     # Test Hybrid
     decision_head = MLP(input_dim=32, hidden_dim=16, embedding_dim=1, n_layers=1)
-    critic_hybrid = HybridCritic(embedding_net_x=net_x, decision_head=decision_head, max_n_batches=5)
+    critic_hybrid = HybridCritic(embedding_net_x=net_x, decision_head=decision_head, max_rows_at_once=5)
     zx_h, zy_h = critic_hybrid.get_embeddings(x_data, y_data)
     assert zx_h.shape == (10, 16)
     assert zy_h.shape == (10, 16)
@@ -523,7 +523,7 @@ class TestSequentialEmbeddings:
         assert out.shape == (32, 8)
 
     def test_transformer(self, seq_input):
-        model = Transformer(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=2, nhead=4)
+        model = Transformer(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=2, n_heads=4)
         out = model(seq_input)
         assert out.shape == (32, 8)
 
@@ -542,7 +542,7 @@ class TestSequentialEmbeddings:
 class TestCustomEmbeddingUsesTheConfigSpelling:
     """A custom class takes `embedding_dim`, the same name the caller writes
         in `Model(embedding_dim=...)`, so a class declaring that name is
-        constructible through `custom_embedding_cls`.
+        constructible through `custom_encoder`.
     """
 
     def test_a_custom_class_builds_with_the_documented_name(self):
@@ -562,7 +562,7 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
         x, y, _ = nmi.generators.generate_correlated_gaussians(
             n_samples=2000, dim=4, mi=2.0, seed=0)
         result = nmi.mi(
-            x, y, model=nmi.Model(custom_embedding_cls=Custom, embedding_dim=16, hidden_dim=64),
+            x, y, model=nmi.Model(custom_encoder=Custom, embedding_dim=16, hidden_dim=64),
             training=nmi.Training(max_epochs=30, batch_size=128), split=nmi.Split(split_method='random'),
             show_progress=False, seed=0, n_workers=1)
         assert abs(result.mi_estimate - 2.0) < 0.5
@@ -627,9 +627,9 @@ class TestPerSideEncoders:
                 return self.net(x.flatten(start_dim=1))
 
         params = dict(use_variational=False, embedding_model='mlp', hidden_dim=8,
-                      n_layers=1, embedding_dim=4, max_n_batches=64,
+                      n_layers=1, embedding_dim=4, max_rows_at_once=64,
                       input_dim_x=12, input_dim_y=6, n_channels_x=6, n_channels_y=3,
-                      custom_embedding_cls=Marker, embedding_model_y='mlp')
+                      custom_encoder=Marker, embedding_model_y='mlp')
         critic = build_critic('separable', params, Marker)
         assert isinstance(critic.embedding_net_x, Marker)
         assert not isinstance(critic.embedding_net_y, Marker)
@@ -647,7 +647,7 @@ class TestPerSideEncoders:
         from neural_mi import Model
         base = dict(embedding_model='mlp', embedding_model_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
         with pytest.raises(ValueError, match="cannot also be a second"):
-            self._go(Model(**base, shared_encoder=True))
+            self._go(Model(**base, use_shared_encoder=True))
 
     def test_a_y_encoder_under_the_concat_critic_is_ignored_with_a_warning(self):
         """The concat critic builds no encoder, so Y's own encoder settings have no effect, which the
@@ -708,7 +708,7 @@ class TestWindowPositions:
         torch.manual_seed(0)
         a, b = self._pair()
         flat = CNN1D(1, 8, 4, 1, kernel_size=3, window_size=24).eval()
-        mean = CNN1D(1, 8, 4, 1, kernel_size=3, cnn_pooling='mean').eval()
+        mean = CNN1D(1, 8, 4, 1, kernel_size=3, pooling_method='mean').eval()
         assert not torch.allclose(flat(a), flat(b))
         assert torch.allclose(mean(a), mean(b), atol=1e-6)
 
@@ -716,7 +716,7 @@ class TestWindowPositions:
         with pytest.raises(ValueError, match='needs window_size'):
             CNN1D(1, 8, 4, 1)
         with pytest.raises(ValueError, match='not a recognised value'):
-            CNN1D(1, 8, 4, 1, window_size=10, cnn_pooling='max')
+            CNN1D(1, 8, 4, 1, window_size=10, pooling_method='max')
 
     def _seen(self, monkeypatch, cls):
         seen = {}
@@ -735,7 +735,7 @@ class TestWindowPositions:
         x = np.random.default_rng(0).standard_normal((200, 2, 12)).astype('float32')
         nmi.mi(x, x, model=nmi.Model(embedding_model='cnn', hidden_dim=8, embedding_dim=4, n_layers=1),
                training=nmi.Training(max_epochs=1), seed=0, show_progress=False, verbose=False)
-        assert seen['kwargs']['window_size'] == 12 and seen['kwargs']['cnn_pooling'] == 'flatten'
+        assert seen['kwargs']['window_size'] == 12 and seen['kwargs']['pooling_method'] == 'flatten'
 
     def test_custom_class_gets_what_it_names(self):
         seen = {}
@@ -750,7 +750,7 @@ class TestWindowPositions:
 
         x = np.random.default_rng(0).standard_normal((200, 3, 5)).astype('float32')
         nmi.mi(x, x,
-               model=nmi.Model(custom_embedding_cls=Recorder, hidden_dim=8, embedding_dim=4,
+               model=nmi.Model(custom_encoder=Recorder, hidden_dim=8, embedding_dim=4,
                                       dropout=0.3, use_spectral_norm=False),
                training=nmi.Training(max_epochs=1), seed=0, show_progress=False, verbose=False)
         assert seen['kwargs'] == dict(window_size=5, dropout=0.3, use_spectral_norm=False)

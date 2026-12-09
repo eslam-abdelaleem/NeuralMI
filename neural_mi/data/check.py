@@ -122,7 +122,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     the option that addresses it.
 
     ``encoder_scales`` says whether the encoders scale their own inputs
-    (``Model(input_scaling=...)``): one answer for every stream, or a stream's
+    (``Model(use_input_scaling=...)``): one answer for every stream, or a stream's
     name to its answer. The check reads every row in stretches of
     ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
     the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
@@ -200,7 +200,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
                     f"The rows of a record of spikes (nmi.Spikes) are divided by one number for the whole stream "
-                    f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(input_scaling='none') "
+                    f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(use_input_scaling='none') "
                     f"leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
@@ -223,13 +223,13 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         parts.append(line)
     if parts:
         logger.info(f"Data check for {quantity}: " + "; ".join(parts) + "."
-                    + (" Model(input_scaling='none') turns the encoders' scaling off." if any_scaled else ""))
+                    + (" Model(use_input_scaling='none') turns the encoders' scaling off." if any_scaled else ""))
 
 
 def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_factor_above: float) -> None:
     """The warning for a stream that its encoder leaves as it is while its channels sit far from unit scale,
     or far from zero."""
-    remedy = ("Model(input_scaling='auto'), the default, centres and scales each channel of a continuous stream "
+    remedy = ("Model(use_input_scaling='auto'), the default, centres and scales each channel of a continuous stream "
               "inside the network. Preprocessing(channel_transform='zscore') does so before the rows are built. Both leave "
               "every quantity unchanged.")
     if not 1.0 / warn_scale_factor_above <= typical <= warn_scale_factor_above:
@@ -260,13 +260,13 @@ def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scale
     the encoder scales each channel or leaves them as they are."""
     if scaled:
         body = ("Its encoder scales each channel to unit scale and so gives every channel the same weight. "
-                f"{_SAME_WEIGHT} Model(input_scaling='none') keeps the channels' relative scales. Dividing the "
+                f"{_SAME_WEIGHT} Model(use_input_scaling='none') keeps the channels' relative scales. Dividing the "
                 "stream by one number before the call, such as its overall standard deviation, then brings it near "
                 "unit scale.")
     else:
         body = ("The encoders leave the channels as they are. The loudest channels then dominate what the "
                 "networks receive, so the estimate can miss information that the quiet ones carry. "
-                "Model(input_scaling='auto'), the default, scales each channel to unit scale inside the network "
+                "Model(use_input_scaling='auto'), the default, scales each channel to unit scale inside the network "
                 f"and so gives every channel the same weight. {_SAME_WEIGHT}")
     warnings.warn(
         f"The standard deviations of the channels of {name} span a factor of {_fmt(spread)}, more than "

@@ -1,4 +1,4 @@
-"""Model(zero_start=True): every score of a critic that the library builds starts at exactly zero.
+"""Model(use_zero_start=True): every score of a critic that the library builds starts at exactly zero.
 
 The separable critic starts half of each side's readout rows at zero, X's first half and Y's second, so the two
 embeddings start in complementary halves. The hybrid and concat critics start the last layer of the network that
@@ -18,7 +18,7 @@ ENCODERS = ('mlp', 'cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets'
 def _params(**overrides):
     params = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
     params.update(input_dim_x=15, input_dim_y=15, n_channels_x=3, n_channels_y=3, hidden_dim=16, embedding_dim=8,
-                  input_scaling='none')
+                  use_input_scaling='none')
     params.update(overrides)
     return params
 
@@ -57,7 +57,7 @@ def test_a_network_that_scores_the_pair_starts_at_zero(critic_type):
 
 
 def test_scaled_and_variational_encoders_start_at_zero():
-    for overrides in ({'input_scaling': 'auto', 'input_scaling_x': ('channel',), 'input_scaling_y': 'channel'},
+    for overrides in ({'use_input_scaling': 'auto', 'input_scaling_x': ('channel',), 'input_scaling_y': 'channel'},
                       {'use_variational': True}):
         critic = build_critic('separable', _params(**overrides))
         assert torch.count_nonzero(_scores(critic)) == 0, overrides
@@ -65,9 +65,9 @@ def test_scaled_and_variational_encoders_start_at_zero():
 
 def test_a_shared_encoder_and_zero_start_false_keep_their_start():
     torch.manual_seed(0)
-    assert not build_critic('separable', _params(shared_encoder=True)).start_at_zero()
-    assert torch.count_nonzero(_scores(build_critic('separable', _params(shared_encoder=True)))) > 0
-    assert torch.count_nonzero(_scores(build_critic('separable', _params(zero_start=False)))) > 0
+    assert not build_critic('separable', _params(use_shared_encoder=True)).start_at_zero()
+    assert torch.count_nonzero(_scores(build_critic('separable', _params(use_shared_encoder=True)))) > 0
+    assert torch.count_nonzero(_scores(build_critic('separable', _params(use_zero_start=False)))) > 0
 
 
 def test_the_zeroed_rows_learn():

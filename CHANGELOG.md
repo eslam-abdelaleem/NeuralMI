@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: 14 settings of `Model` have their names (N-02, part 4a)
+
+14 settings of `Model` whose names of today name nothing else have the names of `names.md`: `max_rows_at_once`, `mi_weight`, `n_heads`, `use_input_scaling`, `use_shared_encoder`, `use_linear_path`, `use_zero_start`, `pooling_method`, `warn_first_layer_parameters_above`, `custom_encoder`, `custom_encoder_y` and the three `reconstruction_weight` settings. The layers of torch keep their own keyword `nhead`, and the formulas of `reference/THEORY.md` keep the symbol $\beta$ for `mi_weight`. No default and no meaning changed.
+
 ### Changed: settings whose names of today are other words of the code have their names (N-02, part 3b)
 
 Six settings whose names of today are also other words of the code were renamed where they name the setting, and nowhere else. `Preprocessing(channel=..., time=...)` is `Preprocessing(channel_transform=..., time_transform=...)`. The domains `'channel'` and `'time'` of a transform keep their names. The options `k` and `exclude` of `ksg` are `n_neighbors` and `exclusion_window`, as arguments of `ksg_mi` and `ksg_cmi` and as keys of `Estimator(params=...)`. The setting `encoding` of `nmi.Categorical` is `encoding_method`, and `n_seconds` of `nmi.Spikes` is `duration`. The setting `whitening` of `Output` is `embedding_whitening_method`, also as the key that the spectral history records. The messages name the settings as a call writes them, as in "KSG needs n_neighbors=4 neighbours for each row". No default and no meaning changed.

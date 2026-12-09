@@ -170,7 +170,7 @@ class BaseCritic(nn.Module):
         super().__init__()
 
     def start_at_zero(self) -> bool:
-        """Start every score at exactly zero (``Model(zero_start=True)``), and return whether this critic
+        """Start every score at exactly zero (``Model(use_zero_start=True)``), and return whether this critic
         did. A score that starts at zero gives the training no spread of first scores to inherit, so the start
         does not depend on the data's dimension. Each library critic does it in the way its scores allow, and a
         critic without a way keeps its start."""
@@ -194,10 +194,10 @@ class BaseCritic(nn.Module):
         total_kl_loss = kl_loss_x + kl_loss_y
         return x_embedded, y_embedded, total_kl_loss
 
-    def _compute_embeddings_chunked(self, x, y, net_x, net_y, max_n_batches, use_variational):
+    def _compute_embeddings_chunked(self, x, y, net_x, net_y, max_rows_at_once, use_variational):
         """Computes embeddings efficiently, accumulating KL from the variational wrappers.
 
-        In evaluation an encoder embeds at most ``max_n_batches`` rows at once, which bounds the memory of an
+        In evaluation an encoder embeds at most ``max_rows_at_once`` rows at once, which bounds the memory of an
         evaluation of many rows. In training it embeds the whole batch at once. Chunks would split the statistics
         of a batch-norm layer, and autograd would keep the activations of every chunk for the backward pass, so
         chunks save no memory there (plan/part2/established/chunking_in_training.py).
@@ -212,7 +212,7 @@ class BaseCritic(nn.Module):
         n_chunks = 0
 
         # One pass in training and for few rows. The wrapper already gives per-sample mean KL.
-        if self.training or batch_size <= max_n_batches:
+        if self.training or batch_size <= max_rows_at_once:
             x_out = net_x(x)
             y_out = net_y(y)
             x_embedded, y_embedded, total_kl = self._get_embeddings_and_kl(x_out, y_out)
@@ -222,8 +222,8 @@ class BaseCritic(nn.Module):
         x_embeds, y_embeds = [], []
         total_kl_acc = torch.tensor(0.0, device=_device_of(x))
 
-        for i in range(0, batch_size, max_n_batches):
-            end_idx = min(i + max_n_batches, batch_size)
+        for i in range(0, batch_size, max_rows_at_once):
+            end_idx = min(i + max_rows_at_once, batch_size)
             chunk_size = end_idx - i
 
             x_out = net_x(_slice_batch(x, i, end_idx))
@@ -270,7 +270,7 @@ class BaseCritic(nn.Module):
                 f"its own, has embeddings to read."
             )
         zx, zy, _ = self._compute_embeddings_chunked(x, y, self.embedding_net_x, self.embedding_net_y,
-                                                     getattr(self, 'max_n_batches', 512),
+                                                     getattr(self, 'max_rows_at_once', 512),
                                                      getattr(self, 'use_variational', False))
         return zx, zy
 
@@ -290,20 +290,20 @@ class SeparableCritic(BaseCritic):
                  embedding_net_x: nn.Module, *, 
                  embedding_net_y: Optional[nn.Module] = None,
                  embedding_dim: int = None, 
-                 max_n_batches: int = default_of('max_n_batches'), 
+                 max_rows_at_once: int = default_of('max_rows_at_once'), 
                  use_variational: bool = default_of('use_variational'),
                  **kwargs):
         super().__init__()
         self.embedding_net_x = embedding_net_x
         self.embedding_net_y = embedding_net_y or embedding_net_x
         self.embedding_dim = embedding_dim
-        self.max_n_batches = max_n_batches
+        self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
             x, y, self.embedding_net_x, self.embedding_net_y, 
-            self.max_n_batches, self.use_variational
+            self.max_rows_at_once, self.use_variational
         )
         scores = torch.matmul(x_embedded, y_embedded.t())
         return scores, total_kl_loss
@@ -336,7 +336,7 @@ class HybridCritic(BaseCritic):
                  embedding_net_y: Optional[nn.Module] = None,
                  decision_head: nn.Module,
                  embedding_dim: int = None, 
-                 max_n_batches: int = default_of('max_n_batches'), 
+                 max_rows_at_once: int = default_of('max_rows_at_once'), 
                  use_variational: bool = default_of('use_variational'),
                  **kwargs):
         super().__init__()
@@ -344,7 +344,7 @@ class HybridCritic(BaseCritic):
         self.embedding_net_y = embedding_net_y or embedding_net_x
         self.decision_head = decision_head
         self.embedding_dim = embedding_dim
-        self.max_n_batches = max_n_batches
+        self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
 
     def start_at_zero(self) -> bool:
@@ -359,7 +359,7 @@ class HybridCritic(BaseCritic):
         # 1. Embed inputs (chunked over samples to bound encoder memory).
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
             x, y, self.embedding_net_x, self.embedding_net_y,
-            self.max_n_batches, self.use_variational
+            self.max_rows_at_once, self.use_variational
         )
 
         # 2. Score all N² pairs. The head built by build_critic is a plain MLP
@@ -367,10 +367,10 @@ class HybridCritic(BaseCritic):
         #    so the full (N², 2d) pair tensor is never materialized at once.
         if _is_plain_mlp(self.decision_head):
             return _score_pairs(self.decision_head, x_embedded, y_embedded), total_kl_loss
-        # In evaluation a chunk holds the pairs of at least one row of x: at most max_n_batches pairs while the
-        # rows do not outnumber max_n_batches, else the N pairs of one row. In training the head scores the whole
+        # In evaluation a chunk holds the pairs of at least one row of x: at most max_rows_at_once pairs while the
+        # rows do not outnumber max_rows_at_once, else the N pairs of one row. In training the head scores the whole
         # batch at once, as the encoders embed it (_compute_embeddings_chunked).
-        chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
+        chunk_rows = batch_size if self.training else max(1, self.max_rows_at_once // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=x_embedded.device)
         y_exp = y_embedded.unsqueeze(0)  # (1, N, d), shared view, no copy
 
@@ -409,16 +409,16 @@ class ConcatCritic(BaseCritic):
     def __init__(self,
                  embedding_net: nn.Module,
                  embedding_dim: int = None,
-                 max_n_batches: int = default_of('max_n_batches'),
+                 max_rows_at_once: int = default_of('max_rows_at_once'),
                  use_variational: bool = default_of('use_variational'),
                  scaling: Optional[Tuple[nn.Module, nn.Module]] = None,
                  **kwargs):
         super().__init__()
         self.embedding_net = embedding_net
         self.embedding_dim = embedding_dim
-        self.max_n_batches = max_n_batches
+        self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
-        # Model(input_scaling='auto'): each side's InputScaling, applied before
+        # Model(use_input_scaling='auto'): each side's InputScaling, applied before
         # the pair is formed.
         self.scaling = nn.ModuleList(scaling) if scaling is not None else None
 
@@ -437,10 +437,10 @@ class ConcatCritic(BaseCritic):
 
         # Row-wise chunking in evaluation: process chunk_rows rows of x per
         # iteration. Each chunk contains chunk_rows * N pairs: at most
-        # max_n_batches pairs while N does not exceed max_n_batches, else the
+        # max_rows_at_once pairs while N does not exceed max_rows_at_once, else the
         # N pairs of one row. In training the network scores the whole batch
         # at once, as the encoders embed it (_compute_embeddings_chunked).
-        chunk_rows = batch_size if self.training else max(1, self.max_n_batches // batch_size)
+        chunk_rows = batch_size if self.training else max(1, self.max_rows_at_once // batch_size)
         scores = torch.zeros(batch_size, batch_size, device=y.device)
         total_kl_acc = torch.tensor(0.0, device=y.device)
         n_pair_chunks = 0
@@ -482,7 +482,7 @@ CRITICS = {'separable': SeparableCritic, 'hybrid': HybridCritic, 'concat': Conca
 
 
 def fit_input_scaling(critic: nn.Module, x, y) -> None:
-    """Set every input scaling of ``critic`` (``Model(input_scaling=...)``) from the training rows ``x`` and
+    """Set every input scaling of ``critic`` (``Model(use_input_scaling=...)``) from the training rows ``x`` and
     ``y``, each side from its own rows. The two sides of a shared encoder have scalers of their own, so
     neither takes the other's statistics. Nothing happens without one."""
     scaling = getattr(critic, 'scaling', None)
@@ -501,5 +501,5 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
 
 
 def has_input_scaling(critic: nn.Module) -> bool:
-    """Whether ``critic`` scales its inputs (``Model(input_scaling='auto')``)."""
+    """Whether ``critic`` scales its inputs (``Model(use_input_scaling='auto')``)."""
     return any(isinstance(m, ChannelScaling) for m in critic.modules())

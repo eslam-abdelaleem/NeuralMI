@@ -12,7 +12,7 @@ _BUILD = {
     'hidden_dim': 8,
     'n_layers': 1,
     'embedding_dim': 4,
-    'max_n_batches': 512,
+    'max_rows_at_once': 512,
     'input_dim_x': 6,
     'input_dim_y': 6,
     'n_channels_x': 6,
@@ -29,8 +29,8 @@ _TRAINING = Training(max_epochs=1, learning_rate=1e-4, batch_size=8, patience=1)
 # ---------------------------------------------------------------------------
 
 def test_shared_encoder_same_object():
-    """shared_encoder=True: SeparableCritic.net_x is net_y."""
-    params = {**_BUILD, 'shared_encoder': True}
+    """use_shared_encoder=True: SeparableCritic.net_x is net_y."""
+    params = {**_BUILD, 'use_shared_encoder': True}
     critic = build_critic('separable', params)
     assert critic.embedding_net_x is critic.embedding_net_y, (
         "Expected the same embedding network instance for both X and Y."
@@ -38,8 +38,8 @@ def test_shared_encoder_same_object():
 
 
 def test_independent_encoders_different_objects():
-    """shared_encoder=False (default): net_x and net_y are different objects."""
-    params = {**_BUILD, 'shared_encoder': False}
+    """use_shared_encoder=False (default): net_x and net_y are different objects."""
+    params = {**_BUILD, 'use_shared_encoder': False}
     critic = build_critic('separable', params)
     assert critic.embedding_net_x is not critic.embedding_net_y, (
         "Expected independent embedding networks for X and Y."
@@ -47,9 +47,9 @@ def test_independent_encoders_different_objects():
 
 
 def test_shared_encoder_half_parameters():
-    """shared_encoder=True should produce roughly half the parameters."""
-    p_shared = {**_BUILD, 'shared_encoder': True}
-    p_indep = {**_BUILD, 'shared_encoder': False}
+    """use_shared_encoder=True should produce roughly half the parameters."""
+    p_shared = {**_BUILD, 'use_shared_encoder': True}
+    p_indep = {**_BUILD, 'use_shared_encoder': False}
     n_shared = sum(p.numel() for p in build_critic('separable', p_shared).parameters())
     n_indep = sum(p.numel() for p in build_critic('separable', p_indep).parameters())
     # Shared encoder uses one network instead of two — ratio should be close to ~0.5
@@ -60,38 +60,38 @@ def test_shared_encoder_half_parameters():
 
 
 # ---------------------------------------------------------------------------
-# Guard: shared_encoder=True + critic_type='concat'
+# Guard: use_shared_encoder=True + critic_type='concat'
 # ---------------------------------------------------------------------------
 
 def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
-    """The concat critic builds no encoder to share, so shared_encoder=True has no effect: the
+    """The concat critic builds no encoder to share, so use_shared_encoder=True has no effect: the
     settings warning says so before any work, and the critic builds as without it."""
     from neural_mi import Model
     from neural_mi.models.critics import ConcatCritic
     from neural_mi.validation import _warn_ineffective_settings
-    with pytest.warns(UserWarning, match="shared_encoder.*builds no encoder"):
-        _warn_ineffective_settings('estimate', Model(critic_type='concat', shared_encoder=True), None)
-    assert isinstance(build_critic('concat', {**_BUILD, 'shared_encoder': True}), ConcatCritic)
+    with pytest.warns(UserWarning, match="use_shared_encoder.*builds no encoder"):
+        _warn_ineffective_settings('estimate', Model(critic_type='concat', use_shared_encoder=True), None)
+    assert isinstance(build_critic('concat', {**_BUILD, 'use_shared_encoder': True}), ConcatCritic)
 
 
 def test_shared_encoder_hybrid_does_not_raise():
-    """shared_encoder=True with critic_type='hybrid' should work fine."""
-    params = {**_BUILD, 'shared_encoder': True}
+    """use_shared_encoder=True with critic_type='hybrid' should work fine."""
+    params = {**_BUILD, 'use_shared_encoder': True}
     critic = build_critic('hybrid', params)
     assert critic is not None
 
 
 # ---------------------------------------------------------------------------
-# dimensionality.py defaults to shared_encoder=True
+# dimensionality.py defaults to use_shared_encoder=True
 # ---------------------------------------------------------------------------
 
 def test_dimensionality_defaults_shared_encoder_true():
-    """dimensionality() must default shared_encoder=True in analysis_params.
+    """dimensionality() must default use_shared_encoder=True in analysis_params.
 
     We verify this via nmi.run so that all defaults are injected before
     run_dimensionality_analysis is called.  The test checks that the run
     succeeds (shared encoder should halve parameters and be valid here) and
-    that no ValueError about shared_encoder is raised.
+    that no ValueError about use_shared_encoder is raised.
     """
     x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
     results = nmi.dimensionality(
@@ -101,11 +101,11 @@ def test_dimensionality_defaults_shared_encoder_true():
 
 
 def test_dimensionality_shared_encoder_can_be_overridden():
-    """Users can override shared_encoder=False in dimensionality mode."""
+    """Users can override use_shared_encoder=False in dimensionality mode."""
     x, _, _ = nmi.generators.generate_nonlinear_from_latent(300, 3, 8, 1.0)
     results = nmi.dimensionality(
         x, n_channel_splits=2, n_restarts=1, reference_dim=2, embedding_dims=[1],
-        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=False), training=_TRAINING,
+        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_shared_encoder=False), training=_TRAINING,
         n_workers=1)
     assert results is not None
 
@@ -115,9 +115,9 @@ def test_dimensionality_shared_encoder_can_be_overridden():
 # ---------------------------------------------------------------------------
 
 def test_run_shared_encoder_shortcut():
-    """Model(shared_encoder=True) should build a siamese critic without error."""
+    """Model(use_shared_encoder=True) should build a siamese critic without error."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=4, mi=0.5)
     results = nmi.mi(
-        x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=True), training=_TRAINING,
+        x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_shared_encoder=True), training=_TRAINING,
         n_workers=1)
     assert isinstance(results.mi_estimate, float)

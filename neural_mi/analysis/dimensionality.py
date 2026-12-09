@@ -184,7 +184,7 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
     A list of ``first_side_channels`` gives one split: those channels against the other ones. Otherwise only
     ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same
     way. Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and
-    ``splits_chosen`` are whether the user set ``shared_encoder`` and ``n_channel_splits``, as opposed to the
+    ``splits_chosen`` are whether the user set ``use_shared_encoder`` and ``n_channel_splits``, as opposed to the
     defaults of the function. X is an array or a list of spike trains, one for each neuron. A half of a list is a
     list of its neurons.
     """
@@ -197,15 +197,15 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
     def unequal(a, b, by):
         # Halves of different sizes cannot share one encoder. Turning off a shared
         # encoder the user asked for warns; turning off the default of the function only logs.
-        if setting(params, 'shared_encoder') and width(a) != width(b):
+        if setting(params, 'use_shared_encoder') and width(a) != width(b):
             text = (f"{by} produced unequal halves "
-                    f"(X: {_described(a)}, Y: {_described(b)}). shared_encoder=True needs "
+                    f"(X: {_described(a)}, Y: {_described(b)}). use_shared_encoder=True needs "
                     f"equal halves and is turned off for this run.")
             if shared_chosen:
                 warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
             else:
                 logger.info(text)
-            return {**params, 'shared_encoder': False}
+            return {**params, 'use_shared_encoder': False}
         return params
 
     if first_side_channels is not None:
@@ -452,9 +452,9 @@ def mode_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[st
         out['max_epochs'] = 500
     if 'patience' not in user_set:
         out['patience'] = 50
-    if 'shared_encoder' not in user_set:
+    if 'use_shared_encoder' not in user_set:
         # Two halves of one recording can share an encoder; X and Y need not.
-        out['shared_encoder'] = not has_y
+        out['use_shared_encoder'] = not has_y
     return out
 
 
@@ -578,7 +578,7 @@ def run_dimensionality_analysis(
         pairs = [(x_data, y_data, params)]
     else:
         pairs = _halves(x_data, params, channel_split_method, n_channel_splits or 5, first_side_channels, temporal_lag,
-                        'shared_encoder' in user_set,
+                        'use_shared_encoder' in user_set,
                         splits_chosen=n_channel_splits is not None)
     # One held-out set for every fit of the call.
     first_a, first_b, _ = pairs[0]
@@ -817,7 +817,7 @@ def check_dimensionality_settings(call) -> None:
     # encoder that differs between them is allowed and reported, because
     # it is usually unintended.
     _bp = call.settings
-    _y_side = [k for k in ('embedding_model_y', 'custom_embedding_cls_y',
+    _y_side = [k for k in ('embedding_model_y', 'custom_encoder_y',
                            'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
                if _bp.get(k) is not None]
     if _y_side:

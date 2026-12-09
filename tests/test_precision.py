@@ -164,10 +164,10 @@ def test_run_precision_analysis_end_to_end():
         'n_layers': 1,
         'use_variational': False,
         'embedding_model': 'mlp',
-        'max_n_batches': 512,
+        'max_rows_at_once': 512,
         'kernel_size': 3,
         'bidirectional': False,
-        'nhead': 4
+        'n_heads': 4
     }
     
     corruption_levels = [0.1, 0.5, 1.0, 5.0]
@@ -216,10 +216,10 @@ def test_run_precision_analysis_corrupted_signal_both():
         'n_layers': 1,
         'use_variational': False,
         'embedding_model': 'mlp',
-        'max_n_batches': 512,
+        'max_rows_at_once': 512,
         'kernel_size': 3,
         'bidirectional': False,
-        'nhead': 4,
+        'n_heads': 4,
     }
     results = run_precision_analysis(
         x_data, y_data, base_params,
@@ -245,8 +245,8 @@ def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
         'critic_type': 'separable', 'max_epochs': 2, 'batch_size': 16,
         'learning_rate': 5e-4, 'device': 'cpu', 'hidden_dim': 8,
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
-        'embedding_model': 'mlp', 'max_n_batches': 512, 'kernel_size': 3,
-        'bidirectional': False, 'nhead': 4,
+        'embedding_model': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
+        'bidirectional': False, 'n_heads': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
         'processor_type_y': 'continuous',
@@ -300,8 +300,8 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
         'critic_type': 'separable', 'max_epochs': 3, 'batch_size': 16,
         'learning_rate': 5e-4, 'device': 'cpu', 'hidden_dim': 8,
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
-        'embedding_model': 'mlp', 'max_n_batches': 512, 'kernel_size': 3,
-        'bidirectional': False, 'nhead': 4,
+        'embedding_model': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
+        'bidirectional': False, 'n_heads': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
         'processor_type_y': 'continuous',

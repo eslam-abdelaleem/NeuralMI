@@ -51,18 +51,18 @@ def _width_list_names() -> str:
 ARCHITECTURE_KEYS = (
     'critic_type', 'embedding_model', 'embedding_dim', 'hidden_dim', 'n_layers',
     'embedding_model_y', 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y',
-    'custom_critic', 'custom_embedding_cls', 'custom_embedding_cls_y', 'hidden_dim_head', 'n_layers_head',
-    'use_variational', 'shared_encoder', 'max_n_batches',
+    'custom_critic', 'custom_encoder', 'custom_encoder_y', 'hidden_dim_head', 'n_layers_head',
+    'use_variational', 'use_shared_encoder', 'max_rows_at_once',
     'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
-    'difference_term', 'processor_params_x', 'processor_params_y', 'input_scaling',
-    'input_scaling_x', 'input_scaling_y', 'large_first_layer', 'zero_start',
+    'difference_term', 'processor_params_x', 'processor_params_y', 'use_input_scaling',
+    'input_scaling_x', 'input_scaling_y', 'warn_first_layer_parameters_above', 'use_zero_start',
 ) + MODEL_SETTINGS
 
 
 # What a custom critic recipe can take, by name: the input sizes the task
 # computed, and the architecture settings.
 CRITIC_SIZES = ('input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'window_size_x', 'window_size_y')
-CRITIC_SETTINGS = ('embedding_dim', 'hidden_dim', 'n_layers', 'input_scaling') + MODEL_SETTINGS
+CRITIC_SETTINGS = ('embedding_dim', 'hidden_dim', 'n_layers', 'use_input_scaling') + MODEL_SETTINGS
 
 
 def check_custom_critic(recipe) -> None:
@@ -120,15 +120,15 @@ def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, m
     return InputScaling(net, embedding_params[f'n_channels_{side}'], modes, centre=centre, empty=empty)
 
 
-def encoders_scale(input_scaling, custom_critic=None) -> bool:
-    """Whether the encoders scale their own input: ``Model(input_scaling=...)`` is set and reaches them. Every
+def encoders_scale(use_input_scaling, custom_critic=None) -> bool:
+    """Whether the encoders scale their own input: ``Model(use_input_scaling=...)`` is set and reaches them. Every
     encoder the library builds takes it, and a ``custom_critic`` only when its recipe names it."""
-    if input_scaling in (None, 'none'):
+    if use_input_scaling in (None, 'none'):
         return False
     if custom_critic is None:
         return True
     takes = critic_recipe_takes(custom_critic)
-    return takes is None or 'input_scaling' in takes
+    return takes is None or 'use_input_scaling' in takes
 
 
 def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
@@ -179,7 +179,7 @@ def _names(cls, key: str) -> bool:
 
 
 def build_critic(critic_type: str, embedding_params: Dict[str, Any],
-                 custom_embedding_cls: Optional[type] = None) -> BaseCritic:
+                 custom_encoder: Optional[type] = None) -> BaseCritic:
     """Builds and returns a critic model based on the provided parameters.
 
     A setting missing from `embedding_params` takes the schema's default
@@ -198,7 +198,7 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
     ``'hybrid'``.
 
     A critic that the library builds then starts with every score at exactly
-    zero (``Model(zero_start=True)``, :meth:`BaseCritic.start_at_zero`). A
+    zero (``Model(use_zero_start=True)``, :meth:`BaseCritic.start_at_zero`). A
     custom critic is the caller's recipe and starts as it builds itself.
     """
     # Only the architecture keys reach the build, so a network saved with them
@@ -208,21 +208,21 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
     if embedding_params.get('custom_critic') is not None:
         # The caller's recipe builds the whole critic, in each task anew.
         return _custom_critic(embedding_params['custom_critic'], embedding_params)
-    critic = _library_critic(critic_type, embedding_params, custom_embedding_cls)
-    if setting(embedding_params, 'zero_start'):
+    critic = _library_critic(critic_type, embedding_params, custom_encoder)
+    if setting(embedding_params, 'use_zero_start'):
         critic.start_at_zero()
     return critic
 
 
 def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
-                    custom_embedding_cls: Optional[type] = None) -> BaseCritic:
+                    custom_encoder: Optional[type] = None) -> BaseCritic:
     """The critic of ``critic_type`` that the library builds from ``embedding_params``, the architecture keys
     only (:func:`build_critic`)."""
     use_variational = setting(embedding_params, 'use_variational')
-    max_n_batches = setting(embedding_params, 'max_n_batches')
+    max_rows_at_once = setting(embedding_params, 'max_rows_at_once')
     # The class also travels in embedding_params, so a caller that only has the
     # dict (models.io rebuilding a saved run) still gets it.
-    custom_embedding_cls = custom_embedding_cls or embedding_params.get('custom_embedding_cls')
+    custom_encoder = custom_encoder or embedding_params.get('custom_encoder')
 
     # The Model settings every network of the critic can read, resolved once.
     # An explicit bias of None means unset, not off.
@@ -233,10 +233,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Every MLP the critic builds around its encoders (the hybrid critic's
     # head, the concat critic's network, the head of a difference term's
     # branched encoder) reads the call's MLP settings.
-    head_settings = {**{name: values[name] for name in MLP.head_settings}, 'linear_path': False}
+    head_settings = {**{name: values[name] for name in MLP.head_settings}, 'use_linear_path': False}
     critic_kwargs = {
         'embedding_dim': setting(embedding_params, 'embedding_dim'),
-        'max_n_batches': max_n_batches,
+        'max_rows_at_once': max_rows_at_once,
         'use_variational': use_variational,
     }
     if critic_type == 'concat':
@@ -266,10 +266,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # a built-in for Y drops X's custom class on that side, since the two
     # settings are alternatives and the explicit one wins.
     _y_model = embedding_params.get('embedding_model_y')
-    _y_custom = embedding_params.get('custom_embedding_cls_y')
+    _y_custom = embedding_params.get('custom_encoder_y')
     spec_x = {
         'model_type': setting(embedding_params, 'embedding_model').lower(),
-        'custom_cls': custom_embedding_cls,
+        'custom_cls': custom_encoder,
         'hidden_dim': setting(embedding_params, 'hidden_dim'),
         'n_layers': setting(embedding_params, 'n_layers'),
         'embedding_dim': setting(embedding_params, 'embedding_dim'),
@@ -285,17 +285,17 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                      else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
     }
-    _Y_KEYS = ('embedding_model_y', 'custom_embedding_cls_y', 'hidden_dim_y',
+    _Y_KEYS = ('embedding_model_y', 'custom_encoder_y', 'hidden_dim_y',
                'n_layers_y', 'embedding_dim_y')
     _given_y = [k for k in _Y_KEYS if embedding_params.get(k) is not None]
 
-    shared_encoder = setting(embedding_params, 'shared_encoder')
+    use_shared_encoder = setting(embedding_params, 'use_shared_encoder')
     if _given_y:
-        if shared_encoder:
+        if use_shared_encoder:
             raise ValueError(
-                f"{_given_y[0]} was set with shared_encoder=True. One encoder "
+                f"{_given_y[0]} was set with use_shared_encoder=True. One encoder "
                 f"instance cannot also be a second, different one. Set "
-                f"shared_encoder=False to give the two sides their own encoders."
+                f"use_shared_encoder=False to give the two sides their own encoders."
             )
     if (embedding_params.get('embedding_dim_y') is not None
             and spec_y['embedding_dim'] != spec_x['embedding_dim']
@@ -339,7 +339,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         else:
             raise ValueError(
                 f"Unknown embedding_model: {spec['model_type']!r}. Built-in options: "
-                f"{sorted(ENCODERS)}. Pass a class via custom_embedding_cls "
+                f"{sorted(ENCODERS)}. Pass a class via custom_encoder "
                 f"for anything else."
             )
         if (not spec['custom_cls'] and EmbeddingModel.hidden_dim_list is False
@@ -393,11 +393,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # A term of a difference quantity: its X encoder reads each part of X on a
     # branch of its own, under one head (BranchedEmbedding).
     difference_term = embedding_params.get('difference_term', False)
-    if shared_encoder and difference_term:
+    if use_shared_encoder and difference_term:
         raise ValueError(
-            "shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "
+            "use_shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "
             "conditioning set and the rest of X on branches of their own under one head (BranchedEmbedding), "
-            "and cannot also be Y's encoder. Set shared_encoder=False."
+            "and cannot also be Y's encoder. Set use_shared_encoder=False."
         )
 
     bias = values['bias']
@@ -451,9 +451,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
 
     net_x_base = (BranchedEmbedding(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
                   if difference_term else Model_x(input_dim_x, **model_kwargs))
-    net_y_base = net_x_base if shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
+    net_y_base = net_x_base if use_shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
 
-    # Model(input_scaling='auto'): each input reaches its encoder with its units
+    # Model(use_input_scaling='auto'): each input reaches its encoder with its units
     # and offset removed, as the stream behind it asks (data.processors.SCALING_OF_KIND),
     # by statistics the trainer sets from the training rows
     # (models.critics.fit_input_scaling). They are buffers of the network, saved
@@ -472,8 +472,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # shared encoder shares its variational heads as well.
     if use_variational:
         net_x = VariationalWrapper(scaled_x, spec_x['embedding_dim'], bias=bias)
-        net_y = (net_x if shared_encoder and scaled_y is scaled_x
-                 else VariationalWrapper.sharing(net_x, scaled_y) if shared_encoder
+        net_y = (net_x if use_shared_encoder and scaled_y is scaled_x
+                 else VariationalWrapper.sharing(net_x, scaled_y) if use_shared_encoder
                  else VariationalWrapper(scaled_y, spec_y['embedding_dim'], bias=bias))
     else:
         net_x, net_y = scaled_x, scaled_y
@@ -481,7 +481,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # Warn when the first embedding layer is severely overparameterized.
     # Large first layers (input_dim * hidden_dim) are the most common cause of
     # overfitting in neuroscience datasets where windows are high-dimensional but
-    # sample counts are modest. Model(large_first_layer=...) sets the size noted.
+    # sample counts are modest. Model(warn_first_layer_parameters_above=...) sets the size noted.
     # An empty list has no first and no last width. The first layer of its encoder is the output layer,
     # and the head of the hybrid critic takes its default width from the default of hidden_dim.
     _widths = hidden_dim if isinstance(hidden_dim, list) else [hidden_dim]
@@ -490,13 +490,13 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # A pair of inputs counts with both branches' sizes.
     _input_dim_x_total = sum(input_dim_x) if isinstance(input_dim_x, tuple) else input_dim_x
     first_layer_params = _input_dim_x_total * _first_hidden
-    large_first_layer = setting(embedding_params, 'large_first_layer')
-    if first_layer_params > large_first_layer:
+    warn_first_layer_parameters_above = setting(embedding_params, 'warn_first_layer_parameters_above')
+    if first_layer_params > warn_first_layer_parameters_above:
         logger.info(
             f"Large first embedding layer detected: input_dim_x={input_dim_x} x "
             + (f"hidden_dim={hidden_dim}" if _widths else f"embedding_dim={spec_x['embedding_dim']}")
             + f" = {first_layer_params:,} parameters, more than "
-            f"Model(large_first_layer={large_first_layer}). It may overfit small datasets. A smaller "
+            f"Model(warn_first_layer_parameters_above={warn_first_layer_parameters_above}). It may overfit small datasets. A smaller "
             f"window_size or {'hidden_dim' if _widths else 'embedding_dim'} or another embedding model avoids that."
         )
 
@@ -525,7 +525,7 @@ def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dic
     """Whether the encoders this call builds scale the input from each stream: as run() decided for the
     stream, or else as the kind of its processor in ``processors`` gives, when the setting reaches the
     encoders (models.factory.encoders_scale)."""
-    reaches = encoders_scale(setting(base_params, 'input_scaling'), base_params.get('custom_critic'))
+    reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
     decided = base_params.get('_scaled_streams') or scaled_streams(
         base_params, {name: stream_kind_of(kind, base_params.get(f'processor_params_{name}'))
                       for name, kind in (processors or {}).items()})
