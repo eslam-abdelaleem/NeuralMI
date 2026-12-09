@@ -3203,7 +3203,7 @@ contain nothing.
 - [ ] P-01 Keep the history in the changelog and write the notes of the first release
 - [x] P-02 Keep the version in one place
 - [ ] P-03 Set the classifiers and test Python 3.13
-- [ ] P-04 Check what the wheel and the source distribution contain
+- [x] P-04 Check what the wheel and the source distribution contain
 - [ ] P-05 Publish from a tag
 - [ ] P-06 Make the README work on PyPI
 - [ ] P-07 Keep the ideas file beside the plan
