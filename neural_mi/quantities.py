@@ -694,7 +694,7 @@ def directed_information_rate(*, source, target, history_window: Union[int, list
 # ---------------------------------------------------------------------------
 
 @_named
-def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int = 1, **call) -> Results:
+def custom_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int = 1, **call) -> Results:
     r"""The quantity that a spec of time offsets defines, :math:`I(A; B \mid C)`, for one without a function of its
     own.
 
@@ -720,7 +720,7 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
     -------
     neural_mi.results.Results
     """
-    return run(dict(data), _quantity=Quantity('offset_quantity', spec=spec, stride=stride), **call)
+    return run(dict(data), _quantity=Quantity('custom_quantity', spec=spec, stride=stride), **call)
 
 
 # ---------------------------------------------------------------------------

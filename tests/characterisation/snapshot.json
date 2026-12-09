@@ -12433,7 +12433,7 @@
     ]
    }
   },
-  "named_offset_quantity": {
+  "named_custom_quantity": {
    "columns": {
     "dataframe": [
      "config_id",

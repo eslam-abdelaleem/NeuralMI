@@ -3196,7 +3196,7 @@ contain nothing.
 - [x] N-04 The held-out shortfall has one definition
 - [x] N-05 The options of an estimator are keywords
 - [x] N-06 The keys of a result follow six rules
-- [ ] N-07 The functions, the classes and the modules
+- [x] N-07 The functions, the classes and the modules
 - [ ] N-08 Every warning names its setting with its group
 
 **P. Pages, packaging and release**

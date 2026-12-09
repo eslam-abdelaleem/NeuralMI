@@ -143,16 +143,16 @@ def test_bits_equal_nats_over_ln2(short, estimate):
     same(val(estimate), n / LN2)
 
 
-def test_transfer_entropy_equals_offset_quantity_with_te_spec(short, te_result):
+def test_transfer_entropy_equals_custom_quantity_with_te_spec(short, te_result):
     xs, ys, _ = short
-    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST)
+    b = nmi.custom_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST)
     same(val(te_result), val(b))
 
 
-def test_conditional_transfer_entropy_equals_offset_quantity(short):
+def test_conditional_transfer_entropy_equals_custom_quantity(short):
     xs, ys, ws = short
     a = nmi.conditional_transfer_entropy(source=xs, target=ys, given=ws, history_window=2, **FAST)
-    b = nmi.offset_quantity({'x': xs, 'y': ys, 'w': ws}, te_spec(2, conditioned_on_w=True), **FAST)
+    b = nmi.custom_quantity({'x': xs, 'y': ys, 'w': ws}, te_spec(2, conditioned_on_w=True), **FAST)
     same(val(a), val(b))
 
 
@@ -161,10 +161,10 @@ def test_bidirectional_forward_value_equals_one_direction(short, te_result):
     same(val(r), val(te_result))
 
 
-def test_conditional_mi_equals_offset_quantity_at_offset_zero(short):
+def test_conditional_mi_equals_custom_quantity_at_offset_zero(short):
     xs, ys, ws = short
     a = nmi.conditional_mi(xs, ys, given=ws, **FAST)
-    b = nmi.offset_quantity({'x': xs, 'y': ys, 'w': ws},
+    b = nmi.custom_quantity({'x': xs, 'y': ys, 'w': ws},
                             {'A': [('x', 0)], 'B': [('y', 0)], 'C': [('w', 0)]}, **FAST)
     same(val(a), val(b))
 
@@ -183,11 +183,11 @@ def test_save_and_load_keep_the_dataframe(short, tmp_path):
     assert back.dataframe.equals(r.dataframe)
 
 
-def test_transfer_entropy_terms_equal_offset_quantity_terms(short):
+def test_transfer_entropy_terms_equal_custom_quantity_terms(short):
     """The raw terms agree one by one, not only their difference."""
     xs, ys, _ = short
     a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST).repeats.iloc[0]
-    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).repeats.iloc[0]
+    b = nmi.custom_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).repeats.iloc[0]
     same(float(a['mi_both_pasts_target_future']), float(b['mi_xw_y']))
     same(float(a['mi_target_past_target_future']), float(b['mi_w_y']))
     same(float(a['mi_both_pasts_target_future']) - float(a['mi_target_past_target_future']),
@@ -242,10 +242,10 @@ def test_transfer_entropy_x_to_y(gauss, exact):
          exact(past('x'), [('y', 0)], past('y')))
 
 
-def test_transfer_entropy_future_window_equals_offset_quantity(short):
+def test_transfer_entropy_future_window_equals_custom_quantity(short):
     xs, ys, _ = short
     a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=2, **FAST)
-    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
+    b = nmi.custom_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
     same(val(a), val(b))
     assert a.settings['future_window'] == 2
 

@@ -1,4 +1,4 @@
-# neural_mi/preprocessing.py
+# neural_mi/transforms.py
 """Changes to the streams before rows are built, made only when asked.
 
 ``Preprocessing(channel_transform=..., time_transform=...)`` transforms each continuous stream (X,
@@ -7,7 +7,7 @@ across a stream's channels at each time point, a time transform along each
 channel's time axis. The built-in ones are invertible, so they leave the
 information a stream carries in place:
 
-- channel: :class:`ZScore`, :class:`ZCA`, :class:`PCA` and :class:`Copula`,
+- channel: :class:`Standardize`, :class:`ZCA`, :class:`PCA` and :class:`Copula`,
   which leave every quantity unchanged (``PCA(n_components=k)`` below the
   channel count drops components, and warns);
 - time: :class:`ARWhitening`, which leaves the rate quantities unchanged in the
@@ -33,6 +33,9 @@ from scipy.stats import norm
 from neural_mi.config import SIGNALS
 from neural_mi.data.processors import stream_kind_of
 from neural_mi.messages import user_stacklevel
+
+# The public names of the module: the transforms. The helpers that other modules import are no public names.
+__all__ = ['Transform', 'Standardize', 'ZCA', 'PCA', 'Copula', 'ARWhitening']
 
 # The rate quantities: their value is unchanged when each process is filtered invertibly by its own past.
 RATE_QUANTITIES = ('mi_rate', 'transfer_entropy', 'conditional_transfer_entropy',
@@ -88,7 +91,7 @@ def _spread(std: np.ndarray) -> np.ndarray:
     return np.where(constant_channels(std), 1.0, std)
 
 
-class ZScore(Transform):
+class Standardize(Transform):
     """Each channel centred and divided by its standard deviation. A constant channel is centred only."""
     invertible = True
     label = 'std'
@@ -267,7 +270,7 @@ class ARWhitening(Transform):
         return out
 
 
-CHANNEL_TRANSFORMS = {'std': ZScore, 'zca': ZCA, 'pca': PCA, 'copula': Copula}
+CHANNEL_TRANSFORMS = {'std': Standardize, 'zca': ZCA, 'pca': PCA, 'copula': Copula}
 TIME_TRANSFORMS = {'ar': ARWhitening}
 
 

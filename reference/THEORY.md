@@ -491,7 +491,7 @@ Only the errors that the two terms make in the same way cancel in the
 subtraction. Both terms must learn what the conditioning set $C$ says about $Y$.
 The joint term must also learn what the rest of X (called $A$) adds. Every term
 of a difference therefore encodes X with one branch per part of X, followed by
-one small MLP head (`BranchedEmbedding`). The joint term has a branch for $A$
+one small MLP head (`BranchedEncoder`). The joint term has a branch for $A$
 and one for $C$, while the conditioning term has a branch for $C$ alone. Each
 branch is the encoder of the call. The joint term takes X as the pair $(A, C)$,
 so each branch receives its own part, with the channels and the window length of

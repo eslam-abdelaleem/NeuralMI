@@ -264,7 +264,7 @@ def build_offset_arrays(data: Dict[str, Any], spec: Dict[str, Any],
     different choice of which processes and time offsets go into each group.
     This turns such a choice into the three arrays :func:`neural_mi.engine.run`
     consumes. Every named quantity defined by time offsets builds its rows
-    here, and :func:`neural_mi.offset_quantity` runs any other spec the same
+    here, and :func:`neural_mi.custom_quantity` runs any other spec the same
     way, with the rows' geometry, which arrays passed to :func:`neural_mi.engine.run`
     by hand do not carry.
 

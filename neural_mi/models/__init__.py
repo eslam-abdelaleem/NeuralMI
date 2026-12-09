@@ -6,18 +6,18 @@ It is organized into two main submodules:
 - `critics`: Contains models that use embeddings to compute MI estimates.
 """
 from .embeddings import (
-    MLP, VariationalWrapper, BaseEmbedding, CNN1D, CNN2D,
-    GRU, LSTM, LRUEmbedding, TCN, Transformer, DeepSets,
-    PretrainedBackboneEmbedding, BranchedEmbedding,
+    MLP, VariationalWrapper, BaseEncoder, CNN1D, CNN2D,
+    GRU, LSTM, LRUEncoder, TCN, Transformer, DeepSets,
+    PretrainedBackboneEmbedding, BranchedEncoder,
 )
 from .critics import (
     SeparableCritic, ConcatCritic, BaseCritic, HybridCritic
 )
 
 __all__ = [
-    'MLP', 'VariationalWrapper', 'BaseEmbedding', 'CNN1D', 'CNN2D',
-    'GRU', 'LSTM', 'LRUEmbedding', 'TCN', 'Transformer', 'PretrainedBackboneEmbedding',
+    'MLP', 'VariationalWrapper', 'BaseEncoder', 'CNN1D', 'CNN2D',
+    'GRU', 'LSTM', 'LRUEncoder', 'TCN', 'Transformer', 'PretrainedBackboneEmbedding',
     'DeepSets',
-    'BranchedEmbedding',
+    'BranchedEncoder',
     'SeparableCritic', 'ConcatCritic', 'BaseCritic', 'HybridCritic',
 ]

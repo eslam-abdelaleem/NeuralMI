@@ -228,7 +228,7 @@ BASE_PARAMS_SCHEMA = {
     # its value amplified this many times (neural_mi/analysis/sweep.py).
     'warn_error_amplification_above': {'type': float, 'min': 1.0, 'default': 10.0},
 
-    # The data check (neural_mi/preprocessing.py), read from Preprocessing(...).
+    # The data check (neural_mi/transforms.py), read from Preprocessing(...).
     # A stream's typical channel scale more than warn_scale_factor_above from unit scale warns.
     'warn_scale_factor_above': {'type': float, 'min': 1.0, 'default': 10.0},
     # For a rate quantity on a series, a channel whose own past predicts more than
@@ -283,7 +283,7 @@ CURVE_SETTINGS = ('top_within_noise', 'plateau_start_within_noise', 'resolved_ab
                   'flat_top_change_fraction', 'above_zero_se', 'still_rising_epochs', 'still_rising_noise', 'warn_ceiling_fraction_above',
                   'saturated_above_ceiling_fraction', 'warn_saturated_epoch_fraction_above', 'warn_held_out_shortfall_above', 'max_nan_epochs')
 
-# The settings of the data check (neural_mi/preprocessing.py). Each is a field of
+# The settings of the data check (neural_mi/transforms.py). Each is a field of
 # Preprocessing(...).
 CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 'check_rows_at_once', 'check_first_rows', 'warn_scale_spread_above', 'warn_offset_above',
                   'warn_heavy_tail_above', 'warn_constant_fraction_above')

@@ -1,6 +1,6 @@
 """Every Model setting reaches every network the library builds that has the part it names.
 
-Each built-in encoder declares the settings it reads (``BaseEmbedding.settings``),
+Each built-in encoder declares the settings it reads (``BaseEncoder.settings``),
 and the MLPs built around the encoders (the hybrid head, the concat network,
 the branched head, the pretrained backbone's head) read the MLP settings. A
 setting that no network of the call reads warns.

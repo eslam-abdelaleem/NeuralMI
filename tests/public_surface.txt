@@ -4,9 +4,9 @@
 
 names
   Categorical (dataclass)
-  CombinationWarning (class)
   Continuous (dataclass)
   DataShapeError (class)
+  DifferenceWarning (class)
   Estimator (class)
   Evaluation (dataclass)
   InsufficientDataError (class)
@@ -27,6 +27,7 @@ names
   conditional_mi (function)
   conditional_transfer_entropy (function)
   cross_predictive_information (function)
+  custom_quantity (function)
   data (module)
   dimensionality (function)
   directed_information_rate (function)
@@ -40,11 +41,10 @@ names
   mi (function)
   mi_rate (function)
   models (module)
-  offset_quantity (function)
   predictive_information (function)
-  preprocessing (module)
   set_verbosity (function)
   transfer_entropy (function)
+  transforms (module)
   visualize (module)
 
 functions
@@ -168,6 +168,30 @@ functions
     target
     history_window
     future_window=None
+    stride=1
+    rigorous=False
+    permutation=False
+    preprocessing=None
+    model=None
+    training=None
+    evaluation=None
+    split=None
+    estimator=None
+    output=None
+    sweep_grid=None
+    n_repeats=1
+    equalize_rows=False
+    n_workers=1
+    warn_networks_above=100
+    seed=None
+    device=None
+    verbose=None
+    show_progress=True
+  )
+  custom_quantity(
+    data
+    spec
+    *
     stride=1
     rigorous=False
     permutation=False
@@ -343,30 +367,6 @@ functions
     *
     history_window
     half_window_x
-    stride=1
-    rigorous=False
-    permutation=False
-    preprocessing=None
-    model=None
-    training=None
-    evaluation=None
-    split=None
-    estimator=None
-    output=None
-    sweep_grid=None
-    n_repeats=1
-    equalize_rows=False
-    n_workers=1
-    warn_networks_above=100
-    seed=None
-    device=None
-    verbose=None
-    show_progress=True
-  )
-  offset_quantity(
-    data
-    spec
-    *
     stride=1
     rigorous=False
     permutation=False

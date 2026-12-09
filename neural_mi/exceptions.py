@@ -44,11 +44,11 @@ class TrainingFailedWarning(UserWarning):
     each_shown = True
 
 
-class CombinationWarning(UserWarning):
+class DifferenceWarning(UserWarning):
     """A quantity combined from several MI estimates cannot be read as it stands.
 
     Raised for a conditional MI or transfer entropy that came out negative, for
     interaction information whose components are in an impossible order, and for
     a combined value with a large error-amplification factor. Filter it with
-    ``warnings.filterwarnings('ignore', category=nmi.CombinationWarning)``.
+    ``warnings.filterwarnings('ignore', category=nmi.DifferenceWarning)``.
     """

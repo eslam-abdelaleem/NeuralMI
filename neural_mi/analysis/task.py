@@ -204,12 +204,12 @@ def _input_sizes(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
     """
     sizes: Dict[str, Any] = {}
     if isinstance(dataset.x_data, tuple):
-        # Compound "X-role" data (BranchedEmbedding's two-tensor input,
+        # Compound "X-role" data (BranchedEncoder's two-tensor input,
         # the joint term of a difference) -- dims become a matching
         # 2-tuple instead of a single int. The hasattr(..., 'shape') guard
         # below is False for a tuple, so without this branch the whole
         # dim-computation block would be silently skipped and
-        # BranchedEmbedding would never receive the dims it needs.
+        # BranchedEncoder would never receive the dims it needs.
         _a, _c = dataset.x_data
         sizes['n_channels_x'] = (_a.shape[1], _c.shape[1])
         sizes['input_dim_x'] = (_a.shape[1] * _a.shape[2], _c.shape[1] * _c.shape[2])
@@ -487,7 +487,7 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
             "internal invariant and a bug in NeuralMI."
         )
     model.eval()
-    # all_x may be a plain tensor or a tuple (BranchedEmbedding's
+    # all_x may be a plain tensor or a tuple (BranchedEncoder's
     # pair, the joint term of a difference).
     is_tuple = isinstance(all_x, tuple)
     n = (all_x[0] if is_tuple else all_x).shape[0]

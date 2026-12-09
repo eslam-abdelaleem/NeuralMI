@@ -17,7 +17,7 @@ def _ensure_cpu(data):
     every tensor before adding it to a Pool task tuple.
 
     Non-tensor inputs (numpy arrays, None, etc.) are returned unchanged.
-    A tuple (BranchedEmbedding's compound "X-role" data) is mapped over
+    A tuple (BranchedEncoder's compound "X-role" data) is mapped over
     element-wise, so a GPU/MPS-resident element inside it actually gets
     moved before crossing the spawn boundary too.
     """

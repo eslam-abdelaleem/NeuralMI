@@ -16,7 +16,7 @@ from neural_mi.config import SIGNALS
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.data.processors import stream_kind_of
-from neural_mi.preprocessing import ARWhitening, constant_channels, describe
+from neural_mi.transforms import ARWhitening, constant_channels, describe
 
 
 def _spike_population_extent(spikes: list, base_params: dict, side: str = 'x') -> Tuple[float, float]:

@@ -54,7 +54,7 @@ from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_stream
                                  warn_spikes_at_window_start)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.models.critics import embeds_each_side
-from neural_mi.preprocessing import describe as _describe_preprocessing, resolve as _resolve_preprocessing
+from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
 
 # Each mode is declared once, in analysis/modes.py (MODES): its producer, its
@@ -675,7 +675,7 @@ def run(
     preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
         e.g. ``Preprocessing(channel_transform='std')``. Recorded in
-        ``result.settings['preprocessing']``. See :mod:`neural_mi.preprocessing`.
+        ``result.settings['preprocessing']``. See :mod:`neural_mi.transforms`.
     model : Model, optional
         Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic='separable')``.
     training : Training, optional
@@ -1150,7 +1150,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
             f"Give the spikes a bin_size, as in nmi.Spikes(data, bin_size=...), so that the rows hold counts.",
             UserWarning, stacklevel=user_stacklevel())
     # The streams as Preprocessing(...) asks, before any rows are built from them, and the data check, which
-    # changes nothing (neural_mi/preprocessing.py). A quantity defined by time offsets takes both on its series,
+    # changes nothing (neural_mi/transforms.py). A quantity defined by time offsets takes both on its series,
     # once its streams are on one grid (estimate.prepare_offsets).
     processor_of = {'x': processor_type_x, 'y': processor_type_y, 'w': w_processor_type}
     if not offsets:

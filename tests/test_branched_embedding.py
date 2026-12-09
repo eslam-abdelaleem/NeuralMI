@@ -1,5 +1,5 @@
 # tests/test_branched_embedding.py
-"""The X encoder of every term of a difference quantity (BranchedEmbedding), and the three quantities whose
+"""The X encoder of every term of a difference quantity (BranchedEncoder), and the three quantities whose
 conditioning set has a window length of its own (mi_rate, instantaneous_exchange, directed_information_rate).
 
 Ground truth is the exact Gaussian log-det formula in its conditional form.
@@ -12,7 +12,7 @@ import neural_mi as nmi
 from neural_mi import Rigorous
 from neural_mi import Model, Training
 from neural_mi.analysis import task as task_module
-from neural_mi.models.embeddings import BranchedEmbedding, GRU, InputScaling, MLP
+from neural_mi.models.embeddings import BranchedEncoder, GRU, InputScaling, MLP
 
 
 def _components(result):
@@ -102,17 +102,17 @@ _FAST = dict(model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=T
              show_progress=False, verbose=False, seed=0)
 
 
-class TestBranchedEmbeddingUnit:
+class TestBranchedEncoderUnit:
     def test_a_pair_of_different_lengths(self):
-        emb = BranchedEmbedding((3, 2), 16, 8, 1, branch_cls=GRU)
+        emb = BranchedEncoder((3, 2), 16, 8, 1, branch_cls=GRU)
         assert emb((torch.randn(5, 3, 7), torch.randn(5, 2, 4))).shape == (5, 8)
 
     def test_one_part(self):
-        emb = BranchedEmbedding(4, 16, 8, 1, branch_cls=GRU)
+        emb = BranchedEncoder(4, 16, 8, 1, branch_cls=GRU)
         assert len(emb.branches) == 1 and emb(torch.randn(5, 4, 6)).shape == (5, 8)
 
     def test_gradient_reaches_every_branch_and_the_head(self):
-        emb = BranchedEmbedding((3, 2), 16, 8, 1, branch_cls=GRU)
+        emb = BranchedEncoder((3, 2), 16, 8, 1, branch_cls=GRU)
         emb((torch.randn(5, 3, 7), torch.randn(5, 2, 4))).sum().backward()
         assert all(p.grad is not None for p in emb.parameters())
 
@@ -150,8 +150,8 @@ class TestEveryTermOfADifference:
         x, y, _ = _data()
         nmi.transfer_entropy(source=x, target=y, history_window=3, **_FAST)
         terms = self._terms(encoders)
-        assert terms[2] == (BranchedEmbedding, {MLP}, (3, 1))      # the source's past, the target's
-        assert terms[1] == (BranchedEmbedding, {MLP}, 1)
+        assert terms[2] == (BranchedEncoder, {MLP}, (3, 1))      # the source's past, the target's
+        assert terms[1] == (BranchedEncoder, {MLP}, 1)
 
     def test_conditional(self, encoders):
         x, y, w = _data()

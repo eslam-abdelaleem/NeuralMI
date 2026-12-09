@@ -507,8 +507,8 @@ def named_directed_information_rate():
 
 
 @case
-def named_offset_quantity():
+def named_custom_quantity():
     """The information that X now and one step back share with Y now, from a spec of offsets."""
     d = _data()
     spec = {'A': [('x', -1), ('x', 0)], 'B': [('y', 0)]}
-    return nmi.offset_quantity({'x': d.x, 'y': d.y}, spec, **_fast())
+    return nmi.custom_quantity({'x': d.x, 'y': d.y}, spec, **_fast())

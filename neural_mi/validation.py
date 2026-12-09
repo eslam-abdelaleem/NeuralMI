@@ -447,13 +447,13 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     """The Model settings in ``chosen`` that no network this call builds reads, each with where it applies.
 
     Each built-in encoder declares the settings it reads
-    (``BaseEmbedding.settings``), a custom one reads those its ``__init__``
+    (``BaseEncoder.settings``), a custom one reads those its ``__init__``
     names, and the MLPs built around the encoders (the hybrid critic's head,
     the concat critic's network, the head of a difference term's branched
     encoder) read the MLP settings. ``several_terms`` says that each estimate of
     the call trains the terms of a quantity of several terms, whose branched
     encoders have a head. What a network reads can depend on its
-    number of layers (``BaseEmbedding.reads``), so each network is asked at
+    number of layers (``BaseEncoder.reads``), so each network is asked at
     the depth that the call builds it with.
     """
     critic = model.critic or _default_critic(mode)
@@ -481,7 +481,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     sides = [(x_cls, x_depth), (y_cls, y_depth)] if embeds_each_side(critic) else []
     # The MLPs around the encoders. The concat critic's network is built at the depth of the call. The
     # hybrid critic's head and the head of a difference term's branched encoder
-    # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
+    # (neural_mi/models/embeddings.py, BranchedEncoder) always have a hidden layer.
     if not embeds_each_side(critic):
         head_depth = x_depth
     elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or several_terms:

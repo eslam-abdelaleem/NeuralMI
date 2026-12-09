@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the functions, the classes and the modules have the names of `names.md` (N-07)
+
+`offset_quantity` is `custom_quantity`. `CombinationWarning` is `DifferenceWarning`, the warning about the terms of a difference. The module of the transforms is `nmi.transforms` (`neural_mi/transforms.py`). Its `__all__` lists its six classes: `Transform`, `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`. The class `ZScore` is `Standardize`, the transform that `channel_transform='std'` selects. The group `nmi.Preprocessing` and the argument `preprocessing=` keep their names. Three classes of `nmi.models` end in `Encoder`: `BaseEncoder`, `LRUEncoder` and `BranchedEncoder`. A user who writes an encoder of their own subclasses `BaseEncoder`.
+
 ### Changed: a result records its signals in the form of the call, and the data layer names them with its words (N-06, part 3)
 
 `result.settings['signals']` records each signal of the call under the argument that took it, such as `x`, `given`, `source` or `target`. Its entry `'record'` names the class of its record, as in `'Spikes'`, and is `None` for a plain array. Every other key is an argument of that class with the value that the call read, defaults included. The window of the call is recorded once, as `settings['window_size']`. The keys under which the engine hands the resolved streams to the tasks (`processor_type_x`, `processor_params_x`, `x_time` and their forms for Y and W) and `channel_names_x` are no longer part of a result. The messages of the data layer name a signal with the word of the call, as in "The signal `target` has constant channel(s) [1]". Before, they named the internal stream, as in "stream 'y'". A worker of a pool names the signals the same way. `reference/USING.md` describes the record of the signals and says what `_raw` means in a key.

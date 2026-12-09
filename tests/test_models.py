@@ -19,7 +19,7 @@ from neural_mi.models.embeddings import (
     LSTM,
     TCN,
     Transformer,
-    LRUEmbedding,
+    LRUEncoder,
 )
 
 # --- Fixtures ---
@@ -528,12 +528,12 @@ class TestSequentialEmbeddings:
         assert out.shape == (32, 8)
 
     def test_lru(self, seq_input):
-        model = LRUEmbedding(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=2, dropout=0.1)
+        model = LRUEncoder(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=2, dropout=0.1)
         out = model(seq_input)
         assert out.shape == (32, 8)
 
     def test_lru_gradients_flow(self, seq_input):
-        model = LRUEmbedding(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1)
+        model = LRUEncoder(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1)
         out = model(seq_input)
         out.sum().backward()
         assert all(p.grad is not None for p in model.parameters())
@@ -548,9 +548,9 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
     def test_a_custom_class_builds_with_the_documented_name(self):
         import neural_mi as nmi
         import torch.nn as nn
-        from neural_mi.models import BaseEmbedding
+        from neural_mi.models import BaseEncoder
 
-        class Custom(BaseEmbedding):
+        class Custom(BaseEncoder):
             def __init__(self, input_dim, hidden_dim=64, embedding_dim=32, n_layers=2):
                 super().__init__()
                 self.net = nn.Sequential(nn.Linear(input_dim, hidden_dim), nn.ReLU(),
@@ -616,10 +616,10 @@ class TestPerSideEncoders:
     def test_naming_a_builtin_for_y_drops_x_custom_class_on_that_side(self):
         """The two settings are alternatives, so the explicit one wins."""
         from neural_mi.models.factory import build_critic
-        from neural_mi.models.embeddings import BaseEmbedding
+        from neural_mi.models.embeddings import BaseEncoder
         import torch.nn as nn
 
-        class Marker(BaseEmbedding):
+        class Marker(BaseEncoder):
             def __init__(self, input_dim, hidden_dim=8, embedding_dim=4, n_layers=1, **kw):
                 super().__init__()
                 self.net = nn.Linear(input_dim, embedding_dim)
@@ -756,8 +756,8 @@ class TestWindowPositions:
         assert seen['kwargs'] == dict(window_size=5, dropout=0.3, use_spectral_norm=False)
 
     def test_branches_give_each_cnn_its_own_window(self):
-        from neural_mi.models.embeddings import BranchedEmbedding
-        net = BranchedEmbedding((2, 3), 8, 4, 1, branch_cls=CNN1D, window_size=(5, 7))
+        from neural_mi.models.embeddings import BranchedEncoder
+        net = BranchedEncoder((2, 3), 8, 4, 1, branch_cls=CNN1D, window_size=(5, 7))
         assert net.branches[0].final_layers[1].in_features == 8 * 5
         assert net.branches[1].final_layers[1].in_features == 8 * 7
         assert net((torch.randn(4, 2, 5), torch.randn(4, 3, 7))).shape == (4, 4)

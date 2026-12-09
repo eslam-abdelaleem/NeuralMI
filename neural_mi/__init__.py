@@ -16,18 +16,18 @@ from neural_mi.messages import logger, set_verbosity
 from neural_mi.repeats import grouped_warnings
 from .results import Results
 from .exceptions import (NeuralMIError, DataShapeError, InsufficientDataError, TrainingError,
-                         TrainingFailedWarning, CombinationWarning)
+                         TrainingFailedWarning, DifferenceWarning)
 from .models.io import extract_embeddings
 from .quantities import (
     mi, conditional_mi, active_information_storage, predictive_information,
     cross_predictive_information, transfer_entropy,
     conditional_transfer_entropy,
     interaction_information, mi_rate, instantaneous_exchange,
-    directed_information_rate, offset_quantity, dimensionality, coding_precision,
+    directed_information_rate, custom_quantity, dimensionality, coding_precision,
 )
 from . import data
 from . import generators
-from . import preprocessing
+from . import transforms
 from . import estimators
 from . import models
 from . import visualize
@@ -45,16 +45,16 @@ __all__ = [
     'InsufficientDataError',
     'TrainingError',
     'TrainingFailedWarning',
-    'CombinationWarning',
+    'DifferenceWarning',
     'extract_embeddings',
     'mi', 'conditional_mi', 'active_information_storage', 'predictive_information',
     'cross_predictive_information', 'transfer_entropy',
     'conditional_transfer_entropy',
     'interaction_information', 'mi_rate', 'instantaneous_exchange',
-    'directed_information_rate', 'offset_quantity', 'dimensionality', 'coding_precision',
+    'directed_information_rate', 'custom_quantity', 'dimensionality', 'coding_precision',
     'data',
     'generators',
-    'preprocessing',
+    'transforms',
     'estimators',
     'models',
     'visualize',

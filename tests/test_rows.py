@@ -197,14 +197,14 @@ class TestOffsetQuantity:
     def test_a_conditional_spec_runs_with_its_geometry_and_records_the_spec(self):
         x, y = _series()
         spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-2, 0)]}
-        result, _ = _quiet(nmi.offset_quantity, {'x': x, 'y': y}, spec, stride=2)
-        assert result.settings['spec'] == spec and result.settings['function'] == 'offset_quantity'
+        result, _ = _quiet(nmi.custom_quantity, {'x': x, 'y': y}, spec, stride=2)
+        assert result.settings['spec'] == spec and result.settings['function'] == 'custom_quantity'
         assert _recorded(result) == {(2.0, 4.0)}
 
     def test_records_of_any_name_go_onto_one_grid(self):
         x, y = _series()
         signals = {'a': nmi.Continuous(x), 'b': nmi.Continuous(y)}
-        result, _ = _quiet(nmi.offset_quantity, signals, {'A': [('a', -1)], 'B': [('b', 0)]})
+        result, _ = _quiet(nmi.custom_quantity, signals, {'A': [('a', -1)], 'B': [('b', 0)]})
         assert _recorded(result) == {(1.0, 2.0)}
 
 

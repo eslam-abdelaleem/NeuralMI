@@ -9,7 +9,7 @@ from torch.nn.utils import spectral_norm as _spectral_norm
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.preprocessing import constant_channels
+from neural_mi.transforms import constant_channels
 
 # The nonlinearities a network's hidden layers can use, by name
 # (Model(activation=...)). One set for every network the library builds, so an
@@ -96,7 +96,7 @@ def _resolve_activation(name: str) -> type:
     return act_cls
 
 
-class BaseEmbedding(nn.Module):
+class BaseEncoder(nn.Module):
     """Abstract base class for embedding models.
 
     All embedding models should inherit from this class and implement the `forward` method.
@@ -201,7 +201,7 @@ def _xavier(module: nn.Module, kinds: Optional[Tuple[type, ...]] = None) -> None
                 nn.init.zeros_(m.bias)
 
 
-class _BaseMLP(BaseEmbedding):
+class _BaseMLP(BaseEncoder):
     """Internal base class for MLP-style networks."""
 
 class MLP(_BaseMLP):
@@ -319,7 +319,7 @@ class MLP(_BaseMLP):
         out = self.output_layer(self.network(flat))
         return out if self.path is None else out + self.path_scale * self.path(flat)
 
-class CNN1D(BaseEmbedding):
+class CNN1D(BaseEncoder):
     """A 1D CNN embedding network for sequential data.
 
     This network runs 1D convolutions along the window, then reads their output
@@ -429,7 +429,7 @@ def _recurrent_reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
     return setting in cls.settings and (setting != 'dropout' or n_layers is None or n_layers > 1)
 
 
-class _Recurrent(BaseEmbedding):
+class _Recurrent(BaseEncoder):
     """A recurrent embedding network for sequential data. A stack of recurrent layers of the kind ``cell`` reads
     the window, and the output layer maps the last hidden state to the embedding. ``GRU`` and ``LSTM`` are its two
     registered names (``cell`` 'gru' and 'lstm')."""
@@ -571,7 +571,7 @@ class LRUBlock(nn.Module):
         return x + self.out_proj(z)
 
 
-class LRUEmbedding(BaseEmbedding):
+class LRUEncoder(BaseEncoder):
     """A Linear Recurrent Unit (LRU) embedding network for sequential data.
 
     A state-space alternative to GRU/LSTM: a stack of :class:`LRUBlock`s
@@ -626,7 +626,7 @@ class LRUEmbedding(BaseEmbedding):
         return self.out_proj(self.norm(x))
 
 
-class TCN(BaseEmbedding):
+class TCN(BaseEncoder):
     """A Temporal Convolutional Network (TCN) for sequential data."""
     input_style = 'channels'
     settings = frozenset({'kernel_size', 'dropout', 'norm_layer', 'use_bias', 'activation'})
@@ -718,7 +718,7 @@ class TCN(BaseEmbedding):
         return self.output_layer(out[:, :, -1])
 
         
-class Transformer(BaseEmbedding):
+class Transformer(BaseEncoder):
     """A Transformer Encoder model for sequential data."""
     zero_preserving = False   # the positional encoding is an additive, input-independent term
     input_style = 'channels'
@@ -799,7 +799,7 @@ class Transformer(BaseEmbedding):
 
 
 
-class DeepSets(BaseEmbedding):
+class DeepSets(BaseEncoder):
     """Permutation-invariant encoder for spike windows.
 
     A spike window is a *set* of times, not an ordered vector. The flattened
@@ -891,7 +891,7 @@ class DeepSets(BaseEmbedding):
         return self.rho(h.flatten(1))
 
 
-class CNN2D(BaseEmbedding):
+class CNN2D(BaseEncoder):
     """A 2D CNN embedding network for image-like data with shape (N, C, H, W).
 
     Uses Conv2d blocks followed by ``AdaptiveAvgPool2d(1)`` to collapse any
@@ -978,7 +978,7 @@ class CNN2D(BaseEmbedding):
 
 
 
-class PretrainedBackboneEmbedding(BaseEmbedding):
+class PretrainedBackboneEmbedding(BaseEncoder):
     """Image embedding using a frozen pretrained torchvision backbone + trainable MLP head.
 
     Input shape: ``(N, C, H, W)``: image batch, identical to the input expected
@@ -1201,7 +1201,7 @@ class ChannelScaling(nn.Module):
     wherever it is used again. They start as the identity and :meth:`fit` sets
     them, in double precision. A channel that does not vary keeps a scale of 1,
     judged against the channel that varies most, as the data check judges it
-    (:func:`neural_mi.preprocessing.constant_channels`), so data in any unit is
+    (:func:`neural_mi.transforms.constant_channels`), so data in any unit is
     scaled. ``Model(use_input_scaling=True)`` puts one in front of an encoder's input
     (:class:`InputScaling`), or of each side of the concat critic.
     """
@@ -1377,7 +1377,7 @@ class VariationalWrapper(nn.Module):
         return z, kl_loss
 
 
-class BranchedEmbedding(BaseEmbedding):
+class BranchedEncoder(BaseEncoder):
     """The X encoder of every term of a difference quantity: each part of X on a branch of its own, and one MLP
     head over the branches' embeddings.
 
@@ -1442,6 +1442,6 @@ ENCODERS = {
     'tcn': TCN,
     'transformer': Transformer,
     'pretrained_backbone': PretrainedBackboneEmbedding,
-    'lru': LRUEmbedding,
+    'lru': LRUEncoder,
     'deepsets': DeepSets,
 }

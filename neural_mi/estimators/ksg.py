@@ -42,7 +42,7 @@ from scipy.special import digamma
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
-from neural_mi.preprocessing import Copula, ZScore
+from neural_mi.transforms import Copula, Standardize
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
 KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than k-d trees on the same threads
@@ -63,7 +63,7 @@ def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a varia
             warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> np.ndarray:
     """Rows of ``a`` flattened to columns, each scaled to unit variance with tie-breaking noise, and with
     ``gaussianize`` mapped through its ranks to a standard normal, by the transforms ``Preprocessing``
-    applies to streams (:mod:`neural_mi.preprocessing`). A column whose values mostly tie warns, naming
+    applies to streams (:mod:`neural_mi.transforms`). A column whose values mostly tie warns, naming
     the variable as ``name``, when more than ``warn_tied_fraction_above`` of its rows tie."""
     a = np.asarray(a, dtype=float).reshape(len(a), -1)
     share = tied_share(a) if len(a) > 1 else np.zeros(a.shape[1])
@@ -76,7 +76,7 @@ def prepare(a, gaussianize: bool, rng: np.random.Generator, name: str = 'a varia
             f"An estimate conditioned on that copy then comes out different from zero where the true value is "
             f"0. Use the trained estimators on spike windows, counts and other values that tie.",
             UserWarning, stacklevel=user_stacklevel())
-    a = ZScore().fit(a).transform(a) + NOISE * rng.standard_normal(a.shape)
+    a = Standardize().fit(a).transform(a) + NOISE * rng.standard_normal(a.shape)
     if gaussianize:
         a = Copula().fit(a).transform(a)
     return a

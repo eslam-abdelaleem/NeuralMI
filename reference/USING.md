@@ -605,7 +605,7 @@ result = nmi.conditional_mi(nmi.Spikes(spikes, bin_size=0.1),
 
 Each signal has its own description, so two signals of one kind are each written out, as in `nmi.Continuous(x, sample_rate=1000)` and `nmi.Continuous(y, sample_rate=1000)`. Every setting is resolved once for the whole call, from the records and the defaults (`data.plan.resolve_streams`). A record refuses a setting that its kind does not have when it is built.
 
-Rows passed in already built (a 3-D array) have no raw series to cut. They cannot share a call with a signal that the window cuts, because they have no time axis to align windows against. Every signal is therefore either cut by the window of the call or passed already built. When some signals need cutting, the row plan of the call builds the rows of every signal on one grid. Rows built in advance must also match every other signal row for row. Signals whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of the call. `nmi.offset_quantity` places a signal at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
+Rows passed in already built (a 3-D array) have no raw series to cut. They cannot share a call with a signal that the window cuts, because they have no time axis to align windows against. Every signal is therefore either cut by the window of the call or passed already built. When some signals need cutting, the row plan of the call builds the rows of every signal on one grid. Rows built in advance must also match every other signal row for row. Signals whose counts differ are refused rather than cut to the shorter one. The grid has one window and one step, those of the call. `nmi.custom_quantity` places a signal at its own offsets, before the window of X or across it ([Quantities without a named function](#quantities-without-a-named-function)).
 
 Every term of a quantity uses the rows of the plan and only selects its streams.
 For example, the conditioning term of conditional MI uses W and Y on the same
@@ -671,7 +671,7 @@ and W separately. `result.settings['preprocessing']` records what it applied:
 
 ```python
 from neural_mi import Preprocessing
-from neural_mi.preprocessing import PCA
+from neural_mi.transforms import PCA
 
 nmi.mi(x, y, preprocessing=Preprocessing(channel_transform='std'))
 nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time_transform='ar', channel_transform='std'))
@@ -696,7 +696,7 @@ oscillation under larger private ones, `mi_rate` came close to the exact rate
 after whitening but gave 0 or failed without it. Every other quantity changes
 under the filter, so a call for any of them warns.
 
-Spike times and categorical signals take neither transform, because their records set their rows. The encoders then scale what they receive ([The scale of the rows](#the-scale-of-the-rows)). Arrays passed in as rows take only the channel transform. To write a transform of your own, subclass `nmi.preprocessing.Transform`. The subclass declares its `domain` (`'channel'` or `'time'`), learns from a stream in `fit` and applies itself in `transform`, both on `(n, n_channels)` arrays. The library warns that it cannot check whether your transform keeps the information.
+Spike times and categorical signals take neither transform, because their records set their rows. The encoders then scale what they receive ([The scale of the rows](#the-scale-of-the-rows)). Arrays passed in as rows take only the channel transform. To write a transform of your own, subclass `nmi.transforms.Transform`. The subclass declares its `domain` (`'channel'` or `'time'`), learns from a stream in `fit` and applies itself in `transform`, both on `(n, n_channels)` arrays. The library warns that it cannot check whether your transform keeps the information.
 
 Every call also checks its streams after any preprocessing and before rows are
 built. This check changes nothing. It warns about non-finite or constant
@@ -712,7 +712,7 @@ By default, `Training(use_random_window_offset=True)` moves the windows of the t
 | call | rows that the library cuts | rows passed in built already |
 |---|---|---|
 | `mi`, `conditional_mi`, `interaction_information`, `dimensionality` and `coding_precision` | shifted | not shifted |
-| `transfer_entropy`, the other named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
+| `transfer_entropy`, the other named quantities, `custom_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 
 On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.
 
@@ -911,7 +911,7 @@ window length that these quantities do not have.
 ### Quantities without a named function
 
 Every quantity above is $I(A;B \mid C)$ for some choice of processes and offsets
-in each group. Each builds its rows from this *spec*. `offset_quantity` runs a
+in each group. Each builds its rows from this *spec*. `custom_quantity` runs a
 spec for a quantity that has no function of its own, in the same way as the named
 functions:
 
@@ -919,7 +919,7 @@ functions:
 spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
         'B': [('y', 0)],                            # Y now
         'C': [('y', s) for s in range(-10, 0)]}     # given Y's past
-r = nmi.offset_quantity({'x': x, 'y': y}, spec, stride=1)
+r = nmi.custom_quantity({'x': x, 'y': y}, spec, stride=1)
 ```
 
 Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.settings['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order.
@@ -1092,7 +1092,7 @@ Conditional MI, transfer entropy, interaction information and the named
 quantities built on them subtract one term from another. The subtracted term
 takes the conditioning set alone, while the joint term takes it together with
 the rest of X. Every term of such a difference encodes X with one branch per part
-of X and one small MLP head on top (`BranchedEmbedding`). The joint term has two
+of X and one small MLP head on top (`BranchedEncoder`). The joint term has two
 branches and every other term has one. Each branch is the encoder that
 `encoder` or `custom_encoder` names. The conditioning set therefore
 takes the same path, branch and then head, in every term that uses it. The terms
@@ -1148,16 +1148,16 @@ its recipe builds it.
 
 ### Custom encoders and critics
 
-A custom encoder subclasses `BaseEmbedding` and declares how its `input_dim` is
+A custom encoder subclasses `BaseEncoder` and declares how its `input_dim` is
 counted. The default `input_style = 'flattened'` gives `n_channels * window` as
 one number. `input_style = 'channels'` gives the channel count and suits an
 encoder that handles the window axis itself:
 
 ```python
 import torch.nn as nn
-from neural_mi.models import BaseEmbedding
+from neural_mi.models import BaseEncoder
 
-class MyEmbedding(BaseEmbedding):
+class MyEmbedding(BaseEncoder):
     def __init__(self, input_dim, embedding_dim, hidden_dim=64, **kwargs):
         super().__init__()
         self.net = nn.Sequential(nn.Linear(input_dim, hidden_dim), nn.ReLU(),
@@ -1166,7 +1166,7 @@ class MyEmbedding(BaseEmbedding):
     def forward(self, x):                        # x: (batch, channels, window)
         return self.net(x.flatten(1))
 
-class MySequenceEmbedding(BaseEmbedding):
+class MySequenceEmbedding(BaseEncoder):
     input_style = 'channels'
 
     def __init__(self, input_dim, embedding_dim, **kwargs):
@@ -1357,7 +1357,7 @@ size of the block of the score matrix that is computed at once. The default
 batch to the device. `'auto'` keeps the data on the device and is faster when the
 data fit in its memory.
 
-The library reports through two channels. One rule decides the channel of a message. What the library is doing is logged. Anything that may change how a result should be read is a Python warning, whatever the level of the logger. Such a warning reports a result that may be off, a setting that was not used as given or data that the library had to change. A call that cannot proceed raises an exception that gives the reason. The logger hides its informational messages by default. `nmi.set_verbosity(level)` sets its level for the session, with the levels `'debug'`, `'info'`, `'warning'`, `'error'` and `'critical'`. A call keeps that level unless it passes `verbose`. `verbose=True` shows the informational messages of the call. `verbose=False` shows warnings and errors only. `warnings.filterwarnings` silences a category of warnings or turns it into an error. Each kind of warning is shown once per call, notebook cell or `nmi.grouped_warnings()` block, with a count of its repeats. [MESSAGES.md](MESSAGES.md) explains each message under its text. The library's own exceptions derive from `nmi.NeuralMIError`: `nmi.DataShapeError` for a shape that a processor cannot read, `nmi.InsufficientDataError` for too little data for the request, and `nmi.TrainingError` for a training run that failed. The warnings about a quantity combined from several networks share the class `nmi.CombinationWarning`, so that `warnings.filterwarnings` can silence them as a group.
+The library reports through two channels. One rule decides the channel of a message. What the library is doing is logged. Anything that may change how a result should be read is a Python warning, whatever the level of the logger. Such a warning reports a result that may be off, a setting that was not used as given or data that the library had to change. A call that cannot proceed raises an exception that gives the reason. The logger hides its informational messages by default. `nmi.set_verbosity(level)` sets its level for the session, with the levels `'debug'`, `'info'`, `'warning'`, `'error'` and `'critical'`. A call keeps that level unless it passes `verbose`. `verbose=True` shows the informational messages of the call. `verbose=False` shows warnings and errors only. `warnings.filterwarnings` silences a category of warnings or turns it into an error. Each kind of warning is shown once per call, notebook cell or `nmi.grouped_warnings()` block, with a count of its repeats. [MESSAGES.md](MESSAGES.md) explains each message under its text. The library's own exceptions derive from `nmi.NeuralMIError`: `nmi.DataShapeError` for a shape that a processor cannot read, `nmi.InsufficientDataError` for too little data for the request, and `nmi.TrainingError` for a training run that failed. The warnings about a quantity combined from several networks share the class `nmi.DifferenceWarning`, so that `warnings.filterwarnings` can silence them as a group.
 
 Within one call, each kind of warning or log message is shown the first time that
 it comes up. Later messages whose first sentence differs only in its numbers are

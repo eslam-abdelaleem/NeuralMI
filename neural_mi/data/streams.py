@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from neural_mi.data.check import check_streams
-from neural_mi.preprocessing import apply_preprocessing
+from neural_mi.transforms import apply_preprocessing
 
 
 def prepare(streams: Dict[str, Any], processors: Dict[str, Optional[str]], preprocessing, *, quantity: str,

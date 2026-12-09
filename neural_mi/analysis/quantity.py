@@ -31,10 +31,10 @@ from neural_mi.data.offsets import validate_stride, validate_window
 from neural_mi.data.rows import IDENTITY_KEY, describe_rows, same_rows
 from neural_mi.defaults import setting
 from neural_mi.estimators import ESTIMATORS
-from neural_mi.exceptions import CombinationWarning
+from neural_mi.exceptions import DifferenceWarning
 from neural_mi.messages import user_stacklevel
 from neural_mi.models.io import saved_paths
-from neural_mi.preprocessing import RATE_QUANTITIES
+from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.training.epochs import stands_above_zero
 from neural_mi.units import mi_report_units
 
@@ -311,7 +311,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  symbol='I(X_past,X_0;Y_0|Y_past)', title='Directed information rate components', shows_terms=True,
                  parameters={'history_window': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate,
                  signals=_DIRECTED, unconditioned=('history_window', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
-    QuantityKind('offset_quantity', 'offset_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
+    QuantityKind('custom_quantity', 'custom_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
                  symbol='I(A;B|C)', title='Offset quantity components', shows_terms=True,
                  parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),
 )}
@@ -405,7 +405,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
                 f"is kept as {raw_key} in result.repeats. With estimator='{name}' it is a single "
                 f"conditional estimate. A negative estimate is a value near zero that the estimator's "
                 f"bias and spread have moved below zero.",
-                CombinationWarning, stacklevel=user_stacklevel(),
+                DifferenceWarning, stacklevel=user_stacklevel(),
             )
         return
     # Amplification factors at or above Evaluation(warn_error_amplification_above=...) are warned about: a combination
@@ -436,7 +436,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
                 f"The terms of {quantity_name} ({result * _scale:.4f} {_units}) are in an "
                 f"impossible order. {order} {reading} The estimates of the terms are in "
                 f"result.repeats ({keys}).",
-                CombinationWarning, stacklevel=user_stacklevel(),
+                DifferenceWarning, stacklevel=user_stacklevel(),
             )
         else:
             warnings.warn(
@@ -444,7 +444,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
                 f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
                 f"is kept as {raw_key} in result.repeats. {order} {reading} The estimates of the terms "
                 f"are in result.repeats ({keys}).",
-                CombinationWarning, stacklevel=user_stacklevel(),
+                DifferenceWarning, stacklevel=user_stacklevel(),
             )
         return
     amp = error_amplification([value for _, value, _ in terms], result)
@@ -460,7 +460,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             f"the same rows and partly err together, which cancels some of that. Report the components ({keys}) beside the "
             f"point estimate. Look for more data or more training before concluding that the "
             f"true value is small.",
-            CombinationWarning, stacklevel=user_stacklevel(),
+            DifferenceWarning, stacklevel=user_stacklevel(),
         )
 
 
@@ -638,7 +638,7 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
             f"result.repeats, where failed_term names the term, and each network's values are in "
             f"details[config_id]['trainings']. The usual causes are too few epochs or samples. Data far "
             f"from unit scale can also cause it when the encoders do not scale their input.",
-            CombinationWarning, stacklevel=user_stacklevel(),
+            DifferenceWarning, stacklevel=user_stacklevel(),
         )
     if warn and any(nothing_keys[i] for i in used):
         warnings.warn(
@@ -648,7 +648,7 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
             f"A missed term that is subtracted makes the result too high by the value of the term. "
             f"A missed term that is added makes it too low by that value. Each network's values are in "
             f"details[config_id]['trainings'].",
-            CombinationWarning, stacklevel=user_stacklevel(),
+            DifferenceWarning, stacklevel=user_stacklevel(),
         )
     return {'per_repeat': per_repeat, 'components': components, 'failed': failed_keys,
             'nothing': nothing_keys, 'means': means, 'value': value,

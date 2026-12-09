@@ -105,15 +105,15 @@ it. It does so only when asked and records what it did in
 `result.settings['preprocessing']`. Each transform is fitted on X, Y and W
 separately, with the time transform first. Spike-time and categorical streams
 take neither transform, while arrays passed in as rows take only the channel
-transform. The transforms are in `nmi.preprocessing`.
+transform. The transforms are in `nmi.transforms`.
 [USING.md](USING.md#preprocessing-the-streams) shows them in use. The settings
 after `time` belong to the data check. Every call runs this check on its streams
 after any transform, whether or not it asks for one.
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `channel_transform` | `None` | A transform across the channels of each stream: `'std'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.preprocessing.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
-| `time_transform` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.preprocessing.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
+| `channel_transform` | `None` | A transform across the channels of each stream: `'std'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.transforms.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
+| `time_transform` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.transforms.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
 | `warn_scale_factor_above` | `10.0` | The data check warns when the typical channel scale of a stream lies more than this factor from unit scale, in either direction. The same applies to the rows that a spike-time or categorical processor builds. |
 | `warn_predictable_fraction_above` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time_transform='ar'`. |
 | `check_rows_at_once` | `100000` | The data check processes each stream in stretches of this many rows, so that it never copies a large stream. It fits the dependence of a channel on its own past on the first stretch. |

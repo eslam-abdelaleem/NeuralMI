@@ -14,7 +14,7 @@ from neural_mi.data.processors import scaled_streams, stream_kind_of
 from neural_mi.defaults import default_of, norm_layer_of, processor_setting, setting
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.critics import BaseCritic, ConcatCritic, HybridCritic, SeparableCritic
-from neural_mi.models.embeddings import ENCODERS, MLP, VariationalWrapper, InputScaling, BranchedEmbedding
+from neural_mi.models.embeddings import ENCODERS, MLP, VariationalWrapper, InputScaling, BranchedEncoder
 
 
 
@@ -30,7 +30,7 @@ def _accepts_kwarg(cls: type, name: str) -> bool:
 
 
 # The Model settings an encoder or a head can read beyond its sizes: the union of the settings that the
-# built-in encoders declare (BaseEmbedding.settings).
+# built-in encoders declare (BaseEncoder.settings).
 MODEL_SETTINGS = tuple(sorted(set().union(*(cls.settings for cls in ENCODERS.values()))))
 
 
@@ -360,7 +360,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 model_kwargs['use_bias'] = values['use_bias']
         else:
             model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
-        # A class's own `input_style` (see BaseEmbedding) decides the input_dim
+        # A class's own `input_style` (see BaseEncoder) decides the input_dim
         # convention it's built with -- 'channels' (raw channel count, the
         # window/sequence axis handled internally by the class) or 'flattened'
         # (n_channels * window_size, the default for any class that doesn't
@@ -391,12 +391,12 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             f"{_depth}=0 builds it."
         )
     # A term of a difference quantity: its X encoder reads each part of X on a
-    # branch of its own, under one head (BranchedEmbedding).
+    # branch of its own, under one head (BranchedEncoder).
     difference_term = embedding_params.get('difference_term', False)
     if use_shared_encoder and difference_term:
         raise ValueError(
             "use_shared_encoder=True cannot serve a term of a difference quantity. Its X encoder reads the "
-            "conditioning set and the rest of X on branches of their own under one head (BranchedEmbedding), "
+            "conditioning set and the rest of X on branches of their own under one head (BranchedEncoder), "
             "and cannot also be Y's encoder. Set use_shared_encoder=False."
         )
 
@@ -413,7 +413,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             )
             break
 
-    # A custom embedding class following the minimal BaseEmbedding contract
+    # A custom embedding class following the minimal BaseEncoder contract
     # (input_dim, hidden_dim, embedding_dim, n_layers) must still build, so an
     # explicit bias request that such a class cannot receive is reported rather
     # than forced on it.
@@ -449,7 +449,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             params = embedding_params.get(key) or {}
             kwargs['padding_value'] = processor_setting('spike', params, 'padding_value')
 
-    net_x_base = (BranchedEmbedding(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
+    net_x_base = (BranchedEncoder(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
                   if difference_term else Model_x(input_dim_x, **model_kwargs))
     net_y_base = net_x_base if use_shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
 

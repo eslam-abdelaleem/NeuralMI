@@ -18,7 +18,7 @@ import torch
 
 from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.quantity import combine_terms, term_values
-from neural_mi.exceptions import CombinationWarning
+from neural_mi.exceptions import DifferenceWarning
 from neural_mi.defaults import default_of
 from neural_mi.training.epochs import stands_above_zero
 
@@ -46,7 +46,7 @@ def _caught(fn, *args, **kwargs):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         out = fn(*args, **kwargs)
-    return out, [w for w in caught if issubclass(w.category, CombinationWarning)]
+    return out, [w for w in caught if issubclass(w.category, DifferenceWarning)]
 
 
 class TestStandsAboveZero:

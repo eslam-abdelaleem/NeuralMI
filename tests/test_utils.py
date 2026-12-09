@@ -65,13 +65,13 @@ def test_build_critic_hybrid():
 
 
 def test_build_critic_custom_embedding_minimal_signature():
-    """A custom embedding class following the minimal BaseEmbedding contract
+    """A custom embedding class following the minimal BaseEncoder contract
     (input_dim, hidden_dim, embedding_dim, n_layers) must build without receiving
     MLP-specific kwargs (use_spectral_norm/dropout/norm_layer)."""
     import torch.nn as nn
-    from neural_mi.models.embeddings import BaseEmbedding
+    from neural_mi.models.embeddings import BaseEncoder
 
-    class MinimalCustom(BaseEmbedding):
+    class MinimalCustom(BaseEncoder):
         def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
             super().__init__()
             self.net = nn.Sequential(nn.Linear(input_dim, hidden_dim), nn.ReLU(),
@@ -93,9 +93,9 @@ def test_build_critic_custom_embedding_input_style_channels():
         string.
     """
     import torch.nn as nn
-    from neural_mi.models.embeddings import BaseEmbedding
+    from neural_mi.models.embeddings import BaseEncoder
 
-    class ChannelsStyleCustom(BaseEmbedding):
+    class ChannelsStyleCustom(BaseEncoder):
         input_style = 'channels'
 
         def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
@@ -118,8 +118,8 @@ def test_build_critic_lru():
     params = {**DUMMY_EMBEDDING_PARAMS, 'encoder': 'lru'}
     critic = build_critic('separable', params)
     assert isinstance(critic, SeparableCritic)
-    from neural_mi.models.embeddings import LRUEmbedding
-    assert isinstance(critic.embedding_net_x, LRUEmbedding)
+    from neural_mi.models.embeddings import LRUEncoder
+    assert isinstance(critic.embedding_net_x, LRUEncoder)
     x = torch.randn(3, 2, 5)  # (batch, n_channels_x, window_size)
     out = critic.embedding_net_x(x)
     assert out.shape == (3, DUMMY_EMBEDDING_PARAMS['embedding_dim'])
@@ -128,13 +128,13 @@ def test_build_critic_lru():
 def test_build_critic_branches_a_difference_term_with_the_x_encoder():
     """A term of a difference gets one branch per part of X, of the call's X encoder class: two for the joint
     term's pair, and one otherwise."""
-    from neural_mi.models.embeddings import BranchedEmbedding, LSTM
+    from neural_mi.models.embeddings import BranchedEncoder, LSTM
     base = {**DUMMY_EMBEDDING_PARAMS, 'encoder': 'lstm', 'difference_term': True}
     pair = build_critic('separable', {**base, 'n_channels_x': (3, 2), 'input_dim_x': (3 * 7, 2 * 4)})
     alone = build_critic('separable', {**base, 'n_channels_x': 2, 'input_dim_x': 2 * 7})
     for critic, n in ((pair, 2), (alone, 1)):
         net = critic.embedding_net_x
-        assert isinstance(net, BranchedEmbedding) and len(net.branches) == n
+        assert isinstance(net, BranchedEncoder) and len(net.branches) == n
         assert all(isinstance(b, LSTM) for b in net.branches)
     assert pair.embedding_net_x((torch.randn(3, 3, 7), torch.randn(3, 2, 4))).shape == (3, DUMMY_EMBEDDING_PARAMS['embedding_dim'])
 
@@ -425,9 +425,9 @@ class TestBias:
     def test_custom_class_without_bias_still_builds(self):
         """A custom class on the minimal contract must not be handed `use_bias`."""
         import torch.nn as nn
-        from neural_mi.models.embeddings import BaseEmbedding
+        from neural_mi.models.embeddings import BaseEncoder
 
-        class Minimal(BaseEmbedding):
+        class Minimal(BaseEncoder):
             def __init__(self, input_dim, hidden_dim, embedding_dim, n_layers):
                 super().__init__()
                 self.net = nn.Linear(input_dim, embedding_dim)

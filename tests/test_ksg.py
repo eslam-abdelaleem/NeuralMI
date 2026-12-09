@@ -9,7 +9,7 @@ from scipy.signal import lfilter
 
 import neural_mi as nmi
 from neural_mi.estimators import ksg as K
-from neural_mi.exceptions import CombinationWarning
+from neural_mi.exceptions import DifferenceWarning
 from neural_mi.estimators import ksg_cmi, ksg_mi
 from neural_mi.generators import LatentGaussian
 from neural_mi.seeds import network_seed
@@ -146,7 +146,7 @@ class TestThroughRun:
             warnings.simplefilter('always')
             cmi = nmi.conditional_mi(x, y, given=w, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
             ii = nmi.interaction_information(x, y, w, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
-        assert not [m for m in caught if issubclass(m.category, CombinationWarning)]   # the terms err together
+        assert not [m for m in caught if issubclass(m.category, DifferenceWarning)]   # the terms err together
         # Every term breaks its ties from the same network seed (neural_mi/seeds.py), on the
         # float32 rows the run hands it. Rounding to float32 ties values the float64 sample did not.
         seed = network_seed(0)

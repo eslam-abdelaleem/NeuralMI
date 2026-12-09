@@ -97,7 +97,7 @@ bound. Raise `max_eval_rows`.
 A quantity formed as a difference of estimates inherits their errors, even though
 it is much smaller than either of them ([THEORY.md](THEORY.md#amplification)).
 The warnings in this section share the `UserWarning` subclass
-`nmi.CombinationWarning`, so that `warnings.filterwarnings` can silence them as a
+`nmi.DifferenceWarning`, so that `warnings.filterwarnings` can silence them as a
 group. With `estimator='ksg'` the terms are not separate estimates
 ([THEORY.md](THEORY.md#the-conditional-form)), so only a negative estimate is
 reported.

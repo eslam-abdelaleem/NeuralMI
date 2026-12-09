@@ -1324,6 +1324,8 @@ follows (the test of A-08).
 `grep -rn "offset_quantity\|CombinationWarning\|ZScore\|BaseEmbedding\|LRUEmbedding\|BranchedEmbedding" neural_mi/ tests/ reference/ tutorials/`
 shows nothing.
 
+**As executed.** `git mv` renamed `preprocessing.py` to `transforms.py`. A script changed the paths of the module in the package, the tests, the pages and the API page. A script renamed the six names on word boundaries and inside the names of tests, such as `test_transfer_entropy_equals_custom_quantity_with_te_spec`. The case `named_offset_quantity` of the snapshot is `named_custom_quantity`. Other modules import `apply_preprocessing` and `RATE_QUANTITIES` from the module, beside `resolve`, `describe` and `constant_channels`. Its `__all__` lists the six classes, so these names are no public names. `nmi.transforms.Standardize` and `nmi.models.BaseEncoder` exist. The search of the Done-when shows nothing in the sources. The stored outputs of tutorial 03 still print `CombinationWarning` five times, until P-13 runs the tutorials (rule 7). No number of the snapshot changed.
+
 ### N-08 Every warning names its setting with its group
 
 **Decided.** The author decided this after the fourth blind reading (`names.md`, "Where a reader

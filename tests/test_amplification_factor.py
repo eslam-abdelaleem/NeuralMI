@@ -104,7 +104,7 @@ class TestAmplificationFactorReported:
         assert 'amplification' not in text
 
 
-class TestCombinationWarnings:
+class TestDifferenceWarnings:
     """What a combined quantity's warning says follows from its components."""
 
     NATS = {'units': 'nats'}

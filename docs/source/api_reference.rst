@@ -52,7 +52,7 @@ explains how to read it before quoting a small value.
 .. autofunction:: neural_mi.mi_rate
 .. autofunction:: neural_mi.instantaneous_exchange
 .. autofunction:: neural_mi.directed_information_rate
-.. autofunction:: neural_mi.offset_quantity
+.. autofunction:: neural_mi.custom_quantity
 .. autofunction:: neural_mi.dimensionality
 .. autofunction:: neural_mi.coding_precision
 
@@ -92,12 +92,12 @@ mutual information or a lag.
    :members:
    :undoc-members:
 
-Preprocessing, estimators and models (``preprocessing``, ``estimators``, ``models``)
--------------------------------------------------------------------------------------
+Transforms, estimators and models (``transforms``, ``estimators``, ``models``)
+-----------------------------------------------------------------------------
 
 The transforms of a stream before rows are built from it, the estimators of MI and the networks.
 
-.. automodule:: neural_mi.preprocessing
+.. automodule:: neural_mi.transforms
    :members:
 
 .. automodule:: neural_mi.estimators
@@ -128,7 +128,7 @@ These functions set the library's logging level and group repeated warnings.
 Exceptions
 ----------
 
-The library's own exceptions, all derived from ``NeuralMIError``, and ``CombinationWarning``
+The library's own exceptions, all derived from ``NeuralMIError``, and ``DifferenceWarning``
 for the warnings about a quantity combined from several estimates.
 
 .. autoclass:: neural_mi.NeuralMIError
@@ -136,4 +136,4 @@ for the warnings about a quantity combined from several estimates.
 .. autoclass:: neural_mi.InsufficientDataError
 .. autoclass:: neural_mi.TrainingError
 .. autoclass:: neural_mi.TrainingFailedWarning
-.. autoclass:: neural_mi.CombinationWarning
+.. autoclass:: neural_mi.DifferenceWarning

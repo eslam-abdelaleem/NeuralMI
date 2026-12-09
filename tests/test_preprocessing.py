@@ -16,7 +16,7 @@ from scipy.stats import norm, rankdata
 
 import neural_mi as nmi
 from neural_mi.data.check import check_streams
-from neural_mi.preprocessing import ARWhitening, Copula, PCA, Transform, ZCA, ZScore, apply_preprocessing
+from neural_mi.transforms import ARWhitening, Copula, PCA, Transform, ZCA, Standardize, apply_preprocessing
 
 
 def _ar2(n=4000, seed=0, channels=2):
@@ -40,7 +40,7 @@ class TestTransforms:
 
     def test_std_centres_and_scales_and_leaves_a_constant_channel_unscaled(self):
         data = np.c_[np.random.default_rng(0).normal(5, 3, 500), np.full(500, 7.0)]
-        out = ZScore().fit(data).transform(data)
+        out = Standardize().fit(data).transform(data)
         assert out[:, 0].mean() == pytest.approx(0, abs=1e-12) and out[:, 0].std() == pytest.approx(1)
         assert np.all(out[:, 1] == 0)
 

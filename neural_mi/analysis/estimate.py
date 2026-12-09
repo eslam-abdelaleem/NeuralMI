@@ -43,7 +43,7 @@ from neural_mi.defaults import norm_layer_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.factory import _encoders_scale, encoders_scale
-from neural_mi.preprocessing import RATE_QUANTITIES
+from neural_mi.transforms import RATE_QUANTITIES
 from neural_mi.models.io import with_model_labels
 from neural_mi.analysis.task import Task, make_task
 from neural_mi.training.split import held_out_rows, too_few_held_out
@@ -706,7 +706,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
     and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
     processor built far from unit scale warn when the encoders leave them as they are; a continuous
-    stream's scale was checked before its rows were built (neural_mi/preprocessing.py). A categorical
+    stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
     processor's rows are one-hot or probabilities, with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
     warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')

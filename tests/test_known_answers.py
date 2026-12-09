@@ -129,9 +129,9 @@ class TestAWWindowUnlikeX:
     _spec = {'A': [('x', s) for s in range(-4, 1)], 'B': [('y', 0)], 'C': [('w', s) for s in range(-9, 0)]}
 
     @pytest.mark.slow
-    def test_offset_quantity_places_it_and_reads_the_exact_value(self):
+    def test_custom_quantity_places_it_and_reads_the_exact_value(self):
         exact = self._model.exact(self._spec['A'], self._spec['B'], self._spec['C'])
-        r = _quiet(nmi.offset_quantity, self._model.sample(8000, seed=0), self._spec, seed=0)
+        r = _quiet(nmi.custom_quantity, self._model.sample(8000, seed=0), self._spec, seed=0)
         assert abs(r.estimate - exact) < 0.2 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
 
 

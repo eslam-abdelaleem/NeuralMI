@@ -288,7 +288,7 @@ class Preprocessing:
     ``channel_transform`` acts across a stream's channels: ``'std'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
     leaving every quantity unchanged. ``time_transform`` acts along each channel: ``'ar'`` filters it by its own
     autoregressive fit, which leaves the rate quantities unchanged in the limit of long windows and changes the
-    others. Either also takes a transform object (:mod:`neural_mi.preprocessing`), such as ``PCA(n_components=8)``
+    others. Either also takes a transform object (:mod:`neural_mi.transforms`), such as ``PCA(n_components=8)``
     or one of your own. Each is fitted on X, Y and W apart, the time transform first.
 
     The settings that begin with ``warn_`` or ``check_`` set the data check that every call runs on its streams,
@@ -296,7 +296,7 @@ class Preprocessing:
     """
     channel_transform: Optional[Any] = None
     time_transform: Optional[Any] = None
-    # The data check every call runs on its streams (neural_mi/preprocessing.py).
+    # The data check every call runs on its streams (neural_mi/transforms.py).
     warn_scale_factor_above: Optional[float] = None
     warn_predictable_fraction_above: Optional[float] = None
     check_rows_at_once: Optional[int] = None

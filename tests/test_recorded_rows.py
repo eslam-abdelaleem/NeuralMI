@@ -13,7 +13,7 @@ import neural_mi as nmi
 from neural_mi.data.offsets import build_offset_arrays, offset_drops, one_step_series, plan_by_offsets
 from neural_mi.data.plan import report_dropped
 from neural_mi.data.streams import missing_after
-from neural_mi.preprocessing import apply_preprocessing
+from neural_mi.transforms import apply_preprocessing
 
 
 def _continuous(data, time, window):
@@ -102,7 +102,7 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
         warnings.simplefilter('ignore')
         with pytest.raises(ValueError, match=r"No row of the quantity is left.*The signal `y` has one sample every "
                                              r"0\.0333333.*interpolation_method='linear'"):
-            nmi.offset_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator('ksg'),
+            nmi.custom_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator('ksg'),
                                 show_progress=False, verbose=False)
 
 
@@ -135,7 +135,7 @@ def test_a_row_that_a_time_filter_computes_from_a_missing_row_is_missing():
     marks = np.zeros(400, dtype=bool)
     marks[100:110] = True
     x[marks] = np.nan
-    out = apply_preprocessing({'x': x}, {'x': 'continuous'}, nmi.Preprocessing(time_transform=nmi.preprocessing.ARWhitening(2),
+    out = apply_preprocessing({'x': x}, {'x': 'continuous'}, nmi.Preprocessing(time_transform=nmi.transforms.ARWhitening(2),
                                                                                 channel_transform='std'),
                               quantity='q', rate=True, missing={'x': marks})
     after = missing_after({'x': x}, out, {'x': marks})['x']
