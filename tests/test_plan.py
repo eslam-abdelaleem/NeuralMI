@@ -159,17 +159,34 @@ class TestMovingRows:
         assert torch.equal(moved['x'], rows['windows']['x'])
 
 
+def _drop_warnings(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        call()
+    return [str(w.message) for w in caught if 'drop_empty_windows' in str(w.message)]
+
+
 def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     rng = np.random.default_rng(0)
     spikes = [np.sort(rng.uniform(0, 100, 400))]
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        try:
-            nmi.active_information_storage(nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), history_window=2,
-                                           estimator=nmi.Estimator(name='ksg'), show_progress=False)
-        except Exception:
-            pass
-    assert any("drop_empty_windows=True has no effect on stream 'x' here" in str(w.message) for w in caught)
+    caught = _drop_warnings(lambda: nmi.active_information_storage(
+        nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), history_window=2,
+        estimator=nmi.Estimator(name='ksg'), show_progress=False))
+    assert len(caught) == 1 and caught[0].startswith("drop_empty_windows=True in nmi.Spikes() of `x` has no effect here")
+
+
+def test_a_quantity_over_time_says_nothing_about_drop_empty_windows_that_the_call_did_not_set():
+    """The default of the setting is no request of the caller, so it gives no warning. The warning names the
+    argument of the call that holds the record."""
+    rng = np.random.default_rng(0)
+    source, target = ([np.sort(rng.uniform(0, 100, 400))] for _ in range(2))
+    gaussian = nmi.Estimator(name='gaussian')
+    assert _drop_warnings(lambda: nmi.active_information_storage(
+        nmi.Spikes(source, bin_size=0.1), history_window=2, estimator=gaussian, show_progress=False)) == []
+    caught = _drop_warnings(lambda: nmi.transfer_entropy(
+        source=nmi.Spikes(source, bin_size=0.1), target=nmi.Spikes(target, bin_size=0.1, drop_empty_windows=True),
+        history_window=2, estimator=gaussian, show_progress=False))
+    assert len(caught) == 1 and "nmi.Spikes() of `target`" in caught[0]
 
 
 @pytest.mark.parametrize('window, step', [(1, None), (5, 5), (7, 3), (7, None), (10, None)])

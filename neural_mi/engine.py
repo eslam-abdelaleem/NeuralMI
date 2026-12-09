@@ -904,6 +904,17 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
     # A record of a signal (Continuous, Spikes, Categorical) describes its stream, and a plain array that the window
     # of the call cuts is a continuous signal without a clock.
     described, labels = _described_signals(data_of, window, kind, grid)
+    # A quantity defined by time offsets keeps every bin of a spike signal, so a record that asks to drop the silent
+    # bins is told that the setting has no effect. A record without the setting keeps the default and stays silent.
+    if kind.offsets is not None:
+        for name, signal in data_of.items():
+            if isinstance(signal, SIGNALS['spike']) and signal.drop_empty_windows is True:
+                warnings.warn(
+                    f"drop_empty_windows=True in {_where_described(name, signal, kind)} has no effect here. A "
+                    f"quantity defined by time offsets keeps every bin of a spike signal, because dropping a bin would "
+                    f"put two distant bins next to each other and change what an offset means.",
+                    UserWarning, stacklevel=user_stacklevel(),
+                )
     entries = OrderedDict((name, described.get(name, (data, None, None, None))) for name, data in data_of.items())
     if 'x' in entries:
         entries.move_to_end('x', last=False)

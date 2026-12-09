@@ -13,7 +13,6 @@ is dropped. The rows a spec builds carry their geometry
 that depends on the rows' time order (:mod:`neural_mi.data.rows`).
 """
 import dataclasses
-import warnings
 from collections import OrderedDict
 from typing import Any, Dict, Optional, Tuple
 
@@ -23,7 +22,6 @@ import torch
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.plan import RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
-from neural_mi.messages import user_stacklevel
 
 
 @dataclasses.dataclass(frozen=True)
@@ -507,15 +505,6 @@ def grid_rows(specs):
         reads beyond a window, in the grid's unit (``RowPlan.reach``).
     """
     specs = OrderedDict((n, s) for n, s in specs.items() if s.get('data') is not None)
-    for name, spec in specs.items():
-        if (spec.get('processor_type') == 'spike'
-                and (spec.get('processor_params') or {}).get('drop_empty_windows') is True):
-            warnings.warn(
-                f"drop_empty_windows=True has no effect on stream {name!r} here. The rows a "
-                f"quantity defined by time offsets builds keep every window, since dropping one "
-                f"would put two distant windows next to each other and change what an offset means.",
-                UserWarning, stacklevel=user_stacklevel(),
-            )
     built = prepared_rows(OrderedDict((name, (spec['data'], spec.get('time'), spec.get('processor_type'),
                                               spec.get('processor_params'))) for name, spec in specs.items()),
                           validate_windows=False)

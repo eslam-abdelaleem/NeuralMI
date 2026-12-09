@@ -658,11 +658,7 @@ It is also the case when the pairing includes a continuous stream with its own
 clock, because the call drops every window that reaches into a hole of that
 stream.
 
-Dropping silent windows also breaks the time axis, because consecutive windows
-can then lie more than one step apart. For that reason, the quantities defined
-by time offsets keep every window. Setting `drop_empty_windows=True` for them
-warns that it has no effect. To get a series with one row per bin for these
-quantities, set `window_size` equal to `bin_size`.
+Dropping silent windows also breaks the time axis, because consecutive windows can then lie more than one step apart. For that reason, the quantities defined by time offsets keep every window. Setting `drop_empty_windows=True` for them warns that it has no effect. These quantities read a spike signal one bin at a time, so their series has one row per bin.
 
 A sweep over the window size on spike data changes the quantity being estimated,
 because wider windows are more likely to contain a spike. On a sparsely firing

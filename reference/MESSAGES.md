@@ -720,10 +720,8 @@ configuration would train the same networks.
 **`shift_windows=True has no effect here: no window cuts the signals`**
 The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every mode except transfer entropy ([USING.md](USING.md#window-shifting)).
 
-**`drop_empty_windows=True has no effect on stream ... here`**
-A quantity defined by time offsets keeps every window in the rows that it builds,
-because dropping one would put two distant windows next to each other and change
-what an offset means. Silent stretches stay as silent rows.
+**`drop_empty_windows=True in ... has no effect here`**
+A quantity defined by time offsets keeps every bin of a spike signal, because dropping a bin would put two distant bins next to each other and change what an offset means. Silent stretches stay as silent rows. The warning appears only when a record sets `drop_empty_windows=True`, as in `nmi.Spikes(spikes, bin_size=0.01, drop_empty_windows=True)`.
 
 **`panels includes 'embeddings' but this repeat holds no 'embedding_history_x'`**
 The animation drops its embedding panel. Set `Output(track_embeddings=...)` before
