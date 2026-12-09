@@ -96,6 +96,11 @@ def _config_settings():
             continue
         marks = {f.name: _Marker() for f in dataclasses.fields(cls)}
         obj = cls(**marks)
+        # A record of a signal gives its data, its clock and its channel names to the engine directly
+        # (engine._described_signals, test_a_record_gives_its_data_its_clock_and_its_names_to_the_engine).
+        if hasattr(cls, 'kind'):
+            marks = {field: mark for field, mark in marks.items()
+                     if field not in ('data', 'timestamps', 'channel_names')}
         lowered = {}
         for key, value in obj.settings().items():
             for field, mark in marks.items():
@@ -112,6 +117,12 @@ SETTINGS = ([('base', k) for k in BASE_PARAMS_SCHEMA]
             + [(f'processor {p}', k) for p, schema in PROCESSOR_PARAMS_SCHEMA.items()
                for k in schema])
 CONFIG_SETTINGS = _config_settings()
+
+
+def test_a_record_gives_its_data_its_clock_and_its_names_to_the_engine():
+    import neural_mi.engine as engine
+    source = inspect.getsource(engine._described_signals)
+    assert 'record.data' in source and "'timestamps'" in source and '.channel_names' in source
 
 
 @pytest.mark.parametrize('where, key', SETTINGS, ids=[f'{w}:{k}' for w, k in SETTINGS])

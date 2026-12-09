@@ -123,7 +123,10 @@ def where(name: str, function: Optional[str] = None) -> str:
     if found['classes']:
         first = found['classes'][0]
         classes = ' and of '.join(f"nmi.{cls}()" for cls in found['classes'])
-        parts.append(f"It is a setting of {classes}, as in {CLASSES[first][1]}=nmi.{first}({name}=...).")
+        keyword = CLASSES[first][1]
+        # A class of a signal takes its data first, and no keyword of a call takes the record.
+        form = f"nmi.{first}(data, {name}=...)" if keyword is None else f"{keyword}=nmi.{first}({name}=...)"
+        parts.append(f"It is a setting of {classes}, as in {form}.")
     if found['estimators']:
         first = found['estimators'][0]
         estimators = _listed_as([repr(e) for e in found['estimators']])

@@ -80,14 +80,15 @@ REFUSED = [
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, given=w),
      "transfer_entropy() takes no `given`. nmi.conditional_transfer_entropy() is the same quantity with `given`."),
     (lambda: nmi.transfer_entropy(source=x, target=y, history_window=5, window_size=10),
-     "transfer_entropy() takes no `window_size`. It is an argument of block_mi(). It is a setting of a "
-     "'continuous', 'spike' and 'categorical' stream, as in processing=nmi.Processing(x='continuous', "
+     "transfer_entropy() takes no `window_size`. It is an argument of mi(), conditional_mi(), block_mi(), "
+     "interaction_information(), dimensionality() and coding_precision(). It is a setting of a 'continuous', "
+     "'spike' and 'categorical' stream, as in processing=nmi.Processing(x='continuous', "
      "x_params={'window_size': ...})."),
     (lambda: nmi.mi(x, y, embedding_dim=16),
      "mi() takes no `embedding_dim`. It is a setting of nmi.Model(), as in model=nmi.Model(embedding_dim=...)."),
     (lambda: nmi.mi(x, y, bin_size=0.01),
-     "mi() takes no `bin_size`. It is a setting of a 'spike' stream, as in processing=nmi.Processing(x='spike', "
-     "x_params={'bin_size': ...})."),
+     "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...). It is a "
+     "setting of a 'spike' stream, as in processing=nmi.Processing(x='spike', x_params={'bin_size': ...})."),
     (lambda: nmi.mi(x, y, k=4),
      "mi() takes no `k`. It is an argument of active_information_storage(), predictive_information(), "
      "cross_predictive_information(), instantaneous_exchange() and directed_information_rate(). It is an option "

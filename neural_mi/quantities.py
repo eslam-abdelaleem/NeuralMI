@@ -240,7 +240,8 @@ def _is_sweep(value: Any) -> bool:
 # ---------------------------------------------------------------------------
 
 @_named
-def mi(x, y=None, *, lag=0, pairwise=False, **call) -> Results:
+def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0, pairwise=False,
+       **call) -> Results:
     r"""Mutual information :math:`I(X;Y)` between two signals.
 
     One network estimates it on each repeat. :func:`conditional_mi` is the same quantity given a third signal.
@@ -258,6 +259,14 @@ def mi(x, y=None, *, lag=0, pairwise=False, **call) -> Results:
         With ``processing=Processing(x='spike', ...)`` a signal is a list of 1-D arrays of spike times, one for each
         channel. Without ``processing`` a signal is rows that are built already, of the shape
         ``(n_samples, n_channels, window_size)`` or ``(n_samples, n_channels)``.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call. It cuts the rows of every signal that the call reads: a record of a signal
+        (:class:`~neural_mi.Continuous`, :class:`~neural_mi.Spikes`, :class:`~neural_mi.Categorical`) and a plain
+        array of one or two dimensions. Such an array is a continuous signal without a clock. ``window_size`` is in the unit
+        of time of the signals: seconds for spikes and for a signal with ``timestamps`` or a ``sample_rate``, and
+        samples otherwise. ``step_size`` is the distance between the starts of two windows. ``step_fraction`` writes
+        the step as a fraction of ``window_size``. Without a step the windows tile the recording. Without
+        ``window_size`` a plain array holds its rows as given.
     lag : number or list, default=0
         Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
@@ -271,11 +280,13 @@ def mi(x, y=None, *, lag=0, pairwise=False, **call) -> Results:
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('mi'), lag=lag, pairwise=pairwise, **call)
+    return run(x, y, _quantity=Quantity('mi'), window_size=window_size, step_size=step_size,
+               step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
 
 
 @_named
-def conditional_mi(x, y=None, *, given, lag=0, pairwise=False, **call) -> Results:
+def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_fraction=None, lag=0,
+                   pairwise=False, **call) -> Results:
     r"""Conditional mutual information :math:`I(X;Y \mid W)`: the information that X and Y share beyond what a
     third signal W explains.
 
@@ -290,6 +301,8 @@ def conditional_mi(x, y=None, *, given, lag=0, pairwise=False, **call) -> Result
     given : array-like
         The third signal W, with the same rows as X and Y. ``processing=`` reads it with
         ``Processing(w=..., w_params=..., w_time=...)``, or with the settings of X when those are unset.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call, as for :func:`mi`.
     lag : number or list, default=0
         Moves X in time against Y (and W). A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
@@ -304,7 +317,8 @@ def conditional_mi(x, y=None, *, given, lag=0, pairwise=False, **call) -> Result
     neural_mi.results.Results
     """
     streams = {'x': x, 'w': given} if y is None else {'x': x, 'y': y, 'w': given}
-    result = run(streams, _quantity=Quantity('conditional'), lag=lag, pairwise=pairwise, **call)
+    result = run(streams, _quantity=Quantity('conditional'), window_size=window_size, step_size=step_size,
+                 step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
     result.params['quantity'] = 'conditional_mi'
     return result
 
@@ -609,7 +623,8 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
 
 
 @_named
-def interaction_information(x, y, w, **call) -> Results:
+def interaction_information(x, y, w, *, window_size=None, step_size=None, step_fraction=None,
+                            **call) -> Results:
     r"""Interaction information :math:`II = I(X,W;Y) - I(X;Y) - I(W;Y)`.
 
     How much the information that X and Y share changes once a third population W is also observed. It is built
@@ -620,12 +635,15 @@ def interaction_information(x, y, w, **call) -> Results:
     ----------
     x, y, w : array-like
         The data of the three populations, with the same leading (sample) dimension.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call, as for :func:`mi`.
 
     Returns
     -------
     neural_mi.results.Results
     """
-    result = run({'x': x, 'y': y, 'w': w}, _quantity='interaction', **call)
+    result = run({'x': x, 'y': y, 'w': w}, _quantity='interaction', window_size=window_size, step_size=step_size,
+                 step_fraction=step_fraction, **call)
     result.params['quantity'] = 'interaction_information'
     return result
 
@@ -779,7 +797,8 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
 # ---------------------------------------------------------------------------
 
 @_named
-def dimensionality(x, y=None, *, embedding_dims: Union[list, range, str] = 'auto', n_restarts: int = 4,
+def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
+                   embedding_dims: Union[list, range, str] = 'auto', n_restarts: int = 4,
                    plateau_fraction: float = 0.95, reference_dim: Union[int, str] = 'auto',
                    channel_split_method: str = 'random', n_channel_splits: Optional[int] = None,
                    temporal_lag: int = 1, first_side_channels: Optional[list] = None, confirm_steps: int = 3,
@@ -798,6 +817,8 @@ def dimensionality(x, y=None, *, embedding_dims: Union[list, range, str] = 'auto
     ----------
     x, y : array-like
         The two views, as for :func:`mi`. Without ``y``, ``channel_split_method`` divides X into two views.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call, as for :func:`mi`.
     embedding_dims : list, range or 'auto', default='auto'
         The embedding sizes to fit. ``'auto'`` chooses them from the participation ratio of the reference fit, and
         the grid of each split stops once ``confirm_steps`` sizes in a row reach the threshold. A list or a range
@@ -843,11 +864,13 @@ def dimensionality(x, y=None, *, embedding_dims: Union[list, range, str] = 'auto
                     first_side_channels=first_side_channels, confirm_steps=confirm_steps,
                     warn_restart_spread_above=warn_restart_spread_above,
                     warn_reference_held_out_shortfall_above=warn_reference_held_out_shortfall_above)
-    return run(x, y, _procedure='dimensionality', _settings=settings, **call)
+    return run(x, y, _procedure='dimensionality', _settings=settings, window_size=window_size, step_size=step_size,
+               step_fraction=step_fraction, **call)
 
 
 @_named
-def coding_precision(x, y, *, corruption_levels: list, corrupted_signal: str = 'x',
+def coding_precision(x, y, *, window_size=None, step_size=None, step_fraction=None, corruption_levels: list,
+                     corrupted_signal: str = 'x',
                      corruption_method: str = 'rounding', n_noise_draws: int = 50,
                      threshold_fraction: Union[float, list] = 0.9, **call) -> Results:
     r"""The corruption level at which the information between two signals falls: the precision of the code.
@@ -861,6 +884,8 @@ def coding_precision(x, y, *, corruption_levels: list, corrupted_signal: str = '
     ----------
     x, y : array-like
         The two signals, as for :func:`mi`.
+    window_size, step_size, step_fraction : number, optional
+        The window of the call, as for :func:`mi`.
     corruption_levels : list of float
         The corruption levels :math:`\tau` to evaluate.
     corrupted_signal : {'x', 'y', 'both'}, default='x'
@@ -882,4 +907,5 @@ def coding_precision(x, y, *, corruption_levels: list, corrupted_signal: str = '
     settings = dict(corruption_levels=corruption_levels, corrupted_signal=corrupted_signal,
                     corruption_method=corruption_method, n_noise_draws=n_noise_draws,
                     threshold_fraction=threshold_fraction)
-    return run(x, y, _procedure='precision', _settings=settings, **call)
+    return run(x, y, _procedure='precision', _settings=settings, window_size=window_size, step_size=step_size,
+               step_fraction=step_fraction, **call)

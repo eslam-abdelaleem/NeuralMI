@@ -257,7 +257,7 @@ def _window(minimum: int, default: Any = None) -> Dict[str, Any]:
 QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('mi', 'MI', _PLAIN, symbol='I(X;Y)', joint='mi'),
     QuantityKind('conditional', 'Conditional MI', _CONDITIONAL, symbol='I(X;Y|W)',
-                 title='Conditional MI components', joint='mi_xw_y', shows_terms=True),
+                 title='Conditional MI components', joint='mi_xw_y', shows_terms=True, signals=('x', 'y', 'given')),
     QuantityKind('interaction', 'Interaction information', _INTERACTION, symbol='II', signed=True,
                  title='Interaction information components', joint='mi_xw_y', shows_terms=True),
     QuantityKind('transfer_entropy', 'TE(source→target)',

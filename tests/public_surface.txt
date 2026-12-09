@@ -3,7 +3,9 @@
 # `python -m tests.test_public_surface`.
 
 names
+  Categorical (dataclass)
   CombinationWarning (class)
+  Continuous (dataclass)
   DataShapeError (class)
   Estimator (dataclass)
   InsufficientDataError (class)
@@ -15,6 +17,7 @@ names
   Processing (dataclass)
   Results (dataclass)
   Rigorous (dataclass)
+  Spikes (dataclass)
   Split (dataclass)
   Training (dataclass)
   TrainingError (class)
@@ -101,6 +104,9 @@ functions
     x
     y
     *
+    window_size=None
+    step_size=None
+    step_fraction=None
     corruption_levels
     corrupted_signal='x'
     corruption_method='rounding'
@@ -127,6 +133,9 @@ functions
     y=None
     *
     given
+    window_size=None
+    step_size=None
+    step_fraction=None
     lag=0
     pairwise=False
     rigorous=False
@@ -205,6 +214,9 @@ functions
     x
     y=None
     *
+    window_size=None
+    step_size=None
+    step_fraction=None
     embedding_dims='auto'
     n_restarts=4
     plateau_fraction=0.95
@@ -317,6 +329,9 @@ functions
     y
     w
     *
+    window_size=None
+    step_size=None
+    step_fraction=None
     rigorous=False
     permutation=False
     processing=None
@@ -339,6 +354,9 @@ functions
     x
     y=None
     *
+    window_size=None
+    step_size=None
+    step_fraction=None
     lag=0
     pairwise=False
     rigorous=False
@@ -446,6 +464,9 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    window_size=None
+    step_size=None
+    step_fraction=None
     rigorous=False
     lag=0
     equalize_rows=False
@@ -492,6 +513,23 @@ functions
   )
 
 dataclasses
+  Categorical
+    data
+    timestamps=None
+    min_coverage_fraction=None
+    sample_rate=None
+    encoding=None
+    max_encoding_width=None
+    channel_names=None
+  Continuous
+    data
+    timestamps=None
+    sample_rate=None
+    period_tolerance=None
+    gap_multiple=None
+    bridged_share=None
+    channel_names=None
+    interpolation_method=None
   Estimator
     name=None
     params=None
@@ -589,6 +627,19 @@ dataclasses
     leverage_threshold=None
     left_out_share=None
     temporal_chunking=None
+  Spikes
+    data
+    bin_size=None
+    normalize_bins=None
+    max_spikes_per_window=None
+    no_spike_value=None
+    n_seconds=None
+    drop_empty_windows=None
+    exclude_bursty_neurons=None
+    burst_threshold_multiplier=None
+    warn_window_start_spike_fraction_above=None
+    start_pad_fraction=None
+    channel_names=None
   Split
     mode=None
     train_fraction=None

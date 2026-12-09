@@ -32,7 +32,7 @@ from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
-    "Rigorous", "Permutation",
+    "Rigorous", "Permutation", "Continuous", "Spikes", "Categorical",
     "check_form",
 ]
 
@@ -356,6 +356,132 @@ class Permutation:
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""
         return _non_none(self)
+
+
+# ---------------------------------------------------------------------------
+# The signals of a call
+# ---------------------------------------------------------------------------
+
+def _signal(kind: str):
+    """The constructor that the three classes of a signal share, around the one that ``dataclass`` writes.
+
+    A keyword that the class does not have stops the call with the message of the rule on a name that a place does
+    not have (:func:`neural_mi.places.refuse`). The decorator registers the class as a place of that rule with its
+    settings, and it records the kind of signal that the class describes (``kind``, the processor that reads it).
+    """
+    def decorate(cls):
+        written = cls.__init__
+        names = tuple(f.name for f in fields(cls))
+
+        @functools.wraps(written)
+        def __init__(self, *args, **kwargs):
+            for name in kwargs:
+                if name not in names:
+                    raise refuse(class_place(cls.__name__), name)
+            written(self, *args, **kwargs)
+
+        cls.__init__ = __init__
+        cls.kind = kind
+        register_class(cls.__name__, names[1:], None)
+        return cls
+    return decorate
+
+
+def _shown(value: Any) -> str:
+    """A setting of a record as the record prints it: a long sequence of values by its length."""
+    if hasattr(value, '__len__') and not isinstance(value, str) and len(value) > 6:
+        return f"<{len(value)} values>"
+    return repr(value)
+
+
+class _Signal:
+    """What the three classes of a signal share: the settings that are set, and how a record prints itself."""
+
+    def settings(self) -> Dict[str, Any]:
+        """The settings of the processor that are set: every field but the data, the clock and the channel names."""
+        return {f.name: getattr(self, f.name) for f in fields(self)
+                if f.name not in ('data', 'timestamps', 'channel_names') and getattr(self, f.name) is not None}
+
+    def _size(self) -> str:
+        shape = getattr(self.data, 'shape', None)
+        if shape is not None and len(shape) == 2:
+            return f"{shape[0]} samples × {shape[1]} channels"
+        if shape is not None and len(shape) == 1:
+            return f"{shape[0]} samples"
+        if isinstance(self.data, (list, tuple)):
+            return f"{len(self.data)} channels"
+        return f"data of type {type(self.data).__name__}"
+
+    def __repr__(self) -> str:
+        set_ = [f"{f.name}={_shown(getattr(self, f.name))}" for f in fields(self)[1:]
+                if getattr(self, f.name) is not None]
+        return f"nmi.{type(self).__name__}({', '.join([self._size()] + set_)})"
+
+
+@_signal('continuous')
+@dataclass(repr=False)
+class Continuous(_Signal):
+    """A continuous signal: an array of shape (samples, channels), with how to read it.
+
+    An object of the class is a record. It keeps the data and the settings, and it computes and checks nothing when
+    it is built. The function that receives it reads it and builds the rows. A function that cuts windows cuts them
+    with its argument ``window_size``. A function over time reads one row for each sample. ``timestamps`` gives the
+    time of each sample. A setting that is left out has the default of the library (``reference/PARAMETERS.md``).
+    """
+    data: Any
+    timestamps: Optional[Any] = None
+    sample_rate: Optional[float] = None
+    period_tolerance: Optional[float] = None
+    gap_multiple: Optional[float] = None
+    bridged_share: Optional[float] = None
+    channel_names: Optional[List[str]] = None
+    interpolation_method: Optional[str] = None
+
+
+@_signal('spike')
+@dataclass(repr=False)
+class Spikes(_Signal):
+    """Spike times: a list with one array of spike times for each neuron, with how to read them.
+
+    An object of the class is a record, as :class:`Continuous` is. Without ``bin_size`` a window keeps the time of
+    each spike. With ``bin_size`` a window counts the spikes in bins of that width, and a function over time reads
+    one row for each bin.
+    """
+    data: Any
+    bin_size: Optional[float] = None
+    normalize_bins: Optional[bool] = None
+    max_spikes_per_window: Optional[int] = None
+    no_spike_value: Optional[float] = None
+    n_seconds: Optional[float] = None
+    drop_empty_windows: Optional[bool] = None
+    exclude_bursty_neurons: Optional[bool] = None
+    burst_threshold_multiplier: Optional[float] = None
+    warn_window_start_spike_fraction_above: Optional[float] = None
+    start_pad_fraction: Optional[float] = None
+    channel_names: Optional[List[str]] = None
+
+    def _size(self) -> str:
+        return f"{len(self.data)} neurons" if isinstance(self.data, (list, tuple)) else super()._size()
+
+
+@_signal('categorical')
+@dataclass(repr=False)
+class Categorical(_Signal):
+    """A categorical signal: an array of labels, with how to read it.
+
+    An object of the class is a record, as :class:`Continuous` is. A window encodes the labels that fall into it.
+    """
+    data: Any
+    timestamps: Optional[Any] = None
+    min_coverage_fraction: Optional[float] = None
+    sample_rate: Optional[float] = None
+    encoding: Optional[str] = None
+    max_encoding_width: Optional[int] = None
+    channel_names: Optional[List[str]] = None
+
+
+# The class of each kind of signal, by the processor that reads it.
+SIGNALS: Dict[str, type] = {cls.kind: cls for cls in (Continuous, Spikes, Categorical)}
 
 
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.

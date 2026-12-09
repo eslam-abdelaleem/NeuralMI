@@ -81,7 +81,7 @@ def select_channels(stream: Stream, indices) -> Stream:
 
 
 # The settings of a stream that are positive numbers, with what the message adds about each.
-_POSITIVE = (('window_size', ''), ('sample_rate', ''),
+_POSITIVE = (('window_size', ''), ('sample_rate', ''), ('bin_size', ''),
              ('step_size', ' (the distance between two window starts in the unit of window_size)'),
              ('step_fraction', ' (the step as a fraction of window_size)'))
 

@@ -112,7 +112,9 @@ def test_every_argument_of_a_measurement_is_documented_with_its_default(function
     default of the signature. The signals and the shared arguments are documented once for every function."""
     from neural_mi.quantities import SHARED
     parameters = inspect.signature(function).parameters
-    own = {name: p for name, p in parameters.items() if name not in {s.name for s in SHARED} | {'x', 'y'}}
+    # The window of a call is documented once, in the table of run().
+    own = {name: p for name, p in parameters.items()
+           if name not in {s.name for s in SHARED} | {'x', 'y'} | set(TABLES['run'])}
     documented = TABLES.get(function.__name__, {})
     assert set(documented) == set(own), function.__name__
     for name, cell in documented.items():
