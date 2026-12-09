@@ -105,13 +105,20 @@ def _n_pairs(call: 'Call') -> int:
 
 
 def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
-    """Messages about the cost of the whole call, given once per call. ``networks`` is the number of networks
-    that the call trains and whether it is exact (modes.networks_of)."""
+    """Messages about the cost of the whole call, given once per call. ``networks`` is the number of estimates of
+    the call and whether it is exact (modes.networks_of). Each estimate trains a network, unless its estimator
+    trains nothing, as 'ksg' and 'gaussian' do. The count of the networks therefore keeps the configurations whose
+    estimator trains one."""
     configs, run_ids = split_grid(call.grid)
     n_configs = len(configs)
-    count, exact = networks
+    estimates, exact = networks
+    base = call.settings.get('estimator_name')
+    training = sum(1 for config in configs if trains_network(config.get('estimator_name', base)))
+    count = estimates // n_configs * training
     trained = f"{count} networks" if exact else f"at least {count} networks"
-    if count > call.warn_networks_above:
+    if count == 0:
+        logger.info("This call trains no network, because its estimator reads the rows directly.")
+    elif count > call.warn_networks_above:
         warnings.warn(
             f"This call trains {trained}, more than warn_networks_above={call.warn_networks_above}. The number "
             f"multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of "
@@ -138,12 +145,12 @@ def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
             logger.info(cost)
     one_network = exact and count == 1
     save_path = call.settings.get('save_best_model_path')
-    if save_path and not one_network:
+    if save_path and count and not one_network:
         announce_saving_several(save_path)
-    if call.n_workers > 1 and call.permutation is None and one_network:
+    if call.n_workers > 1 and call.permutation is None and exact and estimates == 1:
         warnings.warn(
-            f"n_workers={call.n_workers} has no effect here. This call trains one network and "
-            f"has nothing to run in parallel.",
+            f"n_workers={call.n_workers} has no effect here. This call "
+            f"{'trains one network' if count == 1 else 'computes one estimate'} and has nothing to run in parallel.",
             UserWarning, stacklevel=user_stacklevel(),
         )
 

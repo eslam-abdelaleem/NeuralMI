@@ -4,6 +4,7 @@ Every analysis makes its estimates through one function (``estimate.estimates``)
 grid and a quantity of several terms therefore reach the lag and the pairs as they reach a single estimate.
 A lag moves X against Y and W, and a pair keeps W whole (plan/part2/established/e08_lag_and_pairs_of_a_difference.py).
 """
+import warnings
 from collections import OrderedDict
 
 import numpy as np
@@ -150,3 +151,18 @@ def test_a_corrected_pair_writes_the_half_width_of_its_fit(corrected, monkeypatc
     monkeypatch.setattr(plot_module, '_heatmap', spy)
     pairs.plot(show=False)
     assert seen['errors'].shape == (2, 2) and seen['errors'][0, 1] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize('estimator', ['ksg', 'gaussian'])
+def test_an_estimator_that_trains_nothing_adds_no_network(estimator):
+    """The count of the networks keeps the configurations whose estimator trains one. A grid of a trained and an
+    untrained estimator counts the trained configuration alone."""
+    x = np.random.default_rng(0).standard_normal((300, 2)).astype(np.float32)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.mi(x[:, :1], x[:, 1:], n_repeats=3, warn_networks_above=2, estimator=nmi.Estimator(estimator),
+               seed=0, show_progress=False)
+    assert not [w for w in caught if 'networks' in str(w.message)]
+    with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
+        nmi.mi(x[:, :1], x[:, 1:], n_repeats=3, warn_networks_above=2,
+               sweep_grid={'estimator_name': ['infonce', estimator]}, **_FAST)
