@@ -111,3 +111,40 @@ def test_behind_the_copula_transform_it_reads_a_heavy_tail():
     raw = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32), **GAUSSIAN))
     assert copula.mi_estimate == pytest.approx(exact, abs=0.03)
     assert raw.mi_estimate < exact - 0.2
+
+
+# The review of phase A ---------------------------------------------------------------------------------------------
+
+def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
+    """Every log-determinant reads a block of one ridged correlation matrix, so the ridge of the direction without
+    variance cancels. A ridge sized by the variance of each block gave 0.20 nats for 0.35 and -4.06 nats with Y
+    scaled by 100."""
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((200000, 1))
+    y = x + rng.standard_normal((200000, 1))
+    alone = gaussian_mi(x, y)
+    assert alone == pytest.approx(0.5 * np.log(2), abs=0.005)
+    for copy, scale in ((x, 1.0), (x, 100.0), (x + 1e-12 * rng.standard_normal(x.shape), 1.0),
+                        (np.ones_like(x), 1.0)):
+        assert gaussian_mi(np.hstack([x, copy]), scale * y) == pytest.approx(alone, abs=1e-5)
+    z = rng.standard_normal((200000, 1))
+    a, b = z + rng.standard_normal(z.shape), z + rng.standard_normal(z.shape)
+    assert gaussian_cmi(a, b, np.hstack([z, z])) == pytest.approx(gaussian_cmi(a, b, z), abs=1e-5)
+
+
+@pytest.mark.parametrize('options, match', [
+    ({'ridge_fraction': -1.0}, "ridge_fraction of the Gaussian estimator must be a finite number of at least 0"),
+    ({'ridge_fraction': 'a'}, "ridge_fraction of the Gaussian estimator must be a finite number of at least 0"),
+    ({'ridge_fraction': float('nan')}, "ridge_fraction of the Gaussian estimator must be a finite number"),
+    ({'warn_rows_per_dimension_below': 'a'}, "warn_rows_per_dimension_below of the Gaussian estimator must be"),
+])
+def test_a_value_of_an_option_that_the_estimator_cannot_use_is_refused(options, match):
+    x = np.random.default_rng(0).standard_normal((500, 2))
+    with pytest.raises(ValueError, match=match):
+        nmi.mi(x[:, :1], x[:, 1:], **dict(GAUSSIAN, estimator=nmi.Estimator('gaussian', params=options)))
+
+
+def test_a_singular_covariance_without_a_ridge_is_refused():
+    x = np.random.default_rng(0).standard_normal((500, 1))
+    with pytest.raises(ValueError, match="The covariance of the rows is singular"):
+        gaussian_mi(np.hstack([x, x]), x + 1.0, ridge_fraction=0)

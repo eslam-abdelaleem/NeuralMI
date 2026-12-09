@@ -7,7 +7,13 @@ matrices. On one channel and one sample per side it is ``-0.5 * log(1 - r**2)`` 
 ``r``. On several channels it is the same sum over the canonical correlations. Given a conditioning group it reads
 the partial correlations given that group. The estimator trains nothing and takes milliseconds, so it gives the
 linear answer beside a trained estimate on the same rows.
+
+Every log-determinant reads a block of one matrix, the correlation matrix of all the channels with a ridge on its
+diagonal. The value is invariant to the scale of each channel, so the correlation matrix gives the value of the
+covariance. The ridge keeps each logarithm finite when channels are collinear. A direction without variance then
+has the ridge as its eigenvalue in every block that holds it, so its logarithm cancels between the blocks.
 """
+import numbers
 import warnings
 from typing import Optional, Sequence
 
@@ -22,15 +28,42 @@ def _flat(rows) -> np.ndarray:
     return array.reshape(len(array), -1)
 
 
-def _logdet(parts: Sequence[np.ndarray], ridge_fraction: float) -> float:
-    """The log-determinant of the covariance of ``parts`` side by side. The diagonal gets a ridge of
-    ``ridge_fraction`` of the mean variance, so that the logarithm stays finite for channels that are nearly
-    collinear."""
-    data = np.hstack(parts)
-    covariance = np.atleast_2d(np.cov(data, rowvar=False))
-    covariance = covariance + ridge_fraction * float(np.trace(covariance)) / len(covariance) * np.eye(len(covariance))
-    sign, value = np.linalg.slogdet(covariance)
-    return float(value) if sign > 0 else float('-inf')
+def _check_options(ridge_fraction, warn_rows_per_dimension_below) -> None:
+    """Refuse a value of an option that the estimator cannot use, with the reason."""
+    for name, value in (('ridge_fraction', ridge_fraction),
+                        ('warn_rows_per_dimension_below', warn_rows_per_dimension_below)):
+        if isinstance(value, bool) or not isinstance(value, numbers.Real) or not np.isfinite(value) or value < 0:
+            raise ValueError(f"The option {name} of the Gaussian estimator must be a finite number of at least 0, "
+                             f"and it is {value!r}.")
+
+
+def _correlation(parts: Sequence[np.ndarray], ridge_fraction: float) -> np.ndarray:
+    """The correlation matrix of the channels of ``parts`` side by side, with ``ridge_fraction`` added to its
+    diagonal. A channel without variance keeps a row and a column of zeros, so the ridge alone is its entry on the
+    diagonal."""
+    covariance = np.atleast_2d(np.cov(np.hstack(parts), rowvar=False))
+    scale = np.sqrt(np.diag(covariance))
+    scale = np.where(scale > 0, scale, 1.0)
+    return covariance / np.outer(scale, scale) + ridge_fraction * np.eye(len(covariance))
+
+
+def _logdet(matrix: np.ndarray, *blocks: np.ndarray) -> float:
+    """The log-determinant of the block of ``matrix`` on the channels of ``blocks``. A singular block occurs only
+    without a ridge, and the value is then undefined, so the estimator refuses it."""
+    index = np.concatenate(blocks)
+    sign, value = np.linalg.slogdet(matrix[np.ix_(index, index)])
+    if sign <= 0:
+        raise ValueError("The covariance of the rows is singular, because some channels are linear combinations of "
+                         "the others. ridge_fraction=0 adds no ridge. A ridge_fraction above 0, as in "
+                         "nmi.Estimator('gaussian', params={'ridge_fraction': 1e-6}), keeps every log-determinant "
+                         "finite.")
+    return float(value)
+
+
+def _channels(*widths: int):
+    """The indices of the channels of each part, for parts of ``widths`` channels side by side."""
+    edges = np.cumsum((0,) + widths)
+    return [np.arange(a, b) for a, b in zip(edges[:-1], edges[1:])]
 
 
 def _check_rows(n_rows: int, dimension: int, warn_rows_per_dimension_below: float) -> None:
@@ -52,22 +85,29 @@ def gaussian_mi(x, y, ridge_fraction: float = 1e-6, warn_rows_per_dimension_belo
                 seed: Optional[int] = None) -> float:
     """``I(X; Y)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 
-    ``0.5 * (log det C_X + log det C_Y - log det C_XY)``, where ``C`` is the covariance of the flattened rows.
-    ``seed`` is unused, since the value has no random part. The task passes it to every estimator.
+    ``0.5 * (log det C_X + log det C_Y - log det C_XY)``, where ``C`` is the correlation matrix of the flattened
+    rows with the ridge ``ridge_fraction`` on its diagonal. ``seed`` is unused, since the value has no random part.
+    The task passes it to every estimator.
     """
+    _check_options(ridge_fraction, warn_rows_per_dimension_below)
     x, y = _flat(x), _flat(y)
     _check_rows(len(x), x.shape[1] + y.shape[1], warn_rows_per_dimension_below)
-    return 0.5 * (_logdet([x], ridge_fraction) + _logdet([y], ridge_fraction) - _logdet([x, y], ridge_fraction))
+    matrix = _correlation([x, y], ridge_fraction)
+    ix, iy = _channels(x.shape[1], y.shape[1])
+    return 0.5 * (_logdet(matrix, ix) + _logdet(matrix, iy) - _logdet(matrix, ix, iy))
 
 
 def gaussian_cmi(x, y, z, ridge_fraction: float = 1e-6, warn_rows_per_dimension_below: float = 10.0,
                  seed: Optional[int] = None) -> float:
     """``I(X; Y | Z)`` of Gaussian variables with the covariance of the rows, in nats, one row per observation.
 
-    ``0.5 * (log det C_XZ + log det C_YZ - log det C_Z - log det C_XYZ)``. For transfer entropy this value is half
-    the Granger causality statistic.
+    ``0.5 * (log det C_XZ + log det C_YZ - log det C_Z - log det C_XYZ)``, with ``C`` as for :func:`gaussian_mi`.
+    For transfer entropy this value is half the Granger causality statistic.
     """
+    _check_options(ridge_fraction, warn_rows_per_dimension_below)
     x, y, z = _flat(x), _flat(y), _flat(z)
     _check_rows(len(x), x.shape[1] + y.shape[1] + z.shape[1], warn_rows_per_dimension_below)
-    return 0.5 * (_logdet([x, z], ridge_fraction) + _logdet([y, z], ridge_fraction)
-                  - _logdet([z], ridge_fraction) - _logdet([x, y, z], ridge_fraction))
+    matrix = _correlation([x, y, z], ridge_fraction)
+    ix, iy, iz = _channels(x.shape[1], y.shape[1], z.shape[1])
+    return 0.5 * (_logdet(matrix, ix, iz) + _logdet(matrix, iy, iz) - _logdet(matrix, iz)
+                  - _logdet(matrix, ix, iy, iz))
