@@ -1438,6 +1438,8 @@ matrix of `.github/workflows/tests.yml`.
 
 **Done when.** CI passes on the three versions.
 
+**As executed.** The owner chose on 9 Dec 2026 to keep `Development Status :: 5 - Production/Stable`, because version 1.0.0 promises stable names. Python 3.13 joins the classifiers of `pyproject.toml` and the matrix of `tests.yml`. The environment of the session runs Python 3.13.18, and the suite passes there. The notes of 1.0.0 name the three versions since commit `770d5a4`. The CI run of the next push shows whether the three versions pass.
+
 ### P-04 Check what the wheel and the source distribution contain
 
 **When.** After phase A.
