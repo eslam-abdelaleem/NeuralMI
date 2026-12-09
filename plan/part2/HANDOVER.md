@@ -453,3 +453,28 @@ Four notes are for later steps.
 4. Tutorials 01 to 05 were edited and not run (rule 7). P-13 runs them.
 
 No question blocks the next phase. Phase N follows.
+
+### 9 Dec 2026: phase N
+
+Phase N is done. Its eight steps are committed in order, from N-01 (`7f4ee63`) to N-08 (`b663eae`). N-02 ran in seven commits and N-06 in three. Two more commits belong to the phase. The commit `b574c7d` makes the k-d trees of KSG run on the threads of the process, as the owner asked in the answers to the report of phase A. The commit `70dfc0e` gives the clip of SMILE the off state that N-05 had taken from it. This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end of the phase the whole suite gives 3160 passed and 2 skipped tests. The fast part gives 3138 passed and 2 skipped tests. The characterisation check passes with its 66 cases. Scripts rewrote the keys and the strings of the snapshot in N-03, N-06 and N-07. Every case then gave its numbers again. No number changed.
+
+The library now has the names of the plan. `nmi.Training` holds the 18 settings of the optimisation. `nmi.Evaluation` holds the 24 settings of the reading of an estimate. Every setting has the name of `names.md`. `tests/test_setting_names.py` carries the rules of the names into the suite. The values of the settings follow the four rules of `names.md`. The two settings of the held-out shortfall have one definition. `nmi.Estimator('ksg', n_neighbors=8)` takes the options of an estimator as keywords. A result has `estimate`, `repeats` and `settings`. Its keys have the names of `names.md`. `result.settings['signals']` records each signal under the argument that took it. The messages of the data layer name a signal with the word of the call. The functions, the classes and the module of the transforms have their names. Every warning names its threshold with the place that takes it.
+
+The owner answered the report of phase A on 9 Dec 2026.
+
+1. The record of the signals of a result takes form A (N-06).
+2. The nine details of the report stay as they are.
+3. The messages of the data layer use the words of the call (N-06). The options of an estimator get checks of their values (N-05). The k-d trees of KSG run on the threads of the process, after a measurement (`b574c7d`).
+
+No agent reviewed phase N. The owner's rule asks for a review after a step that changes behaviour or numbers, or on a real need. The steps of this phase rename settings, values and keys. The snapshot keeps every number. Four changes of behaviour came with them. Each has a test. A share of N-04 is written the other way round. `None` in a sweep grid means the default whitening. The options of an estimator are checked. A task keeps the grid values of `test_eval_rows` and `train_eval_rows` for the lookup of its configuration.
+
+Four notes are for later steps.
+
+1. A-11 runs next. It removes `pytorch_predefined` and adds `freeze_encoder`, `freeze_encoder_y` and `use_pretrained_weights_y`. It then deletes the entry of `LEAVING` and the three entries of `COMING` in `tests/test_setting_names.py`.
+2. The measurement of KSG (`plan/part2/established/ksg_tree_threads.py`) found the search over all pairs as fast as the trees or faster above 20 dimensions on this machine, on 6 and on 12 threads. The owner had measured the trees as faster on 12 threads. The report of phase N asks for the case of that measurement.
+3. The stored outputs of tutorial 03 still print `CombinationWarning`. The cells of tutorials 01 to 05 were edited and not run (rule 7). P-13 runs them.
+4. The report on the rows that reach the estimator names the sides of the rows `x`, `y` and `w`. For transfer entropy these sides are histories and no signal of the call.
+
+No question blocks the next step. A-11 follows, then phase P.
