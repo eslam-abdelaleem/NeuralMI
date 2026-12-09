@@ -20,7 +20,8 @@ The data have `n` rows and `d` joint dimensions, half for X and half for Y.
 Each time is the best of two runs of `ksg_mi` on the same rows, or one run when the first took more than 5 s. The
 script also prints the largest difference between the estimates of the three searches.
 
-Run `python plan/part2/established/ksg_tree_threads.py` (about 15 minutes).
+Run `python plan/part2/established/ksg_tree_threads.py` for parts 1 and 2 (about 15 minutes) and
+`python plan/part2/established/ksg_tree_threads.py 3` for part 3 (about 10 minutes).
 
 Result on 9 Dec 2026 (the package at commit 8402664, with the threads of the trees). The times are in seconds.
 
@@ -87,6 +88,27 @@ trees are faster than the search over all pairs. At 20 dimensions the two are ab
 On 12 threads and up to 1000 dimensions the search over all pairs is as fast as the trees or faster, and so it is
 for the conditional form. The limit `KD_TREE_MAX_DIM = 20` therefore stays. The three searches give the same
 estimate in every row.
+
+Part 3 is the case that the owner measured on 9 Dec 2026: dataset 0 of the sample sweep of the README (20 latent
+dimensions, 4 bits, seed 0), 4000 rows and k = 5. The owner timed the calls of the KSG of IDTxl, a k-d tree of
+SciPy on 12 threads, on the raw rows of 5000 channels per side (6.0 s), against the search over all pairs of the
+library on 6 threads (30.4 s). Here both searches run on rows that ksg_mi has prepared, at several widths of each
+side, and only the neighbour search is timed. The run of 9 Dec 2026 at commit 0bbb3db gave, in seconds:
+
+Part 3. Dataset 0 of the sample sweep, 4000 rows, k = 5. Threads 6 (torch) and 12.
+ width      d |    tree   tree  pairs  pairs |  same
+              |       6     12      6     12 |
+    50    100 |    0.54   0.35   0.59   0.51 |  True
+   250    500 |    2.33   1.38   1.77   1.39 |  True
+   500   1000 |    4.24   2.67   3.08   2.36 |  True
+  1000   2000 |    6.26   5.01   5.56   3.88 |  True
+  2500   5000 |   25.46  18.22  26.09  14.46 |  True
+  5000  10000 |   30.52  12.20  40.76  28.24 |  True
+
+On the 6 threads of torch the two searches take about the same time up to 5000 joint dimensions. At 10000 the
+trees take 25% less time. Most of the gap that the owner measured comes from the threads. The trees on 12
+threads take 2.5 times less time than on 6 at 10000 dimensions. The two searches give the same distances and
+counts at every width.
 """
 import os
 import time
@@ -157,6 +179,42 @@ def part1():
                       f"{t_pairs / t_tree:>10.2f} | {diff:>8.1e}", flush=True)
 
 
+def _search(search, threads, spaces, k=5, exclude=0):
+    """The neighbour search of ksg_mi alone, on prepared rows: the k-th distances and the counts of X and Y, and
+    the seconds it took."""
+    previous, limit = torch.get_num_threads(), ksg.KD_TREE_MAX_DIM
+    torch.set_num_threads(threads)
+    ksg.KD_TREE_MAX_DIM = 10 ** 9 if search == 'tree' else -1
+    try:
+        start = time.perf_counter()
+        out = ksg._neighbours(spaces, [[0], [1]], k, exclude)
+        return out, time.perf_counter() - start
+    finally:
+        torch.set_num_threads(previous)
+        ksg.KD_TREE_MAX_DIM = limit
+
+
+def part3():
+    """The case of the owner: dataset 0 of the sample sweep of the README (20 latent dimensions, 4 bits, seed 0),
+    4000 rows and k = 5, at several widths of each side. The rows are prepared once, as ksg_mi prepares them, and
+    only the neighbour search is timed."""
+    import neural_mi as nmi
+    every = os.cpu_count()
+    print(f"Part 3. Dataset 0 of the sample sweep, 4000 rows, k = 5. Threads {THREADS} (torch) and {every}.")
+    print(f"{'width':>6}{'d':>7} | {'tree':>7}{'tree':>7}{'pairs':>7}{'pairs':>7} | {'same':>5}")
+    print(f"{'':>6}{'':>7} | {THREADS:>7}{every:>7}{THREADS:>7}{every:>7} |")
+    for width in (50, 250, 500, 1000, 2500, 5000):
+        x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=4000, latent_dim=20, observed_dim=width,
+                                                             mi=4.0, seed=0)
+        rng = np.random.default_rng(0)
+        spaces = [ksg.prepare(a, True, rng) for a in (x, y)]
+        runs = [_search(search, threads, spaces) for search, threads in
+                (('tree', THREADS), ('tree', every), ('pairs', THREADS), ('pairs', every))]
+        (eps_t, counts_t), (eps_p, counts_p) = runs[0][0], runs[2][0]
+        same = np.allclose(eps_t, eps_p) and all(np.array_equal(a, b) for a, b in zip(counts_t, counts_p))
+        print(f"{width:>6}{2 * width:>7} | " + ''.join(f"{t:>7.2f}" for _, t in runs) + f" | {str(same):>5}", flush=True)
+
+
 def part2():
     """Independent noise of 2000 rows at more dimensions, on the threads of torch and on every core, and the
     conditional form with three spaces of d/3 dimensions."""
@@ -178,5 +236,7 @@ def part2():
 
 
 if __name__ == '__main__':
-    part1()
-    part2()
+    import sys
+    parts = sys.argv[1:] or ['1', '2']
+    for part in parts:
+        {'1': part1, '2': part2, '3': part3}[part]()

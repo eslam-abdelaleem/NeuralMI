@@ -705,7 +705,7 @@ def generate_nonlinear_from_latent(
     n_samples: int, latent_dim: int, observed_dim: int, mi: float,
     hidden_dim: int = 64, use_torch: bool = False, return_latents: bool = False,
     seed: int = 0
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple:
     """Generates two nonlinearly related datasets from a shared latent variable.
 
     A low-dimensional latent variable `z` is first generated. Two observed

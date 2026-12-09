@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the script of the sample sweep calls KSG with `n_neighbors`, and a return annotation is corrected
+
+`docs/figures/sample_sweep_draw.py` computes one dataset of the sample sweep of the README. It called `ksg_mi(x, y, k=k)`, and N-05 had renamed that argument to `n_neighbors`. The figure notebook did not notice, because it reads the sweep from its cache. `generate_nonlinear_from_latent` returns `x`, `y` and the exact MI, as its docstring says, but its annotation named two arrays. The annotation is now `tuple`.
+
 ### Fixed: a grid over estimators that train no network skips the checks of the encoder switches
 
 `check_encoders` checked each configuration of a grid that differs in the settings of the encoders, with the estimator of the fixed settings. A grid `sweep_grid={'estimator': ['ksg', 'gaussian']}` beside `Model(use_pretrained_weights=True)` therefore stopped the call, because the fixed estimator was the default `'infonce'`. No configuration of that grid trains a network. The estimator is now one of the settings by which the configurations are checked, so each configuration is checked with its own estimator.
