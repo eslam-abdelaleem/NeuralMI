@@ -78,7 +78,7 @@ def _spike_bins(spikes):
 
 
 def _ladder(**more):
-    return dict(gamma_range=range(1, 4), min_gamma_points=2, **more)
+    return dict(n_chunks=range(1, 4), min_fit_points=2, **more)
 
 
 # One estimate: the forms of data, the networks, the estimators and the outputs.
@@ -491,7 +491,7 @@ def named_interaction_information():
 @case
 def named_mi_rate():
     d = _data()
-    return nmi.mi_rate(d.x[:, :1], d.y[:, :1], history_window=2, half_width=1, **_ksg())
+    return nmi.mi_rate(d.x[:, :1], d.y[:, :1], history_window=2, half_window_x=1, **_ksg())
 
 
 @case

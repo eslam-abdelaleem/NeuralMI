@@ -320,7 +320,7 @@ def test_directed_information_rate(gauss, exact):
 
 def test_mi_rate(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.mi_rate(x, y, history_window=2, half_width=1, **KSG)),
+    near(val(nmi.mi_rate(x, y, history_window=2, half_window_x=1, **KSG)),
          exact([('x', s) for s in (-1, 0, 1)], [('y', 0)], past('y')))
 
 

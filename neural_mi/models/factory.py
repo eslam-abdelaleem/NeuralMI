@@ -110,11 +110,11 @@ def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, m
     """``net`` behind :class:`InputScaling` for the input of ``side`` ('x' or 'y') under ``modes``
     (:func:`_scaling_modes`), or ``net`` itself when no part is scaled and not ``always``. ``centre`` is
     False for an encoder without biases. An encoder that reads a padding value (``reads_padding``, the
-    ``no_spike_value`` DeepSets masks by) reads spike times, so each part it scales is scaled as spike times
+    ``padding_value`` DeepSets masks by) reads spike times, so each part it scales is scaled as spike times
     and keeps that value."""
     if not any(modes) and not always:
         return net
-    empty = processor_setting('spike', embedding_params.get(f'processor_params_{side}') or {}, 'no_spike_value')
+    empty = processor_setting('spike', embedding_params.get(f'processor_params_{side}') or {}, 'padding_value')
     if reads_padding is not None:
         modes, empty = tuple('times' if mode else None for mode in modes), reads_padding
     return InputScaling(net, embedding_params[f'n_channels_{side}'], modes, centre=centre, empty=empty)
@@ -445,9 +445,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # side, since X and Y can be processed differently.
     for Model_, kwargs, key in ((Model_x, model_kwargs, 'processor_params_x'),
                                 (Model_y, model_kwargs_y, 'processor_params_y')):
-        if _names(Model_, 'no_spike_value'):
+        if _names(Model_, 'padding_value'):
             params = embedding_params.get(key) or {}
-            kwargs['no_spike_value'] = processor_setting('spike', params, 'no_spike_value')
+            kwargs['padding_value'] = processor_setting('spike', params, 'padding_value')
 
     net_x_base = (BranchedEmbedding(input_dim_x, branch_cls=Model_x, head=head_settings, **model_kwargs)
                   if difference_term else Model_x(input_dim_x, **model_kwargs))
@@ -464,9 +464,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     _dim_x = embedding_params['input_dim_x']
     modes_x, mode_y = _scaling_modes(embedding_params, len(_dim_x) if isinstance(_dim_x, tuple) else 1)
     scaled_x = _scaled_input(net_x_base, embedding_params, 'x', modes_x, bias,
-                             reads_padding=model_kwargs.get('no_spike_value'))
+                             reads_padding=model_kwargs.get('padding_value'))
     scaled_y = _scaled_input(net_y_base, embedding_params, 'y', (mode_y,), bias,
-                             reads_padding=model_kwargs_y.get('no_spike_value'))
+                             reads_padding=model_kwargs_y.get('padding_value'))
 
     # Optionally wrap with VariationalWrapper, works for every encoder type. A
     # shared encoder shares its variational heads as well.

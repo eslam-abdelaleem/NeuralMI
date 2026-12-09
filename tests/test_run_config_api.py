@@ -64,8 +64,8 @@ def test_the_signals_and_the_precision_route(capture_engine):
 
 
 def test_output_track_spectral_history_routes(capture_engine):
-    nmi.mi([[1]], [[1]], output=Output(track_spectral_history=True))
-    assert capture_engine['call'].settings['track_spectral_history'] is True
+    nmi.mi([[1]], [[1]], output=Output(track_embedding_spectrum=True))
+    assert capture_engine['call'].settings['track_embedding_spectrum'] is True
 
 
 def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
@@ -190,12 +190,12 @@ def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
 @pytest.mark.parametrize('mode, output, named', [
     ('estimate', Output(return_rotated_embeddings=True), "return_rotated_embeddings"),
     ('estimate', Output(return_embeddings=True, return_rotated_embeddings=True,
-                        rotated_embeddings_per_epoch=True), "rotated_embeddings_per_epoch"),
+                        rotate_each_epoch=True), "rotate_each_epoch"),
     ('estimate', Output(return_embeddings=True, return_rotation_matrices=True),
      "return_rotation_matrices"),
     ('dimensionality', Output(return_rotation_matrices=True), "return_rotation_matrices"),
-    ('dimensionality', Output(track_embeddings=True, rotated_embeddings_per_epoch=True),
-     "rotated_embeddings_per_epoch"),
+    ('dimensionality', Output(track_embeddings=True, rotate_each_epoch=True),
+     "rotate_each_epoch"),
 ])
 def test_rotation_setting_nothing_reads_warns(capture_engine, mode, output, named):
     with pytest.warns(UserWarning, match=f"no effect in this call.*{named}"):
@@ -206,7 +206,7 @@ def test_rotation_setting_nothing_reads_warns(capture_engine, mode, output, name
     ('estimate', Output(return_embeddings=True, return_rotated_embeddings=True,
                         return_rotation_matrices=True)),
     ('estimate', Output(track_embeddings=True, return_rotated_embeddings=True,
-                        rotated_embeddings_per_epoch=True)),
+                        rotate_each_epoch=True)),
     ('dimensionality', Output(return_embeddings=True, return_rotated_embeddings=True,
                               return_rotation_matrices=True)),
     ('dimensionality', None),

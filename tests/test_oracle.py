@@ -278,7 +278,7 @@ class TestNamedQuantitiesRunTheirSpecs:
         w, h = 5, 4
         printed = {'A': [('x', s) for s in range(-w, w + 1)], 'B': [('y', 0)],
                    'C': [('y', s) for s in range(-h, 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.mi_rate(*xy, history_window=h, half_width=w)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.mi_rate(*xy, history_window=h, half_window_x=w)) == printed
 
     def test_instantaneous_exchange(self, monkeypatch, xy):
         k = 6

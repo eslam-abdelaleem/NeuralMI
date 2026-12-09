@@ -124,18 +124,18 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
     ``encoder_scales`` says whether the encoders scale their own inputs
     (``Model(input_scaling=...)``): one answer for every stream, or a stream's
     name to its answer. The check reads every row in stretches of
-    ``check_rows`` rows, so it never copies a large stream, fits the own past on
-    the first ``check_rows`` rows, and reads quartiles and repeated values from
-    the first ``sample_rows``. Its thresholds come from ``preprocessing``
+    ``check_rows_at_once`` rows, so it never copies a large stream, fits the own past on
+    the first ``check_rows_at_once`` rows, and reads quartiles and repeated values from
+    the first ``check_first_rows``. Its thresholds come from ``preprocessing``
     (:func:`check_settings`). ``missing`` marks the rows of a series that have
     no sample of their own, and the check reads the other rows.
     """
     asked = describe(preprocessing) or {}
     checks = check_settings(preprocessing)
-    scale_band, predicted_share = setting(checks, 'scale_band'), setting(checks, 'predicted_share')
-    rows, sample_rows = setting(checks, 'check_rows'), setting(checks, 'sample_rows')
-    spread_band, offset_band = setting(checks, 'spread_band'), setting(checks, 'offset_band')
-    tail_band, tie_share = setting(checks, 'tail_band'), setting(checks, 'tie_share')
+    warn_scale_factor_above, warn_predictable_fraction_above = setting(checks, 'warn_scale_factor_above'), setting(checks, 'warn_predictable_fraction_above')
+    rows, check_first_rows = setting(checks, 'check_rows_at_once'), setting(checks, 'check_first_rows')
+    warn_scale_spread_above, warn_offset_above = setting(checks, 'warn_scale_spread_above'), setting(checks, 'warn_offset_above')
+    warn_heavy_tail_above, warn_constant_fraction_above = setting(checks, 'warn_heavy_tail_above'), setting(checks, 'warn_constant_fraction_above')
     parts, any_scaled = [], False
     for name, data in streams.items():
         if data is None:
@@ -177,25 +177,25 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                 any_scaled = True
                 line += ", centred and scaled channel by channel by its encoder"
             elif 'channel' not in asked:
-                _warn_unit_scale(name, typical, typical_mean, scale_band)
+                _warn_unit_scale(name, typical, typical_mean, warn_scale_factor_above)
             spread = float(live.max() / live.min())
-            if spread > spread_band:
-                _warn_spread(name, spread, spread_band, scaled)
-            far = live_index[np.abs(live_mean) > offset_band * live].tolist()
+            if spread > warn_scale_spread_above:
+                _warn_spread(name, spread, warn_scale_spread_above, scaled)
+            far = live_index[np.abs(live_mean) > warn_offset_above * live].tolist()
             if far:
                 warnings.warn(
-                    f"{_channels(far).capitalize()} of {name} lie more than Preprocessing(offset_band="
-                    f"{offset_band:g}) of their standard deviations from zero. The networks receive the rows in "
+                    f"{_channels(far).capitalize()} of {name} lie more than Preprocessing(warn_offset_above="
+                    f"{warn_offset_above:g}) of their standard deviations from zero. The networks receive the rows in "
                     f"single precision. Single precision resolves the variation of such a channel only coarsely, "
                     f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
                     f"while the data are in double precision, or set Preprocessing(channel='zscore'), which "
                     f"centres each channel before the rows are built.",
                     UserWarning, stacklevel=user_stacklevel())
-            tied, ratio = _shapes(_channel_view(data[:sample_rows]).astype(float)[:, live_index], live)
-            repeated = live_index[tied > tie_share].tolist()
+            tied, ratio = _shapes(_channel_view(data[:check_first_rows]).astype(float)[:, live_index], live)
+            repeated = live_index[tied > warn_constant_fraction_above].tolist()
             if repeated and scaled:
                 warnings.warn(
-                    f"In {_channels(repeated)} of {name}, more than Preprocessing(tie_share={tie_share:g}) of the "
+                    f"In {_channels(repeated)} of {name}, more than Preprocessing(warn_constant_fraction_above={warn_constant_fraction_above:g}) of the "
                     f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
@@ -203,11 +203,11 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     f"instead, so the padding stays at 0 and quiet neurons stay quiet. Model(input_scaling='none') "
                     f"leaves the rows as they are.",
                     UserWarning, stacklevel=user_stacklevel())
-            heavy = live_index[(ratio > tail_band) & np.isfinite(ratio) & (tied <= tie_share)].tolist()
+            heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
             if heavy:
                 warnings.warn(
                     f"{_channels(heavy).capitalize()} of {name} have heavy tails. In each, the standard deviation "
-                    f"exceeds Preprocessing(tail_band={tail_band:g}) interquartile ranges. Scaling divides by the "
+                    f"exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) interquartile ranges. Scaling divides by the "
                     f"standard deviation, which the extreme values set, so most values of such a channel end up "
                     f"close together. Preprocessing(channel='copula') maps each channel through its ranks to a "
                     f"normal distribution before the rows are built, which leaves every quantity unchanged.",
@@ -217,7 +217,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             ar = ARWhitening().fit(columns[:, [j for j in range(columns.shape[1]) if j not in constant]])
             share = max(ar.predicted_)
             line += f", own past predicts up to {share:.1%} of a channel's variance"
-            if share > predicted_share and 'time' not in asked:
+            if share > warn_predictable_fraction_above and 'time' not in asked:
                 line += (" (a large conditioning term, of which the rate is a small residual; "
                          "Preprocessing(time='ar') removes it and leaves the rate unchanged)")
         parts.append(line)
@@ -226,23 +226,23 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
                     + (" Model(input_scaling='none') turns the encoders' scaling off." if any_scaled else ""))
 
 
-def _warn_unit_scale(name: str, typical: float, typical_mean: float, scale_band: float) -> None:
+def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_factor_above: float) -> None:
     """The warning for a stream that its encoder leaves as it is while its channels sit far from unit scale,
     or far from zero."""
     remedy = ("Model(input_scaling='auto'), the default, centres and scales each channel of a continuous stream "
               "inside the network. Preprocessing(channel='zscore') does so before the rows are built. Both leave "
               "every quantity unchanged.")
-    if not 1.0 / scale_band <= typical <= scale_band:
+    if not 1.0 / warn_scale_factor_above <= typical <= warn_scale_factor_above:
         warnings.warn(
             f"The channels of {name} have a typical scale of {_fmt(typical)}, more than a factor of "
-            f"Preprocessing(scale_band={scale_band:g}) from unit scale. The networks start from weights sized for "
+            f"Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale. The networks start from weights sized for "
             f"inputs near unit scale, so the estimate depends on the units. The same dependence can give an "
             f"estimate close to its value at unit scale and close to 0 far from it. {remedy}",
             UserWarning, stacklevel=user_stacklevel())
-    elif typical_mean > scale_band:
+    elif typical_mean > warn_scale_factor_above:
         warnings.warn(
             f"The channels of {name} have a typical mean of {_fmt(typical_mean)}, more than "
-            f"Preprocessing(scale_band={scale_band:g}) from zero. The networks start from weights sized for inputs "
+            f"Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from zero. The networks start from weights sized for inputs "
             f"near zero, so an offset this large can hide the variation that carries the information. The "
             f"estimate can then come out far below the information. {remedy}",
             UserWarning, stacklevel=user_stacklevel())
@@ -255,7 +255,7 @@ _SAME_WEIGHT = ("That is right when the scales differ only by units. When a chan
                 "learn to ignore it.")
 
 
-def _warn_spread(name: str, spread: float, spread_band: float, scaled: bool) -> None:
+def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scaled: bool) -> None:
     """The warning for channel scales that spread widely within a stream, which reads differently whether
     the encoder scales each channel or leaves them as they are."""
     if scaled:
@@ -270,4 +270,4 @@ def _warn_spread(name: str, spread: float, spread_band: float, scaled: bool) -> 
                 f"and so gives every channel the same weight. {_SAME_WEIGHT}")
     warnings.warn(
         f"The standard deviations of the channels of {name} span a factor of {_fmt(spread)}, more than "
-        f"Preprocessing(spread_band={spread_band:g}). {body}", UserWarning, stacklevel=user_stacklevel())
+        f"Preprocessing(warn_scale_spread_above={warn_scale_spread_above:g}). {body}", UserWarning, stacklevel=user_stacklevel())

@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the settings of the correction, the output, the preprocessing and the records have their names (N-02, part 2)
+
+27 settings whose names of today are no other word of the code have the names of `names.md`. The seven settings of `Rigorous` are `n_chunks`, `max_fit_curvature_t`, `min_fit_points`, `warn_residual_above`, `warn_leverage_above`, `max_failed_fraction` and `chunk_method`. `Output` has `track_embedding_spectrum` and `rotate_each_epoch`. The eight thresholds of the check of `Preprocessing` begin with `warn_` or `check_`, as in `warn_scale_factor_above` and `check_rows_at_once`. The records have `warn_period_deviation_above`, `gap_factor`, `warn_bridged_fraction_above`, `convert_counts_to_rates`, `padding_value`, `drop_bursty_neurons`, `burst_factor` and `warn_encoding_width_above`. The argument `half_width` of `mi_rate` is `half_window_x`, and the option `max_tied_share` of `ksg` is `warn_tied_fraction_above`. Each name changed everywhere at once, as in part 1. `chunk_method` keeps the values of `temporal_chunking` until N-03. No default and no meaning changed.
+
 ### Changed: the settings of `Training` and `Evaluation` have their names (N-02, part 1)
 
 The 31 settings of `Training` and `Evaluation` whose names changed have the names of `names.md`. `n_epochs` is `max_epochs`, `max_eval_samples` is `max_eval_rows`, `shift_windows` is `use_random_window_offset` and `gap_share` is `warn_held_out_shortfall_above`, as `plan/part2/names_readings.jsonl` lists for the others. Each name changed everywhere at once: the field of its group, its key in the schemas, the key of a sweep grid, the word in every message and page, and the calls of the tests and the tutorials. No setting changed its default or its meaning. The entries of this changelog keep the old names.

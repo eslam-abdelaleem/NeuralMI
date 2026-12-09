@@ -32,7 +32,7 @@ from neural_mi.messages import logger, user_stacklevel
 def _empty_value(base_params: Dict[str, Any], side: str) -> float:
     """The value of an entry that holds no measurement on one side.
 
-    Spike times are windowed into fixed slots padded with ``no_spike_value``.
+    Spike times are windowed into fixed slots padded with ``padding_value``.
     Every other representation (binned spikes, continuous samples with
     zero-padded gaps, unwindowed arrays) marks an empty entry with zero.
     """
@@ -43,7 +43,7 @@ def _empty_value(base_params: Dict[str, Any], side: str) -> float:
         params = params if params is not None else base_params.get('processor_params_x')
     params = params or {}
     if proc == 'spike' and params.get('bin_size') is None:
-        return float(params.get('no_spike_value', 0.0))
+        return float(params.get('padding_value', 0.0))
     return 0.0
 
 

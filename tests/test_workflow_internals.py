@@ -18,14 +18,14 @@ class TestWorkflowInternals:
             'train_mi': [1.0 + 0.5 * g for g in gammas],
         })
         gammas_kept, converged, stats = find_linear_region(
-            df, curvature_t_threshold=2.0, min_gamma_points=3)
+            df, max_fit_curvature_t=2.0, min_fit_points=3)
         assert len(gammas_kept) == 5
         # Perfectly linear data satisfies the curvature criterion outright.
         assert converged is True
 
     def test_find_linear_region_never_shrinks_below_floor(self):
         # Strongly curved data never satisfies the curvature criterion. The
-        # search must stop AT min_gamma_points rather than stepping past it,
+        # search must stop AT min_fit_points rather than stepping past it,
         # and must report that no linear region was found rather than leaving
         # the caller to infer it from an undersized list.
         gammas = [1, 2, 3, 4, 5, 6, 7]
@@ -35,7 +35,7 @@ class TestWorkflowInternals:
         })
         for floor in (3, 4, 5):
             kept, converged, _stats = find_linear_region(
-                df, curvature_t_threshold=2.0, min_gamma_points=floor)
+                df, max_fit_curvature_t=2.0, min_fit_points=floor)
             assert len(kept) >= floor, (
                 f"search shrank to {len(kept)} gammas, below the floor of {floor}")
             assert converged is False
@@ -67,7 +67,7 @@ class TestWorkflowInternals:
                                  for g in gammas for _ in range(3)],
                 })
                 _kept, converged, _stats = find_linear_region(
-                    df, curvature_t_threshold=2.0, min_gamma_points=5)
+                    df, max_fit_curvature_t=2.0, min_fit_points=5)
                 hits += converged
             rates[slope] = hits / 60
 
@@ -87,7 +87,7 @@ class TestWorkflowInternals:
             'train_mi': [2.0 - 0.02 * g - 0.03 * g ** 2 for g in gammas for _ in range(3)],
         })
         _kept, _conv, stats = find_linear_region(
-            df, curvature_t_threshold=2.0, min_gamma_points=5)
+            df, max_fit_curvature_t=2.0, min_fit_points=5)
         for key in ('curvature_coefficient', 'curvature_se',
                     'curvature_t', 'curvature_slope'):
             assert key in stats and np.isfinite(stats[key])
@@ -120,5 +120,5 @@ class TestWorkflowInternals:
         df = pd.DataFrame({'gamma': [1, 2, 3, 4, 5] * 2, 'train_mi': [5, 4, 3, 2, 1] * 2})
 
         from neural_mi.defaults import rigorous_settings
-        fit = fit_ladder(df, rigorous_settings({'min_gamma_points': 3, 'confidence_level': 0.95}), "Fit for this call: ")
+        fit = fit_ladder(df, rigorous_settings({'min_fit_points': 3, 'confidence_level': 0.95}), "Fit for this call: ")
         assert np.isclose(fit['mi_corrected'], 6.0)

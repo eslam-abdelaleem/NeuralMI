@@ -252,7 +252,7 @@ class TestConditionalTransferEntropy:
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(1500, seed=3)
         r = nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=5,
-                                             rigorous=Rigorous(gamma_range=range(1, 4)), model=_MODEL,
+                                             rigorous=Rigorous(n_chunks=range(1, 4)), model=_MODEL,
                                              training=_TRAINING, n_workers=1, show_progress=False)
         assert r.runs['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
 

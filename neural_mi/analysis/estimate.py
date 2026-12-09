@@ -709,7 +709,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
     stream's scale was checked before its rows were built (neural_mi/preprocessing.py). A categorical
     processor's rows are one-hot or probabilities, with no unit to remove. `encoder_scales` says for each stream
     whether the encoders scale its input (:func:`neural_mi.models.factory._encoders_scale`)."""
-    scale_band, sample_rows = setting(base_params, 'scale_band'), setting(base_params, 'sample_rows')
+    warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
     trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator_name', 'train_fraction',
                                                                    'batch_size'))
                if trains_network(p.get('estimator_name'))]
@@ -733,21 +733,21 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
         if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
             continue
         # The first rows tell the scale; reading every row would copy a large dataset.
-        sample = data[:sample_rows]
+        sample = data[:check_first_rows]
         scale = float(np.std(sample.detach().cpu().numpy() if torch.is_tensor(sample) else sample))
         scales.append(f"{name} {scale:.3g}")
         kind = (processors or {}).get(name)
-        if (kind == 'spike' and not 1.0 / scale_band <= scale <= scale_band
+        if (kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
                 and not (encoder_scales or {}).get(name, False)):
             side = base_params.get(f'processor_params_{name}') or {}
             if side.get('bin_size') is not None:
-                held_in = ("They hold spike counts per bin, divided by the bin width when normalize_bins is "
-                           "set, which makes them rates. normalize_bins=False keeps the counts.")
+                held_in = ("They hold spike counts per bin, divided by the bin width when convert_counts_to_rates is "
+                           "set, which makes them rates. convert_counts_to_rates=False keeps the counts.")
             else:
                 held_in = "They hold spike times within each window, in the stream's time unit."
             warnings.warn(
                 f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
-                f"a factor of Preprocessing(scale_band={scale_band:g}) from unit scale, where the networks start. "
+                f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
                 f"{held_in} Model(input_scaling='auto'), the default, divides them by one number for the whole "
                 f"stream. That removes the unit and keeps the neurons' relative scales.",
                 UserWarning, stacklevel=user_stacklevel(),

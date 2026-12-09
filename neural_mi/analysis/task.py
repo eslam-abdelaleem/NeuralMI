@@ -133,7 +133,7 @@ def _retention(dataset) -> Dict[str, Any]:
 
 
 # The settings that read the critic's embedding of each side.
-_READ_EMBEDDINGS = ('use_decoder', 'return_embeddings', 'track_embeddings', 'track_spectral_history')
+_READ_EMBEDDINGS = ('use_decoder', 'return_embeddings', 'track_embeddings', 'track_embedding_spectrum')
 
 
 def run_training_task(task: Task) -> Dict[str, Any]:

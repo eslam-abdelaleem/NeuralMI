@@ -211,7 +211,7 @@ A fixed setting that nothing reads is ignored with a warning instead. Each confi
 ```python
 from neural_mi import Rigorous
 
-result = nmi.mi(x, y, rigorous=Rigorous(gamma_range=range(1, 11), confidence_level=0.95), n_workers=4)
+result = nmi.mi(x, y, rigorous=Rigorous(n_chunks=range(1, 11), confidence_level=0.95), n_workers=4)
 print(f"{result.mi_estimate:.3f} ± {result.get('mi_error'):.3f} bits,"
       f" reliable: {result.get('is_reliable')}")
 result.plot()          # the ladder, the fit and the extrapolated point
@@ -219,7 +219,7 @@ result.plot()          # the ladder, the fit and the extrapolated point
 
 `rigorous=True` takes the defaults of the fit, and `rigorous=Rigorous(...)` sets them. Every analysis that accepts the correction takes it in this one form ([What each analysis accepts](#what-each-analysis-accepts)).
 
-For each $\gamma$ in `gamma_range`, the library cuts the data into $\gamma$
+For each $\gamma$ in `n_chunks`, the library cuts the data into $\gamma$
 chunks and trains one network per chunk. It then fits the MI against $\gamma$
 and extrapolates the fit to the limit of infinite data at $\gamma = 0$
 ([THEORY.md](THEORY.md#correcting-it)). One call trains $\sum \gamma$ networks
@@ -241,9 +241,9 @@ Each row of `runs` describes the fit of one repeat:
 
 `is_reliable` is `False` in four cases:
 
-- the fit used fewer than `min_gamma_points` values of $\gamma$
+- the fit used fewer than `min_fit_points` values of $\gamma$
 - no linear region was found
-- leaving out $\gamma = 1$ shifts the intercept by more than `leverage_threshold`
+- leaving out $\gamma = 1$ shifts the intercept by more than `warn_leverage_above`
 - for plain MI, a value of $\gamma$ in the fit lies at the ceiling of its estimator
 
 The rungs that are left out are removed before these checks, so a ladder whose
@@ -259,7 +259,7 @@ held-out part of a chunk can no longer fill one evaluation batch, because the
 rungs beyond that point are noise that a straight line can still pass through.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which the run warns.
 
-With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(temporal_chunking=True)` tells it that the array is.
+With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(chunk_method=True)` tells it that the array is.
 `runs['chunking_mode']` records which chunking was used.
 
 ### `lag`
@@ -288,7 +288,7 @@ result.plot()
 
 `coding_precision()` trains one network on the clean data, freezes it and evaluates it on data corrupted at each level $\tau$ of `corruption_levels`. Every $\tau$ scores the training rows behind the reported estimate (`Evaluation(train_eval_rows=...)`), in the blocks of the baseline, so the value at $\tau = 0$ is the reported estimate. The `'rounding'` method moves every value to the centre of its bin of width $\tau$. The `'noise'` method adds uniform jitter on $[-\tau/2, \tau/2]$ and averages over `n_noise_draws` draws. The coding precision is the smallest $\tau$ at which the MI falls below `threshold_fraction` times the baseline ([THEORY.md](THEORY.md#spike-timing-precision)). `corrupted_signal` sets whether X, Y or both are corrupted. `Split(train_indices=..., test_indices=...)` fixes the split on which the baseline is trained.
 
-Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `no_spike_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
+Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `padding_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
 `dataframe` has one row for each $\tau$, including $\tau = 0$. `mi_estimate` is therefore `None`, and the baseline is `get('baseline_mi')`. `runs` has one row per evaluation (one per noise draw under `'noise'`).
 
@@ -464,7 +464,7 @@ there is nothing to run in parallel.
 `rigorous=True` on a difference quantity extrapolates the quantity itself. At every chunk the components are trained on the same samples, so part of their shared noise cancels when they are combined. The library then fits the combined values against $\gamma$.
 
 ```python
-result = nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 11)), n_workers=8)
+result = nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(n_chunks=range(1, 11)), n_workers=8)
 result.get('is_reliable'), result.get('mi_error')
 ```
 
@@ -608,21 +608,21 @@ For example, the conditioning term of conditional MI uses W and Y on the same
 rows on which the joint term uses X, W and Y. The library fits its choices to the
 data stream by stream, so they come out the same in every term. These choices are
 the categories of a categorical stream, the bursty neurons of a spike stream
-(`exclude_bursty_neurons`) and its spike slots.
+(`drop_bursty_neurons`) and its spike slots.
 
-A window of a continuous stream holds recorded samples. Its n values are n samples that follow each other, from the sample nearest to the start of the window. When the start lies within a twentieth of a period of the middle between two samples, the earlier sample comes first. The period of a stream is `1 / sample_rate` when the stream has a `sample_rate`. Otherwise the median interval between its time stamps finds the intervals of one period, and the period is their mean. The mean keeps the count of the samples of a window when the stamps jitter. A pause between two samples longer than `gap_multiple` periods is a hole (1.5 periods by default). The samples of a window never reach across a hole. A window is therefore dropped when the samples after its first one reach a hole or the end of the recording before the window is full. It is also dropped when its start lies in a hole or outside the recording. The edges of a stretch follow the rule of the middle between two samples. A start is read up to 0.55 periods after the last sample of a stretch and from 0.45 periods before its first sample. One missing sample makes a pause of two periods, so every window that would contain it is dropped. Time stamps that lie less than a quarter of a period off a regular clock make no pause of 1.5 periods, so they drop no window. A stream whose samples lie half a period off the grid keeps one alignment over the whole recording, also when its time stamps jitter. With `gap_multiple=2.5` a window reaches across one missing sample. Its later values are then one slot early. A line of the log gives the number of such windows.
+A window of a continuous stream holds recorded samples. Its n values are n samples that follow each other, from the sample nearest to the start of the window. When the start lies within a twentieth of a period of the middle between two samples, the earlier sample comes first. The period of a stream is `1 / sample_rate` when the stream has a `sample_rate`. Otherwise the median interval between its time stamps finds the intervals of one period, and the period is their mean. The mean keeps the count of the samples of a window when the stamps jitter. A pause between two samples longer than `gap_factor` periods is a hole (1.5 periods by default). The samples of a window never reach across a hole. A window is therefore dropped when the samples after its first one reach a hole or the end of the recording before the window is full. It is also dropped when its start lies in a hole or outside the recording. The edges of a stretch follow the rule of the middle between two samples. A start is read up to 0.55 periods after the last sample of a stretch and from 0.45 periods before its first sample. One missing sample makes a pause of two periods, so every window that would contain it is dropped. Time stamps that lie less than a quarter of a period off a regular clock make no pause of 1.5 periods, so they drop no window. A stream whose samples lie half a period off the grid keeps one alignment over the whole recording, also when its time stamps jitter. With `gap_factor=2.5` a window reaches across one missing sample. Its later values are then one slot early. A line of the log gives the number of such windows.
 
 A categorical window lies within the samples of its stream, from the first sample to the end of the sample period of the last one. It is kept only when at least `min_coverage_fraction` of it contains samples.
 
-Every result reports the share of the windows that the call kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `warn_rows_below` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
+Every result reports the share of the windows that the call kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `warn_rows_below` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
 
 ### Interpolation of a continuous stream
 
-By default a window of a continuous signal holds recorded samples ([One grid for every signal](#one-grid-for-every-signal)). `interpolation_method` of `nmi.Continuous` asks for values between its samples instead. Each value is then read at the time of its slot. The slots of a window lie one period apart, from the start of the window on. A window is dropped when one of its slots lies in a hole, before the first sample or after the last one. `gap_multiple` says how long a pause an interpolation may cross. At the default of 1.5 it fills no missing sample.
+By default a window of a continuous signal holds recorded samples ([One grid for every signal](#one-grid-for-every-signal)). `interpolation_method` of `nmi.Continuous` asks for values between its samples instead. Each value is then read at the time of its slot. The slots of a window lie one period apart, from the start of the window on. A window is dropped when one of its slots lies in a hole, before the first sample or after the last one. `gap_factor` says how long a pause an interpolation may cross. At the default of 1.5 it fills no missing sample.
 
 ```python
 result = nmi.mi(nmi.Continuous(lfp, timestamps=t_lfp),
-                nmi.Continuous(speed, timestamps=t_speed, interpolation_method='linear', gap_multiple=2.5),
+                nmi.Continuous(speed, timestamps=t_speed, interpolation_method='linear', gap_factor=2.5),
                 window_size=0.5)
 ```
 
@@ -632,13 +632,13 @@ The library offers three kinds by name. The numbers come from a model of a smoot
 |---|---|---|
 | `'linear'` | Filling missing samples. Between samples it also tolerates a clock with jitter, where `'sinc'` fails. | Between two samples it removes up to half of the noise of a sample. Rows of one value then read up to 25 % too high. They read up to 61 % too high when both streams are read between samples. Storage rises. A filled value contains the next recorded sample. Across a pause of two or more samples that sample is later than the row after the filled one. |
 | `'previous'` | A signal that keeps its value between two samples, such as a level that is logged when it changes. It is the one kind that uses no later sample. | For any other signal a value is old. Rows of one value read 0.4 to 33 % too low for a smooth signal that changes over 2 to 10 periods. In a quantity over time a filled row repeats the row before it. |
-| `'sinc'` | Reading a regularly sampled stream between its samples, such as two streams on two clocks, when the signal changes within a few sample periods. The default then reads 2 to 15 % too low, and `'sinc'` reads at most 1.2 % too high. | It fills no missing sample, so a call with a `gap_multiple` of 2 or more stops. It needs a regular clock. The call warns when the time stamps lie more than a tenth of a period off one. A value uses 16 samples on each side, so a window nearer than that to a hole or to an end of the recording is dropped. |
+| `'sinc'` | Reading a regularly sampled stream between its samples, such as two streams on two clocks, when the signal changes within a few sample periods. The default then reads 2 to 15 % too low, and `'sinc'` reads at most 1.2 % too high. | It fills no missing sample, so a call with a `gap_factor` of 2 or more stops. It needs a regular clock. The call warns when the time stamps lie more than a tenth of a period off one. A value uses 16 samples on each side, so a window nearer than that to a hole or to an end of the recording is dropped. |
 
 A function `f(timestamps, values, target_times)` is a kind of your own. `values` has one row for each sample and one column for each channel. The result has one row for each target time. The library calls the function once for each stretch between two holes, with the target times inside that stretch.
 
 A kind that reads samples outside a window makes neighbouring windows share samples. `'sinc'` does so for every window, by 16 periods on each side. `'linear'` and `'previous'` do so by one sample. The span of a row that the checks of the split read includes this reach. On a grid that is faster than a stream, a row of one slot reads the samples within a period on each side of it, and the span covers them as well. The library cannot know how far a function of your own reads, so the span includes no reach for it.
 
-A line of the log gives the number of the values of the kept windows that are no recorded sample. A value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than `bridged_share` of the values of a kept window are filled. The rows of a quantity over time are read at their times inside a stretch. A row in a hole is missing. A stream with an interpolation always takes the grid in time, also when its windows start on its samples. A name that is no kind of the library stops the call where the settings of the stream are resolved, and so does `'sinc'` with a `gap_multiple` of 2 or more.
+A line of the log gives the number of the values of the kept windows that are no recorded sample. A value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than `warn_bridged_fraction_above` of the values of a kept window are filled. The rows of a quantity over time are read at their times inside a stretch. A row in a hole is missing. A stream with an interpolation always takes the grid in time, also when its windows start on its samples. A name that is no kind of the library stops the call where the settings of the stream are resolved, and so does `'sinc'` with a `gap_factor` of 2 or more.
 
 ### Silent spike windows
 
@@ -670,7 +670,7 @@ from neural_mi import Preprocessing
 from neural_mi.preprocessing import PCA
 
 nmi.mi(x, y, preprocessing=Preprocessing(channel='zscore'))
-nmi.mi_rate(x, y, history_window=10, half_width=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
+nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
 nmi.mi(x, y, preprocessing=Preprocessing(channel=PCA(n_components=8)))
 ```
 
@@ -835,13 +835,13 @@ The named functions record that consecutive rows are consecutive steps in time, 
 | `transfer_entropy(source=x, target=y, history_window=k, future_window=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
 | `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, future_window=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ |
-| `mi_rate(x, y, history_window=h, half_width=L)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ |
+| `mi_rate(x, y, history_window=h, half_window_x=L)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ |
 | `instantaneous_exchange(x, y, history_window=k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ |
 | `directed_information_rate(source=x, target=y, history_window=k)` | $I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))$ |
 
 The value of the four quantities with a direction changes when their two signals change places, so their functions take the two signals by name, as `source` and `target`. The source is X and the target is Y in the definitions.
 
-$X_{all}(L)$ is a window of $2L+1$ steps centred on $Y_0$. `half_width` sets its
+$X_{all}(L)$ is a window of $2L+1$ steps centred on $Y_0$. `half_window_x` sets its
 $L$.
 
 ### Calling them
@@ -863,16 +863,16 @@ a group with its own window length. Like every joint term, their joint term take
 the two groups as a pair ([the encoder of a difference](#the-encoder-of-a-difference)).
 
 ```python
-r = nmi.mi_rate(x, y, history_window=[0, 5, 10, 20], half_width=20, n_workers=4)
+r = nmi.mi_rate(x, y, history_window=[0, 5, 10, 20], half_window_x=20, n_workers=4)
 ```
 
-A window on X that is too narrow (`half_width`) leaves signal out, so the estimate comes out too low. Too little history on Y (`history_window`) can make the estimate too high or too low. It is too high when the memory of Y comes from what Y shares with X, and too low when Y has a private memory that its own past would cancel ([THEORY.md](THEORY.md#temporal-information-quantities)). Sweep one of the two, fix it past its knee and then sweep the other. An iterable for both runs every combination of their values. `half_width` has no default, because the answer depends on it as much as on `history_window`.
+A window on X that is too narrow (`half_window_x`) leaves signal out, so the estimate comes out too low. Too little history on Y (`history_window`) can make the estimate too high or too low. It is too high when the memory of Y comes from what Y shares with X, and too low when Y has a private memory that its own past would cancel ([THEORY.md](THEORY.md#temporal-information-quantities)). Sweep one of the two, fix it past its knee and then sweep the other. An iterable for both runs every combination of their values. `half_window_x` has no default, because the answer depends on it as much as on `history_window`.
 
-Every window parameter (`history_window`, `future_window`, `half_width`) is a whole number of steps and is checked the way `stride` is. The conditioning histories (`history_window` of `mi_rate`, `instantaneous_exchange` and `directed_information_rate`) may be 0. There is then nothing to condition on, so the call computes $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`, with one network and warns. For `mi_rate`, this is the MI between the present of Y and the whole window of X. In the sweep above, the `history_window=0` point is this baseline.
+Every window parameter (`history_window`, `future_window`, `half_window_x`) is a whole number of steps and is checked the way `stride` is. The conditioning histories (`history_window` of `mi_rate`, `instantaneous_exchange` and `directed_information_rate`) may be 0. There is then nothing to condition on, so the call computes $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`, with one network and warns. For `mi_rate`, this is the MI between the present of Y and the whole window of X. In the sweep above, the `history_window=0` point is this baseline.
 
 ### Sweeps, repeats and rigour
 
-A window of a quantity (`history_window`, `future_window`, `half_width`) and the window of a call (`window_size`) take a scalar or an iterable. With an iterable, the call runs every value in parallel across `n_workers` and returns one `Results` with one configuration per value. `sweep_grid` adds repeats and further settings at every value.
+A window of a quantity (`history_window`, `future_window`, `half_window_x`) and the window of a call (`window_size`) take a scalar or an iterable. With an iterable, the call runs every value in parallel across `n_workers` and returns one `Results` with one configuration per value. `sweep_grid` adds repeats and further settings at every value.
 
 ```python
 r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], n_repeats=3,
@@ -1120,7 +1120,7 @@ separable critic takes, while the concat critic takes a few times as long.
 
 The concat critic has no `embedding_dim` and gives no embedding of either side.
 With this critic, a request that needs the embeddings (`use_decoder`,
-`return_embeddings`, `track_embeddings`, `track_spectral_history`) is refused
+`return_embeddings`, `track_embeddings`, `track_embedding_spectrum`) is refused
 before training. Its results also have no participation ratios. Each critic
 declares whether it embeds each side (`embeds_each_side`). Every check uses this
 declaration. `dimensionality()` uses the hybrid critic.

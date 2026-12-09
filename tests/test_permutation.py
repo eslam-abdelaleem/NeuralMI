@@ -181,7 +181,7 @@ class TestNPermutationsDefault:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
             result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, permutation=nmi.Permutation(n_permutations=2),
-                            rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), n_workers=1,
+                            rigorous=Rigorous(n_chunks=range(1, 3), min_fit_points=2), n_workers=1,
                             show_progress=False)
         assert 'p_value' in result.dataframe.columns
 
@@ -193,7 +193,7 @@ class TestNPermutationsDefault:
             warnings.simplefilter('ignore')
             result = _quantity(mode, x, y, w, model=_MODEL, training=_TRAINING,
                                permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False,
-                               rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2))
+                               rigorous=Rigorous(n_chunks=range(1, 3), min_fit_points=2))
         assert 'p_value' in result.dataframe.columns
 
 
@@ -349,10 +349,10 @@ class TestSpikePermutationShuffle:
         the real estimate, as a null for a broken dependency should."""
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=800, window_size=0.05, seed=0)
-        # no_spike_value is pinned: the test needs a real estimate for the null
+        # padding_value is pinned: the test needs a real estimate for the null
         # to sit below, and the signal that survives the spike representation
         # depends on the padding sentinel.
-        r = nmi.mi(nmi.Spikes(x_spikes, no_spike_value=-1.0), nmi.Spikes(y_spikes, no_spike_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
+        r = nmi.mi(nmi.Spikes(x_spikes, padding_value=-1.0), nmi.Spikes(y_spikes, padding_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
         null_mean = np.nanmean(r.get('null_distribution'))
         assert null_mean < r.mi_estimate - 0.02, (null_mean, r.mi_estimate)
 

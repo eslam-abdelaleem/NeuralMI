@@ -33,8 +33,8 @@ class TestComputeFitDiagnostics:
         settings = rigorous_settings()
 
         def fn(group, gammas_used, **given):
-            thresholds = {name: given.get(name, settings[name]) for name in ('residual_threshold',
-                                                                                'leverage_threshold')}
+            thresholds = {name: given.get(name, settings[name]) for name in ('warn_residual_above',
+                                                                                'warn_leverage_above')}
             return _compute_fit_diagnostics(group, gammas_used, **thresholds)
         self._fn = fn
 
@@ -56,7 +56,7 @@ class TestComputeFitDiagnostics:
         mi_vals = [1.5 + 0.1 * g for g in gammas]
         mi_vals[0] = 10.0  # gamma=1 is an extreme outlier
         df = _make_df(gammas, mi_vals)
-        result = self._fn(df, gammas, leverage_threshold=0.10)
+        result = self._fn(df, gammas, warn_leverage_above=0.10)
         assert result['leverage_warning'], (
             "Extreme gamma=1 outlier should trigger leverage_warning."
         )
@@ -137,7 +137,7 @@ class TestTheFitOfALadder:
     def test_a_straight_ladder_extrapolates_to_its_intercept(self):
         from neural_mi.analysis.ladder import fit_ladder
         rungs = pd.DataFrame({'gamma': [1, 2, 3, 4, 5], 'chunk': [0] * 5, 'train_mi': [5.0, 4.0, 3.0, 2.0, 1.0]})
-        fit = fit_ladder(rungs, rigorous_settings({'min_gamma_points': 3, 'confidence_level': 0.95}),
+        fit = fit_ladder(rungs, rigorous_settings({'min_fit_points': 3, 'confidence_level': 0.95}),
                          "Fit for this call: ")
         assert fit['mi_corrected'] == pytest.approx(6.0)
 
@@ -170,7 +170,7 @@ class TestTheFitOfALadder:
         rows[0]['train_mi'] = 20.0
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            fit = fit_ladder(pd.DataFrame(rows), rigorous_settings({'min_gamma_points': 4, 'leverage_threshold': 0.05}),
+            fit = fit_ladder(pd.DataFrame(rows), rigorous_settings({'min_fit_points': 4, 'warn_leverage_above': 0.05}),
                              "Fit for this call: ")
         assert not fit['is_reliable']
 
@@ -218,7 +218,7 @@ class TestTheLadder:
             'train_mi': 2.0 - 50.0 / len(task.rows.plan) + np.random.normal(0, 0.01), 'curve_diagnosis': 'ok'})
         grid = {'run_id': [0, 1], 'embedding_dim': [4, 8]}
         fits, _ = _quiet_ladder(_rows_plan(), 'mi', {}, grid,
-                                rigorous_settings({'gamma_range': range(1, 6), 'min_gamma_points': 3}))
+                                rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3}))
         assert len(calls) == 1 and len(calls[0]) == 4 * sum(range(1, 6))
         # The values of each fit come in the order of the grid's configurations and repeats.
         assert [(fit['embedding_dim'], fit['run_id']) for fit in fits] == [(4, 0), (4, 1), (8, 0), (8, 1)]
@@ -233,8 +233,8 @@ class TestTheLadder:
         rung's role."""
         calls = _fake_runner(monkeypatch, lambda task: {'train_mi': 0.5, 'curve_diagnosis': 'ok'})
         plan = _rows_plan(200, ('x', 'w', 'y'))
-        _quiet_ladder(plan, 'conditional', {}, None, rigorous_settings({'gamma_range': range(1, 5),
-                                                                        'min_gamma_points': 3}))
+        _quiet_ladder(plan, 'conditional', {}, None, rigorous_settings({'n_chunks': range(1, 5),
+                                                                        'min_fit_points': 3}))
         tasks = calls[0]
         assert len(tasks) == 2 * sum(range(1, 5))
         sizes = {}
@@ -261,7 +261,7 @@ class TestTheLadder:
 
         _fake_runner(monkeypatch, trained)
         [fit], _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None,
-                                 rigorous_settings({'gamma_range': range(1, 9), 'min_gamma_points': 3}))
+                                 rigorous_settings({'n_chunks': range(1, 9), 'min_fit_points': 3}))
         assert fit['unresolved_rungs'] == 7 + 8 and fit['zero_rungs'] == 0
         assert max(fit['gammas_used']) <= 6
         assert fit['mi_corrected'] == pytest.approx(1.0, abs=0.05)
@@ -277,17 +277,17 @@ class TestTheLadder:
             return {'train_mi': 1.0 + 0.1 * task.settings['gamma'] + 0.001 * task.settings['chunk']}
 
         _fake_runner(monkeypatch, trained)
-        settings = rigorous_settings({'gamma_range': [1, 2, 3], 'min_gamma_points': 5})
+        settings = rigorous_settings({'n_chunks': [1, 2, 3], 'min_fit_points': 5})
         [one], one_said = _quiet_ladder(_rows_plan(600), 'mi', {}, None, settings)
         [several], several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None, settings)
-        text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_gamma_points=5 ([1, 2, 3])."
+        text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_fit_points=5 ([1, 2, 3])."
         assert text in one_said and text in several_said
         for key in ('mi_corrected', 'enough_gamma_points', 'is_reliable', 'gammas_used'):
             assert one[key] == pytest.approx(several[key])
 
     def test_one_gamma_reports_nan_and_does_not_raise(self, monkeypatch):
         _fake_runner(monkeypatch, lambda task: {'train_mi': 1.0})
-        [fit], said = _quiet_ladder(_rows_plan(), 'mi', {}, None, rigorous_settings({'gamma_range': [1]}))
+        [fit], said = _quiet_ladder(_rows_plan(), 'mi', {}, None, rigorous_settings({'n_chunks': [1]}))
         assert any("only gamma=1 has rungs left" in m for m in said)
         assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False and fit['gammas_used'] == [1]
 
@@ -296,7 +296,7 @@ class TestTheLadder:
         _fake_runner(monkeypatch, lambda task: {'train_mi': float('nan')})
         with pytest.raises(InsufficientDataError, match="no rung with a value"):
             _quiet_ladder(_rows_plan(), 'conditional', {}, None,
-                          rigorous_settings({'gamma_range': [1, 2], 'min_gamma_points': 2}))
+                          rigorous_settings({'n_chunks': [1, 2], 'min_fit_points': 2}))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -487,7 +487,7 @@ class TestRigorousShiftWindowsEndToEnd:
             warnings.simplefilter('always')
             results = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=20, step_size=20,
                              training=Training(max_epochs=1, batch_size=16, use_random_window_offset=True),
-                             rigorous=Rigorous(gamma_range=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
+                             rigorous=Rigorous(n_chunks=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
                              show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
@@ -512,7 +512,7 @@ class TestRigorousShiftingSpikesEndToEnd:
             results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=0.05,
                              model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),
                              training=Training(max_epochs=1, batch_size=16, use_random_window_offset=True),
-                             rigorous=Rigorous(gamma_range=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
+                             rigorous=Rigorous(n_chunks=range(1, 4), warn_chunk_rows_below=1), n_workers=1,
                              show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
@@ -565,7 +565,7 @@ def test_a_step_fraction_cuts_each_chunk_with_the_step_the_windows_use():
 
 def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
     """A rung at 0 produced nothing. The fit leaves it out and says how many per gamma. A gamma
-    that loses left_out_share of its rungs or more, half by default, drops out with the rest of them, which
+    that loses max_failed_fraction of its rungs or more, half by default, drops out with the rest of them, which
     would be the networks that happened to learn."""
     from neural_mi.analysis.ladder import _drop_rungs
     ladder = _make_df([1, 2, 2, 3, 3, 3, 3], [0.5, 0.4, 0.0, 0.3, 0.0, 0.35, 0.32])
@@ -576,15 +576,15 @@ def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
     messages = [str(w.message) for w in caught]
     assert any(m.startswith("Rigorous fit: 2 of 7 rungs") and "gamma 2: 1 of 2, gamma 3: 1 of 4" in m
                for m in messages)
-    assert any("at gamma=[2] the rungs left out make up left_out_share=0.5 or more of the rungs, so the fit "
-               "leaves out those values of gamma as well" in m and "min_gamma_points=5 values" in m
+    assert any("at gamma=[2] the rungs left out make up max_failed_fraction=0.5 or more of the rungs, so the fit "
+               "leaves out those values of gamma as well" in m and "min_fit_points=5 values" in m
                for m in messages)
     # A larger share keeps gamma 2, whose one rung of two left out no longer reaches it.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, _, _ = _drop_rungs(ladder, "Rigorous fit: ", left_out_share=0.75, min_gamma_points=5)
+        kept, _, _ = _drop_rungs(ladder, "Rigorous fit: ", max_failed_fraction=0.75, min_fit_points=5)
     assert list(kept['train_mi']) == [0.5, 0.4, 0.3, 0.35, 0.32]
-    assert not any('left_out_share' in str(w.message) for w in caught)
+    assert not any('max_failed_fraction' in str(w.message) for w in caught)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         kept, n, n_unresolved = _drop_rungs(_make_df([1, 2], [0.5, 0.4]), "", 0.5, 5)
@@ -613,7 +613,7 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
     messages = [str(w.message) for w in caught]
     assert any(m.startswith("Rigorous fit: 2 of 8 rungs of the gamma ladder did not resolve")
                and "gamma 2: 1 of 2, gamma 3: 1 of 5" in m for m in messages)
-    assert any("at gamma=[2] the rungs left out make up left_out_share=0.5" in m for m in messages)
+    assert any("at gamma=[2] the rungs left out make up max_failed_fraction=0.5" in m for m in messages)
 
 
 def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypatch):
@@ -633,7 +633,7 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
         return out
 
     monkeypatch.setattr(estimate, 'run_tasks', run)
-    ctx = {'rigorous': rigorous_settings({'gamma_range': range(1, 6), 'min_gamma_points': 3})}
+    ctx = {'rigorous': rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3})}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         produced = estimate.estimates([estimate.Part(_rows_plan(), {})], QUANTITIES['mi'], None, ctx,
@@ -648,7 +648,7 @@ def _fit(rungs, **kwargs):
     from neural_mi.analysis.ladder import fit_ladder
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        fit = fit_ladder(rungs, rigorous_settings({'min_gamma_points': kwargs.get('min_gamma_points', 5)}),
+        fit = fit_ladder(rungs, rigorous_settings({'min_fit_points': kwargs.get('min_fit_points', 5)}),
                          "Fit for this call: ")
     return fit, [str(w.message) for w in caught]
 
@@ -659,12 +659,12 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
     the fit reports NaN."""
     nothing = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [0.0, 0.0, 0.0],
                             'curve_diagnosis': ['not resolved'] * 3})
-    fit, messages = _fit(nothing, min_gamma_points=2)
+    fit, messages = _fit(nothing, min_fit_points=2)
     assert fit['mi_corrected'] == 0.0 and fit['is_reliable'] is False
     assert (fit['zero_rungs'], fit['unresolved_rungs']) == (3, 0)
     assert any("every rung of the gamma ladder produced nothing" in m for m in messages)
     unresolved = nothing.assign(train_mi=[0.0, 0.3, 0.2])
-    fit, messages = _fit(unresolved, min_gamma_points=2)
+    fit, messages = _fit(unresolved, min_fit_points=2)
     assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False
     assert (fit['zero_rungs'], fit['unresolved_rungs']) == (1, 2)
     assert any("no value of gamma is left" in m for m in messages)

@@ -269,7 +269,7 @@ class TestConditionalShiftWindowsRigorous:
             warnings.simplefilter('always')
             nmi.conditional_mi(
                 nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
-                rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
+                rigorous=Rigorous(n_chunks=range(1, 4)), window_size=window_size, step_size=window_size,
                 training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False,
                 seed=0)
         msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
@@ -288,7 +288,7 @@ class TestConditionalShiftWindowsRigorous:
         w = x.copy()  # exact copy of X -- zero information beyond X, if aligned
         results = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w),
-            rigorous=Rigorous(gamma_range=range(1, 4)), window_size=window_size, step_size=window_size,
+            rigorous=Rigorous(n_chunks=range(1, 4)), window_size=window_size, step_size=window_size,
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=10, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
@@ -481,7 +481,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=600, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4)), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 
@@ -504,7 +504,7 @@ class TestConditionalShiftingSpikes:
             n_neurons=5, n_windows=400, window_size=0.05, seed=0)
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=400, window_size=0.05, seed=0)
-        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
+        results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), window_size=0.05, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False, batch_size=16), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4)) and np.isfinite(ladder['train_mi']).all()
 

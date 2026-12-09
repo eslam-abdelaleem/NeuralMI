@@ -35,8 +35,8 @@ from neural_mi.training.split import rows_to_fill_a_batch
 # Internal bias-correction helpers
 # ---------------------------------------------------------------------------
 
-def _find_linear_region(group: pd.DataFrame, curvature_t_threshold: float,
-                         min_gamma_points: int) -> Tuple[List[int], bool, Dict[str, float]]:
+def _find_linear_region(group: pd.DataFrame, max_fit_curvature_t: float,
+                         min_fit_points: int) -> Tuple[List[int], bool, Dict[str, float]]:
     """Finds the linear region of the MI vs. gamma plot.
 
     Theory: MI_estimated(N/gamma) ≈ I_true + (a/N) * gamma, so MI is linear
@@ -46,7 +46,7 @@ def _find_linear_region(group: pd.DataFrame, curvature_t_threshold: float,
     statistically distinguishable from zero.
 
     **Why a t-test on the curvature.**  The test is
-    ``|a2| / SE(a2) < curvature_t_threshold``: is the quadratic coefficient
+    ``|a2| / SE(a2) < max_fit_curvature_t``: is the quadratic coefficient
     large compared with its own uncertainty?  Comparing the curvature with the
     slope (``|a2/a1| < delta``) divides by a quantity that goes to zero exactly
     when the data are cleanest. Measured, that ratio declared linearity on
@@ -67,10 +67,10 @@ def _find_linear_region(group: pd.DataFrame, curvature_t_threshold: float,
     converged : bool
         True if the curvature criterion was actually satisfied on the returned
         set.  False means no linear region was found; the returned set is then
-        the smallest the search is permitted to consider (``min_gamma_points``,
+        the smallest the search is permitted to consider (``min_fit_points``,
         or the full set when that is already smaller), and it has *not* been
         validated as linear.  The search never shrinks below
-        ``min_gamma_points``, so a returned set is never smaller than the floor
+        ``min_fit_points``, so a returned set is never smaller than the floor
         purely as an artefact of the search.
     fit_stats : dict
         The quadratic-fit quantities the decision was made on, for the returned
@@ -104,13 +104,13 @@ def _find_linear_region(group: pd.DataFrame, curvature_t_threshold: float,
         t_stat = abs(a2 / se_a2) if se_a2 > 0 else float('inf')
         fit_stats = {'curvature_coefficient': float(a2), 'curvature_se': float(se_a2),
                      'curvature_t': float(t_stat), 'curvature_slope': float(a1)}
-        if t_stat < curvature_t_threshold:
+        if t_stat < max_fit_curvature_t:
             converged = True
             break
         # Stop at the floor instead of stepping past it.  Popping here would
         # return a set one shorter than the minimum, which was never tested for
         # curvature and which the caller's own length check then rejects.
-        if len(gammas_to_fit) <= min_gamma_points:
+        if len(gammas_to_fit) <= min_fit_points:
             break
         gammas_to_fit.pop(-1)
     return gammas_to_fit, converged, fit_stats
@@ -230,8 +230,8 @@ def rungs_left_out(group: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:
     return zero, unresolved
 
 
-def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
-                min_gamma_points: int) -> Tuple[pd.DataFrame, int, int]:
+def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
+                min_fit_points: int) -> Tuple[pd.DataFrame, int, int]:
     """The ladder without the rungs the fit cannot use, and how many of them produced nothing and how
     many did not resolve.
 
@@ -246,10 +246,10 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
     about the dependence, and it would enter the fit anyway: noisy rungs pass
     the curvature test easily, because noise hides curvature. A rung of a
     difference carries its signed measured value otherwise. The fit leaves both
-    kinds out like failed chunks. A gamma that loses ``left_out_share`` or more
+    kinds out like failed chunks. A gamma that loses ``max_failed_fraction`` or more
     of its rungs this way drops out of the fit with the rest of them: its chunks are too
     small for the quantity, and the rungs it keeps are the networks that
-    happened to learn, which tilt the line. ``min_gamma_points`` then decides
+    happened to learn, which tilt the line. ``min_fit_points`` then decides
     whether enough values of gamma remain.
     """
     zero, unresolved = rungs_left_out(group)
@@ -275,28 +275,28 @@ def _drop_rungs(group: pd.DataFrame, where: str, left_out_share: float,
     left_out = zero | unresolved
     per_gamma = left_out.groupby(group['gamma']).agg(['sum', 'count'])
     dropped = [int(g) for g, r in per_gamma.iterrows()
-               if r['sum'] > 0 and r['sum'] >= left_out_share * r['count']]
+               if r['sum'] > 0 and r['sum'] >= max_failed_fraction * r['count']]
     if dropped:
         warnings.warn(
-            f"{where}at gamma={dropped} the rungs left out make up left_out_share={left_out_share:g} or "
+            f"{where}at gamma={dropped} the rungs left out make up max_failed_fraction={max_failed_fraction:g} or "
             f"more of the rungs, so the fit leaves out those values of gamma as well. Their chunks are likely "
             f"too small to estimate this quantity, and the rungs left there would be the networks that "
-            f"happened to learn. The fit is unreliable with fewer than min_gamma_points="
-            f"{min_gamma_points} values of gamma.",
+            f"happened to learn. The fit is unreliable with fewer than min_fit_points="
+            f"{min_fit_points} values of gamma.",
             UserWarning, stacklevel=user_stacklevel()
         )
     return group[~left_out & ~group['gamma'].isin(dropped)], int(zero.sum()), int(unresolved.sum())
 
 
 def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
-                               residual_threshold: float, leverage_threshold: float) -> Dict[str, Any]:
+                               warn_residual_above: float, warn_leverage_above: float) -> Dict[str, Any]:
     """Computes fit diagnostics for the WLS linear extrapolation.
 
     Performs two checks:
 
     Check A, Residual quality: fits the WLS line on the final subset and
     examines externally studentized residuals.  Flags if
-    ``max(|r_i|) > residual_threshold``.  R² is computed and returned for
+    ``max(|r_i|) > warn_residual_above``.  R² is computed and returned for
     transparency but does **not** affect ``fit_quality_warning``: with large N
     the bias across gamma is inherently small (near-flat line) so R² collapses
     toward zero even for a sound fit, making it an unreliable gate here.
@@ -307,7 +307,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
 
     Check B, LOO γ=1 stability: refits WLS excluding all rows where
     ``gamma == 1`` and measures the relative shift in the intercept.  Flags
-    if ``|I_full - I_loo| / (|I_full| + 1e-8) > leverage_threshold``.
+    if ``|I_full - I_loo| / (|I_full| + 1e-8) > warn_leverage_above``.
 
     Parameters
     ----------
@@ -315,9 +315,9 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
         DataFrame with at least 'gamma' and 'train_mi' columns.
     gammas_used : list of int
         The gamma values retained after ``_find_linear_region``.
-    residual_threshold : float
+    warn_residual_above : float
         Maximum allowed absolute externally studentized residual.
-    leverage_threshold : float
+    warn_leverage_above : float
         Maximum allowed relative shift in intercept when γ=1 is left out.
 
     Returns
@@ -358,7 +358,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
         ext_resids = fit_linear.resid / denom
 
     max_abs_residual = float(np.max(np.abs(ext_resids)))
-    fit_quality_warning = (max_abs_residual > residual_threshold)
+    fit_quality_warning = (max_abs_residual > warn_residual_above)
 
     # ------------------------------------------------------------------
     # Check B: LOO γ=1 stability
@@ -378,7 +378,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
             I_loo = fit_loo.params.iloc[0]
             delta_loo = abs(I_full - I_loo) / (abs(I_full) + 1e-8)
             loo_intercept_shift = float(delta_loo)
-            leverage_warning = delta_loo > leverage_threshold
+            leverage_warning = delta_loo > warn_leverage_above
         # else: fewer than 2 points after removing γ=1, skip silently
 
     return {
@@ -442,7 +442,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
             f"of their own ceiling). An extrapolation anchored on saturated "
             f"rungs cannot be trusted. The fitted slope reflects the ceiling "
             f"as much as the true bias. Raise max_eval_rows or narrow "
-            f"gamma_range to leave these out.",
+            f"n_chunks to leave these out.",
             UserWarning, stacklevel=user_stacklevel()
         )
         out['saturated_gammas'] = sorted(saturated_gammas)
@@ -466,15 +466,15 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
     each value of gamma come in every case.
     """
     n_rungs = len(rungs)
-    kept, zero_rungs, unresolved_rungs = _drop_rungs(rungs, where, settings['left_out_share'],
-                                                     settings['min_gamma_points'])
+    kept, zero_rungs, unresolved_rungs = _drop_rungs(rungs, where, settings['max_failed_fraction'],
+                                                     settings['min_fit_points'])
     counts = {'zero_rungs': zero_rungs, 'unresolved_rungs': unresolved_rungs}
     unfittable = _unfittable_ladder(kept, where, zero_rungs == n_rungs)
     if unfittable is not None:
         return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [])}
-    min_gamma_points = settings['min_gamma_points']
+    min_fit_points = settings['min_fit_points']
     gammas_used, linear_region_found, curvature_stats = _find_linear_region(
-        kept, settings['curvature_t_threshold'], min_gamma_points)
+        kept, settings['max_fit_curvature_t'], min_fit_points)
     gammas_used = [int(g) for g in gammas_used]
     try:
         mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
@@ -487,20 +487,20 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
             f"{len(gammas_used)} gamma values and is_reliable is False.",
             UserWarning, stacklevel=user_stacklevel())
         mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
-    diagnostics = _compute_fit_diagnostics(kept, gammas_used, settings['residual_threshold'],
-                                           settings['leverage_threshold'])
+    diagnostics = _compute_fit_diagnostics(kept, gammas_used, settings['warn_residual_above'],
+                                           settings['warn_leverage_above'])
     per_gamma = _compute_per_gamma_diagnostics(kept, gammas_used)
 
-    enough_gamma_points = len(gammas_used) >= min_gamma_points
+    enough_gamma_points = len(gammas_used) >= min_fit_points
     is_reliable = enough_gamma_points and linear_region_found
     if not enough_gamma_points:
         warnings.warn(f"{where}the fit is unreliable, because it uses fewer values of gamma than "
-                      f"min_gamma_points={min_gamma_points} ({gammas_used}).",
+                      f"min_fit_points={min_fit_points} ({gammas_used}).",
                       UserWarning, stacklevel=user_stacklevel())
     elif not linear_region_found:
         warnings.warn(
             f"{where}the fit is unreliable. No linear region was found down to "
-            f"min_gamma_points={min_gamma_points}. The fit uses gamma={gammas_used} without having "
+            f"min_fit_points={min_fit_points}. The fit uses gamma={gammas_used} without having "
             f"satisfied the curvature criterion.",
             UserWarning, stacklevel=user_stacklevel())
     if diagnostics['leverage_warning']:
@@ -538,25 +538,25 @@ class _Chunker:
     chunk of shuffled rows these blocks would be random in time, so held-out rows would lie next to training
     rows. Rows are in time order when their geometry is recorded (:mod:`neural_mi.data.rows`) or when each
     task windows raw streams itself. Other rows are cut in a random order, so that each chunk represents the
-    whole data when the rows are independent. ``temporal_chunking`` overrides the choice for rows that exist
+    whole data when the rows are independent. ``chunk_method`` overrides the choice for rows that exist
     already. On a process that drifts, contiguous chunks at a high gamma sample different stretches of it. The
     spread of the chunks at each gamma (``per_gamma_train_mi_spread``) shows this.
 
     A chunk is the plan of its rows (:meth:`~neural_mi.data.plan.RowPlan.cut`). Every term of its rung reads it.
     """
 
-    def __init__(self, plan: RowPlan, params: Dict[str, Any], *, temporal_chunking: Optional[bool] = None):
+    def __init__(self, plan: RowPlan, params: Dict[str, Any], *, chunk_method: Optional[bool] = None):
         self.plan = plan
         self.n = len(plan)
         raw = plan.route != 'rows'
-        if raw and temporal_chunking is False:
+        if raw and chunk_method is False:
             raise ValueError(
-                "Rigorous(temporal_chunking=False) cannot apply here: each chunk's task windows a raw "
+                "Rigorous(chunk_method=False) cannot apply here: each chunk's task windows a raw "
                 "recording for itself, and a chunk of a recording is a stretch of it. Leave "
-                "temporal_chunking unset."
+                "chunk_method unset."
             )
         in_time = raw or plan.geometry() is not None or rows_in_time(params)
-        self.contiguous = in_time if temporal_chunking is None else bool(temporal_chunking)
+        self.contiguous = in_time if chunk_method is None else bool(chunk_method)
         self.mode = 'contiguous' if self.contiguous else 'permuted'
         self.seed = setting(params, 'random_seed')
         self.reorder(params.get('run_id', 0))
@@ -587,14 +587,14 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
     configs, run_ids = split_grid(grid)
     tasks, ladders = [], []
     for config in configs:
-        chunker = _Chunker(plan, merge_grid_values(params, config), temporal_chunking=settings['temporal_chunking'])
+        chunker = _Chunker(plan, merge_grid_values(params, config), chunk_method=settings['chunk_method'])
         for run_id in run_ids:
             point = {**config, 'run_id': run_id}
             values = {key: point[key] for key in grid or {}}
             repeat = merge_grid_values(params, values)
             chunker.reorder(repeat.get('run_id', 0))
             rungs = []
-            for gamma in settings['gamma_range']:
+            for gamma in settings['n_chunks']:
                 chunks = chunker.chunks(gamma)
                 _warn_if_chunks_small(gamma, chunks, repeat, settings.get('warn_chunk_rows_below'))
                 for c, rows in enumerate(chunks):
@@ -700,19 +700,19 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
             f"fit leaves out the rungs whose held-out curves do not resolve. "
             f"The others can still be noisy, and a straight line through "
             f"noisy rungs still looks straight, so the linearity check cannot "
-            f"catch it. Use a smaller gamma_range or more data. Set "
+            f"catch it. Use a smaller n_chunks or more data. Set "
             f"Rigorous(warn_chunk_rows_below=...) to move this line.",
             UserWarning, stacklevel=user_stacklevel()
         )
 
 
 def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
-    """curvature_t_threshold is positive and confidence_level lies in (0, 1), among the settings of the rigorous
+    """max_fit_curvature_t is positive and confidence_level lies in (0, 1), among the settings of the rigorous
     correction that a call gave."""
-    dt = settings.get('curvature_t_threshold')
+    dt = settings.get('max_fit_curvature_t')
     if dt is not None and (not isinstance(dt, (int, float)) or dt <= 0):
         raise ValueError(
-            f"curvature_t_threshold must be a positive float, got {dt!r}."
+            f"max_fit_curvature_t must be a positive float, got {dt!r}."
         )
     cl = settings.get('confidence_level')
     if cl is not None and (not isinstance(cl, (int, float)) or not (0 < cl < 1)):

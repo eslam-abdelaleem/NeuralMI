@@ -191,8 +191,8 @@ def test_run_rejects_bool_for_int_param(small_data):
 def test_run_validates_the_settings_of_the_correction(small_data):
     """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of a mode."""
     x, y = small_data
-    with pytest.raises(TypeError, match="residual_threshold"):
-        nmi.mi(x, y, rigorous=Rigorous(residual_threshold='bad'), training=Training(max_epochs=1), n_workers=1)
+    with pytest.raises(TypeError, match="warn_residual_above"):
+        nmi.mi(x, y, rigorous=Rigorous(warn_residual_above='bad'), training=Training(max_epochs=1), n_workers=1)
 
 
 def test_run_refuses_a_config_it_does_not_take(small_data):
@@ -213,7 +213,7 @@ def test_the_defaults_of_the_mode_and_of_the_correction_are_filled():
     """apply_defaults fills the settings of the mode from its declaration and those of the correction from
     RIGOROUS_SETTINGS."""
     from neural_mi.defaults import rigorous_settings
-    call = make_call(mode='pairwise', mode_settings={}, rigorous={'min_gamma_points': 3})
+    call = make_call(mode='pairwise', mode_settings={}, rigorous={'min_fit_points': 3})
     ParameterValidator(call).apply_defaults()
     assert call.mode_settings == {'pairs': None}
-    assert call.rigorous == rigorous_settings({'min_gamma_points': 3})
+    assert call.rigorous == rigorous_settings({'min_fit_points': 3})

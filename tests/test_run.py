@@ -228,7 +228,7 @@ def test_rigorous_mode_with_spike_data():
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
     results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
-                          use_random_window_offset=False), rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
+                          use_random_window_offset=False), rigorous=Rigorous(n_chunks=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.mi_estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty

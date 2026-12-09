@@ -185,7 +185,7 @@ class _EmbeddingTracker:
     """The embeddings of the first ``n_rows`` rows at every epoch (``track_embeddings``), for an animation after
     training, and their rotation onto the axes of the cross-covariance of the two sides.
 
-    With ``rotate`` the history is rotated: at every epoch with ``per_epoch`` (``rotated_embeddings_per_epoch``),
+    With ``rotate`` the history is rotated: at every epoch with ``per_epoch`` (``rotate_each_epoch``),
     else once, with the rotation of the best epoch applied to every epoch, so that the axes stay the same across
     epochs. ``matrices`` also returns the rotations (``return_rotation_matrices``). ``whitening`` normalises the
     embeddings before the rotation (:func:`neural_mi.training.spectrum.cross_covariance_svd`).
@@ -226,7 +226,7 @@ class _EmbeddingTracker:
         # about a rotation setting that nothing uses. A critic without an embedding of each side has none to track,
         # which analysis/task.py says before it trains.
         return cls(n_tracked, batch_size, bool(setting(settings, 'return_rotated_embeddings')),
-                   setting(settings, 'rotated_embeddings_per_epoch'), setting(settings, 'return_rotation_matrices'),
+                   setting(settings, 'rotate_each_epoch'), setting(settings, 'return_rotation_matrices'),
                    whitening)
 
     def record(self, model: nn.Module, x_source, y_source, device: torch.device) -> None:
@@ -436,8 +436,8 @@ class Trainer:
         (``max_epochs``, ``batch_size``, ``patience``, ``min_improvement_fraction`` and ``use_random_window_offset``), of the evaluation
         (``max_eval_rows``, ``train_eval_rows``, ``test_eval_rows`` and ``track_train_mi``), of the reported
         epoch (``epoch_selection_method``, ``peak_fraction``, ``curve_smoothing_sigma``, ``curve_median_window`` and the thresholds of
-        ``CURVE_SETTINGS``), of the embeddings (``track_spectral_history``, ``track_embeddings``,
-        ``return_rotated_embeddings``, ``rotated_embeddings_per_epoch`` and ``return_rotation_matrices``) and of
+        ``CURVE_SETTINGS``), of the embeddings (``track_embedding_spectrum``, ``track_embeddings``,
+        ``return_rotated_embeddings``, ``rotate_each_epoch`` and ``return_rotation_matrices``) and of
         the report (``output_units``, ``verbose`` and ``show_progress``). The geometry of the rows comes from the
         settings as well (:func:`neural_mi.data.rows.row_geometry`). With it the split warns when a training row
         and a held-out row share samples.
@@ -460,7 +460,7 @@ class Trainer:
         curve_smoothing_sigma = setting(settings, 'curve_smoothing_sigma')
         curve_median_window = setting(settings, 'curve_median_window')
         max_eval_rows = setting(settings, 'max_eval_rows')
-        track_spectral_history = setting(settings, 'track_spectral_history')
+        track_embedding_spectrum = setting(settings, 'track_embedding_spectrum')
         max_nan_epochs = setting(settings, 'max_nan_epochs')
         output_units = setting(settings, 'output_units')
         verbose = setting(settings, 'verbose')
@@ -540,7 +540,7 @@ class Trainer:
                     train_history.append(self.evaluate(_index_batch(x_source, curve_eval),
                                                        y_source[curve_eval, ...], max_eval_rows))
                 # Per-epoch spectral history if requested (can be expensive, so optional)
-                if track_spectral_history:
+                if track_embedding_spectrum:
                     metrics_tracked.append(self._extract_spectral_metrics(_index_batch(x_source, train_eval),
                                                                           y_source[train_eval, ...]))
                 if tracker is not None:
@@ -601,7 +601,7 @@ class Trainer:
         results, read_ep = diagnose(reading, counts, settings, output_units, nats_to_bits, self.log_n_ceiling)
         if curve_rows is not None:
             results['train_mi_history'] = train_history
-        if track_spectral_history:
+        if track_embedding_spectrum:
             results['spectral_metrics_history'] = metrics_tracked
         if tracker is not None:
             results.update(tracker.results(reading.best_epoch))
@@ -611,7 +611,7 @@ class Trainer:
         # 5. Final spectral metrics (pr_eig, pr_singular, spectrum) of the network
         # that gives the reported estimate: at the conservative epoch when
         # peak_fraction chose one, else at the best epoch. They are independent of
-        # track_spectral_history above and need a critic that embeds each side.
+        # track_embedding_spectrum above and need a critic that embeds each side.
         # The concat critic has no embeddings to take a spectrum of.
         if embeds_each_side(self.model):
             if read_ep != reading.best_epoch:

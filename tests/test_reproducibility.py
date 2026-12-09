@@ -88,7 +88,7 @@ class TestRigorousModeReproducibility:
 
         def run_once():
             result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
-                            rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2), seed=11,
+                            rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2), seed=11,
                             n_workers=1, show_progress=False)
             return result.details[0]['trainings']['train_mi'].tolist()
 
@@ -97,7 +97,7 @@ class TestRigorousModeReproducibility:
     def test_role_does_not_leak_into_rigorous_dataframe(self):
         x, y = _make_data(n=400)
         result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
-                        rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2), seed=11, n_workers=1,
+                        rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2), seed=11, n_workers=1,
                         show_progress=False)
         assert '_role' not in result.runs.columns
         assert '_role' not in result.dataframe.columns

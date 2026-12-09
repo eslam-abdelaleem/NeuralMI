@@ -72,7 +72,7 @@ def test_every_lag_has_its_own_ladder(streams):
     x, _, y, _ = streams
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.mi(x, y, lag=[0, 1], rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2), **_FAST)
+        result = nmi.mi(x, y, lag=[0, 1], rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2), **_FAST)
     assert result.runs['lag'].tolist() == [0, 1]
     assert all(c in result.runs.columns for c in ('is_reliable', 'mi_error'))
     assert sorted(result.details) == [0, 1]
@@ -87,7 +87,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     assert networks_of('estimate', None, {'rigorous': True}) == (55, True)
     assert networks_of('estimate', None, {'rigorous': True}, n_terms=2) == (110, True)
     assert networks_of('estimate', {'lag': list(range(-10, 11))}, {'rigorous': True}) == (1155, True)
-    assert networks_of('estimate', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True},
+    assert networks_of('estimate', None, {'rigorous': True, 'n_chunks': range(1, 4), 'bidirectional': True},
                        n_terms=2) == (24, True)
     assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)
@@ -113,7 +113,7 @@ def corrected():
     rng = np.random.default_rng(1)
     x = rng.standard_normal((400, 2)).astype(np.float32)
     y = (np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((400, 2))).astype(np.float32)
-    ladder = nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2)
+    ladder = nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         lag = nmi.mi(x, y, lag=[0, 1], rigorous=ladder, **_FAST)

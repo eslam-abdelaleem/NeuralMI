@@ -70,11 +70,11 @@ class SpikeWindowDataset(TemporalWindowDataset):
         ----------
         stream : Stream
             The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its
-            data holds one array of spike times for each neuron. The windower reads ``no_spike_value``,
-            ``exclude_bursty_neurons``, ``burst_threshold_multiplier``, ``max_spikes_per_window``,
+            data holds one array of spike times for each neuron. The windower reads ``padding_value``,
+            ``drop_bursty_neurons``, ``burst_factor``, ``max_spikes_per_window``,
             ``n_seconds``, ``drop_empty_windows`` and ``start_pad_fraction`` (``reference/PARAMETERS.md``).
             A slot holds the time of its spike since the start of the window plus ``start_pad_fraction``
-            of the window. A slot without a spike holds ``no_spike_value``.
+            of the window. A slot without a spike holds ``padding_value``.
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
@@ -93,9 +93,9 @@ class SpikeWindowDataset(TemporalWindowDataset):
                 )
                 self.data_orig[i] = np.sort(st)
         self.drop_empty_windows = settings['drop_empty_windows']
-        self.no_spike_value = settings['no_spike_value']
-        self.exclude_bursty_neurons = settings['exclude_bursty_neurons']
-        self.burst_threshold_multiplier = settings['burst_threshold_multiplier']
+        self.padding_value = settings['padding_value']
+        self.drop_bursty_neurons = settings['drop_bursty_neurons']
+        self.burst_factor = settings['burst_factor']
         self._excluded_neurons = []
         self._max_spikes_cap = settings['max_spikes_per_window']
         self._n_seconds = settings['n_seconds']
@@ -114,15 +114,15 @@ class SpikeWindowDataset(TemporalWindowDataset):
         ])
         median_max = np.median(per_neuron_max)
 
-        if self.exclude_bursty_neurons and median_max > 0:
-            threshold = self.burst_threshold_multiplier * median_max
+        if self.drop_bursty_neurons and median_max > 0:
+            threshold = self.burst_factor * median_max
             bursty = np.where(per_neuron_max > threshold)[0]
             if len(bursty) > 0:
                 self._excluded_neurons = bursty.tolist()
                 logger.info(
                     f"Excluding {len(bursty)} bursty neuron(s) "
                     f"(indices: {bursty.tolist()}) whose peak spike count "
-                    f"exceeds {self.burst_threshold_multiplier}x the median "
+                    f"exceeds {self.burst_factor}x the median "
                     f"({median_max:.1f}). Remaining neurons: "
                     f"{len(self.data_orig) - len(bursty)}."
                 )
@@ -145,12 +145,12 @@ class SpikeWindowDataset(TemporalWindowDataset):
                 )
             self.max_samples_per_window = min(self.max_samples_per_window, capped)
 
-        if median_max > 0 and self.max_samples_per_window > self.burst_threshold_multiplier * median_max:
+        if median_max > 0 and self.max_samples_per_window > self.burst_factor * median_max:
             worst_neuron = int(np.argmax(per_neuron_max))
             warnings.warn(
                 f"Spike tensor allocation dominated by burst: neuron {worst_neuron} "
                 f"has peak {self.max_samples_per_window} spikes per window against a median of "
-                f"{median_max:.1f}. Consider exclude_bursty_neurons=True.",
+                f"{median_max:.1f}. Consider drop_bursty_neurons=True.",
                 UserWarning, stacklevel=user_stacklevel()
             )
 
@@ -197,7 +197,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
 
         # Preallocate
         data_shape = (n_windows, len(self.data_orig), self.max_samples_per_window)
-        data = np.full(data_shape, self.no_spike_value, dtype=np.float32)
+        data = np.full(data_shape, self.padding_value, dtype=np.float32)
         self._cached_window_inds = []
         # The stored spikes of each window, and those of them that equal the padding value: a spike at the
         # start of its window without a pad, which the estimate reads as no spike.
@@ -210,7 +210,7 @@ class SpikeWindowDataset(TemporalWindowDataset):
             stored = (since_start + pad).astype(np.float32)
             data[window, i, place] = stored
             np.add.at(self._stored_per_window, window, 1)
-            np.add.at(self._empty_per_window, window[stored == np.float32(self.no_spike_value)], 1)
+            np.add.at(self._empty_per_window, window[stored == np.float32(self.padding_value)], 1)
             self._cached_window_inds.append(np.unique(window))
 
         # Convert to tensor on data_device.

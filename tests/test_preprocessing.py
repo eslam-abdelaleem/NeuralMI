@@ -164,7 +164,7 @@ class TestThroughTheCalls:
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
-        result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_width=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
+        result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
@@ -248,8 +248,8 @@ class TestTheRowsPartOfTheCheck:
         assert not self._spike_call({'window_size': 0.01}, input_scaling='auto')
 
     def test_rates_from_fine_bins_warn_and_name_the_counts(self):
-        messages = self._spike_call({'window_size': 0.1, 'bin_size': 0.001, 'normalize_bins': True})
-        assert messages and 'normalize_bins=False keeps the counts' in messages[0]
+        messages = self._spike_call({'window_size': 0.1, 'bin_size': 0.001, 'convert_counts_to_rates': True})
+        assert messages and 'convert_counts_to_rates=False keeps the counts' in messages[0]
 
     def test_rows_the_tasks_cut_are_checked_too(self, caplog):
         """With use_random_window_offset on, the default, each task cuts and moves its own rows. The check reads the
@@ -273,7 +273,7 @@ class TestTheCheckOnLargeStreams:
         finite, mean, std = _channel_moments(x, 40)
         assert finite.all() and np.allclose(mean, x.mean(axis=0)) and np.allclose(std, x.std(axis=0))
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
-                              preprocessing=nmi.Preprocessing(check_rows=40))
+                              preprocessing=nmi.Preprocessing(check_rows_at_once=40))
         assert not any('constant channel' in m for m in messages)
         x[90, 0] = np.inf                     # in the last stretch
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False)
@@ -287,16 +287,16 @@ class TestTheCheckSettings:
     def test_scale_band(self):
         x = np.random.default_rng(21).standard_normal((200, 2)) * 30
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False)
-        assert any('Preprocessing(scale_band=10)' in m for m in messages)
+        assert any('Preprocessing(warn_scale_factor_above=10)' in m for m in messages)
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
-                              preprocessing=nmi.Preprocessing(scale_band=100))
+                              preprocessing=nmi.Preprocessing(warn_scale_factor_above=100))
         assert not any('typical scale' in m for m in messages)
 
     def test_predicted_share(self, caplog):
         x = _ar2()
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             check_streams({'x': x, 'y': x}, {}, quantity="mode='transfer'", rate=True,
-                          preprocessing=nmi.Preprocessing(predicted_share=1.0))
+                          preprocessing=nmi.Preprocessing(warn_predictable_fraction_above=1.0))
         assert 'own past predicts up to' in caplog.text and "Preprocessing(time='ar')" not in caplog.text
 
     def test_sample_rows(self):
@@ -307,18 +307,18 @@ class TestTheCheckSettings:
         unscaled = {'input_scaling': 'none'}
         scales = _encoders_scale(unscaled, {'x': 'spike'})
         _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, {'x': 'spike'}, encoder_scales=scales)
-        _, first = _caught(_report_rows, 1000, 'windows', {'sample_rows': 10, **unscaled}, rows, {'x': 'spike'},
+        _, first = _caught(_report_rows, 1000, 'windows', {'check_first_rows': 10, **unscaled}, rows, {'x': 'spike'},
                            encoder_scales=scales)
         assert not any('typical scale' in m for m in every)
-        assert any('typical scale' in m and 'Preprocessing(scale_band=10)' in m for m in first)
+        assert any('typical scale' in m and 'Preprocessing(warn_scale_factor_above=10)' in m for m in first)
 
     def test_they_reach_the_check_through_run_and_change_no_stream(self):
-        """With the encoders' scaling off, the stream's scale warns, and a wider scale_band silences it."""
+        """With the encoders' scaling off, the stream's scale warns, and a wider warn_scale_factor_above silences it."""
         x = np.random.default_rng(22).standard_normal((300, 2)).astype(np.float32) * 30
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
                       training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         _, plain = _caught(nmi.mi, x, x, **kwargs)
-        result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
+        result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(warn_scale_factor_above=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
         assert not result.params.get('preprocessing')
 
@@ -327,7 +327,7 @@ class TestTheCheckSettings:
         kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, input_scaling='none'),
                       training=nmi.Training(max_epochs=1), show_progress=False)
         _, plain = _caught(nmi.mi, x, x, window_size=1, **kwargs)
-        _, wide = _caught(nmi.mi, x, x, window_size=1, preprocessing=nmi.Preprocessing(scale_band=100), **kwargs)
+        _, wide = _caught(nmi.mi, x, x, window_size=1, preprocessing=nmi.Preprocessing(warn_scale_factor_above=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
 
 
@@ -357,40 +357,40 @@ class TestTheChecksOfInputScaling:
         assert any('typical scale of' in m and "Model(input_scaling='auto'), the default, centres and scales" in m
                    for m in messages)
         messages = self._messages(x + 300, scaled=False)
-        assert any('typical mean of' in m and 'Preprocessing(scale_band=10)' in m for m in messages)
+        assert any('typical mean of' in m and 'Preprocessing(warn_scale_factor_above=10)' in m for m in messages)
 
     def test_channel_scales_that_spread_widely(self):
         x = np.random.default_rng(32).standard_normal((300, 3)) * [1.0, 1.0, 30.0]
         scaled = [m for m in self._messages(x) if 'span a factor of' in m]
-        assert scaled and 'Preprocessing(spread_band=10)' in scaled[0] and 'same weight' in scaled[0]
+        assert scaled and 'Preprocessing(warn_scale_spread_above=10)' in scaled[0] and 'same weight' in scaled[0]
         assert "Model(input_scaling='none') keeps the channels' relative scales" in scaled[0]
         kept = [m for m in self._messages(x, scaled=False) if 'span a factor of' in m]
         assert kept and 'loudest' in kept[0] and "Model(input_scaling='auto'), the default, scales each" in kept[0]
         assert 'quiet because it carries little' in kept[0]
-        assert not any('span a factor of' in m for m in self._messages(x, spread_band=100.0))
+        assert not any('span a factor of' in m for m in self._messages(x, warn_scale_spread_above=100.0))
 
     def test_a_mean_too_far_from_zero_for_single_precision(self):
         x = np.random.default_rng(33).standard_normal((300, 2))
         x[:, 1] += 1e7
         messages = [m for m in self._messages(x) if 'single precision' in m]
-        assert messages and messages[0].startswith('Channel 1 of x') and 'Preprocessing(offset_band=100000)' in messages[0]
-        assert not any('single precision' in m for m in self._messages(x, offset_band=1e8))
+        assert messages and messages[0].startswith('Channel 1 of x') and 'Preprocessing(warn_offset_above=100000)' in messages[0]
+        assert not any('single precision' in m for m in self._messages(x, warn_offset_above=1e8))
 
     def test_mostly_one_value_warns_when_the_stream_is_scaled(self):
         x = np.random.default_rng(34).standard_normal((400, 2))
         x[:380, 0] = 0.0                                     # padded or sparse: 95% zeros
         messages = [m for m in self._messages(x) if 'one repeated value' in m]
-        assert messages and messages[0].startswith('In channel 0 of x') and 'tie_share=0.9' in messages[0]
+        assert messages and messages[0].startswith('In channel 0 of x') and 'warn_constant_fraction_above=0.9' in messages[0]
         assert not any('one repeated value' in m for m in self._messages(x, scaled=False))
-        assert not any('one repeated value' in m for m in self._messages(x, tie_share=0.99))
+        assert not any('one repeated value' in m for m in self._messages(x, warn_constant_fraction_above=0.99))
 
     def test_heavy_tails_suggest_the_copula(self):
         rng = np.random.default_rng(35)
         heavy = [m for m in self._messages(np.exp(1.5 * rng.standard_normal((2000, 2)))) if 'heavy tails' in m]
-        assert heavy and "Preprocessing(channel='copula')" in heavy[0] and 'tail_band=1.5' in heavy[0]
+        assert heavy and "Preprocessing(channel='copula')" in heavy[0] and 'warn_heavy_tail_above=1.5' in heavy[0]
         assert not any('heavy tails' in m for m in self._messages(rng.standard_normal((2000, 2))))
         assert not any('heavy tails' in m for m in self._messages(np.exp(1.5 * rng.standard_normal((2000, 2))),
-                                                                  tail_band=10.0))
+                                                                  warn_heavy_tail_above=10.0))
 
     def test_a_channel_transform_settles_what_it_transforms(self):
         """The check reads the streams after Preprocessing, so a copula leaves no heavy tail to warn about."""

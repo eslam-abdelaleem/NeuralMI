@@ -849,7 +849,7 @@ class DeepSets(BaseEmbedding):
     norm_layer : {None, 'batch', 'layer'}, optional
         Normalisation in the hidden layer of ``rho``, before its activation.
         ``None`` (default) adds none.
-    no_spike_value : float, optional
+    padding_value : float, optional
         The padding sentinel to mask out, matching the value the spike
         processor used. Defaults to 0.0.
     """
@@ -858,10 +858,10 @@ class DeepSets(BaseEmbedding):
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int,
                  n_layers: int = default_of('n_layers'), bias: bool = default_of('bias'),
-                 no_spike_value: float = 0.0, activation: str = default_of('activation'),
+                 padding_value: float = 0.0, activation: str = default_of('activation'),
                  norm_layer: Optional[str] = None):
         super().__init__()
-        self.no_spike_value = float(no_spike_value)
+        self.padding_value = float(padding_value)
         if isinstance(hidden_dim, (list, tuple)):
             raise ValueError(
                 f"DeepSets takes one hidden width, and hidden_dim is the list {list(hidden_dim)}. Pass an int."
@@ -885,7 +885,7 @@ class DeepSets(BaseEmbedding):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (batch, n_neurons, max_slots)
-        mask = (x != self.no_spike_value).to(x.dtype).unsqueeze(-1)
+        mask = (x != self.padding_value).to(x.dtype).unsqueeze(-1)
         h = self.phi(x.unsqueeze(-1))          # (batch, neurons, slots, width)
         h = (h * mask).sum(dim=2)              # masked sum over slots
         return self.rho(h.flatten(1))

@@ -127,7 +127,7 @@ def test_a_larger_gap_multiple_keeps_a_window_across_one_missing_sample(caplog):
     windows = {}
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         for gap in (1.5, 2.5):
-            built = create_dataset(nmi.Continuous(np.arange(199.0)[:, None], timestamps=stamps, gap_multiple=gap), window_size=10.0, step_size=1.0)
+            built = create_dataset(nmi.Continuous(np.arange(199.0)[:, None], timestamps=stamps, gap_factor=gap), window_size=10.0, step_size=1.0)
             windows[gap] = built.x_data[:, 0, :].numpy()
     crossing = [int(np.sum((w[:, 0] < 100) & (w[:, -1] >= 100))) for w in (windows[1.5], windows[2.5])]
     assert crossing[0] == 0 and crossing[1] > 0
@@ -157,14 +157,14 @@ def test_rows_one_sample_apart_move_to_the_next_sample_above_half_a_period():
 # The review of phase W (W-13 h2) --------------------------------------------------------------------------------
 
 def test_a_start_on_a_sample_reads_it_when_samples_are_missing_inside_a_stretch():
-    """gap_multiple=2.5 keeps single missing samples inside a stretch. The clock of the stretch counts them, so a
+    """gap_factor=2.5 keeps single missing samples inside a stretch. The clock of the stretch counts them, so a
     window that starts on a recorded sample still reads that sample."""
     rng = np.random.default_rng(5)
     n = 6000
     keep = np.ones(n, dtype=bool)
     keep[rng.choice(np.arange(5, n - 5), 150, replace=False)] = False
     stamps = (np.arange(n) / 100.0)[keep]
-    built = create_dataset(nmi.Continuous(np.arange(n, dtype=float)[keep][:, None], timestamps=stamps, gap_multiple=2.5), window_size=0.1, step_size=0.1)
+    built = create_dataset(nmi.Continuous(np.arange(n, dtype=float)[keep][:, None], timestamps=stamps, gap_factor=2.5), window_size=0.1, step_size=0.1)
     starts = np.rint(np.asarray(built.window_times) * 100.0).astype(int)
     on_sample = keep[starts]
     np.testing.assert_array_equal(built.x_data[:, 0, 0].numpy()[on_sample], starts[on_sample])
@@ -194,7 +194,7 @@ def test_the_clock_of_a_stretch_keeps_its_precision_for_epoch_time_stamps():
 def test_a_stream_with_a_sample_rate_and_a_missing_sample_takes_the_grid_route():
     stamps = np.delete(np.arange(2000) / 100.0, [500, 900])
     for gap in (1.5, 2.5):
-        settings = {'window_size': 0.1, 'sample_rate': 100.0, 'gap_multiple': gap}
+        settings = {'window_size': 0.1, 'sample_rate': 100.0, 'gap_factor': gap}
         assert stream_period(settings, stamps) is None
     assert stream_period({'window_size': 0.1, 'sample_rate': 100.0}, np.arange(2000) / 100.0) == 0.01
 
@@ -220,7 +220,7 @@ def test_a_chunk_reads_the_rows_of_the_whole_when_windows_reach_across_missing_s
     plan = RowPlan(OrderedDict(
         x=_stream(np.arange(1500) / 25.0, window_size=0.5, step_size=0.5),
         y=_stream(stamps, np.arange(n, dtype=float)[keep][:, None], window_size=0.5, step_size=0.5,
-                  gap_multiple=2.5)))
+                  gap_factor=2.5)))
     whole = plan.rows()['windows']['y'].numpy()
     for lo in range(0, len(whole) - 30, 10):
         np.testing.assert_array_equal(plan.cut(np.arange(lo, lo + 30)).rows()['windows']['y'].numpy(),

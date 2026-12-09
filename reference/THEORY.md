@@ -324,9 +324,9 @@ The relation is only approximately linear, because at large $\gamma$ the chunks
 are so small that finite-sample effects and under-fitted networks make it curve.
 The fit therefore starts from a quadratic in $\gamma$ and drops the largest
 values of $\gamma$ until the quadratic term's t-statistic
-$|a_2| / \mathrm{SE}(a_2)$ falls below `curvature_t_threshold` (default 2.0,
+$|a_2| / \mathrm{SE}(a_2)$ falls below `max_fit_curvature_t` (default 2.0,
 roughly the 5% two-sided level). The remaining points give the final regression.
-A search that reaches `min_gamma_points` with the trend still curved stops there
+A search that reaches `min_fit_points` with the trend still curved stops there
 and sets `linear_region_found` to `False`.
 
 The fit leaves out a rung reported as 0, that is, a chunk whose networks learned
@@ -345,16 +345,16 @@ checked, since a smaller term may be unresolved simply because its true value is
 zero. A rung of a difference enters the fit with its signed measured value, even
 when this value is negative, because leaving out the negative rungs of a small
 difference would push its fit up. A value of $\gamma$ that loses
-`left_out_share` or more of its rungs for either reason is dropped together with
+`max_failed_fraction` or more of its rungs for either reason is dropped together with
 its remaining rungs. Its chunks are too small for the quantity, so the rungs
 that it keeps come from the networks that happened to learn. Their values are
-too high for their chunk size and would tilt the line. `min_gamma_points` then
+too high for their chunk size and would tilt the line. `min_fit_points` then
 sets how many values of $\gamma$ must remain. The fit warns about both kinds of
 left-out rung and about every value of $\gamma$ that it drops. A ladder with
 fewer than two values of $\gamma$ left reports NaN, or 0 when every rung
 produced nothing.
 
-A fit is reliable when it used at least `min_gamma_points` values of $\gamma$, found a linear region and does not move by more than `leverage_threshold` when the $\gamma = 1$ points are left out. For plain MI, it must also use no $\gamma$ whose estimates are at their ceiling. The leave-one-out check tests whether the extrapolation depends on the full-data anchor, independently of the scale of the estimates. $R^2$ and the studentised residuals depend on that scale and behave badly under this weighted fit, so they are reported beside the fit but do not enter the test of reliability. With many samples, the estimates at different values of $\gamma$ lie close together. The total variance is then small, so $R^2 = 1 - SS_\text{res}/SS_\text{tot}$ becomes small as well. The rungs at small $\gamma$ have little noise and dominate the mean squared error. Those at large $\gamma$ are noisier by construction and have a large residual ratio $e_i/s$ even when the fit is valid.
+A fit is reliable when it used at least `min_fit_points` values of $\gamma$, found a linear region and does not move by more than `warn_leverage_above` when the $\gamma = 1$ points are left out. For plain MI, it must also use no $\gamma$ whose estimates are at their ceiling. The leave-one-out check tests whether the extrapolation depends on the full-data anchor, independently of the scale of the estimates. $R^2$ and the studentised residuals depend on that scale and behave badly under this weighted fit, so they are reported beside the fit but do not enter the test of reliability. With many samples, the estimates at different values of $\gamma$ lie close together. The total variance is then small, so $R^2 = 1 - SS_\text{res}/SS_\text{tot}$ becomes small as well. The rungs at small $\gamma$ have little noise and dominate the mean squared error. Those at large $\gamma$ are noisier by construction and have a large residual ratio $e_i/s$ even when the fit is valid.
 
 The extrapolation removes the part of the bias that changes with the sample
 size. Bias that is the same at every chunk size stays in the intercept. A flat

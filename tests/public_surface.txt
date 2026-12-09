@@ -342,7 +342,7 @@ functions
     y
     *
     history_window
-    half_width
+    half_window_x
     stride=1
     rigorous=False
     permutation=False
@@ -453,15 +453,15 @@ dataclasses
     min_coverage_fraction=None
     sample_rate=None
     encoding=None
-    max_encoding_width=None
+    warn_encoding_width_above=None
     channel_names=None
   Continuous
     data
     timestamps=None
     sample_rate=None
-    period_tolerance=None
-    gap_multiple=None
-    bridged_share=None
+    warn_period_deviation_above=None
+    gap_factor=None
+    warn_bridged_fraction_above=None
     channel_names=None
     interpolation_method=None
   Estimator
@@ -534,12 +534,12 @@ dataclasses
     decoder_output_activation_y=None
   Output
     units=None
-    track_spectral_history=None
+    track_embedding_spectrum=None
     return_embeddings=None
     track_embeddings=None
     return_rotated_embeddings=None
     whitening=None
-    rotated_embeddings_per_epoch=None
+    rotate_each_epoch=None
     return_rotation_matrices=None
     track_train_mi=None
     save_best_model_path=None
@@ -551,14 +551,14 @@ dataclasses
   Preprocessing
     channel=None
     time=None
-    scale_band=None
-    predicted_share=None
-    check_rows=None
-    sample_rows=None
-    spread_band=None
-    offset_band=None
-    tail_band=None
-    tie_share=None
+    warn_scale_factor_above=None
+    warn_predictable_fraction_above=None
+    check_rows_at_once=None
+    check_first_rows=None
+    warn_scale_spread_above=None
+    warn_offset_above=None
+    warn_heavy_tail_above=None
+    warn_constant_fraction_above=None
   Results
     params=dict()
     mi_estimate=None
@@ -567,25 +567,25 @@ dataclasses
     details=dict()
     view=dict()
   Rigorous
-    gamma_range=None
-    curvature_t_threshold=None
-    min_gamma_points=None
+    n_chunks=None
+    max_fit_curvature_t=None
+    min_fit_points=None
     confidence_level=None
-    residual_threshold=None
-    leverage_threshold=None
-    left_out_share=None
-    temporal_chunking=None
+    warn_residual_above=None
+    warn_leverage_above=None
+    max_failed_fraction=None
+    chunk_method=None
     warn_chunk_rows_below=None
   Spikes
     data
     bin_size=None
-    normalize_bins=None
+    convert_counts_to_rates=None
     max_spikes_per_window=None
-    no_spike_value=None
+    padding_value=None
     n_seconds=None
     drop_empty_windows=None
-    exclude_bursty_neurons=None
-    burst_threshold_multiplier=None
+    drop_bursty_neurons=None
+    burst_factor=None
     warn_window_start_spike_fraction_above=None
     start_pad_fraction=None
     channel_names=None

@@ -65,7 +65,7 @@ def test_a_call_that_drops_a_fifth_of_its_windows_writes_one_line_and_no_warning
     x, t_x, y, t_y = _pair(broken=(0,))
     result, dropped, lines = _run(x, t_x, y, t_y)
     assert not dropped and len(lines) == 1
-    assert re.search(r"Stream 'y' has a pause longer than 1.5 sample periods \(gap_multiple\) inside \d+ of them",
+    assert re.search(r"Stream 'y' has a pause longer than 1.5 sample periods \(gap_factor\) inside \d+ of them",
                      lines[0])
     assert result.runs['window_retention'].iloc[0] == pytest.approx(0.8, abs=0.01)
 
@@ -75,7 +75,7 @@ def test_a_call_that_keeps_fewer_than_half_warns_once_with_the_remedy(n_workers)
     x, t_x, y, t_y = _pair(broken=(0, 1, 2))
     _, dropped, _ = _run(x, t_x, y, t_y, n_workers=n_workers)
     assert len(dropped) == 1
-    assert "nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5) keeps" in dropped[0]
+    assert "nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5) keeps" in dropped[0]
     assert dropped[0].endswith("Change the threshold of this warning with "
                                "Evaluation(warn_retained_window_fraction_below=...).")
 
@@ -89,8 +89,8 @@ def test_a_lower_threshold_keeps_a_drop_of_sixty_percent_in_the_log():
 def test_the_call_that_the_warning_writes_keeps_the_windows_that_it_gives():
     x, t_x, y, t_y = _pair(broken=(0, 1, 2))
     _, dropped, _ = _run(x, t_x, y, t_y)
-    promised = int(re.search(r"gap_multiple=2.5\) keeps (\d+) of the (\d+) windows", dropped[0]).group(1))
-    result, _, _ = _run(x, t_x, y, t_y, interpolation_method='linear', gap_multiple=2.5)
+    promised = int(re.search(r"gap_factor=2.5\) keeps (\d+) of the (\d+) windows", dropped[0]).group(1))
+    result, _, _ = _run(x, t_x, y, t_y, interpolation_method='linear', gap_factor=2.5)
     assert int(result.runs['n_windows_retained'].iloc[0]) == promised
 
 
@@ -158,7 +158,7 @@ def test_a_quantity_over_time_with_filled_rows_hears_that_they_change_the_quanti
         logger.removeHandler(handler)
         logger.setLevel(level)
     message = next(r.getMessage() for r in records if 'rows were dropped (' in r.getMessage())
-    assert "nmi.Continuous(x, interpolation_method='linear', gap_multiple=2.5) keeps" in message
+    assert "nmi.Continuous(x, interpolation_method='linear', gap_factor=2.5) keeps" in message
     assert 'A filled row changes a quantity over time.' in message
 
 
@@ -201,7 +201,7 @@ def test_a_time_filter_makes_the_count_of_the_remedy_of_a_quantity_over_time_an_
         x[i, 0] = 0.8 * x[i - 1, 0] + noise[i]
     message = _logged_message(lambda: nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), history_window=3, preprocessing=nmi.Preprocessing(time='ar'), estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False),
         'rows were dropped (')
-    assert "nmi.Continuous(x, interpolation_method='linear', gap_multiple=2.5) keeps about" in message
+    assert "nmi.Continuous(x, interpolation_method='linear', gap_factor=2.5) keeps about" in message
 
 
 def test_the_small_sample_warning_names_the_remedy_of_every_cause():

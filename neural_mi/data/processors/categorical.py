@@ -63,16 +63,16 @@ def relabel_categorical_data(data) -> np.ndarray:
     return np.asarray(arr, dtype=np.int32)
 
 
-def warn_if_encoding_is_wide(n_categories: int, samples: int, max_encoding_width: int) -> None:
-    """Warn when ``encoding='full_trajectory'`` gives a window more columns than ``max_encoding_width``. The
+def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int) -> None:
+    """Warn when ``encoding='full_trajectory'`` gives a window more columns than ``warn_encoding_width_above``. The
     window has one column for each category and sample. Both routes of a row plan call it."""
     width = n_categories * samples
-    if width > max_encoding_width:
+    if width > warn_encoding_width_above:
         warnings.warn(
             f"CategoricalWindowDataset: encoding='full_trajectory' will produce "
             f"a {width}-dimensional input per window "
             f"({n_categories} categories × ~{samples} timesteps), which is wider than "
-            f"max_encoding_width={max_encoding_width}. "
+            f"warn_encoding_width_above={warn_encoding_width_above}. "
             f"Consider encoding='majority_vote' for large windows.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -119,7 +119,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             data has the shape ``(n_timepoints, n_channels)`` and holds integer labels. Other values are mapped
             to consecutive integers. Its time vector holds the stamp of each sample. Without one, the stamps
             come from ``sample_rate`` or are the sample numbers. The windower reads ``min_coverage_fraction``,
-            ``encoding``, ``sample_rate`` and ``max_encoding_width`` (``reference/PARAMETERS.md``).
+            ``encoding``, ``sample_rate`` and ``warn_encoding_width_above`` (``reference/PARAMETERS.md``).
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
         device : str, optional
@@ -143,7 +143,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         # known once a window manager sets the window, so move_data_to_windows checks it.
         self.encoding = settings['encoding']
         self.n_categories = self.data_orig.max() + 1
-        self.max_encoding_width = settings['max_encoding_width']
+        self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
 
         # Process data if window manager is available
@@ -168,7 +168,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         by_slot = self.encoding == 'full_trajectory'
         if by_slot:
             warn_if_encoding_is_wide(self.n_categories, samples_in(self.window_manager.window_size, self.period),
-                                     self.max_encoding_width)
+                                     self.warn_encoding_width_above)
         labels, self._window_counts = self._window_labels(by_slot)
         self.data = encode_categories(torch.as_tensor(labels), self.n_categories,
                                       self.encoding).to(self.data_device)

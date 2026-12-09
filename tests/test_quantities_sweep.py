@@ -86,25 +86,25 @@ class TestMiRateSweepsEitherWindow:
 
     def test_sweeping_the_history_records_the_fixed_half_width(self):
         x, y = self._pair()
-        r = q.mi_rate(x, y, history_window=[1, 2], half_width=5, **self._cfg())
+        r = q.mi_rate(x, y, history_window=[1, 2], half_window_x=5, **self._cfg())
         assert list(r.dataframe['history_window']) == [1, 2]
         assert r.params['config_keys'] == ['history_window']
-        assert r.params['half_width'] == 5
+        assert r.params['half_window_x'] == 5
 
     def test_sweeping_half_width_records_the_fixed_history(self):
         x, y = self._pair()
-        r = q.mi_rate(x, y, history_window=2, half_width=[3, 5], **self._cfg())
-        assert r.dataframe['half_width'].tolist() == [3, 5]
-        assert r.params['config_keys'] == ['half_width']
+        r = q.mi_rate(x, y, history_window=2, half_window_x=[3, 5], **self._cfg())
+        assert r.dataframe['half_window_x'].tolist() == [3, 5]
+        assert r.params['config_keys'] == ['half_window_x']
         assert r.params['history_window'] == 2
 
     def test_both_at_once_sweeps_every_pair_of_values(self):
         """A list for each window costs one estimate for each pair of values. The call announces the cost and
         does not refuse it."""
         x, y = self._pair()
-        r = q.mi_rate(x, y, history_window=[1, 2], half_width=[3, 5], **self._cfg())
-        assert r.params['config_keys'] == ['history_window', 'half_width']
-        assert list(zip(r.dataframe['history_window'], r.dataframe['half_width'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
+        r = q.mi_rate(x, y, history_window=[1, 2], half_window_x=[3, 5], **self._cfg())
+        assert r.params['config_keys'] == ['history_window', 'half_window_x']
+        assert list(zip(r.dataframe['history_window'], r.dataframe['half_window_x'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
 
 
 def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():

@@ -11,7 +11,7 @@ from neural_mi.data.grid import (_PAUSE_TOLERANCE, _fitted_clock, nearest_sample
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import user_stacklevel
 
-# One missing sample makes a pause of two periods. A window that gap_multiple lets reach across a pause longer
+# One missing sample makes a pause of two periods. A window that gap_factor lets reach across a pause longer
 # than this many periods takes a later sample in place of the missing one.
 _ONE_MISSING = 1.5
 
@@ -33,18 +33,18 @@ def previous(timestamps, values, target_times):
     return values[np.clip(np.searchsorted(timestamps, target_times, side='right') - 1, 0, len(timestamps) - 1)]
 
 
-def sinc(timestamps, values, target_times, half_width: int = SINC_HALF_WIDTH):
-    """A weighted sum of the ``2 * half_width`` samples around each target time. The weights are a sinc
-    function under a Lanczos window that reaches ``half_width`` periods to each side, on the clock of the
+def sinc(timestamps, values, target_times, half_window_x: int = SINC_HALF_WIDTH):
+    """A weighted sum of the ``2 * half_window_x`` samples around each target time. The weights are a sinc
+    function under a Lanczos window that reaches ``half_window_x`` periods to each side, on the clock of the
     median interval of ``timestamps``, so the stamps must lie on a regular clock."""
     period = float(np.median(np.diff(timestamps)))
-    first = np.searchsorted(timestamps, target_times, side='right') - half_width
-    if first.min() < 0 or first.max() + 2 * half_width > len(timestamps):
-        raise ValueError(f"The sinc kernel needs {half_width} samples on each side of every target time.")
+    first = np.searchsorted(timestamps, target_times, side='right') - half_window_x
+    if first.min() < 0 or first.max() + 2 * half_window_x > len(timestamps):
+        raise ValueError(f"The sinc kernel needs {half_window_x} samples on each side of every target time.")
     total, weight_sum = 0.0, 0.0
-    for step in range(2 * half_width):
+    for step in range(2 * half_window_x):
         d = (target_times - timestamps[first + step]) / period
-        w = np.where(np.abs(d) < half_width, np.sinc(d) * np.sinc(d / half_width), 0.0)[:, None]
+        w = np.where(np.abs(d) < half_window_x, np.sinc(d) * np.sinc(d / half_window_x), 0.0)[:, None]
         total, weight_sum = total + w * values[first + step], weight_sum + w
     return total / weight_sum
 
@@ -67,17 +67,17 @@ def interpolation_kind(method):
         f"f(timestamps, values, target_times), got {method!r}.")
 
 
-def check_interpolation(method, gap_multiple: float) -> None:
+def check_interpolation(method, gap_factor: float) -> None:
     """Refuse an interpolation that the windower cannot read: a name that is no kind of the library
-    (:func:`interpolation_kind`), and ``'sinc'`` with a ``gap_multiple`` of 2 or more, because its kernel cannot
+    (:func:`interpolation_kind`), and ``'sinc'`` with a ``gap_factor`` of 2 or more, because its kernel cannot
     read around a missing sample. A call checks it where it resolves the settings of a stream."""
     interpolation_kind(method)
-    if method == 'sinc' and gap_multiple >= 2:
+    if method == 'sinc' and gap_factor >= 2:
         raise ValueError(
             f"interpolation_method='sinc' cannot read around a missing sample, because its kernel weighs "
             f"{SINC_HALF_WIDTH} samples on each side of a value as samples of a regular clock. "
-            f"gap_multiple={gap_multiple:g} lets a value lie in a pause of {gap_multiple:g} periods. "
-            f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_multiple below 2.")
+            f"gap_factor={gap_factor:g} lets a value lie in a pause of {gap_factor:g} periods. "
+            f"interpolation_method='linear' fills missing samples. With 'sinc', keep gap_factor below 2.")
 
 
 def interpolation_reach(method, period: float) -> float:
@@ -90,7 +90,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     """Windows of the recorded samples of a continuous stream.
 
     The period of the stream is the median interval of its time stamps, or ``1 / sample_rate``. A pause longer
-    than ``gap_multiple`` periods is a hole, and a stretch is a run of samples without a hole
+    than ``gap_factor`` periods is a hole, and a stretch is a run of samples without a hole
     (:func:`neural_mi.data.grid.stretches`). A window of n values holds n samples of one stretch that follow
     each other, from the sample nearest to its start (:func:`neural_mi.data.grid.nearest_samples`). A window
     that its stretch cannot fill is invalid, and so is a window whose start lies in a hole or outside the
@@ -108,7 +108,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
     ``outside`` marks the invalid windows that reach outside the recording. The other invalid windows meet a
     hole. ``common_hole`` is the most frequent length of a hole in whole periods and ``longest_pause`` the
     longest pause, both ``None`` for a stream without a hole. :meth:`remedy` gives the windows that
-    ``'linear'`` keeps with a ``gap_multiple`` half a period above the most frequent hole.
+    ``'linear'`` keeps with a ``gap_factor`` half a period above the most frequent hole.
     """
 
     def __init__(self, stream, window_manager=None, device=None, data_device='cpu'):
@@ -120,7 +120,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data has the shape ``(n_timepoints, n_channels)``. Arrays with additional trailing dimensions are
             flattened to ``(n_timepoints, n_channels * ...)``. Its time vector holds the stamp of each sample.
             Without one, the stamps come from ``sample_rate`` or are the sample numbers. The windower reads
-            ``sample_rate``, ``period_tolerance``, ``gap_multiple``, ``bridged_share`` and
+            ``sample_rate``, ``warn_period_deviation_above``, ``gap_factor``, ``warn_bridged_fraction_above`` and
             ``interpolation_method`` (``reference/PARAMETERS.md``).
         window_manager : WindowManager, optional
             External window manager for temporal alignment.
@@ -131,7 +131,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         """
         super().__init__(window_manager, device, data_device)
         data, settings = stream.data, stream.params
-        period_tolerance = settings['period_tolerance']
+        warn_period_deviation_above = settings['warn_period_deviation_above']
 
         if isinstance(data, list):
             data = np.array(data)
@@ -146,17 +146,17 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.data_orig = data  # (n_timepoints, n_channels)
 
         self.time_vector, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
-        self.period_tolerance = period_tolerance
-        self.gap_multiple, self.bridged_share = settings['gap_multiple'], settings['bridged_share']
+        self.warn_period_deviation_above = warn_period_deviation_above
+        self.gap_factor, self.warn_bridged_fraction_above = settings['gap_factor'], settings['warn_bridged_fraction_above']
         diffs = np.diff(self.time_vector)
         if len(diffs) > 1:
             median = float(np.median(diffs))
             first_two = float(diffs[0])
-            if not np.isclose(first_two, median, rtol=period_tolerance):
+            if not np.isclose(first_two, median, rtol=warn_period_deviation_above):
                 warnings.warn(
                     f"ContinuousWindowDataset: first inter-sample interval "
                     f"({first_two:.6g}) differs from the median ({median:.6g}) by more "
-                    f"than period_tolerance={period_tolerance:g} of the median. The dataset uses the "
+                    f"than warn_period_deviation_above={warn_period_deviation_above:g} of the median. The dataset uses the "
                     f"median. Check your time vector for boundary artifacts.",
                     UserWarning, stacklevel=user_stacklevel()
                 )
@@ -167,11 +167,11 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"data time points ({self.data_orig.shape[0]})."
             )
         self.interpolation_method = settings['interpolation_method']
-        check_interpolation(self.interpolation_method, self.gap_multiple)
+        check_interpolation(self.interpolation_method, self.gap_factor)
         self._kind = interpolation_kind(self.interpolation_method)
-        self._stretch = stretches(self.time_vector, self.period, self.gap_multiple)
+        self._stretch = stretches(self.time_vector, self.period, self.gap_factor)
         pauses = np.diff(self.time_vector) / self.period
-        holes = pauses[pauses > self.gap_multiple + _PAUSE_TOLERANCE]
+        holes = pauses[pauses > self.gap_factor + _PAUSE_TOLERANCE]
         self.common_hole = self.longest_pause = None
         if len(holes):
             lengths, counts = np.unique(np.round(holes), return_counts=True)
@@ -252,10 +252,10 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             self.missing, self._valid, self.unowned = None, valid, None
         self.data = torch.tensor(data, dtype=torch.float32, device=self.data_device)
         # How far the first sample of a kept window lies from its start, and how many kept windows reach across
-        # a missing sample because gap_multiple lets them (their later values are one slot early).
+        # a missing sample because gap_factor lets them (their later values are one slot early).
         self.start_distance = float(np.max(np.abs(self.time_vector[first_at] - starts)[valid])) if valid.any() \
             else 0.0
-        if self.gap_multiple > _ONE_MISSING:
+        if self.gap_factor > _ONE_MISSING:
             skipped = np.diff(self.time_vector) > (_ONE_MISSING + 1e-6) * self.period
             count = np.concatenate([[0], np.cumsum(skipped)])
             self.slipped = valid & (count[last_at] > count[first_at])
@@ -292,8 +292,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
                 'on_sample': on_sample, 'left_at': left_at, 'right_at': right_at, 'stretch': slot_stretch}
 
     def remedy(self):
-        """The interpolation that fills the most frequent hole of the stream: ``(gap_multiple, valid)``, where
-        ``'linear'`` with that ``gap_multiple``, half a period above the hole, keeps the windows ``valid`` at the
+        """The interpolation that fills the most frequent hole of the stream: ``(gap_factor, valid)``, where
+        ``'linear'`` with that ``gap_factor``, half a period above the hole, keeps the windows ``valid`` at the
         current starts. ``None`` for a stream without a hole. It reads the time stamps only."""
         if self.common_hole is None or self.window_manager is None:
             return None
@@ -302,7 +302,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         return gap, self._slot_reading(starts, stretches(self.time_vector, self.period, gap), 'linear')['valid']
 
     def linear_reading(self):
-        """The windows that ``'linear'`` keeps at the current starts, with the ``gap_multiple`` of the stream: the
+        """The windows that ``'linear'`` keeps at the current starts, with the ``gap_factor`` of the stream: the
         reading of a call that asks for it. ``None`` for a stream whose windows each have a sample of their own.
         It reads the time stamps only. A window after the last sample of the stream has no sample after it, so
         ``'linear'`` leaves it missing, also when the default reading gives it the last sample."""

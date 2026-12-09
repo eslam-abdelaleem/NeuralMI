@@ -187,14 +187,14 @@ class TestBundleShifterDifferentSampleRates:
 
 
 def _reference_spike_windows(spike_trains, window_times, window_size, max_samples_per_window,
-                             no_spike_value):
+                             padding_value):
     """Ground-truth reimplementation of the original (pre-vectorization)
     two-pointer loop, kept here (not imported) so this test stays a real
     independent check of the vectorized version in
     SpikeWindowDataset.move_data_to_windows, not a tautology against
     whatever the current implementation happens to do."""
     n_windows = len(window_times)
-    data = np.full((n_windows, len(spike_trains), max_samples_per_window), no_spike_value, dtype=np.float32)
+    data = np.full((n_windows, len(spike_trains), max_samples_per_window), padding_value, dtype=np.float32)
     for i, spikes in enumerate(spike_trains):
         if len(spikes) == 0 or n_windows == 0:
             continue
@@ -267,7 +267,7 @@ class TestVectorizedSpikeWindowingMatchesReference:
         # mark an empty slot.
         expected = _reference_spike_windows(
             [s.copy() for s in spikes], wm.window_times, window_size,
-            ds.max_samples_per_window, no_spike_value=ds.no_spike_value,
+            ds.max_samples_per_window, padding_value=ds.padding_value,
         )
         assert np.array_equal(ds.data.numpy(), expected)
 

@@ -400,7 +400,7 @@ class TestNamedQuantityTitle:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(600, 1)).astype(np.float32)
         y = (x + 0.5 * rng.normal(size=x.shape)).astype(np.float32)
-        r = nmi.mi_rate(x, y, history_window=1, half_width=1, model=nmi.Model(embedding_dim=4, hidden_dim=16),
+        r = nmi.mi_rate(x, y, history_window=1, half_window_x=1, model=nmi.Model(embedding_dim=4, hidden_dim=16),
                         training=nmi.Training(max_epochs=2, batch_size=256), show_progress=False, seed=0)
         assert r.view['quantity'] == {'name': 'mi_rate', 'symbol': 'I(X_all;Y_0|Y_past)',
                                       'title': 'MI rate components'}

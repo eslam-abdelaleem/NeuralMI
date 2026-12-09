@@ -59,7 +59,7 @@ def test_trainer_safe_eval_chunking(dummy_data, dummy_model):
 
 def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
     """pr_eig/pr_singular/spectrum at the best epoch are unconditional -- present
-    even with track_spectral_history left at its default (False)."""
+    even with track_embedding_spectrum left at its default (False)."""
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 
@@ -74,12 +74,12 @@ def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
     assert 'effective_rank' not in results
 
 def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
-    """track_spectral_history=True records pr_eig/pr_singular/spectrum at every
+    """track_embedding_spectrum=True records pr_eig/pr_singular/spectrum at every
     epoch, and nothing else (no effective_rank/spectral_entropy)."""
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 
-    results = trainer.train(dummy_data, train_settings(max_epochs=2, batch_size=20, track_spectral_history=True, verbose=False)).results
+    results = trainer.train(dummy_data, train_settings(max_epochs=2, batch_size=20, track_embedding_spectrum=True, verbose=False)).results
 
     history = results['spectral_metrics_history']
     assert len(history) == 2

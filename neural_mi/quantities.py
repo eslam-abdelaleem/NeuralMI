@@ -36,7 +36,7 @@ checks (:data:`MEASUREMENTS`). One check reads every call before the engine sees
 that a place does not have (:mod:`neural_mi.places`). A group or a step that is not written in its one form stops
 the call as well (:func:`neural_mi.config.check_form`).
 
-A window of a quantity (``history_window``, ``future_window``, ``half_width``) and the window of a call
+A window of a quantity (``history_window``, ``future_window``, ``half_window_x``) and the window of a call
 (``window_size``) take a scalar or a list. A list runs every value, in parallel across ``n_workers``, and the values
 are configurations of one :class:`~neural_mi.results.Results`.
 """
@@ -588,12 +588,12 @@ def interaction_information(x, y, w, *, window_size=None, step_size=None, step_f
 # own length, as for every difference.
 
 @_named
-def mi_rate(x, y, *, history_window: Union[int, list], half_width: Union[int, list], stride: int = 1,
+def mi_rate(x, y, *, history_window: Union[int, list], half_window_x: Union[int, list], stride: int = 1,
             **call) -> Results:
     r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past})`, the two-sided, per-sample information rate as the history
     of Y grows.
 
-    :math:`X_{all}` is a symmetric two-sided window of half-width ``half_width`` around the same time index as
+    :math:`X_{all}` is a symmetric two-sided window of half-width ``half_window_x`` around the same time index as
     :math:`Y_0`. :math:`Y_{past}` holds the ``history_window`` steps of Y before :math:`Y_0`. The two windows
     generally differ in length, and the joint term reads them as a pair. At ``history_window=0`` there is no
     conditioning, and one network estimates the quantity. ``THEORY.md`` explains why the rate converges to its true
@@ -607,10 +607,10 @@ def mi_rate(x, y, *, history_window: Union[int, list], half_width: Union[int, li
         The conditioning history of Y, in steps. See :func:`active_information_storage` for a list. At
         ``history_window=0`` there is no history to condition on. The call then computes :math:`I(X_{-L..L}; Y_0)`
         with one network and warns.
-    half_width : int or list of int
-        The half-width of X_all, in steps. The full window spans ``2 * half_width + 1`` steps. It has no default,
+    half_window_x : int or list of int
+        The half-width of X_all, in steps. The full window spans ``2 * half_window_x + 1`` steps. It has no default,
         because the answer depends on it as much as on ``history_window``. Either ``history_window`` or
-        ``half_width`` may be a list, and the other stays fixed. Both windows change the answer, so a curve that has
+        ``half_window_x`` may be a list, and the other stays fixed. Both windows change the answer, so a curve that has
         flattened along one of them is no evidence on its own. Too narrow a window on X omits signal and reads low.
         Too little conditioning history reads high when the memory of Y comes from what it shares with X, and low
         when Y has private memory that its own past would cancel. Sweep one, fix it past its knee, then sweep the
@@ -622,7 +622,7 @@ def mi_rate(x, y, *, history_window: Union[int, list], half_width: Union[int, li
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('mi_rate', history_window=history_window, half_width=half_width,
+    return run(x, y, _quantity=Quantity('mi_rate', history_window=history_window, half_window_x=half_window_x,
                                         stride=stride), **call)
 
 

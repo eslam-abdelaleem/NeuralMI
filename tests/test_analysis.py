@@ -160,7 +160,7 @@ def test_task_parameter_routing():
         'nhead': 4,
         # Our newly wired parameters:
         'max_eval_rows': 42,
-        'track_spectral_history': True,
+        'track_embedding_spectrum': True,
     }
     
     # We patch Trainer.train to intercept the call and check the settings it receives
@@ -180,4 +180,4 @@ def test_task_parameter_routing():
 
         # Assert the new parameters made it through the pipeline
         assert settings['max_eval_rows'] == 42
-        assert settings['track_spectral_history'] is True
+        assert settings['track_embedding_spectrum'] is True

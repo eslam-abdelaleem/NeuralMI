@@ -488,16 +488,16 @@ class TestDeepSets:
         assert torch.allclose(net(a), net(b), atol=1e-6)
 
     def test_sentinel_comes_from_the_processor_params(self):
-        net = self._net(processor_params_x={'window_size': 1.0, 'no_spike_value': -1.0})
-        assert net.no_spike_value == -1.0
+        net = self._net(processor_params_x={'window_size': 1.0, 'padding_value': -1.0})
+        assert net.padding_value == -1.0
 
     def test_sentinel_defaults_to_zero(self):
-        assert self._net().no_spike_value == 0.0
+        assert self._net().padding_value == 0.0
 
     def test_a_nonzero_sentinel_is_actually_excluded(self):
-        """With no_spike_value=-1.0 the padding is not zero, so only an explicit
+        """With padding_value=-1.0 the padding is not zero, so only an explicit
         mask can keep it out of the sum."""
-        net = self._net(processor_params_x={'window_size': 1.0, 'no_spike_value': -1.0})
+        net = self._net(processor_params_x={'window_size': 1.0, 'padding_value': -1.0})
         with torch.no_grad():
             for p in net.parameters():
                 p.normal_(0, 0.5)

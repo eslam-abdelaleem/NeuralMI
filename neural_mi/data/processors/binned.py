@@ -16,7 +16,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
     stream : Stream
         The stream with every setting of its processor (:func:`neural_mi.data.plan.resolve_stream`). Its data
         holds one array of spike times for each neuron, in seconds. The windower reads ``bin_size``,
-        ``normalize_bins``, ``drop_empty_windows`` and ``n_seconds`` (``reference/PARAMETERS.md``).
+        ``convert_counts_to_rates``, ``drop_empty_windows`` and ``n_seconds`` (``reference/PARAMETERS.md``).
         ``drop_empty_windows=True`` discards a window without spikes, so the estimate is restricted to the
         windows in which the population was active. ``False`` keeps silent windows. The two are different
         quantities, because a shared silence carries information. ``False`` is safe only when the whole
@@ -33,7 +33,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         self.data_orig = [np.sort(np.array(st)) for st in stream.data]
         self.bin_size = settings['bin_size']
         self._n_seconds = settings['n_seconds']
-        self.normalize_bins = settings['normalize_bins']
+        self.convert_counts_to_rates = settings['convert_counts_to_rates']
         if window_manager is not None:
             self.set_window_manager(window_manager)
             self.move_data_to_windows()
@@ -79,7 +79,7 @@ class BinnedSpikeDataset(TemporalWindowDataset):
                 # land in the same (window, bin) pair and must accumulate.
                 np.add.at(data[:, i, :], (window, bins), 1.0)
 
-            if self.normalize_bins:
+            if self.convert_counts_to_rates:
                 data[:, i, :] /= actual_bin_width
 
         self.data = torch.tensor(data, device=self.data_device)

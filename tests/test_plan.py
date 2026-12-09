@@ -126,7 +126,7 @@ class TestFitsPerStream:
         rng = np.random.default_rng(4)
         x, y = _spikes(rng, 0.0), _spikes(rng, 0.0)
         w = _spikes(rng, 0.0) + [np.sort(rng.uniform(0, 120, 40000))]   # one bursty neuron
-        plan = _difference_plan(x, w, y, shift=False, exclude_bursty_neurons=True)
+        plan = _difference_plan(x, w, y, shift=False, drop_bursty_neurons=True)
         joint = plan.build(Roles(x=('x', 'w')))
         conditioning = plan.build(Roles(x=('w',)))
         assert joint.x_data[1].shape == conditioning.x_data.shape

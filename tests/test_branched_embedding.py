@@ -205,7 +205,7 @@ class TestPairOfDifferentLengths:
     def test_rigorous_end_to_end(self):
         np.random.seed(0)
         a, c, y = self._mismatched_data()
-        r = nmi.conditional_mi(a, y, given=c, rigorous=Rigorous(gamma_range=range(1, 4)), model=_DB_MODEL,
+        r = nmi.conditional_mi(a, y, given=c, rigorous=Rigorous(n_chunks=range(1, 4)), model=_DB_MODEL,
                                training=_TRAINING, show_progress=False)
         fit = r.runs.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
@@ -236,7 +236,7 @@ class TestPairOfDifferentLengths:
     def test_a_named_quantity_runs_its_permutation_null(self):
         """mi_rate reads the pair (X's window, Y's past), and its null moves X within it."""
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.mi_rate(x, y, history_window=3, half_width=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+        r = nmi.mi_rate(x, y, history_window=3, half_window_x=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                         training=Training(max_epochs=1, patience=1), show_progress=False, seed=0,
                         permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
@@ -253,14 +253,14 @@ class TestQuantitiesShapesAndSweep:
     def test_zero_lag_forms(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         model = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-        assert isinstance(nmi.mi_rate(x, y, history_window=0, half_width=5, model=model, training=_TRAINING,
+        assert isinstance(nmi.mi_rate(x, y, history_window=0, half_window_x=5, model=model, training=_TRAINING,
                                       show_progress=False), nmi.Results)
         assert isinstance(nmi.instantaneous_exchange(x, y, history_window=0, model=model, training=_TRAINING,
                                                      show_progress=False), nmi.Results)
 
     def test_mi_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.mi_rate(x, y, history_window=3, half_width=5, model=_DB_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.mi_rate(x, y, history_window=3, half_window_x=5, model=_DB_MODEL, training=_TRAINING, show_progress=False)
         assert np.isfinite(r.mi_estimate)
 
     def test_instantaneous_exchange_scalar_returns_results(self):
@@ -276,7 +276,7 @@ class TestQuantitiesShapesAndSweep:
 
     def test_mi_rate_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
-        r = nmi.mi_rate(x, y, history_window=[0, 2, 4], half_width=5, model=_DB_MODEL, training=_TRAINING,
+        r = nmi.mi_rate(x, y, history_window=[0, 2, 4], half_window_x=5, model=_DB_MODEL, training=_TRAINING,
                         n_workers=2, show_progress=False)
         assert list(r.dataframe['history_window']) == [0, 2, 4]
         assert r.dataframe['mi_mean'].notna().all()
@@ -308,7 +308,7 @@ class TestAccuracyAgainstOracle:
         h, W = 3, 5
         x, y = self._oracle.sample(6000, seed=10)
         exact = self._oracle.mi_rate_exact(h, W)
-        r = nmi.mi_rate(torch.from_numpy(x), torch.from_numpy(y), history_window=h, half_width=W,
+        r = nmi.mi_rate(torch.from_numpy(x), torch.from_numpy(y), history_window=h, half_window_x=W,
                         show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
@@ -386,7 +386,7 @@ class TestPairUnderShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         result = nmi.conditional_mi(
             nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(c),
-            rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2, warn_chunk_rows_below=1), window_size=20,
+            rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2, warn_chunk_rows_below=1), window_size=20,
             step_size=20, model=_DB_MODEL, training=Training(max_epochs=1, patience=1, use_random_window_offset=True),
             n_workers=1, show_progress=False, seed=0)
         assert result.details[0]['trainings'].shape[0] == 6

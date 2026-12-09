@@ -109,7 +109,7 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
         if value is not None and (not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0):
             raise ValueError(f"{key} in {where} must be a positive number{meaning}, got {value!r}.")
     if processor == 'continuous':
-        check_interpolation(settings['interpolation_method'], settings['gap_multiple'])
+        check_interpolation(settings['interpolation_method'], settings['gap_factor'])
     return Stream(data, time, processor, settings)
 
 
@@ -470,7 +470,7 @@ class RowPlan:
             _say_samples(name, self.window, self.step, period, step)
             if s.processor == 'categorical' and s.params.get('encoding') == 'full_trajectory':
                 warn_if_encoding_is_wide(int(raw.max().item()) + 1 if raw.numel() else 1, window,
-                                         s.params['max_encoding_width'])
+                                         s.params['warn_encoding_width_above'])
             specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
@@ -577,7 +577,7 @@ class RowPlan:
                                       for name in missing),
                 'remedy': OrderedDict((name, datasets[name].remedy()) for name in missing
                                       if datasets[name].remedy() is not None),
-                'gaps': OrderedDict((name, datasets[name].gap_multiple) for name in marked),
+                'gaps': OrderedDict((name, datasets[name].gap_factor) for name in marked),
                 'methods': OrderedDict((name, datasets[name].interpolation_method) for name in marked)}
 
     # ------------------------------------------------------------------
@@ -748,12 +748,12 @@ def _cut_time(stream: Stream, start: float, end: float, window: Optional[float] 
 def _margin(stream: Stream, window: Optional[float] = None) -> int:
     """The samples that a chunk keeps on each side of its stretch of a sampled stream: one, the samples that
     the sinc kernel reads beyond a value, and a window of samples when windows of recorded samples may reach
-    across a missing sample (``gap_multiple`` above 1.5). Such a window takes one more sample after its end for
+    across a missing sample (``gap_factor`` above 1.5). Such a window takes one more sample after its end for
     each sample that it misses."""
     params = stream.params or {}
     margin = SINC_HALF_WIDTH + 1 if params.get('interpolation_method') == 'sinc' else 1
     if (stream.processor == 'continuous' and params.get('interpolation_method') is None and window is not None
-            and (params.get('gap_multiple') or 0) > 1.5):
+            and (params.get('gap_factor') or 0) > 1.5):
         margin += samples_in(window, sample_clock(len(stream.data), stream.time, params.get('sample_rate'))[1])
     return margin
 
@@ -768,7 +768,7 @@ def _samples_around(time: np.ndarray, start: float, end: float, margin: int = 1)
 
 
 def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
-    """Warn for each stream read with an interpolation when more than ``bridged_share`` of the values of a kept
+    """Warn for each stream read with an interpolation when more than ``warn_bridged_fraction_above`` of the values of a kept
     window are filled. A value is filled when it lies in a pause longer than 1.5 periods. ``kept`` marks the
     windows that every stream keeps. A plan that keeps every window counts the windows that are not missing."""
     for name, ds in datasets.items():
@@ -778,14 +778,14 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
         rows = kept if kept is not None else (np.ones(len(created), dtype=bool) if ds.missing is None
                                               else ~ds.missing)
         n_rows, n = int(rows.sum()), ds.max_samples_per_window
-        bridged = int(np.sum(ds.filled_values[rows] > ds.bridged_share * n)) if n_rows else 0
+        bridged = int(np.sum(ds.filled_values[rows] > ds.warn_bridged_fraction_above * n)) if n_rows else 0
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of stream '{name}' have more than "
-                f"bridged_share={ds.bridged_share:g} of their values filled across a pause longer than 1.5 periods. "
+                f"warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g} of their values filled across a pause longer than 1.5 periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
-                f"gap_multiple={ds.gap_multiple:g} periods. A gap_multiple that is shorter than a window keeps "
+                f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "
                 f"windows that consist of filled values out.",
                 UserWarning, stacklevel=user_stacklevel())
 
@@ -799,7 +799,7 @@ class StreamDrop:
     categorical stream with too few labels. ``between`` counts the rows of a quantity over time that read a row
     between the samples of a stream that is slower than the grid. Its ``period`` and the ``step`` of the grid
     name the fix. A window can fail in several streams. ``common`` is the most
-    frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_multiple`` with which
+    frequent hole and ``longest`` the longest pause, in periods. ``gap`` is the ``gap_factor`` with which
     ``'linear'`` fills the most frequent hole, and ``rescued`` the windows that the call keeps with it.
     ``slipped`` counts the kept windows that reach across a missing sample, and ``created`` the values of the
     kept windows that are no recorded sample. ``about`` marks a count of ``rescued`` that a time transform of
@@ -820,7 +820,7 @@ class StreamDrop:
     rescued: Optional[int] = None
     slipped: int = 0
     created: int = 0
-    gap_multiple: Optional[float] = None
+    gap_factor: Optional[float] = None
     interpolation: Any = None
     min_coverage: Optional[float] = None
     about: bool = False
@@ -843,7 +843,7 @@ def _drops(datasets, valid, kept) -> list:
             outside = invalid & ds.outside
             drop.outside, drop.hole = int(outside.sum()), int((invalid & ~outside).sum())
             drop.common, drop.longest = ds.common_hole, ds.longest_pause
-            drop.gap_multiple, drop.interpolation = ds.gap_multiple, ds.interpolation_method
+            drop.gap_factor, drop.interpolation = ds.gap_factor, ds.interpolation_method
             drop.slipped = int((ds.slipped & kept).sum()) if ds.slipped is not None else 0
             drop.created = int(ds.created_values[kept].sum()) if ds.created_values is not None else 0
             remedy = ds.remedy() if drop.hole else None
@@ -883,7 +883,7 @@ def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
     cause that has one. A window outside the recording has none."""
     out = []
     if d.hole and d.rescued is not None:
-        settings = {'interpolation_method': 'linear', 'gap_multiple': float(d.gap)}
+        settings = {'interpolation_method': 'linear', 'gap_factor': float(d.gap)}
         out.append(f"An interpolation fills the most frequent of them. {_settings_text(d.name, 'Continuous', settings)} "
                    f"keeps {'about ' if d.about else ''}{d.rescued} of the {built} {unit}.")
     if d.between:
@@ -911,8 +911,8 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     for d in drops:
         remedies = _remedies(d, built, unit)
         if d.hole:
-            parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_multiple:g} sample periods "
-                         f"(gap_multiple) inside {d.hole} of them.")
+            parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_factor:g} sample periods "
+                         f"(gap_factor) inside {d.hole} of them.")
             if d.common is not None:
                 parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
                              f"{d.longest:.3g} periods.")
@@ -932,7 +932,7 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
             parts.append(f"{d.outside} of them reach outside the recording of stream '{d.name}'.")
         if d.slipped:
             parts.append(f"{d.slipped} kept {unit} of stream '{d.name}' reach across a missing sample, because "
-                         f"gap_multiple={d.gap_multiple:g} lets them. Their later values are one slot early.")
+                         f"gap_factor={d.gap_factor:g} lets them. Their later values are one slot early.")
         if d.created:
             parts.append(f"{d.created} values of the kept {unit} of stream '{d.name}' are no recorded sample. "
                          f"interpolation_method={d.interpolation!r} reads them between samples.")
@@ -990,7 +990,7 @@ def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
     once and warns there."""
     for name, (empty, stored) in (plan.rows().get('at_start') or {}).items():
         settings = plan.streams[name].params
-        threshold, padding = settings['warn_window_start_spike_fraction_above'], settings['no_spike_value']
+        threshold, padding = settings['warn_window_start_spike_fraction_above'], settings['padding_value']
         share = empty / stored if stored else 0.0
         if share > threshold:
             warnings.warn(

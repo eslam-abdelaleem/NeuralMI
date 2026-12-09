@@ -164,17 +164,17 @@ def test_a_mode_setting_below_its_minimum_is_refused():
 
 def test_a_grid_over_a_data_check_setting_is_refused():
     x, y = _pair()
-    for key in ('scale_band', 'warn_rows_below'):
+    for key in ('warn_scale_factor_above', 'warn_rows_below'):
         with pytest.raises(ValueError, match=f"'{key}' sets the data check"):
             neural_mi.mi(x, y, sweep_grid={key: [5, 50]}, show_progress=False)
 
 
 def test_a_data_check_setting_is_validated_where_it_is_first_read():
     x, y = _pair()
-    with pytest.raises(ValueError, match=r"Preprocessing\(scale_band=0.5\) must be a number of at least 1"):
-        neural_mi.mi(x, y, window_size=1, preprocessing=neural_mi.Preprocessing(scale_band=0.5), show_progress=False)
-    with pytest.raises(ValueError, match=r"Preprocessing\(check_rows=2.5\) must be a whole number"):
-        neural_mi.mi(x, y, preprocessing=neural_mi.Preprocessing(check_rows=2.5), show_progress=False)
+    with pytest.raises(ValueError, match=r"Preprocessing\(warn_scale_factor_above=0.5\) must be a number of at least 1"):
+        neural_mi.mi(x, y, window_size=1, preprocessing=neural_mi.Preprocessing(warn_scale_factor_above=0.5), show_progress=False)
+    with pytest.raises(ValueError, match=r"Preprocessing\(check_rows_at_once=2.5\) must be a whole number"):
+        neural_mi.mi(x, y, preprocessing=neural_mi.Preprocessing(check_rows_at_once=2.5), show_progress=False)
 
 
 def test_ksg_keeps_the_data_check_settings():

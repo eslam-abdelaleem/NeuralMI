@@ -78,7 +78,7 @@ CONTEXT = {
     'estimator_params': {'estimator': {'name': 'smile'}},
     'scheduler_params': {'training': {'scheduler': 'cosine'}},
     'return_rotated_embeddings': {'output': {'return_embeddings': True}},
-    'rotated_embeddings_per_epoch': {'output': {'track_embeddings': True, 'return_rotated_embeddings': True}},
+    'rotate_each_epoch': {'output': {'track_embeddings': True, 'return_rotated_embeddings': True}},
     'return_rotation_matrices': {'output': {'return_embeddings': True, 'return_rotated_embeddings': True}},
 }
 # Settings that are not a configuration of one call: the data and its shapes, the processors (swept

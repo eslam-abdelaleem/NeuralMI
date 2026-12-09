@@ -78,12 +78,12 @@ class TestTheChecksAreProcessorSettings:
     setting, and its message names it."""
 
     def test_gap_multiple(self):
-        """One missing sample is a hole at the default gap_multiple=1.5, so no window reaches across it.
-        gap_multiple=2.5 lets a window reach across it."""
+        """One missing sample is a hole at the default gap_factor=1.5, so no window reaches across it.
+        gap_factor=2.5 lets a window reach across it."""
         t = np.delete(np.arange(0, 100, 1.0), 50) + np.random.default_rng(0).uniform(0, 0.01, 99)
         across = {}
         for gap in (1.5, 2.5):
-            built = create_dataset(nmi.Continuous(t[:, None], timestamps=t, gap_multiple=gap), window_size=10.0, step_size=1.0)
+            built = create_dataset(nmi.Continuous(t[:, None], timestamps=t, gap_factor=gap), window_size=10.0, step_size=1.0)
             first, last = built.x_data[:, 0, 0].numpy(), built.x_data[:, 0, -1].numpy()
             across[gap] = int(np.sum((first < 50) & (last > 50)))
         assert across[1.5] == 0 and across[2.5] > 0
@@ -92,13 +92,13 @@ class TestTheChecksAreProcessorSettings:
         t = np.r_[0.0, np.arange(1.04, 100.0, 1.0)]          # the first interval is 4% long
         data = np.random.default_rng(1).standard_normal((len(t), 1))
         for tolerance, warned in ((None, False), (0.01, True)):
-            settings = {} if tolerance is None else {'period_tolerance': tolerance}
+            settings = {} if tolerance is None else {'warn_period_deviation_above': tolerance}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 ContinuousWindowDataset(_stream(data, t, **settings))
             messages = [str(w.message) for w in caught if 'first inter-sample interval' in str(w.message)]
             assert bool(messages) == warned
-        assert 'period_tolerance=0.01' in messages[0]
+        assert 'warn_period_deviation_above=0.01' in messages[0]
 
     def test_max_encoding_width_through_the_processor(self):
         """The processor builds the dataset before it knows the window, so the width is checked when the rows
@@ -107,28 +107,28 @@ class TestTheChecksAreProcessorSettings:
         for width, warned in ((100, False), (20, True)):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                create_dataset(nmi.Categorical(data, encoding='full_trajectory', max_encoding_width=width), nmi.Categorical(data.copy()), window_size=10)
-            assert any('max_encoding_width' in str(w.message) for w in caught) == warned
+                create_dataset(nmi.Categorical(data, encoding='full_trajectory', warn_encoding_width_above=width), nmi.Categorical(data.copy()), window_size=10)
+            assert any('warn_encoding_width_above' in str(w.message) for w in caught) == warned
 
     def test_max_encoding_width(self):
         data = np.random.default_rng(3).integers(0, 3, size=(100, 1))
         wm = WindowManager(window_size=10, t_start=0, t_end=100)
         for width, warned in ((None, False), (20, True)):
-            settings = {} if width is None else {'max_encoding_width': width}
+            settings = {} if width is None else {'warn_encoding_width_above': width}
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 CategoricalWindowDataset(_stream(data, np.arange(100), 'categorical', encoding='full_trajectory',
                                                  **settings), window_manager=wm)
             messages = [str(w.message) for w in caught if 'full_trajectory' in str(w.message)]
             assert bool(messages) == warned
-        assert 'max_encoding_width=20' in messages[0]
+        assert 'warn_encoding_width_above=20' in messages[0]
 
     def test_the_processor_passes_them_on(self):
         from neural_mi.data.processors import create_single_dataset
         x = np.random.default_rng(4).standard_normal((200, 1))
-        x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_multiple=7.0,
-                                               bridged_share=0.6, period_tolerance=0.2))
-        assert (x_side.gap_multiple, x_side.bridged_share, x_side.period_tolerance) == (7.0, 0.6, 0.2)
+        x_side = create_single_dataset(_stream(x, np.arange(200), window_size=10, gap_factor=7.0,
+                                               warn_bridged_fraction_above=0.6, warn_period_deviation_above=0.2))
+        assert (x_side.gap_factor, x_side.warn_bridged_fraction_above, x_side.warn_period_deviation_above) == (7.0, 0.6, 0.2)
 
 
 def test_continuous_window_with_jumps():
@@ -510,7 +510,7 @@ class TestPipelineInvariants:
         # One spike per bin's start, well inside a single window at t=0.
         spikes = np.array([0.1])
         wm = WindowManager(window_size=window_size, t_start=0.0, t_end=window_size)
-        ds = BinnedSpikeDataset(_stream([spikes], None, 'spike', bin_size=bin_size, normalize_bins=True), window_manager=wm)
+        ds = BinnedSpikeDataset(_stream([spikes], None, 'spike', bin_size=bin_size, convert_counts_to_rates=True), window_manager=wm)
         # A count of 1 spike normalized should equal 1/actual_bin_width, not 1/bin_size.
         expected = 1.0 / actual_bin_width
         actual = ds.data[0, 0, :].max().item()
@@ -699,10 +699,10 @@ def test_binned_spikes_without_n_seconds_end_at_the_last_spike():
 # A spike setting that the chosen form does not read
 _SPIKE_FORM_SETTINGS = [
     ('max_spikes_per_window', 5, 'bin_size', 0.1),
-    ('no_spike_value', -1.0, 'bin_size', 0.1),
-    ('exclude_bursty_neurons', True, 'bin_size', 0.1),
-    ('burst_threshold_multiplier', 2.0, 'bin_size', 0.1),
-    ('normalize_bins', True, None, None),
+    ('padding_value', -1.0, 'bin_size', 0.1),
+    ('drop_bursty_neurons', True, 'bin_size', 0.1),
+    ('burst_factor', 2.0, 'bin_size', 0.1),
+    ('convert_counts_to_rates', True, None, None),
 ]
 _SETTING_NOT_READ = "Settings of nmi.Spikes() given but not used"
 
@@ -748,7 +748,7 @@ def _run_with(params):
                          ids=[s[0] for s in _SPIKE_FORM_SETTINGS])
 def test_spike_setting_of_the_other_form_is_reported(route, name, value, reader_key, reader_value):
     other_form = {'window_size': 1.0, name: value}
-    if name == 'normalize_bins':
+    if name == 'convert_counts_to_rates':
         other_form_params = other_form
         reading_params = {**other_form, 'bin_size': 0.1}
     else:
@@ -758,7 +758,7 @@ def test_spike_setting_of_the_other_form_is_reported(route, name, value, reader_
     got = route(other_form_params)
     assert len(got) == 1
     assert name in str(got[0].message)
-    assert ('read only with bin_size' if name == 'normalize_bins' else 'read only without bin_size') in str(got[0].message)
+    assert ('read only with bin_size' if name == 'convert_counts_to_rates' else 'read only without bin_size') in str(got[0].message)
     # Set together with the form that reads it, or not set at all: no warning.
     assert route(reading_params) == []
     assert route({'window_size': 1.0}) == []

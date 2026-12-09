@@ -69,7 +69,7 @@ def test_the_rate_of_a_smooth_process_after_whitening():
     pair = _SmoothPair()
     x, y = pair.sample(20000, seed=0)
     exact = pair.rate_bits()
-    r = _quiet(nmi.mi_rate, x, y, history_window=5, half_width=20, preprocessing=nmi.Preprocessing(time='ar'), seed=0)
+    r = _quiet(nmi.mi_rate, x, y, history_window=5, half_window_x=20, preprocessing=nmi.Preprocessing(time='ar'), seed=0)
     assert abs(r.mi_estimate - exact) < 0.3 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
 
 

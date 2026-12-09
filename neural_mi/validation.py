@@ -547,8 +547,8 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
     if asked('return_rotated_embeddings') and not (returned or tracked):
         ignored.append((['return_rotated_embeddings'],
                         "return_rotated_embeddings (needs return_embeddings or track_embeddings)"))
-    if asked('rotated_embeddings_per_epoch') and not (rotated and tracked):
-        ignored.append((['rotated_embeddings_per_epoch'], "rotated_embeddings_per_epoch (needs track_embeddings "
+    if asked('rotate_each_epoch') and not (rotated and tracked):
+        ignored.append((['rotate_each_epoch'], "rotate_each_epoch (needs track_embeddings "
                                                           "and return_rotated_embeddings)"))
     if asked('return_rotation_matrices') and not rotated:
         ignored.append((['return_rotation_matrices'], "return_rotation_matrices (needs return_rotated_embeddings)"))

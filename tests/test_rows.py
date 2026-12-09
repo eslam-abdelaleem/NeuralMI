@@ -75,8 +75,8 @@ class TestEveryBuilderRecordsItsRows:
         (lambda x, y, **kw: nmi.conditional_transfer_entropy(source=x, target=y, given=y[::-1].copy(),
                                                              history_window=3, **kw),
          (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=3, half_width=5, **kw), (1.0, 11.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=7, half_width=2, **kw), (1.0, 10.0)),
+        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=3, half_window_x=5, **kw), (1.0, 11.0)),
+        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=7, half_window_x=2, **kw), (1.0, 10.0)),
         (lambda x, y, **kw: nmi.instantaneous_exchange(x, y, history_window=3, **kw), (1.0, 4.0)),
         (lambda x, y, **kw: nmi.directed_information_rate(source=x, target=y, history_window=2, **kw), (1.0, 3.0)),
     ], ids=['ais', 'predictive', 'cross_predictive', 'instantaneous', 'block', 'transfer',
@@ -88,7 +88,7 @@ class TestEveryBuilderRecordsItsRows:
 
     def test_records_put_the_rows_one_step_apart(self):
         x, y = _series()
-        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), history_window=1, half_width=1)
+        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), history_window=1, half_window_x=1)
         assert _recorded(result) == {(1.0, 3.0)}
 
     def test_rows_passed_in_built_are_not_known_to_be_in_time_order(self):
@@ -147,30 +147,30 @@ class TestRigorousChunks:
     def test_other_rows_are_cut_in_a_random_order_unless_told(self):
         np.random.seed(0)
         assert self._chunker(torch.zeros(10, 1), {}).mode == 'permuted'
-        assert self._chunker(torch.zeros(10, 1), {}, temporal_chunking=True).mode == 'contiguous'
+        assert self._chunker(torch.zeros(10, 1), {}, chunk_method=True).mode == 'contiguous'
 
     def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
         params = {'processor_type_x': 'continuous', 'processor_type_y': 'continuous', 'use_random_window_offset': True,
                   'processor_params_x': {'window_size': 5}}
         x = torch.zeros(200, 1)
         assert self._chunker(x, params).mode == 'contiguous'
-        with pytest.raises(ValueError, match=r"temporal_chunking=False\) cannot apply"):
-            self._chunker(x, params, temporal_chunking=False)
+        with pytest.raises(ValueError, match=r"chunk_method=False\) cannot apply"):
+            self._chunker(x, params, chunk_method=False)
 
     @pytest.mark.parametrize('call', [
         lambda x, y, **kw: nmi.active_information_storage(x, history_window=3, **kw),
-        lambda x, y, **kw: nmi.mi_rate(x, y, history_window=2, half_width=2, **kw),
+        lambda x, y, **kw: nmi.mi_rate(x, y, history_window=2, half_window_x=2, **kw),
         lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
     ], ids=['ais', 'mi_rate', 'transfer'])
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
         x, y = _series(800)
-        result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
+        result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
         assert set(result.runs['chunking_mode']) == {'contiguous'}
 
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
-        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(gamma_range=[1, 2], min_gamma_points=2))
+        result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
         assert set(result.runs['chunking_mode']) == {'permuted'}
 
 

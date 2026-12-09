@@ -288,7 +288,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
         per_estimate = n_terms * (2 if settings.get('bidirectional') else 1)
         if settings.get('rigorous'):
             per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
-                                ['gamma_range'])
+                                ['n_chunks'])
         estimates_of_a_repeat = n_pairs if spec.analysis == 'pairwise' else 1
     return len(configs) * len(run_ids) * estimates_of_a_repeat * per_estimate * (1 + n_permutations), exact
 

@@ -40,7 +40,7 @@ BASE_PARAMS_SCHEMA = {
     'train_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},  # count | 'full'
     'test_eval_rows': {'type': (int, str, type(None)), 'min': 1, 'default': None},   # count | 'full'
     'split_gap_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
-    'track_spectral_history': {'type': bool, 'default': False},
+    'track_embedding_spectrum': {'type': bool, 'default': False},
     'return_embeddings': {'type': bool, 'default': False},
     # Normalization applied to the embeddings before the cross-covariance SVD
     # behind both the participation ratios and the rotated embeddings.
@@ -113,7 +113,7 @@ BASE_PARAMS_SCHEMA = {
     # False (default): one global rotation derived from the best epoch, applied to all
     # tracked epochs uniformly (consistent coordinate system across epochs).
     # True: each tracked epoch gets its own SVD-based rotation (shows structure emerging).
-    'rotated_embeddings_per_epoch': {'type': bool, 'default': False},
+    'rotate_each_epoch': {'type': bool, 'default': False},
     # Whether to include U and V (the rotation matrices) in the result.
     'return_rotation_matrices': {'type': bool, 'default': False},
 
@@ -219,29 +219,29 @@ BASE_PARAMS_SCHEMA = {
     'warn_error_amplification_above': {'type': float, 'min': 1.0, 'default': 10.0},
 
     # The data check (neural_mi/preprocessing.py), read from Preprocessing(...).
-    # A stream's typical channel scale more than scale_band from unit scale warns.
-    'scale_band': {'type': float, 'min': 1.0, 'default': 10.0},
+    # A stream's typical channel scale more than warn_scale_factor_above from unit scale warns.
+    'warn_scale_factor_above': {'type': float, 'min': 1.0, 'default': 10.0},
     # For a rate quantity on a series, a channel whose own past predicts more than
-    # predicted_share of its variance is reported.
-    'predicted_share': {'type': float, 'min': 0.0, 'default': 0.9},
-    # The check reads at most check_rows rows at a time, and fits a channel's own past on
-    # the first check_rows rows.
-    'check_rows': {'type': int, 'min': 1, 'default': 100_000},
+    # warn_predictable_fraction_above of its variance is reported.
+    'warn_predictable_fraction_above': {'type': float, 'min': 0.0, 'default': 0.9},
+    # The check reads at most check_rows_at_once rows at a time, and fits a channel's own past on
+    # the first check_rows_at_once rows.
+    'check_rows_at_once': {'type': int, 'min': 1, 'default': 100_000},
     # The scale of rows a spike-time or categorical processor builds is measured on their
-    # first sample_rows rows.
-    'sample_rows': {'type': int, 'min': 1, 'default': 10_000},
+    # first check_first_rows rows.
+    'check_first_rows': {'type': int, 'min': 1, 'default': 10_000},
     # Channels of a stream whose standard deviations spread over more than a factor
-    # of spread_band warn: scaling channel by channel gives them equal weight.
-    'spread_band': {'type': float, 'min': 1.0, 'default': 10.0},
-    # A channel whose mean lies more than offset_band of its standard deviations from
+    # of warn_scale_spread_above warn: scaling channel by channel gives them equal weight.
+    'warn_scale_spread_above': {'type': float, 'min': 1.0, 'default': 10.0},
+    # A channel whose mean lies more than warn_offset_above of its standard deviations from
     # zero warns: in single precision its variation is resolved coarsely.
-    'offset_band': {'type': float, 'min': 1.0, 'default': 1e5},
-    # A channel whose standard deviation exceeds tail_band interquartile ranges warns
+    'warn_offset_above': {'type': float, 'min': 1.0, 'default': 1e5},
+    # A channel whose standard deviation exceeds warn_heavy_tail_above interquartile ranges warns
     # that its tails are heavy.
-    'tail_band': {'type': float, 'min': 0.0, 'default': 1.5},
-    # A channel with more than tie_share of its values equal to one value warns, as
+    'warn_heavy_tail_above': {'type': float, 'min': 0.0, 'default': 1.5},
+    # A channel with more than warn_constant_fraction_above of its values equal to one value warns, as
     # padded or sparse rows do.
-    'tie_share': {'type': float, 'min': 0.0, 'default': 0.9},
+    'warn_constant_fraction_above': {'type': float, 'min': 0.0, 'default': 0.9},
     # A call with fewer than warn_rows_below rows reaching the estimator warns that the
     # dataset is small (read from Training(...)).
     'warn_rows_below': {'type': int, 'min': 0, 'default': 200},
@@ -275,8 +275,8 @@ CURVE_SETTINGS = ('top_within_noise', 'plateau_start_within_noise', 'resolved_ab
 
 # The settings of the data check (neural_mi/preprocessing.py). Each is a field of
 # Preprocessing(...).
-CHECK_SETTINGS = ('scale_band', 'predicted_share', 'check_rows', 'sample_rows', 'spread_band', 'offset_band',
-                  'tail_band', 'tie_share')
+CHECK_SETTINGS = ('warn_scale_factor_above', 'warn_predictable_fraction_above', 'check_rows_at_once', 'check_first_rows', 'warn_scale_spread_above', 'warn_offset_above',
+                  'warn_heavy_tail_above', 'warn_constant_fraction_above')
 
 # The settings that a call reads while it prepares its data, before the configurations of a grid exist.
 # input_scaling decides how the encoders scale each stream, from the kind of rows the stream gives.
@@ -306,16 +306,16 @@ AUGMENTATION_DEFAULTS = {
 # window_size has to be given, a step_size of None is one window, and so on.
 PROCESSOR_DEFAULTS = {
     'continuous': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                   'period_tolerance': 0.05, 'gap_multiple': 1.5, 'bridged_share': 0.3,
+                   'warn_period_deviation_above': 0.05, 'gap_factor': 1.5, 'warn_bridged_fraction_above': 0.3,
                    'interpolation_method': None},
     'spike': {'window_size': None, 'step_size': None, 'step_fraction': None, 'max_spikes_per_window': None,
               'n_seconds': None,
-              'no_spike_value': 0.0, 'bin_size': None, 'normalize_bins': False,
-              'exclude_bursty_neurons': False, 'burst_threshold_multiplier': 5.0,
+              'padding_value': 0.0, 'bin_size': None, 'convert_counts_to_rates': False,
+              'drop_bursty_neurons': False, 'burst_factor': 5.0,
               'drop_empty_windows': True, 'warn_window_start_spike_fraction_above': 0.01,
               'start_pad_fraction': 0.0},
     'categorical': {'window_size': None, 'step_size': None, 'step_fraction': None, 'sample_rate': None,
-                    'min_coverage_fraction': 0.2, 'encoding': 'majority_vote', 'max_encoding_width': 500},
+                    'min_coverage_fraction': 0.2, 'encoding': 'majority_vote', 'warn_encoding_width_above': 500},
 }
 
 
@@ -327,16 +327,16 @@ PROCESSOR_PARAMS_SCHEMA = {processor: list(defaults) for processor, defaults in 
 # Every analysis that takes the correction (rigorous=True or rigorous=Rigorous(...)) reads the same settings.
 RIGOROUS_SETTINGS = {
     # At gamma the rows are cut into gamma chunks, and each chunk is estimated on its own.
-    'gamma_range': {'type': (range, list, type(None)), 'default': range(1, 11)},
+    'n_chunks': {'type': (range, list, type(None)), 'default': range(1, 11)},
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
     # True or False overrides that choice.
-    'temporal_chunking': {'type': (bool, type(None)), 'default': None},
-    'curvature_t_threshold': {'type': float, 'default': 2.0},
-    'min_gamma_points': {'type': int, 'default': 5},
+    'chunk_method': {'type': (bool, type(None)), 'default': None},
+    'max_fit_curvature_t': {'type': float, 'default': 2.0},
+    'min_fit_points': {'type': int, 'default': 5},
     'confidence_level': {'type': float, 'default': 0.68},
-    'residual_threshold': {'type': float, 'default': 2.5},
-    'leverage_threshold': {'type': float, 'default': 0.20},
-    'left_out_share': {'type': float, 'min': 0.0, 'default': 0.5},
+    'warn_residual_above': {'type': float, 'default': 2.5},
+    'warn_leverage_above': {'type': float, 'default': 0.20},
+    'max_failed_fraction': {'type': float, 'min': 0.0, 'default': 0.5},
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     'warn_chunk_rows_below': {'type': int, 'min': 1, 'default': None},
 }

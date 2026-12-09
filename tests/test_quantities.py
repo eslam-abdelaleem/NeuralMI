@@ -405,7 +405,7 @@ class TestSweepShowProgressPropagation:
         monkeypatch.setattr(nmi.quantities, 'run', _spy)
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         model = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-        nmi.mi_rate(x, y, history_window=[0, 3], half_width=5, model=model, training=Training(max_epochs=2, patience=1),
+        nmi.mi_rate(x, y, history_window=[0, 3], half_window_x=5, model=model, training=Training(max_epochs=2, patience=1),
                    n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
@@ -490,7 +490,7 @@ class TestIterableAndGridCompose:
     def test_rigorous_runs_on_a_single_mi_quantity(self):
         x, _, _ = self._data()
         result = nmi.active_information_storage(
-            x, history_window=2, rigorous=nmi.Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
+            x, history_window=2, rigorous=nmi.Rigorous(n_chunks=range(1, 3), min_fit_points=2),
             **self._cheap())
         assert result.view['extrapolates']
         assert 'trainings' in result.details[0]
@@ -700,7 +700,7 @@ class TestStride:
         x_all, y0, y_past, _ = build_rows(series, QUANTITIES['mi_rate'].offsets(3, 2), stride=stride)
         for i in range(y0.shape[0]):
             centre = float(y0[i, 0, 0]) - 1000.0
-            assert float(x_all[i, 0, 2]) == centre       # centre of the 2 * half_width + 1 window
+            assert float(x_all[i, 0, 2]) == centre       # centre of the 2 * half_window_x + 1 window
             assert float(y_past[i, 0, -1]) == centre - 1 + 1000.0
 
         x0, yf, _c, _ = build_rows(series, QUANTITIES['instantaneous_exchange'].offsets(3), stride=stride)
@@ -806,8 +806,8 @@ class TestWindowParameters:
         return rng.standard_normal((T, 1)).astype('float32'), rng.standard_normal((T, 1)).astype('float32')
 
     @pytest.mark.parametrize('call, message', [
-        (lambda x, y: nmi.mi_rate(x, y, history_window=-1, half_width=3), "history_window must be >= 0"),
-        (lambda x, y: nmi.mi_rate(x, y, history_window=2, half_width=[3, -1]), "half_width must be >= 0"),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=-1, half_window_x=3), "history_window must be >= 0"),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=2, half_window_x=[3, -1]), "half_window_x must be >= 0"),
         (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=1.5), "history_window must be a whole number"),
         (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=True), "history_window must be a whole number"),
         (lambda x, y: nmi.active_information_storage(x, history_window=0), "history_window must be >= 1"),
@@ -824,14 +824,14 @@ class TestWindowParameters:
             call(*self._xy())
 
     def test_mi_rate_needs_half_width(self):
-        with pytest.raises(TypeError, match="half_width"):
+        with pytest.raises(TypeError, match="half_window_x"):
             nmi.mi_rate(*self._xy(), history_window=2)
 
     @pytest.mark.parametrize('call, computes', [
         (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=0), 'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
         (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=[0, 2]),
          'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
-        (lambda x, y: nmi.mi_rate(x, y, history_window=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=0, half_window_x=3), 'computes I(X_{-L..L}; Y_0)'),
     ], ids=['exchange', 'directed_rate_sweep', 'mi_rate'])
     def test_an_empty_history_names_the_quantity_computed(self, monkeypatch, call, computes):
         import neural_mi.analysis.estimate as estimate_module
@@ -847,14 +847,14 @@ class TestWindowParameters:
 
 @pytest.mark.parametrize('name, call, with_y', [
     ('active_information_storage', lambda x, y, **kw: nmi.active_information_storage(x, history_window=2, **kw), False),
-    ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, history_window=1, half_width=1, **kw), True),
+    ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, history_window=1, half_window_x=1, **kw), True),
     ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw), True),
 ])
 def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
     """Each named function builds a Quantity and calls run(), which builds the rows by offset (step E-09)."""
     from neural_mi.analysis.quantity import Quantity
     parameters = {'active_information_storage': {'history_window': 2},
-                  'mi_rate': {'history_window': 1, 'half_width': 1},
+                  'mi_rate': {'history_window': 1, 'half_window_x': 1},
                   'transfer_entropy': {'history_window': 2}}[name]
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 1)).astype(np.float32)

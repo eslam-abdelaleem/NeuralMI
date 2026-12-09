@@ -137,16 +137,16 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
     return float(step_size)
 
 
-# A pause counts as a hole only when it is longer than gap_multiple periods by more than this share of a period,
+# A pause counts as a hole only when it is longer than gap_factor periods by more than this share of a period,
 # so that the rounding of a stamp does not decide.
 _PAUSE_TOLERANCE = 1e-6
 
 
-def stretches(stamps: np.ndarray, period: float, gap_multiple: float) -> np.ndarray:
+def stretches(stamps: np.ndarray, period: float, gap_factor: float) -> np.ndarray:
     """The stretch of each sample of a stream: a number that rises by one after every hole. A hole is a pause
-    between two samples that follow each other longer than ``gap_multiple`` periods."""
+    between two samples that follow each other longer than ``gap_factor`` periods."""
     pauses = np.diff(np.asarray(stamps, dtype=float))
-    holes = pauses > (gap_multiple + _PAUSE_TOLERANCE) * period
+    holes = pauses > (gap_factor + _PAUSE_TOLERANCE) * period
     return np.concatenate([[0], np.cumsum(holes)]).astype(np.int64)
 
 
@@ -155,7 +155,7 @@ def _fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.
     stretch against their slots. The line removes the jitter of the stamps without the drift that a clock
     extrapolated from one sample would collect. The slot of a sample counts the periods since the first sample
     of its stretch, with each pause rounded to whole periods, so a sample that is missing inside a stretch
-    (``gap_multiple`` above 1.5) keeps the line on the stamps. The sums are taken about the means of the
+    (``gap_factor`` above 1.5) keeps the line on the stamps. The sums are taken about the means of the
     stretch, from the stamps less the first stamp of the stretch, so stamps far from zero, such as Unix time,
     keep their precision. A stretch of one sample keeps its stamp."""
     stamps, stretch = np.asarray(stamps, dtype=float), np.asarray(stretch)
@@ -250,7 +250,7 @@ def stream_period(proc_params, time_vector):
     steps = np.diff(stamps)
     if rate:
         # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
-        # whatever gap_multiple allows, because only the grid counts the windows that reach across one.
+        # whatever gap_factor allows, because only the grid counts the windows that reach across one.
         return None if np.any(steps > (1.5 + _PAUSE_TOLERANCE) * period) else period
     if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
         return None

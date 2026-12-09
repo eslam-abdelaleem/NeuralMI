@@ -59,11 +59,11 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `data` | required | The samples, of shape `(n_timepoints, n_channels)`. A 1-D array is one channel. |
 | `timestamps` | `None` | The time of each sample. The window of the call is then in the unit of the time stamps. |
 | `sample_rate` | `None` | The samples per second. Without `timestamps` the samples then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts samples. |
-| `period_tolerance` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
-| `gap_multiple` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
-| `bridged_share` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
+| `warn_period_deviation_above` | `0.05` | The call warns when the first interval of the time vector differs from the median interval by more than this fraction of the median interval. The median sets the period either way. |
+| `gap_factor` | `1.5` | A pause between two samples longer than this many periods is a hole. No reading crosses a hole. One missing sample makes a pause of two periods, so it is a hole at the default. Without an interpolation, `2.5` lets a window reach across one missing sample. Its later values are then one slot early. With `interpolation_method='linear'`, `2.5` lets the line fill one missing sample. |
+| `warn_bridged_fraction_above` | `0.3` | With an interpolation, a value is filled when it lies in a pause longer than 1.5 periods. The call warns when more than this share of the values of a kept window is filled. |
 | `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
-| `interpolation_method` | `None` | How a value of a window is read. `None` reads the recorded samples. `'linear'`, `'previous'` and `'sinc'` read each value at the time of its slot, between the samples of one stretch. A function `f(timestamps, values, target_times)` is a kind of your own ([USING.md](USING.md#interpolation-of-a-continuous-stream)). `'sinc'` with a `gap_multiple` of 2 or more stops the call. |
+| `interpolation_method` | `None` | How a value of a window is read. `None` reads the recorded samples. `'linear'`, `'previous'` and `'sinc'` read each value at the time of its slot, between the samples of one stretch. A function `f(timestamps, values, target_times)` is a kind of your own ([USING.md](USING.md#interpolation-of-a-continuous-stream)). `'sinc'` with a `gap_factor` of 2 or more stops the call. |
 
 ### `Spikes`
 
@@ -73,15 +73,15 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 |--|--|----|
 | `data` | required | A list with one array of spike times (in seconds) for each neuron. |
 | `bin_size` | `None` | Bin each window into counts of this width (in seconds). When unset, each window contains the spike times themselves. A function over time reads one row for each bin, so it needs a `bin_size`. |
-| `normalize_bins` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
+| `convert_counts_to_rates` | `False` | Read only with `bin_size`. Divide the counts by the bin width to give rates. This is off by default, so a count enters as a count. As a rate, one spike becomes 100 in 10 ms bins and 1,000 in 1 ms bins. The networks handle such scales poorly unless the encoders scale their input, as `Model(input_scaling='auto')` does by default. |
 | `max_spikes_per_window` | `None` | Read only without `bin_size`. Maximum number of spike-time slots per window. Spikes beyond it are dropped. |
-| `no_spike_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike exactly at the start of its window is stored as this value too, so the estimate reads it as no spike. |
+| `padding_value` | `0.0` | Read only without `bin_size`. Value of an empty spike-time slot. By default a spike exactly at the start of its window is stored as this value too, so the estimate reads it as no spike. |
 | `n_seconds` | `None` | Recording length in seconds, when it runs past the last spike. |
 | `drop_empty_windows` | `True` | Drop windows without spikes. This is the one default that changes the data, because in spike times silence looks the same as a stretch without recording. A row is kept only where every spike stream fired, in every term of a quantity. `False` keeps silent windows and so changes the quantity estimated (see [USING.md](USING.md#silent-spike-windows)). The setting has no effect on the rows that the quantities defined by time offsets build, because these quantities keep every window. |
-| `exclude_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_threshold_multiplier` times the median. |
-| `burst_threshold_multiplier` | `5.0` | Read only without `bin_size`. The threshold for `exclude_bursty_neurons`. |
-| `warn_window_start_spike_fraction_above` | `0.01` | Read only without `bin_size`. The call warns when more than this share of the spikes of the stream are stored as `no_spike_value`, at the start of their window. The count reads the rows on which the estimate is measured. |
-| `start_pad_fraction` | `0.0` | Read only without `bin_size`. A slot holds the time of its spike since the start of the window plus this fraction of the window, so with a value above 0 and the default `no_spike_value` no spike is stored as the value of an empty slot. |
+| `drop_bursty_neurons` | `False` | Read only without `bin_size`. Leave out neurons whose peak count exceeds `burst_factor` times the median. |
+| `burst_factor` | `5.0` | Read only without `bin_size`. The threshold for `drop_bursty_neurons`. |
+| `warn_window_start_spike_fraction_above` | `0.01` | Read only without `bin_size`. The call warns when more than this share of the spikes of the stream are stored as `padding_value`, at the start of their window. The count reads the rows on which the estimate is measured. |
+| `start_pad_fraction` | `0.0` | Read only without `bin_size`. A slot holds the time of its spike since the start of the window plus this fraction of the window, so with a value above 0 and the default `padding_value` no spike is stored as the value of an empty slot. |
 | `channel_names` | `None` | The names of the neurons, for the heatmap of a pairwise result. |
 
 ### `Categorical`
@@ -95,7 +95,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 | `min_coverage_fraction` | `0.2` | Fraction of a window that must contain samples for the window to be kept. A window never runs past the first or the last sample of the stream, whatever this setting allows. |
 | `sample_rate` | `None` | The labels per second. Without `timestamps` the labels then lie at $t_i = i / \mathrm{sample\_rate}$ seconds, so the window of the call is in seconds. A lag (`lag=`) counts in seconds with it. Without `timestamps` and `sample_rate` the window counts labels. |
 | `encoding` | `'majority_vote'` | `'majority_vote'` (the most frequent label, one-hot), `'probability'` (the label frequencies) or `'full_trajectory'` (every sample one-hot, in the slot of its timestamp, so a missing sample leaves its slot empty). |
-| `max_encoding_width` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
+| `warn_encoding_width_above` | `500` | With `encoding='full_trajectory'`, the call warns when a window's input would be wider than this. The width is the number of categories times the samples per window. |
 | `channel_names` | `None` | The names of the channels, for the heatmap of a pairwise result. |
 
 ## `Preprocessing`
@@ -114,14 +114,14 @@ after any transform, whether or not it asks for one.
 |--|--|----|
 | `channel` | `None` | A transform across the channels of each stream: `'zscore'` (centre each channel and divide it by its standard deviation), `'zca'` (sphere the channels), `'pca'` (rotate them onto their principal axes) or `'copula'` (map each channel through its ranks to a standard normal). Each leaves every quantity unchanged. `nmi.preprocessing.PCA(n_components=k)` keeps the first `k` components and warns. A transform of your own also goes here. |
 | `time` | `None` | A transform along the time axis of each channel. `'ar'` filters each channel with its own autoregressive fit. AIC chooses the order up to `10 log10(T)`. `nmi.preprocessing.ARWhitening(order=p)` fixes the order instead. The filter leaves the rate quantities unchanged in the limit of long windows. It changes every other quantity, and the call then warns. |
-| `scale_band` | `10.0` | The data check warns when the typical channel scale of a stream lies more than this factor from unit scale, in either direction. The same applies to the rows that a spike-time or categorical processor builds. |
-| `predicted_share` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time='ar'`. |
-| `check_rows` | `100000` | The data check processes each stream in stretches of this many rows, so that it never copies a large stream. It fits the dependence of a channel on its own past on the first stretch. |
-| `sample_rows` | `10000` | The data check measures the scale of the rows that a spike-time or categorical processor builds, and the quartiles and repeated values of each channel of a continuous stream, from this many rows at their start. |
-| `spread_band` | `10.0` | The data check warns when the standard deviations of a stream's channels span more than this factor. |
-| `offset_band` | `1e5` | The data check warns when a channel's mean lies more than this many of its standard deviations from zero, where single precision resolves its variation coarsely. |
-| `tail_band` | `1.5` | The data check warns that a channel has heavy tails when its standard deviation exceeds this many interquartile ranges. |
-| `tie_share` | `0.9` | When an encoder scales a stream, the data check warns about a channel with more than this share of its values equal to one value, as in padded or sparse rows. |
+| `warn_scale_factor_above` | `10.0` | The data check warns when the typical channel scale of a stream lies more than this factor from unit scale, in either direction. The same applies to the rows that a spike-time or categorical processor builds. |
+| `warn_predictable_fraction_above` | `0.9` | For a rate quantity on a series, the data check notes a channel whose own past predicts more than this share of its variance and suggests `time='ar'`. |
+| `check_rows_at_once` | `100000` | The data check processes each stream in stretches of this many rows, so that it never copies a large stream. It fits the dependence of a channel on its own past on the first stretch. |
+| `check_first_rows` | `10000` | The data check measures the scale of the rows that a spike-time or categorical processor builds, and the quartiles and repeated values of each channel of a continuous stream, from this many rows at their start. |
+| `warn_scale_spread_above` | `10.0` | The data check warns when the standard deviations of a stream's channels span more than this factor. |
+| `warn_offset_above` | `1e5` | The data check warns when a channel's mean lies more than this many of its standard deviations from zero, where single precision resolves its variation coarsely. |
+| `warn_heavy_tail_above` | `1.5` | The data check warns that a channel has heavy tails when its standard deviation exceeds this many interquartile ranges. |
+| `warn_constant_fraction_above` | `0.9` | When an encoder scales a stream, the data check warns about a channel with more than this share of its values equal to one value, as in padded or sparse rows. |
 
 ## `Model`
 
@@ -245,7 +245,7 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `name` | `'infonce'` | `'infonce'` (low variance, capped at the logarithm of the number of samples evaluated), `'smile'` (lower bias, higher variance), `'tuba'` and `'nwj'` (the TUBA and NWJ bounds, which take the same scores as InfoNCE) `'ksg'` (nearest neighbours, no training, see [USING.md](USING.md#estimators)) or `'gaussian'` (the information of Gaussian variables with the covariance of the rows, no training, see [USING.md](USING.md#the-gaussian-estimator)). The tests of known answers cover `'infonce'`, `'smile'`, `'ksg'` and `'gaussian'`. |
-| `params` | `{}` | Extra arguments for the estimator. SMILE takes `clip`, default 5.0. KSG takes `k` (4), `gaussianize` (True), `exclude` (`'auto'`) and `max_tied_share` (0.5). KSG warns when more than `max_tied_share` of a column's rows tie with another row. The Gaussian estimator takes `ridge_fraction` (1e-6), the ridge on the diagonal of each covariance as a share of the mean variance, and `warn_rows_per_dimension_below` (10.0). |
+| `params` | `{}` | Extra arguments for the estimator. SMILE takes `clip`, default 5.0. KSG takes `k` (4), `gaussianize` (True), `exclude` (`'auto'`) and `warn_tied_fraction_above` (0.5). KSG warns when more than `warn_tied_fraction_above` of a column's rows tie with another row. The Gaussian estimator takes `ridge_fraction` (1e-6), the ridge on the diagonal of each covariance as a share of the mean variance, and `warn_rows_per_dimension_below` (10.0). |
 
 ## `Output`
 
@@ -254,12 +254,12 @@ instead of a critic. A bare name such as `estimator='smile'` is also accepted.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `units` | `'bits'` | `'bits'` or `'nats'`, for every MI value in the result. |
-| `track_spectral_history` | `False` | Record the participation ratios and spectrum every epoch in `runs` (`spectral_metrics_history`). Needs a critic that gives an embedding of each side (not `critic_type='concat'`). |
+| `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `runs` (`spectral_metrics_history`). Needs a critic that gives an embedding of each side (not `critic_type='concat'`). |
 | `whitening` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `None`. |
 | `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the modes where a repeat is one network, with a critic that gives an embedding of each side (not `critic_type='concat'`). |
 | `track_embeddings` | `False` | Keep embeddings every epoch for `result.animate()`: `True` (512 samples), a count, a fraction or `'full'`. Needs a critic that gives an embedding of each side (not `critic_type='concat'`). |
 | `return_rotated_embeddings` | `False` | Also keep the embeddings rotated so that dimension 0 has the most shared variance. |
-| `rotated_embeddings_per_epoch` | `False` | With tracked embeddings, rotate each epoch on its own, not with the best epoch's rotation. |
+| `rotate_each_epoch` | `False` | With tracked embeddings, rotate each epoch on its own, not with the best epoch's rotation. |
 | `return_rotation_matrices` | `False` | Keep the rotation matrices, to project new data into the same basis. |
 | `track_train_mi` | `False` | Also record the train-side MI every epoch: `True`, a fraction, a sample count, or `'full'`. A set larger than `max_eval_rows` is evaluated in blocks. |
 | `save_best_model_path` | `None` | Save the best epoch of every network the call trains here: a file name or a directory for generated names. A call that trains several networks adds the labels that identify each one to its name ([USING.md](USING.md#saving-the-trained-networks)). |
@@ -272,14 +272,14 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 
 | Parameter | Default | Meaning |
 |--|--|----|
-| `gamma_range` | `range(1, 11)` | The subdivisions of the data: at $\gamma$ the data are cut into $\gamma$ chunks and each chunk is estimated on its own. |
-| `curvature_t_threshold` | `2.0` | The t-statistic of the quadratic term below which the ladder counts as linear. |
-| `min_gamma_points` | `5` | Fewest $\gamma$ values a reliable fit may use. |
+| `n_chunks` | `range(1, 11)` | The subdivisions of the data: at $\gamma$ the data are cut into $\gamma$ chunks and each chunk is estimated on its own. |
+| `max_fit_curvature_t` | `2.0` | The t-statistic of the quadratic term below which the ladder counts as linear. |
+| `min_fit_points` | `5` | Fewest $\gamma$ values a reliable fit may use. |
 | `confidence_level` | `0.68` | Confidence level of `mi_error`. |
-| `residual_threshold` | `2.5` | Largest studentised residual before `fit_quality_warning` is set. |
-| `leverage_threshold` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `leverage_warning` is set. |
-| `left_out_share` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
-| `temporal_chunking` | `None` | Cut chunks as contiguous stretches (`True`) or random subsets (`False`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a named quantity, the histories of transfer entropy) and random subsets from other rows. |
+| `warn_residual_above` | `2.5` | Largest studentised residual before `fit_quality_warning` is set. |
+| `warn_leverage_above` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `leverage_warning` is set. |
+| `max_failed_fraction` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
+| `chunk_method` | `None` | Cut chunks as contiguous stretches (`True`) or random subsets (`False`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a named quantity, the histories of transfer entropy) and random subsets from other rows. |
 | `warn_chunk_rows_below` | `None` | The chunk size below which a rigorous ladder warns. `None` derives it from `batch_size` and the training fraction. |
 
 ### `Permutation`

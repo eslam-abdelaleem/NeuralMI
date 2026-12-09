@@ -25,7 +25,7 @@ def _small_rigorous(n_workers):
     # 300 samples and batches of 256: every rung past gamma=1 caps its batch,
     # so the same warning comes up once per chunk.
     x, y, _ = nmi.generators.generate_correlated_gaussians(300, 2, 1.0, use_torch=False, seed=0)
-    return nmi.mi(x, y, rigorous=nmi.Rigorous(gamma_range=range(1, 6), min_gamma_points=3),
+    return nmi.mi(x, y, rigorous=nmi.Rigorous(n_chunks=range(1, 6), min_fit_points=3),
                   training=nmi.Training(max_epochs=2, batch_size=256), n_workers=n_workers, seed=0,
                   show_progress=False)
 

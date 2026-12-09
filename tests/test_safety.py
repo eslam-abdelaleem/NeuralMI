@@ -534,7 +534,7 @@ def test_custom_split_is_refused_where_rows_are_not_the_ones_passed(case):
     from neural_mi import Rigorous
     x, y, w = _custom_split_data()
     calls = {
-        'rigorous': lambda **kw: nmi.mi(x, y, rigorous=Rigorous(gamma_range=range(1, 3)), **kw),
+        'rigorous': lambda **kw: nmi.mi(x, y, rigorous=Rigorous(n_chunks=range(1, 3)), **kw),
         'lag': lambda **kw: nmi.mi(x, y, lag=[0, 1], **kw),
         'transfer': lambda **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
         'conditional_rigorous': lambda **kw: nmi.conditional_mi(x, y, given=w, rigorous=True, **kw),

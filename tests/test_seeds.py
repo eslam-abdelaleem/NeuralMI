@@ -108,7 +108,7 @@ def test_the_rungs_of_a_ladder_draw_apart_and_configurations_share_them(monkeypa
     seen = _recorded(monkeypatch)
     x, y = _pair(n=400)
     nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]},
-           rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
+           rigorous=Rigorous(n_chunks=range(1, 3), min_fit_points=2), **_KW)
     rungs = {}
     for s in seen:
         rungs.setdefault(s['params']['embedding_dim'], []).append((s['role'], s['network']))
@@ -122,7 +122,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
     seen = _recorded(monkeypatch)
     x, y = _pair(n=400)
     w = np.random.default_rng(1).normal(size=(len(x), 1)).astype(np.float32)
-    nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
+    nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(n_chunks=range(1, 3), min_fit_points=2), **_KW)
     rungs = {}
     for s in seen:
         rungs.setdefault(s['role'], set()).add(s['network'])
@@ -142,7 +142,7 @@ def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
 
 def test_the_ladder_deals_its_rows_by_repeat_whatever_else_drew_first():
     rows = np.zeros((60, 1), dtype=np.float32)
-    chunker = _Chunker(pair_plan(rows, rows, {}), {'random_seed': 3}, temporal_chunking=False)
+    chunker = _Chunker(pair_plan(rows, rows, {}), {'random_seed': 3}, chunk_method=False)
     first = chunker.order.copy()
     np.random.seed(0)
     np.random.permutation(10)

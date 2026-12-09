@@ -66,11 +66,11 @@ def test_empty_value_follows_each_sides_processor():
     empty = precision_module._empty_value
     spikes = {'processor_type_x': 'spike', 'processor_params_x': {'window_size': 1.0}}
     assert empty(spikes, 'x') == 0.0
-    assert empty({**spikes, 'processor_params_x': {'no_spike_value': -1.0}}, 'x') == -1.0
-    # Binned spikes mark an empty bin with zero, whatever no_spike_value says.
-    assert empty({**spikes, 'processor_params_x': {'bin_size': 0.1, 'no_spike_value': -1.0}}, 'x') == 0.0
+    assert empty({**spikes, 'processor_params_x': {'padding_value': -1.0}}, 'x') == -1.0
+    # Binned spikes mark an empty bin with zero, whatever padding_value says.
+    assert empty({**spikes, 'processor_params_x': {'bin_size': 0.1, 'padding_value': -1.0}}, 'x') == 0.0
     # Y reads with X's processor and parameters when it names none.
-    assert empty({**spikes, 'processor_params_x': {'no_spike_value': -1.0}}, 'y') == -1.0
+    assert empty({**spikes, 'processor_params_x': {'padding_value': -1.0}}, 'y') == -1.0
     assert empty({'processor_type_x': 'continuous'}, 'x') == 0.0
 
 

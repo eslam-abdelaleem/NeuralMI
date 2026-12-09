@@ -118,21 +118,21 @@ def _warn_spike_stream(s: Mapping[str, Any], time) -> None:
 # can be kept as data.
 PROCESSORS = {processor.name: processor for processor in (
     Processor('continuous', PROCESSOR_DEFAULTS['continuous'], regular_clock=True,
-              forms=(Form(ContinuousWindowDataset, ('sample_rate', 'period_tolerance', 'gap_multiple',
-                                                    'bridged_share', 'interpolation_method'),
+              forms=(Form(ContinuousWindowDataset, ('sample_rate', 'warn_period_deviation_above', 'gap_factor',
+                                                    'warn_bridged_fraction_above', 'interpolation_method'),
                           kind='continuous', scaling='channel'),)),
     Processor('spike', PROCESSOR_DEFAULTS['spike'], regular_clock=False,
-              forms=(Form(BinnedSpikeDataset, ('n_seconds', 'bin_size', 'normalize_bins', 'drop_empty_windows'),
+              forms=(Form(BinnedSpikeDataset, ('n_seconds', 'bin_size', 'convert_counts_to_rates', 'drop_empty_windows'),
                           kind='spike_counts', scaling='counts', chosen_by='bin_size'),
-                     Form(SpikeWindowDataset, ('max_spikes_per_window', 'n_seconds', 'no_spike_value',
-                                               'exclude_bursty_neurons', 'burst_threshold_multiplier',
+                     Form(SpikeWindowDataset, ('max_spikes_per_window', 'n_seconds', 'padding_value',
+                                               'drop_bursty_neurons', 'burst_factor',
                                                'drop_empty_windows', 'warn_window_start_spike_fraction_above',
                                                'start_pad_fraction'),
                           kind='spike_times', scaling='times')),
               warn=_warn_spike_stream),
     Processor('categorical', PROCESSOR_DEFAULTS['categorical'], regular_clock=True,
               forms=(Form(CategoricalWindowDataset, ('sample_rate', 'min_coverage_fraction', 'encoding',
-                                                     'max_encoding_width'),
+                                                     'warn_encoding_width_above'),
                           kind='categorical', scaling=None),)),
 )}
 

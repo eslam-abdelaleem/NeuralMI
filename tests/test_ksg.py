@@ -77,7 +77,7 @@ class TestEstimator:
         counts = rng.poisson(0.3, size=(2000, 3)).astype(float)
         with pytest.warns(UserWarning, match=r"KSG assumes continuous values, and .* of X's values in column"):
             ksg_mi(counts, rng.standard_normal(2000))
-        assert K.tied_share(counts).min() > inspect.signature(K.ksg_mi).parameters['max_tied_share'].default
+        assert K.tied_share(counts).min() > inspect.signature(K.ksg_mi).parameters['warn_tied_fraction_above'].default
         with warnings.catch_warnings():
             warnings.simplefilter('error')
             ksg_mi(*_pair())
@@ -85,19 +85,19 @@ class TestEstimator:
     def test_max_tied_share_sets_when_ties_warn(self):
         rng = np.random.default_rng(0)
         counts = rng.poisson(0.3, size=(2000, 3)).astype(float)
-        with pytest.warns(UserWarning, match=r"That share is above max_tied_share=0\.5"):
+        with pytest.warns(UserWarning, match=r"That share is above warn_tied_fraction_above=0\.5"):
             ksg_mi(counts, rng.standard_normal(2000))
         with warnings.catch_warnings():
             warnings.simplefilter('error')
-            ksg_mi(counts, rng.standard_normal(2000), max_tied_share=1.0)
-            ksg_cmi(counts, rng.standard_normal(2000), rng.standard_normal(2000), max_tied_share=1.0)
-        # Through run(): Estimator(params={'max_tied_share': ...}) reaches the estimator.
+            ksg_mi(counts, rng.standard_normal(2000), warn_tied_fraction_above=1.0)
+            ksg_cmi(counts, rng.standard_normal(2000), rng.standard_normal(2000), warn_tied_fraction_above=1.0)
+        # Through run(): Estimator(params={'warn_tied_fraction_above': ...}) reaches the estimator.
         y = rng.standard_normal((2000, 1))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.mi(counts, y, estimator=nmi.Estimator(name='ksg', params={'max_tied_share': 1.0}),
+            nmi.mi(counts, y, estimator=nmi.Estimator(name='ksg', params={'warn_tied_fraction_above': 1.0}),
                    show_progress=False)
-        assert not any('max_tied_share' in str(w.message) for w in caught)
+        assert not any('warn_tied_fraction_above' in str(w.message) for w in caught)
 
     def test_autocorrelation_time(self):
         rng = np.random.default_rng(0)
@@ -168,7 +168,7 @@ class TestThroughRun:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'),
-                       rigorous=nmi.Rigorous(gamma_range=range(1, 6)), seed=0, **QUIET)
+                       rigorous=nmi.Rigorous(n_chunks=range(1, 6)), seed=0, **QUIET)
         assert not [m for m in caught if "evaluation batch" in str(m.message)]         # KSG holds nothing out
         assert r.mi_estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)
         p = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator(name='ksg'),

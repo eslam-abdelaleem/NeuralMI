@@ -30,14 +30,14 @@ def _read(stamps, values, starts, window, **settings):
     return dataset.data[:, 0, :].numpy(), dataset.validate_window_coverage(), dataset
 
 
-def _reference_sinc(timestamps, values, target_times, half_width=16):
+def _reference_sinc(timestamps, values, target_times, half_window_x=16):
     """The sinc kind of established/interpolation_kinds_exact.py."""
     period = np.median(np.diff(timestamps))
-    first = np.searchsorted(timestamps, target_times, side='right') - half_width
+    first = np.searchsorted(timestamps, target_times, side='right') - half_window_x
     total, weight_sum = 0.0, 0.0
-    for step in range(2 * half_width):
+    for step in range(2 * half_window_x):
         d = (target_times - timestamps[first + step]) / period
-        w = np.where(np.abs(d) < half_width, np.sinc(d) * np.sinc(d / half_width), 0.0)[:, None]
+        w = np.where(np.abs(d) < half_window_x, np.sinc(d) * np.sinc(d / half_window_x), 0.0)[:, None]
         total, weight_sum = total + w * values[first + step], weight_sum + w
     return total / weight_sum
 
@@ -52,7 +52,7 @@ def test_linear_reads_between_two_samples_and_drops_a_window_with_a_missing_samp
 def test_linear_with_a_larger_gap_multiple_fills_one_missing_sample_and_not_two():
     stamps = np.delete(np.arange(60.0), [20, 40, 41])
     values = np.random.default_rng(0).standard_normal(len(stamps))
-    windows, valid, _ = _read(stamps, values, [18.0, 38.0], 4.0, interpolation_method='linear', gap_multiple=2.5)
+    windows, valid, _ = _read(stamps, values, [18.0, 38.0], 4.0, interpolation_method='linear', gap_factor=2.5)
     at = {t: v for t, v in zip(stamps, values)}
     assert valid[0] and not valid[1]
     assert windows[0][2] == pytest.approx((at[19.0] + at[21.0]) / 2, abs=1e-6)
@@ -82,7 +82,7 @@ def test_sinc_gives_the_values_of_the_reference_and_drops_windows_near_an_end_or
 def test_sinc_with_a_missing_sample_allowed_stops_and_names_linear():
     with pytest.raises(ValueError, match=r"interpolation_method='sinc' cannot read around a missing sample.*"
                                          r"interpolation_method='linear'"):
-        _read(np.arange(50.0), np.zeros(50), [5.5], 3.0, interpolation_method='sinc', gap_multiple=2)
+        _read(np.arange(50.0), np.zeros(50), [5.5], 3.0, interpolation_method='sinc', gap_factor=2)
 
 
 def test_sinc_on_stamps_off_a_regular_clock_warns():
@@ -108,15 +108,15 @@ def test_a_function_of_the_user_is_called_once_for_each_stretch():
 
 
 def test_bridged_share_warns_about_windows_inside_a_pause_and_counts_the_windows_without_a_recorded_value():
-    """Samples 20 to 29 are missing. gap_multiple=12 lets the line cross the pause, so windows of 5 values fit
+    """Samples 20 to 29 are missing. gap_factor=12 lets the line cross the pause, so windows of 5 values fit
     inside it."""
     stamps = np.delete(np.arange(80.0), np.arange(20, 30))
     other = np.arange(80.0)
     plan = RowPlan(OrderedDict(x=resolve_stream(other[:, None], other, 'continuous', {'window_size': 5.0}),
                                y=resolve_stream(stamps[:, None], stamps + 0.0, 'continuous',
                                                 {'window_size': 5.0, 'interpolation_method': 'linear',
-                                                 'gap_multiple': 12.0})))
-    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of stream 'y' have more than bridged_share=0.3 "
+                                                 'gap_factor': 12.0})))
+    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of stream 'y' have more than warn_bridged_fraction_above=0.3 "
                                          r"of their values filled across a pause longer than 1.5 periods\. 2 kept "
                                          r"windows hold no recorded value"):
         plan.rows()
@@ -150,7 +150,7 @@ def test_the_log_counts_the_values_that_are_no_recorded_sample(caplog):
     assert len(lines) == 1 and f"{4 * len(built)} values of the kept windows of stream 'y'" in lines[0]
     stamps = np.delete(np.arange(400.0), [100, 200, 300])
     built, lines = _logged(caplog, x, x[:, 0], stamps[:, None], stamps, interpolation_method='linear',
-                           gap_multiple=2.5)
+                           gap_factor=2.5)
     assert len(lines) == 1 and "3 values of the kept windows of stream 'y'" in lines[0]
 
 
@@ -201,7 +201,7 @@ def test_a_stream_with_a_kind_takes_the_grid_route_also_when_the_clocks_start_to
 
 
 @pytest.mark.parametrize('settings', [{'interpolation_method': 'cubic'},
-                                      {'interpolation_method': 'sinc', 'gap_multiple': 2.5}])
+                                      {'interpolation_method': 'sinc', 'gap_factor': 2.5}])
 def test_a_kind_that_the_windower_cannot_read_stops_where_the_settings_are_resolved(settings):
     with pytest.raises(ValueError, match='interpolation_method'):
         resolve_stream(np.zeros((100, 1)), np.arange(100.0), 'continuous', dict(window_size=5.0, **settings))

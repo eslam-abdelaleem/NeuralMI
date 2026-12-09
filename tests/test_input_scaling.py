@@ -152,7 +152,7 @@ def test_an_encoder_without_biases_is_not_centred():
 
 @pytest.mark.parametrize('custom', [False, True])
 def test_deepsets_scales_spike_times_and_keeps_its_padding(custom):
-    """An encoder that reads a padding value, DeepSets or a class of its own that takes no_spike_value,
+    """An encoder that reads a padding value, DeepSets or a class of its own that takes padding_value,
     reads spike times: its input is scaled as spike times, whatever the stream recorded."""
     from neural_mi.models.embeddings import DeepSets
 
@@ -168,7 +168,7 @@ def test_deepsets_scales_spike_times_and_keeps_its_padding(custom):
 
 @pytest.mark.parametrize('model', ['cnn', 'cnn2d', 'gru', 'lstm', 'lru', 'tcn', 'transformer'])
 def test_an_encoder_that_does_not_name_the_padding_value_is_scaled_as_its_stream_asks(model):
-    """Only an encoder that names no_spike_value reads a padding value. An encoder whose constructor takes
+    """Only an encoder that names padding_value reads a padding value. An encoder whose constructor takes
     **kwargs used to count as one, so its continuous input was scaled as spike times, without centring, and an
     offset or one loud channel broke its estimate."""
     params = _params(embedding_model=model, input_dim_x=32, input_dim_y=32, n_channels_x=2, n_channels_y=2)

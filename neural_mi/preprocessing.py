@@ -387,7 +387,7 @@ def apply_preprocessing(streams: Dict[str, Any], processors: Dict[str, Optional[
         processor = processors.get(name)
         if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
             kind = processor or 'spike'
-            settings = ("its bin_size and normalize_bins" if kind == 'spike' else "its encoding")
+            settings = ("its bin_size and convert_counts_to_rates" if kind == 'spike' else "its encoding")
             warnings.warn(
                 f"Preprocessing leaves {name}, a nmi.{SIGNALS[kind].__name__}() signal, as it is. The "
                 f"settings of its record ({settings}) set the values of its rows."

@@ -78,8 +78,8 @@ earlier epoch, before the curve reaches its top.
 The deep rungs of the ladder have the smallest chunks and the lowest ceilings.
 When they are saturated, the fitted slope and the extrapolated intercept reflect
 the ceiling as much as the bias. Raise `max_eval_rows`, or narrow
-`gamma_range` to leave out the deep end while keeping at least
-`min_gamma_points` values.
+`n_chunks` to leave out the deep end while keeping at least
+`min_fit_points` values.
 
 **`...the fit is unreliable: gamma=... used in the fit are ceiling-saturated`**
 The fit reports the same condition afterwards and sets `is_reliable` to `False`.
@@ -337,7 +337,7 @@ A trial trains its networks with their warnings off. A network of a trial that f
 ## Windowing and coverage
 
 **`... of the ... spikes of ... (...) are exactly at the start of their window`**
-A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`no_spike_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `nmi.Spikes(spikes, start_pad_fraction=0.05)` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `no_spike_value=-1.0` is the other way.
+A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`padding_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `nmi.Spikes(spikes, start_pad_fraction=0.05)` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `padding_value=-1.0` is the other way.
 
 **`use_random_window_offset=True has no effect here: the rows start one step apart`**
 At `stride=1`, the rows of a quantity built by time offsets cover every step of
@@ -346,16 +346,16 @@ above one thins them out. They are then built at every step, and each epoch keep
 one row in every `stride` from a new phase.
 
 **`At ...=0, ...() has nothing to condition on and computes ...`**
-A conditional quantity built by time offsets was given an empty conditioning history. It then has no difference to form and computes another quantity with one network. `instantaneous_exchange(history_window=0)` and `directed_information_rate(history_window=0)` compute $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`. `mi_rate(history_window=0)` computes $I(X_{-L..L}; Y_0)$ with $L$ = `half_width`. At `half_width=0` this is $I(X_0; Y_0)$ as well. In a sweep that starts at 0, the first point is this quantity. It is the baseline against which the conditioned values are compared.
+A conditional quantity built by time offsets was given an empty conditioning history. It then has no difference to form and computes another quantity with one network. `instantaneous_exchange(history_window=0)` and `directed_information_rate(history_window=0)` compute $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`. `mi_rate(history_window=0)` computes $I(X_{-L..L}; Y_0)$ with $L$ = `half_window_x`. At `half_window_x=0` this is $I(X_0; Y_0)$ as well. In a sweep that starts at 0, the first point is this quantity. It is the baseline against which the conditioned values are compared.
 
 **`interpolation_method='sinc' reads a stream whose time stamps lie up to ... periods off a regular clock`**
 The sinc kernel weighs the samples around a value as samples of a regular clock. Up to a tenth of a period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error of a value is up to 1.5 times that of a recorded sample. `interpolation_method='linear'` tolerates a clock with jitter ([USING.md](USING.md#interpolation-of-a-continuous-stream)).
 
-**`... of the ... kept windows of stream '...' have more than bridged_share=... of their values filled across a pause longer than 1.5 periods`**
-With `interpolation_method` and a `gap_multiple` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_multiple` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `bridged_share` of their values filled and the number of the kept windows that hold no recorded value. A `gap_multiple` that is shorter than a window keeps the windows that consist of filled values out.
+**`... of the ... kept windows of stream '...' have more than warn_bridged_fraction_above=... of their values filled across a pause longer than 1.5 periods`**
+With `interpolation_method` and a `gap_factor` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_factor` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `warn_bridged_fraction_above` of their values filled and the number of the kept windows that hold no recorded value. A `gap_factor` that is shorter than a window keeps the windows that consist of filled values out.
 
 **`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
-The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_multiple` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_multiple` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_multiple` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_multiple`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_multiple=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
+The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_factor` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_factor` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_factor`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
 
 **`Blocked split may leak raw samples between train and test`**
 The gap around each test block is shorter than the stretch that one row covers,
@@ -389,7 +389,7 @@ cap if the dropped spikes matter.
 
 **`Spike tensor allocation dominated by burst`**
 The peak count of one neuron sets the width of the tensor for every neuron, so the
-unused width costs memory. `exclude_bursty_neurons=True` leaves such neurons out.
+unused width costs memory. `drop_bursty_neurons=True` leaves such neurons out.
 
 ---
 
@@ -400,7 +400,7 @@ Noise can dominate the values of the deep rungs, because their chunks are too
 small to evaluate reliably. The fit leaves out the rungs whose held-out curves do
 not resolve (see the entry on rungs that did not resolve, below). The rungs that
 do resolve can still be noisy. A straight line through noisy rungs still looks
-straight. Use a smaller `gamma_range` or more data.
+straight. Use a smaller `n_chunks` or more data.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
@@ -416,30 +416,30 @@ left out when its joint term does not resolve. The joint term contains every
 variable that the other terms contain, while a smaller term can come out as
 nothing because it is zero. The message gives the count at each $\gamma$.
 
-**`...at gamma=... the rungs left out make up left_out_share=... or more of the rungs, so the fit leaves out those values of gamma as well`**
+**`...at gamma=... the rungs left out make up max_failed_fraction=... or more of the rungs, so the fit leaves out those values of gamma as well`**
 The rungs left out at these values of $\gamma$ produced nothing or did not
 resolve. The chunks there are likely too small to estimate the quantity. The rungs
 that remain come from the networks that happened to learn, so they would tilt
 the line. The fit therefore leaves out these values of $\gamma$ with all their
-rungs. With fewer than `min_gamma_points` values of $\gamma$ left, the fit is
-unreliable. Use a smaller `gamma_range` or more data.
+rungs. With fewer than `min_fit_points` values of $\gamma$ left, the fit is
+unreliable. Use a smaller `n_chunks` or more data.
 
 **`...every rung of the gamma ladder produced nothing`**, **`...no value of gamma is left`**, **`...only gamma=... has rungs left`**
-A line needs two values of $\gamma$. The fit reports 0 when every rung produced nothing, because then no network learned anything at any chunk size. It reports NaN when no value of $\gamma$ is left for another reason, because nothing then shows that the dependence is 0. It also reports NaN when only one value of $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller `gamma_range`, more data or more training. With no rung left, the data may contain no dependence at all. `permutation=True` on a single estimate tests this.
+A line needs two values of $\gamma$. The fit reports 0 when every rung produced nothing, because then no network learned anything at any chunk size. It reports NaN when no value of $\gamma$ is left for another reason, because nothing then shows that the dependence is 0. It also reports NaN when only one value of $\gamma$ is left. Either way, `is_reliable` is `False`. Use a smaller `n_chunks`, more data or more training. With no rung left, the data may contain no dependence at all. `permutation=True` on a single estimate tests this.
 
 Every message of a fit begins with the configuration and repeat that the fit is about. That beginning is `Fit for` and the values of the grid, or `Fit for this call` when the call has no grid. The fit of a quantity of several terms, such as conditional MI with `rigorous=True`, reads the combined value of each rung.
 
 **`...the linear region is too small after pruning`**
-The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the fit uses every value of gamma that is left, and `is_reliable` is `False`. Use a smaller `gamma_range` or more data.
+The fit draws its line through the rungs of the values of gamma that it keeps after it leaves out the curved end of the ladder. A line needs two rungs. With fewer, the fit uses every value of gamma that is left, and `is_reliable` is `False`. Use a smaller `n_chunks` or more data.
 
-**`...the fit is unreliable, because it uses fewer values of gamma than min_gamma_points=...`**
-`is_reliable` is `False` because the fit has fewer values of gamma than `min_gamma_points`. Widen `gamma_range`, or lower `min_gamma_points` and accept a weaker fit.
+**`...the fit is unreliable, because it uses fewer values of gamma than min_fit_points=...`**
+`is_reliable` is `False` because the fit has fewer values of gamma than `min_fit_points`. Widen `n_chunks`, or lower `min_fit_points` and accept a weaker fit.
 
 **`...the fit is unreliable. No linear region was found`**
 Enough rungs remain, but they never met the curvature criterion. The fit uses them without the linearity that it assumes, so its intercept cannot be trusted.
 
 **`...fit diagnostics triggered: leverage_warning=...`**
-Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `leverage_threshold`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
+Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `warn_leverage_above`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
 
 ---
 
@@ -466,7 +466,7 @@ direction along which to sphere it.
 The encoders leave this stream as it is, as they do under
 `Model(input_scaling='none')` and under a custom critic that does not take the
 setting. The median standard deviation of its channels lies more than a factor of
-`Preprocessing(scale_band=...)` from 1 in either direction, or their median mean
+`Preprocessing(warn_scale_factor_above=...)` from 1 in either direction, or their median mean
 lies further than that from zero. The networks start from weights sized for
 inputs near zero and of unit scale, so their estimate depends on units. The same
 dependence can give a value close to its true value at unit scale and close to 0
@@ -476,7 +476,7 @@ channel of a continuous stream inside the network.
 Neither changes any quantity. The check does not fire when a channel transform is
 set.
 
-**`The standard deviations of the channels of ... span a factor of ..., more than Preprocessing(spread_band=...)`**
+**`The standard deviations of the channels of ... span a factor of ..., more than Preprocessing(warn_scale_spread_above=...)`**
 When the encoders leave the channels as they are (`Model(input_scaling='none')`),
 the loudest channels dominate what the networks receive. The estimate can then
 miss information that the quiet channels carry. The default
@@ -492,7 +492,7 @@ that keeps the relative scales of the channels. Dividing the stream by one numbe
 before the call (such as its overall standard deviation) then brings it near unit
 scale.
 
-**`... of ... lie more than Preprocessing(offset_band=...) of their standard deviations from zero`**
+**`... of ... lie more than Preprocessing(warn_offset_above=...) of their standard deviations from zero`**
 The networks process their rows in single precision (about seven significant
 digits). For a channel whose mean is many standard deviations from zero, few of
 these digits are left for its variation, although the variation is where the
@@ -502,11 +502,11 @@ or set `Preprocessing(channel='zscore')` to centre each channel before the rows
 are built. Data stored in single precision with such an offset have already lost
 these digits.
 
-**`In ... of ..., more than Preprocessing(tie_share=...) of the values are one repeated value`**
+**`In ... of ..., more than Preprocessing(warn_constant_fraction_above=...) of the values are one repeated value`**
 Some channels of a stream that the encoder scales channel by channel consist mostly of one value. Padded or sparse rows look like this, for example spike rows built by hand, sparse counts or the padding of a window with few events. Scaling moves the repeated value away from 0, where an encoder may take it for an event. Scaling also raises a channel that is quiet because it carries little to the level of the others. The rows of a record of spikes (`nmi.Spikes`) are instead divided by one number for the whole stream, so the padding stays at 0 and quiet neurons stay quiet. `Model(input_scaling='none')` leaves the rows as they are.
 
 **`... of ... have heavy tails`**
-In these channels, the standard deviation exceeds `Preprocessing(tail_band=...)`
+In these channels, the standard deviation exceeds `Preprocessing(warn_heavy_tail_above=...)`
 interquartile ranges, as it does for lognormal values. The extreme values set the
 standard deviation, so dividing by it squeezes most values of such a channel
 close together. `Preprocessing(channel='copula')` maps each channel through its
@@ -515,7 +515,7 @@ quantity unchanged. The entry above covers channels that are mostly one repeated
 value.
 
 **`The rows of the spike signal ... have a typical scale of ..., more than a factor of ... from unit scale`**
-The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(input_scaling='none')`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(scale_band=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`normalize_bins`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(input_scaling='auto')` divides the rows by one number for the whole stream.
+The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(input_scaling='none')`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`convert_counts_to_rates`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(input_scaling='auto')` divides the rows by one number for the whole stream.
 
 **`Preprocessing(time=...) filters each channel by its own past, which changes what ... measures`**
 Filtering each process invertibly by its own past leaves the rate quantities
@@ -527,7 +527,7 @@ original ones. Use it with another quantity only when that is the quantity that
 you want.
 
 **`Preprocessing leaves ..., a ... signal, as it is`**
-A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `normalize_bins` for spikes, `encoding` for labels). For spikes, the default `Model(input_scaling='auto')` divides the rows that an encoder receives by one number for the whole signal.
+A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `convert_counts_to_rates` for spikes, `encoding` for labels). For spikes, the default `Model(input_scaling='auto')` divides the rows that an encoder receives by one number for the whole signal.
 
 **`Preprocessing(time=...) leaves ... as it is in time`**
 The stream came as rows that were already built (three or more dimensions), so there is no single series to filter. It still takes the channel transform. Pass the series instead, so that the window of the call or a named quantity builds the rows.
@@ -550,7 +550,7 @@ transform is then a rotation and leaves every quantity unchanged.
 
 **`ContinuousWindowDataset: first inter-sample interval (...) differs from the median`**
 The first interval of the time vector differs from the median interval by more
-than the processor's `period_tolerance` of the median. The library uses the
+than the processor's `warn_period_deviation_above` of the median. The library uses the
 median period. Check the start of the recording.
 
 **`The signal ... has a clock. The signal ... has none, so its window counts samples`**
@@ -580,7 +580,7 @@ value is 0. The empty slots of spike windows, spike counts and categories tie, s
 use the trained estimators on them. X, Y and Z are the variables of the estimate
 as KSG sees it, with Z the conditioning set of a conditional estimate. The message
 names the column whose values tie most. KSG warns when the share of tied rows in
-that column exceeds `Estimator(params={'max_tied_share': ...})`.
+that column exceeds `Estimator(params={'warn_tied_fraction_above': ...})`.
 
 **`The Gaussian estimator reads ... rows of ... dimensions, fewer than warn_rows_per_dimension_below=... times the dimensions`**
 The estimator estimates the covariance of the rows from the rows. With few rows for the dimensions of a row its value comes out too high. A row of a window has the channels times the samples of the window as its dimensions. Use fewer channels, a shorter window or more data. `Estimator('gaussian', params={'warn_rows_per_dimension_below': ...})` sets the multiple.
@@ -673,7 +673,7 @@ message then names `hidden_dim=32` and `n_layers=3` for three hidden layers of t
 layers of different widths, pass a list with one width for each layer and no depth.
 
 **`Settings of nmi.Spikes() given but not used: ...`**
-A record of spikes is read in one of two forms, and each form reads only some of the settings. With `bin_size`, `max_spikes_per_window`, `no_spike_value`, `exclude_bursty_neurons` and `burst_threshold_multiplier` are not read, because the windows hold counts. Without `bin_size`, `normalize_bins` is not read, because the windows hold spike times. The message names the settings that were given with the other form and says which form reads them. A value that equals its default is not reported.
+A record of spikes is read in one of two forms, and each form reads only some of the settings. With `bin_size`, `max_spikes_per_window`, `padding_value`, `drop_bursty_neurons` and `burst_factor` are not read, because the windows hold counts. Without `bin_size`, `convert_counts_to_rates` is not read, because the windows hold spike times. The message names the settings that were given with the other form and says which form reads them. A value that equals its default is not reported.
 
 **`These settings have no effect in this call and are ignored: ...`**
 Each listed setting applies only with an encoder, a critic or a switch that this
@@ -707,7 +707,7 @@ call does not use, and the message names it. The settings apply as follows:
   `use_decoder=True` uses the embeddings that the recipe gives through
   `get_embeddings`.
 - Of the `Output` settings, `return_rotated_embeddings` needs `return_embeddings`
-  or `track_embeddings`, `rotated_embeddings_per_epoch` needs both
+  or `track_embeddings`, `rotate_each_epoch` needs both
   `track_embeddings` and `return_rotated_embeddings`, and
   `return_rotation_matrices` needs `return_rotated_embeddings`.
 - `dimensionality()` sets `embedding_dim` itself.
@@ -747,7 +747,7 @@ Freed tensors can stay in the cache of an accelerator across many tasks. Use
 **`CategoricalWindowDataset: encoding='full_trajectory' will produce a ...-dimensional input`**
 The input width of a window is the number of categories times the number of
 samples per window, so it grows quickly with the window. The call warns when the
-width exceeds the processor's `max_encoding_width`. Use `'majority_vote'` or
+width exceeds the processor's `warn_encoding_width_above`. Use `'majority_vote'` or
 `'probability'` unless the time course within the window matters.
 
 **`track_embeddings=...: storing embeddings for all ... samples at every epoch`**
@@ -850,8 +850,8 @@ rows are built. For each stream, the check gives the channel count and the range
 of the channel scales. For a rate quantity on a series, it also gives the largest
 share of the variance of a channel that the channel's own past predicts linearly.
 This share comes from the autoregressive fit that `ARWhitening` uses, computed on
-the first `Preprocessing(check_rows=...)` rows. A share above
-`Preprocessing(predicted_share=...)` means that the conditioning term is large
+the first `Preprocessing(check_rows_at_once=...)` rows. A share above
+`Preprocessing(warn_predictable_fraction_above=...)` means that the conditioning term is large
 and the rate is a small residual of it. The line then suggests
 `Preprocessing(time='ar')`. This filter removes the term and leaves the rate
 unchanged. Spike-time and categorical streams are only named, because their

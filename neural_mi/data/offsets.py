@@ -34,9 +34,9 @@ class MissingRows:
     message about the dropped rows reads the rest (``ContinuousWindowDataset``):
     ``outside`` marks the missing rows outside the recording, ``pauses`` gives
     the most frequent hole and the longest pause in periods, ``remedy`` the
-    ``gap_multiple`` with which ``'linear'`` fills the most frequent hole and the
+    ``gap_factor`` with which ``'linear'`` fills the most frequent hole and the
     rows that it keeps, ``created`` the rows that an interpolation read between
-    samples, ``gaps`` the ``gap_multiple`` and ``methods`` the
+    samples, ``gaps`` the ``gap_factor`` and ``methods`` the
     ``interpolation_method`` of each stream. ``between`` marks the missing rows
     between the samples of a stream that is slower than the grid, and ``linear``
     the rows of such a stream that ``'linear'`` keeps.
@@ -157,7 +157,7 @@ def offset_drops(spec: Dict[str, Any], total_rows: int, missing: 'MissingRows', 
     _, built, kept = _rows_left(_touches(read, marks, start, n_positions), stride, phases)
     drops = []
     for name in read:
-        drop = StreamDrop(name, created=int(missing.created.get(name, 0)), gap_multiple=missing.gaps.get(name),
+        drop = StreamDrop(name, created=int(missing.created.get(name, 0)), gap_factor=missing.gaps.get(name),
                           interpolation=missing.methods.get(name), about=name in missing.approximate)
         if name in marks:
             none = np.zeros(total_rows, dtype=bool)
@@ -220,7 +220,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
     the distance in samples between the start of one row and the start of the
     next. These quantities have no single window length
     (``cross_predictive_information`` has ``history_window`` and ``future_window``,
-    ``mi_rate`` has ``history_window`` and ``half_width``), so a stride cannot be a fraction of a window as a
+    ``mi_rate`` has ``history_window`` and ``half_window_x``), so a stride cannot be a fraction of a window as a
     processor's ``step_fraction`` is. It counts whole samples.
     """
     if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
@@ -236,7 +236,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
 
 
 def validate_window(value: Any, name: str, quantity: str = "this quantity", minimum: int = 1) -> int:
-    """Check a window parameter (``history_window``, ``future_window``, ``half_width``) and return it as
+    """Check a window parameter (``history_window``, ``future_window``, ``half_window_x``) and return it as
     an int, as :func:`validate_stride` checks ``stride``.
 
     A window counts steps of the series, so it is a whole number, at least

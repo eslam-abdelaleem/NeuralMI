@@ -47,7 +47,7 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
 
 @pytest.mark.parametrize('asked', [{'output': nmi.Output(return_embeddings=True)},
                                    {'output': nmi.Output(track_embeddings=8)},
-                                   {'output': nmi.Output(track_spectral_history=True)},
+                                   {'output': nmi.Output(track_embedding_spectrum=True)},
                                    {'model': nmi.Model(critic_type='concat', use_decoder=True)}],
                          ids=['returned', 'tracked', 'spectrum', 'decoder'])
 def test_a_request_for_embeddings_the_critic_cannot_give_is_refused(asked):

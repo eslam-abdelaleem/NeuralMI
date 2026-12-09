@@ -236,12 +236,12 @@ class Estimator:
 class Output:
     """Result units, spectral tracking, embedding returns, the training curve and the saved networks."""
     units: Optional[str] = None                    # 'bits'|'nats'
-    track_spectral_history: Optional[bool] = None  # per-epoch pr_eig/pr_singular/spectrum
+    track_embedding_spectrum: Optional[bool] = None  # per-epoch pr_eig/pr_singular/spectrum
     return_embeddings: Optional[bool] = None
     track_embeddings: Optional[Union[bool, float, int, str]] = None
     return_rotated_embeddings: Optional[bool] = None
     whitening: Optional[str] = None                # 'std'|'zca'|None, for spectra and rotations
-    rotated_embeddings_per_epoch: Optional[bool] = None
+    rotate_each_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
     track_train_mi: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
     save_best_model_path: Optional[str] = None
@@ -264,20 +264,20 @@ class Preprocessing:
     (:mod:`neural_mi.preprocessing`), such as ``PCA(n_components=8)`` or one of
     your own. Each is fitted on X, Y and W apart, the time transform first.
 
-    ``scale_band``, ``predicted_share``, ``check_rows`` and ``sample_rows`` set the data check that
+    ``warn_scale_factor_above``, ``warn_predictable_fraction_above``, ``check_rows_at_once`` and ``check_first_rows`` set the data check that
     every call runs on its streams, whether or not it asks for a transform.
     """
     channel: Optional[Any] = None
     time: Optional[Any] = None
     # The data check every call runs on its streams (neural_mi/preprocessing.py).
-    scale_band: Optional[float] = None
-    predicted_share: Optional[float] = None
-    check_rows: Optional[int] = None
-    sample_rows: Optional[int] = None
-    spread_band: Optional[float] = None
-    offset_band: Optional[float] = None
-    tail_band: Optional[float] = None
-    tie_share: Optional[float] = None
+    warn_scale_factor_above: Optional[float] = None
+    warn_predictable_fraction_above: Optional[float] = None
+    check_rows_at_once: Optional[int] = None
+    check_first_rows: Optional[int] = None
+    warn_scale_spread_above: Optional[float] = None
+    warn_offset_above: Optional[float] = None
+    warn_heavy_tail_above: Optional[float] = None
+    warn_constant_fraction_above: Optional[float] = None
 
     def settings(self) -> Dict[str, Any]:
         """The fields that are set, under their schema names."""
@@ -294,14 +294,14 @@ class Rigorous:
     """The settings of the rigorous correction, which extrapolates each repeat to infinite data. A call asks for
     it with ``rigorous=Rigorous(...)``, or with ``rigorous=True`` for the defaults, in every analysis that accepts
     it (``analysis.modes.ANALYSES``)."""
-    gamma_range: Optional[Any] = None
-    curvature_t_threshold: Optional[float] = None
-    min_gamma_points: Optional[int] = None
+    n_chunks: Optional[Any] = None
+    max_fit_curvature_t: Optional[float] = None
+    min_fit_points: Optional[int] = None
     confidence_level: Optional[float] = None
-    residual_threshold: Optional[float] = None
-    leverage_threshold: Optional[float] = None
-    left_out_share: Optional[float] = None
-    temporal_chunking: Optional[bool] = None
+    warn_residual_above: Optional[float] = None
+    warn_leverage_above: Optional[float] = None
+    max_failed_fraction: Optional[float] = None
+    chunk_method: Optional[bool] = None
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     warn_chunk_rows_below: Optional[int] = None
 
@@ -400,9 +400,9 @@ class Continuous(_Signal):
     data: Any
     timestamps: Optional[Any] = None
     sample_rate: Optional[float] = None
-    period_tolerance: Optional[float] = None
-    gap_multiple: Optional[float] = None
-    bridged_share: Optional[float] = None
+    warn_period_deviation_above: Optional[float] = None
+    gap_factor: Optional[float] = None
+    warn_bridged_fraction_above: Optional[float] = None
     channel_names: Optional[List[str]] = None
     interpolation_method: Optional[str] = None
 
@@ -418,13 +418,13 @@ class Spikes(_Signal):
     """
     data: Any
     bin_size: Optional[float] = None
-    normalize_bins: Optional[bool] = None
+    convert_counts_to_rates: Optional[bool] = None
     max_spikes_per_window: Optional[int] = None
-    no_spike_value: Optional[float] = None
+    padding_value: Optional[float] = None
     n_seconds: Optional[float] = None
     drop_empty_windows: Optional[bool] = None
-    exclude_bursty_neurons: Optional[bool] = None
-    burst_threshold_multiplier: Optional[float] = None
+    drop_bursty_neurons: Optional[bool] = None
+    burst_factor: Optional[float] = None
     warn_window_start_spike_fraction_above: Optional[float] = None
     start_pad_fraction: Optional[float] = None
     channel_names: Optional[List[str]] = None
@@ -445,7 +445,7 @@ class Categorical(_Signal):
     min_coverage_fraction: Optional[float] = None
     sample_rate: Optional[float] = None
     encoding: Optional[str] = None
-    max_encoding_width: Optional[int] = None
+    warn_encoding_width_above: Optional[int] = None
     channel_names: Optional[List[str]] = None
 
 

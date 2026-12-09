@@ -91,7 +91,7 @@ def test_a_request_takes_the_defaults_of_its_kind():
 
 @pytest.mark.parametrize('request_, match', [
     (Quantity('entropy'), "Unknown quantity 'entropy'"),
-    (Quantity('mi_rate', history_window=2), "needs the parameter half_width"),
+    (Quantity('mi_rate', history_window=2), "needs the parameter half_window_x"),
     (Quantity('mi', k=2), "takes no parameter k"),
     (Quantity('predictive_information', history_window=0), "history_window"),
 ])

@@ -206,10 +206,10 @@ def _spec_instantaneous_mi() -> dict:
     return {'A': [('x', 0)], 'B': [('y', 0)]}
 
 
-def _spec_mi_rate(history_window: int, half_width: int) -> dict:
-    """X_all, the steps from ``-half_width`` to ``half_width`` around Y_0, given Y's ``history_window`` steps before
+def _spec_mi_rate(history_window: int, half_window_x: int) -> dict:
+    """X_all, the steps from ``-half_window_x`` to ``half_window_x`` around Y_0, given Y's ``history_window`` steps before
     Y_0. Without a history (``history_window=0``) it is one MI estimate."""
-    spec = {'A': _steps('x', -half_width, half_width), 'B': [('y', 0)]}
+    spec = {'A': _steps('x', -half_window_x, half_window_x), 'B': [('y', 0)]}
     if history_window > 0:
         spec['C'] = _steps('y', -history_window, -1)
     return spec
@@ -299,8 +299,8 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  signals=_DIRECTED),
     QuantityKind('mi_rate', 'mi_rate', _conditional('X_all,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_all;Y_0|Y_past)', title='MI rate components', shows_terms=True,
-                 parameters={'history_window': _window(0), 'half_width': _window(0), **_STRIDE},
-                 offsets=_spec_mi_rate, unconditioned=('history_window', 'I(X_{-L..L}; Y_0) for L = half_width')),
+                 parameters={'history_window': _window(0), 'half_window_x': _window(0), **_STRIDE},
+                 offsets=_spec_mi_rate, unconditioned=('history_window', 'I(X_{-L..L}; Y_0) for L = half_window_x')),
     QuantityKind('instantaneous_exchange', 'instantaneous_exchange',
                  _conditional('X_0,X_past,Y_past;Y_0', 'X_past,Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_0;Y_0|X_past,Y_past)', title='Instantaneous exchange components', shows_terms=True,

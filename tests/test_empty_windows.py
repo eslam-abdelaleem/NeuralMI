@@ -63,7 +63,7 @@ class TestDropEmptyWindows:
     def test_binned_at_window_size_gives_a_per_bin_series(self):
         """window_size == bin_size makes each window exactly one time point."""
         spikes = _sparse_spikes(rate=5.0)
-        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, normalize_bins=False, drop_empty_windows=False), window_size=0.05)
+        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, convert_counts_to_rates=False, drop_empty_windows=False), window_size=0.05)
         assert ds.x_data.shape[2] == 1, "one bin per window"
         assert np.allclose(np.diff(ds.window_times), 0.05)
         # Squeezing the singleton bin axis gives the (T, C) series offsets need.
@@ -71,7 +71,7 @@ class TestDropEmptyWindows:
 
     def test_spikes_are_conserved_when_nothing_is_dropped(self):
         spikes = _sparse_spikes(rate=5.0)
-        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, normalize_bins=False, drop_empty_windows=False), window_size=0.05)
+        ds = create_dataset(nmi.Spikes(spikes, bin_size=0.05, convert_counts_to_rates=False, drop_empty_windows=False), window_size=0.05)
         assert int(ds.x_data.sum()) == sum(len(s) for s in spikes)
 
 
