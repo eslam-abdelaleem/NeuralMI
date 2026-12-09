@@ -437,15 +437,15 @@ class TestIterableAndGridCompose:
         x, y, _ = self._data()
         calls = {
             'active_information_storage': lambda: nmi.active_information_storage(
-                x, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                x, history_window=[2, 3], n_repeats=2, **self._cheap()),
             'predictive_information': lambda: nmi.predictive_information(
-                x, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                x, history_window=[2, 3], n_repeats=2, **self._cheap()),
             'cross_predictive_information': lambda: nmi.cross_predictive_information(
-                source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                source=x, target=y, history_window=[2, 3], n_repeats=2, **self._cheap()),
             'block_mi': lambda: nmi.mi(
-                x, y, window_size=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                x, y, window_size=[2, 3], n_repeats=2, **self._cheap()),
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                source=x, target=y, history_window=[2, 3], n_repeats=2, **self._cheap()),
         }
         param = {'block_mi': 'window_size'}.get(quantity, 'history_window')
         result = calls[quantity]()
@@ -465,9 +465,9 @@ class TestIterableAndGridCompose:
         x, y, w = self._data()
         calls = {
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                source=x, target=y, history_window=2, sweep_grid={'run_id': [0, 1, 2]}, **self._cheap()),
+                source=x, target=y, history_window=2, n_repeats=3, **self._cheap()),
             'interaction_information': lambda: nmi.interaction_information(
-                x, y, w, sweep_grid={'run_id': [0, 1, 2]}, **self._cheap()),
+                x, y, w, n_repeats=3, **self._cheap()),
         }
         result = calls[quantity]()
         assert len(result.runs) == 3
@@ -481,7 +481,7 @@ class TestIterableAndGridCompose:
 
     def test_a_scalar_parameter_with_repeats_is_one_row(self):
         x, y, _ = self._data()
-        repeats = nmi.mi(x, y, window_size=3, sweep_grid={'run_id': [0, 1]}, **self._cheap())
+        repeats = nmi.mi(x, y, window_size=3, n_repeats=2, **self._cheap())
         assert len(repeats.dataframe) == 1 and repeats.dataframe['n_runs'].iloc[0] == 2
         assert len(repeats.runs) == 2
         assert 'train_ceiling_mi' in repeats.runs.columns
@@ -558,13 +558,13 @@ class TestConditionalQuantitiesReportTheirSpread:
         x, y, w = self._data()
         calls = {
             'transfer_entropy': lambda: nmi.transfer_entropy(
-                source=x, target=y, history_window=3, sweep_grid={'run_id': [0, 1, 2]}, n_workers=1,
+                source=x, target=y, history_window=3, n_repeats=3, n_workers=1,
                 **self._cheap()),
             'conditional_transfer_entropy': lambda: nmi.conditional_transfer_entropy(
-                source=x, target=y, given=w, history_window=3, sweep_grid={'run_id': [0, 1, 2]}, n_workers=1,
+                source=x, target=y, given=w, history_window=3, n_repeats=3, n_workers=1,
                 **self._cheap()),
             'interaction_information': lambda: nmi.interaction_information(
-                x, y, w, sweep_grid={'run_id': [0, 1, 2]},
+                x, y, w, n_repeats=3,
                 n_workers=1, **self._cheap()),
         }
         result = calls[quantity]()

@@ -352,7 +352,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
         return
     refuse(mode, 'grid', 'sweep_grid', function=function)
     if 'run_id' in sweep_grid:
-        refuse(mode, 'repeats', "sweep_grid={'run_id': ...}", function=function)
+        refuse(mode, 'repeats', 'n_repeats', function=function)
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
             raise ValueError(

@@ -75,7 +75,7 @@ def test_terms_share_their_rows_without_a_seed(rows, name):
 def test_repeats_differ_and_pair_term_by_term(rows):
     """Each repeat gets a split of its own, shared by the two terms of that repeat."""
     x, y, w = _data()
-    nmi.transfer_entropy(source=x, target=y, history_window=2, sweep_grid={'run_id': range(2)}, **_FAST)
+    nmi.transfer_entropy(source=x, target=y, history_window=2, n_repeats=2, **_FAST)
     (joint_0, joint_1, cond_0, cond_1) = [test for _, test in rows['split']]
     assert np.array_equal(joint_0, cond_0) and np.array_equal(joint_1, cond_1)
     assert not np.array_equal(joint_0, joint_1)

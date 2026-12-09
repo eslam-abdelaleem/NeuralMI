@@ -29,8 +29,6 @@ OWN: Dict[str, Tuple[str, ...]] = {}
 CLASSES: Dict[str, Tuple[Tuple[str, ...], str]] = {}
 # The options of each estimator.
 ESTIMATORS: Dict[str, Tuple[str, ...]] = {}
-# The key of a grid that adds repeats.
-REPEATS_KEY = 'run_id'
 # The settings of a group that a grid takes under another name, the name of the schema.
 GRID_NAMES = {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction',
               'name': 'estimator_name', 'params': 'estimator_params'}
@@ -58,13 +56,13 @@ WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
 
 
 def grid_keys(function: str) -> Tuple[str, ...]:
-    """The keys that a sweep grid of ``function`` takes: the repeats, a setting of the schema, a setting of a signal,
+    """The keys that a sweep grid of ``function`` takes: a setting of the schema, a setting of a signal,
     the window of a function that cuts windows and an argument of the quantity of ``function``. ``'run'`` gives
     the keys of every grid. A key that a call must write elsewhere is refused later, with a message of its own."""
     cuts = function == 'run' or 'window_size' in FUNCTIONS.get(function, ())
     signals = tuple(name for kind in PROCESSOR_PARAMS_SCHEMA for name in PROCESSOR_PARAMS_SCHEMA[kind]
                     if cuts or name not in WINDOW_KEYS)
-    return tuple(dict.fromkeys((REPEATS_KEY,) + tuple(BASE_PARAMS_SCHEMA) + signals + OWN.get(function, ())))
+    return tuple(dict.fromkeys(tuple(BASE_PARAMS_SCHEMA) + signals + OWN.get(function, ())))
 
 
 def _taken_elsewhere() -> set:
@@ -75,7 +73,7 @@ def _taken_elsewhere() -> set:
 
 
 def grid_only() -> Tuple[str, ...]:
-    """The keys of a grid that no other place has, such as ``run_id`` and ``split_mode``."""
+    """The keys of a grid that no other place has, such as ``split_mode``."""
     elsewhere = _taken_elsewhere()
     return tuple(key for key in grid_keys('run') if key not in elsewhere)
 

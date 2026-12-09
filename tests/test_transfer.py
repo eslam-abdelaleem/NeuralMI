@@ -293,7 +293,7 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True,
-                                      sweep_grid={'run_id': [0, 1]},
+                                      n_repeats=2,
                                       model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                                       training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
                                       show_progress=False, seed=0)

@@ -3186,7 +3186,7 @@ contain nothing.
 - [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)
 - [x] A-12 `dimensionality` and `coding_precision` are functions of their own
 - [x] A-13 `run` and `mode` leave the public surface
-- [ ] A-14 Repeats are a setting of the run
+- [x] A-14 Repeats are a setting of the run
 - [x] A-15 The signals of a call carry their description (runs after A-12)
 
 **N. Names**

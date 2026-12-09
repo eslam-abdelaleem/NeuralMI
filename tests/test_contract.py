@@ -107,9 +107,13 @@ def _expected_shape(mode, grid_name):
 
 def _run(mode, grid_name, rigorous=False):
     x, y, w = _data()
-    grid = GRIDS[grid_name]
+    grid = dict(GRIDS[grid_name] or {})
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w, rigorous))
-    if grid is not None:
+    # The repeats of the description are the argument n_repeats of the call.
+    repeats = grid.pop('run_id', None)
+    if repeats is not None:
+        kwargs['n_repeats'] = len(repeats)
+    if grid:
         kwargs['sweep_grid'] = grid
     y_arg = y[:, :1] if mode == 'pairwise' else y
     x_arg = x[:, :1] if mode == 'pairwise' else x
@@ -251,12 +255,11 @@ def test_rigorous_difference_quantities_refuse_embeddings():
                   **_COMMON, **_mode_kwargs(mode, w, rigorous))
 
 
-@pytest.mark.parametrize('mode, grid', [('estimate', None), ('estimate', {'run_id': [0, 1]}), ('lag', None),
-                                        ('dimensionality', None)])
-def test_single_network_modes_keep_embeddings_per_repeat(mode, grid):
+@pytest.mark.parametrize('mode, n_repeats', [('estimate', 1), ('estimate', 2), ('lag', 1), ('dimensionality', 1)])
+def test_single_network_modes_keep_embeddings_per_repeat(mode, n_repeats):
     x, y, w = _data()
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w))
-    kwargs['sweep_grid'] = grid
+    kwargs['n_repeats'] = n_repeats
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = _call(mode, x, y, w, output=nmi.Output(return_embeddings=True), **kwargs)
@@ -273,7 +276,7 @@ def test_lag_keeps_embeddings_per_lag_and_repeat():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, lag=[0, 1], output=nmi.Output(return_embeddings=True),
-                        sweep_grid={'run_id': [0, 1]}, **_COMMON)
+                        n_repeats=2, **_COMMON)
     assert sorted(result.details) == [0, 1]
     assert all(len(result.details[c]['embeddings']) == 2 for c in (0, 1))
 

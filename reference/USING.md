@@ -85,7 +85,7 @@ Every call returns a `Results` object with the same fields in every mode.
 | `params` | the full configuration the call ran with, defaults included |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
-A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
+A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. `n_repeats` sets how many repeats each configuration runs. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
 
 `dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(nan_streak=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
@@ -164,7 +164,7 @@ windows them the way the training data were windowed.
 A call that trains one network writes to the path as given and adds `.pt` when the path has no extension. A call that trains several networks saves each one under the path with its identifying labels added to the name. These labels are its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, channel pair or `split_id` where the call has them.
 
 ```python
-result = nmi.mi(x, y, sweep_grid={'embedding_dim': [16, 32], 'run_id': range(2)},
+result = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': [16, 32]},
                 training=Training(save_best_model_path='models/best.pt'))
 # models/best_embedding_dim-16_run_id-0.pt, ..., models/best_embedding_dim-32_run_id-1.pt
 result.runs[['embedding_dim', 'run_id', 'model_path']]
@@ -199,7 +199,7 @@ result.plot()          # held-out MI against epoch, with the chosen epoch marked
 ### `sweep_grid`
 
 ```python
-result = nmi.mi(x, y, sweep_grid={'embedding_dim': [16, 32, 64], 'run_id': range(3)}, n_workers=4)
+result = nmi.mi(x, y, n_repeats=3, sweep_grid={'embedding_dim': [16, 32, 64]}, n_workers=4)
 result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
@@ -309,12 +309,12 @@ InfoNCE can fall arbitrarily far below zero on the corrupted inputs. Points belo
 zero are reported as 0 with a warning and keep their measured values in
 `mi_raw`. The coding precision is the $\tau$ at which the curve crosses the threshold.
 
-`coding_precision()` trains one baseline network for each configuration of `sweep_grid`. It refuses repeats (`run_id` in the grid) and `Output(return_embeddings=True)`. It takes no `rigorous` and no `permutation`.
+`coding_precision()` trains one baseline network for each configuration of `sweep_grid`. It refuses repeats (`n_repeats` above 1) and `Output(return_embeddings=True)`. It takes no `rigorous` and no `permutation`.
 
 ### `conditional_mi`
 
 ```python
-result = nmi.conditional_mi(x, y, given=w, sweep_grid={'run_id': range(5)}, n_workers=4)
+result = nmi.conditional_mi(x, y, given=w, n_repeats=5, n_workers=4)
 result.mi_estimate, result.get('mi_std')
 result.dataframe[['mi_xw_y_mean', 'mi_w_y_mean', 'amplification_factor']]
 result.plot()          # the components beside the difference
@@ -407,7 +407,7 @@ from which the reported dimension is taken. The participation ratios are
 participation ratios of the reference fit (`pr_singular` and `pr_eig`) and
 `stopped_early`.
 
-The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `n_epochs` is 500 with `patience` 50. Without `y`, `shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. `sweep_grid` refuses `embedding_dim` and `run_id` because the function sets both.
+The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `n_epochs` is 500 with `patience` 50. Without `y`, `shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
 
 ---
 
@@ -415,10 +415,10 @@ The function uses the hybrid critic unless `critic_type` is set. It runs a separ
 
 ### Repeats and configurations
 
-`run_id` in `sweep_grid` repeats every configuration on the same data:
+`n_repeats` repeats every configuration on the same data:
 
 ```python
-result = nmi.mi(x, y, sweep_grid={'hidden_dim': [64, 256], 'run_id': range(5)}, n_workers=8, seed=0)
+result = nmi.mi(x, y, n_repeats=5, sweep_grid={'hidden_dim': [64, 256]}, n_workers=8, seed=0)
 ```
 
 Each repeat retrains its networks from a different initialisation and draws a
@@ -891,7 +891,7 @@ Every window parameter (`history_window`, `future_window`, `half_width`) is a wh
 A window of a quantity (`history_window`, `future_window`, `half_width`) and the window of a call (`window_size`) take a scalar or an iterable. With an iterable, the call runs every value in parallel across `n_workers` and returns one `Results` with one configuration per value. `sweep_grid` adds repeats and further settings at every value.
 
 ```python
-r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], sweep_grid={'run_id': range(3)},
+r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], n_repeats=3,
                          n_workers=8)
 r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 ```

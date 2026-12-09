@@ -40,7 +40,7 @@ def test_run_lag_mode(processor_type):
     settings = {key: value for key, value in processor_params.items() if key != 'window_size'}
     results = nmi.mi(
         record(x_data, **settings), record(y_data, **settings), window_size=processor_params['window_size'],
-        sweep_grid={'run_id': range(2)}, model=MODEL_TEST, training=TRAINING_TEST, lag=lag_range, n_workers=1,
+        n_repeats=2, model=MODEL_TEST, training=TRAINING_TEST, lag=lag_range, n_workers=1,
         seed=42)
 
     assert isinstance(results, nmi.results.Results)

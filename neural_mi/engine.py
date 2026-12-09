@@ -587,6 +587,7 @@ def run(
     estimator: Optional[Estimator] = None,
     output: Optional[Output] = None,
     sweep_grid: Optional[Dict[str, list]] = None,
+    n_repeats: int = 1,
     window_size: Optional[float] = None,
     step_size: Optional[float] = None,
     step_fraction: Optional[float] = None,
@@ -643,9 +644,11 @@ def run(
     sweep_grid : dict, optional
         Setting names mapped to the values to run. A list, tuple, range or
         array gives one configuration per value and a single value fixes the
-        setting. Every combination of values is one configuration and
-        ``run_id`` repeats each one. What each analysis accepts is its row of
-        ``analysis.modes.ANALYSES``.
+        setting. Every combination of values is one configuration. What each
+        analysis accepts is its row of ``analysis.modes.ANALYSES``.
+    n_repeats : int, default=1
+        How many times each configuration runs. The repeats are the values of
+        the key ``run_id`` of the grid of the call, which seed them.
     window_size, step_size, step_fraction : number, optional
         The window of the call, which cuts the rows of every signal that it
         reads: a record of a signal (``Continuous``, ``Spikes``,
@@ -713,6 +716,7 @@ def run(
         call = resolve_call(
             x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
+            n_repeats=n_repeats,
             correction=correction, procedure=_procedure, procedure_settings=_settings,
             window={k: v for k, v in (('window_size', window_size), ('step_size', step_size),
                                       ('step_fraction', step_fraction)) if v is not None},
@@ -797,7 +801,7 @@ class Call:
 
 
 def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, split,
-                 estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int,
+                 estimator, output, sweep_grid, correction: Optional[Rigorous], n_workers: int, n_repeats: int = 1,
                  warn_networks_above: int,
                  seed: Optional[int], verbose: Optional[bool], show_progress: bool, device: Optional[str],
                  permutation: Optional[Permutation], lag: Any = None, equalize_rows: bool = False,
@@ -829,6 +833,12 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = _normalise_grid(sweep_grid)
+    if isinstance(n_repeats, bool) or not isinstance(n_repeats, (int, np.integer)) or n_repeats < 1:
+        raise ValueError(f"n_repeats is how many times each configuration runs, a whole number of at least 1. "
+                         f"Got {n_repeats!r}.")
+    if n_repeats > 1:
+        # The repeats of every configuration are the values of the key run_id of the grid, which seed them.
+        grid = {**(grid or {}), 'run_id': list(range(int(n_repeats)))}
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)

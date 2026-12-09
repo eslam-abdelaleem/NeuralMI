@@ -101,7 +101,7 @@ class TestAWThatStartsLate:
         x, y, _ = nmi.generators.generate_spike_pair(n_windows=400, window_size=1.0, coding='count', seed=0)
         w = [s[s >= 40.0] for s in x]
         r = _quiet(nmi.conditional_mi, nmi.Spikes(x), nmi.Spikes(y), given=nmi.Spikes(w), window_size=1.0, seed=0,
-                   sweep_grid={'run_id': range(3)})
+                   n_repeats=3)
         components = r.dataframe.iloc[0]
         assert components['mi_w_y_mean'] > 0.5                         # X, and so W, says much about Y
         assert abs(r.mi_estimate) < 0.15

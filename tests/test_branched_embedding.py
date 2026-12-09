@@ -199,7 +199,7 @@ class TestPairOfDifferentLengths:
     def test_n_workers_2(self):
         a, c, y = self._mismatched_data()
         r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, n_workers=2,
-                               show_progress=False, sweep_grid={'run_id': [0, 1]}, seed=0)
+                               show_progress=False, n_repeats=2, seed=0)
         assert np.isfinite(r.mi_estimate)
 
     def test_rigorous_end_to_end(self):

@@ -804,6 +804,8 @@ it.
 **Done when.** `nmi.mi(x, y, n_repeats=3)` returns three repeats, and no grid of the tests, the
 tutorials or the pages has the key `run_id`.
 
+**As executed.** Every function takes `n_repeats` among its shared arguments, after `sweep_grid`. The engine turns it into the key `run_id` of its grid, so the repeats keep their seeds, their rows and their place in a result. The places of the rule on names no longer list `run_id` as a key of a grid. The snapshot case `sweep_repeats` calls `n_repeats=3` and gave its record unchanged. Grids passed to internal functions of the tests, such as the ladder and `networks_of`, keep `run_id`, because the engine reads its repeats there. The description of a grid in `tests/test_contract.py` keeps `run_id`, and the test passes it as `n_repeats`. A test that picked one repeat with `sweep_grid={'run_id': [1, 2]}` for `dimensionality()` now asks for `n_repeats=2`.
+
 ### A-15 The signals of a call carry their description
 
 **Decided.** The owner decided the shape on 7 Dec 2026 (`README.md`, "The eighteenth answer" to "The

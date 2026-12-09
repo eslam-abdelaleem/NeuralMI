@@ -248,7 +248,7 @@ def estimate_permutation_test_on_windows():
 @case
 def sweep_repeats():
     d = _data()
-    return nmi.mi(d.x, d.y, sweep_grid={'run_id': [0, 1, 2]}, **_fast())
+    return nmi.mi(d.x, d.y, n_repeats=3, **_fast())
 
 
 @case

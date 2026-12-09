@@ -44,7 +44,7 @@ EXAMPLES = {
     'estimator': lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='ksg', params={'k': 4}),
                                 **{k: v for k, v in KSG.items() if k != 'estimator'}),
     'model': lambda: nmi.mi(x, y, **{**FAST, 'model': nmi.Model(embedding_dim=4, hidden_dim=8)}),
-    'repeats': lambda: nmi.mi(x, y, sweep_grid={'run_id': range(2)}, **FAST),
+    'repeats': lambda: nmi.mi(x, y, n_repeats=2, **FAST),
     'lag': lambda: nmi.mi(x, y, lag=3, **FAST),
     'lags': lambda: nmi.mi(x, y, lag=range(-1, 2), **FAST),
     'pairs': lambda: nmi.mi(xy, pairwise=True, **FAST),

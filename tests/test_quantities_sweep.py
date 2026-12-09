@@ -24,7 +24,7 @@ class TestQuantitySweep:
     def test_sweep_grid_aggregates_over_a_group_variable(self):
         x = _ar1()
         r = q.active_information_storage(
-            x, history_window=2, sweep_grid={'hidden_dim': [16, 32], 'run_id': [0, 1]},
+            x, history_window=2, n_repeats=2, sweep_grid={'hidden_dim': [16, 32]},
             **{k: v for k, v in _FAST.items() if k != 'model'},
             model=nmi.Model(embedding_model='mlp', embedding_dim=8))
         assert isinstance(r, Results)
@@ -53,7 +53,7 @@ class TestQuantitySweep:
         # cross_predictive_information depends on the order of its two signals, so the call names them.
         signals = {'x': x} if fn is q.predictive_information else {'source': x, 'target': _ar1(seed=1)}
         r = fn(**signals, **kwargs,
-               sweep_grid={'hidden_dim': [16, 32], 'run_id': [0]},
+               n_repeats=1, sweep_grid={'hidden_dim': [16, 32]},
                **{k: v for k, v in _FAST.items() if k != 'model'},
                model=nmi.Model(embedding_model='mlp', embedding_dim=8))
         assert isinstance(r, Results)

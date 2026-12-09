@@ -143,7 +143,7 @@ class TestGridValues:
 
     def test_a_single_value_fixes_the_setting(self):
         x, y = self._data()
-        r = nmi.mi(x, y, sweep_grid={'embedding_dim': 8, 'run_id': range(2)}, training=nmi.Training(n_epochs=1),
+        r = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': 8}, training=nmi.Training(n_epochs=1),
                    show_progress=False)
         assert r.dataframe['embedding_dim'].tolist() == [8]
         assert r.runs['embedding_dim'].tolist() == [8, 8]

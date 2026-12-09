@@ -117,7 +117,7 @@ The quantity is reported as 0 with its measured value kept in `mi_raw` (or
 the true values cannot be in that order. A high amplification factor means that
 the two terms are close and that the noise of the components flipped their order
 around a true value near zero. Without more repeats
-(`sweep_grid={'run_id': range(n)}`) or more data, the quantity is not resolved
+(`n_repeats=n`) or more data, the quantity is not resolved
 at this sample size. At a low factor, the gap is larger than noise can explain,
 because one network fell short. That network is usually the joint one. It needs
 longer training or more capacity. With `estimator='ksg'`, the result is one

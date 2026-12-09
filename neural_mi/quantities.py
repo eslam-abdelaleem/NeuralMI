@@ -86,6 +86,7 @@ SHARED = (
     _shared('estimator', None, Optional[Estimator]),
     _shared('output', None, Optional[Output]),
     _shared('sweep_grid', None, Optional[Dict[str, Any]]),
+    _shared('n_repeats', 1, int),
     _shared('equalize_rows', False, bool),
     _shared('n_workers', 1, int),
     _shared('warn_networks_above', 100, int),
@@ -115,8 +116,9 @@ _SETTINGS_DOC = """    preprocessing, model, training, split, estimator, output 
         ``model=Model(embedding_dim=16)``. A group that is left out has its defaults. ``reference/PARAMETERS.md``
         describes each group.
     sweep_grid : dict, optional
-        Setting names mapped to the values to run. Every combination of values is one configuration, and
-        ``run_id`` repeats each one.
+        Setting names mapped to the values to run. Every combination of values is one configuration.
+    n_repeats : int, default=1
+        How many times each configuration runs. Each repeat trains its networks from seeds of its own.
     equalize_rows : bool, default=False
         Every point of a grid that changes the number of rows, such as a list of lags or of window sizes, keeps as
         many rows as the point with the fewest rows has: its first ones.
@@ -444,7 +446,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     relative to both. The result's ``amplification_factor`` reports
     :math:`(|I(XY_{past};Y_0)| + |I(Y_{past};Y_0)|)\,/\,|\text{TE}|`. The library warns when the factor is large.
     Amplification is a property of the decomposition. Whether the answer is measurable is a separate question that
-    repeats settle. Run several with ``sweep_grid={'run_id': ...}`` and compare ``mi_mean`` with ``mi_std`` before
+    repeats settle. Run several with ``n_repeats=...`` and compare ``mi_mean`` with ``mi_std`` before
     reporting a value.
 
     Each of the two networks reads pasts on its first input and the future of the target on its second input. The

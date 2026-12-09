@@ -309,7 +309,7 @@ def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_worke
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(nmi.Spikes(x, **settings), nmi.Spikes(x[::-1], **settings), window_size=1.0,
-               sweep_grid={'run_id': [0, 1, 2, 3]},
+               n_repeats=4,
                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                training=nmi.Training(n_epochs=1, patience=1), n_workers=n_workers, seed=0, show_progress=False)
     assert len([w for w in caught if 'given but not used' in str(w.message)]) == 1

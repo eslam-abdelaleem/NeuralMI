@@ -80,7 +80,7 @@ def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(mo
     seen = _recorded(monkeypatch)
     x, y = _pair()
     w = np.random.default_rng(1).normal(size=(len(x), 1)).astype(np.float32)
-    nmi.conditional_mi(x, y, given=w, sweep_grid={'run_id': [0, 1]}, **_KW)
+    nmi.conditional_mi(x, y, given=w, n_repeats=2, **_KW)
     seeds = {}
     for s in seen:
         seeds.setdefault(s['params']['run_id'], set()).add((s['network'], s['repeat']))
@@ -97,7 +97,7 @@ def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
     nmi.mi(x, y, lag=[0, 2], **_KW)
     without = [s['network'] for s in seen]
     seen.clear()
-    nmi.mi(x, y, lag=[0, 2], sweep_grid={'run_id': [0, 1]}, **_KW)
+    nmi.mi(x, y, lag=[0, 2], n_repeats=2, **_KW)
     with_run_id = [s['network'] for s in seen if s['params'].get('run_id') == 0]
     # Every lag of a repeat starts from the same seeds, whichever way the repeat is named.
     assert len(set(without)) == 1
@@ -135,7 +135,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
 def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair()
-    nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), sweep_grid={'run_id': [0, 1]}, seed=3, n_workers=1,
+    nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), n_repeats=2, seed=3, n_workers=1,
            show_progress=False)
     assert len({s['network'] for s in seen}) == 2
 

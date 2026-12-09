@@ -60,7 +60,7 @@ def test_every_repeat_builds_its_own_critic_with_the_sizes_it_names():
     Recipe.built.clear()
     x, y = _data()
     _run(x, y, model=nmi.Model(custom_critic=Recipe, embedding_dim=6),
-         sweep_grid={'run_id': range(3)}, seed=0, device='cpu')     # choosing a device would build one more
+         n_repeats=3, seed=0, device='cpu')     # choosing a device would build one more
     assert Recipe.built == [(2, 2, 6)] * 3
 
 

@@ -96,7 +96,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
 def test_a_call_warns_above_warn_networks_above_and_runs():
     x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
     with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
-        result = nmi.mi(x, x, sweep_grid={'run_id': [0, 1, 2]}, warn_networks_above=2, **_FAST)
+        result = nmi.mi(x, x, n_repeats=3, warn_networks_above=2, **_FAST)
     assert len(result.runs) == 3
 
 

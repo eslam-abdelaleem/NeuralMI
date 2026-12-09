@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: repeats are a setting of the run
+
+Every function takes `n_repeats=1`. Each configuration runs that many times, as in `nmi.mi(x, y, n_repeats=3)`. The repeats get the seeds that a grid over `run_id` gave them, because the engine still runs them as the values of that key of its grid. `run_id` is no key of the grid of a function any more. `sweep_grid={'run_id': [0, 1]}` stops as a grid with any unknown key does: "sweep_grid of mi() takes no key `run_id`. No other part of the library has it." A measurement that refuses repeats names `n_repeats` in its refusal, as in "n_repeats is not available for dimensionality(), because its restarts are its repeats (n_restarts=...)". The column `run_id` of a result keeps its name until N-06. The snapshot case of three repeats calls `n_repeats=3` and gives its numbers unchanged. The tests, the pages and five cells of tutorials 02 to 05 write `n_repeats`. The cells are edited and not run.
+
 ### Changed: `history_window` and `future_window` name every window in time
 
 The window of the past is `history_window` in every function over time, and the window of the future is `future_window`. `k` of `active_information_storage`, `predictive_information`, `cross_predictive_information`, `instantaneous_exchange` and `directed_information_rate` is gone. So are `h` of `mi_rate`, `future_k` of `active_information_storage` and `prediction_horizon` of `transfer_entropy` and `conditional_transfer_entropy`. `predictive_information` and `cross_predictive_information` take `future_window`. Without it the future window is as long as the past window, as before. A list for any window, `future_window` included, runs every value as a key of the grid. The name of the argument is the column of the result. `te_spec` and the specs of the quantities take the new names.

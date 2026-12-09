@@ -64,6 +64,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -91,6 +92,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -118,6 +120,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -147,6 +150,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -171,6 +175,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -204,6 +209,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -227,6 +233,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -259,6 +266,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -284,6 +292,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -310,6 +319,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -334,6 +344,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -356,6 +367,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -379,6 +391,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100
@@ -410,6 +423,7 @@ functions
     estimator=None
     output=None
     sweep_grid=None
+    n_repeats=1
     equalize_rows=False
     n_workers=1
     warn_networks_above=100

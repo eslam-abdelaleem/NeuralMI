@@ -46,7 +46,7 @@ def _quietly(call):
 @pytest.mark.parametrize('mode, config', [('estimate', {}), ('lag', {'lag': [0, 2]}),
                                           ('conditional', {})])
 def test_a_grid_of_windows_checks_the_rows_of_each_window(checked, mode, config):
-    grid = {'window_size': [5, 10], 'run_id': [0]}
+    grid = {'window_size': [5, 10]}
     if mode == 'conditional':
         _quietly(lambda: nmi.conditional_mi(nmi.Continuous(X), nmi.Continuous(Y), given=nmi.Continuous(W),
                                             sweep_grid=grid, **QUICK))

@@ -109,7 +109,7 @@ def te_result(short):
 # ------------------------------------------------------------------ A: two routes give one number
 
 def test_estimate_equals_sweep_with_one_repeat(short, estimate):
-    r = nmi.mi(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.mi(short[0], short[1], n_repeats=1, **FAST)
     same(val(estimate), val(r))
 
 
@@ -177,7 +177,7 @@ def test_named_function_with_a_list_equals_separate_calls(short):
 
 
 def test_save_and_load_keep_the_dataframe(short, tmp_path):
-    r = nmi.mi(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.mi(short[0], short[1], n_repeats=1, **FAST)
     path = r.save(os.path.join(str(tmp_path), 'r'))
     back = nmi.Results.load(path)
     assert back.dataframe.equals(r.dataframe)

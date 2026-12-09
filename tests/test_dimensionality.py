@@ -552,12 +552,12 @@ def test_bad_settings_are_refused_before_any_fit(settings, match):
         nmi.dimensionality(x, show_progress=False, **settings)
 
 
-@pytest.mark.parametrize('grid, match', [({'embedding_dim': [2, 4]}, 'embedding_dims'),
-                                         ({'run_id': [0, 1]}, 'n_restarts')])
-def test_the_grid_cannot_vary_what_the_mode_varies(grid, match):
+@pytest.mark.parametrize('asked, match', [({'sweep_grid': {'embedding_dim': [2, 4]}}, 'embedding_dims'),
+                                          ({'n_repeats': 2}, 'n_restarts')])
+def test_the_grid_cannot_vary_what_the_mode_varies(asked, match):
     x, y = _data()
     with pytest.raises(ValueError, match=match):
-        nmi.dimensionality(x, y, sweep_grid=grid, **SMALL)
+        nmi.dimensionality(x, y, **asked, **SMALL)
 
 
 def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatch):
