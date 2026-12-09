@@ -22,10 +22,11 @@ Result on 9 Dec 2026 (torch 2.15.0, torchvision 0.29.2). Both forms printed the 
     [-1.891809159490895e-05]], "c": [0.0007388374681066258, [0.0007388374681066258], [0.001160194962720507]]}
 
 The estimates are small, because a head on random features learns little in a few epochs. They agree to every
-digit, so the two forms build and train the same network. The held-out value of case c was not the same in every
-run. It was 0.001160194962720507 in three runs and 0.0011626027198325863 in two runs, while another job of the
-session ran. The old and the new package gave the same value whenever they ran one after the other. The
-estimates and the training values did not change.
+digit, so the two forms build and train the same network. Two earlier runs, while other processes trained
+networks on the same machine, gave 0.0011626027198325863 as the held-out value of case c. Those calls named no
+device. The library chooses the device by timing a few training steps, and under that load the CPU took long
+enough for the calls to train on MPS. The script therefore names the CPU (`device='cpu'`), so that its numbers
+repeat on a busy machine.
 """
 import json
 import sys
@@ -49,7 +50,7 @@ def _case_a():
     y = rng.standard_normal((80, 3, 32, 32)).astype(np.float32) + x
     return nmi.mi(x, y, split=nmi.Split(split_method='random'),
                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, **FORM),
-                  training=nmi.Training(max_epochs=2, batch_size=16), seed=0, show_progress=False)
+                  training=nmi.Training(max_epochs=2, batch_size=16), seed=0, device='cpu', show_progress=False)
 
 
 def _case_bc(channels):
@@ -58,7 +59,7 @@ def _case_bc(channels):
     y = (x.mean(axis=(1, 2, 3))[:, None] + 0.3 * rng.standard_normal((160, 2))).astype(np.float32)
     return nmi.mi(x, y, split=nmi.Split(split_method='random'),
                   model=nmi.Model(embedding_dim=4, hidden_dim=16, n_layers=1, encoder_y='mlp', **FORM),
-                  training=nmi.Training(max_epochs=6, batch_size=32), seed=0, show_progress=False)
+                  training=nmi.Training(max_epochs=6, batch_size=32), seed=0, device='cpu', show_progress=False)
 
 
 def _numbers(result):

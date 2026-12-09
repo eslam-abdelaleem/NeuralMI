@@ -538,3 +538,14 @@ The commits of this round:
 `INTERNALS.md` has a fifth recipe beside the four of the plan, for a measurement. It replaces the old recipe for an analysis mode, and the report asks whether it stays.
 
 The steps left in phase P wait for the owner: P-03, P-05, P-06, P-11 and P-14, and P-07 items 2 and 3 at the end of the plan. None of the commits after `1e2d30d` is pushed, because phase P is not finished.
+
+### 9 Dec 2026: KSG on every core, P-03, P-11 in part, and the cause of a variation
+
+The owner answered the second report on 9 Dec 2026.
+
+1. KSG takes option b: in a process that is no worker of the library, the k-d trees run on every core (`770d5a4`).
+2. The classifier of P-03 stays at `5 - Production/Stable`. Python 3.13 joins the classifiers and the CI matrix (`25e8603`). The step is ticked once CI passes on the three versions.
+3. Security reports go through the private vulnerability reporting of GitHub (`SECURITY.md`, `6d8b0c0`). The owner switches it on in the settings of the repository. The code of conduct needs an email address that receives reports. The owner asked whether an address means an email, and has not named one yet.
+4. The owner asked for a quick look at the variation of a held-out value. The cause is the automatic choice of the device. A call that names no device times a few training steps on the CPU. When the training would take more than `GPU_WORTH_SECONDS` on the CPU, it times MPS as well and may train there. Under load from other processes the CPU steps took long enough for the call to train on MPS. Four processes that multiply matrices with torch reproduced it: one call trained on MPS and gave the deviating held-out value, and the next call stayed on the CPU. On an idle machine the call never timed MPS. The comparison script of A-11 now names the CPU. The report asks whether `USING.md` should say that a seeded call repeats its numbers on the same device, or whether the choice of the device should not depend on the load.
+5. The fifth recipe of `INTERNALS.md`, for a measurement, stays.
+6. The branch is pushed after these points.
