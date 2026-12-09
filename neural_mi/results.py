@@ -219,6 +219,11 @@ class Results:
 
     def __repr__(self) -> str:
         rep = f"Results(mode='{self.mode}'"
+        quantity = self.view.get('quantity') or {}
+        if quantity.get('name'):
+            rep += f", quantity='{quantity['name']}'"
+        if quantity.get('symbol'):
+            rep += f", symbol='{quantity['symbol']}'"
         if self.mi_estimate is not None:
             rep += f", mi_estimate={self.mi_estimate:.4f}"
         if self.dataframe is not None:
@@ -292,9 +297,43 @@ class Results:
             )
         return default
 
+    def keys(self) -> List[str]:
+        """The keys that :meth:`get` reads, grouped by the table that holds them.
+
+        The keys come in the order in which ``get`` searches its tables: the columns of ``dataframe``, the
+        diagnostics of ``details``, the values kept with the embeddings of a repeat and the columns of ``runs``. A
+        key appears once, under the first table that holds it, because ``get`` reads it there. A key that several
+        rows, configurations or repeats of that table hold is left out, because ``get`` refuses it and names the
+        table to read.
+        """
+        tables = []
+        if self.dataframe is not None:
+            tables.append([(key, len(self.dataframe)) for key in self.dataframe.columns])
+        held: Dict[str, int] = {}
+        for entry in self.details.values():
+            for key in entry:
+                held[key] = held.get(key, 0) + 1
+        tables.append(list(held.items()))
+        kept: Dict[str, int] = {}
+        for entry in self.details.values():
+            for embedding in (entry.get('embeddings') or {}).values():
+                for key in embedding:
+                    kept[key] = kept.get(key, 0) + 1
+        tables.append(list(kept.items()))
+        if self.runs is not None:
+            tables.append([(key, len(self.runs)) for key in self.runs.columns])
+        seen, readable = set(), []
+        for table in tables:
+            for key, count in table:
+                if key not in seen:
+                    seen.add(key)
+                    if count == 1:
+                        readable.append(key)
+        return readable
+
     @property
     def best(self) -> pd.DataFrame:
-        """The best configuration of a sweep, and the configurations that its held-out rows cannot tell
+        """The best configuration of a result, and the configurations that its held-out rows cannot tell
         apart from it.
 
         The first row is the configuration with the highest held-out MI, averaged over its repeats
@@ -302,14 +341,15 @@ class Results:
         ``Training(top_se=...)`` standard errors of that value, highest first. The standard error is that of
         the best value on its held-out rows, as for the band at the top of one curve
         (:func:`neural_mi.training.epochs.band_floor`). Each row gives ``config_id``, the swept settings, the
-        held-out MI and the estimate (``mi_mean``).
+        held-out MI, the estimate (``mi_mean``) and ``train_minus_held_out``, the estimate minus the held-out MI.
+        A row of ``dataframe`` is one configuration, or one configuration and one value of its axis, in every
+        analysis.
 
         The best value is the highest of several values measured on the same held-out rows, so it is optimistic. Values
-        for later analyses come from running the chosen configuration again.
+        for later analyses come from running the chosen configuration again. No theory chooses among the
+        configurations that the held-out rows cannot tell apart. The smallest ``train_minus_held_out`` and the
+        smallest network are two reasonable ways to choose among them, and neither has a basis in theory.
         """
-        if not self.view.get('ranks'):
-            raise ValueError("best ranks the configurations of an estimate. This result comes from another "
-                             "analysis.")
         df = self.dataframe
         if df is None or 'test_mi_mean' not in df.columns or not df['test_mi_mean'].notna().any():
             raise ValueError("best ranks the configurations by their held-out MI, and this sweep has none. "
@@ -322,7 +362,8 @@ class Results:
                            _top_se(self, top)) / to_nats
         keys = [k for k in self.params.get('config_keys') or [] if k in df.columns]
         near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
-        return near[['config_id', *keys, 'test_mi_mean', 'mi_mean']].reset_index(drop=True)
+        near = near.assign(train_minus_held_out=near['mi_mean'] - near['test_mi_mean'])
+        return near[['config_id', *keys, 'test_mi_mean', 'mi_mean', 'train_minus_held_out']].reset_index(drop=True)
 
     def _one_config(self, config_id: Optional[int], what: str) -> int:
         ids = self.config_ids or [0]

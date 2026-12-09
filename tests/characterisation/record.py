@@ -148,11 +148,16 @@ def numbers_of(result):
     }
 
 
-def run_case(name):
-    """Run one case with one thread and without its warnings, and return what the snapshot stores of it."""
+def run_result(name):
+    """Run one case with one thread and without its warnings, and return its result."""
     with _one_thread(), warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return numbers_of(CASES[name]())
+        return CASES[name]()
+
+
+def run_case(name):
+    """Run one case and return what the snapshot stores of it."""
+    return numbers_of(run_result(name))
 
 
 def _equal(expected, actual):

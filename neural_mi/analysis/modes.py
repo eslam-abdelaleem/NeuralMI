@@ -70,8 +70,6 @@ class Mode:
     prepare: Optional[Callable[[Any], Dict[str, Any]]] = None
     # Checks its own settings in the record of the call (validation.ParameterValidator).
     check: Optional[Callable[[Any], None]] = None
-    # Its configurations are ranked by their held-out MI (Results.best).
-    ranks: bool = False
     # The names of its figure of one configuration and of the figure in which compare() overlays results
     # (visualize/figures.py, FIGURES and OVERLAYS), and of the lines that summary() adds (results.py, SUMMARIES).
     # Every result carries them in its view (view_of).
@@ -94,7 +92,7 @@ _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the qu
 MODES: Dict[str, Mode] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
-    'estimate': Mode(produce_estimates, ranks=True, figure='training', overlay='training', summary='sweep'),
+    'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='sweep'),
     'precision': Mode(produce_precision, analysis='precision', function='coding_precision', axis=('tau',),
                       settings={**_WORKERS, 'corruption_levels': {'type': list, 'required': True},
                                 # corrupted_signal: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
@@ -187,7 +185,6 @@ def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[b
         'axis': list(pair_keys(kind)) if spec.analysis == 'pairwise' else list(spec.axis),
         'signed': kind.signed,
         'extrapolates': extrapolates,
-        'ranks': spec.ranks and not terms,
         'own_figure': spec.own_figure,
         'draws_per_config': spec.draws_per_config,
         'groups_by_axis': spec.groups_by_axis,

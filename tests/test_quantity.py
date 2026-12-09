@@ -64,14 +64,14 @@ def test_a_figure_shows_the_terms_of_conditional_mi_and_interaction_information(
 
 def test_an_estimate_of_several_terms_shows_the_figure_of_its_kind():
     """An estimate runs every quantity. A quantity of several terms shows its terms, or its two directions for
-    transfer entropy, in place of a training curve, and ranks no configurations."""
+    transfer entropy, in place of a training curve."""
     from neural_mi.analysis.modes import view_of
     assert MODES.keys() == {'estimate', 'precision', 'pairwise', 'dimensionality'}
-    assert view_of('estimate')['figure'] == 'training' and view_of('estimate')['ranks']
+    assert view_of('estimate')['figure'] == 'training'
     for name, figure, summary in (('conditional', 'components', None), ('interaction', 'components', None),
                                   ('transfer_entropy', 'directions', 'directions')):
         view = view_of('estimate', QUANTITIES[name])
-        assert (view['figure'], view['summary'], view['overlay'], view['ranks']) == (figure, summary, None, False)
+        assert (view['figure'], view['summary'], view['overlay']) == (figure, summary, None)
         assert view_of('estimate', QUANTITIES[name], rigorous=True)['figure'] == 'extrapolation'
     assert view_of('pairwise', QUANTITIES['conditional'])['figure'] == 'matrix'
 

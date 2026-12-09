@@ -123,10 +123,7 @@ configurations are in `dataframe`.
 
 ### Reading one value
 
-`result.get(key)` looks for the key in `dataframe`, then in `details`, then in
-the kept embeddings and then in `runs`. It returns the value when exactly one
-row, configuration or repeat contains it. When several do, it raises an error
-that names the table to look in.
+`result.get(key)` looks for the key in `dataframe`, then in `details`, then in the kept embeddings and then in `runs`. It returns the value when exactly one row, configuration or repeat contains it. When several do, it raises an error that names the table to look in. `result.keys()` lists the keys that `get` reads, in the order of these tables.
 
 ```python
 result.get('test_mi_mean')            # one configuration: a number
@@ -445,7 +442,7 @@ falls below `Training(gap_share=...)` of the estimate by more than noise
 of the held-out values of its terms (`details[config_id]['trainings']`, one row
 per term).
 
-`result.best` makes this comparison for an estimate over a grid. Its first row is the configuration with the highest held-out MI, averaged over the repeats of the configuration (`test_mi_mean` in `dataframe`). The rows after it are the configurations whose held-out MI lies within `Training(top_se=...)` standard errors of that value, so the held-out rows cannot tell them apart from the best one. `result.summary()` names them.
+`result.best` makes this comparison for a result of any analysis whose rows record a held-out MI. Its first row is the configuration with the highest held-out MI, averaged over the repeats of the configuration (`test_mi_mean` in `dataframe`). The rows after it are the configurations whose held-out MI lies within `Training(top_se=...)` standard errors of that value, so the held-out rows cannot tell them apart from the best one. `result.summary()` names them. The column `train_minus_held_out` gives the estimate minus the held-out MI of each row. No theory chooses among the configurations that the held-out rows cannot tell apart. The smallest `train_minus_held_out` and the smallest network are two reasonable ways to choose, and neither has a basis in theory.
 
 The best value is the highest of several values measured on the same held-out
 rows, so it is optimistic. Report the value of the chosen configuration from a

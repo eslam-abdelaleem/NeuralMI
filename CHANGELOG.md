@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Added: `Results.keys()`, the quantity in the representation and the gap in `best`
+
+`Results.keys()` lists the keys that `Results.get` reads, in the order in which `get` searches its tables: `dataframe`, `details`, the kept embeddings and `runs`. A key that several rows, configurations or repeats hold is left out, because `get` refuses it. The characterisation test checks on every case of the snapshot that `keys()` lists exactly the keys that `get` reads. The representation of a result names its quantity and its symbol. `best` works on a result of any analysis whose rows record a held-out MI. Its table has the column `train_minus_held_out`, the estimate minus the held-out MI. Its docstring says that the smallest value of that column and the smallest network are two reasonable ways to choose among the configurations that the held-out rows cannot tell apart, and that neither has a basis in theory. The runs record no number of parameters of a network, so the table has no column for it. The flag `ranks` of `Mode` and of the view of a result is gone.
+
 ### Changed: repeats are a setting of the run
 
 Every function takes `n_repeats=1`. Each configuration runs that many times, as in `nmi.mi(x, y, n_repeats=3)`. The repeats get the seeds that a grid over `run_id` gave them, because the engine still runs them as the values of that key of its grid. `run_id` is no key of the grid of a function any more. `sweep_grid={'run_id': [0, 1]}` stops as a grid with any unknown key does: "sweep_grid of mi() takes no key `run_id`. No other part of the library has it." A measurement that refuses repeats names `n_repeats` in its refusal, as in "n_repeats is not available for dimensionality(), because its restarts are its repeats (n_restarts=...)". The column `run_id` of a result keeps its name until N-06. The snapshot case of three repeats calls `n_repeats=3` and gives its numbers unchanged. The tests, the pages and five cells of tutorials 02 to 05 write `n_repeats`. The cells are edited and not run.

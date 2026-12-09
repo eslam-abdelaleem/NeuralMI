@@ -29,7 +29,8 @@ def test_the_best_comes_first_and_those_within_top_se_follow():
     # 1 bit on 100 held-out rows has a standard error of sqrt(2 ln 2 / 100) nats, 0.17 bits.
     best = _sweep([0.5, 1.0, 0.9, 0.85]).best
     assert best['config_id'].tolist() == [1, 2, 3]
-    assert list(best.columns) == ['config_id', 'hidden_dim', 'test_mi_mean', 'mi_mean']
+    assert list(best.columns) == ['config_id', 'hidden_dim', 'test_mi_mean', 'mi_mean', 'train_minus_held_out']
+    assert best['train_minus_held_out'].tolist() == pytest.approx([0.1, 0.1, 0.1])
 
 
 def test_top_se_sets_how_close_a_configuration_must_be():
@@ -50,9 +51,12 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
     assert 'hidden_dim=32 (0.9000 bits held out)' in out and 'hidden_dim=8 ' not in out
 
 
-def test_only_an_estimate_has_a_best():
-    with pytest.raises(ValueError, match="best ranks the configurations of an estimate"):
-        Results(mode='pairwise', params={}, view=view_of('pairwise')).best
+def test_any_analysis_with_held_out_values_has_a_best():
+    """best ranks the configurations of every analysis whose rows record a held-out MI (A-07)."""
+    sweep = _sweep([0.5, 1.0, 0.9, 0.85])
+    pairs = Results(mode='pairwise', params=sweep.params, dataframe=sweep.dataframe, runs=sweep.runs,
+                    view=view_of('pairwise'))
+    assert pairs.best['config_id'].tolist() == [1, 2, 3]
 
 
 def test_a_sweep_through_run_ranks_its_configurations():
