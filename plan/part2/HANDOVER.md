@@ -513,3 +513,11 @@ Four notes are for later steps.
 2. Item 4 of P-13 runs the tutorials. Their stored timings add up to about 32 minutes.
 3. The held-out value of one case of `frozen_encoder_numbers.py` differed in its fourth digit between runs of the same script, with the old package as with the new one. The estimate and the training value did not change. The cause is not known.
 4. The measurement of KSG still waits for the case of the owner's measurement (the note of phase N).
+
+After the push the session ran item 4 of P-13 and fixed one more point of the encoder checks. The three commits below and the commit of this paragraph are not pushed, because phase P is not finished.
+
+- `1ab6f88` records the CI run of the push (run 48367636482). Its four jobs passed, the job that checks the archives among them, so P-04 is ticked. The push started no paper job.
+- `4696a3f` checks each configuration of a grid with its own estimator. A grid of estimators that train no network therefore skips the checks of the encoder switches.
+- `7858583` holds the new runs of the five tutorials and of the figure notebook (item 4 of P-13). All six ran without an error. No page and no text of a notebook quotes a number that changed. Tutorial 03 lost two sentences about a warning that the new run no longer gives.
+
+The fast suite then gave 3164 passed and 2 skipped tests, and the site built with `-W`. To run the notebooks, the session installed ipykernel in the environment of the repository and registered it as the kernel `nmi-venv` (`.venv/share/jupyter/kernels/nmi-venv`). The name `python3` that the notebooks give resolves to the Python of Anaconda on this machine.
