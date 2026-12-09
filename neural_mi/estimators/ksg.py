@@ -44,7 +44,7 @@ from neural_mi.messages import user_stacklevel
 from neural_mi.preprocessing import Copula, ZScore
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
-KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than a k-d tree
+KD_TREE_MAX_DIM = 20      # above this many dimensions comparing every pair is faster than k-d trees on the same threads
 _CHUNK = 256              # rows compared with every row at once on the brute-force path
 
 
@@ -110,7 +110,7 @@ def _kth_distance(points: np.ndarray, k: int, exclude: int) -> np.ndarray:
     tree = cKDTree(points)
     n_query = min(n, k + 1 + 2 * exclude)
     while True:
-        dist, idx = tree.query(points, k=n_query, p=np.inf)
+        dist, idx = tree.query(points, k=n_query, p=np.inf, workers=torch.get_num_threads())
         kept = np.abs(idx - rows[:, None]) > exclude
         position = np.argmax(np.cumsum(kept, axis=1) >= k, axis=1)
         found = kept.sum(axis=1) >= k
@@ -124,7 +124,8 @@ def _count_within(points: np.ndarray, radius: np.ndarray, exclude: int) -> np.nd
     within ``exclude`` rows of it in time, itself included; by k-d tree."""
     n = len(points)
     rows = np.arange(n)
-    counts = cKDTree(points).query_ball_point(points, np.nextafter(radius, 0), p=np.inf, return_length=True)
+    counts = cKDTree(points).query_ball_point(points, np.nextafter(radius, 0), p=np.inf, return_length=True,
+                                              workers=torch.get_num_threads())
     for shift in range(-exclude, exclude + 1):           # take back the neighbours in time the search counted
         i = rows[max(0, -shift):n - max(0, shift)]
         close = np.abs(points[i] - points[i + shift]).max(axis=1) < radius[i]
@@ -137,9 +138,9 @@ def _neighbours(spaces, groups, k: int, exclude: int):
     group of spaces the rows strictly closer than that distance in the group's own space. Rows within ``exclude``
     rows of each other in time are never neighbours. Returns the distances and one array of counts per group.
 
-    With few dimensions in all, k-d trees answer each search. Otherwise every row is compared with every other, once:
-    in the max norm a distance over several spaces is the largest of their distances, so one pass over the rows
-    gives the k-th distance and every count."""
+    With few dimensions in all, k-d trees answer each search, on the threads that torch has in this process. Otherwise
+    every row is compared with every other, once, on the same threads. In the max norm a distance over several
+    spaces is the largest of their distances, so one pass over the rows gives the k-th distance and every count."""
     joint = np.hstack(spaces)
     if joint.shape[1] <= KD_TREE_MAX_DIM:
         eps = _kth_distance(joint, k, exclude)

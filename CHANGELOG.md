@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the k-d trees of KSG run on the threads of the process
+
+KSG searches the neighbours of a row with k-d trees up to 20 joint dimensions and compares every pair of rows above that. The trees ran on one thread, while the search over all pairs runs on the threads of torch. The trees now run on `torch.get_num_threads()` threads as well. This is the share of the cores that the library gives each process, so the workers of a parallel call do not compete for the cores. On 5000 rows the trees take 4 to 5 times less time on the 6 threads of the test machine. The limit of 20 dimensions stays, because the search over all pairs was as fast as the trees or faster above it in every case measured, also on 12 threads and up to 1000 dimensions (`plan/part2/established/ksg_tree_threads.py`). The estimates do not change.
+
 ### Added: a test of the names of the settings (N-02, part 5)
 
 `tests/test_setting_names.py` carries the grammar of the names of the settings into the test suite. A name has up to four parts in one order: a role, the thing, a unit and a side. Each of eleven rules lists the settings that it covers, such as the counts for the rule that a count starts with `n_`. The test checks both directions. Each setting that a rule covers shows the mark of the rule. Each setting whose name shows the mark is in the list of the rule. Every setting has a role, a unit or the name of a plain thing. The test reads the settings from the registers of `neural_mi.places`. A setting that a later change adds therefore has to follow the rules and to appear in the list of each rule that covers it.
