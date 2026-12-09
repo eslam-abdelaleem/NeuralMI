@@ -4,7 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neural_mi"
-version = "1.0.0"
+# The version is written once, as neural_mi.__version__ (tool.setuptools.dynamic below).
+dynamic = ["version"]
 description = "A Python toolbox for information-theoretic analysis of neural data at scale"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -84,6 +85,9 @@ Documentation = "https://eslam-abdelaleem.github.io/NeuralMI/"
 Repository = "https://github.com/eslam-abdelaleem/NeuralMI"
 Issues = "https://github.com/eslam-abdelaleem/NeuralMI/issues"
 Changelog = "https://github.com/eslam-abdelaleem/NeuralMI/blob/main/CHANGELOG.md"
+
+[tool.setuptools.dynamic]
+version = { attr = "neural_mi.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["neural_mi*"]

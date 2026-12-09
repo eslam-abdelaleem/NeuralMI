@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the version is written once (P-02)
+
+The version was written by hand in `pyproject.toml`, in `neural_mi/__init__.py` and in `CITATION.cff`. `pyproject.toml` now declares it dynamic and reads `neural_mi.__version__`. The documentation already read it there. `CITATION.cff` keeps its own copy, because GitHub reads that file on its own. A test of `tests/test_docs_drift.py` fails when the two differ.
+
 ### Changed: an encoder is chosen, loaded and frozen by three settings (A-11)
 
 `encoder` takes the name of every network of `torchvision.models.list_models()`, as in `nmi.Model(encoder='resnet18')`. The value `'pretrained_backbone'` and the setting `pytorch_predefined` go. The class `PretrainedBackboneEmbedding` is `TorchvisionEncoder`. A network of torchvision now trains by default, together with its channel adapter and its MLP head. Two switches say how an encoder starts and which of its parts train. `use_pretrained_weights=True` loads the default weights of a network of torchvision. For an encoder without weights to load, such as `'mlp'` or a class of the user, the call stops before any work. The new switch `freeze_encoder=True` keeps any encoder fixed while a head on top of it trains (`FrozenEncoder`). A frozen network of torchvision keeps its own head. Any other frozen encoder gets an MLP head from its embedding to an embedding of the same size. A frozen encoder of the library with random weights warns. A Y side with an encoder of its own has the switches `use_pretrained_weights_y` and `freeze_encoder_y`. Both are off unless set. Any other Y side takes the switches of X.

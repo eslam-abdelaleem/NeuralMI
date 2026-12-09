@@ -1421,6 +1421,8 @@ continue into November.
 
 **Done when.** The version string appears once in the repository outside `CITATION.cff`.
 
+**As executed.** `__version__` in `neural_mi/__init__.py` holds the version. `pyproject.toml` declares `dynamic = ["version"]` and reads it through `[tool.setuptools.dynamic]`. setuptools reads a plain literal without importing the package. `read_configuration` of setuptools gives `1.0.0` from it. `docs/source/conf.py` already read `neural_mi.__version__`. `test_the_citation_gives_the_version_of_the_package` in `tests/test_docs_drift.py` compares `CITATION.cff` with `__version__`. Outside `CITATION.cff` the string `1.0.0` now appears in `neural_mi/__init__.py`, in the heading of the changelog section `[1.0.0]` and in one sentence of `CLAUDE.md`. Neither of the last two declares the version. Item 3 waits for the tag.
+
 ### P-03 Set the classifiers and test Python 3.13
 
 **When.** At any time.

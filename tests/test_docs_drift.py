@@ -314,6 +314,13 @@ def test_the_api_reference_lists_every_public_name():
     assert listed == set(nmi.__all__), (sorted(set(nmi.__all__) - listed), sorted(listed - set(nmi.__all__)))
 
 
+def test_the_citation_gives_the_version_of_the_package():
+    """The version is written once, as neural_mi.__version__, and pyproject.toml reads it from there. CITATION.cff
+    gives it again, because GitHub reads the file on its own (P-02)."""
+    cited = re.search(r'^version: *"?([^"\s]+)"?\s*$', (ROOT / 'CITATION.cff').read_text(), re.M)
+    assert cited and cited.group(1) == nmi.__version__, (cited and cited.group(1), nmi.__version__)
+
+
 def test_testing_md_lists_every_test_file():
     listed = set(re.findall(r'`(test_\w+\.py)`', (REFERENCE / 'TESTING.md').read_text()))
     present = {p.name for p in (ROOT / 'tests').glob('test_*.py')}
