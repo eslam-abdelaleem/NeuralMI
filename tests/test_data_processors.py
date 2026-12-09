@@ -292,8 +292,8 @@ def test_random_split_mode(iid_3d_data):
     """Random split mode runs without error and returns a float MI estimate."""
     x, y = iid_3d_data
     results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='random'), verbose=False)
-    assert results.mi_estimate is not None
-    assert not np.isnan(results.mi_estimate)
+    assert results.estimate is not None
+    assert not np.isnan(results.estimate)
 
 
 def test_custom_indices_split(iid_3d_data):
@@ -304,8 +304,8 @@ def test_custom_indices_split(iid_3d_data):
     results = nmi.mi(
         x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT,
         split=Split(train_indices=idx[:80], test_indices=idx[80:]), verbose=False)
-    assert results.mi_estimate is not None
-    assert not np.isnan(results.mi_estimate)
+    assert results.estimate is not None
+    assert not np.isnan(results.estimate)
 
 
 def test_default_blocked_split(iid_3d_data):
@@ -313,8 +313,8 @@ def test_default_blocked_split(iid_3d_data):
     x, y = iid_3d_data
     results = nmi.mi(
         x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(split_method='blocked'), verbose=False)
-    assert results.mi_estimate is not None
-    assert not np.isnan(results.mi_estimate)
+    assert results.estimate is not None
+    assert not np.isnan(results.estimate)
 
 
 # --- Mixed-Modality Alignment Tests ---
@@ -427,7 +427,7 @@ class TestDatasetDevice:
         result = nmi.mi(
             x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=1, batch_size=32, patience=1, dataset_device='cpu'), n_workers=1)
-        assert hasattr(result, 'mi_estimate')
+        assert hasattr(result, 'estimate')
 
     def test_dataset_device_auto_in_run(self):
         """run() with Training(dataset_device='auto') completes without error."""
@@ -437,7 +437,7 @@ class TestDatasetDevice:
         result = nmi.mi(
             x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=1, batch_size=32, patience=1, dataset_device='auto'), n_workers=1)
-        assert hasattr(result, 'mi_estimate')
+        assert hasattr(result, 'estimate')
 
 
 # ---------------------------------------------------------------------------
@@ -655,7 +655,7 @@ def test_binned_spikes_unsorted_equal_sorted_through_run():
     estimates = []
     for x in (shuffled, sorted_):
         r = nmi.mi(nmi.Spikes(x, bin_size=0.1), nmi.Spikes(x[::-1], bin_size=0.1), window_size=1.0, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
-        estimates.append(r.mi_estimate)
+        estimates.append(r.estimate)
     assert estimates[0] == estimates[1]
 
 

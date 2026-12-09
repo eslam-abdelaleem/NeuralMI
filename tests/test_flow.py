@@ -35,12 +35,12 @@ FAST = dict(training=Training(max_epochs=3, batch_size=64), model=Model(embeddin
 KSG = dict(estimator=nmi.Estimator('ksg'), seed=0, verbose=False, show_progress=False)
 
 
-def val(r, col='mi_mean', where=None):
+def val(r, col='estimate_mean', where=None):
     df = r.dataframe
     if where:
         for k, v in where.items():
             df = df[df[k] == v]
-    for c in (col, 'mi_mean', 'mi'):
+    for c in (col, 'estimate_mean', 'estimate'):
         if c in df.columns:
             return float(df[c].iloc[0])
     raise KeyError(f"no value column among {list(r.dataframe.columns)}")
@@ -186,8 +186,8 @@ def test_save_and_load_keep_the_dataframe(short, tmp_path):
 def test_transfer_entropy_terms_equal_offset_quantity_terms(short):
     """The raw terms agree one by one, not only their difference."""
     xs, ys, _ = short
-    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST).runs.iloc[0]
-    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).runs.iloc[0]
+    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST).repeats.iloc[0]
+    b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).repeats.iloc[0]
     same(float(a['i_xypast_yfuture']), float(b['mi_xw_y']))
     same(float(a['i_ypast_yfuture']), float(b['mi_w_y']))
     same(float(a['i_xypast_yfuture']) - float(a['i_ypast_yfuture']),
@@ -199,7 +199,7 @@ def test_lag_sign_when_y_follows_x_by_three_rows():
     xl, yl = (np.asarray(a, dtype=np.float32) for a in out[:2])
     lags = list(range(-5, 6))
     r = nmi.mi(xl, yl, lag=lags, **KSG)
-    got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['mi_mean'])}
+    got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['estimate_mean'])}
     assert max(got, key=got.get) == 3
 
 
@@ -247,7 +247,7 @@ def test_transfer_entropy_future_window_equals_offset_quantity(short):
     a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=2, **FAST)
     b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
     same(val(a), val(b))
-    assert a.params['future_window'] == 2
+    assert a.settings['future_window'] == 2
 
 
 def test_transfer_entropy_future_window_value(gauss, exact):
@@ -340,7 +340,7 @@ def test_mode_interaction(gauss, exact):
 def test_mode_lag_follows_the_exact_curve(gauss, exact):
     x, y, _, _ = gauss
     r = nmi.mi(x, y, lag=[-2, -1, 0, 1, 2], **KSG)
-    got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['mi_mean'])}
+    got = {int(l): float(v) for l, v in zip(r.dataframe['lag'], r.dataframe['estimate_mean'])}
     # The pair is symmetric in time, so either convention of the sign fits the exact curve.
     conv = {'y later by lag': {l: exact([('x', 0)], [('y', l)]) for l in got},
             'x later by lag': {l: exact([('x', l)], [('y', 0)]) for l in got}}
@@ -355,7 +355,7 @@ def test_mode_pairwise_map(gauss, exact):
     names = ['x', 'y', 'w']
     for _, row in r.dataframe.iterrows():
         i, j = int(row['ch_x']), int(row['ch_y'])
-        near(float(row['mi_mean']), exact([(names[i], 0)], [(names[j], 0)]))
+        near(float(row['estimate_mean']), exact([(names[i], 0)], [(names[j], 0)]))
 
 
 # ------------------------------------------------------------------ C: nulls
@@ -390,5 +390,5 @@ def test_plot_of_a_ksg_estimate_is_one_bar(short):
     r = nmi.mi(short[0], short[1], **KSG)
     ax = r.plot(show=False)
     assert len(ax.patches) == 1
-    assert ax.patches[0].get_height() == pytest.approx(r.mi_estimate)
+    assert ax.patches[0].get_height() == pytest.approx(r.estimate)
     plt.close('all')

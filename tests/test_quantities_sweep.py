@@ -29,14 +29,14 @@ class TestQuantitySweep:
             model=nmi.Model(encoder='mlp', embedding_dim=8))
         assert isinstance(r, Results)
         df = r.dataframe
-        assert 'mi_mean' in df.columns and 'mi_std' in df.columns
+        assert 'estimate_mean' in df.columns and 'estimate_std' in df.columns
         assert sorted(df['hidden_dim']) == [16, 32]
 
     def test_without_a_grid_it_is_still_a_single_estimate(self):
         x = _ar1()
         r = q.active_information_storage(x, history_window=2, **_FAST)
         assert isinstance(r, Results)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_parameter_sweep_over_k_is_unchanged(self):
         x = _ar1()
@@ -57,7 +57,7 @@ class TestQuantitySweep:
                **{k: v for k, v in _FAST.items() if k != 'model'},
                model=nmi.Model(encoder='mlp', embedding_dim=8))
         assert isinstance(r, Results)
-        assert 'mi_mean' in r.dataframe.columns
+        assert 'estimate_mean' in r.dataframe.columns
 
 
 class TestMiRateSweepsEitherWindow:
@@ -88,22 +88,22 @@ class TestMiRateSweepsEitherWindow:
         x, y = self._pair()
         r = q.mi_rate(x, y, history_window=[1, 2], half_window_x=5, **self._cfg())
         assert list(r.dataframe['history_window']) == [1, 2]
-        assert r.params['config_keys'] == ['history_window']
-        assert r.params['half_window_x'] == 5
+        assert r.settings['config_keys'] == ['history_window']
+        assert r.settings['half_window_x'] == 5
 
     def test_sweeping_half_width_records_the_fixed_history(self):
         x, y = self._pair()
         r = q.mi_rate(x, y, history_window=2, half_window_x=[3, 5], **self._cfg())
         assert r.dataframe['half_window_x'].tolist() == [3, 5]
-        assert r.params['config_keys'] == ['half_window_x']
-        assert r.params['history_window'] == 2
+        assert r.settings['config_keys'] == ['half_window_x']
+        assert r.settings['history_window'] == 2
 
     def test_both_at_once_sweeps_every_pair_of_values(self):
         """A list for each window costs one estimate for each pair of values. The call announces the cost and
         does not refuse it."""
         x, y = self._pair()
         r = q.mi_rate(x, y, history_window=[1, 2], half_window_x=[3, 5], **self._cfg())
-        assert r.params['config_keys'] == ['history_window', 'half_window_x']
+        assert r.settings['config_keys'] == ['history_window', 'half_window_x']
         assert list(zip(r.dataframe['history_window'], r.dataframe['half_window_x'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
 
 
@@ -120,7 +120,7 @@ def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         listed = nmi.transfer_entropy(source=x, target=y, history_window=[1, 2], **fast)
-    assert listed.params['config_keys'] == ['history_window']
+    assert listed.settings['config_keys'] == ['history_window']
     assert list(listed.dataframe['history_window']) == [1, 2]
     with pytest.raises(ValueError, match="takes 'history_window' as its own argument"):
         nmi.transfer_entropy(source=x, target=y, history_window=1, sweep_grid={'history_window': [1, 2]}, **fast)

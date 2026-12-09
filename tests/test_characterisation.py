@@ -32,7 +32,7 @@ def test_the_snapshot_has_every_case_and_no_other():
 def _readable(result):
     """Every key of the tables of ``result`` that ``result.get`` reads without an error."""
     candidates = set(result.dataframe.columns if result.dataframe is not None else ()) | set(
-        result.runs.columns if result.runs is not None else ())
+        result.repeats.columns if result.repeats is not None else ())
     for entry in result.details.values():
         candidates |= set(entry)
         for embedding in (entry.get('embeddings') or {}).values():

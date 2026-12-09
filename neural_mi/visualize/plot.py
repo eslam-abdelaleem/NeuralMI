@@ -84,8 +84,8 @@ def set_publication_style():
         'xtick.labelsize': 15, 'ytick.labelsize': 15, 'legend.fontsize': 14
     })
 
-def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = 'mi_mean',
-                     std_col: str = 'mi_std', true_value: Optional[float] = None,
+def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = 'estimate_mean',
+                     std_col: str = 'estimate_std', true_value: Optional[float] = None,
                      estimated_values: Optional[Any] = None, ax: Optional[plt.Axes] = None,
                      units: str = default_of('units'), show: bool = True, **kwargs):
     """Plots the results of a hyperparameter sweep.
@@ -104,10 +104,10 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
         The name of the column in `summary_df` that contains the swept
         hyperparameter values.
     mean_col : str, optional
-        The name of the column for the mean MI estimate. Defaults to 'mi_mean'.
+        The name of the column for the mean MI estimate. Defaults to 'estimate_mean'.
     std_col : str, optional
         The name of the column for the standard deviation of the MI estimate.
-        Defaults to 'mi_std'.
+        Defaults to 'estimate_std'.
     true_value : float, optional
         If known, the true value of the parameter, to be plotted as a
         vertical dashed line. Defaults to None.
@@ -165,7 +165,7 @@ def plot_sweep_curve(summary_df: pd.DataFrame, param_col: str, mean_col: str = '
 
 
 def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
-                       mean_col: str = 'mi_mean', ax: Optional[plt.Axes] = None,
+                       mean_col: str = 'estimate_mean', ax: Optional[plt.Axes] = None,
                        units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 2-parameter sweep as a heatmap (``param_x`` × ``param_y`` → MI).
 
@@ -184,7 +184,7 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
         heatmap's columns (horizontal axis), ``param_y`` its rows (vertical
         axis).
     mean_col : str, optional
-        Column holding the value to colour by. Defaults to ``'mi_mean'``.
+        Column holding the value to colour by. Defaults to ``'estimate_mean'``.
     ax : plt.Axes, optional
         Axes to draw on. If ``None``, a new figure is created.
     units : str, optional
@@ -229,8 +229,8 @@ def plot_sweep_heatmap(summary_df: pd.DataFrame, param_x: str, param_y: str,
     return ax
 
 
-def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = 'mi_mean',
-                   std_col: str = 'mi_std', ax: Optional[plt.Axes] = None,
+def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = 'estimate_mean',
+                   std_col: str = 'estimate_std', ax: Optional[plt.Axes] = None,
                    units: str = default_of('units'), show: bool = True, **kwargs) -> plt.Axes:
     """Plots a 3-or-more-parameter sweep as a bar chart over parameter combinations.
 
@@ -248,9 +248,9 @@ def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = '
     param_cols : list of str
         Column names of the swept parameters to combine into each bar's label.
     mean_col : str, optional
-        Column holding the bar height. Defaults to ``'mi_mean'``.
+        Column holding the bar height. Defaults to ``'estimate_mean'``.
     std_col : str, optional
-        Column holding the error-bar half-height. Defaults to ``'mi_std'``;
+        Column holding the error-bar half-height. Defaults to ``'estimate_std'``;
         silently skipped if absent.
     ax : plt.Axes, optional
         Axes to draw on. If ``None``, a new figure is created.
@@ -302,7 +302,7 @@ def plot_sweep_bar(summary_df: pd.DataFrame, param_cols: list, mean_col: str = '
 
 
 def plot_dimensionality_curve(
-    runs: pd.DataFrame,
+    repeats: pd.DataFrame,
     details: Dict[str, Any],
     ax: Optional[plt.Axes] = None,
     show: bool = True,
@@ -319,7 +319,7 @@ def plot_dimensionality_curve(
     Parameters
     ----------
     runs : pandas.DataFrame
-        ``result.runs`` of one configuration of a call of ``dimensionality()``.
+        ``result.repeats`` of one configuration of a call of ``dimensionality()``.
     details : dict
         ``result.details`` of the same configuration.
     ax : plt.Axes, optional
@@ -335,17 +335,17 @@ def plot_dimensionality_curve(
     -------
     plt.Axes
     """
-    if runs is None or runs.empty or 'mi_curve' not in runs.columns:
+    if repeats is None or repeats.empty or 'mi_curve' not in repeats.columns:
         raise ValueError("Cannot plot: runs holds no fits of a curve of dimensionality().")
     created_fig = ax is None
     if ax is None:
         _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
     ratio = details.get('saturation_ratio', 0.95)
-    splits = sorted(runs['split_id'].unique())
+    splits = sorted(repeats['split_id'].unique())
     colours = _colours(max(len(splits), 1))
     for colour, split in zip(colours, splits):
-        fits = runs[runs['split_id'] == split]
-        ax.scatter(fits['embedding_dim'], fits['mi'], color=colour, alpha=0.35, s=18,
+        fits = repeats[repeats['split_id'] == split]
+        ax.scatter(fits['embedding_dim'], fits['estimate'], color=colour, alpha=0.35, s=18,
                    edgecolors='none')
         curve = fits.groupby('embedding_dim')['mi_curve'].first().sort_index()
         ax.plot(curve.index, curve.values, '-o', color=colour, ms=4,
@@ -356,7 +356,7 @@ def plot_dimensionality_curve(
         reading = (details.get('dimension_at_most_per_split') or {}).get(split)
         if reading is not None:
             ax.axvline(reading, color=colour, linestyle='--', linewidth=1)
-    ks = sorted(runs['embedding_dim'].unique())
+    ks = sorted(repeats['embedding_dim'].unique())
     ax.set_xscale('log', base=2)
     ax.set_xticks(ks)
     ax.set_xticklabels([str(k) for k in ks])

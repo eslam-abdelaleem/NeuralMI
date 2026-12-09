@@ -60,9 +60,9 @@ The ``Results`` object
 ----------------------
 
 Every function of a quantity and every measurement returns a ``Results``.
-``runs`` holds one row per repeat, ``dataframe`` one row per configuration and
-axis value, ``mi_estimate`` the headline when there is exactly one such row,
-``details`` the structured diagnostics of each configuration, and ``params`` the
+``repeats`` holds one row per repeat, ``dataframe`` one row per configuration and
+axis value, ``estimate`` the headline when there is exactly one such row,
+``details`` the structured diagnostics of each configuration, and ``settings`` the
 full configuration of the call. :doc:`USING` describes each field.
 
 .. autoclass:: neural_mi.Results

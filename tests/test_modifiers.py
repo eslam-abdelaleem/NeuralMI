@@ -30,7 +30,7 @@ def streams():
     w = rng.standard_normal((n, 1)).astype(np.float32)
     y = (np.roll(x, 2, axis=0) + 0.5 * w + 0.5 * rng.standard_normal((n, 2))).astype(np.float32)
     params = dict(nmi.conditional_mi(x, y, given=w, **_FAST)
-                  .params['base_params'])
+                  .settings['base_params'])
     return x, w, y, params
 
 
@@ -51,11 +51,11 @@ def test_a_lag_moves_x_against_y_and_w(streams):
     """Each lag of a list is the call on the streams with X moved against Y and W by that lag."""
     x, w, y, _ = streams
     lagged = nmi.conditional_mi(x, y, given=w, lag=[0, 2], **_FAST)
-    assert lagged.runs['lag'].tolist() == [0, 2]
+    assert lagged.repeats['lag'].tolist() == [0, 2]
     by_hand = nmi.conditional_mi(x[:-2], y[2:], given=w[2:], **_FAST)
     as_they_are = nmi.conditional_mi(x, y, given=w, **_FAST)
-    assert lagged.runs['mi_raw'].iloc[0] == pytest.approx(as_they_are.runs['mi_raw'].iloc[0], rel=1e-9)
-    assert lagged.runs['mi_raw'].iloc[1] == pytest.approx(by_hand.runs['mi_raw'].iloc[0], rel=1e-9)
+    assert lagged.repeats['estimate_raw'].iloc[0] == pytest.approx(as_they_are.repeats['estimate_raw'].iloc[0], rel=1e-9)
+    assert lagged.repeats['estimate_raw'].iloc[1] == pytest.approx(by_hand.repeats['estimate_raw'].iloc[0], rel=1e-9)
 
 
 def test_a_pair_keeps_w_whole(streams):
@@ -63,7 +63,7 @@ def test_a_pair_keeps_w_whole(streams):
     [pair] = _rows('pairwise', _plan(x, w, y, params), params, pairs=[(0, 1)])
     [by_hand] = _rows('estimate', _plan(x[:, [0]], w, y[:, [1]], params), params)
     assert (pair['ch_x'], pair['ch_y']) == (0, 1)
-    assert pair['mi_raw'] == pytest.approx(by_hand['mi_raw'], rel=1e-9)
+    assert pair['estimate_raw'] == pytest.approx(by_hand['estimate_raw'], rel=1e-9)
 
 
 def test_every_lag_has_its_own_ladder(streams):
@@ -73,8 +73,8 @@ def test_every_lag_has_its_own_ladder(streams):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, lag=[0, 1], rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2), **_FAST)
-    assert result.runs['lag'].tolist() == [0, 1]
-    assert all(c in result.runs.columns for c in ('is_reliable', 'mi_error'))
+    assert result.repeats['lag'].tolist() == [0, 1]
+    assert all(c in result.repeats.columns for c in ('is_reliable', 'mi_error'))
     assert sorted(result.details) == [0, 1]
     assert all(len(result.details[c]['trainings']) == 3 for c in (0, 1))
 
@@ -89,7 +89,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     assert networks_of('estimate', {'lag': list(range(-10, 11))}, {'rigorous': True}) == (1155, True)
     assert networks_of('estimate', None, {'rigorous': True, 'n_chunks': range(1, 4), 'both_directions': True},
                        n_terms=2) == (24, True)
-    assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
+    assert networks_of('estimate', {'repeat_id': [0, 1]}, {}, n_permutations=10) == (22, True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)
     assert networks_of('dimensionality', None, {}) == (4, False)
 
@@ -98,7 +98,7 @@ def test_a_call_warns_above_warn_networks_above_and_runs():
     x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
     with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
         result = nmi.mi(x, x, n_repeats=3, warn_networks_above=2, **_FAST)
-    assert len(result.runs) == 3
+    assert len(result.repeats) == 3
 
 
 def test_warn_networks_above_is_a_positive_int():
@@ -126,7 +126,7 @@ def test_a_corrected_lag_draws_the_half_width_of_each_fit(corrected, monkeypatch
     matplotlib.use('Agg')
     import neural_mi.results as results_module
     lag, _ = corrected
-    assert lag.params.get('rigorous') is True
+    assert lag.settings.get('rigorous') is True
     # The tiny fits of the fixture resolve nothing, so the half-widths are set here.
     lag.dataframe['mi_error'] = [0.01, 0.02]
     seen = {}

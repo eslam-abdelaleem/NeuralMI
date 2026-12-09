@@ -89,7 +89,7 @@ class TestTheWindowOfACall:
         position = np.sin(t)[:, None]
         result = _quietly(lambda: nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
                                          nmi.Continuous(position, timestamps=t), window_size=0.1, **FAST))
-        assert result.runs['n_windows_built'].tolist() == [598]
+        assert result.repeats['n_windows_built'].tolist() == [598]
 
     def test_one_record_gives_other_rows_in_another_call(self):
         """One description of spike times cannot know its rows, because the window of a call cuts them
@@ -216,14 +216,14 @@ def test_a_record_that_a_function_over_time_cannot_read_is_refused_under_its_own
 
 def test_timestamps_of_one_column_and_data_of_one_channel_read_as_vectors():
     as_column = nmi.active_information_storage(nmi.Continuous(_C[:, 0], timestamps=_T[:, None]), history_window=1,
-                                               **_GAUSSIAN).mi_estimate
+                                               **_GAUSSIAN).estimate
     as_given = nmi.active_information_storage(nmi.Continuous(_C, timestamps=_T), history_window=1,
-                                              **_GAUSSIAN).mi_estimate
+                                              **_GAUSSIAN).estimate
     assert as_column == as_given
     one_channel = nmi.mi(nmi.Continuous(_C[:, 0], timestamps=_T), nmi.Continuous(_C, timestamps=_T),
-                         window_size=0.1, **_GAUSSIAN).mi_estimate
+                         window_size=0.1, **_GAUSSIAN).estimate
     assert one_channel == nmi.mi(nmi.Continuous(_C, timestamps=_T), nmi.Continuous(_C, timestamps=_T),
-                                 window_size=0.1, **_GAUSSIAN).mi_estimate
+                                 window_size=0.1, **_GAUSSIAN).estimate
 
 
 def test_a_spike_bin_longer_than_the_window_warns():

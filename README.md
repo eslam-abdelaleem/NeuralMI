@@ -81,7 +81,7 @@ result = nmi.mi(
     seed=0,
 )
 
-print(f"estimate : {result.mi_estimate:.3f} bits")
+print(f"estimate : {result.estimate:.3f} bits")
 print(f"exact    : {exact:.3f} bits")
 ```
 

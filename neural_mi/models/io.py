@@ -6,7 +6,7 @@ call trains. A call that trains one network writes to the path as given. When a
 call trains several (a grid, repeats, a rigorous ladder, the components of a
 difference quantity, lags, channel pairs, splits), each network's file name
 carries the labels that identify it, and every path is recorded as
-``model_path`` beside that network's row in ``result.runs`` or
+``model_path`` beside that network's row in ``result.repeats`` or
 ``details[config_id]['trainings']``. A directory in place of a file name saves
 under a generated name in that directory.
 
@@ -97,8 +97,8 @@ def announce_saving_several(save_path: str) -> None:
     logger.info(
         f"save_best_model_path: this call trains several networks and saves every one of "
         f"them as {root}_<labels>{ext}. The labels name each network by its grid values and "
-        f"run_id, plus its gamma and chunk, component, lag, channel pair or split where the "
-        f"call has them. Each network's path is recorded as 'model_path' in result.runs. "
+        f"repeat_id, plus its gamma and chunk, component, lag, channel pair or split where the "
+        f"call has them. Each network's path is recorded as 'model_path' in result.repeats. "
         f"Where a repeat trains several networks the paths are in "
         f"result.details[config_id]['trainings']. Every file holds a whole network and the "
         f"files can take a lot of disk space. To keep one model, rerun the configuration you "

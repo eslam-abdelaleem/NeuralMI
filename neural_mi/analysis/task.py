@@ -10,6 +10,7 @@ import torch
 import numpy as np
 from typing import Dict, Any
 
+from neural_mi.analysis.grid import GRID_VALUES_KEY, RESOLVED_SETTINGS
 from neural_mi.devices import get_device
 from neural_mi.exceptions import TrainingError, TrainingFailedWarning
 from neural_mi.models.embeddings import ENCODERS
@@ -43,7 +44,7 @@ class Task:
     """One training of a call (:func:`run_training_task`).
 
     ``rows`` are the streams of a plan that the network reads (``TermRows``). ``settings`` are the resolved
-    settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``run_id``
+    settings of its configuration with the values of its point of the grid. ``role`` and the repeat ``repeat_id``
     give the seed of its network (neural_mi/seeds.py). ``labels`` tell its network apart from the other networks
     of the call. They name the file of a saved network and a network that fails to train.
     ``term`` marks a term of a quantity of several terms, whose X encoder has one branch for each part of X.
@@ -54,7 +55,7 @@ class Task:
     rows: Any
     settings: Dict[str, Any]
     role: str = ''
-    run_id: Any = 0
+    repeat_id: Any = 0
     labels: Dict[str, Any] = field(default_factory=dict)
     term: bool = False
     keep_trained: bool = False
@@ -72,7 +73,7 @@ def make_task(rows: Any, params: Dict[str, Any], *, role: str = '', term: bool =
     producer added to them (:func:`neural_mi.models.io.with_model_labels`), which become a field of the task."""
     settings = dict(params)
     labels = settings.pop(MODEL_LABELS, None) or {}
-    return Task(rows=rows, settings=settings, role=role, run_id=settings.get('run_id', 0), labels=labels,
+    return Task(rows=rows, settings=settings, role=role, repeat_id=settings.get('repeat_id', 0), labels=labels,
                 term=term, keep_trained=keep_trained)
 
 
@@ -91,14 +92,16 @@ def _decoder_lambda(params: Dict[str, Any], axis: str) -> float:
 
 
 def _reported(params: Dict[str, Any]) -> Dict[str, Any]:
-    """The task's settings as its result carries them, without the objects of the caller."""
-    return {k: v for k, v in params.items() if k not in ('custom_critic', 'custom_encoder')}
+    """The task's settings as its result carries them, without the objects of the caller. The values of the settings
+    that the network reports resolved stay apart, for the lookup of the configuration (``GRID_VALUES_KEY``)."""
+    return {**{k: v for k, v in params.items() if k not in ('custom_critic', 'custom_encoder')},
+            GRID_VALUES_KEY: {k: params.get(k) for k in RESOLVED_SETTINGS}}
 
 
 def _seeds(task: Task):
     """The seed of the task's network and the seed of its repeat."""
     seed = setting(task.settings, 'random_seed')
-    return network_seed(seed, task.run_id, task.role), repeat_seed(seed, task.run_id)
+    return network_seed(seed, task.repeat_id, task.role), repeat_seed(seed, task.repeat_id)
 
 
 def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
@@ -121,7 +124,7 @@ def _nonparametric(dataset, task: Task) -> Dict[str, Any]:
         value = spec.fn(z, y, **settings) + spec.conditional_fn(rest, y, z, **settings)
     else:
         value = spec.fn(as_array(x), y, **settings)
-    return {'train_mi': value, 'eval_size': len(y), 'train_eval_size': len(y)}
+    return {'train_mi': value, 'test_eval_rows': len(y), 'train_eval_rows': len(y)}
 
 
 def _retention(dataset) -> Dict[str, Any]:
@@ -129,7 +132,7 @@ def _retention(dataset) -> Dict[str, Any]:
     in built already, and the rows that a shift moves, drop nothing, so 1.0 is the truthful share when the
     dataset carries none. Every result reports it, a nonparametric estimate included."""
     built, retained, share = dataset.retention or (None, None, None)
-    return {'window_retention': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+    return {'retained_window_fraction': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
 
 
 # The settings that read the critic's embedding of each side.
@@ -170,7 +173,7 @@ def _seed_generators(task: Task):
         random.seed(task_seed)
         np.random.seed(task_seed)
         torch.manual_seed(task_seed)
-        logger.debug(f"Task {task.role or 'network'} of repeat {task.run_id} seeded with {task_seed}.")
+        logger.debug(f"Task {task.role or 'network'} of repeat {task.repeat_id} seeded with {task_seed}.")
     return task_seed, shift_seed
 
 

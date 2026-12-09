@@ -37,8 +37,8 @@ TOTAL = 4 * BITS            # the fake curves carry 4 bits
 class FakeFits:
     """Stands in for ``_fit``: every network reads ``curve(k, split, restart)``."""
 
-    def __init__(self, curve, pr=3.0, test_ratio=0.97, eval_size=1000, eval_blocks=1):
-        self.curve, self.pr, self.test_ratio, self.eval_size = curve, pr, test_ratio, eval_size
+    def __init__(self, curve, pr=3.0, test_ratio=0.97, test_eval_rows=1000, eval_blocks=1):
+        self.curve, self.pr, self.test_ratio, self.test_eval_rows = curve, pr, test_ratio, test_eval_rows
         self.eval_blocks = eval_blocks
         self.calls, self.params, self.splits = [], [], []
 
@@ -51,9 +51,9 @@ class FakeFits:
             for k in ks:
                 for r in range(n_restarts):
                     mi = self.curve(k, split_id, r)
-                    out.append(dict(split_id=split_id, embedding_dim=k, run_id=r, train_mi=mi,
-                                    test_mi=self.test_ratio * mi, eval_size=self.eval_size,
-                                    test_eval_blocks=self.eval_blocks, pr_singular=self.pr, pr_eig=self.pr,
+                    out.append(dict(split_id=split_id, embedding_dim=k, repeat_id=r, train_mi=mi,
+                                    test_mi=self.test_ratio * mi, test_eval_rows=self.test_eval_rows,
+                                    n_test_eval_blocks=self.eval_blocks, participation_ratio_singular=self.pr, participation_ratio_eig=self.pr,
                                     best_epoch=5, test_mi_history=[0.0] * 20))
         return out
 
@@ -230,10 +230,10 @@ class TestTheNextSmallerValue:
     def test_the_summary_names_it(self):
         from neural_mi.results import _summary_dimensionality
         from tests.results_factory import make_results
-        result = make_results('dimensionality', [{'config_id': 0, 'split_id': 0, 'embedding_dim': 14, 'run_id': 0,
-                                                  'mi': 1.0}], axis_keys=('split_id', 'embedding_dim'),
+        result = make_results('dimensionality', [{'config_id': 0, 'split_id': 0, 'embedding_dim': 14, 'repeat_id': 0,
+                                                  'estimate': 1.0}], axis_keys=('split_id', 'embedding_dim'),
                               details={0: {'dimension_at_most': 14, 'embedding_dims': [1, 2, 3, 5, 7, 10, 14, 21, 64],
-                                           'reference_dim': 64, 'pr_singular': 15.0}})
+                                           'reference_dim': 64, 'participation_ratio_singular': 15.0}})
         assert '  The next smaller embedding_dim that was fitted is 10.' in _summary_dimensionality(result, 'bits', 1)
 
     @pytest.mark.parametrize('reading, fitted, below', [
@@ -256,7 +256,7 @@ class TestWarnings:
             analyse(monkeypatch, fake, *xy, embedding_dims=range(1, 6))
 
     def test_a_plateau_near_the_ceiling_warns(self, monkeypatch, xy):
-        fake = FakeFits(saturating_at(3), eval_size=20)
+        fake = FakeFits(saturating_at(3), test_eval_rows=20)
         with pytest.warns(UserWarning, match='near its evaluation ceiling'):
             analyse(monkeypatch, fake, *xy, embedding_dims=range(1, 6))
 
@@ -265,7 +265,7 @@ class TestWarnings:
         for blocks, warned in ((1, False), (2, True)):
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
-                analyse(monkeypatch, FakeFits(saturating_at(3), eval_size=40, eval_blocks=blocks), *xy,
+                analyse(monkeypatch, FakeFits(saturating_at(3), test_eval_rows=40, eval_blocks=blocks), *xy,
                         embedding_dims=range(1, 6))
             assert any('near its evaluation ceiling' in str(w.message) for w in caught) == warned
 
@@ -534,7 +534,7 @@ def test_run_returns_the_curve_and_the_reading():
     r = nmi.dimensionality(x, y, output=nmi.Output(return_embeddings=True), seed=0, **SMALL)
     df = r.dataframe
     assert list(df['embedding_dim']) == [1, 2, 4]
-    assert {'mi_best', 'mi_curve', 'split_id', 'n_runs'} <= set(df.columns)
+    assert {'mi_best', 'mi_curve', 'split_id', 'n_repeats'} <= set(df.columns)
     assert (np.diff(df['mi_curve']) >= 0).all()
     assert r.get('dimension_at_most') in (1, 2, 4)
     entry = r.details[0]

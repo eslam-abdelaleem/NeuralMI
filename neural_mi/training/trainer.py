@@ -608,7 +608,7 @@ class Trainer:
         if self.decoder_x is not None or self.decoder_y is not None:
             results['decoder_recon_loss'] = self._reconstruction_loss(train_x, train_y)
 
-        # 5. Final spectral metrics (pr_eig, pr_singular, spectrum) of the network
+        # 5. Final spectral metrics (participation_ratio_eig, participation_ratio_singular, spectrum) of the network
         # that gives the reported estimate: at the conservative epoch when
         # peak_fraction chose one, else at the best epoch. They are independent of
         # track_embedding_spectrum above and need a critic that embeds each side.
@@ -896,8 +896,8 @@ class Trainer:
     def _extract_spectral_metrics(self, x: torch.Tensor, y: torch.Tensor) -> Dict[str, Any]:
         """Extracts embeddings and computes cross-covariance spectral metrics.
 
-        Always returns both participation-ratio variants (``pr_eig``,
-        ``pr_singular``) plus the raw spectrum (singular values) they were
+        Always returns both participation-ratio variants (``participation_ratio_eig``,
+        ``participation_ratio_singular``) plus the raw spectrum (singular values) they were
         computed from, ``effective_rank``/``spectral_entropy`` are omitted
         since they're cheaply derivable from the spectrum if ever needed.
         """
@@ -910,9 +910,9 @@ class Trainer:
 
         results = {
             'embedding_whitening_method': self.whitening,
-            'pr_eig': metrics['pr_eig'],
-            'pr_singular': metrics['pr_singular'],
-            'spectrum': spectrum,
+            'participation_ratio_eig': metrics['participation_ratio_eig'],
+            'participation_ratio_singular': metrics['participation_ratio_singular'],
+            'embedding_spectrum': spectrum,
         }
             
         return results

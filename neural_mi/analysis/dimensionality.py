@@ -80,9 +80,9 @@ def _warn_if_near_ceiling(fits: List[Dict[str, Any]], warn_ceiling_fraction_abov
     """
     pairs = []
     for f in fits:
-        if f.get('test_mi') is None or not f.get('eval_size'):
+        if f.get('test_mi') is None or not f.get('test_eval_rows'):
             continue
-        block = -(-int(f['eval_size']) // int(f.get('test_eval_blocks') or 1))
+        block = -(-int(f['test_eval_rows']) // int(f.get('n_test_eval_blocks') or 1))
         if block >= 2:
             pairs.append((f['test_mi'], math.log(block)))
     if not pairs:
@@ -340,9 +340,9 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
     for split_id, x_a, x_b, params in views:
         labelled = with_model_labels(params, split_id=split_id)
         rows = TermRows(pair_plan(x_a, x_b, labelled), PAIR)
-        grid = {'embedding_dim': list(ks), 'run_id': list(range(n_restarts))}
+        grid = {'embedding_dim': list(ks), 'repeat_id': list(range(n_restarts))}
         for task in grid_tasks(rows, labelled, grid):
-            # A restart is a repeat (its run_id), and each split and k is a role
+            # A restart is a repeat (its repeat_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
             tasks.append(replace(task, settings={**task.settings, 'split_id': split_id},
                                  role=f"split{split_id}dim{task.settings['embedding_dim']}"))
@@ -529,12 +529,12 @@ def run_dimensionality_analysis(
     -------
     fits : list of dict
         One training result per network, with ``split_id``, ``embedding_dim``
-        and ``run_id``.
+        and ``repeat_id``.
     info : dict
         The reading and how it was reached: ``dimension_at_most`` (the median
         over splits), ``dimension_at_most_std``, ``dimension_at_most_per_split``,
         ``plateau`` (per split, nats), ``embedding_dims`` (every value fitted),
-        ``reference_dim``, ``pr_singular``, ``pr_eig``, ``saturation_ratio`` (the value of ``plateau_fraction``),
+        ``reference_dim``, ``participation_ratio_singular``, ``participation_ratio_eig``, ``saturation_ratio`` (the value of ``plateau_fraction``),
         ``n_restarts`` and ``stopped_early`` (whether the grid of any split
         stopped before its last value).
     """
@@ -601,7 +601,7 @@ def run_dimensionality_analysis(
             f"must be smaller than the reference. Pass a larger reference_dim."
         )
     fits = _fit(views, [reference_dim], n_restarts, n_workers)
-    pr = _median([f.get('pr_singular') for f in fits])
+    pr = _median([f.get('participation_ratio_singular') for f in fits])
     if not reference_given and np.isfinite(pr) and GRID_REACH * pr >= REFERENCE_FILL * reference_dim:
         larger = int(math.ceil(REFIT_REACH * pr))
         logger.info(
@@ -610,7 +610,7 @@ def run_dimensionality_analysis(
         )
         reference_dim = larger
         fits = _fit(views, [reference_dim], n_restarts, n_workers)
-        pr = _median([f.get('pr_singular') for f in fits])
+        pr = _median([f.get('participation_ratio_singular') for f in fits])
     reference_fits = list(fits)
 
     # 2. The grid, from small k upward.
@@ -683,8 +683,8 @@ def run_dimensionality_analysis(
         'plateau': plateaus,
         'embedding_dims': sorted(set().union(*fitted.values()) | {reference_dim}),
         'reference_dim': reference_dim,
-        'pr_singular': pr,
-        'pr_eig': _median([f.get('pr_eig') for f in reference_fits]),
+        'participation_ratio_singular': pr,
+        'participation_ratio_eig': _median([f.get('participation_ratio_eig') for f in reference_fits]),
         'saturation_ratio': plateau_fraction,
         'n_restarts': n_restarts,
         'stopped_early': bool(stopped_early),
@@ -845,7 +845,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
     """
     x, y = _streams_of(x, y)
     configs, _ = split_grid(grid)
-    config_keys = [k for k in (grid or {}) if k != 'run_id']
+    config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     user_set = set(user_set_keys) if user_set_keys is not None else set(base_params)
     scale = NATS_TO_BITS if to_bits else 1.0
     rows, details = [], {}
@@ -858,11 +858,11 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
         entry = dict(info, plateau={s: v * scale for s, v in info['plateau'].items()})
         embeddings = {}
         for f in fits:
-            s, k, r = f['split_id'], int(f['embedding_dim']), f['run_id']
+            s, k, r = f['split_id'], int(f['embedding_dim']), f['repeat_id']
             values = convert_record(network_values(f), to_bits)
             rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
-                         'split_id': s, 'embedding_dim': k, 'run_id': r,
-                         'mi': 0.0 if f.get('all_mi_negative') else values.get('train_mi'), **values,
+                         'split_id': s, 'embedding_dim': k, 'repeat_id': r,
+                         'estimate': 0.0 if f.get('is_all_negative') else values.get('train_mi'), **values,
                          # A k whose restarts all failed to train has no value on the curve.
                          'mi_best': best[s].get(k, math.nan) * scale,
                          'mi_curve': curves[s].get(k, math.nan) * scale})
@@ -876,12 +876,12 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
                 fits_at = [f for f in fits if f['split_id'] == s and int(f['embedding_dim']) == k]
                 if fits_at:
                     top = max(fits_at, key=lambda f: f.get('train_mi') or -math.inf)
-                    at_bound[s] = embeddings.get((s, k, top['run_id']))
+                    at_bound[s] = embeddings.get((s, k, top['repeat_id']))
             entry['embeddings_at_bound'] = at_bound
         details[cid] = entry
-    rows.sort(key=lambda row: (row['config_id'], row['split_id'], row['embedding_dim'], row['run_id']))
+    rows.sort(key=lambda row: (row['config_id'], row['split_id'], row['embedding_dim'], row['repeat_id']))
     return _produced(rows, details, config_keys,
-                     mean_cols=('test_mi', 'pr_eig', 'pr_singular'),
+                     mean_cols=('test_mi', 'participation_ratio_eig', 'participation_ratio_singular'),
                      first_cols=('mi_best', 'mi_curve'))
 
 

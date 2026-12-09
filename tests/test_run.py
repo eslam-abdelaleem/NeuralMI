@@ -41,11 +41,11 @@ def test_run_estimate_mode_returns_results_with_float(gaussian_data):
     x_data, y_data = gaussian_data
     result = nmi.mi(x_data, y_data, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
     assert isinstance(result, Results)
-    assert isinstance(result.mi_estimate, float)
+    assert isinstance(result.estimate, float)
     # One configuration, one repeat: one dataframe row, whose mean is the estimate.
     assert len(result.dataframe) == 1
-    assert result.mi_estimate == result.dataframe['mi_mean'].iloc[0]
-    assert len(result.runs) == 1
+    assert result.estimate == result.dataframe['estimate_mean'].iloc[0]
+    assert len(result.repeats) == 1
 
 def test_run_sweep_mode_returns_results_with_dataframe(gaussian_data):
     """
@@ -72,7 +72,7 @@ def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
     assert isinstance(result.dataframe, pd.DataFrame)
     assert len(result.dataframe) == 2
     assert set(result.dataframe['hidden_dim']) == {(8, 8), (16,)}
-    assert result.mi_estimate is None
+    assert result.estimate is None
 
 def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     """
@@ -90,11 +90,11 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
         result = nmi.mi(x_data, y_data, rigorous=True, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
 
     assert isinstance(result, Results)
-    assert result.mi_estimate == 2.5
+    assert result.estimate == 2.5
     assert isinstance(result.dataframe, pd.DataFrame)
     # One repeat: the fit's own half-width is reported with the estimate.
     assert result.get('mi_error') == 0.1
-    assert result.runs['slope'].iloc[0] == -0.05
+    assert result.repeats['slope'].iloc[0] == -0.05
     assert 'trainings' in result.details[0]
 
 def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_data):
@@ -111,10 +111,10 @@ def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_dat
     df = result.dataframe
     assert sorted(set(df['split_id'])) == [0, 1]
     assert sorted(set(df['embedding_dim'])) == [1, 2, 4]
-    assert {'mi_best', 'mi_curve', 'pr_eig_mean', 'pr_singular_mean'} <= set(df.columns)
+    assert {'mi_best', 'mi_curve', 'participation_ratio_eig_mean', 'participation_ratio_singular_mean'} <= set(df.columns)
     # Many rows, so no single estimate.
-    assert result.mi_estimate is None
-    assert len(result.runs) == 6
+    assert result.estimate is None
+    assert len(result.repeats) == 6
     details = result.details[0]
     assert set(details['dimension_at_most_per_split']) == {0, 1}
     assert details['reference_dim'] == 4
@@ -128,7 +128,7 @@ def test_run_with_continuous_processor_returns_results(raw_gaussian_data):
     x_raw, y_raw = raw_gaussian_data
     result = nmi.mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), window_size=10, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
     assert isinstance(result, Results)
-    assert isinstance(result.mi_estimate, float)
+    assert isinstance(result.estimate, float)
 
 # Define the custom critic class at the module level (outside the test function)
 class MyCustomCritic(nmi.models.BaseCritic):
@@ -156,11 +156,11 @@ def test_run_with_custom_critic(gaussian_data):
         x_data, y_data, model=Model(custom_critic=MyCustomCritic), training=TRAINING, n_workers=1,
         output=NATS)  # Use nats for direct comparison with np.log
     assert isinstance(result, nmi.results.Results)
-    assert isinstance(result.mi_estimate, float)
+    assert isinstance(result.estimate, float)
 
     # For a score matrix of all 1s, the InfoNCE bound is log(N) + E[diag - logsumexp]
     # which calculates to log(N) + 1 - (log(exp(1)*N)) = log(N) + 1 - (1 + log(N)) = 0.
-    assert np.isclose(result.mi_estimate, 0.0, atol=1e-6)
+    assert np.isclose(result.estimate, 0.0, atol=1e-6)
 
 @patch('neural_mi.analysis.precision.run_precision_analysis')
 def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_precision, gaussian_data):
@@ -192,19 +192,19 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
 
     # Verify the final Results object formatting
     assert isinstance(result, Results)
-    assert result.params['function'] == 'coding_precision'
+    assert result.settings['function'] == 'coding_precision'
     assert isinstance(result.dataframe, pd.DataFrame)
 
     # One row per tau, so there is no single estimate; the baseline and the
     # threshold tau are read from details.
-    assert result.mi_estimate is None
+    assert result.estimate is None
     assert list(result.dataframe['tau']) == [0.0, 1.0]
     assert result.get('baseline_mi') == 2.0
     assert result.get('coding_precision') == 1.0
 
     # The configuration's details hold the precision read; each evaluation is a row of runs.
     assert {'baseline_mi', 'coding_precision', 'corruption_method'} <= set(result.details[0])
-    assert len(result.runs) == 2
+    assert len(result.repeats) == 2
 
 
 # --- Processor-level sweep and spike integration ---
@@ -230,7 +230,7 @@ def test_rigorous_mode_with_spike_data():
     results = nmi.mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), window_size=1.0, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
                           use_random_window_offset=False), rigorous=Rigorous(n_chunks=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
-    assert isinstance(results.mi_estimate, float)
+    assert isinstance(results.estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty
     assert results.get('mi_error') is not None
     assert 'trainings' in results.details[0]
@@ -378,8 +378,8 @@ def test_a_list_of_lags_is_the_lag_as_a_key_of_the_grid():
         warnings.simplefilter('ignore')
         by_argument = nmi.mi(x, y, lag=[0, 1, 2], **fast)
         by_grid = nmi.mi(x, y, sweep_grid={'lag': [0, 1, 2]}, **fast)
-    assert by_grid.params['config_keys'] == by_argument.params['config_keys'] == ['lag']
-    assert by_grid.runs['mi'].tolist() == pytest.approx(by_argument.runs['mi'].tolist(), rel=1e-9)
+    assert by_grid.settings['config_keys'] == by_argument.settings['config_keys'] == ['lag']
+    assert by_grid.repeats['estimate'].tolist() == pytest.approx(by_argument.repeats['estimate'].tolist(), rel=1e-9)
 
 
 def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
@@ -394,6 +394,6 @@ def test_equalize_rows_gives_every_point_of_a_window_grid_the_same_rows():
         warnings.simplefilter('ignore')
         whole = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, **fast)
         cut = nmi.mi(x, y, sweep_grid={'window_size': [2, 8]}, equalize_rows=True, **fast)
-    assert whole.runs['n_windows_built'].tolist() == [199, 49]
-    assert cut.runs['n_windows_built'].tolist() == [49, 49]
-    assert cut.runs['mi'].iloc[1] == pytest.approx(whole.runs['mi'].iloc[1], rel=1e-9)
+    assert whole.repeats['n_windows_built'].tolist() == [199, 49]
+    assert cut.repeats['n_windows_built'].tolist() == [49, 49]
+    assert cut.repeats['estimate'].iloc[1] == pytest.approx(whole.repeats['estimate'].iloc[1], rel=1e-9)

@@ -45,8 +45,8 @@ def sweep_results_df():
     """Provides a sample DataFrame from a parameter sweep."""
     data = {
         'embedding_dim': [4, 8, 16, 32],
-        'mi_mean': [0.5, 0.9, 1.2, 1.25],
-        'mi_std': [0.1, 0.12, 0.11, 0.15]
+        'estimate_mean': [0.5, 0.9, 1.2, 1.25],
+        'estimate_std': [0.1, 0.12, 0.11, 0.15]
     }
     return pd.DataFrame(data)
 
@@ -123,7 +123,7 @@ def rigorous_details():
 
 def _rigorous_result(fit=None, n_repeats=1):
     """A rigorous result with one ladder and fit per repeat."""
-    base = {'mi': 0.52, 'slope': -0.4, 'mi_error': 0.04, 'gammas_used': [1, 2, 3, 4]}
+    base = {'estimate': 0.52, 'slope': -0.4, 'mi_error': 0.04, 'gammas_used': [1, 2, 3, 4]}
     return rf.rigorous(fits=[{**base, **(fit or {})} for _ in range(n_repeats)],
                        gammas=range(1, 5))
 
@@ -135,15 +135,15 @@ def _dim_rows(splits=(0,)):
     for s in splits:
         for k, curve in ((1, 1.0), (2, 1.9), (3, 2.0), (16, 2.0)):
             for r in range(2):
-                rows.append({'config_id': 0, 'split_id': s, 'embedding_dim': k, 'run_id': r,
-                             'mi': curve - 0.1 * r, 'mi_best': curve, 'mi_curve': curve})
+                rows.append({'config_id': 0, 'split_id': s, 'embedding_dim': k, 'repeat_id': r,
+                             'estimate': curve - 0.1 * r, 'mi_best': curve, 'mi_curve': curve})
     return rows
 
 
 def _dim_details(splits=(0,)):
     return {'dimension_at_most': 2, 'dimension_at_most_per_split': {s: 2 for s in splits},
             'plateau': {s: 2.0 for s in splits}, 'saturation_ratio': 0.95, 'reference_dim': 16,
-            'pr_singular': 2.1}
+            'participation_ratio_singular': 2.1}
 
 
 # ---------------------------------------------------------------------------
@@ -175,7 +175,7 @@ class TestEstimatePlotConservativeEpoch:
 
     @patch('matplotlib.pyplot.show')
     def test_several_repeats_draw_one_curve_each(self, mock_show):
-        rows = [{'config_id': 0, 'run_id': rid, 'mi': 0.4, 'test_mi_history': [0.1, 0.3, 0.4]}
+        rows = [{'config_id': 0, 'repeat_id': rid, 'estimate': 0.4, 'test_mi_history': [0.1, 0.3, 0.4]}
                 for rid in range(3)]
         ax = rf.make_results('estimate', rows).plot(show=False)
         labels = {t.get_text() for t in ax.get_legend().get_texts()}
@@ -414,7 +414,7 @@ class TestCompareEstimateMode:
     def test_compare_refuses_a_result_with_several_repeats(self, mock_show):
         """compare() overlays one curve per result; drawing only the first repeat
         of a result would drop the others without saying so."""
-        rows = [{'config_id': 0, 'run_id': rid, 'mi': 0.4, 'test_mi_history': [0.1, 0.4]}
+        rows = [{'config_id': 0, 'repeat_id': rid, 'estimate': 0.4, 'test_mi_history': [0.1, 0.4]}
                 for rid in range(2)]
         repeated = rf.make_results('estimate', rows)
         with pytest.raises(ValueError, match="holds 2 repeats"):
@@ -482,8 +482,8 @@ class TestRigorousReliabilityAnnotation:
 
     @patch('matplotlib.pyplot.show')
     def test_every_repeat_gets_its_own_annotation(self, mock_show):
-        r = rf.rigorous(fits=[{'mi': 0.5, 'is_reliable': True},
-                              {'mi': 0.6, 'is_reliable': False, 'leverage_warning': True}],
+        r = rf.rigorous(fits=[{'estimate': 0.5, 'is_reliable': True},
+                              {'estimate': 0.6, 'is_reliable': False, 'leverage_warning': True}],
                         gammas=range(1, 5))
         ax = r.plot(show=False)
         joined = '\n'.join(t.get_text() for t in ax.texts)
@@ -517,9 +517,9 @@ def test_a_ladder_of_several_terms_keeps_the_rungs_of_the_combined_value():
     term and one for the combined value. The figure of one result and the overlay of several both draw the rungs of
     the combined value, the value that the fit extrapolates."""
     from neural_mi.visualize.figures import _ladder_and_fit
-    trainings = pd.DataFrame([{'run_id': 0, 'gamma': g, 'chunk': 0, 'train_mi': mi, 'component': component}
+    trainings = pd.DataFrame([{'repeat_id': 0, 'gamma': g, 'chunk': 0, 'train_mi': mi, 'component': component}
                               for g in (1, 2) for component, mi in (('joint', 2.0), ('marginal', 1.0), ('combined', 1.0))])
-    rep = pd.Series({'run_id': 0, 'mi': 1.0, 'mi_raw': 1.1, 'slope': -0.1, 'gammas_used': [1, 2]})
+    rep = pd.Series({'repeat_id': 0, 'estimate': 1.0, 'estimate_raw': 1.1, 'slope': -0.1, 'gammas_used': [1, 2]})
     ladder, fit = _ladder_and_fit(trainings, rep)
     assert set(ladder['component']) == {'combined'} and len(ladder) == 2
     assert fit['mi_corrected'] == 1.1
@@ -608,8 +608,8 @@ def sweep_df_2param():
     return pd.DataFrame({
         'embedding_dim': [4, 4, 8, 8],
         'hidden_dim': [16, 32, 16, 32],
-        'mi_mean': [0.10, 0.20, 0.30, 0.40],
-        'mi_std': [0.01, 0.02, 0.03, 0.04],
+        'estimate_mean': [0.10, 0.20, 0.30, 0.40],
+        'estimate_std': [0.01, 0.02, 0.03, 0.04],
     })
 
 
@@ -620,8 +620,8 @@ def sweep_df_3param():
         'embedding_dim': [4, 4, 8, 8],
         'hidden_dim': [16, 16, 32, 32],
         'dropout': [0.0, 0.1, 0.0, 0.1],
-        'mi_mean': [0.10, 0.20, 0.30, 0.40],
-        'mi_std': [0.01, 0.02, 0.03, 0.04],
+        'estimate_mean': [0.10, 0.20, 0.30, 0.40],
+        'estimate_std': [0.01, 0.02, 0.03, 0.04],
     })
 
 
@@ -667,11 +667,11 @@ class TestPlotSweepBar:
 
 class TestResultsPlotSweepKindDispatch:
     """Results.plot() on several configurations picks line, heatmap or bar from
-    how many keys vary (result.params['config_keys'])."""
+    how many keys vary (result.settings['config_keys'])."""
 
     @staticmethod
     def _result(frame, keys):
-        rows = [{'config_id': i, **{k: rec[k] for k in keys}, 'run_id': 0, 'mi': rec['mi_mean']}
+        rows = [{'config_id': i, **{k: rec[k] for k in keys}, 'repeat_id': 0, 'estimate': rec['estimate_mean']}
                 for i, rec in enumerate(frame.to_dict(orient='records'))]
         return rf.make_results('estimate', rows, config_keys=keys)
 

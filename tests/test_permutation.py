@@ -52,7 +52,7 @@ class TestPermutationTest:
         result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, permutation=nmi.Permutation(n_permutations=3),
                         n_workers=1, show_progress=False)
         null = [v for v in result.get('null_distribution') if not math.isnan(v)]
-        expected = (1 + sum(v >= result.mi_estimate for v in null)) / (1 + len(null))
+        expected = (1 + sum(v >= result.estimate for v in null)) / (1 + len(null))
         assert result.get('p_value') == pytest.approx(expected)
 
     def test_permutation_false_leaves_details_clean(self):
@@ -80,13 +80,13 @@ class TestPermutationTest:
         assert len(result.dataframe['p_value']) == 3
 
     def test_the_null_is_in_the_output_units(self):
-        """The null is compared with mi_mean, so both carry the caller's units."""
+        """The null is compared with estimate_mean, so both carry the caller's units."""
         x, y = _pair()
         kw = dict(model=_MODEL, training=_TRAINING,
                   permutation=nmi.Permutation(n_permutations=2), n_workers=1, show_progress=False, seed=0)
         bits = nmi.mi(x, y, output=nmi.Output(units='bits'), **kw)
         nats = nmi.mi(x, y, output=nmi.Output(units='nats'), **kw)
-        assert bits.mi_estimate == pytest.approx(nats.mi_estimate / math.log(2))
+        assert bits.estimate == pytest.approx(nats.estimate / math.log(2))
         assert bits.get('null_distribution') == pytest.approx(
             [v / math.log(2) for v in nats.get('null_distribution')])
 
@@ -354,7 +354,7 @@ class TestSpikePermutationShuffle:
         # depends on the padding sentinel.
         r = nmi.mi(nmi.Spikes(x_spikes, padding_value=-1.0), nmi.Spikes(y_spikes, padding_value=-1.0), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=15, patience=5, batch_size=32), permutation=nmi.Permutation(n_permutations=5, shuffle_method='circular'), n_workers=1, show_progress=False, seed=0)
         null_mean = np.nanmean(r.get('null_distribution'))
-        assert null_mean < r.mi_estimate - 0.02, (null_mean, r.mi_estimate)
+        assert null_mean < r.estimate - 0.02, (null_mean, r.estimate)
 
     def test_block_shuffle_end_to_end(self):
         x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
@@ -403,7 +403,7 @@ class TestTheNullMovesX:
 
         def fake_produce(mode, x_, y_, w_, *args, **kwargs):
             seen.update(x=x_, y=y_, w=w_)
-            return {'rows': [{'config_id': 0, 'run_id': 0, 'mi': 0.0, 'raw_train_mi': 0.0}],
+            return {'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': 0.0}],
                     'details': {}, 'axis_keys': []}
 
         permutation._trial((fake_produce, 'estimate', x, y, w, {}, None, {}, True, 1, 'circular', MIN_SHIFT))
@@ -480,7 +480,7 @@ def test_a_trial_raises_no_warnings_of_its_own():
     def noisy_produce(*args, **kwargs):
         warnings.warn("TE(X→Y) estimate is negative (-0.0006 bits).", UserWarning)
         warnings.warn("Training completed all 8 epoch(s) without early stopping", UserWarning)
-        return {'rows': [{'config_id': 0, 'run_id': 0, 'mi': 0.0, 'raw_train_mi': -0.01}],
+        return {'rows': [{'config_id': 0, 'repeat_id': 0, 'estimate': 0.0, 'train_mi_raw': -0.01}],
                 'details': {}, 'axis_keys': []}
 
     with warnings.catch_warnings(record=True) as caught:

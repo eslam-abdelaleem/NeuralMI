@@ -28,13 +28,13 @@ class TestPairwiseMI:
         assert len(results.dataframe) == expected_pairs
 
     def test_pairwise_self_dataframe_columns(self):
-        """Pairwise DataFrame must have ch_x, ch_y, mi_mean, and mi_std columns."""
+        """Pairwise DataFrame must have ch_x, ch_y, estimate_mean, and estimate_std columns."""
         x = torch.from_numpy(np.random.randn(N, N_CH).astype(np.float32))
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
-        for col in ('ch_x', 'ch_y', 'mi_mean', 'mi_std'):
+        for col in ('ch_x', 'ch_y', 'estimate_mean', 'estimate_std'):
             assert col in results.dataframe.columns, f"Missing column: {col}"
         assert 'mi_estimate' not in results.dataframe.columns, (
-            "The per-pair column is 'mi_mean', as in every mode."
+            "The per-pair column is 'estimate_mean', as in every mode."
         )
 
     def test_pairwise_cross_returns_full_matrix(self):
@@ -49,10 +49,10 @@ class TestPairwiseMI:
         """Every MI mean in the pairwise matrix should be finite."""
         x = torch.from_numpy(np.random.randn(N, 3).astype(np.float32))
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
-        assert np.all(np.isfinite(results.dataframe['mi_mean'].values))
-        # One run per pair: there is no spread to report, so mi_std is NaN.
-        assert results.dataframe['mi_std'].isna().all()
-        assert (results.dataframe['n_runs'] == 1).all()
+        assert np.all(np.isfinite(results.dataframe['estimate_mean'].values))
+        # One run per pair: there is no spread to report, so estimate_std is NaN.
+        assert results.dataframe['estimate_std'].isna().all()
+        assert (results.dataframe['n_repeats'] == 1).all()
 
     def test_pairwise_mode_field(self):
         """A pairwise result draws the matrix of its pairs."""
@@ -78,9 +78,9 @@ class TestPairwiseMI:
         results = nmi.mi(nmi.Continuous(x), pairwise=True, window_size=10, step_size=10, model=_MODEL, training=training, n_workers=1, show_progress=False, seed=0)
 
         df = results.dataframe.set_index(['ch_x', 'ch_y'])
-        mi_01 = df.loc[(0, 1), 'mi_mean']
-        mi_02 = df.loc[(0, 2), 'mi_mean']
-        mi_12 = df.loc[(1, 2), 'mi_mean']
+        mi_01 = df.loc[(0, 1), 'estimate_mean']
+        mi_02 = df.loc[(0, 2), 'estimate_mean']
+        mi_12 = df.loc[(1, 2), 'estimate_mean']
         assert mi_01 > mi_02 and mi_01 > mi_12, (
             f"Correlated pair (0,1)={mi_01} should exceed independent pairs "
             f"(0,2)={mi_02}, (1,2)={mi_12} -- a channel-slicing bug in the "
@@ -154,7 +154,7 @@ class TestPairsOfAQuantityWithADirection:
         matrix = r.get('mi_matrix')
         for _, row in r.dataframe.iterrows():
             i, j = int(row['channel_source']), int(row['channel_target'])
-            assert matrix[i, j] == pytest.approx(row['mi_mean'])
+            assert matrix[i, j] == pytest.approx(row['estimate_mean'])
             assert matrix[j, i] == pytest.approx(row['te_yx_mean'])
         assert r.dataframe['directionality_index_mean'].notna().all()
         assert matrix[2, 0] > 0.1
@@ -167,7 +167,7 @@ class TestPairsOfAQuantityWithADirection:
             pair = nmi.transfer_entropy(x, history_window=2, pairwise=[(3, 0)], **self.FAST)
             alone = nmi.transfer_entropy(source=x[:, [3]], target=x[:, [0]], history_window=2, **self.FAST)
         assert pair.dataframe[['channel_source', 'channel_target']].values.tolist() == [[3, 0]]
-        assert pair.runs['mi_raw'].tolist() == pytest.approx(alone.runs['mi_raw'].tolist(), rel=1e-9)
+        assert pair.repeats['estimate_raw'].tolist() == pytest.approx(alone.repeats['estimate_raw'].tolist(), rel=1e-9)
 
     def test_a_recording_together_with_source_is_refused(self):
         x = self._x()
@@ -203,14 +203,14 @@ def test_a_lag_moves_the_first_channel_of_each_pair_of_one_recording_against_the
     if function == 'transfer_entropy':
         keys, extra = ['channel_source', 'channel_target'], {'history_window': 2}
         single = lambda i, j, lag: nmi.transfer_entropy(source=x[:, [i]], target=x[:, [j]], lag=lag, **extra,
-                                                        **common).mi_estimate
+                                                        **common).estimate
     else:
         keys, extra = ['ch_x', 'ch_y'], {}
-        single = lambda i, j, lag: nmi.mi(x[:, [i]], x[:, [j]], lag=lag, **common).mi_estimate
+        single = lambda i, j, lag: nmi.mi(x[:, [i]], x[:, [j]], lag=lag, **common).estimate
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         r = getattr(nmi, function)(x, pairwise=True, lag=[0, 1], **extra, **common)
-        rows = r.dataframe[['lag'] + keys + ['mi_mean']].values.tolist()
+        rows = r.dataframe[['lag'] + keys + ['estimate_mean']].values.tolist()
         for lag, i, j, value in rows:
             assert value == pytest.approx(single(int(i), int(j), int(lag)), abs=1e-9)
     by_pair = {(int(lag), int(i), int(j)): value for lag, i, j, value in rows}

@@ -102,7 +102,7 @@ class TestUseDecoderEndToEnd:
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        encoder='cnn', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
-        assert np.isfinite(res.mi_estimate)
+        assert np.isfinite(res.estimate)
 
     def test_cnn2d_embedding_use_decoder_trains_without_crashing(self):
         """encoder='cnn2d' + use_decoder=True on genuine 4-D (N,C,H,W) data."""
@@ -114,7 +114,7 @@ class TestUseDecoderEndToEnd:
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        encoder='cnn2d', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
-        assert np.isfinite(res.mi_estimate)
+        assert np.isfinite(res.estimate)
 
     def test_cnn2d_embedding_use_decoder_asymmetric_xy_shapes(self):
         """X and Y may have different channel counts / spatial sizes; each gets its own decoder."""
@@ -126,7 +126,7 @@ class TestUseDecoderEndToEnd:
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        encoder='cnn2d', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
-        assert np.isfinite(res.mi_estimate)
+        assert np.isfinite(res.estimate)
 
 
 class TestBottleneckWeighting:

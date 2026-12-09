@@ -217,14 +217,14 @@ def _move_stream(data: Any, params: Dict[str, Any], shuffle_method: str, min_shi
 # ---------------------------------------------------------------------------
 
 def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
-    """A producer's repeats summarised into one ``(mi, mi_raw)`` per ``dataframe`` row, by ``aggregate`` as
-    the observed call's rows are. ``mi_raw`` is the mean of the repeats' measured values where they carry
+    """A producer's repeats summarised into one ``(mi, estimate_raw)`` per ``dataframe`` row, by ``aggregate`` as
+    the observed call's rows are. ``estimate_raw`` is the mean of the repeats' measured values where they carry
     one, and of a single network's training-side value otherwise."""
     keys = ['config_id', *produced['axis_keys']]
     runs = pd.DataFrame(produced['rows'])
-    frame = aggregate(runs, [k for k in keys if k in runs.columns], mean_cols=['raw_train_mi'])
+    frame = aggregate(runs, [k for k in keys if k in runs.columns], mean_cols=['train_mi_raw'])
     return {tuple(_hashable(row.get(k)) for k in keys):
-            (row['mi_mean'], row.get('mi_raw_mean', row.get('raw_train_mi_mean', row['mi_mean'])))
+            (row['estimate_mean'], row.get('estimate_raw_mean', row.get('train_mi_raw_mean', row['estimate_mean'])))
             for row in frame.to_dict(orient='records')}
 
 
@@ -278,7 +278,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w
     """Run `n_permutations` trials, in parallel across `n_workers`. Each trial runs `produce`, the function that
     runs the producer of a mode (:func:`neural_mi.analysis.modes.produce`), which the engine hands over.
 
-    Returns one entry per trial: its ``{row key: (mi, mi_raw)}``, or ``None``
+    Returns one entry per trial: its ``{row key: (mi, estimate_raw)}``, or ``None``
     when the trial failed.
     """
     # Each trial moves X by draws from a seed of its own (neural_mi/seeds.py). Its
@@ -335,7 +335,7 @@ def attach_nulls(result, trials, axis_keys) -> None:
             entry['null_distribution_raw'] = null_raw
         valid = [v for v in null if not math.isnan(v)]
         without |= {i for i, t in enumerate(trials) if t is not None and key in t and math.isnan(t[key][0])}
-        observed = row['mi_mean']
+        observed = row['estimate_mean']
         if valid and observed is not None and not math.isnan(observed):
             p_values.append((1 + sum(v >= observed for v in valid)) / (1 + len(valid)))
         else:

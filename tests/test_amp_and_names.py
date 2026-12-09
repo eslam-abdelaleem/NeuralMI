@@ -23,20 +23,20 @@ class TestAMP:
         """use_mixed_precision='auto' on CPU runs without error and returns a finite MI."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision='auto'), n_workers=1)
-        assert r.mi_estimate is not None
-        assert np.isfinite(r.mi_estimate)
+        assert r.estimate is not None
+        assert np.isfinite(r.estimate)
 
     def test_use_amp_false_completes(self):
         """use_mixed_precision=False runs without error on CPU."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision=False), n_workers=1)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_use_amp_true_cpu_no_crash(self):
         """use_mixed_precision=True on CPU must not raise (AMP silently no-ops on CPU)."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=_training(use_mixed_precision=True), n_workers=1)
-        assert r.mi_estimate is not None
+        assert r.estimate is not None
 
     def test_use_amp_in_base_params_schema(self):
         """use_mixed_precision is in BASE_PARAMS_SCHEMA with default 'auto'."""
@@ -55,7 +55,7 @@ class TestAMP:
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=nmi.Training(max_epochs=3, batch_size=64, use_mixed_precision=False),
                    n_workers=1)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_use_amp_sweep_mode(self):
         """use_mixed_precision='auto' works with a grid."""
@@ -69,10 +69,10 @@ class TestNamedVariables:
     """Tests for the channel names of the records of a signal."""
 
     def test_no_names_leaves_params_clean(self):
-        """Omitting names does not add spurious keys to result.params."""
+        """Omitting names does not add spurious keys to result.settings."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         r = nmi.mi(x, y, model=_MODEL, training=_training(), n_workers=1)
-        assert 'channel_names_x' not in r.params
+        assert 'channel_names_x' not in r.settings
 
     def test_channel_names_of_x_in_pairwise_details_self(self):
         """The channel names of the record of X appear as variable_names_x and variable_names_y in the details of

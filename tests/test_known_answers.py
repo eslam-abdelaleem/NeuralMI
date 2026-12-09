@@ -70,7 +70,7 @@ def test_the_rate_of_a_smooth_process_after_whitening():
     x, y = pair.sample(20000, seed=0)
     exact = pair.rate_bits()
     r = _quiet(nmi.mi_rate, x, y, history_window=5, half_window_x=20, preprocessing=nmi.Preprocessing(time_transform='ar'), seed=0)
-    assert abs(r.mi_estimate - exact) < 0.3 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
+    assert abs(r.estimate - exact) < 0.3 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
 
 
 def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
@@ -79,7 +79,7 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
     values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='std'),
-                     split=nmi.Split(split_method='random'), seed=0).mi_estimate
+                     split=nmi.Split(split_method='random'), seed=0).estimate
               for scale in (1.0, 1e3, 1e-3)]
     # The three scales reach the network as the same values up to float rounding,
     # which training grows into a few hundredths of a bit (seeds 0 to 5 drift
@@ -104,7 +104,7 @@ class TestAWThatStartsLate:
                    n_repeats=3)
         components = r.dataframe.iloc[0]
         assert components['mi_w_y_mean'] > 0.5                         # X, and so W, says much about Y
-        assert abs(r.mi_estimate) < 0.15
+        assert abs(r.estimate) < 0.15
 
     def test_a_clock_that_starts_late_reads_none_with_ksg(self):
         """The same grid route on continuous streams, where KSG reads exactly: X and W are the same rows, so
@@ -132,7 +132,7 @@ class TestAWWindowUnlikeX:
     def test_offset_quantity_places_it_and_reads_the_exact_value(self):
         exact = self._model.exact(self._spec['A'], self._spec['B'], self._spec['C'])
         r = _quiet(nmi.offset_quantity, self._model.sample(8000, seed=0), self._spec, seed=0)
-        assert abs(r.mi_estimate - exact) < 0.2 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
+        assert abs(r.estimate - exact) < 0.2 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
 
 
 def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
@@ -143,7 +143,7 @@ def test_a_step_longer_than_the_window_reads_the_exact_block_mi():
     data = g.sample(3000 * 8, seed=0)
     r = _quiet(nmi.mi, data['x'], data['y'], window_size=5, step_size=8, seed=0)
     exact = g.block_mi(5)
-    assert abs(r.mi_estimate - exact) < 0.25 * exact, f"{r.mi_estimate:.4f} bits against an exact {exact:.4f}"
+    assert abs(r.estimate - exact) < 0.25 * exact, f"{r.estimate:.4f} bits against an exact {exact:.4f}"
 
 
 # --------------------------------------------------------------------------
@@ -158,6 +158,6 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
     x, y, _ = nmi.generators.generate_nonlinear_from_latent(n_samples=400, latent_dim=10, observed_dim=500,
                                                          mi=4.0, seed=0)
     r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)
-    fit = r.runs.iloc[0]
+    fit = r.repeats.iloc[0]
     assert not fit['is_reliable'] and not fit['enough_gamma_points']
     assert fit['zero_rungs'] + fit['unresolved_rungs'] >= sum(range(5, 11))

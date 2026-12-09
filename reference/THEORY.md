@@ -62,7 +62,7 @@ The bound can never exceed $\log N$ for $N$ evaluation samples. Any
 distribution-free, high-confidence lower bound on MI from $N$ samples is limited
 to order $\log N$ ([McAllester and Stratos,
 2020](https://proceedings.mlr.press/v108/mcallester20a.html)). The reported
-values are evaluated on `train_eval_size` training samples and `eval_size`
+values are evaluated on `train_eval_rows` training samples and `test_eval_rows`
 held-out samples. The held-out rows are drawn once and scored at every epoch. A
 subset larger than `max_eval_rows` is evaluated in blocks of at most that
 size. The library averages the values of the blocks. Each block is an ordinary
@@ -78,9 +78,9 @@ the reported value. A short recording, a large `window_size` or a small held-out
 fraction all reduce $N$. In a sweep over `window_size`, the ceiling falls
 because fewer windows fit in the recording. The windowed MI grows with the
 window at the same time, so the estimate and the ceiling approach each other.
-`runs` reports the ceiling of each side (`train_ceiling_mi`, `test_ceiling_mi`)
-and the fraction of it that the value reached (`train_saturation`,
-`test_saturation`).
+`repeats` reports the ceiling of each side (`train_mi_ceiling`, `test_mi_ceiling`)
+and the fraction of it that the value reached (`train_ceiling_fraction`,
+`test_ceiling_fraction`).
 
 ### SMILE
 
@@ -220,8 +220,8 @@ shared dimensions.
 A training run splits the samples into a training set and a held-out set. It
 evaluates the MI on the held-out set at every epoch, smooths this curve and
 picks the earliest epoch at the top of the curve. The critic's weights at that
-epoch are then evaluated on the training samples to give `mi_estimate`. The
-held-out value at the same epoch is `test_mi` in `runs`.
+epoch are then evaluated on the training samples to give `estimate`. The
+held-out value at the same epoch is `test_mi` in `repeats`.
 
 The library picks the earliest epoch at the top of the curve rather than the
 maximum, because the held-out curve is noisy. On a curve that rises and falls,
@@ -252,8 +252,8 @@ zero. The epochs whose smoothed held-out value lies within `band_within_se` stan
 errors of the maximum form the top of the curve (the *band* in the code). On the
 held-out rows these epochs are indistinguishable, so the band shows how
 precisely those rows determine the estimate. The library evaluates the training
-value at the first and the last epoch of the band on the same rows. `band_low`
-and `band_high` keep the lower and the higher of these two values. The curve is
+value at the first and the last epoch of the band on the same rows. `band_train_mi_low`
+and `band_train_mi_high` keep the lower and the higher of these two values. The curve is
 diagnosed `'flat_top'` when they differ by more than `flat_top_change_fraction` of the
 estimate. `band_within_se` and `flat_top_change_fraction` are settings of `Training(...)`.
 
@@ -268,7 +268,7 @@ over more than an order of magnitude. The reported numbers come from separate
 computations (the smoothed curve, the picked epoch and the final evaluation on
 the training rows), so they need not agree exactly.
 
-A quantity that cannot be negative is never reported below zero. A network's value is reported as 0 when its held-out MI never rose above zero or when its training value at the picked epoch came out negative. A conditional MI or transfer entropy formed from two networks, an extrapolated value of the rigorous correction and a point of a precision curve are reported as 0 when they come out negative. The library warns in every case. It keeps the measured value in `runs`, under `raw_train_mi` for a network and under `mi_raw` or `te_yx_raw` otherwise. Interaction information is signed and is reported as measured. An average over repeats of a single network treats a value reported as 0 as a run that produced nothing and leaves it out. A repeat of a combination or of a fit is a measurement whatever its sign, so the average of such repeats uses the measured value of every repeat ([the spread over repeats](#the-spread-over-repeats)).
+A quantity that cannot be negative is never reported below zero. A network's value is reported as 0 when its held-out MI never rose above zero or when its training value at the picked epoch came out negative. A conditional MI or transfer entropy formed from two networks, an extrapolated value of the rigorous correction and a point of a precision curve are reported as 0 when they come out negative. The library warns in every case. It keeps the measured value in `repeats`, under `train_mi_raw` for a network and under `estimate_raw` or `te_yx_raw` otherwise. Interaction information is signed and is reported as measured. An average over repeats of a single network treats a value reported as 0 as a run that produced nothing and leaves it out. A repeat of a combination or of a fit is a measurement whatever its sign, so the average of such repeats uses the measured value of every repeat ([the spread over repeats](#the-spread-over-repeats)).
 
 A quantity combined from separately trained networks takes the value of each
 term from the training and held-out values of that term's network, repeat by
@@ -283,8 +283,8 @@ not zero. Nothing else shows such a miss, because a difference with one term at
 0 has an amplification factor of 1. The library therefore warns and names the
 term. A network whose training value came out negative while its held-out value
 stood clearly above zero gives two values that contradict each other, so its
-term has no value. The repeat then has no value either. It is NaN in `runs`
-(with the term named in `failed_term`), counted in `n_failed` and left out of
+term has no value. The repeat then has no value either. It is NaN in `repeats`
+(with the term named in `failed_term`), counted in `n_failed_repeats` and left out of
 the mean and the spread. Setting such a term to 0 would report the other terms
 alone, as though the term were zero.
 
@@ -365,18 +365,18 @@ $N$, but it gives no bound on how far the intercept lies from the true value.
 
 ### The spread over repeats
 
-`mi_mean` and `mi_std` are the mean and the standard deviation of the result
+`estimate_mean` and `estimate_std` are the mean and the standard deviation of the result
 over repeats that retrain the networks from new initialisations on the same
 data. A repeat of a difference quantity or of a rigorous fit is a measurement
 whatever its sign. A negative repeat is part of the spread of a small value
 around zero. Leaving it out would keep only the positive repeats, so the mean
 would come out too high. For these quantities, the summary averages the measured
 value of every repeat. It reports the mean as 0 when the mean is negative and
-keeps the measured mean as `mi_raw_mean`. A repeat of a combination in which a
+keeps the measured mean as `estimate_raw_mean`. A repeat of a combination in which a
 term has no value ([the reported number](#the-reported-number)) has no value
-itself. It is counted in `n_failed` and left out. For a single network, a repeat
+itself. It is counted in `n_failed_repeats` and left out. For a single network, a repeat
 reported as 0 learned nothing that generalises. Such a repeat is counted in
-`n_zero` and left out of both statistics, because among clearly positive repeats
+`n_zero_repeats` and left out of both statistics, because among clearly positive repeats
 a zero is most likely a failed run. The result is 0 only when every repeat
 produced nothing. When every repeat is near zero, the quantity itself may be
 near zero. The repeats share their data, so the spread shows nothing about how
@@ -480,7 +480,7 @@ cancels. The factor is therefore a bound on the damage more than a prediction of
 it. One effect works in the other direction. The joint term is the largest
 component and reaches the InfoNCE ceiling first. A saturated joint term biases
 the difference toward zero, so any small value should be reported together with
-`test_saturation` of the joint network (in `details[config_id]['trainings']`).
+`test_ceiling_fraction` of the joint network (in `details[config_id]['trainings']`).
 The factor shows how fragile the arithmetic is. Whether the result is
 distinguishable from zero is settled by the spread over repeats or by a
 permutation test.
@@ -999,10 +999,10 @@ restart stalls at the same value. It also warns when the next `confirm_steps` âˆ
 threshold, so that a single restart that came out too high may have set
 $k^\ast$, or the grid ends before them. Where the curve shows a step, check the
 training and held-out curves of the fits. The held-out curve of every fit is
-kept in `runs` (`test_mi_history`). The training value of each fit is taken at
+kept in `repeats` (`test_mi_history`). The training value of each fit is taken at
 the epoch that the library picks from this curve ([The reported
 number](#the-reported-number)). `result.animate(split_id=..., embedding_dim=...,
-run_id=...)` shows the held-out curve of one fit, with its training curve when
+repeat_id=...)` shows the held-out curve of one fit, with its training curve when
 the fit ran with `Output(track_train_mi=True)`.
 
 ### The reported dimension as an upper bound
@@ -1117,7 +1117,7 @@ The frozen critic was trained on clean inputs. On inputs unlike its training
 data, a lower bound can fall arbitrarily far below zero, so past the threshold
 the curve measures how badly the bound has broken down. The reported precision
 is the crossing of the threshold. Points below zero are reported as 0 and keep
-their measured values in `mi_raw`.
+their measured values in `estimate_raw`.
 
 :::{admonition} References
 :class: note

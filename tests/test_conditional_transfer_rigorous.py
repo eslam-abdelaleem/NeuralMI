@@ -43,7 +43,7 @@ class TestConditionalRigorous:
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3), verbose=False,
             show_progress=False, seed=0)
-        assert result.mi_estimate is not None, "rigorous conditional should set mi_estimate"
+        assert result.estimate is not None, "rigorous conditional should set mi_estimate"
         assert result.dataframe is not None, "rigorous conditional should set dataframe"
 
     def test_conditional_rigorous_details_contain_required_keys(self):
@@ -58,12 +58,12 @@ class TestConditionalRigorous:
             training=_TRAINING, verbose=False, show_progress=False)
         for key in ('is_reliable', 'slope', 'mi_error',
                     'gammas_used', 'fit_quality_warning', 'leverage_warning'):
-            assert key in result.runs.columns, (
-                f"Missing key '{key}' in result.runs; available: {sorted(result.runs.columns)}"
+            assert key in result.repeats.columns, (
+                f"Missing key '{key}' in result.repeats; available: {sorted(result.repeats.columns)}"
             )
 
     def test_conditional_rigorous_params_flag_set(self):
-        """result.params should record rigorous=True for conditional rigorous runs."""
+        """result.settings should record rigorous=True for conditional rigorous runs."""
         import neural_mi as nmi
         N = 300
         x = _make_random_3d(N, 1, 5, seed=7)
@@ -72,8 +72,8 @@ class TestConditionalRigorous:
         result = nmi.conditional_mi(
             x, y, given=w, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), model=_MODEL,
             training=_TRAINING, verbose=False, show_progress=False)
-        assert result.params.get('rigorous'), (
-            "result.params should have rigorous=True for rigorous conditional"
+        assert result.settings.get('rigorous'), (
+            "result.settings should have rigorous=True for rigorous conditional"
         )
 
     def test_conditional_standard_path_unaffected(self):
@@ -85,9 +85,9 @@ class TestConditionalRigorous:
         w = _make_random_3d(N, 2, 6, seed=12)
         result = nmi.conditional_mi(
             x, y, given=w, model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
-        assert result.mi_estimate is not None
+        assert result.estimate is not None
         # Standard path should NOT have rigorous keys in details
-        assert 'gammas_used' not in result.runs.columns
+        assert 'gammas_used' not in result.repeats.columns
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +110,7 @@ class TestTransferRigorous:
             source=x, target=y, history_window=5, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2),
             model=_MODEL, training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
             verbose=False, show_progress=False, seed=0)
-        assert result.mi_estimate is not None, "rigorous transfer should set mi_estimate"
+        assert result.estimate is not None, "rigorous transfer should set mi_estimate"
         assert result.dataframe is not None, "rigorous transfer should set dataframe"
 
     def test_transfer_rigorous_details_contain_required_keys(self):
@@ -124,7 +124,7 @@ class TestTransferRigorous:
             source=x, target=y, history_window=4, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2),
             model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
         for key in ('is_reliable', 'slope', 'fit_quality_warning', 'leverage_warning'):
-            assert key in result.runs.columns, f"Missing key '{key}' in result.runs"
+            assert key in result.repeats.columns, f"Missing key '{key}' in result.repeats"
 
     @staticmethod
     def _bidirectional_run(both_directions):
@@ -161,8 +161,8 @@ class TestTransferRigorous:
         n_forward, forward, _ = self._bidirectional_run(False)
         n_both, both, both_messages = self._bidirectional_run(True)
         assert n_both == 2 * n_forward
-        assert both.mi_estimate == forward.mi_estimate
-        assert {'te_yx', 'te_yx_error', 'te_yx_is_reliable', 'directionality_index'} <= set(both.runs.columns)
+        assert both.estimate == forward.estimate
+        assert {'te_yx', 'te_yx_error', 'te_yx_is_reliable', 'directionality_index'} <= set(both.repeats.columns)
         assert set(both.details[0]['trainings']['component']) == {'combined', 'combined_yx'}
         assert not [m for m in both_messages if 'from X to Y only' in m]
 
@@ -176,12 +176,12 @@ class TestTransferRigorous:
         result = nmi.transfer_entropy(
             source=x, target=y, history_window=3, model=_MODEL, training=_TRAINING, verbose=False,
             show_progress=False)
-        assert result.mi_estimate is not None
+        assert result.estimate is not None
         # Standard path should NOT have rigorous keys
-        assert 'gammas_used' not in result.runs.columns
+        assert 'gammas_used' not in result.repeats.columns
 
     def test_transfer_rigorous_params_flag_set(self):
-        """result.params should record rigorous=True for rigorous transfer runs."""
+        """result.settings should record rigorous=True for rigorous transfer runs."""
         import neural_mi as nmi
         T = 400
         rng = np.random.default_rng(16)
@@ -190,8 +190,8 @@ class TestTransferRigorous:
         result = nmi.transfer_entropy(
             source=x, target=y, history_window=4, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2),
             model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
-        assert result.params.get('rigorous'), (
-            "result.params should have rigorous=True for rigorous transfer"
+        assert result.settings.get('rigorous'), (
+            "result.settings should have rigorous=True for rigorous transfer"
         )
 
 
@@ -222,7 +222,7 @@ def _untrained(tasks, **kwargs):
 
 
 class TestRigorousConditionalTransferUnitConversion:
-    """result.mi_estimate / details['mi_error'] and dataframe['train_mi'] must be
+    """result.estimate / details['mi_error'] and dataframe['train_mi'] must be
     converted to bits exactly once, matching every other mode's convention.
 
     Two bugs found together in the engine's rigorous conditional/transfer branches:
@@ -249,10 +249,10 @@ class TestRigorousConditionalTransferUnitConversion:
             r_bits = nmi.conditional_mi(x, y, given=w, output=Output(units='bits'),
                                         rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)
 
-        assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)
+        assert r_bits.estimate == pytest.approx(1.0 * _NATS_TO_BITS)
         assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)
         assert r_bits.get('mi_error_pred') == pytest.approx(0.2 * _NATS_TO_BITS)
-        assert r_bits.runs['slope'].iloc[0] == pytest.approx(-0.05 * _NATS_TO_BITS)
+        assert r_bits.repeats['slope'].iloc[0] == pytest.approx(-0.05 * _NATS_TO_BITS)
         assert r_bits.details[0]['trainings']['train_mi'].tolist() == pytest.approx(
             [1.2 * _NATS_TO_BITS, 1.1 * _NATS_TO_BITS, 1.0 * _NATS_TO_BITS]
         )
@@ -272,7 +272,7 @@ class TestRigorousConditionalTransferUnitConversion:
             r_bits = nmi.transfer_entropy(source=x, target=y, history_window=4, output=Output(units='bits'),
                                           rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)
 
-        assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)
+        assert r_bits.estimate == pytest.approx(1.0 * _NATS_TO_BITS)
         assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)
         assert r_bits.details[0]['trainings']['train_mi'].tolist() == pytest.approx(
             [1.2 * _NATS_TO_BITS, 1.1 * _NATS_TO_BITS, 1.0 * _NATS_TO_BITS]

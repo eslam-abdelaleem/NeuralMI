@@ -118,10 +118,10 @@ def compute_spectral_metrics(spectrum: np.ndarray, eps: float = 1e-12) -> Dict[s
     
     # 1. Variance/Energy-based PR
     lam = s**2
-    metrics["pr_eig"] = (lam.sum())**2 / (lam**2).sum() if lam.sum() > 0 else 0.0
+    metrics["participation_ratio_eig"] = (lam.sum())**2 / (lam**2).sum() if lam.sum() > 0 else 0.0
 
     # 2. "Soft" PR (Based on Singular Values)
-    metrics["pr_singular"] = (s.sum())**2 / (s**2).sum() if s.sum() > 0 else 0.0
+    metrics["participation_ratio_singular"] = (s.sum())**2 / (s**2).sum() if s.sum() > 0 else 0.0
 
     # 3. Effective Rank and Spectral Entropy
     if s.sum() > 0:

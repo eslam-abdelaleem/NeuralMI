@@ -1,7 +1,7 @@
 """The grid of a call: its configurations, its repeats, and the configuration that a task belongs to.
 
 A ``sweep_grid`` maps each setting to the values to run. Every combination of the values of the settings other
-than ``run_id`` is one configuration, and its position is its ``config_id``. ``run_id`` gives the repeats.
+than ``repeat_id`` is one configuration, and its position is its ``config_id``. ``repeat_id`` gives the repeats.
 """
 import itertools
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -32,14 +32,21 @@ def split_grid(sweep_grid: Optional[Dict[str, Sequence]]) -> Tuple[List[Dict[str
     """Split a ``sweep_grid`` into its configurations and its repeat indices.
 
     Configurations are every combination of the grid's keys other than
-    ``run_id``, in the order :func:`itertools.product` produces them; their
-    position is their ``config_id``. Repeats are the ``run_id`` values, or
+    ``repeat_id``, in the order :func:`itertools.product` produces them; their
+    position is their ``config_id``. Repeats are the ``repeat_id`` values, or
     ``[0]`` when the grid has none.
     """
     grid = dict(sweep_grid or {})
-    run_ids = list(grid.pop('run_id', [0]))
+    run_ids = list(grid.pop('repeat_id', [0]))
     configs = _product(grid) if grid else [{}]
     return configs, run_ids
+
+
+# The settings that a trained network reports under their own name with their resolved value: the rows that an
+# evaluation scored. A task keeps its values of these settings under GRID_VALUES_KEY, so that its result still
+# finds its configuration when a grid varies one of them.
+RESOLVED_SETTINGS = ('test_eval_rows', 'train_eval_rows')
+GRID_VALUES_KEY = '_grid_values'
 
 
 def config_lookup(sweep_grid: Optional[Dict[str, Sequence]]):
@@ -50,11 +57,12 @@ def config_lookup(sweep_grid: Optional[Dict[str, Sequence]]):
     ``config_id`` they belong to.
     """
     configs, _ = split_grid(sweep_grid)
-    config_keys = [k for k in (sweep_grid or {}) if k != 'run_id']
+    config_keys = [k for k in (sweep_grid or {}) if k != 'repeat_id']
     index = {tuple(_hashable(c[k]) for k in config_keys): i for i, c in enumerate(configs)}
 
     def find(task_params: Dict[str, Any]) -> int:
-        return index[tuple(_hashable(task_params.get(k)) for k in config_keys)]
+        point = {**task_params, **(task_params.get(GRID_VALUES_KEY) or {})}
+        return index[tuple(_hashable(point.get(k)) for k in config_keys)]
 
     return config_keys, configs, find
 

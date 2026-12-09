@@ -55,7 +55,7 @@ class TestEstimators:
         result = nmi.mi(
             np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(split_method='random'),
             estimator=nmi.Estimator(estimator_name), n_workers=1, show_progress=False, seed=0)
-        estimated_mi = result.mi_estimate
+        estimated_mi = result.estimate
         assert abs(estimated_mi - ground_truth_mi) < 0.6, (
             f"{estimator_name} estimated {estimated_mi:.3f} against a "
             f"ground truth of {ground_truth_mi}")
@@ -76,11 +76,11 @@ class TestEstimators:
         # Run with a strong clipping value
         results_clipped = nmi.mi(nmi.Continuous(x_data), nmi.Continuous(y_data), estimator=Estimator('smile', clip=0.1), window_size=1, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
-        assert isinstance(results_unclipped.mi_estimate, float)
-        assert isinstance(results_clipped.mi_estimate, float)
+        assert isinstance(results_unclipped.estimate, float)
+        assert isinstance(results_clipped.estimate, float)
         # Assert that the clipping had a significant effect on the final result
         import numpy as np
-        assert not np.isclose(results_unclipped.mi_estimate, results_clipped.mi_estimate)
+        assert not np.isclose(results_unclipped.estimate, results_clipped.estimate)
 
 
 @pytest.mark.parametrize('name', sorted(ESTIMATORS))
@@ -97,4 +97,4 @@ def test_every_registered_estimator_runs_through_run(name):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, estimator=nmi.Estimator(name), **settings)
-    assert np.isfinite(result.mi_estimate)
+    assert np.isfinite(result.estimate)

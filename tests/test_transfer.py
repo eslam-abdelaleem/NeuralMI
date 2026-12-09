@@ -68,10 +68,10 @@ class TestTransferEntropy:
             source=x, target=y, history_window=H, future_window=1, model=_MODEL, training=_TRAINING,
             n_workers=1)
         assert results is not None
-        assert results.params['quantity'] == 'transfer_entropy'
-        assert results.mi_estimate is not None
-        assert isinstance(results.mi_estimate, float)
-        assert np.isfinite(results.mi_estimate)
+        assert results.settings['quantity'] == 'transfer_entropy'
+        assert results.estimate is not None
+        assert isinstance(results.estimate, float)
+        assert np.isfinite(results.estimate)
 
     def test_te_details_keys(self):
         x = np.random.randn(N, 1)
@@ -84,7 +84,7 @@ class TestTransferEntropy:
 
     def test_te_estimate_equals_difference(self):
         """TE is the difference of its components, reported as 0 when that comes
-        out negative, with the measured difference kept as mi_raw."""
+        out negative, with the measured difference kept as estimate_raw."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 1))
         y = rng.standard_normal((N, 1))
@@ -92,8 +92,8 @@ class TestTransferEntropy:
             source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
         expected = (results.get('i_xypast_yfuture_mean')
                     - results.get('i_ypast_yfuture_mean'))
-        assert results.runs['mi_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
-        assert results.mi_estimate == pytest.approx(max(expected, 0.0), abs=1e-6)
+        assert results.repeats['estimate_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
+        assert results.estimate == pytest.approx(max(expected, 0.0), abs=1e-6)
 
     def test_return_embeddings_is_refused(self):
         """No single network of the two describes the transfer entropy."""
@@ -243,8 +243,8 @@ class TestConditionalTransferEntropy:
         # Both should be non-negative-ish (small negative noise is expected,
         # per THEORY.md's TE-is-a-difference discussion) and CTE should come
         # in below plain TE, matching the exact-math direction above.
-        assert r_te.mi_estimate > -0.2
-        assert r_cte.mi_estimate < r_te.mi_estimate + 0.2
+        assert r_te.estimate > -0.2
+        assert r_cte.estimate < r_te.estimate + 0.2
 
     def test_conditional_te_rigorous_runs(self):
         """rigorous=True accepts w_data. The histories of W join the plan that the ladder cuts, so every rung
@@ -254,7 +254,7 @@ class TestConditionalTransferEntropy:
         r = nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=5,
                                              rigorous=Rigorous(n_chunks=range(1, 4)), model=_MODEL,
                                              training=_TRAINING, n_workers=1, show_progress=False)
-        assert r.runs['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
+        assert r.repeats['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
 
 
 def test_directionality_index_rule():
@@ -268,7 +268,7 @@ def test_directionality_index_rule():
 
 
 def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
-    """With both_directions=True a repeat whose reverse direction failed has no te_yx. n_failed counts the repeats
+    """With both_directions=True a repeat whose reverse direction failed has no te_yx. n_failed_repeats counts the repeats
     of the value from X to Y, and n_failed_repeats_reverse those of the reverse direction."""
     import neural_mi.analysis.runner as runner
     from neural_mi.exceptions import TrainingError
@@ -277,7 +277,7 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
 
     def task(t):
         # The network of one term of the reverse direction in the second repeat fails to train.
-        state['fail'] = t.labels.get('component') == 'i_yxpast_xfuture' and t.run_id == 1
+        state['fail'] = t.labels.get('component') == 'i_yxpast_xfuture' and t.repeat_id == 1
         return real_task(t)
 
     def train(self, dataset, settings):
@@ -298,5 +298,5 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
                                       training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,
                                       show_progress=False, seed=0)
     row = result.dataframe.iloc[0]
-    assert row['n_failed'] == 0 and row['n_failed_repeats_reverse'] == 1
-    assert result.runs['te_yx'].isna().sum() == 1
+    assert row['n_failed_repeats'] == 0 and row['n_failed_repeats_reverse'] == 1
+    assert result.repeats['te_yx'].isna().sum() == 1

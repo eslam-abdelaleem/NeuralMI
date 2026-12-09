@@ -20,7 +20,7 @@ dimensions, and :func:`coding_precision` reports a scale. Their arguments are th
 
 Every conditioned quantity and the combination report an ``amplification_factor``, because a small difference of
 two large estimates inherits their error magnified. Amplification says how fragile the arithmetic is. Whether the
-result is distinguishable from zero is a separate question that only repeats can settle, through ``mi_std`` or a
+result is distinguishable from zero is a separate question that only repeats can settle, through ``estimate_std`` or a
 permutation test.
 
 A signal is passed by position as ``x``, ``y`` and ``w``. The value of four quantities changes when their two
@@ -129,7 +129,7 @@ _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estima
     warn_networks_above : int, default=100
         The call warns when it trains more networks than this, the runs of a permutation test included.
     seed : int, optional
-        The random seed. Without one, the call draws a seed and records it in ``Results.params['random_seed']``.
+        The random seed. Without one, the call draws a seed and records it in ``Results.settings['random_seed']``.
     device : str, optional
         The compute device, ``'cpu'``, ``'cuda'`` or ``'mps'``. None detects it.
     verbose : bool, optional
@@ -321,7 +321,7 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
     streams = {'x': x, 'w': given} if y is None else {'x': x, 'y': y, 'w': given}
     result = run(streams, _quantity=Quantity('conditional'), window_size=window_size, step_size=step_size,
                  step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
-    result.params['quantity'] = 'conditional_mi'
+    result.settings['quantity'] = 'conditional_mi'
     return result
 
 
@@ -447,7 +447,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     relative to both. The result's ``amplification_factor`` reports
     :math:`(|I(XY_{past};Y_0)| + |I(Y_{past};Y_0)|)\,/\,|\text{TE}|`. The library warns when the factor is large.
     Amplification is a property of the decomposition. Whether the answer is measurable is a separate question that
-    repeats settle. Run several with ``n_repeats=...`` and compare ``mi_mean`` with ``mi_std`` before
+    repeats settle. Run several with ``n_repeats=...`` and compare ``estimate_mean`` with ``estimate_std`` before
     reporting a value.
 
     Each of the two networks reads pasts on its first input and the future of the target on its second input. The
@@ -550,7 +550,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
                                     future_window=future_window, stride=stride, both_directions=both_directions),
                  lag=lag, pairwise=pairwise, **call)
-    result.params['quantity'] = 'conditional_transfer_entropy'
+    result.settings['quantity'] = 'conditional_transfer_entropy'
     return result
 
 
@@ -576,7 +576,7 @@ def interaction_information(x, y, w, *, window_size=None, step_size=None, step_f
     """
     result = run({'x': x, 'y': y, 'w': w}, _quantity='interaction', window_size=window_size, step_size=step_size,
                  step_fraction=step_fraction, **call)
-    result.params['quantity'] = 'interaction_information'
+    result.settings['quantity'] = 'interaction_information'
     return result
 
 
@@ -712,7 +712,7 @@ def offset_quantity(data: Dict[str, Any], spec: Dict[str, Any], *, stride: int =
     spec : dict
         ``{'A': [...], 'B': [...], 'C': [...]}``, each group a list of ``(stream, offset)`` pairs, the offsets
         counting steps with the past negative. C is optional. See
-        :func:`neural_mi.data.offsets.build_offset_arrays`. ``result.params['spec']`` records the spec.
+        :func:`neural_mi.data.offsets.build_offset_arrays`. ``result.settings['spec']`` records the spec.
     stride : int, default=1
         See :func:`active_information_storage`.
 

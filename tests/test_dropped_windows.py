@@ -67,7 +67,7 @@ def test_a_call_that_drops_a_fifth_of_its_windows_writes_one_line_and_no_warning
     assert not dropped and len(lines) == 1
     assert re.search(r"Stream 'y' has a pause longer than 1.5 sample periods \(gap_factor\) inside \d+ of them",
                      lines[0])
-    assert result.runs['window_retention'].iloc[0] == pytest.approx(0.8, abs=0.01)
+    assert result.repeats['retained_window_fraction'].iloc[0] == pytest.approx(0.8, abs=0.01)
 
 
 @pytest.mark.parametrize('n_workers', [1, 2])
@@ -91,7 +91,7 @@ def test_the_call_that_the_warning_writes_keeps_the_windows_that_it_gives():
     _, dropped, _ = _run(x, t_x, y, t_y)
     promised = int(re.search(r"gap_factor=2.5\) keeps (\d+) of the (\d+) windows", dropped[0]).group(1))
     result, _, _ = _run(x, t_x, y, t_y, interpolation_method='linear', gap_factor=2.5)
-    assert int(result.runs['n_windows_retained'].iloc[0]) == promised
+    assert int(result.repeats['n_windows_retained'].iloc[0]) == promised
 
 
 def test_a_spike_stream_with_empty_windows_gets_the_remedy_drop_empty_windows():
@@ -128,8 +128,8 @@ def test_a_recording_that_keeps_180_of_300_windows_hears_about_the_120_dropped_w
         result = nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, estimator=nmi.Estimator('ksg'), seed=0,
                         show_progress=False)
     small = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
-    built = int(result.runs['n_windows_built'].iloc[0])
-    retained = int(result.runs['n_windows_retained'].iloc[0])
+    built = int(result.repeats['n_windows_built'].iloc[0])
+    retained = int(result.repeats['n_windows_retained'].iloc[0])
     assert (built, retained) == (300, 180)
     assert len(small) == 1 and "120 windows were dropped before they reached the estimator." in small[0]
     assert not any('were dropped (' in str(w.message) for w in caught)
@@ -165,7 +165,7 @@ def test_a_quantity_over_time_with_filled_rows_hears_that_they_change_the_quanti
 def test_a_ksg_result_reports_the_share_of_the_kept_windows():
     x, t_x, y, t_y = _pair(broken=(0,))
     result, _, _ = _run(x, t_x, y, t_y)
-    assert {'window_retention', 'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)
+    assert {'retained_window_fraction', 'n_windows_built', 'n_windows_retained'} <= set(result.repeats.columns)
 
 
 # The review of phase W (W-16 h2) --------------------------------------------------------------------------------
@@ -218,8 +218,8 @@ def test_a_rigorous_result_reports_the_share_of_the_kept_windows():
         warnings.simplefilter('ignore')
         result = nmi.mi(*_signals(x, t_x, y, t_y), window_size=0.1, rigorous=True,
                         estimator=nmi.Estimator('ksg'), seed=0, show_progress=False)
-    assert result.runs['window_retention'].iloc[0] == pytest.approx(0.4, abs=0.01)
-    assert {'n_windows_built', 'n_windows_retained'} <= set(result.runs.columns)
+    assert result.repeats['retained_window_fraction'].iloc[0] == pytest.approx(0.4, abs=0.01)
+    assert {'n_windows_built', 'n_windows_retained'} <= set(result.repeats.columns)
 
 
 def test_streams_that_hold_no_window_say_so():

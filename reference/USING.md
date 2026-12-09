@@ -42,11 +42,11 @@ x = rng.standard_normal((5000, 4))
 y = 0.7 * x + 0.3 * rng.standard_normal((5000, 4))
 
 result = nmi.mi(x, y, seed=0)
-print(result.mi_estimate)
+print(result.estimate)
 result.summary()
 ```
 
-`mi()` sets aside 10% of the samples in contiguous blocks as held-out data and trains a critic network on the rest. After each epoch it evaluates the mutual information on the held-out blocks. It then smooths this held-out curve, picks the earliest epoch at which the curve reaches its top and reports the mutual information on the training samples at that epoch as `mi_estimate`. The value is in bits unless you ask for nats with `Output(units='nats')`. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value rather than the held-out one.
+`mi()` sets aside 10% of the samples in contiguous blocks as held-out data and trains a critic network on the rest. After each epoch it evaluates the mutual information on the held-out blocks. It then smooths this held-out curve, picks the earliest epoch at which the curve reaches its top and reports the mutual information on the training samples at that epoch as `estimate`. The value is in bits unless you ask for nats with `Output(units='nats')`. [THEORY.md](THEORY.md#the-reported-number) explains why the library reports the training value rather than the held-out one.
 
 The held-out samples determine the epoch, so the library tells you when there are
 fewer of them than one training batch. The data check that runs before training
@@ -70,23 +70,23 @@ Every call returns a `Results` object with the same fields in every analysis.
 
 | field | holds |
 |---|---|
-| `mi_estimate` | the headline value of a one-row result (`None` otherwise) |
+| `estimate` | the headline value of a one-row result (`None` otherwise) |
 | `dataframe` | one row per configuration and per value of the axis of its analysis |
-| `runs` | one row per repeat of the procedure |
+| `repeats` | one row per repeat of the procedure |
 | `details` | structured diagnostics, keyed by `config_id` |
-| `params` | the full configuration the call ran with, defaults included, and `function`, the function that the call called |
+| `settings` | the full configuration the call ran with, defaults included, and `function`, the function that the call called |
 | `view` | how the result draws and summarises itself: the names of its figure, its summary and its overlay, its quantity and the terms that its figure shows, and its axis |
 
-A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. `n_repeats` sets how many repeats each configuration runs. Each repeat has its own `run_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
+A *configuration* is one combination of the values in `sweep_grid`. A call without a grid has the single configuration `config_id=0`. Some analyses add an *axis* inside each configuration: `tau` for `coding_precision()`, the two channels of a pair for `pairwise` (`ch_x` and `ch_y`, or `channel_source` and `channel_target` for transfer entropy), and `split_id` and `embedding_dim` for `dimensionality()`. A *repeat* is one independent run of the whole procedure on the same data. `n_repeats` sets how many repeats each configuration runs. Each repeat has its own `repeat_id`. `params['config_keys']` and `params['axis_keys']` name the columns that index `dataframe`.
 
-`dataframe` always has the columns `config_id`, the grid and axis keys, `mi_mean`, `mi_std`, `n_runs`, `n_zero` and `n_failed`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `mi_mean` and `mi_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `mi_mean` is then reported as 0 when it is negative, while `mi_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(max_nan_epochs=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `mi_mean` and `mi_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
+`dataframe` always has the columns `config_id`, the grid and axis keys, `estimate_mean`, `estimate_std`, `n_repeats`, `n_zero_repeats` and `n_failed_repeats`. The columns of the mode follow them (listed for each mode in [Choosing the analysis](#choosing-the-analysis)). How `estimate_mean` and `estimate_std` are computed depends on the kind of quantity. For a difference quantity or a rigorous fit, they use the measured value of every repeat, negative values included. `estimate_mean` is then reported as 0 when it is negative, while `estimate_raw_mean` keeps the measured mean. A repeat with no value (NaN) is counted in `n_failed_repeats` and left out ([THEORY.md](THEORY.md#the-reported-number)). This happens, for example, when a network failed to train or a term of a difference failed. A network fails to train when its held-out evaluation is NaN for `Training(max_nan_epochs=...)` epochs in a row. The call then warns (`nmi.TrainingFailedWarning`) and goes on with its other networks. For a single network, `estimate_mean` and `estimate_std` use the repeats that produced a value. A repeat reported as 0 produced nothing and is counted in `n_zero_repeats` ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
-`mi_std` is the spread over repeats of the procedure on the same data (NaN with
+`estimate_std` is the spread over repeats of the procedure on the same data (NaN with
 fewer than two repeats). It measures how much the estimate changes when the
 networks are retrained. It is never an interval on the population value
 ([THEORY.md](THEORY.md#the-spread-over-repeats)).
 
-`runs` has one row per repeat. Each row gives the repeat's value `mi` and the
+`repeats` has one row per repeat. Each row gives the repeat's value `estimate` and the
 diagnostics of the network behind it:
 
 | column | meaning |
@@ -96,12 +96,12 @@ diagnostics of the network behind it:
 | `peak_epoch` | the epoch at which the smoothed held-out curve is highest |
 | `curve_diagnosis` | the library's verdict on the held-out curve |
 | `band_first_epoch`, `band_last_epoch` | the first and the last epoch of the top of the held-out curve (the *band* in the code) |
-| `band_low`, `band_high` | the lower and the higher of the training values at those two epochs |
-| `eval_size`, `train_eval_size` | the number of held-out and training samples that each evaluation scores |
-| `test_eval_blocks`, `train_eval_blocks` | the number of blocks in which each of those groups is scored |
-| `train_ceiling_mi`, `test_ceiling_mi` | the InfoNCE ceilings of the two groups |
-| `train_saturation`, `test_saturation` | how close the training and the held-out values came to their ceilings |
-| `window_retention` and the window counts | for windowed data |
+| `band_train_mi_low`, `band_train_mi_high` | the lower and the higher of the training values at those two epochs |
+| `test_eval_rows`, `train_eval_rows` | the number of held-out and training samples that each evaluation scores |
+| `n_test_eval_blocks`, `n_train_eval_blocks` | the number of blocks in which each of those groups is scored |
+| `train_mi_ceiling`, `test_mi_ceiling` | the InfoNCE ceilings of the two groups |
+| `train_ceiling_fraction`, `test_ceiling_fraction` | how close the training and the held-out values came to their ceilings |
+| `retained_window_fraction` and the window counts | for windowed data |
 | `test_mi_history` | the held-out MI at every epoch |
 | `training_error` | the message of the error when the network failed to train (its `train_mi` is then NaN) |
 
@@ -109,18 +109,18 @@ A repeat that trains several networks (the difference quantities and the
 rigorous ladder) keeps the diagnostics of each network in
 `details[config_id]['trainings']`.
 
-`mi_estimate` is `None` whenever `dataframe` has more than one row. The results
+`estimate` is `None` whenever `dataframe` has more than one row. The results
 of a lag scan, a pairwise matrix, a precision curve or any grid over several
 configurations are in `dataframe`.
 
 ### Reading one value
 
-`result.get(key)` looks for the key in `dataframe`, then in `details`, then in the kept embeddings and then in `runs`. It returns the value when exactly one row, configuration or repeat contains it. When several do, it raises an error that names the table to look in. `result.keys()` lists the keys that `get` reads, in the order of these tables.
+`result.get(key)` looks for the key in `dataframe`, then in `details`, then in the kept embeddings and then in `repeats`. It returns the value when exactly one row, configuration or repeat contains it. When several do, it raises an error that names the table to look in. `result.keys()` lists the keys that `get` reads, in the order of these tables.
 
 ```python
 result.get('test_mi_mean')            # one configuration: a number
 result.get('amplification_factor')    # the difference quantities
-result.get('eval_size')               # one repeat: a number
+result.get('test_eval_rows')               # one repeat: a number
 result.get('no_such_key', default=0)  # nothing holds it: the default
 ```
 
@@ -139,7 +139,7 @@ an exact round trip.
 
 ### Embeddings
 
-`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `run_id`, `(ch_x, ch_y, run_id)` with `pairwise=True` and `(split_id, embedding_dim, run_id)` in `dimensionality()`. Each entry contains `embeddings_x` and `embeddings_y`. `dimensionality()` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
+`Output(return_embeddings=True)` keeps the embedding of every window for each repeat, in the original order of the samples. The arrays therefore line up with the windowed data and with any labels indexed the same way. Their keys in `details[config_id]['embeddings']` are `repeat_id`, `(ch_x, ch_y, repeat_id)` with `pairwise=True` and `(split_id, embedding_dim, repeat_id)` in `dimensionality()`. Each entry contains `embeddings_x` and `embeddings_y`. `dimensionality()` also keeps, for each split, the embeddings of the best restart at the dimension that the split reports, in `details[config_id]['embeddings_at_bound']`. `Output(return_rotated_embeddings=True)` adds versions rotated so that dimension 0 has the most variance shared between X and Y. `Output(track_embeddings=True)` keeps the embeddings at every epoch for `result.animate()`.
 
 Embeddings are available in the modes in which a repeat trains one network: `estimate`, `lag`, `pairwise` and `dimensionality`. The difference quantities, the rigorous correction and `precision` refuse the setting, because they train several networks per repeat or evaluate one network many times.
 
@@ -150,16 +150,16 @@ its best epoch, together with the settings needed to rebuild it. Later,
 `nmi.extract_embeddings(path, x, y)` embeds new data with a saved network and
 windows them the way the training data were windowed.
 
-A call that trains one network writes to the path as given and adds `.pt` when the path has no extension. A call that trains several networks saves each one under the path with its identifying labels added to the name. These labels are its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, channel pair or `split_id` where the call has them.
+A call that trains one network writes to the path as given and adds `.pt` when the path has no extension. A call that trains several networks saves each one under the path with its identifying labels added to the name. These labels are its grid values and `repeat_id`, plus its `gamma` and `chunk`, `component`, channel pair or `split_id` where the call has them.
 
 ```python
 result = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': [16, 32]},
                 output=nmi.Output(save_best_model_path='models/best.pt'))
-# models/best_embedding_dim-16_run_id-0.pt, ..., models/best_embedding_dim-32_run_id-1.pt
-result.runs[['embedding_dim', 'run_id', 'model_path']]
+# models/best_embedding_dim-16_repeat_id-0.pt, ..., models/best_embedding_dim-32_repeat_id-1.pt
+result.repeats[['embedding_dim', 'repeat_id', 'model_path']]
 ```
 
-Each path is recorded as `model_path` in the row of its network in `result.runs`, or in `details[config_id]['trainings']` where a repeat trains several networks. The path of a single saved network is `result.get('model_path')`. If you give a directory instead of a file name, the networks are saved under the generated name `neuralmi_<name>_<timestamp>.pt` with the same labels. `<name>` is the quantity of the call, such as `mi`, or its analysis, such as `dimensionality`. A large grid or a rigorous ladder of whole networks can fill a disk, so a call that saves several networks warns before training and afterwards logs how many it saved and their total size. To keep one model, rerun the configuration you want on its own. Permutation trials are never saved.
+Each path is recorded as `model_path` in the row of its network in `result.repeats`, or in `details[config_id]['trainings']` where a repeat trains several networks. The path of a single saved network is `result.get('model_path')`. If you give a directory instead of a file name, the networks are saved under the generated name `neuralmi_<name>_<timestamp>.pt` with the same labels. `<name>` is the quantity of the call, such as `mi`, or its analysis, such as `dimensionality`. A large grid or a rigorous ladder of whole networks can fill a disk, so a call that saves several networks warns before training and afterwards logs how many it saved and their total size. To keep one model, rerun the configuration you want on its own. Permutation trials are never saved.
 
 ---
 
@@ -169,7 +169,7 @@ Each of these functions reports one kind of quantity:
 
 | function | reports | headline |
 |---|---|---|
-| `mi(x, y)` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
+| `mi(x, y)` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `estimate`, or `dataframe` over the grid |
 | `coding_precision(x, y, corruption_levels=...)` | how MI falls as X is coarsened in time or value | `get('coding_precision')` |
 | `dimensionality(x, y)` | the smallest embedding size that carries `plateau_fraction` of the MI | `get('dimension_at_most')` |
 
@@ -179,7 +179,7 @@ Conditional MI, interaction information and transfer entropy are functions of th
 
 ```python
 result = nmi.mi(x, y)
-result.mi_estimate
+result.estimate
 result.plot()          # held-out MI against epoch, with the chosen epoch marked
 ```
 
@@ -189,18 +189,18 @@ result.plot()          # held-out MI against epoch, with the chosen epoch marked
 
 ```python
 result = nmi.mi(x, y, n_repeats=3, sweep_grid={'embedding_dim': [16, 32, 64]}, n_workers=4)
-result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
+result.dataframe[['embedding_dim', 'estimate_mean', 'estimate_std', 'n_repeats']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
 
-Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(source=x, target=y, history_window=[2, 4])`. The key `run_id` adds repeats. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`.
+Every analysis takes a grid. A grid accepts three kinds of key. The first is a setting of the network or of the training: any setting of `Model`, `Training`, `Split` or `Estimator`. The second is a setting that changes the rows: the window of the call, such as `window_size`, a setting of a record of a signal, such as `bin_size`, or `lag`. The third is a parameter of the quantity. A function of a named quantity sweeps it when it is given a list, as in `transfer_entropy(source=x, target=y, history_window=[2, 4])`. The key `repeat_id` adds repeats. In a grid the name of the estimator is the key `estimator`. Each option of an estimator is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`.
 
 The grid refuses four kinds of key, because each would run the same call under
 different labels:
 
 - a key that no setting reads
 - an argument of the function, such as `history_window` of `transfer_entropy()` or `n_restarts` of `dimensionality()`
-- a key that the analysis sets itself, such as `embedding_dim` and `run_id` in `dimensionality()`
+- a key that the analysis sets itself, such as `embedding_dim` and `repeat_id` in `dimensionality()`
 - a setting that nothing in the call reads, such as `embedding_dim` under the
   concat critic
 
@@ -212,7 +212,7 @@ A fixed setting that nothing reads is ignored with a warning instead. Each confi
 from neural_mi import Rigorous
 
 result = nmi.mi(x, y, rigorous=Rigorous(n_chunks=range(1, 11), confidence_level=0.95), n_workers=4)
-print(f"{result.mi_estimate:.3f} ± {result.get('mi_error'):.3f} bits,"
+print(f"{result.estimate:.3f} ± {result.get('mi_error'):.3f} bits,"
       f" reliable: {result.get('is_reliable')}")
 result.plot()          # the ladder, the fit and the extrapolated point
 ```
@@ -225,11 +225,11 @@ and extrapolates the fit to the limit of infinite data at $\gamma = 0$
 ([THEORY.md](THEORY.md#correcting-it)). One call trains $\sum \gamma$ networks
 (55 for the default range).
 
-Each row of `runs` describes the fit of one repeat:
+Each row of `repeats` describes the fit of one repeat:
 
 | column | meaning |
 |---|---|
-| `mi` | the extrapolated value |
+| `estimate` | the extrapolated value |
 | `mi_error`, `mi_error_pred` | the half-widths of the fit's confidence interval and of its prediction interval |
 | `slope` | the slope of the fit |
 | `is_reliable` | whether the fit can be reported (see below) |
@@ -237,7 +237,7 @@ Each row of `runs` describes the fit of one repeat:
 | `fit_quality_warning`, `r_squared`, `max_abs_residual` | diagnostics reported alongside `is_reliable` |
 | `zero_rungs`, `unresolved_rungs` | the rungs that produced nothing and the rungs whose held-out curves did not resolve, both left out of the fit |
 
-`runs` also gives the curvature statistics on which the linear region was chosen. When the fit extrapolates below zero, `mi` is 0 and `mi_raw` keeps the fitted value. `details[config_id]['trainings']` keeps every network of the ladder. Its column `left_out` marks the rungs that the fit leaves out because they produced nothing or did not resolve.
+`repeats` also gives the curvature statistics on which the linear region was chosen. When the fit extrapolates below zero, `estimate` is 0 and `estimate_raw` keeps the fitted value. `details[config_id]['trainings']` keeps every network of the ladder. Its column `left_out` marks the rungs that the fit leaves out because they produced nothing or did not resolve.
 
 `is_reliable` is `False` in four cases:
 
@@ -259,19 +259,19 @@ held-out part of a chunk can no longer fill one evaluation batch, because the
 rungs beyond that point are noise that a straight line can still pass through.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which the run warns.
 
-With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(chunk_method=True)` tells it that the array is.
-`runs['chunking_mode']` records which chunking was used, `'blocked'` or `'random'`.
+With repeats, `estimate_mean` and `estimate_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(chunk_method=True)` tells it that the array is.
+`repeats['chunking_mode']` records which chunking was used, `'blocked'` or `'random'`.
 
 ### `lag`
 
 ```python
 result = nmi.mi(x, y, lag=range(-20, 21), n_workers=8)
 df = result.dataframe
-peak = df.loc[df['mi_mean'].idxmax(), 'lag']
+peak = df.loc[df['estimate_mean'].idxmax(), 'lag']
 result.plot()
 ```
 
-`lag` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. A number estimates the quantity at that lag, and a list estimates it at every lag of the list. A list of lags is a key of the grid, so `lag=range(-20, 21)` and `sweep_grid={'lag': range(-20, 21)}` ask for the same estimates, and each lag is a configuration of the result. A positive lag compares X with the future of Y. Lags are in seconds for spike data and for streams with a `sample_rate`. For everything else they are in samples ([units of time](#units-of-time)). `runs` gives the number of windows at each lag in `n_windows_built`. Longer lags leave fewer samples. `equalize_rows=True`, an argument of every function, cuts every point of a grid that changes the number of rows to the rows of the point with the fewest, so that all lags use the same amount of data. A point keeps its first rows. The same argument applies to a grid over a window, such as `sweep_grid={'window_size': [...]}`.
+`lag` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. A number estimates the quantity at that lag, and a list estimates it at every lag of the list. A list of lags is a key of the grid, so `lag=range(-20, 21)` and `sweep_grid={'lag': range(-20, 21)}` ask for the same estimates, and each lag is a configuration of the result. A positive lag compares X with the future of Y. Lags are in seconds for spike data and for streams with a `sample_rate`. For everything else they are in samples ([units of time](#units-of-time)). `repeats` gives the number of windows at each lag in `n_windows_built`. Longer lags leave fewer samples. `equalize_rows=True`, an argument of every function, cuts every point of a grid that changes the number of rows to the rows of the point with the fewest, so that all lags use the same amount of data. A point keeps its first rows. The same argument applies to a grid over a window, such as `sweep_grid={'window_size': [...]}`.
 
 ### `coding_precision`
 
@@ -290,13 +290,13 @@ result.plot()
 
 Both methods corrupt only the entries that contain a measurement. A spike window stores its spike times in a fixed number of slots and fills the unused slots with `padding_value`. A pad set with `start_pad_fraction` is taken off a stored time before the corruption and added back after it, so the pad does not move the bins of the rounding. These unused slots, empty bins and the zeros that pad a gap in a continuous recording stay as they are. Neither method creates a spike or moves one onto the empty value. On spike data with `bin_size`, the function degrades the counts in each bin and leaves the spike times alone. To measure timing precision, use the spike-time representation without `bin_size`.
 
-`dataframe` has one row for each $\tau$, including $\tau = 0$. `mi_estimate` is therefore `None`, and the baseline is `get('baseline_mi')`. `runs` has one row per evaluation (one per noise draw under `'noise'`).
+`dataframe` has one row for each $\tau$, including $\tau = 0$. `estimate` is therefore `None`, and the baseline is `get('baseline_mi')`. `repeats` has one row per evaluation (one per noise draw under `'noise'`).
 
 Beyond the threshold, the curve leaves the region in which the estimator can be
 trusted. The frozen critic saw only clean inputs, so a lower bound such as
 InfoNCE can fall arbitrarily far below zero on the corrupted inputs. Points below
 zero are reported as 0 with a warning and keep their measured values in
-`mi_raw`. The coding precision is the $\tau$ at which the curve crosses the threshold.
+`estimate_raw`. The coding precision is the $\tau$ at which the curve crosses the threshold.
 
 `coding_precision()` trains one baseline network for each configuration of `sweep_grid`. It refuses repeats (`n_repeats` above 1) and `Output(return_embeddings=True)`. It takes no `rigorous` and no `permutation`.
 
@@ -304,15 +304,15 @@ zero are reported as 0 with a warning and keep their measured values in
 
 ```python
 result = nmi.conditional_mi(x, y, given=w, n_repeats=5, n_workers=4)
-result.mi_estimate, result.get('mi_std')
+result.estimate, result.get('estimate_std')
 result.dataframe[['mi_xw_y_mean', 'mi_w_y_mean', 'amplification_factor']]
 result.plot()          # the components beside the difference
 ```
 
 The library computes $I(X;Y \mid W)$ for each repeat as $I(X,W;Y) - I(W;Y)$
-from two networks. `runs` gives the value of each repeat and its components
+from two networks. `repeats` gives the value of each repeat and its components
 `mi_xw_y` and `mi_w_y`. A repeat that comes out negative is reported as 0 and
-keeps the measured difference in `mi_raw`. A term whose network learned nothing
+keeps the measured difference in `estimate_raw`. A term whose network learned nothing
 enters as 0 with a warning that names the term.
 
 Sometimes the network of a term gives a negative value on its training rows
@@ -333,7 +333,7 @@ The joint term takes X and W as a pair and encodes each part on its own branch (
 
 ```python
 result = nmi.interaction_information(x, y, w)
-result.mi_estimate                      # negative for redundancy, positive for synergy
+result.estimate                      # negative for redundancy, positive for synergy
 result.dataframe[['mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'amplification_factor']]
 ```
 
@@ -348,11 +348,11 @@ factor more readily than a combination of two.
 
 ```python
 result = nmi.transfer_entropy(source=x, target=y, history_window=10, both_directions=True, n_workers=4)
-result.mi_estimate                                   # TE from the source to the target
+result.estimate                                   # TE from the source to the target
 result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 ```
 
-Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `both_directions=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
+Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `both_directions=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `estimate_raw` (`te_yx_raw` for the reverse direction). `n_failed_repeats` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
 `conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. `details[config_id]['n_samples']` gives the number of history windows that were built.
 
@@ -387,13 +387,13 @@ A large reference fit runs first (`reference_dim`, 64 unless set). Its participa
 
 Without `y`, the function splits the channels of X into two halves with `channel_split_method` and compares the halves. `'random'` draws `n_channel_splits` (5) different channel assignments and reports the median value with the standard deviation over splits. The other split methods give one split. A list of `first_side_channels` gives one split as well. It divides the named channels from the other channels. With `y`, the two views are X and Y. The image splits (`'horizontal'`, `'vertical'`, `'row_interleaved'`, `'column_interleaved'`, `'diagonal'`, `'antidiagonal'`) need input of shape `(N, C, H, W)`. The two diagonal splits cannot be used with a convolutional encoder.
 
-`dataframe` has one row per split and `embedding_dim`. Its `mi_mean` averages
+`dataframe` has one row per split and `embedding_dim`. Its `estimate_mean` averages
 the restarts, `mi_best` is the best of them and `mi_curve` is the running maximum
 from which the reported dimension is taken. The participation ratios are
-`pr_eig_mean` and `pr_singular_mean`. `runs` keeps every network. `details` gives
+`participation_ratio_eig_mean` and `participation_ratio_singular_mean`. `repeats` keeps every network. `details` gives
 `dimension_at_most`, `dimension_at_most_std`, `dimension_at_most_per_split`,
 `plateau` (per split), `embedding_dims` (every value fitted), `reference_dim`, the
-participation ratios of the reference fit (`pr_singular` and `pr_eig`) and
+participation ratios of the reference fit (`participation_ratio_singular` and `participation_ratio_eig`) and
 `stopped_early`.
 
 The function uses the hybrid critic unless `critic` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `max_epochs` is 500 with `patience` 50. Without `y`, `use_shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
@@ -411,11 +411,11 @@ result = nmi.mi(x, y, n_repeats=5, sweep_grid={'hidden_dim': [64, 256]}, n_worke
 ```
 
 Each repeat retrains its networks from a different initialisation and draws a
-different window shift at every epoch. `mi_std` measures how much the procedure
+different window shift at every epoch. `estimate_std` measures how much the procedure
 varies over these repeats. It says nothing about how the estimate would change
 on a new recording.
 
-A configuration grid runs every combination of its keys. The keys can be settings of any config, the window of the call (`window_size`, `step_size`) or settings of a record of a signal, such as `bin_size`. The library windows the data separately for every value of such a key. It refuses a setting of a record that no signal of the call has. Values given as lists come back as tuples in `runs` and `dataframe`.
+A configuration grid runs every combination of its keys. The keys can be settings of any config, the window of the call (`window_size`, `step_size`) or settings of a record of a signal, such as `bin_size`. The library windows the data separately for every value of such a key. It refuses a setting of a record that no signal of the call has. Values given as lists come back as tuples in `repeats` and `dataframe`.
 
 ### Choosing between configurations
 
@@ -425,7 +425,7 @@ best by held-out value and keep it for later analyses.
 
 A configuration grid returns one estimate per configuration. Each is the
 training value at the epoch that the library picks from its held-out curve.
-Compare configurations by their held-out values (`test_mi` in `runs`) rather
+Compare configurations by their held-out values (`test_mi` in `repeats`) rather
 than by the reported ones. On average, the held-out value is a lower bound on
 the information. The training value is not, because a network that overfits can
 push it above the true value. A run warns when the held-out value of its network
@@ -468,7 +468,7 @@ result = nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(n_chunks=range(1, 1
 result.get('is_reliable'), result.get('mi_error')
 ```
 
-You set the fit with `rigorous=Rigorous(...)`, as for plain MI. `runs` has the same fit columns as for plain MI. `details[config_id]['trainings']` has one row per chunk with the combined value.
+You set the fit with `rigorous=Rigorous(...)`, as for plain MI. `repeats` has the same fit columns as for plain MI. `details[config_id]['trainings']` has one row per chunk with the combined value.
 
 ### Permutation tests
 
@@ -503,7 +503,7 @@ of the grid, so the test costs $n$ times as much as the call.
 `n_workers` runs the independent tasks of a call in parallel: repeats,
 configurations, lags, pairs, chunks of the rigorous ladder, splits, and
 permutation trials. With `seed` set, each network seeds itself from the seed, its
-repeat (`run_id`) and its role in the estimate (the gamma and chunk of a rung, the
+repeat (`repeat_id`) and its role in the estimate (the gamma and chunk of a rung, the
 split and width of a dimensionality fit). Its place in a grid plays no part. A
 seeded call therefore returns the same numbers at any `n_workers`. A
 configuration also gives the same number alone or in a grid, in any order, and
@@ -511,7 +511,7 @@ whether a setting is passed in the call or as a grid value. Every configuration
 runs a given repeat from the same seeds, so a comparison between settings is
 paired. Each repeat draws its own seeds, including those of its window shifts. A
 call without a seed draws one from NumPy's global state and records it in
-`result.params['random_seed']`, so passing that seed back reproduces the call.
+`result.settings['random_seed']`, so passing that seed back reproduces the call.
 
 Each worker gets an equal share of the CPU threads
 (`os.cpu_count() // n_workers`, and at least one). Workers that each used every
@@ -614,7 +614,7 @@ A window of a continuous stream holds recorded samples. Its n values are n sampl
 
 A categorical window lies within the samples of its stream, from the first sample to the end of the sample period of the last one. It is kept only when at least `min_coverage_fraction` of it contains samples.
 
-Every result reports the share of the windows that the call kept (`window_retention`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `warn_rows_below` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
+Every result reports the share of the windows that the call kept (`retained_window_fraction`) and the counts behind it (`n_windows_built`, `n_windows_retained`). A window must be valid in every stream, so three streams that each keep 62% of their windows keep only about 24% jointly. A call that drops windows says so once, in a line of the log. The line gives the number of the dropped windows of each stream with the cause: a hole of a continuous stream, a window that reaches outside the recording, a spike window without a spike or a categorical window with too few labels. For a hole it gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The line becomes a warning when the share of the kept windows is below `Evaluation(warn_retained_window_fraction_below=...)`, 0.5 by default. When fewer rows than `warn_rows_below` reach the estimator, the small-sample warning also gives the number of the dropped windows and the settings that bring them back.
 
 ### Interpolation of a continuous stream
 
@@ -663,7 +663,7 @@ window across the sweep.
 
 Nothing changes the data unless you ask for it. `Preprocessing` transforms each
 continuous stream before rows are built from it. It fits each transform on X, Y
-and W separately. `result.params['preprocessing']` records what it applied:
+and W separately. `result.settings['preprocessing']` records what it applied:
 
 ```python
 from neural_mi import Preprocessing
@@ -725,7 +725,7 @@ built = create_dataset({'spikes': nmi.Spikes(spikes, bin_size=0.1),
                         'position': nmi.Continuous(pos, timestamps=pos_t),
                         'direction': nmi.Categorical(direction, timestamps=pos_t)}, window_size=1.0)
 built.stream('direction').data                 # (n_windows, 1, width)
-built.n_windows_retained, built.window_retention
+built.n_windows_retained, built.retained_window_fraction
 ```
 
 `create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`use_random_window_offset=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on, from the two signals named `x` and `y`.
@@ -877,12 +877,12 @@ A window of a quantity (`history_window`, `future_window`, `half_window_x`) and 
 ```python
 r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], n_repeats=3,
                          n_workers=8)
-r.dataframe[['history_window', 'mi_mean', 'mi_std']]
+r.dataframe[['history_window', 'estimate_mean', 'estimate_std']]
 ```
 
 `rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy` also take `both_directions=True` and `future_window`, the number of Y's next rows that form its future.
 
-For a quantity built as a difference, `mi_std` over repeats tells you whether the
+For a quantity built as a difference, `estimate_std` over repeats tells you whether the
 difference is resolved at all. A value smaller than its spread has no reliable
 size or sign.
 
@@ -918,7 +918,7 @@ spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
 r = nmi.offset_quantity({'x': x, 'y': y}, spec, stride=1)
 ```
 
-Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.params['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order.
+Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.settings['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.mi()` by hand, the library does not know that they are in time order.
 
 ---
 
@@ -939,16 +939,16 @@ matrix of scores into a bound on the MI
 | `'gaussian'` | no training; the information of a linear Gaussian relation, too low for a nonlinear one | none |
 
 InfoNCE cannot report more than the logarithm of the number of samples on which
-it is evaluated. For the held-out set, the library draws `eval_size` rows once
-and scores them at every epoch, in `test_eval_blocks` blocks of at most
+it is evaluated. For the held-out set, the library draws `test_eval_rows` rows once
+and scores them at every epoch, in `n_test_eval_blocks` blocks of at most
 `max_eval_rows` rows. For the reported training value, it evaluates
-`train_eval_size` rows in `train_eval_blocks` blocks in the same way. On each
+`train_eval_rows` rows in `n_train_eval_blocks` blocks in the same way. On each
 side, the rows of one block set the ceiling. `Evaluation(train_eval_rows='full')`
 evaluates the reported estimate on every training row in this way, with the
 precision of all the rows and the memory cost of one block.
 `Evaluation(test_eval_rows='full')` does the same for the held-out curve at every
-epoch. `runs` reports the ceiling of each side and how close the estimate came to
-it (`train_saturation`, `test_saturation`). `batch_size` sets how many negatives
+epoch. `repeats` reports the ceiling of each side and how close the estimate came to
+it (`train_ceiling_fraction`, `test_ceiling_fraction`). `batch_size` sets how many negatives
 each training step sees and places no cap on the reported value.
 
 A held-out value near its ceiling calls for more held-out rows in each
@@ -979,7 +979,7 @@ the same rows. `Estimator('ksg', ...)` takes four options:
   are never neighbours. `'auto'` uses the autocorrelation time of the rows.
 - `warn_tied_fraction_above` (default 0.5) is the share of the rows of a column that may tie with another row before the call warns.
 
-`runs` reports the value as `train_mi`. Repeats on the same rows return the same
+`repeats` reports the value as `train_mi`. Repeats on the same rows return the same
 value. `rigorous=True` gives the spread and corrects the bias. The neighbour
 search uses a k-d tree up to 20 dimensions and compares every pair of rows beyond
 that. Both searches run on the CPU threads that torch has in the process. The cost then grows with the square of the number of rows. Thousands of
@@ -1000,7 +1000,7 @@ values of a column are tied.
 
 ```python
 result = nmi.mi(x, y, sweep_grid={'estimator': ['infonce', 'gaussian']})
-result.dataframe[['estimator', 'mi_mean']]
+result.dataframe[['estimator', 'estimate_mean']]
 ```
 
 The estimator reads the same rows as the trained estimators. A row is one vector, so the value depends on the kind of rows:
@@ -1269,7 +1269,7 @@ its weight. The decoder mirrors the encoder: an MLP, CNN, CNN2D, GRU, LSTM, LRU,
 TCN or transformer decoder for the matching encoder, and an MLP decoder with a
 warning for the others. `decoder_output_activation_x` and `_y` choose `'linear'`
 or `'sigmoid'` outputs with a squared-error loss, or `'softmax'` outputs with
-cross-entropy. `decoder_recon_loss` in `runs` is the weighted reconstruction term
+cross-entropy. `decoder_recon_loss` in `repeats` is the weighted reconstruction term
 at the best epoch. [THEORY.md](THEORY.md#regularised-objectives) gives the
 objectives.
 
@@ -1326,7 +1326,7 @@ training curves of `estimate` results, the curves of results over one swept key,
 and the extrapolations of rigorous results. The overlays of training curves and
 of extrapolations take one repeat per result.
 
-`result.animate(output_path='training.gif')` animates the recorded training of one network: the MI, the spectral metrics, the spectrum and the embeddings. The embedding panel needs `Output(track_embeddings=True)`. `embedding_labels=` colours its points by one or more labels. A `.mp4` path writes a video. `config_id=` and `run_id=` pick the network, together with the axis values in `'pairwise'` (`ch_x=` and `ch_y=`) and `'dimensionality'` (`split_id=` and `embedding_dim=`). A call that matches more than one network is refused with an error that names the keys to pass.
+`result.animate(output_path='training.gif')` animates the recorded training of one network: the MI, the spectral metrics, the spectrum and the embeddings. The embedding panel needs `Output(track_embeddings=True)`. `embedding_labels=` colours its points by one or more labels. A `.mp4` path writes a video. `config_id=` and `repeat_id=` pick the network, together with the axis values in `'pairwise'` (`ch_x=` and `ch_y=`) and `'dimensionality'` (`split_id=` and `embedding_dim=`). A call that matches more than one network is refused with an error that names the keys to pass.
 
 `neural_mi.visualize` contains the functions behind these figures. Each takes
 `ax=` and `show=` and returns the axes:
@@ -1335,7 +1335,7 @@ of extrapolations take one repeat per result.
 |---|---|
 | `plot_sweep_curve(df, param_col)` | MI against one swept parameter |
 | `plot_bias_correction_fit(trainings, fit)` | a rigorous ladder, its fit and the extrapolated point |
-| `plot_dimensionality_curve(runs, details)` | MI against `embedding_dim` with the threshold and the reading |
+| `plot_dimensionality_curve(repeats, details)` | MI against `embedding_dim` with the threshold and the reading |
 | `plot_embeddings(z, color=...)` | embeddings in 2-D or 3-D, by PCA, t-SNE or UMAP |
 | `animate_training(result, ...)` | the animation behind `result.animate()` |
 | `set_publication_style()` | a matplotlib style for figures in papers |
@@ -1344,7 +1344,7 @@ of extrapolations take one repeat per result.
 
 ## Speed, memory and logging
 
-A call that names no device trains on the CPU unless a GPU is clearly faster for it. A GPU pays a fixed cost for every operation, so on the small networks and batches that are typical of neural data the CPU can be several times faster. Parallel workers that share one GPU also wait for each other, whereas each worker gets its own share of the CPU. Before the trainings start, NeuralMI times a few training steps of the first network on the CPU, with the number of threads that each worker will get. If all the trainings would take less than `GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set in `neural_mi/analysis/runner.py`. The choice holds for every training of the call. The decision is logged at the info level. `runs` or the trainings table records the `device` of each network. A worker process started by `n_workers` trains on the CPU unless the call names a device. `device='cpu'`, `'cuda'` or `'mps'` skips all of this. `Training(use_mixed_precision='auto')` uses mixed precision on CUDA.
+A call that names no device trains on the CPU unless a GPU is clearly faster for it. A GPU pays a fixed cost for every operation, so on the small networks and batches that are typical of neural data the CPU can be several times faster. Parallel workers that share one GPU also wait for each other, whereas each worker gets its own share of the CPU. Before the trainings start, NeuralMI times a few training steps of the first network on the CPU, with the number of threads that each worker will get. If all the trainings would take less than `GPU_WORTH_SECONDS` on the CPU, the call stays there. Otherwise NeuralMI times the same steps on the GPU (CUDA, or else Apple's MPS). It uses the GPU only if the GPU beats the CPU workers together by the factor `GPU_MARGIN`. Both constants are set in `neural_mi/analysis/runner.py`. The choice holds for every training of the call. The decision is logged at the info level. `repeats` or the trainings table records the `device` of each network. A worker process started by `n_workers` trains on the CPU unless the call names a device. `device='cpu'`, `'cuda'` or `'mps'` skips all of this. `Training(use_mixed_precision='auto')` uses mixed precision on CUDA.
 
 `Evaluation(max_eval_rows=...)` limits memory by capping the number of samples
 that any one evaluation uses. `Model(max_rows_at_once=...)` limits it by capping the

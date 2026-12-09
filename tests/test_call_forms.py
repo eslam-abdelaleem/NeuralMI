@@ -66,7 +66,7 @@ def test_an_example_runs(name):
         warnings.simplefilter('ignore')
         result = EXAMPLES[name]()
     # The call runs and gives a result. On these few rows the rigorous fit may give no estimate.
-    assert isinstance(result, nmi.Results) and len(result.runs)
+    assert isinstance(result, nmi.Results) and len(result.repeats)
     if 'pairs' in name:
         # Each configuration (here each lag) has its own matrix of the pairs.
         assert result.details and all('mi_matrix' in entry for entry in result.details.values())

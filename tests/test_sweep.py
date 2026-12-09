@@ -146,7 +146,7 @@ class TestGridValues:
         r = nmi.mi(x, y, n_repeats=2, sweep_grid={'embedding_dim': 8}, training=nmi.Training(max_epochs=1),
                    show_progress=False)
         assert r.dataframe['embedding_dim'].tolist() == [8]
-        assert r.runs['embedding_dim'].tolist() == [8, 8]
+        assert r.repeats['embedding_dim'].tolist() == [8, 8]
 
     def test_a_string_is_one_value_and_not_its_letters(self):
         x, y = self._data()

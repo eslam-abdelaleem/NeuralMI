@@ -144,7 +144,7 @@ class TestConvenienceFunctionsReturnResults:
         r = nmi.active_information_storage(x, history_window=3, model=_MODEL, training=_TRAINING,
                                             show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.mi_estimate is not None
+        assert r.estimate is not None
 
     def test_predictive_information_returns_results(self):
         x = torch.randn(300, 1)
@@ -194,7 +194,7 @@ class TestTransferEntropy:
                   show_progress=False, seed=0)
         via_wrapper = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
         via_run = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
-        assert via_wrapper.mi_estimate == via_run.mi_estimate
+        assert via_wrapper.estimate == via_run.estimate
         assert via_wrapper.get('amplification_factor') is not None
 
     def test_history_window_sweep_returns_sweep_shaped_results(self):
@@ -203,7 +203,7 @@ class TestTransferEntropy:
                                  n_workers=1, show_progress=False, seed=0)
         assert isinstance(r, nmi.Results)
         assert list(r.dataframe['history_window']) == [2, 3]
-        assert 'mi_mean' in r.dataframe.columns
+        assert 'estimate_mean' in r.dataframe.columns
 
 
 class TestConditionalTransferEntropy:
@@ -232,7 +232,7 @@ class TestConditionalTransferEntropy:
             show_progress=False, seed=0)
 
         assert isinstance(r, nmi.Results)
-        assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+        assert r.estimate is not None and np.isfinite(r.estimate)
         amp = r.get('amplification_factor')
         assert amp is not None, "callers need the amplification factor to read this at all"
         assert np.isfinite(amp) and amp > 0
@@ -249,7 +249,7 @@ class TestConditionalTransferEntropy:
             show_progress=False, seed=0)
         assert isinstance(r, nmi.Results)
         assert list(r.dataframe['history_window']) == [1, 2]
-        assert 'mi_mean' in r.dataframe.columns
+        assert 'estimate_mean' in r.dataframe.columns
 
 
 class TestConvenienceFunctionsSweep:
@@ -262,13 +262,13 @@ class TestConvenienceFunctionsSweep:
         r = nmi.active_information_storage(x, history_window=[2, 3, 4], model=_MODEL, training=_TRAINING,
                                              n_workers=2, show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.params['function'] == 'active_information_storage'
-        assert r.mi_estimate is None          # a sweep is a curve, not one number
+        assert r.settings['function'] == 'active_information_storage'
+        assert r.estimate is None          # a sweep is a curve, not one number
         df = r.dataframe
         assert list(df['history_window']) == [2, 3, 4]
-        assert 'mi_mean' in df.columns
-        assert df['mi_mean'].notna().all()
-        assert len(r.runs) == 3
+        assert 'estimate_mean' in df.columns
+        assert df['estimate_mean'].notna().all()
+        assert len(r.repeats) == 3
 
     def test_block_mi_sweep_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
@@ -286,10 +286,10 @@ class TestConvenienceFunctionsSweep:
                                              n_workers=1, show_progress=False, seed=seed)
         individual = [
             nmi.active_information_storage(x, history_window=kv, model=_MODEL, training=_TRAINING,
-                                            show_progress=False, seed=seed).mi_estimate
+                                            show_progress=False, seed=seed).estimate
             for kv in [3, 5]
         ]
-        np.testing.assert_allclose(r.dataframe['mi_mean'].values, individual, rtol=1e-5)
+        np.testing.assert_allclose(r.dataframe['estimate_mean'].values, individual, rtol=1e-5)
 
 
 # --------------------------------------------------------------------------
@@ -307,7 +307,7 @@ class TestAccuracyAgainstOracle:
         r = nmi.active_information_storage(
             torch.from_numpy(x), history_window=k, show_progress=False, seed=0,
         )
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     def test_predictive_information_at_least_ais(self):
         """E_X >= AIS_X always (a longer future window can only reveal more)."""
@@ -323,8 +323,8 @@ class TestAccuracyAgainstOracle:
         r_ee = nmi.predictive_information(
             torch.from_numpy(x), history_window=k, show_progress=False, seed=0,
         )
-        assert abs(r_ais.mi_estimate - ais_exact) < 0.15 * ais_exact
-        assert abs(r_ee.mi_estimate - ee_exact) < 0.15 * ee_exact
+        assert abs(r_ais.estimate - ais_exact) < 0.15 * ais_exact
+        assert abs(r_ee.estimate - ee_exact) < 0.15 * ee_exact
 
     def test_cross_predictive_information_accuracy(self):
         k = 5
@@ -332,7 +332,7 @@ class TestAccuracyAgainstOracle:
         exact = self._oracle.cross_predictive_exact(k)
         r = nmi.cross_predictive_information(
             source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=k, show_progress=False, seed=0)
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     def test_instantaneous_mi_accuracy(self):
         x, y = self._oracle.sample(4000, seed=3)
@@ -341,7 +341,7 @@ class TestAccuracyAgainstOracle:
             torch.from_numpy(x), torch.from_numpy(y), window_size=1,
             show_progress=False, seed=0,
         )
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     def test_block_mi_accuracy(self):
         # Block MI combines information across every position in the window, a
@@ -354,7 +354,7 @@ class TestAccuracyAgainstOracle:
             torch.from_numpy(x), torch.from_numpy(y), window_size=w,
             show_progress=False, seed=0,
         )
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
 
 # --------------------------------------------------------------------------
@@ -450,9 +450,9 @@ class TestIterableAndGridCompose:
         param = {'block_mi': 'window_size'}.get(quantity, 'history_window')
         result = calls[quantity]()
         assert list(result.dataframe[param]) == [2, 3]
-        assert list(result.dataframe['n_runs']) == [2, 2]
-        assert result.mi_estimate is None
-        assert result.params['config_keys'] == [param]
+        assert list(result.dataframe['n_repeats']) == [2, 2]
+        assert result.estimate is None
+        assert result.settings['config_keys'] == [param]
 
     def test_the_parameter_inside_sweep_grid_is_refused(self):
         x, _, _ = self._data()
@@ -470,22 +470,22 @@ class TestIterableAndGridCompose:
                 x, y, w, n_repeats=3, **self._cheap()),
         }
         result = calls[quantity]()
-        assert len(result.runs) == 3
-        # The value averages every repeat's measured value (mi_raw where a
+        assert len(result.repeats) == 3
+        # The value averages every repeat's measured value (estimate_raw where a
         # repeat of a quantity that cannot be negative was floored), and only
         # the mean is reported as 0 when negative.
-        if 'mi_raw' in result.runs:
-            assert result.mi_estimate == pytest.approx(max(result.runs['mi_raw'].mean(), 0.0))
+        if 'estimate_raw' in result.repeats:
+            assert result.estimate == pytest.approx(max(result.repeats['estimate_raw'].mean(), 0.0))
         else:
-            assert result.mi_estimate == pytest.approx(result.runs['mi'].mean())
+            assert result.estimate == pytest.approx(result.repeats['estimate'].mean())
 
     def test_a_scalar_parameter_with_repeats_is_one_row(self):
         x, y, _ = self._data()
         repeats = nmi.mi(x, y, window_size=3, n_repeats=2, **self._cheap())
-        assert len(repeats.dataframe) == 1 and repeats.dataframe['n_runs'].iloc[0] == 2
-        assert len(repeats.runs) == 2
-        assert 'train_ceiling_mi' in repeats.runs.columns
-        assert repeats.params['processor_params_x']['window_size'] == 3
+        assert len(repeats.dataframe) == 1 and repeats.dataframe['n_repeats'].iloc[0] == 2
+        assert len(repeats.repeats) == 2
+        assert 'train_mi_ceiling' in repeats.repeats.columns
+        assert repeats.settings['processor_params_x']['window_size'] == 3
 
     def test_rigorous_runs_on_a_single_mi_quantity(self):
         x, _, _ = self._data()
@@ -569,13 +569,13 @@ class TestConditionalQuantitiesReportTheirSpread:
         }
         result = calls[quantity]()
         # The spread of every repeat's measured difference, from the runs table.
-        measured = result.runs['mi_raw' if 'mi_raw' in result.runs else 'mi']
-        assert result.get('mi_std') == pytest.approx(measured.std(ddof=1))
+        measured = result.repeats['estimate_raw' if 'estimate_raw' in result.repeats else 'estimate']
+        assert result.get('estimate_std') == pytest.approx(measured.std(ddof=1))
 
     def test_a_single_run_reports_no_spread_rather_than_zero(self):
         x, y, _ = self._data()
         result = nmi.transfer_entropy(source=x, target=y, history_window=3, **self._cheap())
-        assert np.isnan(result.get('mi_std'))
+        assert np.isnan(result.get('estimate_std'))
 
 
 class TestOffsetQuantitiesAcceptAGrid:
@@ -614,7 +614,7 @@ class TestOffsetQuantitiesAcceptAGrid:
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
         source, target = self._signals(spikes, pos, t, bin_size)
         driven = nmi.cross_predictive_information(source=source, target=target, history_window=10, **self._cfg())
-        assert driven.mi_estimate > 0.5
+        assert driven.estimate > 0.5
 
     def test_and_reports_nothing_when_there_is_nothing(self):
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
@@ -622,7 +622,7 @@ class TestOffsetQuantitiesAcceptAGrid:
         randomised = [np.sort(rng.uniform(0, 600.0, len(s))) for s in spikes]
         source, target = self._signals(randomised, pos, t, bin_size)
         flat = nmi.cross_predictive_information(source=source, target=target, history_window=10, **self._cfg())
-        assert abs(flat.mi_estimate) < 0.2
+        assert abs(flat.estimate) < 0.2
 
     def test_a_raw_array_is_unchanged_by_the_new_route(self):
         """A plain array is sliced directly."""
@@ -730,7 +730,7 @@ class TestStride:
         exact = self._oracle.ais_exact(5)
         got = [nmi.active_information_storage(
                    torch.from_numpy(x), history_window=5, stride=st, model=_MODEL,
-                   training=_TRAINING, show_progress=False, seed=0).mi_estimate
+                   training=_TRAINING, show_progress=False, seed=0).estimate
                for st in (1, 2)]
         for value in got:
             assert abs(value - exact) < 0.5
@@ -867,4 +867,4 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
         from neural_mi.engine import run
         direct = run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
     assert named.view == direct.view
-    assert named.runs['mi'].tolist() == pytest.approx(direct.runs['mi'].tolist(), rel=1e-9)
+    assert named.repeats['estimate'].tolist() == pytest.approx(direct.repeats['estimate'].tolist(), rel=1e-9)

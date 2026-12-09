@@ -48,7 +48,7 @@ def _saved(tmp_path, x, y, name, window_size=None, **model):
         result = nmi.mi(x, y, window_size=window_size, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model),
                         training=nmi.Training(max_epochs=2, batch_size=64, use_random_window_offset=False), show_progress=False,
                         seed=0, n_workers=1, output=nmi.Output(save_best_model_path=str(tmp_path / name)))
-    saved = torch.load(result.runs['model_path'].iloc[0], weights_only=False)
+    saved = torch.load(result.repeats['model_path'].iloc[0], weights_only=False)
     return saved['state_dict'], saved['build_params']
 
 
@@ -229,7 +229,7 @@ def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
         result = nmi.mi(x * 1e3 + 5, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
                         training=nmi.Training(max_epochs=2, batch_size=64), show_progress=False, seed=0, n_workers=1,
                         output=nmi.Output(save_best_model_path=str(tmp_path / 'net.pt')))
-    path = result.runs['model_path'].iloc[0]
+    path = result.repeats['model_path'].iloc[0]
     state = torch.load(path, weights_only=False)['state_dict']
     shift, scale = state['embedding_net_x.scalers.0.shift'], state['embedding_net_x.scalers.0.scale']
     assert torch.allclose(shift, torch.full((2,), 5.0), atol=150) and bool((scale > 500).all())
@@ -241,9 +241,9 @@ def test_an_estimate_does_not_depend_on_the_units():
     """Tiny units and large offsets as well: the variance floor is relative, and the statistics are fitted in
     double precision."""
     x, y = _data()
-    unit = _estimate(x, y).mi_estimate
+    unit = _estimate(x, y).estimate
     for f, offset in ((1e3, 0.0), (1e-12, 0.0), (1.0, 300.0)):
-        assert _estimate(x * f + offset, y * f + offset).mi_estimate == pytest.approx(unit, abs=1e-3), (f, offset)
+        assert _estimate(x * f + offset, y * f + offset).estimate == pytest.approx(unit, abs=1e-3), (f, offset)
 
 
 def test_spike_times_read_the_same_in_any_unit():
@@ -256,7 +256,7 @@ def test_spike_times_read_the_same_in_any_unit():
             readings.append(nmi.mi(nmi.Spikes(_spikes(f)), nmi.Spikes(_spikes(f)), window_size=1.0 * f,
                                    model=nmi.Model(hidden_dim=8, embedding_dim=4),
                                    training=nmi.Training(max_epochs=3, batch_size=64, use_random_window_offset=False),
-                                   show_progress=False, seed=0, n_workers=1).mi_estimate)
+                                   show_progress=False, seed=0, n_workers=1).estimate)
     assert readings[1] == pytest.approx(readings[0], abs=1e-3)
 
 
@@ -285,4 +285,4 @@ def test_a_named_quantity_agrees_with_run_about_scaling():
         warnings.simplefilter('ignore')
         unit = nmi.mi(x, y, window_size=1, model=nmi.Model(hidden_dim=16, embedding_dim=4),
                                     training=nmi.Training(max_epochs=4, batch_size=64), show_progress=False, seed=0)
-    assert large.mi_estimate == pytest.approx(unit.mi_estimate, abs=1e-3)
+    assert large.estimate == pytest.approx(unit.estimate, abs=1e-3)

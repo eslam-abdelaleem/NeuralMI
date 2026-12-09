@@ -297,9 +297,9 @@ def test_every_network_of_a_grid_is_saved_under_its_labels(tmp_path, caplog):
                             output=nmi.Output(save_best_model_path=str(path)))
     assert 'saves every one' in caplog.text
     names = sorted(p.name for p in tmp_path.iterdir())
-    assert names == ['best_embedding_dim-4_run_id-0.pt', 'best_embedding_dim-4_run_id-1.pt',
-                     'best_embedding_dim-8_run_id-0.pt', 'best_embedding_dim-8_run_id-1.pt']
-    assert sorted(result.runs['model_path'].map(lambda p: p.split('/')[-1])) == names
+    assert names == ['best_embedding_dim-4_repeat_id-0.pt', 'best_embedding_dim-4_repeat_id-1.pt',
+                     'best_embedding_dim-8_repeat_id-0.pt', 'best_embedding_dim-8_repeat_id-1.pt']
+    assert sorted(result.repeats['model_path'].map(lambda p: p.split('/')[-1])) == names
 
 
 def test_components_of_a_difference_are_saved_apart(tmp_path):

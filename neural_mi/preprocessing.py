@@ -65,7 +65,7 @@ class Transform:
 
     @property
     def label(self) -> str:
-        """The name ``result.params`` records."""
+        """The name ``result.settings`` records."""
         return type(self).__name__
 
 
@@ -298,7 +298,7 @@ def resolve(preprocessing) -> Dict[str, Optional[Transform]]:
 
 
 def describe(preprocessing) -> Optional[Dict[str, str]]:
-    """What ``result.params`` records of a ``Preprocessing``: the label of each transform it applies."""
+    """What ``result.settings`` records of a ``Preprocessing``: the label of each transform it applies."""
     if preprocessing is None:
         return None
     transforms = resolve(preprocessing)

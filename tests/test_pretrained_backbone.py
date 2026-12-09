@@ -40,8 +40,8 @@ class TestPretrainedBackboneSpatialMismatch:
         assert len(spatial_warnings) > 0, (
             "Expected a UserWarning about spatial size mismatch for 28×28 input"
         )
-        assert result.mi_estimate is not None
-        assert np.isfinite(result.mi_estimate)
+        assert result.estimate is not None
+        assert np.isfinite(result.estimate)
 
     def test_224x224_no_warning(self):
         """Passing 224×224 images should produce no spatial mismatch warning."""

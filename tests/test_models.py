@@ -298,7 +298,7 @@ def test_concat_with_variational_runs_through_run():
                     model=nmi.Model(critic='concat', hidden_dim=16, n_layers=1, use_variational=True),
                     training=nmi.Training(max_epochs=2, batch_size=64), split=nmi.Split(split_method='random'),
                     show_progress=False, seed=0, device='cpu')
-    assert np.isfinite(result.mi_estimate)
+    assert np.isfinite(result.estimate)
 
 
 # --- Chunking Equivalency Tests ---
@@ -565,7 +565,7 @@ class TestCustomEmbeddingUsesTheConfigSpelling:
             x, y, model=nmi.Model(custom_encoder=Custom, embedding_dim=16, hidden_dim=64),
             training=nmi.Training(max_epochs=30, batch_size=128), split=nmi.Split(split_method='random'),
             show_progress=False, seed=0, n_workers=1)
-        assert abs(result.mi_estimate - 2.0) < 0.5
+        assert abs(result.estimate - 2.0) < 0.5
 
     def test_the_built_ins_take_the_same_name(self):
         import inspect
@@ -604,14 +604,14 @@ class TestPerSideEncoders:
         from neural_mi import Model
         r = self._go(Model(encoder='gru', encoder_y='mlp',
                            embedding_dim=8, hidden_dim=16, n_layers=1))
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_each_side_takes_its_own_width_and_depth(self):
         from neural_mi import Model
         r = self._go(Model(encoder='gru', encoder_y='mlp',
                            embedding_dim=8, hidden_dim=16, hidden_dim_y=32,
                            n_layers=1, n_layers_y=2))
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_naming_a_builtin_for_y_drops_x_custom_class_on_that_side(self):
         """The two settings are alternatives, so the explicit one wins."""
@@ -641,7 +641,7 @@ class TestPerSideEncoders:
                            hidden_dim=16, n_layers=1))
         r = self._go(Model(encoder='mlp', embedding_dim=8, embedding_dim_y=4,
                            hidden_dim=16, n_layers=1, critic='hybrid'))
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_one_encoder_cannot_also_be_a_second_one(self):
         from neural_mi import Model
@@ -656,7 +656,7 @@ class TestPerSideEncoders:
         base = dict(encoder='mlp', encoder_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
         with pytest.warns(UserWarning, match="encoder_y.*builds no encoder"):
             r = self._go(Model(**base, critic='concat'))
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_a_sequential_encoder_on_a_static_y_is_caught(self):
         from neural_mi import Model, Training
@@ -690,7 +690,7 @@ class TestZeroLayers:
         x = rng.standard_normal((400, 3))
         result = nmi.mi(x, x + rng.standard_normal((400, 3)), model=nmi.Model(n_layers=0),
                         training=nmi.Training(max_epochs=2), seed=0, show_progress=False, verbose=False)
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)
 
 
 class TestWindowPositions:

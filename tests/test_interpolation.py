@@ -182,7 +182,7 @@ def test_a_call_with_linear_runs():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(x, timestamps=t + 0.004, interpolation_method='linear'), window_size=0.05, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
-    assert np.isfinite(result.dataframe['mi_mean'].iloc[0])
+    assert np.isfinite(result.dataframe['estimate_mean'].iloc[0])
 
 
 # The review of phase W (W-15 h2) --------------------------------------------------------------------------------

@@ -115,12 +115,12 @@ class TestThroughRun:
     def test_estimate(self):
         x, y = _pair()
         r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
-        assert r.mi_estimate == pytest.approx(ksg_mi(x, y) / LN2, abs=1e-9)
+        assert r.estimate == pytest.approx(ksg_mi(x, y) / LN2, abs=1e-9)
 
     def test_the_options_reach_the_estimator(self):
         x, y = _pair()
         r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg', n_neighbors=8), seed=0, **QUIET)
-        assert r.mi_estimate == pytest.approx(ksg_mi(x, y, n_neighbors=8) / LN2, abs=1e-9)
+        assert r.estimate == pytest.approx(ksg_mi(x, y, n_neighbors=8) / LN2, abs=1e-9)
         with pytest.raises(TypeError, match="The estimator 'ksg' has no option `clip`. It is an option of the "
                                             "estimator 'smile'"):
             nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg', clip=5), **QUIET)
@@ -134,10 +134,10 @@ class TestThroughRun:
                                  estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         past = lambda v: np.stack([v[k - j - 1:len(v) - j - 1, 0] for j in range(k)], 1)
         # KSG breaks its ties from the network's seed (neural_mi/seeds.py).
-        direct = ksg_cmi(past(s['x']), s['y'][k:], past(s['y']), seed=network_seed(r.params['random_seed'])) / LN2
-        assert r.mi_estimate == pytest.approx(direct, abs=1e-12)
+        direct = ksg_cmi(past(s['x']), s['y'][k:], past(s['y']), seed=network_seed(r.settings['random_seed'])) / LN2
+        assert r.estimate == pytest.approx(direct, abs=1e-12)
         exact = g.exact([('x', -j) for j in range(1, k + 1)], [('y', 0)], [('y', -j) for j in range(1, k + 1)])
-        assert r.mi_estimate == pytest.approx(exact, abs=0.03)
+        assert r.estimate == pytest.approx(exact, abs=0.03)
 
     def test_conditional_and_interaction(self):
         s = LatentGaussian.shared(dims={'x': 1, 'y': 1, 'w': 1}, d=1, phi=0.0, noise=0.6, seed=2).sample(3000, seed=0)
@@ -151,8 +151,8 @@ class TestThroughRun:
         # float32 rows the run hands it. Rounding to float32 ties values the float64 sample did not.
         seed = network_seed(0)
         x, y, w = (np.asarray(v, dtype=np.float32) for v in (x, y, w))
-        assert cmi.mi_estimate == pytest.approx(ksg_cmi(x, y, w, seed=seed) / LN2, abs=1e-12)
-        assert ii.mi_estimate == pytest.approx((ksg_cmi(w, y, x, seed=seed) - ksg_mi(w, y, seed=seed)) / LN2,
+        assert cmi.estimate == pytest.approx(ksg_cmi(x, y, w, seed=seed) / LN2, abs=1e-12)
+        assert ii.estimate == pytest.approx((ksg_cmi(w, y, x, seed=seed) - ksg_mi(w, y, seed=seed)) / LN2,
                                                abs=1e-12)
 
     def test_a_pair_of_different_lengths(self):
@@ -161,7 +161,7 @@ class TestThroughRun:
         a, c = rng.standard_normal((1500, 2, 3)), rng.standard_normal((1500, 1, 5))
         y = a[:, :1, :1] + c[:, :, :1] + rng.standard_normal((1500, 1, 1))
         r = nmi.conditional_mi(a, y, given=c, estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
-        assert r.mi_estimate == pytest.approx(ksg_cmi(a, y, c, seed=0) / LN2, abs=1e-12)
+        assert r.estimate == pytest.approx(ksg_cmi(a, y, c, seed=0) / LN2, abs=1e-12)
 
     def test_rigorous_and_permutation(self):
         x, y = _pair(4000, rho=0.8)
@@ -170,7 +170,7 @@ class TestThroughRun:
             r = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'),
                        rigorous=nmi.Rigorous(n_chunks=range(1, 6)), seed=0, **QUIET)
         assert not [m for m in caught if "evaluation batch" in str(m.message)]         # KSG holds nothing out
-        assert r.mi_estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)
+        assert r.estimate == pytest.approx(-0.5 * np.log2(1 - 0.64), abs=0.05)
         p = nmi.mi(x[:, None], y[:, None], estimator=nmi.Estimator('ksg'),
                    permutation=nmi.Permutation(n_permutations=5), seed=0, **QUIET)
         assert p.get('p_value') == pytest.approx(1 / 6)

@@ -1,9 +1,9 @@
 # neural_mi/results.py
 """The `Results` object that every public function returns.
 
-Every analysis fills the same fields: ``runs`` holds one row per repeat,
+Every analysis fills the same fields: ``repeats`` holds one row per repeat,
 ``dataframe`` one row per configuration (and per value of the axis of its analysis),
-``mi_estimate`` the headline when there is exactly one such row, ``params`` the
+``estimate`` the headline when there is exactly one such row, ``settings`` the
 full configuration the call ran with, and ``details`` the structured
 diagnostics of each configuration.
 """
@@ -30,14 +30,14 @@ from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_swee
 
 
 def _repeats_used(row) -> int:
-    """How many of a row's repeats its mean and spread use: all but those that failed (``n_failed``) and,
-    unless every other repeat is one, those that produced nothing (``n_zero``)."""
+    """How many of a row's repeats its mean and spread use: all but those that failed (``n_failed_repeats``) and,
+    unless every other repeat is one, those that produced nothing (``n_zero_repeats``)."""
     def count(key, default):
         value = row.get(key, default)
         return default if value is None or pd.isna(value) else int(value)
-    n_runs, n_failed, n_zero = count('n_runs', 1), count('n_failed', 0), count('n_zero', 0)
-    left = n_runs - n_failed
-    return left - n_zero if n_zero < left else left
+    n_repeats, n_failed_repeats, n_zero_repeats = count('n_repeats', 1), count('n_failed_repeats', 0), count('n_zero_repeats', 0)
+    left = n_repeats - n_failed_repeats
+    return left - n_zero_repeats if n_zero_repeats < left else left
 
 
 def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
@@ -88,7 +88,7 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
         if below is not None:
             lines.append(f"  The next smaller embedding_dim that was fitted is {below}.")
         lines.append(f"  Participation ratio at embedding_dim={entry.get('reference_dim')}: "
-                     f"{entry.get('pr_singular', float('nan')):.1f}")
+                     f"{entry.get('participation_ratio_singular', float('nan')):.1f}")
     return lines
 
 
@@ -107,10 +107,10 @@ def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 def _top_se(result: 'Results', row: Optional[pd.Series] = None) -> float:
     """``Evaluation(band_within_se=...)`` of the call that made ``result``: the value of the configuration ``row`` when the
-    grid varies it, else the value that the call recorded in ``params['base_params']``, or else its default."""
+    grid varies it, else the value that the call recorded in ``settings['base_params']``, or else its default."""
     if row is not None and 'band_within_se' in row.index:
         return float(row['band_within_se'])
-    return setting(result.params.get('base_params') or {}, 'band_within_se')
+    return setting(result.settings.get('base_params') or {}, 'band_within_se')
 
 
 def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
@@ -119,7 +119,7 @@ def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
     if n_cfg < 2 or result.dataframe is None or 'test_mi_mean' not in result.dataframe.columns:
         return []
     best = result.best
-    keys = [k for k in result.params.get('config_keys') or [] if k in best.columns]
+    keys = [k for k in result.settings.get('config_keys') or [] if k in best.columns]
     held = best['test_mi_mean']
 
     def name(i):
@@ -173,23 +173,23 @@ class Results:
 
     Attributes
     ----------
-    params : dict
+    settings : dict
         The full configuration the call ran with, defaults included. Swept
         keys hold their grid; ``config_keys`` and ``axis_keys`` name the
         columns that index ``dataframe``. ``function`` names the public
         function that the call called.
-    mi_estimate : float or None
-        ``dataframe['mi_mean']`` when ``dataframe`` has exactly one row,
+    estimate : float or None
+        ``dataframe['estimate_mean']`` when ``dataframe`` has exactly one row,
         otherwise ``None``. In the units set by ``Output(units=...)``.
     dataframe : pandas.DataFrame
         One row per configuration and axis value: ``config_id``, the grid keys,
-        the axis keys, ``mi_mean``, ``mi_std``, ``n_runs``, ``n_zero``,
-        ``n_failed`` and the mode's per-configuration columns. ``mi_std`` is the
+        the axis keys, ``estimate_mean``, ``estimate_std``, ``n_repeats``, ``n_zero_repeats``,
+        ``n_failed_repeats`` and the mode's per-configuration columns. ``estimate_std`` is the
         spread of repeats of the procedure on the same data and is NaN when
         there was one repeat. It is never an interval on the population value.
-    runs : pandas.DataFrame
+    repeats : pandas.DataFrame
         One row per repeat: ``config_id``, the grid and axis keys, the repeat
-        index (``run_id``), ``mi`` (the repeat's value of the
+        index (``repeat_id``), ``mi`` (the repeat's value of the
         quantity) and its diagnostics.
     details : dict
         ``{config_id: {...}}``: structured diagnostics per configuration.
@@ -204,10 +204,10 @@ class Results:
     Read a single value with :meth:`get`. It finds the value in whichever of
     these holds it, as long as the answer is unambiguous.
     """
-    params: Dict[str, Any] = field(default_factory=dict)
-    mi_estimate: Optional[float] = None
+    settings: Dict[str, Any] = field(default_factory=dict)
+    estimate: Optional[float] = None
     dataframe: Optional[pd.DataFrame] = None
-    runs: Optional[pd.DataFrame] = None
+    repeats: Optional[pd.DataFrame] = None
     details: Dict[int, Dict[str, Any]] = field(default_factory=dict)
     view: Dict[str, Any] = field(default_factory=dict)
 
@@ -218,7 +218,7 @@ class Results:
     def _origin(self) -> str:
         """What the result comes from: the public function of the call, as ``transfer_entropy()``, or else the
         name of its quantity."""
-        function = self.params.get('function')
+        function = self.settings.get('function')
         if function:
             return f"{function}()"
         return (self.view.get('quantity') or {}).get('name') or 'result'
@@ -228,12 +228,12 @@ class Results:
         quantity = self.view.get('quantity') or {}
         if quantity.get('symbol'):
             rep += f", symbol='{quantity['symbol']}'"
-        if self.mi_estimate is not None:
-            rep += f", mi_estimate={self.mi_estimate:.4f}"
+        if self.estimate is not None:
+            rep += f", estimate={self.estimate:.4f}"
         if self.dataframe is not None:
             rep += f", dataframe_rows={len(self.dataframe)}"
-        if self.runs is not None:
-            rep += f", runs={len(self.runs)}"
+        if self.repeats is not None:
+            rep += f", repeats={len(self.repeats)}"
         return rep + ")"
 
     def _is_rigorous(self) -> bool:
@@ -251,7 +251,7 @@ class Results:
         """Read one value without knowing which table holds it.
 
         Looks in ``dataframe``, then ``details``, then the embeddings kept per
-        repeat, then ``runs``, and returns the value when exactly one row,
+        repeat, then ``repeats``, and returns the value when exactly one row,
         configuration or repeat holds it. Where several do, it raises and names
         the table to read, since picking one of them would be a silent choice.
 
@@ -288,16 +288,16 @@ class Results:
                 return found[0][2]
             raise ValueError(
                 f"'{key}' is recorded for {len(found)} repeats. Read "
-                f"result.details[config_id]['embeddings'][run_id]['{key}'] instead."
+                f"result.details[config_id]['embeddings'][repeat_id]['{key}'] instead."
             )
 
-        runs = self.runs
+        runs = self.repeats
         if runs is not None and key in runs.columns:
             if len(runs) == 1:
                 return _scalar(runs[key].iloc[0])
             raise ValueError(
                 f"'{key}' has {len(runs)} values, one per repeat. Read "
-                f"result.runs['{key}'] instead."
+                f"result.repeats['{key}'] instead."
             )
         return default
 
@@ -305,7 +305,7 @@ class Results:
         """The keys that :meth:`get` reads, grouped by the table that holds them.
 
         The keys come in the order in which ``get`` searches its tables: the columns of ``dataframe``, the
-        diagnostics of ``details``, the values kept with the embeddings of a repeat and the columns of ``runs``. A
+        diagnostics of ``details``, the values kept with the embeddings of a repeat and the columns of ``repeats``. A
         key appears once, under the first table that holds it, because ``get`` reads it there. A key that several
         rows, configurations or repeats of that table hold is left out, because ``get`` refuses it and names the
         table to read.
@@ -324,8 +324,8 @@ class Results:
                 for key in embedding:
                     kept[key] = kept.get(key, 0) + 1
         tables.append(list(kept.items()))
-        if self.runs is not None:
-            tables.append([(key, len(self.runs)) for key in self.runs.columns])
+        if self.repeats is not None:
+            tables.append([(key, len(self.repeats)) for key in self.repeats.columns])
         seen, readable = set(), []
         for table in tables:
             for key, count in table:
@@ -345,7 +345,7 @@ class Results:
         ``Evaluation(band_within_se=...)`` standard errors of that value, highest first. The standard error is that of
         the best value on its held-out rows, as for the band at the top of one curve
         (:func:`neural_mi.training.epochs.band_floor`). Each row gives ``config_id``, the swept settings, the
-        held-out MI, the estimate (``mi_mean``) and ``train_minus_held_out``, the estimate minus the held-out MI.
+        held-out MI, the estimate (``estimate_mean``) and ``train_minus_held_out``, the estimate minus the held-out MI.
         A row of ``dataframe`` is one configuration, or one configuration and one value of its axis, in every
         analysis.
 
@@ -360,18 +360,18 @@ class Results:
                              "Its estimator trains no network.")
         df = df[df['test_mi_mean'].notna()]
         top = df.loc[df['test_mi_mean'].idxmax()]
-        to_nats = LN2 if setting(self.params, 'units') == 'bits' else 1.0
-        rows = self.runs.loc[self.runs['config_id'] == top['config_id'], 'eval_size'].dropna()
+        to_nats = LN2 if setting(self.settings, 'units') == 'bits' else 1.0
+        rows = self.repeats.loc[self.repeats['config_id'] == top['config_id'], 'test_eval_rows'].dropna()
         floor = band_floor(top['test_mi_mean'] * to_nats, int(rows.mean()) if len(rows) else None,
                            _top_se(self, top)) / to_nats
-        keys = [k for k in self.params.get('config_keys') or [] if k in df.columns]
+        keys = [k for k in self.settings.get('config_keys') or [] if k in df.columns]
         near = df[df['test_mi_mean'] >= floor].sort_values('test_mi_mean', ascending=False, kind='stable')
-        near = near.assign(train_minus_held_out=near['mi_mean'] - near['test_mi_mean'])
-        return near[['config_id', *keys, 'test_mi_mean', 'mi_mean', 'train_minus_held_out']].reset_index(drop=True)
+        near = near.assign(train_minus_held_out=near['estimate_mean'] - near['test_mi_mean'])
+        return near[['config_id', *keys, 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']].reset_index(drop=True)
 
     def _stem(self) -> str:
         """The name of a file of the result: the public function of the call, or else the name of its quantity."""
-        return self.params.get('function') or (self.view.get('quantity') or {}).get('name') or 'result'
+        return self.settings.get('function') or (self.view.get('quantity') or {}).get('name') or 'result'
 
     def _one_config(self, config_id: Optional[int], what: str) -> int:
         ids = self.config_ids or [0]
@@ -386,12 +386,12 @@ class Results:
             f"Pass config_id=... (one of {ids})."
         )
 
-    def _one_network(self, config_id: Optional[int] = None, run_id: Any = None,
+    def _one_network(self, config_id: Optional[int] = None, repeat_id: Any = None,
                      what: str = "This figure", **axis: Any) -> Dict[str, Any]:
         """Everything recorded about one network, flattened into one dict.
 
-        Merges that network's row of ``runs``, its configuration's ``details``
-        and its embeddings. ``run_id`` and, in a mode whose axis runs over
+        Merges that network's row of ``repeats``, its configuration's ``details``
+        and its embeddings. ``repeat_id`` and, in a mode whose axis runs over
         separate networks, the axis values that ``view`` names pick the
         network. A call that matches more than one network is refused with the
         keys to pass.
@@ -402,16 +402,16 @@ class Results:
         if unknown:
             raise ValueError(
                 f"{', '.join(unknown)} does not pick a network of this result. Its "
-                f"networks are picked by {', '.join(network_axes + ('run_id',))}."
+                f"networks are picked by {', '.join(network_axes + ('repeat_id',))}."
             )
         record: Dict[str, Any] = {}
         entry = self.details.get(cid, {})
         record.update({k: v for k, v in entry.items() if k not in ('embeddings', 'trainings')})
-        runs = self.runs
-        key = run_id
+        runs = self.repeats
+        key = repeat_id
         if runs is not None and not runs.empty:
             rows = runs[runs['config_id'] == cid] if 'config_id' in runs.columns else runs
-            picked = {k: v for k, v in dict(axis, run_id=run_id).items() if v is not None}
+            picked = {k: v for k, v in dict(axis, repeat_id=repeat_id).items() if v is not None}
             for k, v in picked.items():
                 if k in rows.columns:
                     rows = rows[rows[k] == v]
@@ -420,7 +420,7 @@ class Results:
                     f"No network of configuration {cid} has "
                     f"{', '.join(f'{k}={v!r}' for k, v in picked.items())}."
                 )
-            names = [k for k in network_axes + ('run_id',) if k in rows.columns]
+            names = [k for k in network_axes + ('repeat_id',) if k in rows.columns]
             if names and len(rows[names].drop_duplicates()) > 1:
                 open_keys = [k for k in names if rows[k].nunique() > 1]
                 values = '; '.join(f"{k} in {sorted(_scalar(v) for v in rows[k].unique())}"
@@ -432,9 +432,9 @@ class Results:
                 )
             row = rows.iloc[0]
             record.update({k: _scalar(row[k]) for k in rows.columns})
-            rid = _scalar(row['run_id']) if 'run_id' in rows.columns else run_id
+            rid = _scalar(row['repeat_id']) if 'repeat_id' in rows.columns else repeat_id
             # A mode with an axis keeps embeddings per axis value and repeat.
-            axis_keys = [k for k in (self.params.get('axis_keys') or []) if k in rows.columns]
+            axis_keys = [k for k in (self.settings.get('axis_keys') or []) if k in rows.columns]
             key = (*(_scalar(row[k]) for k in axis_keys), rid) if axis_keys else rid
         embeddings = entry.get('embeddings') or {}
         chosen = embeddings.get(key)
@@ -451,39 +451,39 @@ class Results:
     def summary(self) -> None:
         """Print a readable summary of the result to stdout."""
         sep = "─" * 56
-        units = setting(self.params, 'units')
+        units = setting(self.settings, 'units')
         df = self.dataframe
         print(sep)
         # A result of the rigorous correction says so beside the function of its call, as the call asked for it.
         print(f"  NeuralMI Results  |  {self._origin()}" + (", rigorous=True" if self._is_rigorous() else ""))
         print(sep)
-        quantity = self.params.get('quantity')
+        quantity = self.settings.get('quantity')
         if quantity:
             print(f"  {'quantity':<12}: {quantity}")
         n_cfg = len(self.config_ids)
         n_rows = 0 if df is None else len(df)
         if n_rows == 1:
             row = df.iloc[0]
-            n_runs = int(row.get('n_runs', 1))
+            n_repeats = int(row.get('n_repeats', 1))
             n_used = _repeats_used(row)
-            std = row.get('mi_std')
-            over = f"{n_used} repeats" if n_used == n_runs else f"{n_used} of {n_runs} repeats"
+            std = row.get('estimate_std')
+            over = f"{n_used} repeats" if n_used == n_repeats else f"{n_used} of {n_repeats} repeats"
             spread = (f" ± {std:.4f} (spread over {over})"
                       if std is not None and not pd.isna(std) else "")
             label = (self.view.get('quantity') or {}).get('symbol') or 'MI estimate'
-            print(f"  {label:<12}: {self.mi_estimate:.4f} {units}{spread}"
-                  if self.mi_estimate is not None else f"  {label:<12}: (none)")
+            print(f"  {label:<12}: {self.estimate:.4f} {units}{spread}"
+                  if self.estimate is not None else f"  {label:<12}: (none)")
             for col, label in self.view.get('terms') or ():
                 if f'{col}_mean' in df.columns:
                     print(f"  {label:<12}: {row[f'{col}_mean']:.4f} {units}")
             if 'amplification_factor' in df.columns and not pd.isna(row['amplification_factor']):
                 print(f"  Amplification factor : {row['amplification_factor']:.1f}x")
-            if self._is_rigorous() and self.runs is not None and len(self.runs) == 1:
-                fit = {k: _scalar(v) for k, v in self.runs.iloc[0].items()}
+            if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:
+                fit = {k: _scalar(v) for k, v in self.repeats.iloc[0].items()}
                 for line in _fit_lines(fit, units):
                     print(line)
             elif 'n_reliable' in df.columns:
-                print(f"  Reliable fits : {int(row['n_reliable'])} of {n_runs}")
+                print(f"  Reliable fits : {int(row['n_reliable'])} of {n_repeats}")
         else:
             print(f"  {n_rows} rows over {n_cfg} configuration(s); see result.dataframe")
         summary = SUMMARIES.get(self.view.get('summary'))
@@ -491,8 +491,8 @@ class Results:
             print(line)
         if df is not None:
             print(f"  dataframe   : {df.shape[0]} rows × {df.shape[1]} cols")
-        if self.runs is not None:
-            print(f"  runs        : {len(self.runs)} repeats")
+        if self.repeats is not None:
+            print(f"  repeats     : {len(self.repeats)} rows")
         print(sep)
 
     # ------------------------------------------------------------------
@@ -500,7 +500,7 @@ class Results:
     # ------------------------------------------------------------------
 
     def _grouped_keys(self) -> List[str]:
-        keys = list(self.params.get('config_keys') or [])
+        keys = list(self.settings.get('config_keys') or [])
         if self.view.get('groups_by_axis'):
             keys = list(self.view.get('axis') or []) + keys
         return [k for k in keys if self.dataframe is not None and k in self.dataframe.columns]
@@ -533,7 +533,7 @@ class Results:
             lies more than this from zero.
         """
         show = kwargs.pop('show', True)
-        units = kwargs.pop('units', setting(self.params, 'units'))
+        units = kwargs.pop('units', setting(self.settings, 'units'))
         n_cfg = len(self.config_ids)
         grouped = self._grouped_keys()
         figure = self.view.get('figure')
@@ -578,8 +578,8 @@ class Results:
             raise NotImplementedError("Results.plot() draws no figure for this result.")
         cid = self._one_config(config_id, "Results.plot()")
         row = self.dataframe[self.dataframe['config_id'] == cid] if self.dataframe is not None else None
-        runs = self.runs[self.runs['config_id'] == cid] if self.runs is not None else None
-        panel = SimpleNamespace(cid=cid, row=row, runs=runs, entry=self.details.get(cid, {}),
+        runs = self.repeats[self.repeats['config_id'] == cid] if self.repeats is not None else None
+        panel = SimpleNamespace(cid=cid, row=row, repeats=runs, entry=self.details.get(cid, {}),
                                 colours=[p['color'] for p in plt.rcParams['axes.prop_cycle']],
                                 units=units, show=show, kwargs=kwargs)
         ax, shown = FIGURES[figure](self, ax, panel)
@@ -626,7 +626,7 @@ class Results:
 
         show = kwargs.pop('show', True)
         figsize = kwargs.pop('figsize', (10, 6))
-        units = kwargs.pop('units', setting(results_list[0].params, 'units'))
+        units = kwargs.pop('units', setting(results_list[0].settings, 'units'))
         if ax is None:
             _, ax = plt.subplots(1, 1, figsize=figsize)
         colours = [p['color'] for p in plt.rcParams['axes.prop_cycle']]
@@ -639,17 +639,17 @@ class Results:
             plt.show()
         return ax
 
-    def animate(self, config_id: Optional[int] = None, run_id: Any = None, **kwargs):
+    def animate(self, config_id: Optional[int] = None, repeat_id: Any = None, **kwargs):
         """Animate one network's training history as a GIF or MP4.
 
         A thin wrapper around :func:`neural_mi.visualize.animate_training`.
-        ``config_id``, ``run_id`` and the axis values of the analysis (``ch_x``
+        ``config_id``, ``repeat_id`` and the axis values of the analysis (``ch_x``
         and ``ch_y`` of the pairs of channels, ``split_id`` and
         ``embedding_dim`` of :func:`neural_mi.dimensionality`) pick the network
         when the result holds more than one. Every other keyword
         argument is forwarded unchanged.
         """
-        return animate_training(self, config_id=config_id, run_id=run_id, **kwargs)
+        return animate_training(self, config_id=config_id, repeat_id=repeat_id, **kwargs)
 
     # ------------------------------------------------------------------
     # Persistence
@@ -713,10 +713,10 @@ class Results:
             return f"<{type(obj).__name__}>"
 
         return {
-            'mi_estimate': self.mi_estimate,
-            'params': cvt(self.params or {}),
+            'estimate': self.estimate,
+            'settings': cvt(self.settings or {}),
             'dataframe': cvt(self.dataframe) if self.dataframe is not None else None,
-            'runs': cvt(self.runs) if self.runs is not None else None,
+            'repeats': cvt(self.repeats) if self.repeats is not None else None,
             'details': cvt(self.details or {}),
             'view': cvt(self.view or {}),
         }

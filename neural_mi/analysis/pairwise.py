@@ -180,7 +180,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
         matrix = np.zeros(shape)
         for i, j, _ in plans:
             rows = [row for row in produced['rows'] if row['config_id'] == cid and row[first] == i and row[second] == j]
-            values = [row['mi'] for row in rows if row['mi'] is not None]
+            values = [row['estimate'] for row in rows if row['estimate'] is not None]
             matrix[i, j] = float(np.mean(values)) if values else float('nan')
             # Under a lag the two orders of a pair of one recording are estimated each (pair_plans).
             if not cross and kind.reverse is None and not ctx.get('one_signal'):
@@ -198,7 +198,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
             entry['variable_names_x'] = list(names_x)[:shape[0]]
             entry['variable_names_y'] = list(names_x)[:shape[0]]
     if ctx.get('rigorous') is None and len(kind.terms) == 1:
-        produced['first_cols'] = ['eval_size']
+        produced['first_cols'] = ['test_eval_rows']
     produced['axis_keys'] = [first, second]
     return produced
 

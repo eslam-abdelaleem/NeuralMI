@@ -138,9 +138,9 @@ def numbers_of(result):
     for config_id, entry in result.details.items():
         _details(entry, str(config_id), details)
     return {
-        'columns': {name: sorted(getattr(result, name).columns) for name in ('dataframe', 'runs')
+        'columns': {name: sorted(getattr(result, name).columns) for name in ('dataframe', 'repeats')
                     if getattr(result, name) is not None},
-        'tables': {f'{name}.{column}': values for name in ('dataframe', 'runs') if getattr(result, name) is not None
+        'tables': {f'{name}.{column}': values for name in ('dataframe', 'repeats') if getattr(result, name) is not None
                    for column, values in _table(getattr(result, name)).items()},
         'details': details,
         'embeddings': _embeddings(result.details),

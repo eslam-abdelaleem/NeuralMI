@@ -52,7 +52,7 @@ raise the ceiling, either from more data or from a lower
 `Split(train_fraction=...)`. `estimator='smile'` has no $\log n$ ceiling but has
 a higher variance. With `peak_fraction` below 1, the warning judges the network
 at the chosen epoch (the conservative one), while `test_mi` and
-`test_saturation` describe the network at `best_epoch`.
+`test_ceiling_fraction` describe the network at `best_epoch`.
 
 **`The estimate (...) is near its ceiling of log(...)`**
 The estimate is above `Evaluation(warn_ceiling_fraction_above=...)` of $\log m$, where $m$ is
@@ -112,7 +112,7 @@ cancels. Report the components beside the point estimate, and look at the spread
 over several repeats before drawing a conclusion.
 
 **`... estimate is negative (...). The quantity cannot be negative`**
-The quantity is reported as 0 with its measured value kept in `mi_raw` (or
+The quantity is reported as 0 with its measured value kept in `estimate_raw` (or
 `te_yx_raw`). The joint term came out below the term that it contains, although
 the true values cannot be in that order. A high amplification factor means that
 the two terms are close and that the noise of the components flipped their order
@@ -124,18 +124,18 @@ longer training or more capacity. With `estimator='ksg'`, the result is one
 conditional estimate. A negative value is then a true value near zero, measured
 with the bias and the spread of the estimator.
 
-**`... repeats produced nothing (reported as 0) and are left out of mi_mean and mi_std`**, **`... rows of dataframe hold ... of their ... repeats that produced nothing`**
+**`... repeats produced nothing (reported as 0) and are left out of estimate_mean and estimate_std`**, **`... rows of dataframe hold ... of their ... repeats that produced nothing`**
 A repeat of a single network is reported as 0 when the network learned nothing
-that generalises or when its value came out negative. `mi_mean` and `mi_std` then
-average the other repeats, while `n_zero` counts the zeros in each row. A row
+that generalises or when its value came out negative. `estimate_mean` and `estimate_std` then
+average the other repeats, while `n_zero_repeats` counts the zeros in each row. A row
 whose repeats all produced nothing reports 0. A repeat of a difference quantity or
 a rigorous fit is a measurement whatever its sign. Its row averages the measured
 values of all repeats and leaves out only a repeat that has no value (the next
 entry). Among clearly positive repeats, a zero is most likely a failed run. When
-every repeat is near zero, the quantity itself may be near zero. `runs` keeps
+every repeat is near zero, the quantity itself may be near zero. `repeats` keeps
 every repeat with its measured value.
 
-**`... of ... repeats are left out of mi_mean and mi_std because a term came out negative on its training rows`**
+**`... of ... repeats are left out of estimate_mean and estimate_std because a term came out negative on its training rows`**
 A quantity combined from separately trained networks (conditional MI, transfer
 entropy and the quantities built from it, interaction information, `mi_rate`)
 takes the value of each term repeat by repeat. In the repeats counted, the
@@ -143,9 +143,9 @@ network of a term gave a negative value on its training rows while its held-out
 value lay clearly above zero (the entry
 [`The train MI at the reported epoch is negative (...) while the test MI (...) stands more than ... standard errors above zero`](#training)).
 The two values of one network contradict each other, so the term has no value and
-neither does its repeat. The result and every term of it are then NaN in `runs`,
-`failed_term` names the term, `n_failed` counts the repeat in its row, and
-`mi_mean` and `mi_std` average the other repeats. Treating the term as 0 instead
+neither does its repeat. The result and every term of it are then NaN in `repeats`,
+`failed_term` names the term, `n_failed_repeats` counts the repeat in its row, and
+`estimate_mean` and `estimate_std` average the other repeats. Treating the term as 0 instead
 would report the other terms alone, as though the term were zero. The usual
 causes are too few epochs or too few samples. Data far from unit scale can also
 cause it when the encoders do not scale their input. The values of each network
@@ -166,7 +166,7 @@ samples, or with more epochs when its training ran to `max_epochs`.
 
 **`The extrapolated ... is negative`**
 The rigorous fit extrapolated below zero. The value is reported as 0 with the
-extrapolated value kept as `mi_raw`. The interval in the message usually includes
+extrapolated value kept as `estimate_raw`. The interval in the message usually includes
 zero, so the quantity is not resolved at this sample size.
 
 **`The components of ... (...) are in an impossible order`**
@@ -251,9 +251,9 @@ The estimate at the epoch that the rule chooses is then one of several values
 that the held-out rows support equally well. Another configuration may determine
 the estimate more precisely, or the data may not allow a finer estimate. A
 reported value at or below zero is left out, because the entries on negative
-values cover its warnings. `runs` keeps the epochs of the band as
-`band_first_epoch` and `band_last_epoch` and its two values as `band_low` and
-`band_high`. `result.plot()` shows the curve with the chosen epoch and the peak.
+values cover its warnings. `repeats` keeps the epochs of the band as
+`band_first_epoch` and `band_last_epoch` and its two values as `band_train_mi_low` and
+`band_train_mi_high`. `result.plot()` shows the curve with the chosen epoch and the peak.
 
 **`At the chosen epoch, the held-out MI of the network (...) falls short of the estimate (...) by more than Evaluation(warn_held_out_shortfall_above=...) of it`**
 The estimate comes from the rows that the network trained on. The held-out value
@@ -273,7 +273,7 @@ its noise and an estimate near the ceiling of the training values.
 
 **`All test MI values in the training history are non-positive`**
 The network learned nothing that generalises, so the reported value is 0. The
-training value would be pure overfitting and is kept as `raw_train_mi`. Either
+training value would be pure overfitting and is kept as `train_mi_raw`. Either
 there is no dependence to find or training failed. Check the learning rate before
 you check the data. In a deliberate null, this is the expected outcome.
 
@@ -282,7 +282,7 @@ The training value at the reported epoch came out negative. The held-out value o
 the network, however, lay more than `Evaluation(above_zero_se=...)` of its standard
 errors above zero ($\sqrt{2I/N}$ for a held-out value of $I$ nats on $N$ rows).
 MI cannot be negative, so the reported value is 0 and the measured value is kept
-as `raw_train_mi`. The two values of the network contradict each other, so a
+as `train_mi_raw`. The two values of the network contradict each other, so a
 quantity combined from several networks has no value in that repeat (see the
 entry in [Amplification](#amplification) on repeats left out). The usual causes
 are too few epochs or too few samples. Data far from unit scale can also cause it
@@ -294,14 +294,14 @@ Both values of the network lie within noise of zero. The training value is
 negative, and the held-out value lies less than `Evaluation(above_zero_se=...)` standard
 errors above zero. The network learned nothing distinguishable from zero, as it
 would for a dependence of zero. The reported value is 0 with the measured value
-kept as `raw_train_mi`. In a quantity combined from several networks, the term
+kept as `train_mi_raw`. In a quantity combined from several networks, the term
 enters as 0.
 
 **`NaN MI detected at epoch ... (consecutive NaN streak: ... of Training(max_nan_epochs=...))`**
 An epoch whose evaluation produced NaN is skipped for early stopping. `Training(max_nan_epochs=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
 
 **`... failed to train. ... Its result records train_mi as NaN`**
-The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
+The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed_repeats` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
 
 **`MI evaluation returned NaN`**, **`Score matrix contains NaN values during evaluation`**
 The critic became numerically unstable. Check `learning_rate`, `batch_size` and
@@ -355,7 +355,7 @@ The sinc kernel weighs the samples around a value as samples of a regular clock.
 With `interpolation_method` and a `gap_factor` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_factor` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `warn_bridged_fraction_above` of their values filled and the number of the kept windows that hold no recorded value. A `gap_factor` that is shorter than a window keeps the windows that consist of filled values out.
 
 **`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
-The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_factor` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_factor` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_factor`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5)`. The estimate describes the kept windows only. Every result reports their share (`window_retention`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time_transform=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
+The call dropped windows, and fewer than the share `Evaluation(warn_retained_window_fraction_below=...)` of them are left (0.5 by default). Above that share the call writes the same message to the log as a line. The call counts the dropped windows once, where it plans its rows. The message gives the number of the dropped windows of each stream with its cause. A continuous stream drops a window with a hole, a pause longer than `gap_factor` sample periods. For a hole the message gives the most frequent pause and the longest one. It names the setting that fills the most frequent pause and the number of the windows that this setting keeps. That setting is `'linear'` with a `gap_factor` half a period above the most frequent pause. The longest pause shows how many values in a row a larger `gap_factor` would create. A window that reaches outside the recording of a stream is counted apart. No interpolation brings it back. A spike stream drops a window without a spike. `{'drop_empty_windows': False}` in its settings keeps silent windows. A categorical stream drops a window with labels in less than `min_coverage_fraction` of it. The message also gives the kept windows that reach across a missing sample under a larger `gap_factor`, and the values that an interpolation reads between samples. The message writes each setting as an argument of the record of its signal, as in `nmi.Continuous(y, interpolation_method='linear', gap_factor=2.5)`. The estimate describes the kept windows only. Every result reports their share (`retained_window_fraction`), a rigorous result included. For a quantity over time the message counts rows ([USING.md](USING.md#calling-them)). It adds that a filled row changes a quantity over time. In a test with 5 % of the samples filled by a line, storage rose by up to 0.03 bits and transfer entropy fell by up to 16 %. Under `Preprocessing(time_transform=...)` the filter also drops the rows that it computes from a missing row. The count of the remedy is then an estimate, and the message says "keeps about".
 
 **`Blocked split may leak raw samples between train and test`**
 The gap around each test block is shorter than the stretch that one row covers,
@@ -404,14 +404,14 @@ straight. Use a smaller `n_chunks` or more data.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
-Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `runs`. The message gives the count at each $\gamma$.
+Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `repeats`. The message gives the count at each $\gamma$.
 
 **`... of ... rungs of the gamma ladder did not resolve`**
 The held-out curves of the networks behind those rungs do not rise clearly above
 their own noise (the entry on such curves above), so their values say nothing
 about the dependence. If they entered the fit, they would pass its checks,
 because noise hides curvature. The fit therefore leaves them out and counts them
-in the `unresolved_rungs` column of `runs`. A rung of a difference quantity is
+in the `unresolved_rungs` column of `repeats`. A rung of a difference quantity is
 left out when its joint term does not resolve. The joint term contains every
 variable that the other terms contain, while a smaller term can come out as
 nothing because it is zero. The message gives the count at each $\gamma$.
@@ -791,7 +791,7 @@ Beyond its threshold, the function evaluates a critic trained on clean data on
 corrupted inputs. On these inputs the bound has no lower limit. The depth of the
 fall measures how badly the bound has broken down. The message reports it as a
 multiple of the baseline. These points are reported as 0 with their measured
-values kept in `mi_raw`. The crossing of the threshold comes before them and is
+values kept in `estimate_raw`. The crossing of the threshold comes before them and is
 not affected.
 
 **`use_bias=False was requested and ... carries an input-independent additive term`**

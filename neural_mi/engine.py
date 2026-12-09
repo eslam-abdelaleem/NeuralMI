@@ -219,7 +219,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     if call.equalize_rows and len(records) > 1:
         records = _equalized(records)
     parts = [(fixed, _run(part)) for fixed, part in records]
-    params = dict(parts[0][1].params)
+    params = dict(parts[0][1].settings)
     for key in ('processor_params_x', 'processor_params_y'):
         params[key] = call.settings.get(key)
     params['base_params'] = {**params.get('base_params', {}), **prep_grid}
@@ -656,7 +656,7 @@ def run(
     preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
         e.g. ``Preprocessing(channel_transform='std')``. Recorded in
-        ``result.params['preprocessing']``. See :mod:`neural_mi.preprocessing`.
+        ``result.settings['preprocessing']``. See :mod:`neural_mi.preprocessing`.
     model : Model, optional
         Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic='separable')``.
     training : Training, optional
@@ -676,7 +676,7 @@ def run(
         analysis accepts is its row of ``analysis.modes.ANALYSES``.
     n_repeats : int, default=1
         How many times each configuration runs. The repeats are the values of
-        the key ``run_id`` of the grid of the call, which seed them.
+        the key ``repeat_id`` of the grid of the call, which seed them.
     window_size, step_size, step_fraction : number, optional
         The window of the call, which cuts the rows of every signal that it
         reads: a record of a signal (``Continuous``, ``Spikes``,
@@ -717,7 +717,7 @@ def run(
         ``n_workers`` agree to within float rounding. On some platforms a worker
         process rounds the last digits of its arithmetic differently from the
         calling process. Without a seed one is drawn and
-        recorded in ``Results.params['random_seed']``: the terms of a difference
+        recorded in ``Results.settings['random_seed']``: the terms of a difference
         quantity share their split and evaluation rows through it.
     verbose : bool, optional
         True shows the library's informational log lines for this call. False hides them and
@@ -869,8 +869,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         raise ValueError(f"n_repeats is how many times each configuration runs, a whole number of at least 1. "
                          f"Got {n_repeats!r}.")
     if n_repeats > 1:
-        # The repeats of every configuration are the values of the key run_id of the grid, which seed them.
-        grid = {**(grid or {}), 'run_id': list(range(int(n_repeats)))}
+        # The repeats of every configuration are the values of the key repeat_id of the grid, which seed them.
+        grid = {**(grid or {}), 'repeat_id': list(range(int(n_repeats)))}
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
@@ -918,7 +918,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # (np.random.seed) still reproduces its calls.
     if seed is None:
         seed = int(np.random.randint(2 ** 31))
-        logger.info(f"No seed was given: using seed={seed}, recorded in Results.params['random_seed'].")
+        logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['random_seed'].")
     if not isinstance(warn_networks_above, int) or isinstance(warn_networks_above, bool) or warn_networks_above < 1:
         raise ValueError(f"warn_networks_above must be an int of at least 1, got {warn_networks_above!r}.")
     # The settings of the permutation test, resolved and checked in one place, or None without a test.

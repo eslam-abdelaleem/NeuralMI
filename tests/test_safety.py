@@ -168,9 +168,9 @@ def test_a_sweep_keeps_the_configurations_that_trained_when_one_fails(monkeypatc
     assert len(failed) == 1
     assert 'hidden_dim=16' in failed[0] and 'Training aborted: the test stops this network.' in failed[0]
     summary = result.dataframe.set_index('hidden_dim')
-    assert np.isnan(summary.loc[16, 'mi_mean']) and summary.loc[16, 'n_failed'] == 1
-    assert summary.loc[[8, 32], 'mi_mean'].notna().all()
-    runs = result.runs.set_index('hidden_dim')
+    assert np.isnan(summary.loc[16, 'estimate_mean']) and summary.loc[16, 'n_failed_repeats'] == 1
+    assert summary.loc[[8, 32], 'estimate_mean'].notna().all()
+    runs = result.repeats.set_index('hidden_dim')
     assert runs.loc[16, 'training_error'] == "Training aborted: the test stops this network."
 
 
@@ -302,7 +302,7 @@ def test_blocked_split_leakage_check_skips_on_static_path():
     yw = np.random.randn(500, 5, 20).astype('float32')
     result = nmi.mi(xw, yw, split=nmi.Split(split_method='blocked', split_gap_fraction=0.05),
                     training=Training(max_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
-    assert result.mi_estimate is not None
+    assert result.estimate is not None
 
 
 # ---------------------------------------------------------------------------
@@ -310,7 +310,7 @@ def test_blocked_split_leakage_check_skips_on_static_path():
 # ---------------------------------------------------------------------------
 
 def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
-    """train_eval_size and eval_size diverge here, and the held-out value is judged against log(eval_size),
+    """train_eval_rows and test_eval_rows diverge here, and the held-out value is judged against log(test_eval_rows),
     not against the training side's ceiling. Every held-out row is in one evaluation, so the message says
     that only more held-out rows raise that ceiling."""
     np.random.seed(0)
@@ -320,14 +320,14 @@ def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(split_method='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=300, patience=30), n_workers=1, show_progress=False, seed=0)
-    assert result.get('train_eval_size') > result.get('eval_size'), (
-        "The scenario needs train_eval_size larger than eval_size; otherwise "
+    assert result.get('train_eval_rows') > result.get('test_eval_rows'), (
+        "The scenario needs train_eval_rows larger than test_eval_rows; otherwise "
         "it does not exercise the divergence this test checks."
     )
     ceiling_msgs = [str(w.message) for w in caught if 'near its ceiling of log(' in str(w.message)]
     assert ceiling_msgs, f"Expected a near-ceiling warning; got: {[str(w.message) for w in caught]}"
     assert ceiling_msgs[0].startswith('The held-out MI (')
-    assert f"near its ceiling of log({result.get('eval_size')})" in ceiling_msgs[0]
+    assert f"near its ceiling of log({result.get('test_eval_rows')})" in ceiling_msgs[0]
     assert 'Only more held-out rows raise this ceiling' in ceiling_msgs[0]
 
 
@@ -337,7 +337,7 @@ def test_each_side_is_judged_against_the_ceiling_of_its_own_rows():
 
 def test_saturated_test_trace_warns_and_records_fraction():
     """A synthetic high-MI, small-n_eval run must fire the peak-epoch-selection
-    saturation warning and record test_trace_saturated_fraction."""
+    saturation warning and record saturated_epoch_fraction."""
     np.random.seed(0)
     n = 20000
     x = np.random.randn(n, 4).astype('float32')
@@ -345,8 +345,8 @@ def test_saturated_test_trace_warns_and_records_fraction():
     with warnings.catch_warnings(record=True):
         warnings.simplefilter('always')
         result = nmi.mi(nmi.Continuous(x), nmi.Continuous(y), window_size=50, step_size=None, split=nmi.Split(split_method='blocked', train_fraction=0.8), model=Model(embedding_dim=32, hidden_dim=128), training=Training(max_epochs=150, patience=30), n_workers=1, show_progress=False, seed=0)
-    assert result.get('test_trace_saturated_fraction') is not None
-    assert result.get('test_trace_saturated_fraction') is not None
+    assert result.get('saturated_epoch_fraction') is not None
+    assert result.get('saturated_epoch_fraction') is not None
 
 
 # ---------------------------------------------------------------------------
@@ -354,7 +354,7 @@ def test_saturated_test_trace_warns_and_records_fraction():
 # ---------------------------------------------------------------------------
 
 def test_transfer_mode_returns_diagnostics_for_both_components():
-    """mode='transfer' must surface eval_size (and the rest of the ceiling
+    """mode='transfer' must surface test_eval_rows (and the rest of the ceiling
     diagnostics) for BOTH the joint and marginal component estimates -- a
     difference of two separately-trained estimates has two separate ceilings."""
     np.random.seed(0)
@@ -366,7 +366,7 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
     trainings = result.details[0]['trainings'].set_index('component')
     for component in ('i_xypast_yfuture', 'i_ypast_yfuture'):
         assert component in trainings.index, f"Missing the {component} network"
-        for key in ('eval_size', 'test_ceiling_mi', 'test_saturation'):
+        for key in ('test_eval_rows', 'test_mi_ceiling', 'test_ceiling_fraction'):
             assert trainings.loc[component, key] is not None, (component, key)
 
 
@@ -567,7 +567,7 @@ def test_custom_split_still_applies_where_rows_are_the_ones_passed(call):
     else:
         result = nmi.mi(x, y, window_size=1, split=_CUSTOM_SPLIT, model=_MODEL, training=_TRAINING,
                                       show_progress=False)
-    assert np.isfinite(result.mi_estimate)
+    assert np.isfinite(result.estimate)
 
 
 def test_every_failed_network_of_a_call_is_named(monkeypatch):

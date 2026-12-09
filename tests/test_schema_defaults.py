@@ -194,5 +194,5 @@ def test_editing_a_result_does_not_change_a_later_default(name):
     result = neural_mi.mi(x, x + 0.1 * rng.normal(size=(200, 1)).astype(np.float32),
                           model=neural_mi.Model(embedding_dim=4, hidden_dim=8),
                           training=neural_mi.Training(max_epochs=1, batch_size=64), n_workers=1, show_progress=False)
-    result.params['base_params'][name]['edited'] = 1
+    result.settings['base_params'][name]['edited'] = 1
     assert BASE_PARAMS_SCHEMA[name]['default'] == {}

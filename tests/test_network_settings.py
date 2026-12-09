@@ -371,7 +371,7 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
             warnings.simplefilter('ignore')
             by_list = nmi.mi(x, y, model=nmi.Model(hidden_dim=[]), **fixed)
             by_depth = nmi.mi(x, y, model=nmi.Model(n_layers=0), **fixed)
-        assert by_list.mi_estimate == by_depth.mi_estimate
+        assert by_list.estimate == by_depth.estimate
 
     def test_the_note_on_a_large_first_layer_counts_the_only_layer(self, caplog):
         _, text = self._logged(caplog, input_dim_x=1000, n_channels_x=1, hidden_dim=[], embedding_dim=600)
@@ -432,7 +432,7 @@ class TestADepthBesideAListOfWidthsWarns:
         alone, quiet = self._run(**model)
         beside, named = self._run(**model, **depth)
         assert quiet == [] and len(named) == 1
-        assert beside.mi_estimate == alone.mi_estimate
+        assert beside.estimate == alone.estimate
 
     def test_the_call_that_the_warning_names_builds_the_layers(self):
         by_list = build_critic('hybrid', _params(hidden_dim=[32], n_layers=3, hidden_dim_y=[8], n_layers_y=3,

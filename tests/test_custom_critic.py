@@ -72,7 +72,7 @@ def test_every_term_of_a_difference_builds_its_own():
                      model=nmi.Model(custom_critic=Recipe, embedding_dim=4), seed=0, device='cpu')
     # The terms build in the order of their kind: the pair (X, W), then the conditioning term.
     assert Recipe.built == [((2, 1), 2, 4), (1, 2, 4)]
-    assert result.runs is not None and len(result.runs) == 1
+    assert result.repeats is not None and len(result.repeats) == 1
 
 
 def test_a_recipe_that_cannot_take_the_pair_is_told_why():
@@ -95,7 +95,7 @@ def test_the_same_seed_gives_the_same_result():
     x, y = _data()
     first, _ = _run(x, y, model=nmi.Model(custom_critic=Recipe), seed=3)
     second, _ = _run(x, y, model=nmi.Model(custom_critic=Recipe), seed=3)
-    assert first.mi_estimate == second.mi_estimate
+    assert first.estimate == second.estimate
 
 
 def test_a_setting_the_recipe_does_not_take_says_so():
@@ -137,7 +137,7 @@ def test_a_decoder_needs_the_embedding_of_each_side():
         return WithEmbeddings(input_dim_x, input_dim_y, 6)
 
     result, _ = _run(x, y, model=nmi.Model(custom_critic=six_wide, use_decoder=True), seed=0)
-    assert np.isfinite(result.mi_estimate)
+    assert np.isfinite(result.estimate)
 
 
 def test_input_scaling_the_recipe_does_not_take_leaves_the_scale_check_on():

@@ -67,9 +67,9 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
     extrapolates.
     """
     fit = {k: _scalar(rep[k]) for k in rep.index}
-    fit['mi_corrected'] = fit['mi_raw'] if _finite(fit.get('mi_raw')) else fit.get('mi')
-    rid = fit.get('run_id', 0)
-    ladder = trainings[trainings['run_id'] == rid] if 'run_id' in trainings.columns else trainings
+    fit['mi_corrected'] = fit['estimate_raw'] if _finite(fit.get('estimate_raw')) else fit.get('estimate')
+    rid = fit.get('repeat_id', 0)
+    ladder = trainings[trainings['repeat_id'] == rid] if 'repeat_id' in trainings.columns else trainings
     if 'component' in ladder.columns:
         ladder = ladder[ladder['component'] == 'combined']
     return ladder, fit
@@ -77,22 +77,22 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
 
 def _draw_training(result: 'Results', ax, panel):
     """The held-out curve of each repeat, with the chosen epoch marked."""
-    runs, colours, units, kwargs = panel.runs, panel.colours, panel.units, panel.kwargs
+    runs, colours, units, kwargs = panel.repeats, panel.colours, panel.units, panel.kwargs
     if (runs is None or runs.empty or 'test_mi_history' not in runs.columns
             or runs['test_mi_history'].isna().all()):
         row = panel.row
-        if row is not None and not row.empty and not pd.isna(row.iloc[0].get('mi_mean')):
+        if row is not None and not row.empty and not pd.isna(row.iloc[0].get('estimate_mean')):
             r = row.iloc[0]
-            _bars(ax, ['MI estimate'], [r['mi_mean']], colours, units, kwargs.pop('title', 'Estimate'))
-            std = r.get('mi_std')
+            _bars(ax, ['MI estimate'], [r['estimate_mean']], colours, units, kwargs.pop('title', 'Estimate'))
+            std = r.get('estimate_std')
             if std is not None and not pd.isna(std):
-                ax.errorbar(0, r['mi_mean'], yerr=std, color='black', capsize=6, linewidth=1.5)
+                ax.errorbar(0, r['estimate_mean'], yerr=std, color='black', capsize=6, linewidth=1.5)
             return ax, False
         raise ValueError(
             "This result holds no training history to draw. Each repeat records "
-            "'test_mi_history' in result.runs during training."
+            "'test_mi_history' in result.repeats during training."
         )
-    index_col = 'run_id' if 'run_id' in runs.columns else None
+    index_col = 'repeat_id' if 'repeat_id' in runs.columns else None
     for i, (_, rep) in enumerate(runs.iterrows()):
         history = list(rep['test_mi_history'])
         colour = colours[i % len(colours)]
@@ -139,20 +139,20 @@ def _draw_axis_curve(result: 'Results', ax, panel):
     otherwise."""
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
     _plot.plot_sweep_curve(frame, param_col=result.view['axis'][0],
-                           std_col='mi_error' if _fit_errors(result, frame) else 'mi_std',
+                           std_col='mi_error' if _fit_errors(result, frame) else 'estimate_std',
                            units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
     return ax, True
 
 
 def _draw_extrapolation(result: 'Results', ax, panel):
     """Each repeat's ladder and the fit that extrapolates it."""
-    runs, entry, colours, units = panel.runs, panel.entry, panel.colours, panel.units
+    runs, entry, colours, units = panel.repeats, panel.entry, panel.colours, panel.units
     trainings = entry.get('trainings')
     if trainings is None or runs is None or runs.empty:
         raise ValueError("This rigorous result holds no extrapolation to draw.")
     lines = []
     for i, (_, rep) in enumerate(runs.iterrows()):
-        rid = rep.get('run_id', 0)
+        rid = rep.get('repeat_id', 0)
         ladder, fit = _ladder_and_fit(trainings, rep)
         label = None if len(runs) == 1 else f"run {rid}"
         _plot.plot_bias_correction_fit(ladder, fit, units=units, ax=ax, show=False,
@@ -193,7 +193,7 @@ def _draw_components(result: 'Results', ax, panel):
     quantity, terms = result.view['quantity'], result.view['terms']
     r = panel.row.iloc[0]
     labels = [label for _, label in terms] + [quantity['symbol']]
-    values = [r[f'{key}_mean'] for key, _ in terms] + [r['mi_mean']]
+    values = [r[f'{key}_mean'] for key, _ in terms] + [r['estimate_mean']]
     _bars(ax, labels, values, panel.colours, panel.units, panel.kwargs.pop('title', quantity['title']))
     return ax, False
 
@@ -205,7 +205,7 @@ def _draw_directions(result: 'Results', ax, panel):
     band = panel.kwargs.pop('direction_band', 0.1)
     row = panel.row
     r = row.iloc[0]
-    labels, values = [quantity['symbol']], [r['mi_mean']]
+    labels, values = [quantity['symbol']], [r['estimate_mean']]
     if 'te_yx_mean' in row.columns:
         labels.append('TE(target→source)')
         values.append(r['te_yx_mean'])
@@ -223,11 +223,11 @@ def _draw_precision(result: 'Results', ax, panel):
     """The MI against the corruption level, with the threshold and precision τ."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
     df = panel.row.sort_values('tau')
-    ax.plot(df['tau'], df['mi_mean'], 'o-', color='steelblue', linewidth=2,
+    ax.plot(df['tau'], df['estimate_mean'], 'o-', color='steelblue', linewidth=2,
             markersize=5, label='MI vs corruption')
-    if 'mi_std' in df.columns and df['mi_std'].notna().any():
-        ax.fill_between(df['tau'], df['mi_mean'] - df['mi_std'].fillna(0),
-                        df['mi_mean'] + df['mi_std'].fillna(0),
+    if 'estimate_std' in df.columns and df['estimate_std'].notna().any():
+        ax.fill_between(df['tau'], df['estimate_mean'] - df['estimate_std'].fillna(0),
+                        df['estimate_mean'] + df['estimate_std'].fillna(0),
                         alpha=0.2, color='steelblue')
     threshold = entry.get('threshold_value')
     tau_star = entry.get('coding_precision')
@@ -291,13 +291,13 @@ def _draw_matrix(result: 'Results', ax, panel):
 
 def _draw_dimensionality(result: 'Results', ax, panel):
     """The curve over embedding dimensions."""
-    return _plot.plot_dimensionality_curve(panel.runs, panel.entry, ax=ax, show=panel.show, units=panel.units,
+    return _plot.plot_dimensionality_curve(panel.repeats, panel.entry, ax=ax, show=panel.show, units=panel.units,
                                      **panel.kwargs), True
 
 
 def _one_repeat_each(results_list, labels, what: str) -> None:
     for i, (res, label) in enumerate(zip(results_list, labels)):
-        n_repeats = 0 if res.runs is None else len(res.runs)
+        n_repeats = 0 if res.repeats is None else len(res.repeats)
         if n_repeats > 1:
             raise ValueError(
                 f"Result '{label}' (index {i}) holds {n_repeats} repeats. compare() "
@@ -333,7 +333,7 @@ def _overlay_extrapolations(results_list, labels, ax, colours, units, kwargs) ->
     lines = []
     for i, (res, label) in enumerate(zip(results_list, labels)):
         cid = res._one_config(None, f"Result '{label}'")
-        runs = res.runs[res.runs['config_id'] == cid]
+        runs = res.repeats[res.repeats['config_id'] == cid]
         trainings = res.details.get(cid, {}).get('trainings')
         if trainings is None or runs.empty:
             raise ValueError(f"Rigorous result '{label}' (index {i}) holds no extrapolation.")

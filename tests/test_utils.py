@@ -269,8 +269,8 @@ def test_spectral_metrics_single_dimension():
     spectrum = np.array([10.0, 0.0, 0.0, 0.0])
     metrics = compute_spectral_metrics(spectrum)
     
-    assert np.isclose(metrics['pr_singular'], 1.0)
-    assert np.isclose(metrics['pr_eig'],1.0)
+    assert np.isclose(metrics['participation_ratio_singular'], 1.0)
+    assert np.isclose(metrics['participation_ratio_eig'],1.0)
     assert np.isclose(metrics['effective_rank'], 1.0)
 
 def test_spectral_metrics_uniform_dimensions():
@@ -279,8 +279,8 @@ def test_spectral_metrics_uniform_dimensions():
     spectrum = np.array([2.0, 2.0, 2.0, 2.0])
     metrics = compute_spectral_metrics(spectrum)
 
-    assert np.isclose(metrics['pr_singular'], 4.0)
-    assert np.isclose(metrics['pr_eig'],4.0)
+    assert np.isclose(metrics['participation_ratio_singular'], 4.0)
+    assert np.isclose(metrics['participation_ratio_eig'],4.0)
     assert np.isclose(metrics['effective_rank'], 4.0)
 
 

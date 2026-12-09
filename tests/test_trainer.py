@@ -58,23 +58,23 @@ def test_trainer_safe_eval_chunking(dummy_data, dummy_model):
     assert not np.isnan(results['test_mi'])
 
 def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
-    """pr_eig/pr_singular/spectrum at the best epoch are unconditional -- present
+    """participation_ratio_eig/participation_ratio_singular/spectrum at the best epoch are unconditional -- present
     even with track_embedding_spectrum left at its default (False)."""
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
 
     results = trainer.train(dummy_data, train_settings(max_epochs=1, batch_size=20, verbose=False)).results
 
-    assert 'pr_eig' in results
-    assert 'pr_singular' in results
-    assert 'spectrum' in results
+    assert 'participation_ratio_eig' in results
+    assert 'participation_ratio_singular' in results
+    assert 'embedding_spectrum' in results
     assert 'spectral_metrics_history' not in results
     # effective_rank/spectral_entropy were dropped from the returned metrics --
     # the raw spectrum is kept instead, from which they're cheaply derivable.
     assert 'effective_rank' not in results
 
 def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
-    """track_embedding_spectrum=True records pr_eig/pr_singular/spectrum at every
+    """track_embedding_spectrum=True records participation_ratio_eig/participation_ratio_singular/spectrum at every
     epoch, and nothing else (no effective_rank/spectral_entropy)."""
     optimizer = torch.optim.Adam(dummy_model.parameters(), lr=0.01)
     trainer = Trainer(dummy_model, dummy_estimator, optimizer, torch.device('cpu'))
@@ -84,7 +84,7 @@ def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
     history = results['spectral_metrics_history']
     assert len(history) == 2
     for epoch_metrics in history:
-        assert set(epoch_metrics.keys()) == {'embedding_whitening_method', 'pr_eig', 'pr_singular', 'spectrum'}
+        assert set(epoch_metrics.keys()) == {'embedding_whitening_method', 'participation_ratio_eig', 'participation_ratio_singular', 'embedding_spectrum'}
 
 def test_trainer_custom_smoothing(dummy_data, dummy_model):
     """Tests the custom smoothing hook for early stopping."""
@@ -470,7 +470,7 @@ class TestShiftEvaluationConsistency:
 def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
     """A network's reported MI is 0 when its test MI never rose above zero, and
     also when the training-side value at the reported epoch came out below zero.
-    Either way raw_train_mi keeps the measured value, and the second case warns.
+    Either way train_mi_raw keeps the measured value, and the second case warns.
 
     Small, briefly trained runs produce both cases when their scores start
     spread out, so these runs keep the networks' own start (use_zero_start=False).
@@ -489,10 +489,10 @@ def test_a_reported_mi_is_never_negative_and_keeps_the_measured_value():
                             training=nmi.Training(max_epochs=2, learning_rate=1e-4, batch_size=8,
                                                    patience=1),
                             split=nmi.Split(split_method='random'), seed=seed, show_progress=False)
-        row = result.runs.iloc[0]
+        row = result.repeats.iloc[0]
         said = any('reported epoch is negative' in str(w.message) for w in caught)
-        assert result.mi_estimate >= 0 and row['train_mi'] >= 0
-        if row['raw_train_mi'] < 0 and not row['all_mi_negative']:
+        assert result.estimate >= 0 and row['train_mi'] >= 0
+        if row['train_mi_raw'] < 0 and not row['is_all_negative']:
             partly_negative += 1
             assert row['train_mi'] == 0 and said
         else:

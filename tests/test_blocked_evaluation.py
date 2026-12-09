@@ -71,17 +71,17 @@ class TestTrainSubsetSize:
 
     def test_default_is_unchanged(self):
         results = self._train(max_eval_rows=50)
-        assert results['train_eval_size'] == 50 and results['train_eval_blocks'] == 1
-        assert results['train_ceiling_mi'] == pytest.approx(math.log(50))
+        assert results['train_eval_rows'] == 50 and results['n_train_eval_blocks'] == 1
+        assert results['train_mi_ceiling'] == pytest.approx(math.log(50))
 
     def test_full_evaluates_every_training_row_in_blocks(self, caplog):
         with caplog.at_level('INFO', logger='neural_mi'):
             results = self._train(max_eval_rows=50, train_eval_rows='full')
         n_train = 360                                                   # train_fraction 0.9 of 400
-        assert results['train_eval_size'] == n_train
-        assert results['train_eval_blocks'] == math.ceil(n_train / 50)
-        per_block = math.ceil(n_train / results['train_eval_blocks'])
-        assert results['train_ceiling_mi'] == pytest.approx(math.log(per_block))
+        assert results['train_eval_rows'] == n_train
+        assert results['n_train_eval_blocks'] == math.ceil(n_train / 50)
+        per_block = math.ceil(n_train / results['n_train_eval_blocks'])
+        assert results['train_mi_ceiling'] == pytest.approx(math.log(per_block))
         assert 'evaluated on all 360 rows' in caplog.text
 
     def test_unrecognised_string_raises(self):
@@ -153,8 +153,8 @@ class TestHeldOutRows:
         with caplog.at_level('INFO', logger='neural_mi'):
             seen, results, _ = self._held_out_rows(monkeypatch, n_test, test_eval_rows='full', train_eval_rows=150)
         assert len(seen) == 4 and len(seen[0]) == n_test
-        assert results['eval_size'] == n_test and results['test_eval_blocks'] == 2
-        assert results['test_ceiling_mi'] == pytest.approx(math.log(100))
+        assert results['test_eval_rows'] == n_test and results['n_test_eval_blocks'] == 2
+        assert results['test_mi_ceiling'] == pytest.approx(math.log(100))
         assert f'Held-out MI evaluated on all {n_test} rows in 2 blocks' in caplog.text
 
     def test_unrecognised_string_raises(self, monkeypatch):
@@ -169,6 +169,6 @@ def test_full_reaches_run_and_is_reported_per_repeat():
     result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8),
                     training=nmi.Training(max_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False,
                     evaluation=nmi.Evaluation(max_eval_rows=100, train_eval_rows='full', test_eval_rows='full'))
-    run = result.runs.iloc[0]
-    assert run['train_eval_size'] > 100 and run['train_eval_blocks'] == math.ceil(run['train_eval_size'] / 100)
-    assert run['eval_size'] == held_out_rows(600, 0.9) and run['test_eval_blocks'] == 1
+    run = result.repeats.iloc[0]
+    assert run['train_eval_rows'] > 100 and run['n_train_eval_blocks'] == math.ceil(run['train_eval_rows'] / 100)
+    assert run['test_eval_rows'] == held_out_rows(600, 0.9) and run['n_test_eval_blocks'] == 1

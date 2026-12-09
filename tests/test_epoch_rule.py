@@ -238,7 +238,7 @@ class TestTheSettingsReachTheTrainer:
 
     def test_a_setting_changes_the_diagnosis(self):
         result, _ = self._run(resolved_above_noise=1e6)
-        assert set(result.runs['curve_diagnosis']) == {'not_resolved'}
+        assert set(result.repeats['curve_diagnosis']) == {'not_resolved'}
 
 
 class TestTheWarningsAboutTheValueRead:
@@ -323,10 +323,10 @@ class TestTheWarningsAboutTheValueRead:
 
     def test_run_warns_when_the_held_out_rows_do_not_confirm_the_estimate(self):
         result, messages = self._overfit()
-        row = result.runs.iloc[0]
-        assert row['curve_diagnosis'] != 'not_resolved' and row['test_mi'] < 0.5 * row['mi']
+        row = result.repeats.iloc[0]
+        assert row['curve_diagnosis'] != 'not_resolved' and row['test_mi'] < 0.5 * row['estimate']
         gap = [m for m in messages if 'Evaluation(warn_held_out_shortfall_above=0.5)' in m]
-        assert len(gap) == 1 and f"({row['mi']:.4f} bits)" in gap[0]
+        assert len(gap) == 1 and f"({row['estimate']:.4f} bits)" in gap[0]
         _, messages = self._overfit(warn_held_out_shortfall_above=0.7)
         assert not any('warn_held_out_shortfall_above' in m for m in messages)
 
@@ -334,12 +334,12 @@ class TestTheWarningsAboutTheValueRead:
         """With peak_fraction below 1 the estimate is read at an earlier epoch than the peak, and the
         held-out value stated is the curve's at that epoch."""
         result, messages = self._overfit(resolved_above_noise=1e6, peak_fraction=0.5)
-        row = result.runs.iloc[0]
+        row = result.repeats.iloc[0]
         read = int(row['conservative_epoch'])
         assert read < row['best_epoch']
         held = row['test_mi_history'][read]                     # runs reports the curve in bits
         text = next(m for m in messages if m.startswith('The held-out MI curve does not rise'))
-        assert f"the estimate is {row['mi']:.4f} bits and the held-out MI of the same network is {held:.4f}" in text
+        assert f"the estimate is {row['estimate']:.4f} bits and the held-out MI of the same network is {held:.4f}" in text
 
     def test_an_estimate_reported_as_zero_raises_no_ceiling_warning(self):
         import neural_mi as nmi
@@ -352,7 +352,7 @@ class TestTheWarningsAboutTheValueRead:
             result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_zero_start=False),
                             training=nmi.Training(max_epochs=4), show_progress=False, seed=0,
                             evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.0))
-        assert result.runs.iloc[0]['mi'] == 0
+        assert result.repeats.iloc[0]['estimate'] == 0
         assert not any('near its ceiling' in str(w.message) for w in caught)
 
 

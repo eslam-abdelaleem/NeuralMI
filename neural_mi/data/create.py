@@ -42,7 +42,7 @@ class PreparedRows:
     the samples of a continuous window, the categories or the categories times the samples of a
     categorical window, the spike slots or the bins of a spike window. ``window_times`` holds the start of
     each window in the unit of the window, or ``None`` for rows that were passed in built.
-    ``n_windows_built``, ``n_windows_retained`` and ``window_retention`` say how many windows the grid held,
+    ``n_windows_built``, ``n_windows_retained`` and ``retained_window_fraction`` say how many windows the grid held,
     how many of them every stream is valid on and their share. ``plan`` is the row plan itself, and
     ``plan.build()`` gives the dataset that the ``Trainer`` trains on.
     """
@@ -55,7 +55,7 @@ class PreparedRows:
                                     for name, window in rows['windows'].items())
         self._n = len(rows['times'])
         self.window_times = None if plan.route == 'rows' else np.asarray(rows['times'], dtype=float)
-        self.n_windows_built, self.n_windows_retained, self.window_retention = (
+        self.n_windows_built, self.n_windows_retained, self.retained_window_fraction = (
             rows['retention'] or (self._n, self._n, 1.0))
 
     @property

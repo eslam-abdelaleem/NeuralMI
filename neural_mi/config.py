@@ -265,7 +265,7 @@ register_class('Estimator', ('name',), 'estimator')
 class Output:
     """Result units, spectral tracking, embedding returns, the training curve and the saved networks."""
     units: Optional[str] = None                    # 'bits'|'nats'
-    track_embedding_spectrum: Optional[bool] = None  # per-epoch pr_eig/pr_singular/spectrum
+    track_embedding_spectrum: Optional[bool] = None  # per-epoch participation_ratio_eig/participation_ratio_singular/spectrum
     return_embeddings: Optional[bool] = None
     track_embeddings: Optional[Union[bool, float, int, str]] = None
     return_rotated_embeddings: Optional[bool] = None

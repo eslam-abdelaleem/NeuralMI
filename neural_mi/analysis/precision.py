@@ -175,7 +175,7 @@ def run_precision_analysis(
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
     # whatever state the baseline's training left behind.
-    noise_seed = network_seed(setting(base_params, 'random_seed'), base_params.get('run_id', 0), 'corruption')
+    noise_seed = network_seed(setting(base_params, 'random_seed'), base_params.get('repeat_id', 0), 'corruption')
     draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
 
     with torch.no_grad():
@@ -194,7 +194,7 @@ def run_precision_analysis(
                 samples.append(sample)
             results_list.append({'tau': tau, 'train_mi': float(np.mean(mis)),
                                  'train_mi_std': float(np.std(mis)) if noise else float('nan'),
-                                 'eval_size': len(run.estimate_rows)})
+                                 'test_eval_rows': len(run.estimate_rows)})
 
     df = pd.DataFrame(results_list)
 
@@ -221,7 +221,7 @@ def run_precision_analysis(
             f"trained for. The estimator's lower bound is unbounded below there. The "
             f"depth of the fall measures how badly the bound has broken. MI cannot be "
             f"negative. Those values are reported as 0 and the measured ones are kept "
-            f"as mi_raw in result.runs. The threshold crossing lies before that "
+            f"as estimate_raw in result.repeats. The threshold crossing lies before that "
             f"point and is unaffected.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -284,7 +284,7 @@ def _without_baseline(corruption_levels, threshold_fraction, corruption_method: 
     nan = float('nan')
     return {
         'samples': [{'tau': tau, 'mi': nan} for tau in taus],
-        'dataframe': pd.DataFrame({'tau': taus, 'train_mi': nan, 'train_mi_std': nan, 'eval_size': nan}),
+        'dataframe': pd.DataFrame({'tau': taus, 'train_mi': nan, 'train_mi_std': nan, 'test_eval_rows': nan}),
         'details': {
             'baseline_mi': nan,
             'coding_precision': None,
@@ -318,7 +318,7 @@ def check_precision_settings(call) -> None:
 def produce_precision(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_workers):
     """One baseline network for each configuration of the grid, evaluated at every tau."""
     configs, _ = split_grid(grid)
-    config_keys = [k for k in (grid or {}) if k != 'run_id']
+    config_keys = [k for k in (grid or {}) if k != 'repeat_id']
     rows, details = [], {}
     for cid, cfg in enumerate(configs):
         params = with_model_labels(merge_grid_values(base_params, cfg), **cfg)
@@ -333,13 +333,13 @@ def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
     rows = []
     for record in out['samples']:
         value = convert_record({'mi': record['mi']}, to_bits)['mi']
-        row = {'config_id': cid, **values, 'tau': record['tau'], 'mi': value}
+        row = {'config_id': cid, **values, 'tau': record['tau'], 'estimate': value}
         # Past the point where the curve crosses zero the frozen critic's bound
         # has broken. Those values are reported as 0, measured ones kept, and
         # precision.py's warning says so. The threshold is read off the
         # measured curve, and a crossing of a positive threshold is the same
         # either way.
-        _floor_at_zero(row, 'mi')
+        _floor_at_zero(row, 'estimate')
         if 'noise_sample' in record:
             row['noise_sample'] = record['noise_sample']
         rows.append(row)

@@ -25,12 +25,12 @@ from neural_mi.training.epochs import stands_above_zero
 CLEAR_SE = default_of('above_zero_se')
 
 
-def _net(raw, test=0.5, eval_size=1000, nothing=False):
+def _net(raw, test=0.5, test_eval_rows=1000, nothing=False):
     """One network's result as the trainer reports it, in nats: the reported value is 0 when the network
-    learned nothing or its training-side value came out negative, with the measured one in raw_train_mi."""
+    learned nothing or its training-side value came out negative, with the measured one in train_mi_raw."""
     reported = 0.0 if nothing or raw < 0 else raw
-    return {'train_mi': reported, 'raw_train_mi': raw, 'test_mi': test, 'eval_size': eval_size,
-            'all_mi_negative': nothing}
+    return {'train_mi': reported, 'train_mi_raw': raw, 'test_mi': test, 'test_eval_rows': test_eval_rows,
+            'is_all_negative': nothing}
 
 
 # A network whose held-out value stood clearly above zero and whose training-side value then came out
@@ -39,7 +39,7 @@ CONTRADICTING = _net(-0.05, test=1.29)
 # A network that learned nothing, as a term that is zero does.
 NOTHING = _net(0.2, test=-0.01, nothing=True)
 # Both readings within noise of zero: 0.001 nats held out on 100 rows is far inside 3 standard errors.
-WITHIN_NOISE = _net(-0.0002, test=0.001, eval_size=100)
+WITHIN_NOISE = _net(-0.0002, test=0.001, test_eval_rows=100)
 
 
 def _caught(fn, *args, **kwargs):
@@ -189,7 +189,7 @@ class TestInteractionInformation:
         from neural_mi.data.plan import RowPlan, Stream
         plan = RowPlan(OrderedDict((name, Stream(torch.zeros(20, 1, 1))) for name in ('x', 'w', 'y')))
         kind = QUANTITIES['interaction']
-        results = estimate.estimate_terms(plan, kind, {'units': 'nats'}, {'run_id': [0, 1]})
+        results = estimate.estimate_terms(plan, kind, {'units': 'nats'}, {'repeat_id': [0, 1]})
         out, caught = _caught(combine_results, kind, results, warn=True)
         assert out['value'] == pytest.approx(0.8 - 0.1 - 0.2)
         spread = combined_spread(out['per_run'], tuple(term.sign for term in kind.terms))
@@ -215,23 +215,23 @@ class TestRepeatRows:
 
     def test_a_failed_repeat_is_nan_and_names_its_term(self):
         rows = self._rows('conditional', [[_net(1.0), _net(1.2)], [_net(0.4), CONTRADICTING]])
-        assert rows[0]['mi'] == pytest.approx(0.6) and rows[0]['failed_term'] is None
-        assert math.isnan(rows[1]['mi']) and math.isnan(rows[1]['mi_xw_y'])
+        assert rows[0]['estimate'] == pytest.approx(0.6) and rows[0]['failed_term'] is None
+        assert math.isnan(rows[1]['estimate']) and math.isnan(rows[1]['mi_xw_y'])
         assert rows[1]['failed_term'] == 'mi_w_y'
 
     def test_the_reverse_direction_fails_on_its_own(self):
         rows = self._rows('transfer', [[_net(0.5)], [_net(0.1)]], back=[[_net(0.3)], [CONTRADICTING]])
-        assert rows[0]['mi'] == pytest.approx(0.4)
+        assert rows[0]['estimate'] == pytest.approx(0.4)
         assert math.isnan(rows[0]['te_yx']) and math.isnan(rows[0]['directionality_index'])
         assert rows[0]['failed_term'] == 'i_xpast_xfuture'
 
     def test_the_row_counts_the_failed_repeats_and_averages_the_others(self):
-        runs = pd.DataFrame({'config_id': [0, 0, 0], 'mi': [0.6, math.nan, 0.8],
-                             'mi_raw': [0.6, math.nan, 0.8]})
+        runs = pd.DataFrame({'config_id': [0, 0, 0], 'estimate': [0.6, math.nan, 0.8],
+                             'estimate_raw': [0.6, math.nan, 0.8]})
         row = aggregate(runs, ['config_id']).iloc[0]
-        assert row['n_runs'] == 3 and row['n_failed'] == 1 and row['n_zero'] == 0
-        assert row['mi_mean'] == pytest.approx(0.7)
-        assert row['mi_std'] == pytest.approx(np.std([0.6, 0.8], ddof=1))
+        assert row['n_repeats'] == 3 and row['n_failed_repeats'] == 1 and row['n_zero_repeats'] == 0
+        assert row['estimate_mean'] == pytest.approx(0.7)
+        assert row['estimate_std'] == pytest.approx(np.std([0.6, 0.8], ddof=1))
 
 
 class TestRigorousRungs:
@@ -291,7 +291,7 @@ class TestTermsReadTheSameRows:
         settings = dict(window_size=0.5, estimator=nmi.Estimator('ksg'), show_progress=False)
         result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
-        sizes = set(result.details[0]['trainings']['eval_size'])
+        sizes = set(result.details[0]['trainings']['test_eval_rows'])
         assert len(sizes) == 1 and sizes.pop() <= 320
 
     @pytest.mark.parametrize('mode', ['conditional', 'interaction'])
@@ -303,4 +303,4 @@ class TestTermsReadTheSameRows:
         settings = dict(estimator=nmi.Estimator('ksg'), show_progress=False)
         result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
                   else nmi.interaction_information(x, y, w, **settings))
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)

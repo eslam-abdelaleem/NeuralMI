@@ -36,14 +36,14 @@ class TestDropEmptyWindows:
         ds = create_dataset(nmi.Spikes(spikes), window_size=0.5)
         expected = int(20.0 / 0.5)
         assert ds.x_data.shape[0] < expected, "sparse firing should leave silent windows"
-        assert ds.window_retention < 1.0
+        assert ds.retained_window_fraction < 1.0
 
     def test_disabled_keeps_every_window(self):
         spikes = _sparse_spikes()
         kept = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False), window_size=0.5)
         dropped = create_dataset(nmi.Spikes(spikes), window_size=0.5)
         assert kept.x_data.shape[0] > dropped.x_data.shape[0]
-        assert kept.window_retention == pytest.approx(1.0)
+        assert kept.retained_window_fraction == pytest.approx(1.0)
 
     def test_retained_windows_are_contiguous_in_time(self):
         """The point of the flag: offsets need a real time axis.
@@ -86,8 +86,8 @@ class TestReachableThroughRun:
         spikes = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=0)
         other = _sparse_spikes(n_neurons=4, duration=60.0, rate=6.0, seed=1)
         r = nmi.mi(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Spikes(other, drop_empty_windows=False), window_size=0.25, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
-        assert np.isfinite(r.mi_estimate)
-        assert r.get('window_retention') == pytest.approx(1.0)
+        assert np.isfinite(r.estimate)
+        assert r.get('retained_window_fraction') == pytest.approx(1.0)
 
     def test_an_unknown_setting_of_spikes_is_refused(self):
         import neural_mi as nmi
@@ -115,7 +115,7 @@ class TestContinuousRuleIsIndependent:
         values, times = self._gappy_continuous()
         ds = create_dataset(nmi.Spikes(spikes, drop_empty_windows=False), nmi.Continuous(values, timestamps=times), window_size=1.0)
         # Silence on X is retained, so any drop must come from Y's coverage rule.
-        assert ds.window_retention < 1.0
+        assert ds.retained_window_fraction < 1.0
         assert ds.x_data.shape[0] == ds.y_data.shape[0]
 
 
@@ -124,7 +124,7 @@ class TestRetentionReporting:
     def test_retention_attributes_are_always_present(self):
         spikes = _sparse_spikes()
         ds = create_dataset(nmi.Spikes(spikes), window_size=0.5)
-        assert 0.0 <= ds.window_retention <= 1.0
+        assert 0.0 <= ds.retained_window_fraction <= 1.0
         assert ds.n_windows_retained <= ds.n_windows_built
         assert ds.n_windows_retained == ds.x_data.shape[0]
 
@@ -156,7 +156,7 @@ class TestRetentionReporting:
         receives already-windowed tensors and never sees that dataset.
         """
         r = self._estimate() if deferred else self._estimate(use_random_window_offset=False)
-        assert r.get('window_retention') == pytest.approx(1.0)
+        assert r.get('retained_window_fraction') == pytest.approx(1.0)
 
     def test_retention_is_per_task_not_per_run(self):
         """A sweep gets one retention per row, since it genuinely varies.
@@ -169,9 +169,9 @@ class TestRetentionReporting:
         spikes_x = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=1)
         spikes_y = _sparse_spikes(n_neurons=4, duration=120.0, rate=3.0, seed=2)
         r = nmi.mi(nmi.Spikes(spikes_x), nmi.Spikes(spikes_y), sweep_grid={'window_size': [0.05, 0.5]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1), training=nmi.Training(max_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
-        raw = r.runs
-        assert 'window_retention' in raw.columns
-        by_size = raw.groupby('window_size')['window_retention'].first()
+        raw = r.repeats
+        assert 'retained_window_fraction' in raw.columns
+        by_size = raw.groupby('window_size')['retained_window_fraction'].first()
         assert by_size.loc[0.05] < by_size.loc[0.5], (
             "wider windows should retain more, which is exactly why one "
             "run-level number cannot describe the sweep"

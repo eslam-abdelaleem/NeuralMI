@@ -120,4 +120,4 @@ def test_run_shared_encoder_shortcut():
     results = nmi.mi(
         x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_shared_encoder=True), training=_TRAINING,
         n_workers=1)
-    assert isinstance(results.mi_estimate, float)
+    assert isinstance(results.estimate, float)

@@ -3,13 +3,13 @@
 calls, at any n_workers, as documented in run()'s own docstring.
 
 Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
-and the tasks of the gamma ladder (now analysis/ladder.py) built each task's run_id
+and the tasks of the gamma ladder (now analysis/ladder.py) built each task's repeat_id
 with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
-the per-task training seed by hashing that run_id -- so the effective seed
+the per-task training seed by hashing that repeat_id -- so the effective seed
 differed on every single run() invocation regardless of an explicit
 random_seed, even with n_workers=1. Every task now seeds itself from the
 call's seed, its repeat and its role (neural_mi/seeds.py), never from the
-display-only run_id. tests/test_seeds.py checks the rule itself.
+display-only repeat_id. tests/test_seeds.py checks the rule itself.
 """
 import numpy as np
 import neural_mi as nmi
@@ -35,7 +35,7 @@ class TestEstimateModeReproducibility:
 
         def run_once():
             return nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=42, n_workers=1,
-                          show_progress=False).mi_estimate
+                          show_progress=False).estimate
 
         assert run_once() == run_once() == run_once()
 
@@ -45,9 +45,9 @@ class TestEstimateModeReproducibility:
         """
         x, y = _make_data()
         r1 = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=1, n_workers=1,
-                    show_progress=False).mi_estimate
+                    show_progress=False).estimate
         r2 = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=2, n_workers=1,
-                    show_progress=False).mi_estimate
+                    show_progress=False).estimate
         assert r1 != r2
 
 
@@ -59,25 +59,25 @@ class TestSweepModeReproducibility:
         def run_once():
             result = nmi.mi(x, y, n_repeats=3, model=_MODEL, training=_TRAINING,
                             split=_SPLIT, seed=7, n_workers=1, show_progress=False)
-            return result.runs['train_mi'].tolist()
+            return result.repeats['train_mi'].tolist()
 
         assert run_once() == run_once()
 
     def test_sweep_tasks_get_distinct_seeds(self):
-        """Different run_id values within one sweep must not collapse onto
+        """Different repeat_id values within one sweep must not collapse onto
         the same task_seed (that would defeat the point of averaging over
         repeats to estimate variance)."""
         x, y = _make_data()
         result = nmi.mi(x, y, n_repeats=3, model=_MODEL, training=_TRAINING,
                         split=_SPLIT, seed=7, n_workers=1, show_progress=False)
-        train_mis = result.runs['train_mi'].tolist()
+        train_mis = result.repeats['train_mi'].tolist()
         assert len(set(train_mis)) > 1
 
     def test_role_does_not_leak_into_dataframe(self):
         x, y = _make_data()
         result = nmi.mi(x, y, n_repeats=2, model=_MODEL, training=_TRAINING,
                         split=_SPLIT, seed=7, n_workers=1, show_progress=False)
-        assert '_role' not in result.runs.columns
+        assert '_role' not in result.repeats.columns
         assert '_role' not in result.dataframe.columns
 
 
@@ -99,7 +99,7 @@ class TestRigorousModeReproducibility:
         result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
                         rigorous=nmi.Rigorous(n_chunks=range(1, 4), min_fit_points=2), seed=11, n_workers=1,
                         show_progress=False)
-        assert '_role' not in result.runs.columns
+        assert '_role' not in result.repeats.columns
         assert '_role' not in result.dataframe.columns
 
 
@@ -127,8 +127,8 @@ class TestReproducibilityUnderParallelism:
         kw = dict(model=_MODEL, training=_TRAINING,
                   split=_SPLIT, seed=42, show_progress=False,
                   n_repeats=2)
-        serial = nmi.mi(x, y, n_workers=1, **kw).runs['mi'].to_numpy()
-        parallel = nmi.mi(x, y, n_workers=2, **kw).runs['mi'].to_numpy()
+        serial = nmi.mi(x, y, n_workers=1, **kw).repeats['estimate'].to_numpy()
+        parallel = nmi.mi(x, y, n_workers=2, **kw).repeats['estimate'].to_numpy()
         np.testing.assert_allclose(parallel, serial, rtol=self.rtol)
 
     def test_no_reproducibility_warning_is_emitted(self):
@@ -149,7 +149,7 @@ class TestReproducibilityUnderParallelism:
         # dimensionality() has no mi_estimate; its result is the curve over
         # embedding dimensions and the reading, so compare those.
         r1, r2 = nmi.dimensionality(x, y, n_workers=1, **kw), nmi.dimensionality(x, y, n_workers=2, **kw)
-        for col in ('mi_curve', 'mi_best', 'pr_singular_mean'):
+        for col in ('mi_curve', 'mi_best', 'participation_ratio_singular_mean'):
             np.testing.assert_allclose(r2.dataframe[col].to_numpy(), r1.dataframe[col].to_numpy(),
                                        rtol=self.rtol, err_msg=col)
         assert r1.get('dimension_at_most') == r2.get('dimension_at_most')

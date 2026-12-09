@@ -62,9 +62,9 @@ def test_a_configuration_reads_the_same_alone_and_in_a_grid_in_any_order():
     flipped = nmi.mi(x, y, sweep_grid={'embedding_dim': [8, 4]}, **_KW)
 
     def value(result, k):
-        return result.runs.loc[result.runs['embedding_dim'] == k, 'mi'].item()
+        return result.repeats.loc[result.repeats['embedding_dim'] == k, 'estimate'].item()
 
-    assert value(grid, 8) == alone.mi_estimate
+    assert value(grid, 8) == alone.estimate
     assert value(grid, 8) == value(flipped, 8)
     assert value(grid, 4) == value(flipped, 4)
 
@@ -73,7 +73,7 @@ def test_the_step_of_a_window_reads_the_same_in_a_grid_and_alone():
     x, y = _pair(n=800)
     grid = nmi.mi(x, y, window_size=4, sweep_grid={'step_size': [2, 4]}, **_KW)
     alone = nmi.mi(x, y, window_size=4, step_size=4, **_KW)
-    assert grid.runs.loc[grid.runs['step_size'] == 4, 'mi'].item() == alone.mi_estimate
+    assert grid.repeats.loc[grid.repeats['step_size'] == 4, 'estimate'].item() == alone.estimate
 
 
 def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(monkeypatch):
@@ -83,7 +83,7 @@ def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(mo
     nmi.conditional_mi(x, y, given=w, n_repeats=2, **_KW)
     seeds = {}
     for s in seen:
-        seeds.setdefault(s['params']['run_id'], set()).add((s['network'], s['repeat']))
+        seeds.setdefault(s['params']['repeat_id'], set()).add((s['network'], s['repeat']))
     # Two terms per repeat, one pair of seeds between them.
     assert len(seen) == 4 and all(len(pair) == 1 for pair in seeds.values())
     (net0, shift0), = seeds[0]
@@ -98,7 +98,7 @@ def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
     without = [s['network'] for s in seen]
     seen.clear()
     nmi.mi(x, y, lag=[0, 2], n_repeats=2, **_KW)
-    with_run_id = [s['network'] for s in seen if s['params'].get('run_id') == 0]
+    with_run_id = [s['network'] for s in seen if s['params'].get('repeat_id') == 0]
     # Every lag of a repeat starts from the same seeds, whichever way the repeat is named.
     assert len(set(without)) == 1
     assert with_run_id == without

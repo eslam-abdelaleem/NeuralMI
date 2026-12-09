@@ -40,7 +40,7 @@ def animate_training(
     reduction: str = 'pca',
     embedding_labels: Optional[Union[np.ndarray, Dict[str, np.ndarray]]] = None,
     config_id: Optional[int] = None,
-    run_id=None,
+    repeat_id=None,
     ch_x=None,
     ch_y=None,
     split_id=None,
@@ -100,7 +100,7 @@ def animate_training(
         Continuous arrays produce a gradient colour map; integer / string
         arrays produce a discrete palette with a legend.
 
-    config_id, run_id : optional
+    config_id, repeat_id : optional
         The configuration and repeat of the network to animate, needed only
         when the result holds more than one.
     ch_x, ch_y, split_id, embedding_dim : optional
@@ -123,7 +123,7 @@ def animate_training(
     >>> anim = result.animate(output_path='training.gif', fps=8)
 
     >>> # One network of a dimensionality curve
-    >>> anim = result.animate(split_id=0, embedding_dim=4, run_id=0)
+    >>> anim = result.animate(split_id=0, embedding_dim=4, repeat_id=0)
 
     >>> # With embedding labels
     >>> anim = result.animate(
@@ -134,7 +134,7 @@ def animate_training(
     axis = {k: v for k, v in dict(ch_x=ch_x, ch_y=ch_y, split_id=split_id,
                                    embedding_dim=embedding_dim).items() if v is not None}
     # The result names the axes that pick a network in its view (Results._one_network).
-    details = result._one_network(config_id, run_id, what="animate()", **axis)
+    details = result._one_network(config_id, repeat_id, what="animate()", **axis)
 
     # ---- collect history arrays ----
     test_history = list(details.get('test_mi_history', []))
@@ -186,7 +186,7 @@ def animate_training(
         col_spec.append('mi')
     if 'spectral_metrics' in panels and spectral_history:
         col_spec.append('spectral_metrics')
-    if 'spectrum' in panels and spectral_history and 'spectrum' in spectral_history[0]:
+    if 'spectrum' in panels and spectral_history and 'embedding_spectrum' in spectral_history[0]:
         col_spec.append('spectrum')
     if 'embeddings' in panels:
         for _ in range(n_embed_label_keys):
@@ -196,7 +196,7 @@ def animate_training(
         raise ValueError("No panels could be created. Check panels= against what this repeat recorded.")
 
     ncols = len(col_spec)
-    units = setting(result.params, 'units')
+    units = setting(result.settings, 'units')
     figsize = kwargs.pop('figsize', (max(5 * ncols, 6), 4))
 
     # ---- build figure with per-column projections ----
@@ -240,7 +240,7 @@ def animate_training(
     pr_vals: List[float] = []
     if 'spectral_metrics' in col_ax and spectral_history:
         ax_sp = col_ax['spectral_metrics']
-        pr_vals = [float(m.get('pr_singular', np.nan)) for m in spectral_history]
+        pr_vals = [float(m.get('participation_ratio_singular', np.nan)) for m in spectral_history]
         (line_pr,) = ax_sp.plot([], [], color='mediumseagreen', linewidth=1.5,
                                  label='Participation Ratio (Singular)')
         dot_pr = ax_sp.scatter([], [], color='mediumseagreen', zorder=5, s=40)
@@ -249,20 +249,20 @@ def animate_training(
         _pr_hi = max(_valid_pr) if _valid_pr else 1.0
         ax_sp.set_ylim(0, _pr_hi * 1.15)
         ax_sp.set_xlabel('Epoch')
-        ax_sp.set_ylabel('Participation Ratio (pr_singular)')
+        ax_sp.set_ylabel('Participation Ratio (participation_ratio_singular)')
         ax_sp.set_title('Spectral Dimensionality')
         ax_sp.grid(True, alpha=0.3)
 
     # ---- spectrum panel ----
     bar_container = None
-    if 'spectrum' in col_ax and spectral_history and 'spectrum' in spectral_history[0]:
+    if 'spectrum' in col_ax and spectral_history and 'embedding_spectrum' in spectral_history[0]:
         ax_spec = col_ax['spectrum']
-        _first_spec = np.asarray(spectral_history[0]['spectrum'])
+        _first_spec = np.asarray(spectral_history[0]['embedding_spectrum'])
         bar_container = ax_spec.bar(range(len(_first_spec)), _first_spec,
                                      color='mediumpurple', alpha=0.8)
         _spec_max = max(
-            float(np.asarray(m['spectrum']).max())
-            for m in spectral_history if 'spectrum' in m
+            float(np.asarray(m['embedding_spectrum']).max())
+            for m in spectral_history if 'embedding_spectrum' in m
         )
         ax_spec.set_ylim(0, _spec_max * 1.12)
         ax_spec.set_xlabel('Singular value index')
@@ -345,7 +345,7 @@ def animate_training(
 
         # Spectrum panel
         if bar_container is not None and frame < len(spectral_history):
-            spec = spectral_history[frame].get('spectrum')
+            spec = spectral_history[frame].get('embedding_spectrum')
             if spec is not None:
                 spec = np.asarray(spec)
                 for rect, val in zip(bar_container, spec):
@@ -407,10 +407,10 @@ def _auto_panels(details: dict) -> List[str]:
     spectral = details.get('spectral_metrics_history', [])
     if spectral:
         first = spectral[0]
-        if 'spectrum' in first:
+        if 'embedding_spectrum' in first:
             panels.append('spectrum')
         # Always show PR line if it exists (even alongside spectrum)
-        if 'pr_singular' in first or 'pr_eig' in first:
+        if 'participation_ratio_singular' in first or 'participation_ratio_eig' in first:
             panels.append('spectral_metrics')
     if details.get('embedding_history_x'):
         panels.append('embeddings')

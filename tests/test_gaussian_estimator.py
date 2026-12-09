@@ -60,12 +60,12 @@ def test_the_estimate_of_the_oracle_is_its_exact_value(sample, quantity):
                                                        **GAUSSIAN))
         spec = te_spec(2)
         exact = ORACLE.exact(spec['A'], spec['B'], spec['C'])
-    assert result.mi_estimate == pytest.approx(exact, abs=TOLERANCE)
+    assert result.estimate == pytest.approx(exact, abs=TOLERANCE)
 
 
 def test_a_list_of_lags_gives_the_cross_correlation_function_in_bits(sample):
     result = _quietly(lambda: nmi.mi(sample['x'], sample['y'], lag=range(-3, 4), **GAUSSIAN))
-    curve = result.dataframe['mi_mean'].tolist()
+    curve = result.dataframe['estimate_mean'].tolist()
     assert len(curve) == 7 and int(np.argmax(curve)) == 3
 
 
@@ -74,7 +74,7 @@ def test_a_grid_runs_a_trained_and_the_gaussian_estimator_on_the_same_rows(sampl
     result = _quietly(lambda: nmi.mi(x, y, sweep_grid={'estimator': ['smile', 'gaussian']},
                                      training=nmi.Training(max_epochs=2), seed=0, show_progress=False))
     assert result.dataframe['estimator'].tolist() == ['smile', 'gaussian']
-    assert np.isfinite(result.dataframe['mi_mean']).all()
+    assert np.isfinite(result.dataframe['estimate_mean']).all()
 
 
 def test_rows_not_more_numerous_than_their_dimensions_are_refused():
@@ -109,8 +109,8 @@ def test_behind_the_copula_transform_it_reads_a_heavy_tail():
     copula = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32),
                                      preprocessing=nmi.Preprocessing(channel_transform='copula'), **GAUSSIAN))
     raw = _quietly(lambda: nmi.mi(heavy, y[:, None].astype(np.float32), **GAUSSIAN))
-    assert copula.mi_estimate == pytest.approx(exact, abs=0.03)
-    assert raw.mi_estimate < exact - 0.2
+    assert copula.estimate == pytest.approx(exact, abs=0.03)
+    assert raw.estimate < exact - 0.2
 
 
 # The review of phase A ---------------------------------------------------------------------------------------------

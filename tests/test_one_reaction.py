@@ -42,7 +42,7 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
     model = nmi.Model(critic='concat', embedding_dim=8, encoder_y='mlp', use_shared_encoder=True)
     with pytest.warns(UserWarning, match=r"embedding_dim, encoder_y, use_shared_encoder \(critic='concat'"):
         result = nmi.mi(X, Y, model=model, **QUICK)
-    assert result.runs is not None
+    assert result.repeats is not None
 
 
 @pytest.mark.parametrize('asked', [{'output': nmi.Output(return_embeddings=True)},
@@ -59,7 +59,7 @@ def test_a_request_for_embeddings_the_critic_cannot_give_is_refused(asked):
 def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
     concat = _quietly(X, Y, model=nmi.Model(critic='concat'), **QUICK)
     separable = _quietly(X, Y, **QUICK)
-    assert 'pr_eig' in separable.runs.columns and 'pr_eig' not in concat.runs.columns
+    assert 'participation_ratio_eig' in separable.repeats.columns and 'participation_ratio_eig' not in concat.repeats.columns
 
 
 @pytest.mark.parametrize('mode', list(MODE_CONFIGS))
@@ -85,7 +85,7 @@ def test_precision_refuses_repeats_and_an_estimate_runs_them():
     """The table of what each analysis accepts (analysis/modes.py, ANALYSES) refuses with its reason."""
     with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
         nmi.coding_precision(X, Y, corruption_levels=[0.0, 0.01], n_repeats=2, **QUICK)
-    assert len(_quietly(X, Y, n_repeats=2, **QUICK).runs) == 2
+    assert len(_quietly(X, Y, n_repeats=2, **QUICK).repeats) == 2
 
 
 def test_dimensionality_takes_its_repeats_from_its_restarts():

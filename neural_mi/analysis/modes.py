@@ -46,7 +46,7 @@ class Mode:
     produce: Callable[..., Dict[str, Any]]
     # The settings its config gives run(), each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=lambda: dict(_WORKERS))
-    # The axis its producer adds within each configuration (result.params['axis_keys']).
+    # The axis its producer adds within each configuration (result.settings['axis_keys']).
     axis: Tuple[str, ...] = ()
     # Its analysis, whose row of ANALYSES says what it accepts.
     analysis: str = 'estimate'
@@ -207,7 +207,7 @@ class Accepts:
     several_terms: Union[bool, str] = True
     # A grid of configurations.
     grid: Union[bool, str] = True
-    # Repeats, the values of run_id in the grid.
+    # Repeats, the values of repeat_id in the grid.
     repeats: Union[bool, str] = True
     # The rigorous correction.
     rigorous: Union[bool, str] = True

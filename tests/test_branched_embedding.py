@@ -192,7 +192,7 @@ class TestPairOfDifferentLengths:
     def test_a_pair_of_different_lengths_runs(self):
         a, c, y = self._mismatched_data()
         r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, show_progress=False, seed=0)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
         assert 'mi_xw_y' in _components(r) and 'mi_w_y' in _components(r)
 
     @pytest.mark.slow
@@ -200,18 +200,18 @@ class TestPairOfDifferentLengths:
         a, c, y = self._mismatched_data()
         r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, n_workers=2,
                                show_progress=False, n_repeats=2, seed=0)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_rigorous_end_to_end(self):
         np.random.seed(0)
         a, c, y = self._mismatched_data()
         r = nmi.conditional_mi(a, y, given=c, rigorous=Rigorous(n_chunks=range(1, 4)), model=_DB_MODEL,
                                training=_TRAINING, show_progress=False)
-        fit = r.runs.iloc[0]
+        fit = r.repeats.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
         # cannot be extrapolated and reports an unreliable NaN.
         if len(fit['gammas_used']) >= 2:
-            assert np.isfinite(r.mi_estimate)
+            assert np.isfinite(r.estimate)
         else:
             assert not fit['is_reliable']
 
@@ -231,7 +231,7 @@ class TestPairOfDifferentLengths:
                                       augmentation_params={'gaussian_noise': {'std': 0.1},
                                                            'intensity_scale': {}}),
                                show_progress=False, seed=0)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_a_named_quantity_runs_its_permutation_null(self):
         """mi_rate reads the pair (X's window, Y's past), and its null moves X within it."""
@@ -246,7 +246,7 @@ class TestPairOfDifferentLengths:
         r = nmi.conditional_mi(a, y, given=c,
                                model=Model(critic='concat', hidden_dim=16, n_layers=1, use_input_scaling=True),
                                training=Training(max_epochs=2, patience=1), show_progress=False, seed=0)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
 
 class TestQuantitiesShapesAndSweep:
@@ -261,25 +261,25 @@ class TestQuantitiesShapesAndSweep:
     def test_mi_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
         r = nmi.mi_rate(x, y, history_window=3, half_window_x=5, model=_DB_MODEL, training=_TRAINING, show_progress=False)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_instantaneous_exchange_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
         r = nmi.instantaneous_exchange(x, y, history_window=3, model=_DB_MODEL, training=_TRAINING, show_progress=False)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_directed_information_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
         r = nmi.directed_information_rate(source=x, target=y, history_window=3, model=_DB_MODEL, training=_TRAINING,
                                           show_progress=False)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_mi_rate_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
         r = nmi.mi_rate(x, y, history_window=[0, 2, 4], half_window_x=5, model=_DB_MODEL, training=_TRAINING,
                         n_workers=2, show_progress=False)
         assert list(r.dataframe['history_window']) == [0, 2, 4]
-        assert r.dataframe['mi_mean'].notna().all()
+        assert r.dataframe['estimate_mean'].notna().all()
 
     def test_instantaneous_exchange_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
@@ -310,7 +310,7 @@ class TestAccuracyAgainstOracle:
         exact = self._oracle.mi_rate_exact(h, W)
         r = nmi.mi_rate(torch.from_numpy(x), torch.from_numpy(y), history_window=h, half_window_x=W,
                         show_progress=False, seed=0)
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     @pytest.mark.slow
     def test_instantaneous_exchange_accuracy(self):
@@ -319,7 +319,7 @@ class TestAccuracyAgainstOracle:
         exact = self._oracle.inst_exchange_exact(k)
         r = nmi.instantaneous_exchange(torch.from_numpy(x), torch.from_numpy(y), history_window=k,
                                        show_progress=False, seed=0)
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     @pytest.mark.slow
     def test_directed_information_rate_accuracy(self):
@@ -328,7 +328,7 @@ class TestAccuracyAgainstOracle:
         exact = self._oracle.dir_info_rate_exact(k)
         r = nmi.directed_information_rate(source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=k,
                                           show_progress=False, seed=0)
-        assert abs(r.mi_estimate - exact) < 0.15 * exact
+        assert abs(r.estimate - exact) < 0.15 * exact
 
     def test_dir_info_rate_identity_cross_check(self):
         """dir_info_rate == TE(X->Y) + instantaneous_exchange, exact on the
@@ -372,8 +372,8 @@ class TestPairUnderShiftWindows:
             f"I(C;Y)={details['mi_w_y']:.3f}; a large gap suggests the two parts "
             f"of the pair moved apart under use_random_window_offset."
         )
-        assert abs(results.mi_estimate) < 0.3, (
-            f"CMI should be near zero when C=X exactly, got {results.mi_estimate:.3f}"
+        assert abs(results.estimate) < 0.3, (
+            f"CMI should be near zero when C=X exactly, got {results.estimate:.3f}"
         )
 
     def test_rigorous_with_shift_windows_cuts_the_plan(self):

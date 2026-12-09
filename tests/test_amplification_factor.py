@@ -62,7 +62,7 @@ class TestAmplificationFactorReported:
         d = r.dataframe.iloc[0]
         # it must be consistent with the component means it is derived from
         assert d['amplification_factor'] == pytest.approx(
-            (abs(d['mi_xw_y_mean']) + abs(d['mi_w_y_mean'])) / abs(d['mi_mean']))
+            (abs(d['mi_xw_y_mean']) + abs(d['mi_w_y_mean'])) / abs(d['estimate_mean']))
 
     @pytest.mark.slow
     def test_interaction_reports_the_three_term_factor(self):
@@ -71,7 +71,7 @@ class TestAmplificationFactorReported:
         d = r.dataframe.iloc[0]
         assert d['amplification_factor'] == pytest.approx(
             (abs(d['mi_xw_y_mean']) + abs(d['mi_x_y_mean']) + abs(d['mi_w_y_mean']))
-            / abs(d['mi_mean']))
+            / abs(d['estimate_mean']))
 
     @pytest.mark.slow
     def test_warns_when_w_explains_x_away(self):
@@ -214,24 +214,24 @@ class TestQuantitiesThatCannotBeNegative:
     def test_a_negative_repeat_is_reported_as_zero_under_a_positive_mean(self):
         # The averaging step says which repeats produced nothing (test_results.py).
         rows, messages = self._rows('conditional', joint=[0.1, 0.5], marginal=[0.3, 0.2])
-        assert [r['mi'] for r in rows] == [0.0, pytest.approx(0.3)]
-        assert rows[0]['mi_raw'] == pytest.approx(-0.2)
+        assert [r['estimate'] for r in rows] == [0.0, pytest.approx(0.3)]
+        assert rows[0]['estimate_raw'] == pytest.approx(-0.2)
         assert messages == []
 
     def test_a_negative_mean_is_left_to_the_combined_check(self):
         # The check on the combined quantity already said it, with the reason.
         rows, messages = self._rows('conditional', joint=[0.1], marginal=[0.3])
-        assert rows[0]['mi'] == 0.0 and rows[0]['mi_raw'] == pytest.approx(-0.2)
+        assert rows[0]['estimate'] == 0.0 and rows[0]['estimate_raw'] == pytest.approx(-0.2)
         assert messages == []
 
     def test_interaction_information_keeps_its_sign(self):
         rows, messages = self._rows('interaction', joint=[0.1], marginal=[0.3])
-        assert rows[0]['mi'] == pytest.approx(-0.2) and messages == []
+        assert rows[0]['estimate'] == pytest.approx(-0.2) and messages == []
 
     def test_both_directions_of_transfer_entropy(self):
         rows, _ = self._rows('transfer', joint=[0.4], marginal=[0.1], both_directions=True,
                              back=([0.1], [0.3]))
-        assert rows[0]['mi'] == pytest.approx(0.3)
+        assert rows[0]['estimate'] == pytest.approx(0.3)
         assert rows[0]['te_yx'] == 0.0 and rows[0]['te_yx_raw'] == pytest.approx(-0.2)
         assert rows[0]['directionality_index'] == pytest.approx(1.0)
 
@@ -245,10 +245,10 @@ class TestQuantitiesThatCannotBeNegative:
             warnings.simplefilter('always')
             row = _fit_row({'mi_corrected': -0.05, 'mi_error': 0.08}, False, kind)
         if floored:
-            assert row['mi'] == 0.0 and row['mi_raw'] == pytest.approx(-0.05)
+            assert row['estimate'] == 0.0 and row['estimate_raw'] == pytest.approx(-0.05)
             assert len(caught) == 1 and "reported as 0" in str(caught[0].message)
         else:
-            assert row['mi'] == pytest.approx(-0.05) and caught == []
+            assert row['estimate'] == pytest.approx(-0.05) and caught == []
 
     def test_the_combined_check_says_what_is_reported(self):
         from neural_mi.analysis.quantity import warn_combination

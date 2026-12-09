@@ -148,14 +148,14 @@ def test_every_option_of_an_estimator_that_trains_nothing(key):
         warnings.simplefilter('ignore')
         swept = run(estimator=nmi.Estimator(name), sweep_grid={key: values}).dataframe
         for value in values:
-            alone = run(estimator=nmi.Estimator(name, **{key: value})).dataframe['mi_mean'].iloc[0]
-            mine = swept[swept[key].apply(_is(value))]['mi_mean'].iloc[0]
+            alone = run(estimator=nmi.Estimator(name, **{key: value})).dataframe['estimate_mean'].iloc[0]
+            mine = swept[swept[key].apply(_is(value))]['estimate_mean'].iloc[0]
             assert np.isclose(alone, mine, rtol=1e-9, atol=0), (key, value, alone, mine)
 
 
 def _reading(runs):
     row = runs.iloc[0]
-    return float(row['mi']), int(row['best_epoch']), row['curve_diagnosis']
+    return float(row['estimate']), int(row['best_epoch']), row['curve_diagnosis']
 
 
 def _is(value):
@@ -171,13 +171,18 @@ def _same(alone, swept):
     return (np.isclose(alone[0], swept[0], rtol=1e-6, atol=1e-9) and alone[1:] == swept[1:])
 
 
+# Settings whose column in a result holds their resolved value: the number of rows that an evaluation scored. A
+# configuration of the grid is then found by its config_id, which follows the order of the values.
+RESOLVED = {'test_eval_rows', 'train_eval_rows'}
+
+
 @pytest.mark.parametrize('key', [k for k in BASE_PARAMS_SCHEMA if k not in NOT_SWEPT])
 def test_every_setting_a_grid_accepts(key):
     values, context = _alternatives(key), CONTEXT.get(key, {})
-    swept = _run(key, ..., context, grid={key: values}).runs
-    for value in values:
-        alone = _reading(_run(key, value, context).runs)
-        mine = swept[swept[key].apply(_is(value))]
+    swept = _run(key, ..., context, grid={key: values}).repeats
+    for i, value in enumerate(values):
+        alone = _reading(_run(key, value, context).repeats)
+        mine = swept[swept['config_id'] == i] if key in RESOLVED else swept[swept[key].apply(_is(value))]
         assert _same(alone, _reading(mine)), (key, value, alone, _reading(mine))
 
 
@@ -218,11 +223,11 @@ def test_preparation_settings_in_every_path(path, key, values):
     base = _with(SMALL, **{key: values[-1]})
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        swept = PATHS[path](base, grid={key: values}).runs
+        swept = PATHS[path](base, grid={key: values}).repeats
         for value in values:
-            alone = PATHS[path](_with(SMALL, **{key: value})).runs
-            assert np.isclose(float(alone['mi'].iloc[0]),
-                              float(swept[swept[key].apply(_is(value))]['mi'].iloc[0]), rtol=1e-6), (path, key, value)
+            alone = PATHS[path](_with(SMALL, **{key: value})).repeats
+            assert np.isclose(float(alone['estimate'].iloc[0]),
+                              float(swept[swept[key].apply(_is(value))]['estimate'].iloc[0]), rtol=1e-6), (path, key, value)
 
 
 def test_preparation_settings_are_settings_of_one_config():

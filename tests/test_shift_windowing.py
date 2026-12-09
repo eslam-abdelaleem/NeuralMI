@@ -122,7 +122,7 @@ def test_a_step_fraction_reaches_the_shift_path():
             show_progress=False, n_workers=1, seed=0,
         )
         assert result.get('row_step') == 5
-        counts[shift] = result.get('train_eval_size')
+        counts[shift] = result.get('train_eval_rows')
     assert abs(counts[True] - counts[False]) <= 5
 
 

@@ -160,13 +160,13 @@ class TestThroughTheCalls:
         result = nmi.mi(x, x + np.random.default_rng(13).standard_normal((300, 2)),
                         estimator=nmi.Estimator('ksg'), preprocessing=nmi.Preprocessing(channel_transform='copula'),
                         show_progress=False)
-        assert result.params['preprocessing'] == {'channel': 'copula'}
+        assert result.settings['preprocessing'] == {'channel': 'copula'}
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
         result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_window_x=1, estimator=nmi.Estimator('ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time_transform='ar'))
-        assert result.params['preprocessing'] == {'time': 'ar'}
+        assert result.settings['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
         _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator('ksg'), show_progress=False,
                               preprocessing=nmi.Preprocessing(time_transform='ar'))
@@ -176,7 +176,7 @@ class TestThroughTheCalls:
         x, y = _ar2(seed=3), _ar2(seed=4)
         result, messages = _caught(nmi.transfer_entropy, source=x, target=y, history_window=2, estimator=nmi.Estimator('ksg'),
                                    show_progress=False, preprocessing=nmi.Preprocessing(time_transform='ar'))
-        assert result.params['preprocessing'] == {'time': 'ar'}
+        assert result.settings['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m for m in messages)
 
 
@@ -320,7 +320,7 @@ class TestTheCheckSettings:
         _, plain = _caught(nmi.mi, x, x, **kwargs)
         result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(warn_scale_factor_above=100), **kwargs)
         assert any('typical scale' in m for m in plain) and not any('typical scale' in m for m in wide)
-        assert not result.params.get('preprocessing')
+        assert not result.settings.get('preprocessing')
 
     def test_a_named_quantity_passes_them_to_both_checks(self):
         x = (np.random.default_rng(23).standard_normal((400, 1)) * 30).astype(np.float32)

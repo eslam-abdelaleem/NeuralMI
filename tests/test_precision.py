@@ -422,7 +422,7 @@ def test_a_baseline_that_fails_to_train_leaves_its_configuration_without_a_curve
                                       show_progress=False)
     assert any('failed to train' in str(w.message) and 'the test stops this network' in str(w.message)
                for w in caught)
-    assert result.dataframe['mi_mean'].isna().all()
+    assert result.dataframe['estimate_mean'].isna().all()
     assert result.details[0]['training_error'] == "Training aborted: the test stops this network."
 
 
@@ -438,4 +438,4 @@ def test_every_tau_scores_the_rows_behind_the_reported_estimate():
                                   training=nmi.Training(max_epochs=2, batch_size=64), n_workers=1,
                                   show_progress=False, seed=0, evaluation=nmi.Evaluation(max_eval_rows=100))
     baseline = result.details[0]['baseline_mi']
-    assert result.dataframe['mi_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)
+    assert result.dataframe['estimate_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)

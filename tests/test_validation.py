@@ -41,7 +41,7 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
     result = nmi.mi(x, x + rng.standard_normal((200, 2)).astype(np.float32),
                     model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(max_epochs=1),
                     show_progress=False, verbose=False)
-    assert len(result.runs) == 1
+    assert len(result.repeats) == 1
 
 def test_data_validator_spike_data_errors():
     with pytest.raises(TypeError, match="must be a non-empty list"):
@@ -141,7 +141,7 @@ def test_run_applies_defaults(small_data, caplog):
         result = nmi.mi(x, y, training=nmi.Training(max_epochs=2, batch_size=16), verbose=True, n_workers=1)
     assert "Parameter 'n_layers' not specified. Defaulting to 2" in caplog.text
     assert "Parameter 'embedding_dim' not specified. Defaulting to 64" in caplog.text
-    assert result.mi_estimate is not None
+    assert result.estimate is not None
 
 
 def test_run_defaults_logging_suppressed_if_not_verbose(small_data, caplog):
@@ -160,7 +160,7 @@ def test_run_preserves_optimizer_params(small_data):
         training=Training(max_epochs=1, batch_size=16,
                                 optimizer_params={'weight_decay': 1e-2}),
         n_workers=1)
-    assert result.params['base_params']['optimizer_params'] == {'weight_decay': 1e-2}
+    assert result.settings['base_params']['optimizer_params'] == {'weight_decay': 1e-2}
 
 
 def test_run_preserves_the_options_of_the_estimator(small_data):
@@ -168,7 +168,7 @@ def test_run_preserves_the_options_of_the_estimator(small_data):
     result = nmi.mi(
         x, y, estimator=Estimator('smile', clip=5.0),
         training=Training(max_epochs=1, batch_size=16), n_workers=1)
-    assert result.params['base_params']['clip'] == 5.0
+    assert result.settings['base_params']['clip'] == 5.0
 
 
 def test_run_preserves_scheduler_params(small_data):
@@ -178,7 +178,7 @@ def test_run_preserves_scheduler_params(small_data):
         training=Training(max_epochs=1, batch_size=16,
                                 scheduler='step', scheduler_params={'gamma': 0.5}),
         n_workers=1)
-    assert result.params['base_params']['scheduler_params'] == {'gamma': 0.5}
+    assert result.settings['base_params']['scheduler_params'] == {'gamma': 0.5}
 
 
 def test_run_rejects_bool_for_int_param(small_data):

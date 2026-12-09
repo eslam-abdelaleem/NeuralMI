@@ -74,8 +74,8 @@ def test_the_storage_of_white_noise_with_ten_holes_is_near_zero():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         result = nmi.active_information_storage(nmi.Continuous(white[keep], timestamps=t), history_window=3, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
-    assert abs(float(result.dataframe['mi_mean'].iloc[0])) < 0.02
-    assert int(result.runs['eval_size'].iloc[0]) == 17967
+    assert abs(float(result.dataframe['estimate_mean'].iloc[0])) < 0.02
+    assert int(result.repeats['test_eval_rows'].iloc[0]) == 17967
 
 
 def test_a_stream_half_a_period_late_gives_one_sample_to_each_row():

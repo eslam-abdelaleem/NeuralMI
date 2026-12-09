@@ -26,7 +26,7 @@ def capture_engine(monkeypatch):
     def fake(call):
         seen['call'] = call
         answer = _Answer("ENGINE_CALLED")
-        answer.params = {}
+        answer.settings = {}
         return answer
 
     monkeypatch.setattr(engine, '_run', fake)
@@ -101,7 +101,7 @@ def test_end_to_end_estimate_runs():
     res = nmi.mi(
         x, y, split=Split(split_method='random'), model=Model(embedding_dim=8, hidden_dim=32),
         training=Training(max_epochs=5, batch_size=64), seed=0, show_progress=False)
-    assert np.isfinite(res.mi_estimate)
+    assert np.isfinite(res.estimate)
 
 
 # ---------------------------------------------------------------------------

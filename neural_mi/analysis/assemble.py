@@ -9,7 +9,7 @@ assembling repeat rows into a :class:`~neural_mi.results.Results`.
 
 A repeat row is a plain dict carrying ``config_id``, the grid keys of its
 configuration, the mode's axis keys (``lag``, ``tau``, ``ch_x``/``ch_y``), a
-repeat index (``run_id``), the repeat's value of the quantity
+repeat index (``repeat_id``), the repeat's value of the quantity
 under ``mi``, and whatever per-repeat diagnostics the mode reports.
 """
 import math
@@ -29,31 +29,31 @@ from neural_mi.results import Results
 # carries these as columns of ``runs``; a multi-network repeat keeps them per
 # network under ``details[config_id]['trainings']``.
 NETWORK_KEYS: Tuple[str, ...] = (
-    'train_mi', 'test_mi', 'raw_train_mi', 'best_epoch', 'peak_epoch', 'curve_diagnosis',
-    'band_first_epoch', 'band_last_epoch', 'band_low', 'band_high', 'conservative_epoch', 'train_mi_at_peak', 'all_mi_negative',
-    'eval_size', 'test_eval_blocks', 'train_eval_size', 'train_eval_blocks', 'test_ceiling_mi', 'train_ceiling_mi',
-    'test_saturation', 'train_saturation', 'test_trace_saturated_fraction',
-    'pr_eig', 'pr_singular', 'spectrum', 'decoder_recon_loss',
-    'window_retention', 'n_windows_built', 'n_windows_retained',
+    'train_mi', 'test_mi', 'train_mi_raw', 'best_epoch', 'peak_epoch', 'curve_diagnosis',
+    'band_first_epoch', 'band_last_epoch', 'band_train_mi_low', 'band_train_mi_high', 'conservative_epoch', 'train_mi_at_peak', 'is_all_negative',
+    'test_eval_rows', 'n_test_eval_blocks', 'train_eval_rows', 'n_train_eval_blocks', 'test_mi_ceiling', 'train_mi_ceiling',
+    'test_ceiling_fraction', 'train_ceiling_fraction', 'saturated_epoch_fraction',
+    'participation_ratio_eig', 'participation_ratio_singular', 'embedding_spectrum', 'decoder_recon_loss',
+    'retained_window_fraction', 'n_windows_built', 'n_windows_retained',
     'row_step', 'row_span', 'model_path', 'device', 'training_error',
     'test_mi_history', 'train_mi_history', 'spectral_metrics_history',
 )
 
 # Per-network outputs too large or too structured for a table column: every
 # key starting with one of these prefixes. They are kept per repeat under
-# ``details[config_id]['embeddings'][run_id]``. The prefixes are specific enough
+# ``details[config_id]['embeddings'][repeat_id]``. The prefixes are specific enough
 # to leave out model settings such as ``embedding_dim``.
 EMBEDDING_PREFIXES: Tuple[str, ...] = ('embeddings_', 'embedding_history', 'embedding_rotation',
                                        'embedding_track')
 
-REPEAT_KEYS: Tuple[str, ...] = ('run_id', 'noise_sample')
+REPEAT_KEYS: Tuple[str, ...] = ('repeat_id', 'noise_sample')
 
 # Values a network or a combine step reports in nats, converted once when the
 # caller asked for bits. Ceilings arrive already in the requested units, and
 # saturations and participation ratios have none.
 # The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
 MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
-    'mi', 'mi_raw', 'train_mi', 'test_mi', 'raw_train_mi', 'train_mi_at_peak', 'band_low', 'band_high',
+    'estimate', 'estimate_raw', 'train_mi', 'test_mi', 'train_mi_raw', 'train_mi_at_peak', 'band_train_mi_low', 'band_train_mi_high',
     'mi_error', 'mi_error_pred', 'slope', 'te_yx', 'te_yx_raw', 'te_yx_error',
     *(term.key for kind in QUANTITIES.values() for term in kind.terms),
 )))
@@ -84,20 +84,20 @@ def single_network_rows(task_results: List[Dict[str, Any]], sweep_grid: Optional
     Returns ``(rows, details, config_keys)``. Each row carries the network's
     measurements, with ``mi`` its training-side estimate (0 when its test MI
     never rose above zero). Embeddings, when requested, go to
-    ``details[config_id]['embeddings'][run_id]``, or under
-    ``(*axis values, run_id)`` for a mode with an axis, so that every lag keeps
+    ``details[config_id]['embeddings'][repeat_id]``, or under
+    ``(*axis values, repeat_id)`` for a mode with an axis, so that every lag keeps
     its own.
     """
     config_keys, configs, find = config_lookup(sweep_grid)
-    has_run_id = 'run_id' in (sweep_grid or {})
+    has_run_id = 'repeat_id' in (sweep_grid or {})
     rows, details = [], {i: {} for i in range(len(configs))}
     for result in task_results:
         cid = find(result)
-        rid = result.get('run_id', 0) if has_run_id else 0
+        rid = result.get('repeat_id', 0) if has_run_id else 0
         values = convert_record(network_values(result), to_bits)
-        mi = 0.0 if result.get('all_mi_negative') else values.get('train_mi')
+        mi = 0.0 if result.get('is_all_negative') else values.get('train_mi')
         row = {'config_id': cid, **{k: result.get(k) for k in config_keys},
-               **{k: result.get(k) for k in axis}, 'run_id': rid, 'mi': mi, **values}
+               **{k: result.get(k) for k in axis}, 'repeat_id': rid, 'estimate': mi, **values}
         rows.append(row)
         embeddings = embedding_values(result)
         if embeddings:
@@ -116,30 +116,30 @@ def embedding_values(task_result: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in task_result.items() if k.startswith(EMBEDDING_PREFIXES)}
 
 
-def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'mi',
+def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'estimate',
               mean_cols: Iterable[str] = (), first_cols: Iterable[str] = (),
               counted: Optional[Mapping[str, str]] = None) -> pd.DataFrame:
-    """One row per group: ``mi_mean``, ``mi_std``, ``n_runs``, ``n_zero``, ``n_failed`` and column means.
+    """One row per group: ``estimate_mean``, ``estimate_std``, ``n_repeats``, ``n_zero_repeats``, ``n_failed_repeats`` and column means.
 
-    A repeat that carries its measured value in ``mi_raw`` (a difference of
+    A repeat that carries its measured value in ``estimate_raw`` (a difference of
     networks, a rigorous fit) is a measurement whatever its sign, and a
-    negative one is part of the spread of a small value: ``mi_mean`` is the
+    negative one is part of the spread of a small value: ``estimate_mean`` is the
     mean of every repeat's measured value, reported as 0 when it is negative
-    and kept in ``mi_raw_mean``, and ``mi_std`` is their spread. Any column in
+    and kept in ``estimate_raw_mean``, and ``estimate_std`` is their spread. Any column in
     ``mean_cols`` with a ``_raw`` companion is averaged the same way. A single
     network's repeat reported as 0 produced nothing (it learned nothing that
     generalises): the means and spreads use the repeats that produced a value,
-    ``n_zero`` counts the others, and a group whose repeats all produced
-    nothing reports 0. ``mi_std`` is the sample standard deviation across the
+    ``n_zero_repeats`` counts the others, and a group whose repeats all produced
+    nothing reports 0. ``estimate_std`` is the sample standard deviation across the
     repeats used and is NaN below two, never 0. ``mean_cols`` are averaged into
     ``<col>_mean`` the same way;
-    ``first_cols`` are constant within a group and copied. ``n_runs`` counts
-    every repeat, and ``n_failed`` those that could not produce a number (NaN),
+    ``first_cols`` are constant within a group and copied. ``n_repeats`` counts
+    every repeat, and ``n_failed_repeats`` those that could not produce a number (NaN),
     such as a repeat of a difference in which a term failed
     (:func:`neural_mi.analysis.quantity.combine_terms`). They are left out of
     every mean and spread.
     ``counted`` maps a column of ``mean_cols`` to the key under which the
-    repeats without a value in it (NaN) are counted, as ``n_failed`` counts
+    repeats without a value in it (NaN) are counted, as ``n_failed_repeats`` counts
     those of the value: ``n_failed_repeats_reverse`` for the reverse direction
     of transfer entropy (``te_yx``).
     Grid values that pandas cannot group on (dicts) are grouped by a hashable
@@ -148,7 +148,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
     mean_cols = [c for c in mean_cols if c in runs.columns]
     first_cols = [c for c in first_cols if c in runs.columns and c not in group_cols]
     if runs.empty:
-        cols = (list(group_cols) + ['mi_mean', 'mi_std', 'n_runs', 'n_zero', 'n_failed']
+        cols = (list(group_cols) + ['estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats']
                 + [f'{c}_mean' for c in mean_cols] + first_cols)
         return pd.DataFrame(columns=cols)
 
@@ -160,7 +160,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
         keyed[col] = key
     key_cols = [keyed[c] for c in group_cols]
 
-    measured = 'mi_raw' in work.columns
+    measured = 'estimate_raw' in work.columns
     rows, zero_groups = [], []
     grouper = key_cols[0] if len(key_cols) == 1 else key_cols
     for _, group in work.groupby(grouper, sort=False, dropna=False):
@@ -170,28 +170,28 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'm
                                           errors='coerce').isna().sum())
                   for col, key in (counted or {}).items() if col in group.columns}
         if measured:
-            values, n_zero = pd.to_numeric(group['mi_raw'], errors='coerce'), 0
-            n_failed = int(values.isna().sum())
+            values, n_zero_repeats = pd.to_numeric(group['estimate_raw'], errors='coerce'), 0
+            n_failed_repeats = int(values.isna().sum())
         else:
             values = pd.to_numeric(group[value_col], errors='coerce')
             n = int(values.notna().sum())
-            n_failed = n_rows - n
-            n_zero = int((values == 0).sum())
-            if n_zero < n:
+            n_failed_repeats = n_rows - n
+            n_zero_repeats = int((values == 0).sum())
+            if n_zero_repeats < n:
                 used = values.notna() & (values != 0)
                 group, values = group[used.values], values[used.values]
-            if n >= 2 and n_zero:
-                zero_groups.append((n_zero, n))
+            if n >= 2 and n_zero_repeats:
+                zero_groups.append((n_zero_repeats, n))
         row = {col: group[col].iloc[0] for col in group_cols}
         n_used = int(values.notna().sum())
         mean = float(values.mean()) if n_used else math.nan
-        row['mi_mean'] = max(mean, 0.0) if measured and n_used else mean
+        row['estimate_mean'] = max(mean, 0.0) if measured and n_used else mean
         if measured:
-            row['mi_raw_mean'] = mean
-        row['mi_std'] = float(values.std(ddof=1)) if n_used >= 2 else math.nan
-        row['n_runs'] = n_rows
-        row['n_zero'] = n_zero
-        row['n_failed'] = n_failed
+            row['estimate_raw_mean'] = mean
+        row['estimate_std'] = float(values.std(ddof=1)) if n_used >= 2 else math.nan
+        row['n_repeats'] = n_rows
+        row['n_zero_repeats'] = n_zero_repeats
+        row['n_failed_repeats'] = n_failed_repeats
         row.update(counts)
         for col in mean_cols:
             raw = f'{col}_raw' in group.columns
@@ -209,26 +209,26 @@ def _warn_zero_repeats(zero_groups: List[Tuple[int, int]]) -> None:
     """Say once per result which repeats produced nothing and were left out."""
     if not zero_groups:
         return
-    n_zero = sum(z for z, _ in zero_groups)
+    n_zero_repeats = sum(z for z, _ in zero_groups)
     n_all = sum(n for _, n in zero_groups)
     all_zero = sum(1 for z, n in zero_groups if z == n)
     reading = (f"{all_zero} row(s) had no repeat that produced a value and report 0. "
                if all_zero else "")
     if len(zero_groups) == 1:
         warnings.warn(
-            f"{n_zero} of {n_all} repeats produced nothing (reported as 0) and are left out of "
-            f"mi_mean and mi_std. {reading}A repeat that produced nothing among clearly positive "
+            f"{n_zero_repeats} of {n_all} repeats produced nothing (reported as 0) and are left out of "
+            f"estimate_mean and estimate_std. {reading}A repeat that produced nothing among clearly positive "
             f"ones is most likely a failed run. When every repeat is near zero, the quantity "
-            f"itself may be near zero. result.runs keeps every repeat.",
+            f"itself may be near zero. result.repeats keeps every repeat.",
             UserWarning, stacklevel=user_stacklevel(),
         )
     else:
         warnings.warn(
-            f"{len(zero_groups)} rows of dataframe hold {n_zero} of their {n_all} repeats that "
-            f"produced nothing (reported as 0). Those repeats are left out of mi_mean and "
-            f"mi_std. n_zero counts them in each row. {reading}A repeat that produced "
+            f"{len(zero_groups)} rows of dataframe hold {n_zero_repeats} of their {n_all} repeats that "
+            f"produced nothing (reported as 0). Those repeats are left out of estimate_mean and "
+            f"estimate_std. n_zero_repeats counts them in each row. {reading}A repeat that produced "
             f"nothing among clearly positive ones is most likely a failed run. When every "
-            f"repeat is near zero, the quantity itself may be near zero. result.runs keeps "
+            f"repeat is near zero, the quantity itself may be near zero. result.repeats keeps "
             f"every repeat.",
             UserWarning, stacklevel=user_stacklevel(),
         )
@@ -290,7 +290,7 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
             runs[col] = runs[col].map(lambda v: tuple(v) if isinstance(v, list) else v)
     ordered = ['config_id', *config_keys, *axis_keys]
     repeat = [k for k in REPEAT_KEYS if k in runs.columns]
-    lead = [c for c in ordered + repeat + ['mi'] if c in runs.columns]
+    lead = [c for c in ordered + repeat + ['estimate'] if c in runs.columns]
     if not runs.empty:
         runs = runs[lead + [c for c in runs.columns if c not in lead]]
         runs = runs.sort_values(['config_id'], kind='stable').reset_index(drop=True)
@@ -318,11 +318,11 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
             except (TypeError, ValueError):
                 pass
 
-    mi_estimate = float(dataframe['mi_mean'].iloc[0]) if len(dataframe) == 1 else None
+    mi_estimate = float(dataframe['estimate_mean'].iloc[0]) if len(dataframe) == 1 else None
     if mi_estimate is not None and math.isnan(mi_estimate):
         mi_estimate = None
-    return Results(params=params, mi_estimate=mi_estimate,
-                   dataframe=dataframe, runs=runs.reset_index(drop=True),
+    return Results(settings=params, estimate=mi_estimate,
+                   dataframe=dataframe, repeats=runs.reset_index(drop=True),
                    details={int(k): v for k, v in (details or {}).items()}, view=shown_as(view or {}, dataframe))
 
 
@@ -350,8 +350,8 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
         inner_grid = {k: v for k, v in (sweep_grid or {}).items() if k not in fixed}
         inner_configs, _ = split_grid(inner_grid)
         remap = {cid: find({**fixed, **cfg}) for cid, cfg in enumerate(inner_configs)}
-        axis_keys = list(part.params.get('axis_keys') or [])
-        for table, out in ((part.runs, runs_parts), (part.dataframe, frames)):
+        axis_keys = list(part.settings.get('axis_keys') or [])
+        for table, out in ((part.repeats, runs_parts), (part.dataframe, frames)):
             table = table.copy()
             for key, value in fixed.items():
                 table[key] = [value] * len(table)
@@ -377,9 +377,9 @@ def merge_results(parts, sweep_grid: Dict[str, Sequence], params: Dict[str, Any]
     merged_params['config_keys'] = list(config_keys)
     merged_params['axis_keys'] = axis_keys
     mi_estimate = None
-    if len(dataframe) == 1 and not math.isnan(float(dataframe['mi_mean'].iloc[0])):
-        mi_estimate = float(dataframe['mi_mean'].iloc[0])
+    if len(dataframe) == 1 and not math.isnan(float(dataframe['estimate_mean'].iloc[0])):
+        mi_estimate = float(dataframe['estimate_mean'].iloc[0])
     # Every part ran the same analysis of the same quantity, so the first part's view describes the whole.
     view = dict(parts[0][1].view) if parts else {}
-    return Results(params=merged_params, mi_estimate=mi_estimate,
-                   dataframe=dataframe, runs=runs, details=details, view=shown_as(view, dataframe))
+    return Results(settings=merged_params, estimate=mi_estimate,
+                   dataframe=dataframe, repeats=runs, details=details, view=shown_as(view, dataframe))

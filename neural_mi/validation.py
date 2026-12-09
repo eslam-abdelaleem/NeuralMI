@@ -367,7 +367,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     if not sweep_grid:
         return
     refuse(mode, 'grid', 'sweep_grid', function=function)
-    if 'run_id' in sweep_grid:
+    if 'repeat_id' in sweep_grid:
         refuse(mode, 'repeats', 'n_repeats', function=function)
     for key, through in spec.sets_itself.items():
         if key in sweep_grid:
@@ -378,7 +378,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
     mode_keys = set(spec.settings) - {'n_workers'}
     for key in sweep_grid or {}:
         # A window of the call's quantity changes its rows, and each value runs a preparation of its own.
-        if key == 'run_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
+        if key == 'repeat_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
             continue
         if key in _CALL_LEVEL_CHECKS:
             raise ValueError(

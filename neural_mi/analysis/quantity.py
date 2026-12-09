@@ -43,7 +43,7 @@ from neural_mi.units import mi_report_units
 class Term:
     """One estimate I(X side; Y side) of a quantity.
 
-    ``key`` is its column in ``result.runs``. ``sign`` is its sign in the combination. ``x`` names the streams
+    ``key`` is its column in ``result.repeats``. ``sign`` is its sign in the combination. ``x`` names the streams
     of the row plan on its X side, in the order in which the network reads them. ``y`` names the stream on its
     Y side. ``label`` names the term in messages, and a figure shows it as ``I(label)``. Two terms with the same
     key, sign and streams are the same estimate, whatever their labels.
@@ -379,7 +379,7 @@ def amplification_factor(components: Sequence[float], result: float) -> float:
 
 def warn_combination(quantity_name: str, result: float, joint: tuple, marginals: Sequence[tuple],
                      base_params: Dict[str, Any], *, signed: bool = False,
-                     raw_key: str = 'mi_raw') -> None:
+                     raw_key: str = 'estimate_raw') -> None:
     """Warn when a quantity combined from MI estimates cannot be read as it stands.
 
     ``joint`` and each of ``marginals`` are ``(label, value, key)``: the term's
@@ -402,7 +402,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             warnings.warn(
                 f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
                 f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.runs. With estimator='{name}' it is a single "
+                f"is kept as {raw_key} in result.repeats. With estimator='{name}' it is a single "
                 f"conditional estimate. A negative estimate is a value near zero that the estimator's "
                 f"bias and spread have moved below zero.",
                 CombinationWarning, stacklevel=user_stacklevel(),
@@ -424,7 +424,7 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             reading = (f"The two are close enough (error-amplification factor {pair_amp:.0f}x) "
                        f"for an error of about {100.0 / pair_amp:.2g}% in either one to flip the "
                        f"order. The true difference between them is most likely near zero. More "
-                       f"repeats (a longer sweep_grid run_id range) or more data narrow it.")
+                       f"repeats (a longer sweep_grid repeat_id range) or more data narrow it.")
         else:
             reading = (f"At this error-amplification factor ({pair_amp:.1f}x) flipping the order "
                        f"takes an error of more than {100.0 / pair_amp:.2g}% in a component. One "
@@ -435,15 +435,15 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             warnings.warn(
                 f"The components of {quantity_name} ({result * _scale:.4f} {_units}) are in an "
                 f"impossible order. {order} {reading} The component estimates are in "
-                f"result.runs ({keys}).",
+                f"result.repeats ({keys}).",
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
         else:
             warnings.warn(
                 f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
                 f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.runs. {order} {reading} The component estimates "
-                f"are in result.runs ({keys}).",
+                f"is kept as {raw_key} in result.repeats. {order} {reading} The component estimates "
+                f"are in result.repeats ({keys}).",
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
         return
@@ -538,15 +538,15 @@ def term_values(results: Sequence[Dict[str, Any]]) -> Tuple[List[float], List[st
     values, states = [], []
     for result in results:
         value = result.get('train_mi')
-        raw = result.get('raw_train_mi')
+        raw = result.get('train_mi_raw')
         if value is None or (isinstance(value, float) and math.isnan(value)):
             values.append(math.nan)
             states.append('failed')
-        elif result.get('all_mi_negative'):
+        elif result.get('is_all_negative'):
             values.append(float(value))
             states.append('nothing')
         elif raw is not None and raw < 0:
-            learned = stands_above_zero(result.get('test_mi'), result.get('eval_size'), setting(result, 'above_zero_se'))
+            learned = stands_above_zero(result.get('test_mi'), result.get('test_eval_rows'), setting(result, 'above_zero_se'))
             values.append(math.nan if learned else float(value))
             states.append('failed' if learned else 'nothing')
         else:
@@ -631,11 +631,11 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
     labels = {key: label for label, key, _, _ in terms}
     if warn and len(used) < n:
         warnings.warn(
-            f"{quantity_name}: {n - len(used)} of {n} repeats are left out of mi_mean and mi_std "
+            f"{quantity_name}: {n - len(used)} of {n} repeats are left out of estimate_mean and estimate_std "
             f"because a term came out negative on its training rows while its held-out value stood "
             f"clearly above zero ({_term_counts(failed_keys, labels)}). The two values of that "
             f"network contradict each other, so its repeat has no value. Those repeats are NaN in "
-            f"result.runs, where failed_term names the term, and each network's values are in "
+            f"result.repeats, where failed_term names the term, and each network's values are in "
             f"details[config_id]['trainings']. The usual causes are too few epochs or samples. Data far "
             f"from unit scale can also cause it when the encoders do not scale their input.",
             CombinationWarning, stacklevel=user_stacklevel(),

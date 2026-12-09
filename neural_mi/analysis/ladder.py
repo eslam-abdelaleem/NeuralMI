@@ -406,7 +406,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
         the only diagnostic the library has for it. gamma=1 has a single chunk, so its spread is always 0.0/NaN
         (not a real signal, just nothing to compare).
 
-    Ceiling / saturation : each chunk has its own train_eval_size and
+    Ceiling / saturation : each chunk has its own train_eval_rows and
         therefore its own ceiling; the deepest gammas have the smallest
         chunks (lowest ceilings) while most influencing the fitted slope.
         Warns by name when the gammas actually used in the fit are, on
@@ -420,15 +420,15 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
         'per_gamma_ceiling_mi': {},
         'per_gamma_saturation': {},
     }
-    has_ceiling_cols = 'train_ceiling_mi' in group.columns and 'train_saturation' in group.columns
+    has_ceiling_cols = 'train_mi_ceiling' in group.columns and 'train_ceiling_fraction' in group.columns
     saturated_gammas = []
     for gamma, sub in group.groupby('gamma'):
         g = int(gamma)
         vals = sub['train_mi'].dropna()
         out['per_gamma_train_mi_spread'][g] = float(vals.std()) if len(vals) > 1 else 0.0
         if has_ceiling_cols:
-            ceil_vals = sub['train_ceiling_mi'].dropna()
-            sat_vals = sub['train_saturation'].dropna()
+            ceil_vals = sub['train_mi_ceiling'].dropna()
+            sat_vals = sub['train_ceiling_fraction'].dropna()
             mean_ceil = float(ceil_vals.mean()) if len(ceil_vals) else float('nan')
             mean_sat = float(sat_vals.mean()) if len(sat_vals) else float('nan')
             out['per_gamma_ceiling_mi'][g] = mean_ceil
@@ -438,7 +438,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
     if saturated_gammas:
         warnings.warn(
             f"Rigorous fit uses the saturated gamma={sorted(saturated_gammas)} "
-            f"(mean train_saturation above Evaluation(warn_ceiling_fraction_above={fraction:g}) "
+            f"(mean train_ceiling_fraction above Evaluation(warn_ceiling_fraction_above={fraction:g}) "
             f"of their own ceiling). An extrapolation anchored on saturated "
             f"rungs cannot be trusted. The fitted slope reflects the ceiling "
             f"as much as the true bias. Raise max_eval_rows or narrow "
@@ -564,13 +564,13 @@ class _Chunker:
         self.contiguous = in_time if chunk_method is None else chunk_method == 'blocked'
         self.mode = 'blocked' if self.contiguous else 'random'
         self.seed = setting(params, 'random_seed')
-        self.reorder(params.get('run_id', 0))
+        self.reorder(params.get('repeat_id', 0))
 
-    def reorder(self, run_id: Any = 0) -> None:
+    def reorder(self, repeat_id: Any = 0) -> None:
         """The ordering the chunks of one repeat are cut from: time order, or a permutation drawn from
         the repeat's seed, which every configuration of the repeat shares."""
         self.order = (np.arange(self.n) if self.contiguous
-                      else seed_generator(self.seed, run_id, 'chunk order').permutation(self.n))
+                      else seed_generator(self.seed, repeat_id, 'chunk order').permutation(self.n))
 
     def chunks(self, gamma: int) -> List[np.ndarray]:
         """The row indices of each chunk at ``gamma``."""
@@ -593,11 +593,11 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
     tasks, ladders = [], []
     for config in configs:
         chunker = _Chunker(plan, merge_grid_values(params, config), chunk_method=settings['chunk_method'])
-        for run_id in run_ids:
-            point = {**config, 'run_id': run_id}
+        for repeat_id in run_ids:
+            point = {**config, 'repeat_id': repeat_id}
             values = {key: point[key] for key in grid or {}}
             repeat = merge_grid_values(params, values)
-            chunker.reorder(repeat.get('run_id', 0))
+            chunker.reorder(repeat.get('repeat_id', 0))
             rungs = []
             for gamma in settings['n_chunks']:
                 chunks = chunker.chunks(gamma)

@@ -86,7 +86,7 @@ def test_a_call_that_names_no_device_records_the_one_it_used():
     x = rng.standard_normal((1000, 3))
     result = nmi.mi(x, x + rng.standard_normal(x.shape), training=nmi.Training(max_epochs=3), seed=0,
                     show_progress=False, verbose=False)
-    assert result.runs['device'].tolist() == ['cpu']      # too short a call to time a GPU
+    assert result.repeats['device'].tolist() == ['cpu']      # too short a call to time a GPU
 
 
 def _device_spy(monkeypatch):

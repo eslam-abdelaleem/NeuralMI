@@ -112,7 +112,7 @@ def grid_tasks(rows, params: Dict[str, Any], grid: Optional[Dict[str, List]] = N
     """One training task (:class:`neural_mi.analysis.task.Task`) on ``rows`` for each point of ``grid``, with the
     point's settings. ``term`` marks the term of a quantity of several terms.
 
-    The seeds of a task come from its repeat (``run_id``) and its role (neural_mi/seeds.py). Its place in the
+    The seeds of a task come from its repeat (``repeat_id``) and its role (neural_mi/seeds.py). Its place in the
     grid plays no part.
     """
     tasks = []
@@ -173,7 +173,7 @@ def estimate_terms(plan: RowPlan, quantity, params: Dict[str, Any], grid: Option
 
 
 def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dict[str, Any],
-                       raw_key: str = 'mi_raw') -> None:
+                       raw_key: str = 'estimate_raw') -> None:
     """Log the terms of a combined quantity (:func:`combine_terms`) and warn when the combination cannot be read
     as it stands (:func:`warn_combination`). ``raw_key`` is where the caller keeps the measured value."""
     means, value = combined['means'], combined['value']
@@ -326,7 +326,7 @@ def _retention_of(plan) -> Dict[str, Any]:
     result of a task reports it (``analysis.task._retention``). A rigorous result reports the rows of the whole
     plan, which its chunks divide."""
     built, retained, share = plan.rows().get('retention') or (None, None, None)
-    return {'window_retention': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
+    return {'retained_window_fraction': share or 1.0, 'n_windows_built': built, 'n_windows_retained': retained}
 
 
 def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str, Any]:
@@ -345,14 +345,14 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
         fits = [fit_ladders(ladders, direction_tables, settings, direction=' (Y to X)' if at else '', axis=part.axis)
                 for at, ((_, _, ladders), direction_tables) in enumerate(zip(read, found))]
         for i, fit in enumerate(fits[0]):
-            cid, rid = find(fit), fit.get('run_id', 0)
-            row = {'config_id': cid, **{k: fit.get(k) for k in config_keys}, **part.axis, 'run_id': rid,
+            cid, rid = find(fit), fit.get('repeat_id', 0)
+            row = {'config_id': cid, **{k: fit.get(k) for k in config_keys}, **part.axis, 'repeat_id': rid,
                    **_fit_row(fit, to_bits, kind), **_retention_of(part.plan)}
             directions = [(fit, '', {'component': 'combined'} if several else {})]
             if len(fits) > 1:
                 back = fits[1][i]
                 row.update(_reverse_fit_row(back, to_bits, QUANTITIES[kind.reverse]))
-                row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
+                row['directionality_index'] = directionality_index(row['estimate'], row['te_yx'])
                 directions.append((back, '_yx', {'component': 'combined_yx'}))
             rows.append(row)
             for direction, suffix, component in directions:
@@ -361,7 +361,7 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
                 # A rung that produced nothing or did not resolve is left out of every fit (left_out).
                 zero, unresolved = rungs_left_out(direction['rungs'])
                 for rung, left_out in zip(direction['rungs'].to_dict(orient='records'), zero | unresolved):
-                    trainings[cid].append({**part.axis, 'run_id': rid, 'gamma': rung['gamma'], 'chunk': rung['chunk'],
+                    trainings[cid].append({**part.axis, 'repeat_id': rid, 'gamma': rung['gamma'], 'chunk': rung['chunk'],
                                            **component, **convert_record(network_values(rung), to_bits),
                                            'left_out': bool(left_out)})
     for cid, records in trainings.items():
@@ -388,12 +388,12 @@ def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]
 
 def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """One fit as a row. An extrapolated value of a quantity that cannot be negative is reported as 0 when it
-    comes out below zero, with the extrapolated value kept as ``mi_raw``."""
-    row = {'mi': fit.get('mi_corrected')}
+    comes out below zero, with the extrapolated value kept as ``estimate_raw``."""
+    row = {'estimate': fit.get('mi_corrected')}
     row.update({k: fit[k] for k in _FIT_KEYS if k in fit})
     row = convert_record(row, to_bits)
     if not kind.signed:
-        _floor_fit(row, 'mi', 'mi_error', kind, to_bits)
+        _floor_fit(row, 'estimate', 'mi_error', kind, to_bits)
     return row
 
 
@@ -416,7 +416,7 @@ def _floor_fit(row: Dict[str, Any], key: str, error_key: str, kind: QuantityKind
     spread = f" ± {error:.4f}" if isinstance(error, (int, float)) and math.isfinite(error) else ""
     warnings.warn(
         f"The extrapolated {kind.label} is negative ({row[key + '_raw']:.4f}{spread} {units}). It cannot be "
-        f"negative. It is reported as 0 {units} and the extrapolated value is kept as {key}_raw in result.runs. A "
+        f"negative. It is reported as 0 {units} and the extrapolated value is kept as {key}_raw in result.repeats. A "
         f"value this close to zero is not resolved at this sample size.",
         UserWarning, stacklevel=user_stacklevel(),
     )
@@ -438,7 +438,7 @@ def _rigorous_produced(rows, details, config_keys, axis_keys=()):
     return _produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
 
 
-def _combined(kind, raw, n_repeats, scale, report=None, raw_key='mi_raw'):
+def _combined(kind, raw, n_repeats, scale, report=None, raw_key='estimate_raw'):
     """One direction of a difference quantity, combined by the rule every combined quantity follows
     (:func:`neural_mi.analysis.quantity.combine_results`), padded to ``n_repeats`` and in the reported units.
     ``raw`` holds the task results of each term under its ``raw`` key. ``report``, the parameters of the
@@ -474,23 +474,23 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
     rows, trainings = [], []
     for i, rid in enumerate(run_ids):
         comp = {col: vals[i] for col, vals in components.items()}
-        row = {'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'run_id': rid,
-               'mi': values[i], **comp}
+        row = {'config_id': cid, **{k: cfg.get(k) for k in config_keys}, 'repeat_id': rid,
+               'estimate': values[i], **comp}
         if not kind.signed:
-            _floor_at_zero(row, 'mi')
+            _floor_at_zero(row, 'estimate')
         failed_terms = list(failed[i])
         if both_directions:
             row.update({col: vals[i] for col, vals in back_components.items()})
             row['te_yx'] = back_values[i]
             _floor_at_zero(row, 'te_yx')
             failed_terms += back_failed[i]
-            row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
+            row['directionality_index'] = directionality_index(row['estimate'], row['te_yx'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
     for term in kind.terms + (QUANTITIES[kind.reverse].terms if both_directions else ()):
         for i, result in enumerate(raw.get(term.raw) or []):
             rid = run_ids[i] if i < len(run_ids) else i
-            trainings.append({'run_id': rid, 'component': term.key,
+            trainings.append({'repeat_id': rid, 'component': term.key,
                               **convert_record(network_values(result), to_bits)})
     return rows, trainings
 
@@ -507,7 +507,7 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     It uses the measured combination, since a value reported as 0 would make
     the factor infinite. Repeats without a value are left out of every mean."""
     means = [_mean_with_value([r[term.key] for r in rows]) for term in kind.terms]
-    result = _mean_with_value([r.get('mi_raw', r['mi']) for r in rows])
+    result = _mean_with_value([r.get('estimate_raw', r['estimate']) for r in rows])
     scalars = {'amplification_factor': amplification_factor(means, result)}
     if both_directions:
         back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]

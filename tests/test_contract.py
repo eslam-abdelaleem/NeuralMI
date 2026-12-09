@@ -51,9 +51,9 @@ def _mode_kwargs(mode, w, rigorous=False):
 
 GRIDS = {
     'none': None,
-    'repeats': {'run_id': [0, 1]},
+    'repeats': {'repeat_id': [0, 1]},
     'configs': {'embedding_dim': [4, 8]},
-    'both': {'embedding_dim': [4, 8], 'run_id': [0, 1]},
+    'both': {'embedding_dim': [4, 8], 'repeat_id': [0, 1]},
     'processor': {'window_size': [1, 2]},
 }
 # The quantities of several terms, each a function of its own, and a lag, an argument of a function. They stand
@@ -94,7 +94,7 @@ AXIS = {name: list(spec.axis) for name, spec in DECLARED.items() if spec.axis}
 
 def _expected_shape(mode, grid_name):
     grid = dict(GRIDS[grid_name] or {})
-    run_ids = grid.pop('run_id', [0])
+    run_ids = grid.pop('repeat_id', [0])
     configs = list(itertools.product(*grid.values())) or [()]
     if mode == 'lag':
         # The two lags are a key of the grid, before the keys of the call.
@@ -110,7 +110,7 @@ def _run(mode, grid_name, rigorous=False):
     grid = dict(GRIDS[grid_name] or {})
     kwargs = dict(_COMMON, **_mode_kwargs(mode, w, rigorous))
     # The repeats of the description are the argument n_repeats of the call.
-    repeats = grid.pop('run_id', None)
+    repeats = grid.pop('repeat_id', None)
     if repeats is not None:
         kwargs['n_repeats'] = len(repeats)
     if grid:
@@ -124,52 +124,52 @@ def _run(mode, grid_name, rigorous=False):
 
 def _check(result, mode, grid_name):
     config_keys, n_configs, n_axis, n_repeats = _expected_shape(mode, grid_name)
-    df, runs = result.dataframe, result.runs
+    df, runs = result.dataframe, result.repeats
     assert df is not None and runs is not None
-    for col in ('config_id', 'mi_mean', 'mi_std', 'n_runs', 'n_zero', 'n_failed'):
+    for col in ('config_id', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats'):
         assert col in df.columns, col
-    assert result.params['config_keys'] == config_keys
-    assert result.params['axis_keys'] == AXIS.get(mode, [])
+    assert result.settings['config_keys'] == config_keys
+    assert result.settings['axis_keys'] == AXIS.get(mode, [])
     assert sorted(df['config_id'].unique()) == list(range(n_configs))
     assert len(df) == n_configs * n_axis
-    assert (df['n_runs'] == n_repeats).all(), df['n_runs'].tolist()
+    assert (df['n_repeats'] == n_repeats).all(), df['n_repeats'].tolist()
     assert len(runs) == n_configs * n_axis * n_repeats
     for key in config_keys:
         assert key in df.columns and key in runs.columns
-    # mi_std is a spread of repeats: NaN with one repeat, never 0 by default.
+    # estimate_std is a spread of repeats: NaN with one repeat, never 0 by default.
     if n_repeats == 1:
-        assert df['mi_std'].isna().all()
+        assert df['estimate_std'].isna().all()
     if len(df) == 1:
-        mean = df['mi_mean'].iloc[0]          # a value that could not be estimated is no headline
-        assert result.mi_estimate is None if np.isnan(mean) else result.mi_estimate == pytest.approx(mean)
+        mean = df['estimate_mean'].iloc[0]          # a value that could not be estimated is no headline
+        assert result.estimate is None if np.isnan(mean) else result.estimate == pytest.approx(mean)
     else:
-        assert result.mi_estimate is None
+        assert result.estimate is None
     assert set(result.details) <= set(range(n_configs))
-    # A repeat that carries a measured value (mi_raw) counts whatever its sign:
+    # A repeat that carries a measured value (estimate_raw) counts whatever its sign:
     # the mean of every repeat's measured value, reported as 0 when negative.
     # Otherwise each configuration's mean is the mean of its own repeats that
     # produced a value, a repeat reported as 0 produced nothing and is counted
-    # in n_zero, and a row whose repeats all produced nothing reports 0.
+    # in n_zero_repeats, and a row whose repeats all produced nothing reports 0.
     for _, row in df.iterrows():
         mask = runs['config_id'] == row['config_id']
         for axis in AXIS.get(mode, []):
             mask &= runs[axis] == row[axis]
-        if 'mi_raw' in runs.columns:
-            measured = runs.loc[mask, 'mi_raw'].astype(float).dropna()
-            assert row['n_zero'] == 0
-            assert row['n_failed'] == int(mask.sum()) - len(measured)
+        if 'estimate_raw' in runs.columns:
+            measured = runs.loc[mask, 'estimate_raw'].astype(float).dropna()
+            assert row['n_zero_repeats'] == 0
+            assert row['n_failed_repeats'] == int(mask.sum()) - len(measured)
             if len(measured):
-                assert row['mi_raw_mean'] == pytest.approx(measured.mean())
-                assert row['mi_mean'] == pytest.approx(max(measured.mean(), 0.0))
+                assert row['estimate_raw_mean'] == pytest.approx(measured.mean())
+                assert row['estimate_mean'] == pytest.approx(max(measured.mean(), 0.0))
             continue
-        values = runs.loc[mask, 'mi'].astype(float)
+        values = runs.loc[mask, 'estimate'].astype(float)
         produced = values[values.notna() & (values != 0)]
-        assert row['n_zero'] == int((values == 0).sum())
-        assert row['n_failed'] == int(values.isna().sum())
+        assert row['n_zero_repeats'] == int((values == 0).sum())
+        assert row['n_failed_repeats'] == int(values.isna().sum())
         if len(produced):
-            assert row['mi_mean'] == pytest.approx(produced.mean())
+            assert row['estimate_mean'] == pytest.approx(produced.mean())
         elif (values == 0).any():
-            assert row['mi_mean'] == 0.0
+            assert row['estimate_mean'] == 0.0
 
 
 @pytest.mark.parametrize('grid_name', list(GRIDS))
@@ -190,11 +190,11 @@ def test_rigorous_quantities_follow_the_contract(mode, grid_name):
     _check(result, mode, grid_name)
     config_keys, n_configs, _, n_repeats = _expected_shape(mode, grid_name)
     # One extrapolation per repeat; the interval is reported only for a single repeat.
-    assert 'is_reliable' in result.runs.columns
+    assert 'is_reliable' in result.repeats.columns
     if n_repeats == 1:
         # A ladder left with fewer than two values of gamma cannot be fitted and
         # reports no interval.
-        fitted = result.runs['gammas_used'].map(len) >= 2
+        fitted = result.repeats['gammas_used'].map(len) >= 2
         assert result.dataframe.loc[fitted.values, 'mi_error'].notna().all()
     else:
         assert result.dataframe['mi_error'].isna().all()
@@ -204,9 +204,9 @@ def test_rigorous_quantities_follow_the_contract(mode, grid_name):
 
 def test_rigorous_repeats_are_separate_extrapolations():
     result = _run('estimate', 'repeats', rigorous=True)
-    assert len(result.runs) == 2
+    assert len(result.repeats) == 2
     ladder = result.details[0]['trainings']
-    assert sorted(ladder['run_id'].unique()) == [0, 1]
+    assert sorted(ladder['repeat_id'].unique()) == [0, 1]
     assert math.isnan(result.dataframe['mi_error'].iloc[0])
 
 
@@ -218,14 +218,14 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
     only relabelled the rows would report the same sizes for both."""
     result = _run(mode, 'processor', rigorous=rigorous)
     assert list(result.dataframe['window_size'].unique()) == [1, 2]
-    if 'eval_size' in result.runs.columns:
-        sizes = result.runs.groupby('window_size')['eval_size'].max()
+    if 'test_eval_rows' in result.repeats.columns:
+        sizes = result.repeats.groupby('window_size')['test_eval_rows'].max()
     else:
-        sizes = {w: result.details[cid]['trainings']['eval_size'].max()
+        sizes = {w: result.details[cid]['trainings']['test_eval_rows'].max()
                  for cid, w in enumerate((1, 2))}
     assert sizes[2] < sizes[1]
     if mode == 'lag':
-        built = result.runs.groupby('window_size')['n_windows_built'].max()
+        built = result.repeats.groupby('window_size')['n_windows_built'].max()
         assert built[2] < built[1]
 
 
@@ -243,7 +243,7 @@ def test_a_window_key_of_the_grid_is_the_window_of_the_call():
         warnings.simplefilter('ignore')
         by_grid = nmi.mi(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
         by_argument = nmi.mi(x, y, window_size=[1, 2], **_COMMON)
-    assert by_grid.dataframe['mi_mean'].tolist() == by_argument.dataframe['mi_mean'].tolist()
+    assert by_grid.dataframe['estimate_mean'].tolist() == by_argument.dataframe['estimate_mean'].tolist()
     assert list(by_grid.dataframe['window_size']) == [1, 2]
 
 

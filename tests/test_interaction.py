@@ -93,16 +93,16 @@ class TestInteractionInformationPlumbing:
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
         assert isinstance(r, nmi.Results)
-        assert r.params['quantity'] == 'interaction_information'
-        assert r.mi_estimate is not None
-        assert np.isfinite(r.mi_estimate)
+        assert r.settings['quantity'] == 'interaction_information'
+        assert r.estimate is not None
+        assert np.isfinite(r.estimate)
 
     def test_details_keys(self):
         """The components are dataframe columns and each network is a row of trainings."""
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
-        for key in ('mi_mean', 'mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'amplification_factor'):
+        for key in ('estimate_mean', 'mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'amplification_factor'):
             assert key in r.dataframe.columns
         trainings = r.details[0]['trainings']
         assert sorted(trainings['component']) == ['mi_w_y', 'mi_x_y', 'mi_xw_y']
@@ -112,7 +112,7 @@ class TestInteractionInformationPlumbing:
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
         expected = _components(r)['mi_xw_y'] - _components(r)['mi_x_y'] - _components(r)['mi_w_y']
-        assert abs(r.mi_estimate - expected) < 1e-6
+        assert abs(r.estimate - expected) < 1e-6
 
     def test_return_embeddings_is_refused(self):
         """No single network of the three describes the interaction information."""
@@ -134,7 +134,7 @@ class TestInteractionInformationPlumbing:
         w = np.random.randn(N, 1, 6)
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     @staticmethod
     def _plan(x, y, w):
@@ -182,11 +182,11 @@ class TestInteractionInformationPlumbing:
         x, y, w = (rng.standard_normal((600, 1)) for _ in range(3))
         r = nmi.interaction_information(x, y, w, rigorous=Rigorous(n_chunks=range(1, 4)), model=_MODEL,
                                         training=_TRAINING, n_workers=1, show_progress=False)
-        fit = r.runs.iloc[0]
+        fit = r.repeats.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
         # cannot be extrapolated and reports an unreliable NaN.
         if len(fit['gammas_used']) >= 2:
-            assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+            assert r.estimate is not None and np.isfinite(r.estimate)
         else:
             assert not fit['is_reliable']
 
@@ -215,8 +215,8 @@ class TestInteractionInformationAccuracy:
             show_progress=False)
         # II combines three networks, each with its own error, so it is read more
         # loosely than one MI: within a quarter of the exact value, and negative.
-        assert r.mi_estimate < 0
-        assert abs(r.mi_estimate - ii_exact) < 0.25 * abs(ii_exact)
+        assert r.estimate < 0
+        assert abs(r.estimate - ii_exact) < 0.25 * abs(ii_exact)
 
 
 class TestInteractionShiftWindows:
@@ -319,10 +319,10 @@ class TestInteractionShiftWindowsRigorous:
             f"II should be near zero at every rung when W=X exactly (rigorous=True path), got "
             f"{ladder['train_mi'].tolist()}"
         )
-        if results.mi_estimate is not None:
-            assert abs(results.mi_estimate) < 0.5, (
+        if results.estimate is not None:
+            assert abs(results.estimate) < 0.5, (
                 f"II should be near zero when W=X exactly (rigorous=True path), got "
-                f"{results.mi_estimate:.3f}"
+                f"{results.estimate:.3f}"
             )
 
 
@@ -351,7 +351,7 @@ class TestInteractionShiftWindowsCategorical:
                 show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_w_equal_to_x_gives_consistent_components_under_shift_categorical(self):
         """Correctness/desync check: W as an exact categorical copy of X
@@ -401,7 +401,7 @@ class TestInteractionShiftWindowsMixedTypes:
                 show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_engages_silently_categorical_x_continuous_w(self):
         """Reverse direction: X categorical, W continuous."""
@@ -419,7 +419,7 @@ class TestInteractionShiftWindowsMixedTypes:
                 show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_categorical_w_recoding_of_continuous_x_gives_consistent_components(self):
         """Correctness/desync check: W is a categorical recoding of X's own
@@ -471,7 +471,7 @@ class TestInteractionShiftingSpikes:
             r = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         msgs = [str(w_msg.message) for w_msg in caught if 'use_random_window_offset' in str(w_msg.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_w_equal_to_x_gives_consistent_components_under_shift(self):
         """Correctness/desync check: W as an exact copy of X's spike-neuron
@@ -515,7 +515,7 @@ class TestInteractionShiftingSpikes:
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
         results = nmi.interaction_information(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
-        assert np.isfinite(results.mi_estimate)
+        assert np.isfinite(results.estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
         """A rigorous chunk is the plan of a stretch of the rows, whether or not
@@ -557,14 +557,14 @@ class TestPlainW:
         plain = nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y), w, **self.WINDOW, **self._common())
         record = nmi.interaction_information(nmi.Continuous(x), nmi.Continuous(y), nmi.Continuous(w), **self.WINDOW,
                                              **self._common())
-        assert plain.mi_estimate == record.mi_estimate
+        assert plain.estimate == record.estimate
 
     def test_conditional_reads_a_plain_w_as_continuous(self):
         x, y, w = self._triple()
         plain = nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=w, **self.WINDOW, **self._common())
         record = nmi.conditional_mi(nmi.Continuous(x), nmi.Continuous(y), given=nmi.Continuous(w), **self.WINDOW,
                                     **self._common())
-        assert plain.mi_estimate == record.mi_estimate
+        assert plain.estimate == record.estimate
 
     def test_preprocessed_3d_w_is_left_alone(self):
         """A call without a window takes signals of three dimensions as rows that are built already."""
@@ -573,7 +573,7 @@ class TestPlainW:
         yw = torch.from_numpy(y.reshape(200, 3, 5))
         ww = torch.from_numpy(w.reshape(200, 3, 5))
         r = nmi.interaction_information(xw, yw, ww, **self._common())
-        assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+        assert r.estimate is not None and np.isfinite(r.estimate)
 
 
 
@@ -633,14 +633,14 @@ class TestThreeWayWindowAlignment:
         t, x, y, w = self._series(gap=3.0)
         r = nmi.interaction_information(*self._signals(t, x, y, w), **self.WINDOW, model=_MODEL,
                                         training=self._training(), n_workers=1, show_progress=False, seed=0)
-        assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+        assert r.estimate is not None and np.isfinite(r.estimate)
 
     def test_conditional_runs_when_validity_rules_differ(self):
         t, x, y, w = self._series(gap=3.0)
         xs, ys, ws = self._signals(t, x, y, w)
         r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
                                n_workers=1, show_progress=False, seed=0)
-        assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+        assert r.estimate is not None and np.isfinite(r.estimate)
 
     def test_the_last_window_is_the_same_for_every_stream(self):
         """Without a gap the pairings keep the same windows. A window lies within each stream's samples
@@ -656,7 +656,7 @@ class TestThreeWayWindowAlignment:
         with _capture_warnings() as seen:
             r = nmi.conditional_mi(xs, ys, given=ws, **self.WINDOW, model=_MODEL, training=self._training(),
                                    n_workers=1, show_progress=False, seed=0)
-        assert r.mi_estimate is not None and np.isfinite(r.mi_estimate)
+        assert r.estimate is not None and np.isfinite(r.estimate)
         assert not any('Truncating all three' in m for m in seen)
 
     def test_matching_windows_are_a_no_op(self):
@@ -667,7 +667,7 @@ class TestThreeWayWindowAlignment:
         kw = dict(**self.WINDOW, model=_MODEL, training=self._training(), n_workers=1, show_progress=False, seed=0)
         a = nmi.conditional_mi(xs, ys, given=ws, **kw)
         b = nmi.conditional_mi(xs, ys, given=ws, **kw)
-        assert a.mi_estimate == b.mi_estimate
+        assert a.estimate == b.estimate
 
 
 @contextlib.contextmanager
@@ -726,8 +726,8 @@ class TestEarlyMergeFallback:
 
     def test_interaction_with_a_spike_y(self):
         result = self._run('interaction')
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)
 
     def test_conditional_with_a_spike_y(self):
         result = self._run('conditional')
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)

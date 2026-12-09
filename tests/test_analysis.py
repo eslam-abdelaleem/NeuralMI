@@ -46,7 +46,7 @@ def test_run_lag_mode(processor_type):
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.dataframe, pd.DataFrame)
     assert 'lag' in results.dataframe.columns
-    assert 'mi_mean' in results.dataframe.columns
+    assert 'estimate_mean' in results.dataframe.columns
     assert len(results.dataframe) == len(lag_range)
 
 
@@ -69,7 +69,7 @@ class TestLagRecoversKnownLag:
                               learning_rate=1e-3),
             split=Split(split_method='blocked'), n_workers=1, show_progress=False, seed=0, **run_kwargs)
         df = results.dataframe
-        return {int(a): float(b) for a, b in zip(df['lag'], df['mi_mean'])}, exact
+        return {int(a): float(b) for a, b in zip(df['lag'], df['estimate_mean'])}, exact
 
     @pytest.mark.slow
     def test_recovers_known_lag_of_rows_given_as_they_are(self):
@@ -119,7 +119,7 @@ class TestLagShiftWindows:
                          training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1,
                          show_progress=False, seed=0)
         # Canonical column name, shared with every other mode (task.py's).
-        n_windows = results.runs['n_windows_built'].iloc[0]
+        n_windows = results.repeats['n_windows_built'].iloc[0]
         raw_sample_count = T  # lag=0 -> no truncation
         assert n_windows < raw_sample_count, (
             f"n_windows={n_windows} should be well below the raw sample count "

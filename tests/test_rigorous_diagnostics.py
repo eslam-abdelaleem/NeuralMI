@@ -216,12 +216,12 @@ class TestTheLadder:
     def test_one_fit_for_every_configuration_and_repeat_from_one_list(self, monkeypatch):
         calls = _fake_runner(monkeypatch, lambda task: {
             'train_mi': 2.0 - 50.0 / len(task.rows.plan) + np.random.normal(0, 0.01), 'curve_diagnosis': 'ok'})
-        grid = {'run_id': [0, 1], 'embedding_dim': [4, 8]}
+        grid = {'repeat_id': [0, 1], 'embedding_dim': [4, 8]}
         fits, _ = _quiet_ladder(_rows_plan(), 'mi', {}, grid,
                                 rigorous_settings({'n_chunks': range(1, 6), 'min_fit_points': 3}))
         assert len(calls) == 1 and len(calls[0]) == 4 * sum(range(1, 6))
         # The values of each fit come in the order of the grid's configurations and repeats.
-        assert [(fit['embedding_dim'], fit['run_id']) for fit in fits] == [(4, 0), (4, 1), (8, 0), (8, 1)]
+        assert [(fit['embedding_dim'], fit['repeat_id']) for fit in fits] == [(4, 0), (4, 1), (8, 0), (8, 1)]
         for fit in fits:
             assert {'mi_corrected', 'mi_error', 'slope', 'is_reliable', 'gammas_used', 'fit_quality_warning',
                     'leverage_warning', 'chunking_mode', 'n_tasks_created', 'rungs'} <= set(fit)
@@ -390,7 +390,7 @@ class TestDecoderInTraining:
                         n_layers=1, use_decoder=True, reconstruction_weight=0.5),
             training=Training(max_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
             show_progress=False)
-        assert result.mi_estimate is not None
+        assert result.estimate is not None
         assert result.get('decoder_recon_loss') is not None
 
 
@@ -543,7 +543,7 @@ def test_a_rung_keeps_its_combination_warnings_to_itself():
     kind = QUANTITIES['conditional']
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nothing = rung_of(kind, {'mi_xw_y': [{'train_mi': 0.3}], 'mi_w_y': [{'train_mi': 0.0, 'all_mi_negative': True}]})
+        nothing = rung_of(kind, {'mi_xw_y': [{'train_mi': 0.3}], 'mi_w_y': [{'train_mi': 0.0, 'is_all_negative': True}]})
         failed = rung_of(kind, {'mi_xw_y': [{'train_mi': 0.3}], 'mi_w_y': [{'train_mi': None}]})
     assert nothing['train_mi'] == pytest.approx(0.3) and np.isnan(failed['train_mi'])
     assert not caught
@@ -606,8 +606,8 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
                                                'flat_top', 'not_resolved', 'ok']})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        kept, n_zero, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ", 0.5, 5)
-    assert (n_zero, n_unresolved) == (1, 2)
+        kept, n_zero_repeats, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ", 0.5, 5)
+    assert (n_zero_repeats, n_unresolved) == (1, 2)
     # gamma 2 lost one of its two rungs, so its resolved one goes with it.
     assert list(kept['train_mi']) == [0.5, 0.3, 0.35, 0.32]
     messages = [str(w.message) for w in caught]
@@ -712,13 +712,13 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
     """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...), which every rung's row carries."""
     from neural_mi.analysis.ladder import _compute_per_gamma_diagnostics
     ladder = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.0, 0.9, 0.95],
-                           'train_ceiling_mi': [2.0, 1.5, 1.5], 'train_saturation': [0.5, 0.6, 0.63]})
+                           'train_mi_ceiling': [2.0, 1.5, 1.5], 'train_ceiling_fraction': [0.5, 0.6, 0.63]})
 
     def saturated(frame):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             _compute_per_gamma_diagnostics(frame, [1, 2])
-        return [str(w.message) for w in caught if 'train_saturation above' in str(w.message)]
+        return [str(w.message) for w in caught if 'train_ceiling_fraction above' in str(w.message)]
 
     assert not saturated(ladder)                               # below the default fraction
     messages = saturated(ladder.assign(warn_ceiling_fraction_above=0.55))

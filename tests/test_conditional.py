@@ -41,13 +41,13 @@ class TestConditionalMI:
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
         assert results is not None
-        assert results.params['quantity'] == 'conditional_mi'
-        assert results.mi_estimate is not None
-        assert isinstance(results.mi_estimate, float)
+        assert results.settings['quantity'] == 'conditional_mi'
+        assert results.estimate is not None
+        assert isinstance(results.estimate, float)
         # For independent signals CMI could be slightly negative due to noise;
         # just confirm it's a finite number less than 2.0 bits
-        assert np.isfinite(results.mi_estimate)
-        assert results.mi_estimate < 2.0
+        assert np.isfinite(results.estimate)
+        assert results.estimate < 2.0
 
     def test_cmi_correlated_xy_given_independent_w(self):
         """CMI(X;Y|W) > 0 when X and Y are correlated and W is independent."""
@@ -56,10 +56,10 @@ class TestConditionalMI:
         w = torch.from_numpy(rng.standard_normal((N, 2)).astype(np.float32))
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
-        assert results.mi_estimate is not None
+        assert results.estimate is not None
         # mi_estimate may not always exceed 0 with very short training;
         # but it should be finite and in a plausible range
-        assert np.isfinite(results.mi_estimate)
+        assert np.isfinite(results.estimate)
 
     def test_cmi_returns_details_keys(self):
         """Confirms the result details dict contains CMI breakdown keys."""
@@ -74,14 +74,14 @@ class TestConditionalMI:
 
     def test_cmi_result_consistency(self):
         """CMI is I(XW;Y) - I(W;Y), reported as 0 when that comes out negative,
-        with the measured difference kept as mi_raw."""
+        with the measured difference kept as estimate_raw."""
         x, y, _ = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
         w = _make_gaussian(N, 2)
 
         results = nmi.conditional_mi(x, y, given=w, model=_MODEL, training=_TRAINING, n_workers=1)
         expected = _components(results)['mi_xw_y'] - _components(results)['mi_w_y']
-        assert results.runs['mi_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
-        assert results.mi_estimate == pytest.approx(max(expected, 0.0), abs=1e-6)
+        assert results.repeats['estimate_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
+        assert results.estimate == pytest.approx(max(expected, 0.0), abs=1e-6)
 
     def test_return_embeddings_is_refused(self):
         """Each repeat trains one network per term of the quantity, so no single
@@ -141,7 +141,7 @@ class TestConditionalMICategoricalW:
         x_raw, y_raw, w_raw = self._confounded_data(n_windows=50, window_size=10)
         window_size = 10
         results = nmi.conditional_mi(nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding_method=encoding), window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=_MODEL, training=_TRAINING, n_workers=1)
-        assert np.isfinite(results.mi_estimate)
+        assert np.isfinite(results.estimate)
 
     @pytest.mark.slow
     @pytest.mark.parametrize("encoding", ["majority_vote", "probability"])
@@ -183,8 +183,8 @@ class TestConditionalMICategoricalW:
                 nmi.Continuous(x_raw), nmi.Continuous(y_raw), given=nmi.Categorical(w_raw, encoding_method=encoding),
                 window_size=window_size, step_size=window_size, split=nmi.Split(split_method='random'), model=model,
                 training=training, n_workers=1, seed=run_seed, show_progress=False)
-            raw_estimates.append(raw.mi_estimate)
-            conditioned_estimates.append(conditioned.mi_estimate)
+            raw_estimates.append(raw.estimate)
+            conditioned_estimates.append(conditioned.estimate)
 
         mean_raw = float(np.mean(raw_estimates))
         mean_conditioned = float(np.mean(conditioned_estimates))
@@ -244,8 +244,8 @@ class TestConditionalShiftWindows:
             f"I(W;Y)={details['mi_w_y']:.3f}; a large gap suggests X and W moved apart "
             f"under use_random_window_offset."
         )
-        assert abs(results.mi_estimate) < 0.3, (
-            f"CMI should be near zero when W=X exactly, got {results.mi_estimate:.3f}"
+        assert abs(results.estimate) < 0.3, (
+            f"CMI should be near zero when W=X exactly, got {results.estimate:.3f}"
         )
 
 
@@ -300,10 +300,10 @@ class TestConditionalShiftWindowsRigorous:
             f"CMI should be near zero at every rung when W=X exactly (rigorous=True path), got "
             f"{ladder['train_mi'].tolist()}"
         )
-        if results.mi_estimate is not None:
-            assert abs(results.mi_estimate) < 0.5, (
+        if results.estimate is not None:
+            assert abs(results.estimate) < 0.5, (
                 f"CMI should be near zero when W=X exactly (rigorous=True path), got "
-                f"{results.mi_estimate:.3f}"
+                f"{results.estimate:.3f}"
             )
 
 
@@ -333,7 +333,7 @@ class TestConditionalShiftWindowsCategorical:
                 show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift_categorical(self):
         """Correctness/desync check: W as an exact categorical copy of X
@@ -352,9 +352,9 @@ class TestConditionalShiftWindowsCategorical:
             step_size=window_size, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
             training=Training(max_epochs=15, patience=5, batch_size=32, use_random_window_offset=True), n_workers=1,
             show_progress=False, seed=0)
-        assert np.isfinite(results.mi_estimate)
-        assert abs(results.mi_estimate) < 0.3, (
-            f"CMI should be near zero when W=X exactly (categorical), got {results.mi_estimate:.3f}"
+        assert np.isfinite(results.estimate)
+        assert abs(results.estimate) < 0.3, (
+            f"CMI should be near zero when W=X exactly (categorical), got {results.estimate:.3f}"
         )
 
 
@@ -378,7 +378,7 @@ class TestConditionalShiftWindowsMixedTypes:
                 show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_engages_silently_categorical_x_continuous_w(self):
         """Reverse direction: X categorical, W continuous."""
@@ -396,7 +396,7 @@ class TestConditionalShiftWindowsMixedTypes:
                 show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_categorical_w_recoding_of_continuous_x_gives_near_zero_cmi(self):
         """Correctness/desync check: W is a categorical recoding of X's own
@@ -427,8 +427,8 @@ class TestConditionalShiftWindowsMixedTypes:
             f"{details['mi_xw_y']:.3f} closely match I(W;Y)={details['mi_w_y']:.3f} -- "
             f"a large gap suggests X and W moved apart under use_random_window_offset."
         )
-        assert abs(results.mi_estimate) < 0.3, (
-            f"CMI should be near zero when W is a lossless recoding of X, got {results.mi_estimate:.3f}"
+        assert abs(results.estimate) < 0.3, (
+            f"CMI should be near zero when W is a lossless recoding of X, got {results.estimate:.3f}"
         )
 
 
@@ -448,7 +448,7 @@ class TestConditionalShiftingSpikes:
             r = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=1, patience=1, use_random_window_offset=True), n_workers=1, show_progress=False, seed=0)
         msgs = [str(w.message) for w in caught if 'use_random_window_offset' in str(w.message)]
         assert not msgs, f"Did not expect a use_random_window_offset warning; got: {msgs}"
-        assert np.isfinite(r.mi_estimate)
+        assert np.isfinite(r.estimate)
 
     def test_w_equal_to_x_gives_near_zero_cmi_under_shift(self):
         """W as an exact copy of X's spike population carries no information
@@ -468,8 +468,8 @@ class TestConditionalShiftingSpikes:
             f"I(W;Y)={details['mi_w_y']:.3f}; a large gap suggests X and W moved apart "
             f"under shifting."
         )
-        assert abs(results.mi_estimate) < 0.3, (
-            f"CMI should be near zero when W=X exactly, got {results.mi_estimate:.3f}"
+        assert abs(results.estimate) < 0.3, (
+            f"CMI should be near zero when W=X exactly, got {results.estimate:.3f}"
         )
 
     def test_rigorous_shifting_spikes_no_crash_and_finite(self):
@@ -493,7 +493,7 @@ class TestConditionalShiftingSpikes:
         w_spikes, _, _ = nmi.generators.generate_spike_pair(
             n_neurons=4, n_windows=800, window_size=0.05, seed=0)
         results = nmi.conditional_mi(nmi.Spikes(x_spikes), nmi.Spikes(y_spikes), given=nmi.Spikes(w_spikes), window_size=0.05, model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1, use_random_window_offset=False), n_workers=1, show_progress=False, seed=0)
-        assert np.isfinite(results.mi_estimate)
+        assert np.isfinite(results.estimate)
 
     def test_rigorous_no_crash_without_shifting(self):
         """A rigorous chunk is the plan of a stretch of the rows, whether or not
@@ -530,14 +530,14 @@ class TestSpikePairWithARegularW:
                                     model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                                     training=Training(max_epochs=1, batch_size=32, use_random_window_offset=shift),
                                     show_progress=False, seed=0)
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)
 
     def test_ksg_reads_the_pair(self):
         """KSG reads each part of the pair as it is, so spike slots and samples need no common layout."""
         x, y, w = self._streams()
         result = nmi.conditional_mi(x, y, given=w, window_size=0.5, estimator=nmi.Estimator('ksg'),
                                     show_progress=False)
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)
 
 
 def _gappy_timeline(duty_on=8.0, period=40.0, span=400.0, dt=0.02):
@@ -582,8 +582,8 @@ def test_three_way_with_spike_y_windows_on_the_real_time_grid(mode, use_random_w
     result = (nmi.conditional_mi(signals[0], signals[1], given=signals[2], **kwargs) if mode == 'conditional'
               else nmi.interaction_information(*signals, **kwargs))
 
-    assert result.mi_estimate is not None
-    assert np.isfinite(result.mi_estimate)
+    assert result.estimate is not None
+    assert np.isfinite(result.estimate)
 
 
 class TestThirdStreamSharesTheGrid:
@@ -630,7 +630,7 @@ class TestThirdStreamSharesTheGrid:
         # is what a spike train recorded after the camera does. X keeps its own
         # shortened clock; Y and W keep the full one.
         result = self._run_split(mode, x[3:], t[3:], y, w, t)
-        assert np.isfinite(result.mi_estimate)
+        assert np.isfinite(result.estimate)
 
     def test_every_stream_reports_the_same_window_count(self):
         from collections import OrderedDict

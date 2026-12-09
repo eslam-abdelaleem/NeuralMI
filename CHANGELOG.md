@@ -1148,6 +1148,19 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the result, its value and the columns of its tables have the names of `names.md` (N-06, part 1)
+
+The value of the quantity is `result.estimate`. The table with one row per repeat is `result.repeats`. The configuration that the call ran with is `result.settings`. The value of a repeat is the column `estimate`. The value of a configuration is `estimate_mean` and `estimate_std`. A repeat is `repeat` in every key. Its index is `repeat_id`, also as a key of a sweep grid and as the argument of `Results.animate`. The counts of a configuration are `n_repeats`, `n_zero_repeats` and `n_failed_repeats`. The diagnostics of a network have the names of the table of `names.md`:
+
+- `estimate_raw`, `estimate_raw_mean` and `train_mi_raw` hold a value before its floor at zero.
+- `is_all_negative` is the flag of a curve without a positive value.
+- `test_eval_rows`, `train_eval_rows`, `n_test_eval_blocks` and `n_train_eval_blocks` are the rows that an evaluation scores and their blocks.
+- `test_mi_ceiling`, `train_mi_ceiling`, `test_ceiling_fraction`, `train_ceiling_fraction` and `saturated_epoch_fraction` are the ceilings and how close the values come to them.
+- `participation_ratio_eig`, `participation_ratio_singular` and `embedding_spectrum` describe the embeddings, also in each epoch of the spectral history.
+- `retained_window_fraction`, `band_train_mi_low` and `band_train_mi_high` are the windows that a task kept and the training values at the two ends of the band.
+
+The snapshot of the characterisation cases holds the new keys and the same numbers.
+
 ### Changed: the options of an estimator are keywords (N-05)
 
 `nmi.Estimator` takes the name of the estimator first and the options of that estimator as keywords, as in `nmi.Estimator('ksg', n_neighbors=8)` and `nmi.Estimator('smile', clip=2.0)`. The setting `params` goes. An option that the named estimator does not have stops the call with the message of the rule on names: "The estimator 'smile' has no option `n_neighbors`. It is an option of the estimator 'ksg', as in estimator=nmi.Estimator('ksg', n_neighbors=...)." Each option is a key of the schema with its default. The estimator functions read their defaults from there. The schema checks the type and the minimum of each option before any work. `exclusion_window` takes a number of rows or the word `'auto'`. In a sweep grid the name of the estimator is the key `estimator`. Each option is a key of its own, as in `sweep_grid={'n_neighbors': [3, 8]}`. A grid over an option stops the call when an estimator of the call does not have the option. The second names `estimator_name` and `estimator_params` are gone, in a grid, in the settings of a call and in `result.params['base_params']`. No number changed.

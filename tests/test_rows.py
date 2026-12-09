@@ -37,7 +37,7 @@ def _quiet(fn, *args, **kwargs):
 
 def _recorded(result):
     """The (row_step, row_span) every network of a result recorded, as one set."""
-    tables = [result.runs]
+    tables = [result.repeats]
     for entry in result.details.values():
         if 'trainings' in entry:
             tables.append(entry['trainings'])
@@ -165,13 +165,13 @@ class TestRigorousChunks:
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
         x, y = _series(800)
         result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.runs['chunking_mode']) == {'blocked'}
+        assert set(result.repeats['chunking_mode']) == {'blocked'}
 
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
         result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.runs['chunking_mode']) == {'random'}
+        assert set(result.repeats['chunking_mode']) == {'random'}
 
 
 class TestBlockShuffle:
@@ -198,7 +198,7 @@ class TestOffsetQuantity:
         x, y = _series()
         spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-2, 0)]}
         result, _ = _quiet(nmi.offset_quantity, {'x': x, 'y': y}, spec, stride=2)
-        assert result.params['spec'] == spec and result.params['function'] == 'offset_quantity'
+        assert result.settings['spec'] == spec and result.settings['function'] == 'offset_quantity'
         assert _recorded(result) == {(2.0, 4.0)}
 
     def test_records_of_any_name_go_onto_one_grid(self):

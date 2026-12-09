@@ -14,22 +14,22 @@ from neural_mi.analysis.modes import view_of
 from neural_mi.results import Results
 
 
-def _sweep(held, band_within_se=1.0, units='bits', eval_size=100):
+def _sweep(held, band_within_se=1.0, units='bits', test_eval_rows=100):
     """A sweep over hidden_dim whose configurations read the held-out values ``held``."""
     n = len(held)
     dataframe = pd.DataFrame({'config_id': range(n), 'hidden_dim': [8 * 2 ** i for i in range(n)],
-                              'mi_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
-    runs = pd.DataFrame({'config_id': range(n), 'eval_size': [eval_size] * n})
+                              'estimate_mean': [h + 0.1 for h in held], 'test_mi_mean': held})
+    runs = pd.DataFrame({'config_id': range(n), 'test_eval_rows': [test_eval_rows] * n})
     # A call records Training(band_within_se=...) among its settings.
     params = {'config_keys': ['hidden_dim'], 'units': units, 'base_params': {'band_within_se': band_within_se}}
-    return Results(params=params, dataframe=dataframe, runs=runs, view=view_of('estimate'))
+    return Results(settings=params, dataframe=dataframe, repeats=runs, view=view_of('estimate'))
 
 
 def test_the_best_comes_first_and_those_within_top_se_follow():
     # 1 bit on 100 held-out rows has a standard error of sqrt(2 ln 2 / 100) nats, 0.17 bits.
     best = _sweep([0.5, 1.0, 0.9, 0.85]).best
     assert best['config_id'].tolist() == [1, 2, 3]
-    assert list(best.columns) == ['config_id', 'hidden_dim', 'test_mi_mean', 'mi_mean', 'train_minus_held_out']
+    assert list(best.columns) == ['config_id', 'hidden_dim', 'test_mi_mean', 'estimate_mean', 'train_minus_held_out']
     assert best['train_minus_held_out'].tolist() == pytest.approx([0.1, 0.1, 0.1])
 
 
@@ -54,7 +54,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
 def test_any_analysis_with_held_out_values_has_a_best():
     """best ranks the configurations of every analysis whose rows record a held-out MI (A-07)."""
     sweep = _sweep([0.5, 1.0, 0.9, 0.85])
-    pairs = Results(params=sweep.params, dataframe=sweep.dataframe, runs=sweep.runs,
+    pairs = Results(settings=sweep.settings, dataframe=sweep.dataframe, repeats=sweep.repeats,
                     view=view_of('pairwise'))
     assert pairs.best['config_id'].tolist() == [1, 2, 3]
 

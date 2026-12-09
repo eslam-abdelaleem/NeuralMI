@@ -143,7 +143,7 @@ def test_the_band_reads_the_networks_at_its_first_and_last_epochs(monkeypatch, r
     assert (results['band_first_epoch'], results['band_last_epoch']) == (first, last) and first < last
     assert at_epoch[first] in train_side and at_epoch[last] in train_side
     assert train_side[-1] == at_epoch[results['best_epoch']]
-    assert results['band_low'] < results['band_high'] and results['curve_diagnosis'] == diagnosis
+    assert results['band_train_mi_low'] < results['band_train_mi_high'] and results['curve_diagnosis'] == diagnosis
 
 
 def test_a_curve_that_rises_at_once_is_not_read_at_its_first_epoch():
