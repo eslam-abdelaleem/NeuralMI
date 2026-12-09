@@ -34,14 +34,14 @@ def _scores(critic, model='mlp', train=False):
 
 @pytest.mark.parametrize('model', ENCODERS)
 def test_every_encoder_gives_its_readout(model):
-    critic = build_critic('separable', _params(embedding_model=model))
+    critic = build_critic('separable', _params(encoder=model))
     for net in (critic.embedding_net_x, critic.embedding_net_y):
         assert isinstance(net.readout, torch.nn.Linear) and net.readout.out_features == 8
 
 
 @pytest.mark.parametrize('model', ENCODERS)
 def test_the_separable_critic_starts_at_zero_with_every_encoder(model):
-    critic = build_critic('separable', _params(embedding_model=model))
+    critic = build_critic('separable', _params(encoder=model))
     assert torch.count_nonzero(_scores(critic, model)) == 0
     assert torch.count_nonzero(_scores(critic, model, train=True)) == 0
     half = critic.embedding_net_x.readout.out_features // 2

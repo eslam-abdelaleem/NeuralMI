@@ -386,7 +386,7 @@ class TestDecoderInTraining:
         y = rng.normal(size=(N, C, W)).astype(np.float32)
         result = nmi.mi(
             x, y,
-            model=Model(embedding_model='mlp', hidden_dim=16, embedding_dim=8,
+            model=Model(encoder='mlp', hidden_dim=16, embedding_dim=8,
                         n_layers=1, use_decoder=True, reconstruction_weight=0.5),
             training=Training(max_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
             show_progress=False)
@@ -400,8 +400,8 @@ class TestGetEmbeddings:
     def test_gradients_flow_through_training_embeddings(self):
         from neural_mi.models.factory import build_critic
         params = {
-            'critic_type': 'separable',
-            'embedding_model': 'mlp',
+            'critic': 'separable',
+            'encoder': 'mlp',
             'hidden_dim': 16,
             'embedding_dim': 8,
             'n_layers': 1,

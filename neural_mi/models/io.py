@@ -212,8 +212,8 @@ def extract_embeddings(
                 f"Pass it as base_params={{{', '.join(repr(k) + ': ...' for k in unsaved)}}}."
             )
         logger.debug(f"Loaded new-format model from {model_path} "
-                     f"(critic_type={bp.get('critic_type')}, "
-                     f"embedding_model={bp.get('embedding_model')}).")
+                     f"(critic={bp.get('critic')}, "
+                     f"encoder={bp.get('encoder')}).")
     else:
         raise ValueError(
             f"'{model_path}' is not a network saved by `Output(save_best_model_path=...)`. "
@@ -222,7 +222,7 @@ def extract_embeddings(
 
     # --- Rebuild critic ---
     _device = get_device(device)
-    critic = build_critic(setting(bp, 'critic_type'), bp)
+    critic = build_critic(setting(bp, 'critic'), bp)
     critic.load_state_dict(state_dict, strict=True)
     critic = critic.to(_device)
     critic.eval()

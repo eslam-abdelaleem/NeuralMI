@@ -49,7 +49,7 @@ def test_a_setting_that_a_group_does_not_have_names_the_group_that_has_it():
 
 def test_the_shared_constructor_keeps_the_signature_of_each_group():
     import inspect
-    assert list(inspect.signature(cfg.Model).parameters)[:2] == ['embedding_model', 'embedding_dim']
+    assert list(inspect.signature(cfg.Model).parameters)[:2] == ['encoder', 'embedding_dim']
     assert cfg.Estimator('ksg').name == 'ksg'
 
 

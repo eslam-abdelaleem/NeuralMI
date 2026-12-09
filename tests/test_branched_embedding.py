@@ -96,7 +96,7 @@ class _SharedLatentOracle:
 
 
 # The plumbing tests use a small GRU and a short budget for speed. The accuracy tests use the defaults.
-_DB_MODEL = Model(embedding_model='gru', embedding_dim=8, hidden_dim=32, n_layers=1)
+_DB_MODEL = Model(encoder='gru', embedding_dim=8, hidden_dim=32, n_layers=1)
 _TRAINING = Training(max_epochs=40, learning_rate=1e-3, batch_size=128, patience=10)
 _FAST = dict(model=Model(embedding_dim=8, hidden_dim=16, n_layers=1), training=Training(max_epochs=2, patience=1),
              show_progress=False, verbose=False, seed=0)
@@ -226,7 +226,7 @@ class TestPairOfDifferentLengths:
     def test_every_stage_takes_the_pair(self, extra):
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
-                               model=Model(embedding_model='gru', embedding_dim=8, hidden_dim=16, n_layers=1, **extra),
+                               model=Model(encoder='gru', embedding_dim=8, hidden_dim=16, n_layers=1, **extra),
                                training=Training(max_epochs=2, patience=1,
                                       augmentation_params={'gaussian_noise': {'std': 0.1},
                                                            'intensity_scale': {}}),
@@ -244,7 +244,7 @@ class TestPairOfDifferentLengths:
     def test_the_concat_critic_takes_the_pair(self):
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
-                               model=Model(critic_type='concat', hidden_dim=16, n_layers=1, use_input_scaling='auto'),
+                               model=Model(critic='concat', hidden_dim=16, n_layers=1, use_input_scaling='auto'),
                                training=Training(max_epochs=2, patience=1), show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 

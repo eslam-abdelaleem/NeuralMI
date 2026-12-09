@@ -572,7 +572,7 @@ def build_decoder(
         # user asking for a decoder doesn't silently get one for a different
         # architecture than they configured.
         warnings.warn(
-            f"No dedicated decoder exists for embedding_model='{embedding_model}'. "
+            f"No dedicated decoder exists for encoder='{embedding_model}'. "
             f"MLPDecoder is used for the reconstruction loss.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -587,7 +587,7 @@ def build_decoder(
     return decoder(**common, **{name: given[name] for name in decoder.reads})
 
 
-# The decoder of each built-in encoder, by the name that `embedding_model` takes. An encoder without an entry is
+# The decoder of each built-in encoder, by the name that `encoder` takes. An encoder without an entry is
 # decoded by MLPDecoder, with a warning.
 DECODERS = {
     'mlp': MLPDecoder,

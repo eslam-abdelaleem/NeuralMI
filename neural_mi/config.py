@@ -82,24 +82,24 @@ def _group(keyword: str):
 @dataclass
 class Model:
     """Model architecture: embedding network + critic."""
-    embedding_model: Optional[str] = None          # a name of models.embeddings.ENCODERS
+    encoder: Optional[str] = None          # a name of models.embeddings.ENCODERS
     embedding_dim: Optional[int] = None
     hidden_dim: Optional[Union[int, List[int]]] = None
     n_layers: Optional[int] = None
     # The Y side follows X unless given its own. Unset means "same as X", the
     # convention processor_type_y already uses. embedding_dim_y needs
-    # critic_type='hybrid', which concatenates the two embeddings; 'separable'
+    # critic='hybrid', which concatenates the two embeddings; 'separable'
     # takes their dot product and needs one width.
-    embedding_model_y: Optional[str] = None
+    encoder_y: Optional[str] = None
     embedding_dim_y: Optional[int] = None
     hidden_dim_y: Optional[Union[int, List[int]]] = None
     n_layers_y: Optional[int] = None
     n_layers_head: Optional[int] = None
     hidden_dim_head: Optional[Union[int, List[int]]] = None
-    critic_type: Optional[str] = None              # 'separable'|'concat'|'hybrid'
+    critic: Optional[str] = None              # 'separable'|'concat'|'hybrid'
     kernel_size: Optional[int] = None              # CNN/TCN
     pooling_method: Optional[str] = None              # CNN: 'flatten' (every position) | 'mean'
-    bidirectional: Optional[bool] = None           # RNN
+    use_bidirectional: Optional[bool] = None           # RNN
     n_heads: Optional[int] = None                    # Transformer
     dropout: Optional[float] = None
     norm_layer: Optional[str] = None               # 'auto'|'layer'|'batch'|'none'; 'auto' = layer for hybrid in dimensionality()
@@ -109,14 +109,14 @@ class Model:
     use_linear_path: Optional[bool] = None             # MLP encoders: a linear path from input to embedding; default True
     activation: Optional[str] = None               # every rectified hidden layer; default 'leaky_relu'
     warn_first_layer_parameters_above: Optional[int] = None        # a first layer with more parameters is noted
-    bias: Optional[bool] = None                    # embedding-layer bias terms; default True
+    use_bias: Optional[bool] = None                    # embedding-layer bias terms; default True
     use_shared_encoder: Optional[bool] = None
     max_rows_at_once: Optional[int] = None            # critic chunking
     custom_critic: Optional[Any] = None            # class or function that builds the critic
     custom_encoder: Optional[type] = None
     custom_encoder_y: Optional[type] = None
     pytorch_predefined: Optional[str] = None       # torchvision backbone name
-    pretrained: Optional[bool] = None
+    use_pretrained_weights: Optional[bool] = None
     use_variational: Optional[bool] = None
     mi_weight: Optional[float] = None
     # Optional decoder / information-bottleneck head

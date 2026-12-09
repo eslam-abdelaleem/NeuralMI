@@ -115,8 +115,8 @@ def test_run_validates_min_values(small_data):
 
 def test_run_detects_invalid_choice_values(small_data):
     x, y = small_data
-    with pytest.raises(ValueError, match="Parameter 'critic_type' has invalid value 'bla'"):
-        nmi.mi(x, y, model=nmi.Model(critic_type='bla'), n_workers=1)
+    with pytest.raises(ValueError, match="Parameter 'critic' has invalid value 'bla'"):
+        nmi.mi(x, y, model=nmi.Model(critic='bla'), n_workers=1)
 
 
 def test_a_record_refuses_a_setting_that_it_does_not_have(small_data):

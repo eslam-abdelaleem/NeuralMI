@@ -31,7 +31,7 @@ pip install .
 ```
 
 The `[viz]` extra adds scikit-learn and umap-learn for the embedding plots. The
-`[vision]` extra adds torchvision for `embedding_model='pretrained_backbone'`.
+`[vision]` extra adds torchvision for `encoder='pretrained_backbone'`.
 
 ```python
 import numpy as np
@@ -347,12 +347,12 @@ factor more readily than a combination of two.
 ### `transfer_entropy`
 
 ```python
-result = nmi.transfer_entropy(source=x, target=y, history_window=10, bidirectional=True, n_workers=4)
+result = nmi.transfer_entropy(source=x, target=y, history_window=10, both_directions=True, n_workers=4)
 result.mi_estimate                                   # TE from the source to the target
 result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 ```
 
-Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `bidirectional=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
+Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `future_window` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `both_directions=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
 `conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. `details[config_id]['n_samples']` gives the number of history windows that were built.
 
@@ -369,7 +369,7 @@ result.plot()                                            # the matrix as a heatm
 
 `pairwise` is an argument of `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy`. `pairwise=True` estimates the quantity for each pair of channels. `dataframe` has one row per pair with the values averaged over repeats. `mi_matrix` arranges these values as a matrix. Without a second signal, the pairs are the pairs of the channels of X. Each pair is then estimated once and written to both halves of a matrix with a zero diagonal, so adding the matrix to its transpose would double every entry. A list of pairs, as in `pairwise=[(0, 1), (2, 5)]`, estimates only the listed pairs. The other entries stay 0. The `channel_names` of a record label the heatmap, as in `nmi.Continuous(x, channel_names=[...])`.
 
-Transfer entropy changes when the two channels change places. `transfer_entropy(x, history_window=5, pairwise=True)` takes one recording by position and estimates the transfer from channel `i` to channel `j` for every pair with `i < j`. The other half of the matrix stays 0 unless `bidirectional=True` also estimates the transfer from channel `j` to channel `i`. The columns of the pair are `channel_source` and `channel_target`. A list of pairs gives the direction of each pair, from its first channel to its second.
+Transfer entropy changes when the two channels change places. `transfer_entropy(x, history_window=5, pairwise=True)` takes one recording by position and estimates the transfer from channel `i` to channel `j` for every pair with `i < j`. The other half of the matrix stays 0 unless `both_directions=True` also estimates the transfer from channel `j` to channel `i`. The columns of the pair are `channel_source` and `channel_target`. A list of pairs gives the direction of each pair, from its first channel to its second.
 
 With a list of lags, each lag is a configuration with a matrix of its own in `result.details[config_id]['mi_matrix']`. A lag moves the first channel of each pair against the second, as it moves X against Y. For the pairs of one recording, a lag makes the two orders of a pair differ. `mi` and `conditional_mi` then estimate each order of each pair and fill both halves of the matrix.
 
@@ -396,7 +396,7 @@ from which the reported dimension is taken. The participation ratios are
 participation ratios of the reference fit (`pr_singular` and `pr_eig`) and
 `stopped_early`.
 
-The function uses the hybrid critic unless `critic_type` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `max_epochs` is 500 with `patience` 50. Without `y`, `use_shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
+The function uses the hybrid critic unless `critic` is set. It runs a separable critic with a warning and refuses the concat critic, because that critic has no embedding of either side. Unless you set them, `max_epochs` is 500 with `patience` 50. Without `y`, `use_shared_encoder` is `True` unless set. Here the hybrid critic uses layer normalisation in its encoders and its head unless `norm_layer` is set. Layer normalisation keeps the fits at an embedding size equal to the dimension from stalling below the full value. It also divides out the overall scale of each sample's hidden activations, so it can lower the whole curve where that scale carries information. The reported dimension is measured against the curve's own plateau. The function sets the embedding sizes and the repeats itself, so it refuses `embedding_dim` in `sweep_grid` and `n_repeats` above 1.
 
 ---
 
@@ -554,7 +554,7 @@ result = nmi.mi(nmi.Spikes(spike_times, bin_size=0.01),
                 window_size=0.1)
 ```
 
-Every signal that the window cuts becomes a tensor of windows of shape `(n_windows, n_channels, width)`. Already windowed 2-D data get a last axis of size 1. 4-D data are passed on unchanged for `embedding_model='cnn2d'` and the image augmentations. A record keeps the data and the settings and checks nothing when it is built. The call that receives it reads it. [PARAMETERS.md](PARAMETERS.md#the-records-of-a-signal) lists the settings of each record.
+Every signal that the window cuts becomes a tensor of windows of shape `(n_windows, n_channels, width)`. Already windowed 2-D data get a last axis of size 1. 4-D data are passed on unchanged for `encoder='cnn2d'` and the image augmentations. A record keeps the data and the settings and checks nothing when it is built. The call that receives it reads it. [PARAMETERS.md](PARAMETERS.md#the-records-of-a-signal) lists the settings of each record.
 
 Categorical labels of an integer type are used as they are and must be
 non-negative. Labels of another numeric type are mapped to $0, \dots, n-1$ in
@@ -880,7 +880,7 @@ r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], n_rep
 r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 ```
 
-`rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy` also take `bidirectional=True` and `future_window`, the number of Y's next rows that form its future.
+`rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy` also take `both_directions=True` and `future_window`, the number of Y's next rows that form its future.
 
 For a quantity built as a difference, `mi_std` over repeats tells you whether the
 difference is resolved at all. A value smaller than its spread has no reliable
@@ -1016,7 +1016,7 @@ Behind `Preprocessing(channel_transform='copula')` the estimator gives the Gauss
 Each side passes through an encoder before the critic scores it. Every encoder
 outputs an array of shape `(batch, embedding_dim)`.
 
-| `embedding_model` | input | for |
+| `encoder` | input | for |
 |---|---|---|
 | `'mlp'` (default) | `(N, C, W)`, flattened | a general default |
 | `'cnn'` | `(N, C, W)` | local patterns along the window, kept at their positions (`pooling_method='mean'` averages them over the window) |
@@ -1030,16 +1030,16 @@ outputs an array of shape `(batch, embedding_dim)`.
 
 The encoder classes in the table are importable from `neural_mi.models`.
 `pretrained_backbone` takes the name of the torchvision network in
-`pytorch_predefined` and loads ImageNet weights with `pretrained=True`. Input of
+`pytorch_predefined` and loads ImageNet weights with `use_pretrained_weights=True`. Input of
 a size other than 224 by 224 pixels is resized by bilinear upsampling on the
 first forward pass, with a warning.
 
-`embedding_model` sets the encoder of both sides. `embedding_model_y`,
+`encoder` sets the encoder of both sides. `encoder_y`,
 `custom_encoder_y`, `hidden_dim_y`, `n_layers_y` and `embedding_dim_y`
 override it for Y:
 
 ```python
-model = Model(embedding_model='deepsets', embedding_model_y='mlp',
+model = Model(encoder='deepsets', encoder_y='mlp',
               hidden_dim=128, hidden_dim_y=32, embedding_dim=32)
 ```
 
@@ -1050,7 +1050,7 @@ encoder setting with a warning, including the settings for Y and
 `use_shared_encoder`. `use_shared_encoder=True` uses one encoder for both sides and
 refuses any asymmetry.
 
-`bias=False` builds the encoders without bias terms, so that an all-zero input
+`use_bias=False` builds the encoders without bias terms, so that an all-zero input
 has an embedding of exactly zero. The MLP then uses an RMS normalisation without
 learned parameters, because `LayerNorm` and `BatchNorm` subtract the mean and
 move a zero away from zero. Spectral normalisation is unaffected. The positional
@@ -1089,7 +1089,7 @@ takes the conditioning set alone, while the joint term takes it together with
 the rest of X. Every term of such a difference encodes X with one branch per part
 of X and one small MLP head on top (`BranchedEmbedding`). The joint term has two
 branches and every other term has one. Each branch is the encoder that
-`embedding_model` or `custom_encoder` names. The conditioning set therefore
+`encoder` or `custom_encoder` names. The conditioning set therefore
 takes the same path, branch and then head, in every term that uses it. The terms
 learn what they share in the same way, so their errors on it cancel in the
 difference ([THEORY.md](THEORY.md#the-encoder-of-a-difference)). Each term keeps
@@ -1106,7 +1106,7 @@ terms, because the encoder of X is branched and the encoder of Y is not.
 
 ### Critics
 
-| `critic_type` | scores a pair by |
+| `critic` | scores a pair by |
 |---|---|
 | `'separable'` (default) | the dot product of separately computed embeddings |
 | `'hybrid'` | a small network on the concatenated embeddings, sized by `hidden_dim_head` and `n_layers_head` |
@@ -1175,8 +1175,8 @@ class MySequenceEmbedding(BaseEmbedding):
 result = nmi.mi(x, y, model=Model(custom_encoder=MyEmbedding, embedding_dim=32))
 ```
 
-A class receives `bias` only when its `__init__` accepts it, directly or through
-`**kwargs`. An explicit `bias=False` that cannot reach the class warns.
+A class receives `use_bias` only when its `__init__` accepts it, directly or through
+`**kwargs`. An explicit `use_bias=False` that cannot reach the class warns.
 
 `Model(custom_critic=...)` takes a class or function that builds the whole
 critic, in the same way as `custom_encoder` takes an encoder class. Every
@@ -1235,7 +1235,7 @@ it does so depends on the kind of stream behind the input:
 - A categorical stream consists of one-hot vectors or probabilities and has no
   unit to remove, so it is left as it is.
 
-An encoder built without biases (`Model(bias=False)`) cannot add an offset back,
+An encoder built without biases (`Model(use_bias=False)`) cannot add an offset back,
 so its input is scaled without centring. DeepSets tells a spike from padding by
 the padding value, so its scaling leaves that value in place. X, Y and W each
 have their own statistics, as does each side of a shared encoder. The statistics
@@ -1261,7 +1261,7 @@ layer acts on the score of each pair, because there are no separate encoders.
 embedding. The decoder is built for the size of the embedding that the critic
 gives. It needs a critic that gives an embedding of each side. The separable and
 hybrid critics do, and a custom critic does through `get_embeddings`.
-`critic_type='concat'` scores the pair without embedding either side, so it
+`critic='concat'` scores the pair without embedding either side, so it
 refuses the decoder. The reconstruction loss keeps the embedding from
 collapsing. `reconstruction_weight` (or `reconstruction_weight_x` and `reconstruction_weight_y`) sets
 its weight. The decoder mirrors the encoder: an MLP, CNN, CNN2D, GRU, LSTM, LRU,

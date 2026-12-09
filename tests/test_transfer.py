@@ -100,7 +100,7 @@ class TestTransferEntropy:
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
         with pytest.raises(ValueError, match="not available for .*one network per term"):
-            nmi.transfer_entropy(source=x, target=y, history_window=H, bidirectional=True, model=_MODEL,
+            nmi.transfer_entropy(source=x, target=y, history_window=H, both_directions=True, model=_MODEL,
                                  training=_TRAINING, output=Output(return_embeddings=True), n_workers=1)
 
     def test_te_missing_history_window_raises(self):
@@ -268,7 +268,7 @@ def test_directionality_index_rule():
 
 
 def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
-    """With bidirectional=True a repeat whose reverse direction failed has no te_yx. n_failed counts the repeats
+    """With both_directions=True a repeat whose reverse direction failed has no te_yx. n_failed counts the repeats
     of the value from X to Y, and n_failed_repeats_reverse those of the reverse direction."""
     import neural_mi.analysis.runner as runner
     from neural_mi.exceptions import TrainingError
@@ -292,7 +292,7 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
     y = np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((300, 1))
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True,
+        result = nmi.transfer_entropy(source=x, target=y, history_window=2, both_directions=True,
                                       n_repeats=2,
                                       model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                                       training=nmi.Training(max_epochs=1, batch_size=64), n_workers=1,

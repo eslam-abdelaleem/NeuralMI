@@ -157,7 +157,7 @@ def test_conditional_transfer_entropy_equals_offset_quantity(short):
 
 
 def test_bidirectional_forward_value_equals_one_direction(short, te_result):
-    r = nmi.transfer_entropy(source=short[0], target=short[1], history_window=2, bidirectional=True, **FAST)
+    r = nmi.transfer_entropy(source=short[0], target=short[1], history_window=2, both_directions=True, **FAST)
     same(val(r), val(te_result))
 
 
@@ -294,7 +294,7 @@ def test_transfer_entropy_y_to_x(gauss, exact):
 
 def test_transfer_entropy_bidirectional_reverse_column(gauss, exact):
     x, y, _, _ = gauss
-    r = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True, **KSG)
+    r = nmi.transfer_entropy(source=x, target=y, history_window=2, both_directions=True, **KSG)
     col = next((c for c in ('te_yx_mean', 'te_yx') if c in r.dataframe.columns), None)
     assert col is not None, list(r.dataframe.columns)
     near(float(r.dataframe[col].iloc[0]), exact(past('y'), [('x', 0)], past('x')))

@@ -110,7 +110,7 @@ def test_nan_streak_raises_training_error(streak):
     from neural_mi.models.factory import build_critic
 
     params = {
-        'use_variational': False, 'embedding_model': 'mlp',
+        'use_variational': False, 'encoder': 'mlp',
         'hidden_dim': 8, 'n_layers': 1, 'embedding_dim': 4,
         'max_rows_at_once': 512,
         'input_dim_x': 2, 'input_dim_y': 2, 'n_channels_x': 2, 'n_channels_y': 2,
@@ -184,7 +184,7 @@ def test_concat_critic_embedding_dim_sweep_raises(rigorous):
     every configuration. run() refuses it before any work, with the correction as without it."""
     x, y = np.random.randn(80, 4), np.random.randn(80, 4)
     with pytest.raises(ValueError, match="sweep_grid varies 'embedding_dim', which nothing in this call reads"):
-        nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous, model=Model(critic_type='concat'),
+        nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, rigorous=rigorous, model=Model(critic='concat'),
                show_progress=False)
 
 
@@ -194,7 +194,7 @@ def test_separable_critic_embedding_dim_sweep_does_not_raise():
     y = torch.randn(80, 4, 1)
     bp = {
         **_BASE,
-        'critic_type': 'separable',
+        'critic': 'separable',
         'input_dim_x': 4, 'input_dim_y': 4,
         'n_channels_x': 4, 'n_channels_y': 4,
     }

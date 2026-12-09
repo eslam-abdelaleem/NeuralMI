@@ -90,7 +90,7 @@ class TestCNN2DModel:
 class TestBuildCriticCNN2D:
     def _base_params(self, **overrides):
         p = {
-            'embedding_model': 'cnn2d',
+            'encoder': 'cnn2d',
             'hidden_dim': 16,
             'embedding_dim': 8,
             'n_layers': 1,
@@ -164,7 +164,7 @@ class TestFourDInputHandling:
 
         from neural_mi.analysis.task import Task, run_training_task
         params = {
-            'embedding_model': 'cnn2d',
+            'encoder': 'cnn2d',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'units': 'nats',
@@ -180,12 +180,12 @@ class TestFourDInputHandling:
 
     @patch('neural_mi.analysis.task.build_critic')
     def test_cnn1d_4d_raises(self, mock_bc):
-        """embedding_model='cnn' must raise ValueError on 4-D input."""
+        """encoder='cnn' must raise ValueError on 4-D input."""
         mock_bc.return_value = MagicMock()
 
         from neural_mi.analysis.task import Task, run_training_task
         params = {
-            'embedding_model': 'cnn',
+            'encoder': 'cnn',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'units': 'nats',
@@ -203,7 +203,7 @@ class TestFourDInputHandling:
         from neural_mi.analysis.task import Task, run_training_task
         for model in ('gru', 'lstm', 'tcn', 'transformer'):
             params = {
-                'embedding_model': model,
+                'encoder': model,
                 'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
                 'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
                 'estimator_name': 'infonce', 'units': 'nats',
@@ -227,7 +227,7 @@ class TestFourDInputHandling:
 
         from neural_mi.analysis.task import Task, run_training_task
         params = {
-            'embedding_model': 'mlp',
+            'encoder': 'mlp',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'units': 'nats',
@@ -252,7 +252,7 @@ class TestFourDInputHandling:
 
         from neural_mi.analysis.task import Task, run_training_task
         params = {
-            'embedding_model': 'cnn2d',
+            'encoder': 'cnn2d',
             'max_epochs': 1, 'batch_size': 4, 'patience': 1000,
             'learning_rate': 1e-3, 'train_fraction': 0.8, 'n_test_blocks': 2,
             'estimator_name': 'infonce', 'units': 'nats',
@@ -352,4 +352,4 @@ class TestSpatialSplits:
     @pytest.mark.parametrize('model', ['cnn2d', 'cnn'])
     def test_triangular_splits_refuse_convolutional_encoders(self, model):
         with pytest.raises(ValueError, match='triangular'):
-            self._split(self._4d(), 'diagonal', {'embedding_model': model})
+            self._split(self._4d(), 'diagonal', {'encoder': model})

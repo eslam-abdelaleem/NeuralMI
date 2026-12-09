@@ -435,7 +435,7 @@ def cross_predictive_information(*, source, target, history_window: Union[int, l
 
 @_named
 def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[int, list], stride: int = 1,
-                     bidirectional: bool = False, future_window: Union[int, list] = 1, lag=0, pairwise=False,
+                     both_directions: bool = False, future_window: Union[int, list] = 1, lag=0, pairwise=False,
                      **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
@@ -469,7 +469,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
         list.
     stride : int, default=1
         See :func:`active_information_storage`.
-    bidirectional : bool, default=False
+    both_directions : bool, default=False
         Also estimate the transfer entropy from the target to the source, and the directionality index. With
         ``rigorous=True`` the correction covers the direction from the source to the target only, and the call
         warns that the reverse direction is not in the result.
@@ -492,12 +492,12 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     signals = (x, None) if x is not None else (source, target)
     return run(*signals, _quantity=Quantity('transfer_entropy', history_window=history_window,
                                             future_window=future_window, stride=stride,
-                                            bidirectional=bidirectional), lag=lag, pairwise=pairwise, **call)
+                                            both_directions=both_directions), lag=lag, pairwise=pairwise, **call)
 
 
 @_named
 def conditional_transfer_entropy(x=None, *, source=None, target=None, given, history_window: Union[int, list],
-                                 stride: int = 1, bidirectional: bool = False, future_window: Union[int, list] = 1,
+                                 stride: int = 1, both_directions: bool = False, future_window: Union[int, list] = 1,
                                  lag=0,
                                  pairwise=False, **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
@@ -526,7 +526,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
         list.
     stride : int, default=1
         See :func:`active_information_storage`.
-    bidirectional : bool, default=False
+    both_directions : bool, default=False
         Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction covers
         the direction from the source to the target only.
     future_window : int or list of int, default=1
@@ -548,7 +548,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     streams = {'x': x, 'w': given} if x is not None else {'x': source, 'y': target, 'w': given}
     result = run(streams,
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
-                                    future_window=future_window, stride=stride, bidirectional=bidirectional),
+                                    future_window=future_window, stride=stride, both_directions=both_directions),
                  lag=lag, pairwise=pairwise, **call)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result

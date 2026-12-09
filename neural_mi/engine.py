@@ -482,7 +482,7 @@ def _accepted(values: dict, processor: Optional[str]) -> dict:
 
 # The settings that say which network takes a list of widths and which depth stands beside the list.
 _WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
-                             'n_layers_head', 'critic_type', 'embedding_model', 'embedding_model_y')
+                             'n_layers_head', 'critic', 'encoder', 'encoder_y')
 
 
 def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
@@ -492,7 +492,7 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
     depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
     ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
     models.factory.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
-    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic_type='hybrid'`` only.
+    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic='hybrid'`` only.
     A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
     custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
     when it is built, so none of them is judged. Each warning says how to ask for that many layers of
@@ -502,22 +502,22 @@ def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], se
     for params in grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
         if params.get('custom_critic') is not None:
             continue
-        critic = setting(params, 'critic_type')
+        critic = setting(params, 'critic')
         each_side = embeds_each_side(critic)
         widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
         widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
         depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
-        model_x = str(setting(params, 'embedding_model')).lower()
+        model_x = str(setting(params, 'encoder')).lower()
         custom_x = params.get('custom_encoder')
-        custom_y = params.get('custom_encoder_y') or (None if params.get('embedding_model_y') else custom_x)
+        custom_y = params.get('custom_encoder_y') or (None if params.get('encoder_y') else custom_x)
         takes_x = custom_x is None and takes_width_list(model_x)
-        takes_y = custom_y is None and takes_width_list(params.get('embedding_model_y') or model_x)
+        takes_y = custom_y is None and takes_width_list(params.get('encoder_y') or model_x)
 
         pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
         if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
             # Y reads the depth of X only where it has neither a list nor a depth of its own.
             sides = ['X'] * takes_x + ['Y'] * (takes_y and own_y is None and depth_y is None)
-            who = ("the network of critic_type='concat' has" if not each_side
+            who = ("the network of critic='concat' has" if not each_side
                    else f"the encoder of {sides[0]} has" if len(sides) == 1
                    else "the encoders of X and Y have" if sides else None)
             pairs.append((widths_x, 'hidden_dim', who, 'hidden_dim', 'n_layers', depth_x))
@@ -658,7 +658,7 @@ def run(
         e.g. ``Preprocessing(channel_transform='zscore')``. Recorded in
         ``result.params['preprocessing']``. See :mod:`neural_mi.preprocessing`.
     model : Model, optional
-        Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic_type='separable')``.
+        Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic='separable')``.
     training : Training, optional
         Optimisation loop, e.g. ``Training(learning_rate=1e-3, batch_size=128)``.
     evaluation : Evaluation, optional
@@ -1038,7 +1038,7 @@ def _run(call: Call) -> Results:
             prep_grid = _preparation_grid(call.mode, call.grid, processors,
                                           quantity_keys=tuple(call.quantity.parameters) if call.quantity_named else ())
             counted = {**call.mode_settings, **(call.rigorous or {}), 'rigorous': call.rigorous is not None,
-                       'bidirectional': call.quantity_parameters.get('bidirectional')}
+                       'both_directions': call.quantity_parameters.get('both_directions')}
             _announce_call(call, networks_of(call.mode, call.grid, {k: v for k, v in counted.items() if v is not None},
                                              n_pairs=_n_pairs(call),
                                              n_terms=len(call.quantity.terms) if call.several_terms else 1,
@@ -1090,11 +1090,11 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the
     # shape that it expects.
-    sides = [('embedding_model', setting(params, 'embedding_model'), 'processor_type_x', x_data)
-             for params in grid_settings(settings, grid, ('embedding_model',))]
-    sides += [('embedding_model_y', params['embedding_model_y'], 'processor_type_y', y_data)
-              for params in grid_settings(settings, grid, ('embedding_model_y',))
-              if params.get('embedding_model_y') is not None]
+    sides = [('encoder', setting(params, 'encoder'), 'processor_type_x', x_data)
+             for params in grid_settings(settings, grid, ('encoder',))]
+    sides += [('encoder_y', params['encoder_y'], 'processor_type_y', y_data)
+              for params in grid_settings(settings, grid, ('encoder_y',))
+              if params.get('encoder_y') is not None]
     for name, encoder, processor_key, side_data in sides:
         side_time_dim = hasattr(side_data, 'ndim') and side_data.ndim == 3
         if (settings.get(processor_key) is None and getattr(ENCODERS.get(str(encoder).lower()), 'needs_time_axis', False)

@@ -354,7 +354,7 @@ class TestSettings:
         fake = FakeFits(saturating_at(2))
         analyse(monkeypatch, fake, *xy, embedding_dims=[1, 2, 3])
         p = fake.params[0]
-        assert p['critic_type'] == 'hybrid' and p['max_epochs'] == 500 and p['patience'] == 50
+        assert p['critic'] == 'hybrid' and p['max_epochs'] == 500 and p['patience'] == 50
 
     def test_the_hybrid_critic_is_layer_normalised_here_only(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))
@@ -362,8 +362,8 @@ class TestSettings:
         assert fake.params[0]['norm_layer'] == 'layer'
         fake = FakeFits(saturating_at(2))
         monkeypatch.setattr(dim, '_fit', fake)
-        with pytest.warns(UserWarning, match="critic_type='separable'"):
-            run_dimensionality_analysis(xy[0], {'critic_type': 'separable', 'norm_layer': 'auto'},
+        with pytest.warns(UserWarning, match="critic='separable'"):
+            run_dimensionality_analysis(xy[0], {'critic': 'separable', 'norm_layer': 'auto'},
                                         y_data=xy[1], embedding_dims=[1, 2, 3])
         assert fake.params[0]['norm_layer'] == 'auto'
 
@@ -392,15 +392,15 @@ class TestSettings:
     def test_a_concat_critic_is_refused_before_any_work(self, xy):
         """The mode reads the critic's embedding of each side, which the concat critic does not give, in
         the call's critic or in any value of a grid."""
-        with pytest.raises(ValueError, match="critic_type='concat' gives none"):
-            nmi.dimensionality(xy[0], xy[1], model=nmi.Model(critic_type='concat'), show_progress=False)
-        with pytest.raises(ValueError, match="critic_type='concat' gives none"):
-            nmi.dimensionality(xy[0], xy[1], sweep_grid={'critic_type': ['hybrid', 'concat']}, show_progress=False)
+        with pytest.raises(ValueError, match="critic='concat' gives none"):
+            nmi.dimensionality(xy[0], xy[1], model=nmi.Model(critic='concat'), show_progress=False)
+        with pytest.raises(ValueError, match="critic='concat' gives none"):
+            nmi.dimensionality(xy[0], xy[1], sweep_grid={'critic': ['hybrid', 'concat']}, show_progress=False)
 
     def test_a_separable_critic_warns(self, monkeypatch, xy):
         monkeypatch.setattr(dim, '_fit', FakeFits(saturating_at(2)))
-        with pytest.warns(UserWarning, match="critic_type='separable'"):
-            run_dimensionality_analysis(xy[0], {'critic_type': 'separable'}, y_data=xy[1],
+        with pytest.warns(UserWarning, match="critic='separable'"):
+            run_dimensionality_analysis(xy[0], {'critic': 'separable'}, y_data=xy[1],
                                         embedding_dims=[1, 2, 3])
 
     def test_n_channel_splits_with_y_is_refused(self, xy):
@@ -499,7 +499,7 @@ class TestHalves:
 
     def test_triangular_splits_refuse_a_convolutional_encoder(self):
         with pytest.raises(ValueError, match='triangular'):
-            dim._halves(torch.randn(5, 1, 4, 4), {'embedding_model': 'cnn2d'}, 'diagonal', 1)
+            dim._halves(torch.randn(5, 1, 4, 4), {'encoder': 'cnn2d'}, 'diagonal', 1)
 
 
 # ---------------------------------------------------------------------------

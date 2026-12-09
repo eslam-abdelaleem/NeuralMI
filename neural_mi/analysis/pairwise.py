@@ -111,7 +111,7 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
 def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[str, Any]):
     """The plans of the pairs of a quantity that builds its rows by offset, each from the two channels of its
     pair: channel i of X as X and channel j of Y (or of X, without Y) as Y, with a stream W whole. With
-    ``bidirectional`` each pair also has the plan of the reverse direction. Returns the pairs with their plans,
+    ``both_directions`` each pair also has the plan of the reverse direction. Returns the pairs with their plans,
     the shape of the matrix and whether X and Y are two signals."""
     parameters, kinds, missing, reach = ctx['offsets']
     # The plan holds each series as rows of one step, with a window axis of length 1.
@@ -127,11 +127,11 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
                  else [(i, j) for i in range(n_x) for j in range(i + 1, n_x)])
     if not cross and n_x < 2:
         raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_x}.")
-    both = bool(ctx.get('bidirectional'))
+    both = bool(ctx.get('both_directions'))
     source, target = pair_keys(kind)
     logger.info(f"{kind.label} for {len(pairs)} pairs of channels, each from its first channel to its second"
-                + ('. bidirectional=True also estimates the other order of each pair.' if both
-                   else ". bidirectional=True would also estimate the other order of each pair."))
+                + ('. both_directions=True also estimates the other order of each pair.' if both
+                   else ". both_directions=True would also estimate the other order of each pair."))
     plans = []
     for i, j in pairs:
         pair = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if 'y' in series else series['x'])[:, [j]])
@@ -155,7 +155,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
     quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
     transfer entropy, is estimated from its first channel to its second and is not mirrored. Such a quantity
     builds the rows of each pair from the two channels of the pair, and its result names them
-    ``channel_source`` and ``channel_target`` (:func:`pair_keys`). With ``bidirectional`` the other order of each
+    ``channel_source`` and ``channel_target`` (:func:`pair_keys`). With ``both_directions`` the other order of each
     pair fills the other half of the matrix.
     """
     kind = ctx['quantity']

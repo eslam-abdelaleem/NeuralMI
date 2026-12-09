@@ -210,7 +210,7 @@ class TestRepeatRows:
             raw.update({term.raw: results for term, results in zip(QUANTITIES[kind.reverse].terms, back)})
         n = len(terms[0])
         rows, _ = _difference_rows(kind, raw, 0, {}, [], list(range(n)), False,
-                                   bidirectional=back is not None)
+                                   both_directions=back is not None)
         return rows
 
     def test_a_failed_repeat_is_nan_and_names_its_term(self):

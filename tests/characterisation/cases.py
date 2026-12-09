@@ -132,25 +132,25 @@ def estimate_late_y_stream():
 @case
 def estimate_gru_on_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(embedding_model='gru')))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(encoder='gru')))
 
 
 @case
 def estimate_cnn_on_windows():
     d = _data()
-    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(embedding_model='cnn')))
+    return nmi.mi(d.x, d.y, window_size=8, **_fast(model=_model(encoder='cnn')))
 
 
 @case
 def estimate_hybrid_critic():
     d = _data()
-    return nmi.mi(d.x, d.y, **_fast(model=_model(critic_type='hybrid')))
+    return nmi.mi(d.x, d.y, **_fast(model=_model(critic='hybrid')))
 
 
 @case
 def estimate_concat_critic():
     d = _data()
-    return nmi.mi(d.x, d.y, **_fast(model=_model(critic_type='concat')))
+    return nmi.mi(d.x, d.y, **_fast(model=_model(critic='concat')))
 
 
 @case
@@ -169,14 +169,14 @@ def estimate_decoder():
 def estimate_spike_times_deepsets():
     d = _data()
     return nmi.mi(_spike_times(d.spikes_x), _spike_times(d.spikes_y), window_size=2.0,
-                  **_fast(model=_model(embedding_model='deepsets')))
+                  **_fast(model=_model(encoder='deepsets')))
 
 
 @case
 def estimate_spike_times_shifting():
     d = _data()
     return nmi.mi(_spike_times(d.spikes_x), _spike_times(d.spikes_y), window_size=2.0,
-                  **_fast(model=_model(embedding_model='deepsets'), training=_training(use_random_window_offset=True)))
+                  **_fast(model=_model(encoder='deepsets'), training=_training(use_random_window_offset=True)))
 
 
 @case
@@ -209,7 +209,7 @@ def estimate_spikes_x_continuous_y():
 def estimate_images_cnn2d():
     d = _data()
     return nmi.mi(d.images, d.images_y,
-                  **_fast(model=Model(embedding_dim=4, hidden_dim=8, embedding_model='cnn2d')))
+                  **_fast(model=Model(embedding_dim=4, hidden_dim=8, encoder='cnn2d')))
 
 
 @case
@@ -346,7 +346,7 @@ def transfer():
 def transfer_both_directions_and_w():
     d = _data()
     return nmi.conditional_transfer_entropy(source=d.x, target=d.y, given=d.w, history_window=3,
-                                            bidirectional=True, stride=2, **_fast())
+                                            both_directions=True, stride=2, **_fast())
 
 
 # The rigorous correction.

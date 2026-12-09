@@ -127,14 +127,14 @@ BASE_PARAMS_SCHEMA = {
     'n_layers': {'type': int, 'min': 0, 'default': 2},
     'n_layers_head': {'type': (int, type(None)), 'min': 1, 'default': None},  # Hybrid critic head; None → max(1, n_layers-1)
     'hidden_dim_head': {'type': (int, list, type(None)), 'default': None},  # Hybrid critic head; None → min(64, hidden_dim)
-    'critic_type': {'type': str, 'default': 'separable'},
-    'embedding_model': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS
+    'critic': {'type': str, 'default': 'separable'},
+    'encoder': {'type': str, 'default': 'mlp'},  # a name of models.embeddings.ENCODERS
     'kernel_size': {'type': int, 'min': 1, 'default': 3}, # CNN/TCN
     'pooling_method': {'type': str, 'default': 'flatten'},   # CNN: 'flatten' keeps every position, 'mean' averages
-    'bidirectional': {'type': bool, 'default': False}, # RNN
+    'use_bidirectional': {'type': bool, 'default': False}, # RNN
     'n_heads': {'type': int, 'min': 1, 'default': 4}, # Transformer
     # Per-side encoder overrides. None means "same as X" throughout.
-    'embedding_model_y': {'type': str, 'default': None},
+    'encoder_y': {'type': str, 'default': None},
     'embedding_dim_y': {'type': int, 'default': None},
     'hidden_dim_y': {'type': (int, list), 'default': None},
     'n_layers_y': {'type': int, 'min': 0, 'default': None},
@@ -149,10 +149,10 @@ BASE_PARAMS_SCHEMA = {
     # positively homogeneous, so an all-zero input embeds to exactly zero.
     # A mean-centring `norm_layer` is served by an affine-free RMSNorm when
     # this is off, since centring would otherwise undo the property.
-    'bias': {'type': (bool, type(None)), 'default': True},
+    'use_bias': {'type': (bool, type(None)), 'default': True},
     # PretrainedBackboneEmbedding: torchvision model name and pretrained flag.
     'pytorch_predefined': {'type': (str, type(None)), 'default': None},
-    'pretrained': {'type': bool, 'default': False},
+    'use_pretrained_weights': {'type': bool, 'default': False},
 
     # Settings that the call passes down to its tasks: how each stream is read, the caller's objects and indices.
     'processor_type_x': {'type': (str, type(None))},

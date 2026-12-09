@@ -192,7 +192,7 @@ class TestQuantitiesThatCannotBeNegative:
     information is signed and stays as measured."""
 
     @staticmethod
-    def _rows(mode, joint, marginal, bidirectional=False, back=None):
+    def _rows(mode, joint, marginal, both_directions=False, back=None):
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
         kind = QUANTITIES[{'transfer': 'transfer_entropy'}.get(mode, mode)]
@@ -201,14 +201,14 @@ class TestQuantitiesThatCannotBeNegative:
                terms[1].raw: [{'train_mi': v} for v in marginal]}
         if mode == 'interaction':
             raw[terms[2].raw] = [{'train_mi': 0.0} for _ in joint]
-        if bidirectional:
+        if both_directions:
             back_terms = QUANTITIES[kind.reverse].terms
             raw[back_terms[0].raw] = [{'train_mi': v} for v in back[0]]
             raw[back_terms[1].raw] = [{'train_mi': v} for v in back[1]]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             rows, _ = _difference_rows(kind, raw, 0, {}, [], list(range(len(joint))), False,
-                                       bidirectional=bidirectional)
+                                       both_directions=both_directions)
         return rows, [str(w.message) for w in caught]
 
     def test_a_negative_repeat_is_reported_as_zero_under_a_positive_mean(self):
@@ -229,7 +229,7 @@ class TestQuantitiesThatCannotBeNegative:
         assert rows[0]['mi'] == pytest.approx(-0.2) and messages == []
 
     def test_both_directions_of_transfer_entropy(self):
-        rows, _ = self._rows('transfer', joint=[0.4], marginal=[0.1], bidirectional=True,
+        rows, _ = self._rows('transfer', joint=[0.4], marginal=[0.1], both_directions=True,
                              back=([0.1], [0.3]))
         assert rows[0]['mi'] == pytest.approx(0.3)
         assert rows[0]['te_yx'] == 0.0 and rows[0]['te_yx_raw'] == pytest.approx(-0.2)

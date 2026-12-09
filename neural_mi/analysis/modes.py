@@ -267,7 +267,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
     """How many networks a call trains, and whether that number is exact.
 
     The number multiplies the configurations and repeats of ``grid``, the lags or pairs of the analysis, the
-    ``n_terms`` terms that each estimate of the quantity trains, the two directions of transfer entropy (``bidirectional``), the rungs of the gamma ladder
+    ``n_terms`` terms that each estimate of the quantity trains, the two directions of transfer entropy (``both_directions``), the rungs of the gamma ladder
     (``rigorous``) and the runs of a permutation test. ``settings`` holds the settings of the call's analysis
     and of its correction. The dimensionality analysis trains ``n_restarts`` networks at its reference dimension
     and at every value of ``embedding_dims`` of every split. With ``embedding_dims='auto'`` it chooses its grid
@@ -285,7 +285,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
                         * (settings.get('n_channel_splits') or 1))
         exact, estimates_of_a_repeat = dims is not None, 1
     else:
-        per_estimate = n_terms * (2 if settings.get('bidirectional') else 1)
+        per_estimate = n_terms * (2 if settings.get('both_directions') else 1)
         if settings.get('rigorous'):
             per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
                                 ['n_chunks'])

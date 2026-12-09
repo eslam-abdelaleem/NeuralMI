@@ -69,13 +69,13 @@ def test_output_track_spectral_history_routes(capture_engine):
 
 
 def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
-    nmi.transfer_entropy(source=[[1]], target=[[1]], history_window=10, bidirectional=True)
+    nmi.transfer_entropy(source=[[1]], target=[[1]], history_window=10, both_directions=True)
     call = capture_engine['call']
     assert call.quantity.name == 'transfer_entropy' and call.quantity_named
     assert call.quantity_parameters['history_window'] == 10
-    assert call.quantity_parameters['bidirectional'] is True
-    # Model(bidirectional=...) of a recurrent encoder is another setting.
-    assert 'bidirectional' not in call.settings
+    assert call.quantity_parameters['both_directions'] is True
+    # The switch is an argument of the quantity. It is no setting of the network.
+    assert 'both_directions' not in call.settings
 
 
 def test_conditional_w_split(capture_engine):
@@ -110,9 +110,9 @@ def test_end_to_end_estimate_runs():
 
 @pytest.mark.parametrize('model, training, named', [
     (Model(kernel_size=5), None, "kernel_size"),
-    (Model(embedding_model='gru', n_heads=2), None, "n_heads"),
+    (Model(encoder='gru', n_heads=2), None, "n_heads"),
     (Model(n_layers_head=3), None, "n_layers_head"),
-    (Model(critic_type='separable'), Training(learning_rate_factor_head=5.0), "learning_rate_factor_head"),
+    (Model(critic='separable'), Training(learning_rate_factor_head=5.0), "learning_rate_factor_head"),
     (Model(mi_weight=2.0), None, "mi_weight"),
     (Model(reconstruction_weight=2.0), None, "reconstruction_weight"),
     (Model(custom_critic=torch.nn.Linear, embedding_dim=8), None, "embedding_dim"),
@@ -136,11 +136,11 @@ def test_custom_indices_alone_are_quiet(capture_engine):
 
 
 @pytest.mark.parametrize('mode, model', [
-    ('estimate', Model(embedding_model='cnn', kernel_size=5)),
-    ('estimate', Model(critic_type='hybrid', n_layers_head=3)),
+    ('estimate', Model(encoder='cnn', kernel_size=5)),
+    ('estimate', Model(critic='hybrid', n_layers_head=3)),
     ('estimate', Model(use_variational=True, mi_weight=2.0)),
     ('estimate', Model(use_decoder=True, reconstruction_weight=2.0)),
-    ('estimate', Model(embedding_model='mlp', embedding_model_y='gru', bidirectional=True)),
+    ('estimate', Model(encoder='mlp', encoder_y='gru', use_bidirectional=True)),
     ('dimensionality', Model(n_layers_head=3)),     # dimensionality trains a hybrid critic
 ])
 def test_effective_setting_is_quiet(capture_engine, mode, model):

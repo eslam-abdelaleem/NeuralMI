@@ -563,7 +563,7 @@ A window shorter than the bin of a spike record holds one bin as wide as the win
 Training looks normal, but it never applies an augmentation whose key is not in
 the vocabulary. The message lists the valid keys. The cause is usually a typo.
 
-**`embedding_model='...' received 4-D input`**
+**`encoder='...' received 4-D input`**
 The encoder flattens the spatial axes. Use `cnn2d` or `pretrained_backbone` for
 image-shaped input.
 
@@ -592,7 +592,7 @@ A row of spike times holds the time of each spike since the start of its window 
 
 ## Dimensionality
 
-**`dimensionality() with critic_type='separable'`**
+**`dimensionality() with critic='separable'`**
 A dot-product critic scores a pair by the inner product of its two embeddings. A nonlinear dependence then needs more dimensions than the shared structure has, so the reported dimension is too high. The default of the function is the hybrid critic.
 
 **`Dimensionality: the curve of split(s) ... reached ... of its plateau only at the reference embedding_dim=...`**
@@ -646,7 +646,7 @@ With few channels, `channel_split_method='random'` cannot draw `n_channel_splits
 The two halves of a split by `channel_split_method` or by `first_side_channels` differ in size. `use_shared_encoder=True` needs equal halves, so it is turned off for the run. This is a warning when you set `use_shared_encoder` yourself. When the library turns off the default of the function, it logs the message at the info level instead.
 
 **`... was set for dimensionality(). Its two sides are two halves of the same recording`**
-An encoder setting for Y (`embedding_model_y`, `custom_encoder_y`,
+An encoder setting for Y (`encoder_y`, `custom_encoder_y`,
 `hidden_dim_y`, `n_layers_y` or `embedding_dim_y`) was given. The run proceeds,
 but an encoder that differs between the halves makes the curve hard to
 interpret.
@@ -665,7 +665,7 @@ The quantity of the call has one term and reads no third stream. A quantity of s
 A network that takes a list of widths has one hidden layer for each width, so it does not read its
 depth. The call set a depth that differs from the number of widths in the list of the same network.
 A call can name three such pairs: `hidden_dim` with `n_layers`, the widths of Y with `n_layers_y`
-and `hidden_dim_head` with `n_layers_head` (for `critic_type='hybrid'`). The encoder of Y takes the
+and `hidden_dim_head` with `n_layers_head` (for `critic='hybrid'`). The encoder of Y takes the
 widths of X where `hidden_dim_y` is unset. The message names the list, the network that takes it
 and the depth that this network does not read. It ends with the call for that many hidden layers of
 one width. For example, `hidden_dim=[32]` with `n_layers=3` gives one hidden layer of width 32. The
@@ -680,10 +680,10 @@ Each listed setting applies only with an encoder, a critic or a switch that this
 call does not use, and the message names it. The settings apply as follows:
 
 - `kernel_size` applies to `'cnn'`, `'cnn2d'` and `'tcn'`.
-- `bidirectional` applies to `'gru'` and `'lstm'`.
+- `use_bidirectional` applies to `'gru'` and `'lstm'`.
 - `n_heads` applies to `'transformer'`.
-- `pytorch_predefined` and `pretrained` apply to `'pretrained_backbone'`.
-- `use_spectral_norm`, `dropout` and `bias` apply to the MLP encoder and to the
+- `pytorch_predefined` and `use_pretrained_weights` apply to `'pretrained_backbone'`.
+- `use_spectral_norm`, `dropout` and `use_bias` apply to the MLP encoder and to the
   MLPs that the library builds around the encoders: the head of the hybrid
   critic, the network of the concat critic, the head of the branched encoder of a
   difference term and the head of the pretrained backbone.
@@ -691,14 +691,14 @@ call does not use, and the message names it. The settings apply as follows:
 - `dropout` also applies to the LRU, TCN and transformer encoders and to a GRU or
   LSTM of more than one layer.
 - An MLP without a hidden layer (`n_layers=0` or `hidden_dim=[]`) is one linear layer. Of the MLP
-  settings it reads only `bias`, so the message lists `use_spectral_norm`,
+  settings it reads only `use_bias`, so the message lists `use_spectral_norm`,
   `dropout`, `norm_layer`, `activation` and `use_linear_path` when no other network of
   the call reads them. The network of the concat critic follows the same rule,
   because it is built with `n_layers`. The head of the hybrid critic and the head
   of a difference term always have a hidden layer.
-- Under `critic_type='concat'` no encoder is built, so the encoder settings
+- Under `critic='concat'` no encoder is built, so the encoder settings
   (including those for Y) and `use_shared_encoder` do not apply.
-- The head settings apply to `critic_type='hybrid'`, `mi_weight` applies to
+- The head settings apply to `critic='hybrid'`, `mi_weight` applies to
   `use_variational=True` and the decoder settings apply to `use_decoder=True`.
 - With `custom_critic`, the recipe builds the critic and takes only the
   architecture settings that it names. The other architecture settings are
@@ -758,13 +758,13 @@ only the first samples.
 
 ## Other
 
-**`No dedicated decoder exists for embedding_model='...'`**
+**`No dedicated decoder exists for encoder='...'`**
 With `use_decoder=True`, the encoder of a side has no decoder of its own. A custom
 encoder, `'pretrained_backbone'` and `'deepsets'` are such encoders, and the message
 names the class of a custom one. An MLP decoder rebuilds that side for the
 reconstruction loss, so the loss does not mirror the encoder. Each side's decoder
 follows the settings of its own side, and the Y side takes X's settings where its
-own (`embedding_model_y`, `hidden_dim_y`, `n_layers_y`) are unset.
+own (`encoder_y`, `hidden_dim_y`, `n_layers_y`) are unset.
 
 **`... was raised ... times in this ... and shown once`**
 A rigorous ladder, a parallel grid or a loop of calls can raise the same warning
@@ -794,14 +794,14 @@ multiple of the baseline. These points are reported as 0 with their measured
 values kept in `mi_raw`. The crossing of the threshold comes before them and is
 not affected.
 
-**`bias=False was requested and ... carries an input-independent additive term`**
+**`use_bias=False was requested and ... carries an input-independent additive term`**
 A positional encoding or the biases of a pretrained backbone keep an all-zero
 input from embedding to zero, even when the bias terms of the encoder are
 removed.
 
-**``bias=False applies to the embedding layers. ....__init__ does not accept a `bias` argument``**
+**``use_bias=False applies to the embedding layers. ....__init__ does not accept a `use_bias` argument``**
 A custom encoder that cannot receive the setting keeps the bias terms in its
-layers. Accept `bias` in its `__init__` and pass it to the layers.
+layers. Accept `use_bias` in its `__init__` and pass it to the layers.
 
 **`FFMpeg was not found and the animation is written with PillowWriter as a GIF`**
 Install ffmpeg to write MP4.

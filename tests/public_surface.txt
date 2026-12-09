@@ -139,7 +139,7 @@ functions
     given
     history_window
     stride=1
-    bidirectional=False
+    both_directions=False
     future_window=1
     lag=0
     pairwise=False
@@ -422,7 +422,7 @@ functions
     target=None
     history_window
     stride=1
-    bidirectional=False
+    both_directions=False
     future_window=1
     lag=0
     pairwise=False
@@ -493,20 +493,20 @@ dataclasses
     warn_rows_below=None
     warn_retained_window_fraction_below=None
   Model
-    embedding_model=None
+    encoder=None
     embedding_dim=None
     hidden_dim=None
     n_layers=None
-    embedding_model_y=None
+    encoder_y=None
     embedding_dim_y=None
     hidden_dim_y=None
     n_layers_y=None
     n_layers_head=None
     hidden_dim_head=None
-    critic_type=None
+    critic=None
     kernel_size=None
     pooling_method=None
-    bidirectional=None
+    use_bidirectional=None
     n_heads=None
     dropout=None
     norm_layer=None
@@ -516,14 +516,14 @@ dataclasses
     use_linear_path=None
     activation=None
     warn_first_layer_parameters_above=None
-    bias=None
+    use_bias=None
     use_shared_encoder=None
     max_rows_at_once=None
     custom_critic=None
     custom_encoder=None
     custom_encoder_y=None
     pytorch_predefined=None
-    pretrained=None
+    use_pretrained_weights=None
     use_variational=None
     mi_weight=None
     use_decoder=None

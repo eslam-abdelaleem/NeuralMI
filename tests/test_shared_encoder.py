@@ -8,7 +8,7 @@ from neural_mi.models.factory import build_critic
 # Minimal fully-populated params for build_critic()
 _BUILD = {
     'use_variational': False,
-    'embedding_model': 'mlp',
+    'encoder': 'mlp',
     'hidden_dim': 8,
     'n_layers': 1,
     'embedding_dim': 4,
@@ -60,7 +60,7 @@ def test_shared_encoder_half_parameters():
 
 
 # ---------------------------------------------------------------------------
-# Guard: use_shared_encoder=True + critic_type='concat'
+# Guard: use_shared_encoder=True + critic='concat'
 # ---------------------------------------------------------------------------
 
 def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
@@ -70,12 +70,12 @@ def test_shared_encoder_under_the_concat_critic_is_ignored_with_a_warning():
     from neural_mi.models.critics import ConcatCritic
     from neural_mi.validation import _warn_ineffective_settings
     with pytest.warns(UserWarning, match="use_shared_encoder.*builds no encoder"):
-        _warn_ineffective_settings('estimate', Model(critic_type='concat', use_shared_encoder=True), None)
+        _warn_ineffective_settings('estimate', Model(critic='concat', use_shared_encoder=True), None)
     assert isinstance(build_critic('concat', {**_BUILD, 'use_shared_encoder': True}), ConcatCritic)
 
 
 def test_shared_encoder_hybrid_does_not_raise():
-    """use_shared_encoder=True with critic_type='hybrid' should work fine."""
+    """use_shared_encoder=True with critic='hybrid' should work fine."""
     params = {**_BUILD, 'use_shared_encoder': True}
     critic = build_critic('hybrid', params)
     assert critic is not None

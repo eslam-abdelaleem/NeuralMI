@@ -12,7 +12,7 @@ from neural_mi.models.factory import build_critic
 
 def _params(critic, **overrides):
     p = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
-    p.update(critic_type=critic, input_dim_x=12, input_dim_y=9, n_channels_x=12,
+    p.update(critic=critic, input_dim_x=12, input_dim_y=9, n_channels_x=12,
              n_channels_y=9, embedding_dim=4, hidden_dim=32, n_layers=2)
     p.update(overrides)
     return p
@@ -34,7 +34,7 @@ def _both_routes(critic, n, monkeypatch, **overrides):
 
 
 @pytest.mark.parametrize('critic, overrides', [
-    ('hybrid', {}), ('hybrid', {'bias': False}), ('hybrid', {'n_layers': 3}), ('concat', {})],
+    ('hybrid', {}), ('hybrid', {'use_bias': False}), ('hybrid', {'n_layers': 3}), ('concat', {})],
     ids=['hybrid', 'hybrid-no-bias', 'hybrid-deeper-head', 'concat'])
 @pytest.mark.parametrize('n', [5, 130])
 def test_block_scoring_matches_the_pair_by_pair_route(critic, overrides, n, monkeypatch):

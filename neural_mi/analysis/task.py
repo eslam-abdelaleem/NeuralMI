@@ -217,21 +217,21 @@ def _input_sizes(dataset, params: Dict[str, Any]) -> Dict[str, Any]:
             sizes['input_dim_x'] = _x.shape[1] * _x.shape[2] * _x.shape[3]
             sizes['input_height_x'] = _x.shape[2]
             sizes['input_width_x'] = _x.shape[3]
-            _emb = setting(params, 'embedding_model')
+            _emb = setting(params, 'encoder')
             _cls = ENCODERS.get(str(_emb).lower())
             if _cls is not None and _cls.needs_rectangular_input and not _cls.image_input:
                 raise ValueError(
-                    f"embedding_model='{_emb}' ({_cls.__name__}) does not support 4-D input "
+                    f"encoder='{_emb}' ({_cls.__name__}) does not support 4-D input "
                     f"(shape {tuple(_x.shape)}). "
-                    "Use embedding_model='cnn2d' to preserve spatial structure "
-                    "or embedding_model='mlp' to process flattened C×H×W features."
+                    "Use encoder='cnn2d' to preserve spatial structure "
+                    "or encoder='mlp' to process flattened C×H×W features."
                 )
             elif _cls is None or not _cls.image_input:
                 warnings.warn(
-                    f"embedding_model='{_emb}' received 4-D input "
+                    f"encoder='{_emb}' received 4-D input "
                     f"(shape {tuple(_x.shape)}). "
                     "Spatial dimensions H×W are not preserved by this model. "
-                    "Consider embedding_model='cnn2d' for spatially-structured data.",
+                    "Consider encoder='cnn2d' for spatially-structured data.",
                     UserWarning,
                     stacklevel=user_stacklevel(),
                 )
@@ -319,22 +319,22 @@ def _scale_inputs(task: Task) -> None:
 
 
 def _critic(params: Dict[str, Any], architecture: Dict[str, Any]):
-    """The critic that ``critic_type`` names, built from ``architecture`` under the seed of the task.
+    """The critic that ``critic`` names, built from ``architecture`` under the seed of the task.
 
     A custom critic is the caller's recipe, built here like every other critic (build_critic). Decoders, returned
     and tracked embeddings and the spectrum of the embeddings read the critic's embedding of each side. A critic
     without one (the concat critic, or a custom critic without a get_embeddings of its own) cannot serve
     them, which is said before it trains.
     """
-    critic = build_critic(setting(params, 'critic_type'), architecture, params.get('custom_encoder'))
+    critic = build_critic(setting(params, 'critic'), architecture, params.get('custom_encoder'))
     if not embeds_each_side(critic):
         _wanted = [f"{name}={setting(params, name)!r}" for name in _READ_EMBEDDINGS if setting(params, name)]
         if _wanted:
             raise ValueError(
                 f"{' and '.join(_wanted)} {'needs' if len(_wanted) == 1 else 'need'} the critic's embedding "
-                f"of each side, and this critic gives none. critic_type='concat' scores the pair without "
+                f"of each side, and this critic gives none. critic='concat' scores the pair without "
                 f"embedding either side, and a custom_critic gives embeddings only when it defines "
-                f"get_embeddings(x, y) returning (z_x, z_y). Use critic_type='separable' or 'hybrid'."
+                f"get_embeddings(x, y) returning (z_x, z_y). Use critic='separable' or 'hybrid'."
             )
     return critic
 
@@ -358,13 +358,13 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
                 f"and {_key} is the list {params[_key]}. Pass an int."
             )
 
-    _y_model = params.get('embedding_model_y')
+    _y_model = params.get('encoder_y')
     _x_custom = params.get('custom_encoder')
     _y_custom = params.get('custom_encoder_y') or (None if _y_model else _x_custom)
     _side = {
-        'x': (setting(params, 'embedding_model'), _x_custom, setting(params, 'hidden_dim'),
+        'x': (setting(params, 'encoder'), _x_custom, setting(params, 'hidden_dim'),
               setting(params, 'n_layers')),
-        'y': (_y_model or setting(params, 'embedding_model'), _y_custom,
+        'y': (_y_model or setting(params, 'encoder'), _y_custom,
               params.get('hidden_dim_y') or setting(params, 'hidden_dim'),
               setting(params, 'n_layers') if params.get('n_layers_y') is None else params['n_layers_y']),
     }

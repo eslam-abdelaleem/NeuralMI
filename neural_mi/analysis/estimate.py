@@ -39,7 +39,7 @@ from neural_mi.data.shifters import safe_n_windows
 from neural_mi.data.processors import stream_kind_of, stream_scaling
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, record_rows, row_geometry
 from neural_mi.data.streams import missing_after, prepare
-from neural_mi.defaults import default_of, norm_layer_of, setting
+from neural_mi.defaults import norm_layer_of, setting
 from neural_mi.estimators import trains_network
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.models.factory import _encoders_scale, encoders_scale
@@ -75,7 +75,7 @@ def offsets_of(kind: QuantityKind, parameters: Dict[str, Any], with_w: bool = Fa
     """The offsets of ``kind`` at the windows of ``parameters``, as a spec for
     :func:`neural_mi.data.offsets.plan_by_offsets`. A kind whose offsets take a conditioning stream (transfer
     entropy) conditions on W when ``with_w`` says that the call gives one."""
-    windows = {name: value for name, value in parameters.items() if name not in ('stride', 'bidirectional')}
+    windows = {name: value for name, value in parameters.items() if name not in ('stride', 'both_directions')}
     if 'conditioned_on_w' in inspect.signature(kind.offsets).parameters:
         windows['conditioned_on_w'] = with_w
     return kind.offsets(**windows)
@@ -226,7 +226,7 @@ def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
 
 
 # The count of the repeats whose reverse direction of transfer entropy has no value (names.md: a count names its
-# things, and `reverse` marks the direction that bidirectional=True adds).
+# things, and `reverse` marks the direction that both_directions=True adds).
 _REVERSE_COUNT = {'te_yx': 'n_failed_repeats_reverse'}
 
 
@@ -247,13 +247,13 @@ def estimates(parts: List[Part], kind: QuantityKind, grid, ctx, *, to_bits, n_wo
 
     Without ``ctx['rigorous']`` each part is a plain estimate (:func:`neural_mi.analysis.estimate.term_tasks`).
     With it each part is the fit of its gamma ladder (:func:`neural_mi.analysis.ladder.ladder_tasks`), and
-    ``ctx['rigorous']`` holds the resolved settings of the correction. ``ctx['bidirectional']`` adds the reverse
+    ``ctx['rigorous']`` holds the resolved settings of the correction. ``ctx['both_directions']`` adds the reverse
     direction of transfer entropy, which has its own estimates or its own ladder. All the trainings of the call
     go to the runner in one list.
     """
     settings = ctx.get('rigorous')
     directions = [(kind, 'plan')]
-    if ctx.get('bidirectional'):
+    if ctx.get('both_directions'):
         directions.append((QUANTITIES[kind.reverse], 'reverse'))
     jobs, tasks = [], []
     for part in parts:
@@ -305,10 +305,10 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
         for cid, cfg in enumerate(configs):
             in_config = {key: [r for r in results if find(r) == cid] for key, results in raw.items()}
             found, trainings = _difference_rows(kind, in_config, cid, cfg, config_keys, run_ids, to_bits,
-                                                bidirectional=both, report=merge_grid_values(part.params, cfg))
+                                                both_directions=both, report=merge_grid_values(part.params, cfg))
             rows.extend({**row, **part.axis} for row in found)
             details[cid].setdefault('trainings', []).extend({**part.axis, **record} for record in trainings)
-            scalars[_keyed(part, cid)] = _difference_scalars(kind, found, bidirectional=both)
+            scalars[_keyed(part, cid)] = _difference_scalars(kind, found, both_directions=both)
     for entry in details.values():
         if 'trainings' in entry:
             entry['trainings'] = pd.DataFrame(entry['trainings'])
@@ -456,7 +456,7 @@ def _combined(kind, raw, n_repeats, scale, report=None, raw_key='mi_raw'):
             {term.key: padded(combined['components'][term.key]) for term in kind.terms}, failed)
 
 
-def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, bidirectional=default_of('bidirectional'),
+def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_directions,
                      report=None):
     """Pair the components' repeats by position and combine each pair.
 
@@ -468,7 +468,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
     scale = NATS_TO_BITS if to_bits else 1.0
     n = len(run_ids)
     values, components, failed = _combined(kind, raw, n, scale, report=report)
-    if bidirectional:
+    if both_directions:
         back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
                                                               report=report, raw_key='te_yx_raw')
     rows, trainings = [], []
@@ -479,7 +479,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
         if not kind.signed:
             _floor_at_zero(row, 'mi')
         failed_terms = list(failed[i])
-        if bidirectional:
+        if both_directions:
             row.update({col: vals[i] for col, vals in back_components.items()})
             row['te_yx'] = back_values[i]
             _floor_at_zero(row, 'te_yx')
@@ -487,7 +487,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, bidirec
             row['directionality_index'] = directionality_index(row['mi'], row['te_yx'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
-    for term in kind.terms + (QUANTITIES[kind.reverse].terms if bidirectional else ()):
+    for term in kind.terms + (QUANTITIES[kind.reverse].terms if both_directions else ()):
         for i, result in enumerate(raw.get(term.raw) or []):
             rid = run_ids[i] if i < len(run_ids) else i
             trainings.append({'run_id': rid, 'component': term.key,
@@ -501,7 +501,7 @@ def _mean_with_value(values) -> float:
     return float(np.mean(kept)) if kept else math.nan
 
 
-def _difference_scalars(kind, rows, bidirectional=default_of('bidirectional')) -> Dict[str, Any]:
+def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     """Amplification of the configuration's aggregate, from the component means.
 
     It uses the measured combination, since a value reported as 0 would make
@@ -509,7 +509,7 @@ def _difference_scalars(kind, rows, bidirectional=default_of('bidirectional')) -
     means = [_mean_with_value([r[term.key] for r in rows]) for term in kind.terms]
     result = _mean_with_value([r.get('mi_raw', r['mi']) for r in rows])
     scalars = {'amplification_factor': amplification_factor(means, result)}
-    if bidirectional:
+    if both_directions:
         back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]
         te_yx = _mean_with_value([r.get('te_yx_raw', r['te_yx']) for r in rows])
         scalars['amplification_factor_yx'] = amplification_factor(back, te_yx)
@@ -518,7 +518,7 @@ def _difference_scalars(kind, rows, bidirectional=default_of('bidirectional')) -
 
 def _part(x, y, params, ctx, axis=None) -> Part:
     """The part of an estimate of the streams of a call: the plan of the call, and for transfer entropy with
-    ``bidirectional`` the plan of the reverse direction (:func:`prepare_offsets`)."""
+    ``both_directions`` the plan of the reverse direction (:func:`prepare_offsets`)."""
     return Part(pair_plan(x, y, params), params, axis or {}, ctx.get('reverse'))
 
 
@@ -576,7 +576,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     ``(T, n_channels)`` or one-dimensional. ``Preprocessing(...)`` and the check of the streams act on the series
     (:func:`neural_mi.data.streams.prepare`). A rate quantity (``preprocessing.RATE_QUANTITIES``) takes no time
     transform. The data check counts the rows of the plan. The plan is returned with the settings of the producer
-    (its ctx). With ``bidirectional`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
+    (its ctx). With ``both_directions`` the plan of the reverse direction of transfer entropy is ``ctx['reverse']``.
     A kind of several terms whose offsets have no conditioning group at these windows is one MI estimate, and its
     declaration says what it computes then. ``where`` names the call in messages.
     """
@@ -586,7 +586,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
     # The rows are built here, so the training tasks read them as given.
     params['processor_type_x'] = None
     params['processor_type_y'] = None
-    ctx = {'bidirectional': bool(parameters.get('bidirectional'))}
+    ctx = {'both_directions': bool(parameters.get('both_directions'))}
     if 'pairs' in call.mode_settings:
         # A call of the pairs of channels (the setting `pairs`) builds the rows of each pair by offset from the two
         # channels of the pair (analysis/pairwise.py). The plan holds the series, so that a permutation trial
@@ -604,7 +604,7 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
         ctx['quantity'] = QUANTITIES['mi']
     plan, built = offsets_plan(series, kind, parameters, params, kinds, missing=missing, reach=reach)
     params.update(built)
-    if ctx['bidirectional']:
+    if ctx['both_directions']:
         ctx['reverse'] = offsets_plan(series, QUANTITIES[kind.reverse], parameters, params, kinds,
                                       missing=missing, reach=reach)[0]
     rows = plan.rows()

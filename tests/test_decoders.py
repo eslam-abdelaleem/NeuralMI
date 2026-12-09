@@ -2,8 +2,8 @@
 """Tests for build_decoder's dispatch and the CNN1D/CNN2D decoder classes.
 
 Covers that build_decoder correctly reaches CNN1DDecoder for
-embedding_model='cnn' and CNN2DDecoder for embedding_model='cnn2d' (matching
-the real embedding_model names, not 'cnn1d'), and that use_decoder=True works
+encoder='cnn' and CNN2DDecoder for encoder='cnn2d' (matching
+the real encoder names, not 'cnn1d'), and that use_decoder=True works
 end-to-end for both without a shape mismatch in the reconstruction loss.
 """
 import warnings
@@ -32,7 +32,7 @@ class TestBuildDecoderDispatch:
     """Unit-level: build_decoder's string dispatch, independent of nmi.mi()."""
 
     def test_cnn_key_dispatches_to_cnn1d_decoder(self):
-        """'cnn' is the real embedding_model name (see ALLOWED_VALUES); 'cnn1d' is not."""
+        """'cnn' is the real encoder name (see ALLOWED_VALUES); 'cnn1d' is not."""
         d = _build('cnn', embedding_dim=4, hidden_dim=8, n_channels=2, window_size=10, n_layers=2)
         assert isinstance(d, CNN1DDecoder)
         out = d(torch.randn(3, 4))
@@ -85,7 +85,7 @@ def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     x = rng.standard_normal((200, 3)).astype(np.float32)
     with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
         nmi.mi(x, x + rng.standard_normal((200, 3)).astype(np.float32),
-               model=Model(critic_type='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
+               model=Model(critic='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
                training=Training(max_epochs=1, batch_size=32), show_progress=False, seed=0)
 
 
@@ -100,19 +100,19 @@ class TestUseDecoderEndToEnd:
         res = nmi.mi(
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
-                       embedding_model='cnn', use_decoder=True),
+                       encoder='cnn', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
     def test_cnn2d_embedding_use_decoder_trains_without_crashing(self):
-        """embedding_model='cnn2d' + use_decoder=True on genuine 4-D (N,C,H,W) data."""
+        """encoder='cnn2d' + use_decoder=True on genuine 4-D (N,C,H,W) data."""
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 8, 8)).astype('float32')
         y = rng.standard_normal((80, 1, 8, 8)).astype('float32')
         res = nmi.mi(
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
-                       embedding_model='cnn2d', use_decoder=True),
+                       encoder='cnn2d', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
@@ -124,7 +124,7 @@ class TestUseDecoderEndToEnd:
         res = nmi.mi(
             x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
-                       embedding_model='cnn2d', use_decoder=True),
+                       encoder='cnn2d', use_decoder=True),
             training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
@@ -151,7 +151,7 @@ class TestBottleneckWeighting:
         y = rng.normal(size=(256, 2, 8)).astype(np.float32)
         result = nmi.mi(
             x, y,
-            model=Model(embedding_model='mlp', hidden_dim=8, embedding_dim=4,
+            model=Model(encoder='mlp', hidden_dim=8, embedding_dim=4,
                         n_layers=1, use_decoder=True, reconstruction_weight=lam,
                         use_variational=variational, mi_weight=mi_weight, **model_kw),
             training=Training(max_epochs=1, batch_size=128, patience=100,
@@ -210,17 +210,17 @@ class TestDecoderOfEachSide:
         return calls
 
     def test_y_decoder_follows_the_y_settings(self, monkeypatch):
-        calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=1,
-                          embedding_model_y='gru', hidden_dim_y=12, n_layers_y=2, use_shared_encoder=False)
+        calls = self._spy(monkeypatch, encoder='mlp', hidden_dim=8, n_layers=1,
+                          encoder_y='gru', hidden_dim_y=12, n_layers_y=2, use_shared_encoder=False)
         assert calls[0] == dict(embedding_model='mlp', hidden_dim=8, n_layers=1)
         assert calls[1] == dict(embedding_model='gru', hidden_dim=12, n_layers=2)
 
     def test_y_decoder_takes_the_x_settings_where_its_own_are_unset(self, monkeypatch):
-        calls = self._spy(monkeypatch, embedding_model='gru', hidden_dim=8, n_layers=1)
+        calls = self._spy(monkeypatch, encoder='gru', hidden_dim=8, n_layers=1)
         assert calls[0] == calls[1] == dict(embedding_model='gru', hidden_dim=8, n_layers=1)
 
     def test_a_y_depth_of_zero_is_a_value(self, monkeypatch):
-        calls = self._spy(monkeypatch, embedding_model='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
+        calls = self._spy(monkeypatch, encoder='mlp', hidden_dim=8, n_layers=2, n_layers_y=0,
                           use_shared_encoder=False)
         assert calls[0]['n_layers'] == 2 and calls[1]['n_layers'] == 0
 
@@ -232,7 +232,7 @@ class TestDecoderOfEachSide:
 
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
-        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class MyEncoder'"):
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for encoder='custom class MyEncoder'"):
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=MyEncoder,
                                 use_decoder=True),
@@ -246,7 +246,7 @@ class TestDecoderOfEachSide:
 
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
-        with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class GRU'"):
+        with pytest.warns(UserWarning, match="No dedicated decoder exists for encoder='custom class GRU'"):
             nmi.mi(x, x + 0.1,
                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_encoder=GRU,
                                 use_decoder=True),

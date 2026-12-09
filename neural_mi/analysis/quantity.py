@@ -29,7 +29,7 @@ import numpy as np
 
 from neural_mi.data.offsets import validate_stride, validate_window
 from neural_mi.data.rows import IDENTITY_KEY, describe_rows, same_rows
-from neural_mi.defaults import default_of, setting
+from neural_mi.defaults import setting
 from neural_mi.estimators import ESTIMATORS
 from neural_mi.exceptions import CombinationWarning
 from neural_mi.messages import user_stacklevel
@@ -276,7 +276,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                   Term('i_ypast_yfuture', -1, ('w',), label='y_past;y_future')),
                  symbol='TE(source→target)', title='Transfer entropy', joint='i_xypast_yfuture',
                  parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE,
-                             'bidirectional': {'type': bool, 'default': default_of('bidirectional')}},
+                             'both_directions': {'type': bool, 'default': False}},
                  offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
                  signals=_DIRECTED),
     # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.

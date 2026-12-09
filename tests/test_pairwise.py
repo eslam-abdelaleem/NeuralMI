@@ -119,7 +119,7 @@ class TestEmbeddingsAreKeptPerPair:
 
 class TestPairsOfAQuantityWithADirection:
     """transfer_entropy with pairwise estimates each pair once, from its first channel to its second, and mirrors
-    nothing. bidirectional=True adds the other order of each pair. The rows of a pair are built from its own two
+    nothing. both_directions=True adds the other order of each pair. The rows of a pair are built from its own two
     channels, and the result names them channel_source and channel_target."""
 
     FAST = dict(model=Model(embedding_dim=8, hidden_dim=32), training=Training(max_epochs=10, batch_size=128),
@@ -149,7 +149,7 @@ class TestPairsOfAQuantityWithADirection:
         import warnings
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, bidirectional=True,
+            r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, both_directions=True,
                                      **self.FAST)
         matrix = r.get('mi_matrix')
         for _, row in r.dataframe.iterrows():

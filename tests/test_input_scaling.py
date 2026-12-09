@@ -121,11 +121,11 @@ def test_data_in_tiny_units_are_scaled_and_a_constant_channel_is_not():
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize('overrides, where', [
-    ({}, 'encoders'), ({'critic_type': 'concat'}, 'concat'), ({'embedding_model': 'gru'}, 'encoders'),
+    ({}, 'encoders'), ({'critic': 'concat'}, 'concat'), ({'encoder': 'gru'}, 'encoders'),
     ({'difference_term': True, 'n_channels_x': (1, 1), 'input_dim_x': (3, 3),
       'input_scaling_x': ('channel', 'channel')}, 'encoders')])
 def test_every_encoder_and_the_concat_critic_scale_their_input(overrides, where):
-    critic = build_critic(overrides.get('critic_type', 'separable'), _params(**overrides))
+    critic = build_critic(overrides.get('critic', 'separable'), _params(**overrides))
     if where == 'concat':
         assert all(isinstance(s, InputScaling) for s in critic.scaling)
     else:
@@ -145,7 +145,7 @@ def test_each_stream_decides_for_itself():
 
 
 def test_an_encoder_without_biases_is_not_centred():
-    critic = build_critic('separable', _params(bias=False))
+    critic = build_critic('separable', _params(use_bias=False))
     assert not critic.embedding_net_x.scalers[0].centre and not critic.embedding_net_y.scalers[0].centre
     assert build_critic('separable', _params()).embedding_net_x.scalers[0].centre
 
@@ -158,7 +158,7 @@ def test_deepsets_scales_spike_times_and_keeps_its_padding(custom):
 
     class MyDeepSets(DeepSets):
         pass
-    params = _params(**({} if custom else {'embedding_model': 'deepsets'}))
+    params = _params(**({} if custom else {'encoder': 'deepsets'}))
     critic = build_critic('separable', params, MyDeepSets if custom else None)
     for net in (critic.embedding_net_x, critic.embedding_net_y):
         scaler = net.scalers[0]
@@ -171,7 +171,7 @@ def test_an_encoder_that_does_not_name_the_padding_value_is_scaled_as_its_stream
     """Only an encoder that names padding_value reads a padding value. An encoder whose constructor takes
     **kwargs used to count as one, so its continuous input was scaled as spike times, without centring, and an
     offset or one loud channel broke its estimate."""
-    params = _params(embedding_model=model, input_dim_x=32, input_dim_y=32, n_channels_x=2, n_channels_y=2)
+    params = _params(encoder=model, input_dim_x=32, input_dim_y=32, n_channels_x=2, n_channels_y=2)
     if model == 'cnn2d':
         params.update(input_dim_x=32, input_dim_y=32, input_height_x=4, input_width_x=4, input_height_y=4,
                       input_width_y=4)
@@ -185,7 +185,7 @@ def test_each_side_of_a_shared_encoder_has_statistics_of_its_own():
     their windows differ in length."""
     from neural_mi.models.critics import fit_input_scaling
     for variational in (False, True):
-        critic = build_critic('separable', _params(use_shared_encoder=True, embedding_model='cnn',
+        critic = build_critic('separable', _params(use_shared_encoder=True, encoder='cnn',
                                                    use_variational=variational))
         net_x, net_y = critic.embedding_net_x, critic.embedding_net_y
         if variational:

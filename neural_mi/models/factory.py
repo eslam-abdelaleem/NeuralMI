@@ -49,8 +49,8 @@ def _width_list_names() -> str:
 # extract_embeddings to rebuild it as it was trained (models.io.save_network).
 # build_critic sees nothing else, so the two cannot drift apart.
 ARCHITECTURE_KEYS = (
-    'critic_type', 'embedding_model', 'embedding_dim', 'hidden_dim', 'n_layers',
-    'embedding_model_y', 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y',
+    'critic', 'encoder', 'embedding_dim', 'hidden_dim', 'n_layers',
+    'encoder_y', 'embedding_dim_y', 'hidden_dim_y', 'n_layers_y',
     'custom_critic', 'custom_encoder', 'custom_encoder_y', 'hidden_dim_head', 'n_layers_head',
     'use_variational', 'use_shared_encoder', 'max_rows_at_once',
     'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y',
@@ -185,7 +185,7 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
     A setting missing from `embedding_params` takes the schema's default
     (`defaults.setting`), and only the keys in `ARCHITECTURE_KEYS` are read.
 
-    For ``critic_type='hybrid'``, the decision head MLP that scores the
+    For ``critic='hybrid'``, the decision head MLP that scores the
     concatenated embeddings can be configured independently of the embedding
     networks via two optional keys in ``embedding_params``:
 
@@ -194,7 +194,7 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
     - ``n_layers_head`` (int or None): number of hidden layers in the decision
       head.  Defaults to ``None``, which resolves to ``max(1, n_layers - 1)``.
 
-    These parameters have no effect for ``critic_type`` values other than
+    These parameters have no effect for ``critic`` values other than
     ``'hybrid'``.
 
     A critic that the library builds then starts with every score at exactly
@@ -216,7 +216,7 @@ def build_critic(critic_type: str, embedding_params: Dict[str, Any],
 
 def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                     custom_encoder: Optional[type] = None) -> BaseCritic:
-    """The critic of ``critic_type`` that the library builds from ``embedding_params``, the architecture keys
+    """The critic of ``critic`` that the library builds from ``embedding_params``, the architecture keys
     only (:func:`build_critic`)."""
     use_variational = setting(embedding_params, 'use_variational')
     max_rows_at_once = setting(embedding_params, 'max_rows_at_once')
@@ -225,11 +225,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     custom_encoder = custom_encoder or embedding_params.get('custom_encoder')
 
     # The Model settings every network of the critic can read, resolved once.
-    # An explicit bias of None means unset, not off.
-    _bias = setting(embedding_params, 'bias')
+    # An explicit use_bias of None means unset, not off.
+    _bias = setting(embedding_params, 'use_bias')
     values = {name: setting(embedding_params, name) for name in MODEL_SETTINGS}
     values['norm_layer'] = norm_layer_of(embedding_params)
-    values['bias'] = True if _bias is None else bool(_bias)
+    values['use_bias'] = True if _bias is None else bool(_bias)
     # Every MLP the critic builds around its encoders (the hybrid critic's
     # head, the concat critic's network, the head of a difference term's
     # branched encoder) reads the call's MLP settings.
@@ -253,11 +253,11 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             # variational layer makes each score a Gaussian draw and its KL term
             # regularises the scores. There is no per-variable embedding here
             # for it to compress.
-            concat_net = VariationalWrapper(concat_net, 1, bias=values['bias'])
+            concat_net = VariationalWrapper(concat_net, 1, bias=values['use_bias'])
         # Each side scaled before the pair is formed, part by part for a pair X (_scaled_input).
         modes_x, mode_y = _scaling_modes(embedding_params, len(_flat_x) if isinstance(_flat_x, tuple) else 1)
-        scaling = ((_scaled_input(nn.Identity(), embedding_params, 'x', modes_x, values['bias'], always=True),
-                    _scaled_input(nn.Identity(), embedding_params, 'y', (mode_y,), values['bias'], always=True))
+        scaling = ((_scaled_input(nn.Identity(), embedding_params, 'x', modes_x, values['use_bias'], always=True),
+                    _scaled_input(nn.Identity(), embedding_params, 'y', (mode_y,), values['use_bias'], always=True))
                    if any(modes_x) or mode_y else None)
         return ConcatCritic(embedding_net=concat_net, scaling=scaling, **critic_kwargs)
 
@@ -265,10 +265,10 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # "unset means same as X" convention processor_type_y already uses. Naming
     # a built-in for Y drops X's custom class on that side, since the two
     # settings are alternatives and the explicit one wins.
-    _y_model = embedding_params.get('embedding_model_y')
+    _y_model = embedding_params.get('encoder_y')
     _y_custom = embedding_params.get('custom_encoder_y')
     spec_x = {
-        'model_type': setting(embedding_params, 'embedding_model').lower(),
+        'model_type': setting(embedding_params, 'encoder').lower(),
         'custom_cls': custom_encoder,
         'hidden_dim': setting(embedding_params, 'hidden_dim'),
         'n_layers': setting(embedding_params, 'n_layers'),
@@ -285,7 +285,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                      else embedding_params['n_layers_y']),
         'embedding_dim': embedding_params.get('embedding_dim_y') or spec_x['embedding_dim'],
     }
-    _Y_KEYS = ('embedding_model_y', 'custom_encoder_y', 'hidden_dim_y',
+    _Y_KEYS = ('encoder_y', 'custom_encoder_y', 'hidden_dim_y',
                'n_layers_y', 'embedding_dim_y')
     _given_y = [k for k in _Y_KEYS if embedding_params.get(k) is not None]
 
@@ -302,9 +302,9 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             and critic_type == 'separable'):
         raise ValueError(
             f"embedding_dim_y={spec_y['embedding_dim']} differs from "
-            f"embedding_dim={spec_x['embedding_dim']}. critic_type='separable' "
+            f"embedding_dim={spec_x['embedding_dim']}. critic='separable' "
             f"scores a pair by the dot product of the two embeddings and needs "
-            f"one width. critic_type='hybrid' concatenates them and accepts "
+            f"one width. critic='hybrid' concatenates them and accepts "
             f"different widths."
         )
 
@@ -312,7 +312,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         """The class, the ``input_dim`` it expects, and its kwargs, for one side.
 
         A built-in class gets the Model settings it declares (``settings``), a
-        custom class every one its ``__init__`` names, and ``bias`` also
+        custom class every one its ``__init__`` names, and ``use_bias`` also
         through ``**kwargs``.
         """
         # A list of widths sets the depth, so an empty list asks for no hidden layer, as n_layers=0 does.
@@ -329,7 +329,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                 and not (empty and not takes_width_list(spec['model_type']))):
             raise ValueError(
                 f"{asked} builds a linear encoder, which only the MLP can be. "
-                f"{'embedding_model_y' if side == 'y' and _y_model else 'embedding_model'}="
+                f"{'encoder_y' if side == 'y' and _y_model else 'encoder'}="
                 f"{spec['model_type']!r} needs at least one layer."
             )
         if spec['custom_cls']:
@@ -338,14 +338,14 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             EmbeddingModel = ENCODERS[spec['model_type']]
         else:
             raise ValueError(
-                f"Unknown embedding_model: {spec['model_type']!r}. Built-in options: "
+                f"Unknown encoder: {spec['model_type']!r}. Built-in options: "
                 f"{sorted(ENCODERS)}. Pass a class via custom_encoder "
                 f"for anything else."
             )
         if (not spec['custom_cls'] and EmbeddingModel.hidden_dim_list is False
                 and isinstance(spec['hidden_dim'], list)):
             raise ValueError(
-                f"embedding_model={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
+                f"encoder={spec['model_type']!r} takes one hidden width, and hidden_dim is the list "
                 f"{spec['hidden_dim']}. Pass an int. Only {_width_list_names()} take a list."
             )
         model_kwargs = {
@@ -356,8 +356,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         if spec['custom_cls']:
             model_kwargs.update({name: values[name] for name in MODEL_SETTINGS
                                  if _names(EmbeddingModel, name)})
-            if _accepts_kwarg(EmbeddingModel, 'bias'):
-                model_kwargs['bias'] = values['bias']
+            if _accepts_kwarg(EmbeddingModel, 'use_bias'):
+                model_kwargs['use_bias'] = values['use_bias']
         else:
             model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
         # A class's own `input_style` (see BaseEmbedding) decides the input_dim
@@ -400,12 +400,12 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
             "and cannot also be Y's encoder. Set use_shared_encoder=False."
         )
 
-    bias = values['bias']
+    bias = values['use_bias']
 
     for Model_ in (Model_x, Model_y):
         if not bias and not getattr(Model_, 'zero_preserving', True):
             warnings.warn(
-                f"bias=False was requested and {Model_.__name__} carries an "
+                f"use_bias=False was requested and {Model_.__name__} carries an "
                 f"input-independent additive term (a positional encoding or biases "
                 f"baked into pretrained weights). An all-zero input will not embed "
                 f"to zero. The bias terms it does own are still removed.",
@@ -418,14 +418,14 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # explicit bias request that such a class cannot receive is reported rather
     # than forced on it.
     for Model_, kwargs in ((Model_x, model_kwargs), (Model_y, model_kwargs_y)):
-        if 'bias' not in kwargs and not bias:
+        if 'use_bias' not in kwargs and not bias:
             # Only reachable when bias was actually turned off AND the class cannot
             # receive it. Gating this on any other capability would report a bias
             # problem the class does not have.
             warnings.warn(
-                f"bias=False applies to the embedding layers. "
-                f"{Model_.__name__}.__init__ does not accept a `bias` "
-                f"argument and its layers keep their bias terms. Add `bias=True` to "
+                f"use_bias=False applies to the embedding layers. "
+                f"{Model_.__name__}.__init__ does not accept a `use_bias` "
+                f"argument and its layers keep their bias terms. Add `use_bias=True` to "
                 f"the signature and pass it to the layers to support this.",
                 UserWarning, stacklevel=user_stacklevel(),
             )
@@ -509,7 +509,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         decision_head_input_dim = spec_x['embedding_dim'] + spec_y['embedding_dim']
         if embedding_params.get('hidden_dim_head') == []:
             raise ValueError(
-                "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic_type='hybrid' "
+                "hidden_dim_head=[] asks for a head without a hidden layer. The head of critic='hybrid' "
                 "needs at least one, as n_layers_head >= 1 says. Pass at least one width."
             )
         _head_hidden_dim = embedding_params.get('hidden_dim_head') or min(64, _last_hidden)
@@ -518,7 +518,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                             n_layers=_head_n_layers, **head_settings)
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
     else:
-        raise ValueError(f"Unknown critic_type: {critic_type}")
+        raise ValueError(f"Unknown critic: {critic_type}")
 
 
 def _encoders_scale(base_params: dict, processors: Optional[dict] = None) -> Dict[str, bool]:

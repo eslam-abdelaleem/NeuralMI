@@ -39,8 +39,8 @@ def test_each_critic_declares_whether_it_embeds_each_side():
 
 def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning():
     """It builds no encoder, so X's and Y's encoder settings and use_shared_encoder have no effect."""
-    model = nmi.Model(critic_type='concat', embedding_dim=8, embedding_model_y='mlp', use_shared_encoder=True)
-    with pytest.warns(UserWarning, match=r"embedding_dim, embedding_model_y, use_shared_encoder \(critic_type='concat'"):
+    model = nmi.Model(critic='concat', embedding_dim=8, encoder_y='mlp', use_shared_encoder=True)
+    with pytest.warns(UserWarning, match=r"embedding_dim, encoder_y, use_shared_encoder \(critic='concat'"):
         result = nmi.mi(X, Y, model=model, **QUICK)
     assert result.runs is not None
 
@@ -48,16 +48,16 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
 @pytest.mark.parametrize('asked', [{'output': nmi.Output(return_embeddings=True)},
                                    {'output': nmi.Output(track_embeddings=8)},
                                    {'output': nmi.Output(track_embedding_spectrum=True)},
-                                   {'model': nmi.Model(critic_type='concat', use_decoder=True)}],
+                                   {'model': nmi.Model(critic='concat', use_decoder=True)}],
                          ids=['returned', 'tracked', 'spectrum', 'decoder'])
 def test_a_request_for_embeddings_the_critic_cannot_give_is_refused(asked):
-    kwargs = {'model': nmi.Model(critic_type='concat'), **asked}
+    kwargs = {'model': nmi.Model(critic='concat'), **asked}
     with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
         nmi.mi(X, Y, **kwargs, **QUICK)
 
 
 def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
-    concat = _quietly(X, Y, model=nmi.Model(critic_type='concat'), **QUICK)
+    concat = _quietly(X, Y, model=nmi.Model(critic='concat'), **QUICK)
     separable = _quietly(X, Y, **QUICK)
     assert 'pr_eig' in separable.runs.columns and 'pr_eig' not in concat.runs.columns
 
@@ -76,7 +76,7 @@ def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_mode(mode):
 
 def test_a_grid_runs_when_some_configuration_reads_the_setting():
     """The separable critic reads embedding_dim and the concat critic does not."""
-    result = _quietly(X, Y, sweep_grid={'critic_type': ['separable', 'concat'],
+    result = _quietly(X, Y, sweep_grid={'critic': ['separable', 'concat'],
                                                       'embedding_dim': [4, 8]}, **QUICK)
     assert len(result.dataframe) == 4
 

@@ -359,7 +359,7 @@ def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, sug
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(x, x + rng.standard_normal((100, 3)).astype(np.float32),
-               model=Model(embedding_dim=8, hidden_dim=32, n_layers=1, critic_type=critic), training=TRAINING,
+               model=Model(embedding_dim=8, hidden_dim=32, n_layers=1, critic=critic), training=TRAINING,
                show_progress=False)
     messages = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     assert len(messages) == 1

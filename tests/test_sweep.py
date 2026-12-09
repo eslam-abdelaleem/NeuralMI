@@ -150,7 +150,7 @@ class TestGridValues:
 
     def test_a_string_is_one_value_and_not_its_letters(self):
         x, y = self._data()
-        r = nmi.mi(x, y, sweep_grid={'embedding_model': 'mlp', 'embedding_dim': [4, 8]},
+        r = nmi.mi(x, y, sweep_grid={'encoder': 'mlp', 'embedding_dim': [4, 8]},
                    training=nmi.Training(max_epochs=1), show_progress=False)
         assert len(r.dataframe) == 2
 

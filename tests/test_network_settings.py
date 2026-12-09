@@ -45,7 +45,7 @@ class TestTheHeadsReadTheMLPSettings:
         assert not _spectral(off.decision_head if critic == 'hybrid' else off.embedding_net)
 
     def test_branched_head_over_a_recurrent_branch(self):
-        params = _params(embedding_model='gru', input_dim_x=6, n_channels_x=2, difference_term=True,
+        params = _params(encoder='gru', input_dim_x=6, n_channels_x=2, difference_term=True,
                          dropout=0.3, norm_layer='layer', use_spectral_norm=False)
         head = build_critic('separable', params).embedding_net_x.head
         assert _modules(head, nn.Dropout) and _modules(head, nn.LayerNorm) and not _spectral(head)
@@ -55,15 +55,15 @@ class TestTheEncodersReadTheirSettings:
 
     @pytest.mark.parametrize('model, kind', [('tcn', nn.Dropout), ('transformer', nn.Dropout)])
     def test_dropout_reaches_tcn_and_transformer(self, model, kind):
-        net = build_critic('separable', _params(embedding_model=model, dropout=0.0)).embedding_net_x
+        net = build_critic('separable', _params(encoder=model, dropout=0.0)).embedding_net_x
         assert all(m.p == 0.0 for m in _modules(net, kind))
-        net = build_critic('separable', _params(embedding_model=model, dropout=0.25)).embedding_net_x
+        net = build_critic('separable', _params(encoder=model, dropout=0.25)).embedding_net_x
         assert {m.p for m in _modules(net, kind)} == {0.25}
 
     def test_dropout_reaches_a_stacked_recurrent_encoder(self):
-        net = build_critic('separable', _params(embedding_model='gru', dropout=0.25, n_layers=2)).embedding_net_x
+        net = build_critic('separable', _params(encoder='gru', dropout=0.25, n_layers=2)).embedding_net_x
         assert net.gru.dropout == 0.25
-        net = build_critic('separable', _params(embedding_model='gru', dropout=0.25, n_layers=1)).embedding_net_x
+        net = build_critic('separable', _params(encoder='gru', dropout=0.25, n_layers=1)).embedding_net_x
         assert net.gru.dropout == 0.0
 
     @pytest.mark.parametrize('model', ['mlp', 'cnn', 'gru', 'lstm', 'lru', 'tcn', 'transformer', 'deepsets'])
@@ -71,7 +71,7 @@ class TestTheEncodersReadTheirSettings:
         """The MLP and convolutional encoders normalise each hidden layer, DeepSets the hidden layer of rho,
         and the recurrent and attention encoders the features that the readout maps to the embedding."""
         def count(kind, norm):
-            return len(_modules(build_critic('separable', _params(embedding_model=model, norm_layer=norm))
+            return len(_modules(build_critic('separable', _params(encoder=model, norm_layer=norm))
                                 .embedding_net_x, kind))
         assert count(nn.BatchNorm1d, 'none') == 0 < count(nn.BatchNorm1d, 'batch')
         assert count(nn.LayerNorm, 'none') < count(nn.LayerNorm, 'layer')
@@ -113,7 +113,7 @@ class TestTheActivationReachesEveryRectifiedLayer:
     @pytest.mark.parametrize('model', ['mlp', 'cnn', 'tcn', 'transformer', 'deepsets'])
     def test_every_encoder_with_rectified_layers(self, model):
         for name, kind in self.ARMS:
-            critic = build_critic('separable', _params(embedding_model=model, activation=name))
+            critic = build_critic('separable', _params(encoder=model, activation=name))
             assert self._rectifiers(critic) == {kind}, (model, name)
 
     def test_the_cnn2d_encoder(self):
@@ -124,12 +124,12 @@ class TestTheActivationReachesEveryRectifiedLayer:
     @pytest.mark.parametrize('critic', ['hybrid', 'concat'])
     def test_the_mlp_heads(self, critic):
         for name, kind in self.ARMS:
-            built = build_critic(critic, _params(embedding_model='gru', activation=name))
+            built = build_critic(critic, _params(encoder='gru', activation=name))
             assert self._rectifiers(built.decision_head if critic == 'hybrid' else built.embedding_net) == {kind}
 
     def test_the_branched_head(self):
         for name, kind in self.ARMS:
-            params = _params(embedding_model='gru', difference_term=True, activation=name)
+            params = _params(encoder='gru', difference_term=True, activation=name)
             assert self._rectifiers(build_critic('separable', params).embedding_net_x.head) == {kind}
 
     @pytest.mark.parametrize('model', ['mlp', 'cnn', 'cnn2d', 'tcn', 'transformer'])
@@ -155,27 +155,27 @@ class TestASettingNoNetworkReadsWarns:
         return [str(w.message) for w in caught if 'no effect' in str(w.message)]
 
     def test_spectral_norm_on_a_recurrent_separable_critic(self):
-        messages = self._messages(embedding_model='gru', use_spectral_norm=False)
+        messages = self._messages(encoder='gru', use_spectral_norm=False)
         assert messages and 'use_spectral_norm (applies to' in messages[0]
 
     def test_a_hybrid_head_reads_it(self):
-        assert self._messages(embedding_model='gru', use_spectral_norm=False, critic_type='hybrid') == []
+        assert self._messages(encoder='gru', use_spectral_norm=False, critic='hybrid') == []
 
     def test_dropout_on_a_single_recurrent_layer(self):
-        messages = self._messages(embedding_model='gru', dropout=0.2, n_layers=1)
+        messages = self._messages(encoder='gru', dropout=0.2, n_layers=1)
         assert messages and 'n_layers=1' in messages[0]
-        assert self._messages(embedding_model='gru', dropout=0.2, n_layers=2) == []
+        assert self._messages(encoder='gru', dropout=0.2, n_layers=2) == []
 
     def test_norm_layer_on_a_recurrent_separable_critic_is_read(self):
-        assert self._messages(embedding_model='gru', norm_layer='layer') == []
+        assert self._messages(encoder='gru', norm_layer='layer') == []
 
     def test_the_activation_on_a_recurrent_encoder(self):
-        messages = self._messages(embedding_model='lstm', activation='relu')
+        messages = self._messages(encoder='lstm', activation='relu')
         assert messages and 'activation (applies to' in messages[0]
 
     def test_the_concat_critic_builds_no_encoder(self):
-        messages = self._messages(critic_type='concat', embedding_model='cnn', kernel_size=5)
-        assert messages and 'kernel_size' in messages[0] and 'embedding_model' in messages[0]
+        messages = self._messages(critic='concat', encoder='cnn', kernel_size=5)
+        assert messages and 'kernel_size' in messages[0] and 'encoder' in messages[0]
 
 
 class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
@@ -185,7 +185,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
 
     # Two values of each MLP setting. A network reads a setting when the two values build different networks.
     VALUES = {'use_spectral_norm': (False, True), 'dropout': (0.0, 0.5), 'norm_layer': (None, 'layer'),
-              'bias': (False, True), 'activation': ('relu', 'tanh'), 'use_linear_path': (False, True)}
+              'use_bias': (False, True), 'activation': ('relu', 'tanh'), 'use_linear_path': (False, True)}
     messages = staticmethod(TestASettingNoNetworkReadsWarns._messages)
 
     @staticmethod
@@ -211,9 +211,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert len(messages) == 1
         for name in ('dropout', 'norm_layer', 'use_spectral_norm', 'activation', 'use_linear_path'):
             assert f"{name} (applies to" in messages[0]
-        assert 'an MLP without a hidden layer (n_layers=0) is one linear layer and reads only bias' in messages[0]
+        assert 'an MLP without a hidden layer (n_layers=0) is one linear layer and reads only use_bias' in messages[0]
 
-    @pytest.mark.parametrize('model', [dict(n_layers=0), dict(n_layers=0, bias=False),
+    @pytest.mark.parametrize('model', [dict(n_layers=0), dict(n_layers=0, use_bias=False),
                                        dict(n_layers=1, dropout=0.2),
                                        dict(n_layers=0, hidden_dim=[8, 8], dropout=0.2),
                                        dict(n_layers=0, n_layers_y=1, dropout=0.2)],
@@ -222,7 +222,7 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         assert self.messages(**model) == []
 
     def test_the_hybrid_head_reads_the_settings_of_a_head(self):
-        messages = self.messages(critic_type='hybrid', n_layers=0, dropout=0.2, use_linear_path=False)
+        messages = self.messages(critic='hybrid', n_layers=0, dropout=0.2, use_linear_path=False)
         assert len(messages) == 1
         assert 'use_linear_path (applies to' in messages[0] and 'dropout (applies to' not in messages[0]
 
@@ -232,9 +232,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
                   if not list(m.children()) and not isinstance(m, nn.Sequential)]
         assert layers == [nn.Linear]
         # The helper sets embedding_dim, which the concat critic does not read, so every call here warns.
-        messages = self.messages(critic_type='concat', n_layers=0, dropout=0.2)
+        messages = self.messages(critic='concat', n_layers=0, dropout=0.2)
         assert 'dropout (applies to' in messages[0] and 'n_layers=0' in messages[0]
-        assert 'dropout' not in self.messages(critic_type='concat', n_layers=1, dropout=0.2)[0]
+        assert 'dropout' not in self.messages(critic='concat', n_layers=1, dropout=0.2)[0]
 
     def test_the_head_of_a_difference_term_reads_the_settings_of_a_head(self):
         from neural_mi.validation import _unread_settings
@@ -279,15 +279,15 @@ class TestADepthOfZeroForYIsAValue:
             nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(max_epochs=1), show_progress=False)
 
     def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
-        with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*embedding_model_y='gru'"):
-            build_critic('separable', _params(embedding_model_y='gru', n_layers_y=0))
-        with pytest.raises(ValueError, match="n_layers=0 builds a linear encoder.*embedding_model='gru'"):
-            build_critic('separable', _params(embedding_model='gru', n_layers=0))
+        with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*encoder_y='gru'"):
+            build_critic('separable', _params(encoder_y='gru', n_layers_y=0))
+        with pytest.raises(ValueError, match="n_layers=0 builds a linear encoder.*encoder='gru'"):
+            build_critic('separable', _params(encoder='gru', n_layers=0))
 
     def test_the_settings_warning_names_the_depth_of_y(self):
         from neural_mi.validation import _unread_settings
         # The CNN reads no dropout, and the linear encoder of Y has no hidden layer for it.
-        model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', n_layers_y=0, dropout=0.2)
+        model = nmi.Model(encoder='cnn', encoder_y='mlp', n_layers_y=0, dropout=0.2)
         (names, text), = _unread_settings('estimate', model, None)
         assert names == ['dropout'] and 'an MLP without a hidden layer (n_layers_y=0)' in text
 
@@ -334,15 +334,15 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
     @pytest.mark.parametrize('model', ['cnn', 'tcn'])
     def test_an_encoder_that_cannot_be_linear_is_refused(self, model):
         window = dict(window_size_x=3, window_size_y=3)
-        with pytest.raises(ValueError, match=rf"hidden_dim=\[\] builds a linear encoder.*embedding_model='{model}'"):
-            build_critic('separable', _params(embedding_model=model, hidden_dim=[], **window))
+        with pytest.raises(ValueError, match=rf"hidden_dim=\[\] builds a linear encoder.*encoder='{model}'"):
+            build_critic('separable', _params(encoder=model, hidden_dim=[], **window))
         with pytest.raises(ValueError,
-                           match=rf"hidden_dim_y=\[\] builds a linear encoder.*embedding_model_y='{model}'"):
-            build_critic('separable', _params(embedding_model_y=model, hidden_dim_y=[], **window))
+                           match=rf"hidden_dim_y=\[\] builds a linear encoder.*encoder_y='{model}'"):
+            build_critic('separable', _params(encoder_y=model, hidden_dim_y=[], **window))
 
     def test_an_encoder_of_one_width_refuses_every_list(self):
         with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[\]"):
-            build_critic('separable', _params(embedding_model='gru', hidden_dim=[]))
+            build_critic('separable', _params(encoder='gru', hidden_dim=[]))
 
     def test_the_hybrid_head_keeps_its_hidden_layer(self):
         built = build_critic('hybrid', _params(hidden_dim=[]))
@@ -358,7 +358,7 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         from neural_mi.validation import _unread_settings
         (names, text), = _unread_settings('estimate', nmi.Model(hidden_dim=[], dropout=0.2), None)
         assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim=[])' in text
-        model = nmi.Model(embedding_model='cnn', embedding_model_y='mlp', hidden_dim_y=[], dropout=0.2)
+        model = nmi.Model(encoder='cnn', encoder_y='mlp', hidden_dim_y=[], dropout=0.2)
         (names, text), = _unread_settings('estimate', model, None)
         assert names == ['dropout'] and 'an MLP without a hidden layer (hidden_dim_y=[])' in text
 
@@ -417,7 +417,7 @@ class TestADepthBesideAListOfWidthsWarns:
             "does not read n_layers_y=3. For 3 hidden layers of width 32, pass hidden_dim_y=32 and n_layers_y=3."]
 
     def test_the_widths_of_the_hybrid_head_beside_its_depth(self):
-        assert self._run(critic_type='hybrid', hidden_dim_head=[16], n_layers_head=3)[1] == [
+        assert self._run(critic='hybrid', hidden_dim_head=[16], n_layers_head=3)[1] == [
             "hidden_dim_head=[16] is a list, so the head of the hybrid critic has one hidden layer for each of "
             "its widths and does not read n_layers_head=3. For 3 hidden layers of width 16, pass "
             "hidden_dim_head=16 and n_layers_head=3."]
@@ -426,7 +426,7 @@ class TestADepthBesideAListOfWidthsWarns:
         (dict(hidden_dim=[32]), dict(n_layers=3)),
         (dict(hidden_dim=[32], hidden_dim_y=[8]), dict(n_layers_y=3)),
         (dict(hidden_dim=[32, 32]), dict(n_layers_y=3)),
-        (dict(critic_type='hybrid', hidden_dim_head=[16]), dict(n_layers_head=3)),
+        (dict(critic='hybrid', hidden_dim_head=[16]), dict(n_layers_head=3)),
     ], ids=['x', 'y', 'y_with_the_widths_of_x', 'head'])
     def test_the_estimate_is_the_estimate_of_the_list_alone(self, model, depth):
         alone, quiet = self._run(**model)
@@ -455,8 +455,8 @@ class TestADepthBesideAListOfWidthsWarns:
         assert "so the encoder of X has one hidden layer for each of its widths and does not read n_layers=3" in text
         built = build_critic('separable', _params(hidden_dim=[32], hidden_dim_y=16, n_layers=3))
         assert self._hidden(built.embedding_net_y, 16) == 3
-        (text,) = self._run(critic_type='concat', hidden_dim=[32], n_layers=3)[1]
-        assert "so the network of critic_type='concat' has one hidden layer for each of its widths" in text
+        (text,) = self._run(critic='concat', hidden_dim=[32], n_layers=3)[1]
+        assert "so the network of critic='concat' has one hidden layer for each of its widths" in text
 
     def test_each_depth_is_named_for_its_own_network(self):
         of_x, of_y = self._run(hidden_dim=[32], n_layers=3, n_layers_y=4)[1]
@@ -469,8 +469,8 @@ class TestADepthBesideAListOfWidthsWarns:
         dict(hidden_dim=[32, 32], n_layers_y=2),
         dict(hidden_dim=32, n_layers=3),
         dict(hidden_dim=16, hidden_dim_y=[8], n_layers=3),
-        dict(critic_type='hybrid', hidden_dim_head=[16, 16], n_layers_head=2),
-        dict(critic_type='hybrid', hidden_dim_head=16, n_layers_head=3),
+        dict(critic='hybrid', hidden_dim_head=[16, 16], n_layers_head=2),
+        dict(critic='hybrid', hidden_dim_head=16, n_layers_head=3),
     ], ids=['no_depth', 'the_depth_of_the_list', 'the_depth_of_the_list_for_y', 'one_width', 'x_reads_the_depth',
             'the_depth_of_the_list_for_the_head', 'one_width_for_the_head'])
     def test_a_call_whose_depths_are_read_is_quiet(self, model):
@@ -496,9 +496,9 @@ class TestADepthBesideAListOfWidthsWarns:
         assert named(custom_encoder=nn.Module) == []
         assert named(custom_critic=nn.Module) == []
         # An encoder that takes one width refuses the list when it is built.
-        assert named(embedding_model='gru') == []
+        assert named(encoder='gru') == []
         with pytest.raises(ValueError, match=r"takes one hidden width, and hidden_dim is the list \[32\]"):
-            build_critic('separable', _params(embedding_model='gru', hidden_dim=[32], n_layers=3))
+            build_critic('separable', _params(encoder='gru', hidden_dim=[32], n_layers=3))
 
 
 class TestTheNoteOnALargeFirstLayer:

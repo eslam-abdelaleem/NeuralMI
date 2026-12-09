@@ -152,7 +152,7 @@ def test_run_precision_analysis_end_to_end():
     y_data = torch.randn(100, 2)
     
     base_params = {
-        'critic_type': 'separable',
+        'critic': 'separable',
         'max_epochs': 1,       # Keep training lightning fast for the test
         'batch_size': 10,
         'learning_rate': 5e-4,
@@ -163,10 +163,10 @@ def test_run_precision_analysis_end_to_end():
         'embedding_dim': 4,
         'n_layers': 1,
         'use_variational': False,
-        'embedding_model': 'mlp',
+        'encoder': 'mlp',
         'max_rows_at_once': 512,
         'kernel_size': 3,
-        'bidirectional': False,
+        'use_bidirectional': False,
         'n_heads': 4
     }
     
@@ -204,7 +204,7 @@ def test_run_precision_analysis_corrupted_signal_both():
     x_data = torch.randn(100, 2)
     y_data = torch.randn(100, 2)
     base_params = {
-        'critic_type': 'separable',
+        'critic': 'separable',
         'max_epochs': 1,
         'batch_size': 10,
         'learning_rate': 5e-4,
@@ -215,10 +215,10 @@ def test_run_precision_analysis_corrupted_signal_both():
         'embedding_dim': 4,
         'n_layers': 1,
         'use_variational': False,
-        'embedding_model': 'mlp',
+        'encoder': 'mlp',
         'max_rows_at_once': 512,
         'kernel_size': 3,
-        'bidirectional': False,
+        'use_bidirectional': False,
         'n_heads': 4,
     }
     results = run_precision_analysis(
@@ -242,11 +242,11 @@ def test_run_precision_analysis_shift_windows_reaches_reachable_pair():
     x_data = np.random.randn(T, C).astype('float32')
     y_data = np.random.randn(T, C).astype('float32')
     base_params = {
-        'critic_type': 'separable', 'max_epochs': 2, 'batch_size': 16,
+        'critic': 'separable', 'max_epochs': 2, 'batch_size': 16,
         'learning_rate': 5e-4, 'device': 'cpu', 'hidden_dim': 8,
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
-        'embedding_model': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
-        'bidirectional': False, 'n_heads': 4,
+        'encoder': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
+        'use_bidirectional': False, 'n_heads': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
         'processor_type_y': 'continuous',
@@ -297,11 +297,11 @@ def test_run_precision_analysis_corruption_sweep_uses_frozen_snapshot_not_live_s
     monkeypatch.setattr(precision_module, 'corrupt', _capture_corruption)
 
     base_params = {
-        'critic_type': 'separable', 'max_epochs': 3, 'batch_size': 16,
+        'critic': 'separable', 'max_epochs': 3, 'batch_size': 16,
         'learning_rate': 5e-4, 'device': 'cpu', 'hidden_dim': 8,
         'embedding_dim': 4, 'n_layers': 1, 'use_variational': False,
-        'embedding_model': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
-        'bidirectional': False, 'n_heads': 4,
+        'encoder': 'mlp', 'max_rows_at_once': 512, 'kernel_size': 3,
+        'use_bidirectional': False, 'n_heads': 4,
         'processor_type_x': 'continuous',
         'processor_params_x': {'window_size': window_size, 'step_size': window_size},
         'processor_type_y': 'continuous',

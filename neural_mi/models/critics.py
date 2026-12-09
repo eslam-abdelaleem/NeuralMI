@@ -100,7 +100,7 @@ def embeds_each_side(critic) -> bool:
     """Whether a critic gives an embedding of each side: the one fact that the settings, decoders and
     embedding outputs needing an encoder per side are checked against.
 
-    ``critic`` is a ``critic_type`` name or a built critic. The library's critics
+    ``critic`` is a ``critic`` name or a built critic. The library's critics
     declare it: the separable and hybrid critics embed each side with an encoder
     of its own, and the concat critic scores the pair without embedding either
     side. A custom critic gives its embeddings through a ``get_embeddings``
@@ -477,7 +477,7 @@ class ConcatCritic(BaseCritic):
 
         return scores, kl_tensor
 
-# The library's critics by critic_type, for what each declares (embeds_each_side).
+# The library's critics by critic, for what each declares (embeds_each_side).
 CRITICS = {'separable': SeparableCritic, 'hybrid': HybridCritic, 'concat': ConcatCritic}
 
 

@@ -281,7 +281,7 @@ def test_build_critic_makes_the_concat_score_variational():
     """use_variational=True reaches the concat critic, which has no encoders of its own."""
     from neural_mi.models.factory import build_critic
     params = dict(embedding_dim=8, hidden_dim=16, n_layers=1, input_dim_x=4, input_dim_y=4,
-                  use_variational=True, embedding_model='mlp', max_rows_at_once=512)
+                  use_variational=True, encoder='mlp', max_rows_at_once=512)
     critic = build_critic('concat', params)
     assert isinstance(critic.embedding_net, VariationalWrapper)
     critic.train()
@@ -295,7 +295,7 @@ def test_concat_with_variational_runs_through_run():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 2))
     result = nmi.mi(x, x + 0.5 * rng.standard_normal((400, 2)),
-                    model=nmi.Model(critic_type='concat', hidden_dim=16, n_layers=1, use_variational=True),
+                    model=nmi.Model(critic='concat', hidden_dim=16, n_layers=1, use_variational=True),
                     training=nmi.Training(max_epochs=2, batch_size=64), split=nmi.Split(split_method='random'),
                     show_progress=False, seed=0, device='cpu')
     assert np.isfinite(result.mi_estimate)
@@ -348,7 +348,7 @@ def test_a_critic_in_training_embeds_the_whole_batch_at_once():
     """In training an encoder embeds the whole batch at once, whatever max_rows_at_once says. Chunks would normalise
     each chunk of a batch-norm layer by its own statistics (plan/part2/established/chunking_in_training.py)."""
     from neural_mi.models.factory import build_critic
-    params = dict(embedding_model='mlp', hidden_dim=16, n_layers=2, embedding_dim=4, norm_layer='batch',
+    params = dict(encoder='mlp', hidden_dim=16, n_layers=2, embedding_dim=4, norm_layer='batch',
                   input_dim_x=6, input_dim_y=6, n_channels_x=6, n_channels_y=6, use_variational=False,
                   use_shared_encoder=False)
     x = torch.randn(96, 6, 1) * torch.linspace(0.5, 3, 96)[:, None, None]
@@ -445,7 +445,7 @@ class TestPretrainedBackboneEmbedding:
         from neural_mi.models.embeddings import PretrainedBackboneEmbedding
         model = PretrainedBackboneEmbedding(
             input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=2,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
         x = torch.randn(4, 3, 64, 64)
         with pytest.warns(UserWarning, match="spatial size") as caught:
@@ -459,7 +459,7 @@ class TestPretrainedBackboneEmbedding:
         from neural_mi.models.embeddings import PretrainedBackboneEmbedding
         model = PretrainedBackboneEmbedding(
             input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
         for p in model.backbone.parameters():
             assert not p.requires_grad, "Backbone parameters should be frozen"
@@ -469,7 +469,7 @@ class TestPretrainedBackboneEmbedding:
         from neural_mi.models.embeddings import PretrainedBackboneEmbedding
         model = PretrainedBackboneEmbedding(
             input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
         x = torch.randn(4, 3, 64, 64)
         out = model(x)
@@ -483,7 +483,7 @@ class TestPretrainedBackboneEmbedding:
         from neural_mi.models.embeddings import PretrainedBackboneEmbedding
         model = PretrainedBackboneEmbedding(
             input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
         x = torch.randn(4, 3, 64, 64)
         out = model(x)
@@ -504,7 +504,7 @@ class TestSequentialEmbeddings:
         out = model(seq_input)
         assert out.shape == (32, 8)
 
-        model_bi = GRU(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1, bidirectional=True)
+        model_bi = GRU(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1, use_bidirectional=True)
         out_bi = model_bi(seq_input)
         assert out_bi.shape == (32, 8)
 
@@ -513,7 +513,7 @@ class TestSequentialEmbeddings:
         out = model(seq_input)
         assert out.shape == (32, 8)
 
-        model_bi = LSTM(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1, bidirectional=True)
+        model_bi = LSTM(input_dim=5, hidden_dim=16, embedding_dim=8, n_layers=1, use_bidirectional=True)
         out_bi = model_bi(seq_input)
         assert out_bi.shape == (32, 8)
 
@@ -602,13 +602,13 @@ class TestPerSideEncoders:
 
     def test_the_two_sides_take_different_architectures(self):
         from neural_mi import Model
-        r = self._go(Model(embedding_model='gru', embedding_model_y='mlp',
+        r = self._go(Model(encoder='gru', encoder_y='mlp',
                            embedding_dim=8, hidden_dim=16, n_layers=1))
         assert np.isfinite(r.mi_estimate)
 
     def test_each_side_takes_its_own_width_and_depth(self):
         from neural_mi import Model
-        r = self._go(Model(embedding_model='gru', embedding_model_y='mlp',
+        r = self._go(Model(encoder='gru', encoder_y='mlp',
                            embedding_dim=8, hidden_dim=16, hidden_dim_y=32,
                            n_layers=1, n_layers_y=2))
         assert np.isfinite(r.mi_estimate)
@@ -626,26 +626,26 @@ class TestPerSideEncoders:
             def forward(self, x):
                 return self.net(x.flatten(start_dim=1))
 
-        params = dict(use_variational=False, embedding_model='mlp', hidden_dim=8,
+        params = dict(use_variational=False, encoder='mlp', hidden_dim=8,
                       n_layers=1, embedding_dim=4, max_rows_at_once=64,
                       input_dim_x=12, input_dim_y=6, n_channels_x=6, n_channels_y=3,
-                      custom_encoder=Marker, embedding_model_y='mlp')
+                      custom_encoder=Marker, encoder_y='mlp')
         critic = build_critic('separable', params, Marker)
         assert isinstance(critic.embedding_net_x, Marker)
         assert not isinstance(critic.embedding_net_y, Marker)
 
     def test_embedding_dim_y_needs_hybrid(self):
         from neural_mi import Model
-        with pytest.raises(ValueError, match="critic_type='separable'"):
-            self._go(Model(embedding_model='mlp', embedding_dim=8, embedding_dim_y=4,
+        with pytest.raises(ValueError, match="critic='separable'"):
+            self._go(Model(encoder='mlp', embedding_dim=8, embedding_dim_y=4,
                            hidden_dim=16, n_layers=1))
-        r = self._go(Model(embedding_model='mlp', embedding_dim=8, embedding_dim_y=4,
-                           hidden_dim=16, n_layers=1, critic_type='hybrid'))
+        r = self._go(Model(encoder='mlp', embedding_dim=8, embedding_dim_y=4,
+                           hidden_dim=16, n_layers=1, critic='hybrid'))
         assert np.isfinite(r.mi_estimate)
 
     def test_one_encoder_cannot_also_be_a_second_one(self):
         from neural_mi import Model
-        base = dict(embedding_model='mlp', embedding_model_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
+        base = dict(encoder='mlp', encoder_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
         with pytest.raises(ValueError, match="cannot also be a second"):
             self._go(Model(**base, use_shared_encoder=True))
 
@@ -653,17 +653,17 @@ class TestPerSideEncoders:
         """The concat critic builds no encoder, so Y's own encoder settings have no effect, which the
         settings warning says as it says it of X's. The call runs."""
         from neural_mi import Model
-        base = dict(embedding_model='mlp', embedding_model_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
-        with pytest.warns(UserWarning, match="embedding_model_y.*builds no encoder"):
-            r = self._go(Model(**base, critic_type='concat'))
+        base = dict(encoder='mlp', encoder_y='cnn', embedding_dim=8, hidden_dim=16, n_layers=1)
+        with pytest.warns(UserWarning, match="encoder_y.*builds no encoder"):
+            r = self._go(Model(**base, critic='concat'))
         assert np.isfinite(r.mi_estimate)
 
     def test_a_sequential_encoder_on_a_static_y_is_caught(self):
         from neural_mi import Model, Training
         x, y = self._pair()
-        with pytest.raises(ValueError, match="embedding_model_y='gru'"):
+        with pytest.raises(ValueError, match="encoder_y='gru'"):
             nmi.mi(x, y,
-                   model=Model(embedding_model='mlp', embedding_model_y='gru',
+                   model=Model(encoder='mlp', encoder_y='gru',
                                 embedding_dim=8, hidden_dim=16, n_layers=1),
                    training=Training(max_epochs=1), n_workers=1, show_progress=False)
 
@@ -682,7 +682,7 @@ class TestZeroLayers:
     def test_other_encoders_refuse_zero_layers(self, model):
         x = np.random.default_rng(0).standard_normal((300, 2, 4)).astype('float32')   # windows, as rows
         with pytest.raises(ValueError, match='n_layers=0'):
-            nmi.mi(x, x, model=nmi.Model(embedding_model=model, n_layers=0), training=nmi.Training(max_epochs=1),
+            nmi.mi(x, x, model=nmi.Model(encoder=model, n_layers=0), training=nmi.Training(max_epochs=1),
                    show_progress=False, verbose=False)
 
     def test_zero_layers_reaches_the_mlp_through_run(self):
@@ -733,7 +733,7 @@ class TestWindowPositions:
     def test_run_builds_the_cnn_with_its_window_and_pooling(self, monkeypatch):
         seen = self._seen(monkeypatch, CNN1D)
         x = np.random.default_rng(0).standard_normal((200, 2, 12)).astype('float32')
-        nmi.mi(x, x, model=nmi.Model(embedding_model='cnn', hidden_dim=8, embedding_dim=4, n_layers=1),
+        nmi.mi(x, x, model=nmi.Model(encoder='cnn', hidden_dim=8, embedding_dim=4, n_layers=1),
                training=nmi.Training(max_epochs=1), seed=0, show_progress=False, verbose=False)
         assert seen['kwargs']['window_size'] == 12 and seen['kwargs']['pooling_method'] == 'flatten'
 
@@ -767,7 +767,7 @@ def test_gru_and_lstm_are_one_recurrent_encoder_with_the_names_of_their_cell():
     """GRU and LSTM are the two registered names of one recurrent encoder. Their parameters keep the name of the
     cell, so a saved network loads as before."""
     from neural_mi.models.embeddings import GRU, LSTM, _Recurrent
-    gru, lstm = GRU(2, 8, 4, 1), LSTM(2, 8, 4, 1, bidirectional=True)
+    gru, lstm = GRU(2, 8, 4, 1), LSTM(2, 8, 4, 1, use_bidirectional=True)
     assert isinstance(gru, _Recurrent) and isinstance(lstm, _Recurrent)
     assert next(iter(gru.state_dict())).startswith('gru.') and next(iter(lstm.state_dict())).startswith('lstm.')
     x = torch.randn(5, 2, 10)

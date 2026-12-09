@@ -16,7 +16,7 @@ def _ar1(T=4000, n_ch=3, phi=0.8, seed=0):
 
 
 _FAST = dict(training=nmi.Training(max_epochs=6, patience=3, batch_size=128),
-             model=nmi.Model(embedding_model='mlp', embedding_dim=8, hidden_dim=32),
+             model=nmi.Model(encoder='mlp', embedding_dim=8, hidden_dim=32),
              n_workers=1, show_progress=False)
 
 
@@ -26,7 +26,7 @@ class TestQuantitySweep:
         r = q.active_information_storage(
             x, history_window=2, n_repeats=2, sweep_grid={'hidden_dim': [16, 32]},
             **{k: v for k, v in _FAST.items() if k != 'model'},
-            model=nmi.Model(embedding_model='mlp', embedding_dim=8))
+            model=nmi.Model(encoder='mlp', embedding_dim=8))
         assert isinstance(r, Results)
         df = r.dataframe
         assert 'mi_mean' in df.columns and 'mi_std' in df.columns
@@ -55,7 +55,7 @@ class TestQuantitySweep:
         r = fn(**signals, **kwargs,
                n_repeats=1, sweep_grid={'hidden_dim': [16, 32]},
                **{k: v for k, v in _FAST.items() if k != 'model'},
-               model=nmi.Model(embedding_model='mlp', embedding_dim=8))
+               model=nmi.Model(encoder='mlp', embedding_dim=8))
         assert isinstance(r, Results)
         assert 'mi_mean' in r.dataframe.columns
 

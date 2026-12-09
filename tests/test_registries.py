@@ -23,8 +23,8 @@ from tests.call_factory import make_call
 # Each setting whose values the check limits, with the tables of the code that hold the values, in the order
 # in which the check lists them.
 TABLES = {
-    'critic_type': (CRITICS,),
-    'embedding_model': (ENCODERS,),
+    'critic': (CRITICS,),
+    'encoder': (ENCODERS,),
     'estimator_name': (ESTIMATORS,),
     'optimizer': (_OPTIMIZERS,),
     'scheduler': (_SCHEDULER_NAMES,),

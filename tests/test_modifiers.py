@@ -87,7 +87,7 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     assert networks_of('estimate', None, {'rigorous': True}) == (55, True)
     assert networks_of('estimate', None, {'rigorous': True}, n_terms=2) == (110, True)
     assert networks_of('estimate', {'lag': list(range(-10, 11))}, {'rigorous': True}) == (1155, True)
-    assert networks_of('estimate', None, {'rigorous': True, 'n_chunks': range(1, 4), 'bidirectional': True},
+    assert networks_of('estimate', None, {'rigorous': True, 'n_chunks': range(1, 4), 'both_directions': True},
                        n_terms=2) == (24, True)
     assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)

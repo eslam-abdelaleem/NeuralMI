@@ -34,8 +34,8 @@ def _make_norm(kind: Optional[str], dim: int, bias: bool) -> Optional[nn.Module]
 
     ``LayerNorm`` and ``BatchNorm`` subtract the mean, so an input entry that is
     exactly zero does not stay zero through them. That defeats the point of
-    ``bias=False``, which exists so a padded (zero) slot contributes nothing
-    downstream. When ``bias=False`` is requested, both are replaced by
+    ``use_bias=False``, which exists so a padded (zero) slot contributes nothing
+    downstream. When ``use_bias=False`` is requested, both are replaced by
     ``RMSNorm`` without an affine shift: it rescales by the root-mean-square and
     never centres, so zeros survive it.
     """
@@ -109,18 +109,18 @@ class BaseEmbedding(nn.Module):
     flattened ``n_channels * window_size`` (the MLP convention); ``'channels'``
     means ``input_dim`` is the raw channel count, with the window/sequence
     axis handled internally (the GRU/CNN/Transformer convention). A custom
-    ``embedding_model`` class that needs the ``'channels'`` convention sets
+    ``encoder`` class that needs the ``'channels'`` convention sets
     ``input_style = 'channels'`` on itself. This is the only thing that
     determines which convention it receives, instead of an unrelated
-    ``embedding_model=`` string having to be set purely as a shape hint.
+    ``encoder=`` string having to be set purely as a shape hint.
 
     Class attribute ``zero_preserving`` declares whether the class can honour
-    ``bias=False``. With no additive term anywhere, an all-zero input embeds to
+    ``use_bias=False``. With no additive term anywhere, an all-zero input embeds to
     exactly zero, so a window consisting entirely of padding contributes
     nothing. Architectures carrying an input-independent additive term cannot
     do this: the Transformer adds a positional encoding, and a pretrained
     backbone has biases baked into its weights. Those set
-    ``zero_preserving = False``, and ``build_critic`` warns when ``bias=False``
+    ``zero_preserving = False``, and ``build_critic`` warns when ``use_bias=False``
     is asked of them.
 
     Class attribute ``settings`` declares the ``Model`` settings the class
@@ -217,7 +217,7 @@ class MLP(_BaseMLP):
     output_layer : nn.Linear
         The final linear layer that maps to the embedding dimension.
     """
-    settings = frozenset({'use_spectral_norm', 'dropout', 'norm_layer', 'bias', 'activation', 'use_linear_path'})
+    settings = frozenset({'use_spectral_norm', 'dropout', 'norm_layer', 'use_bias', 'activation', 'use_linear_path'})
     image_input = True
     hidden_dim_list = True
     # A head (the hybrid critic's, the concat critic's network, a branched encoder's) scores or joins
@@ -226,14 +226,14 @@ class MLP(_BaseMLP):
 
     @classmethod
     def reads(cls, setting: str, n_layers: Optional[int] = None) -> bool:
-        """An MLP without a hidden layer is one linear layer. Of its settings it reads ``bias`` only."""
-        return setting in cls.settings and (setting == 'bias' or n_layers is None or n_layers > 0)
+        """An MLP without a hidden layer is one linear layer. Of its settings it reads ``use_bias`` only."""
+        return setting in cls.settings and (setting == 'use_bias' or n_layers is None or n_layers > 0)
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int,
                  n_layers: int, activation: str = default_of('activation'),
                  use_spectral_norm: bool = default_of('use_spectral_norm'),
                  dropout: float = default_of('dropout'),
-                 norm_layer: Optional[str] = None, bias: bool = default_of('bias'),
+                 norm_layer: Optional[str] = None, use_bias: bool = default_of('use_bias'),
                  use_linear_path: bool = default_of('use_linear_path')):
         """
         Parameters
@@ -292,8 +292,8 @@ class MLP(_BaseMLP):
         _wrap = _spectral_norm if use_spectral_norm else (lambda x: x)
 
         def _make_hidden_block(in_dim: int, out_dim: int) -> list:
-            block = [_wrap(nn.Linear(in_dim, out_dim, bias=bias))]
-            norm = _make_norm(norm_layer, out_dim, bias)
+            block = [_wrap(nn.Linear(in_dim, out_dim, bias=use_bias))]
+            norm = _make_norm(norm_layer, out_dim, use_bias)
             if norm is not None:
                 block.append(norm)
             block.append(act_fn())
@@ -303,7 +303,7 @@ class MLP(_BaseMLP):
 
         widths = [input_dim, *(hidden_dim if isinstance(hidden_dim, list) else [hidden_dim] * n_layers)]
         self.network = nn.Sequential(*[m for a, b in zip(widths, widths[1:]) for m in _make_hidden_block(a, b)])
-        self.output_layer = nn.Linear(widths[-1], embedding_dim, bias=bias)
+        self.output_layer = nn.Linear(widths[-1], embedding_dim, bias=use_bias)
         # The linear path: spectral norm bounds the map, and one number that starts at zero opens it, at a
         # rate that does not grow with the number of inputs.
         use_linear_path = use_linear_path and len(widths) > 1
@@ -342,13 +342,13 @@ class CNN1D(BaseEmbedding):
         The number of feature channels after the CNN layers.
     """
     input_style = 'channels'
-    settings = frozenset({'kernel_size', 'pooling_method', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'kernel_size', 'pooling_method', 'norm_layer', 'use_bias', 'activation'})
     hidden_dim_list = True
     needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
-                 bias: bool = default_of('bias'), window_size: Optional[int] = None,
+                 use_bias: bool = default_of('use_bias'), window_size: Optional[int] = None,
                  pooling_method: str = default_of('pooling_method'), norm_layer: Optional[str] = None):
         """
         Parameters
@@ -398,17 +398,17 @@ class CNN1D(BaseEmbedding):
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
             layers += _normed(
-                nn.Conv1d(in_channels=c_in, out_channels=c_out, kernel_size=kernel_size, padding='same', bias=bias),
-                _make_channel_norm(norm_layer, c_out, bias), activation_fn())
+                nn.Conv1d(in_channels=c_in, out_channels=c_out, kernel_size=kernel_size, padding='same', bias=use_bias),
+                _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
         self.conv_layers = nn.Sequential(*layers)
         # 'same' padding keeps the window length, so flattening gives ch[-1] * window_size
         # features, one set per position. Averaging collapses any length to ch[-1].
         reduce = [nn.Flatten()] if pooling_method == 'flatten' else [nn.AdaptiveAvgPool1d(1), nn.Flatten()]
         self.final_layers = nn.Sequential(
             *reduce,
-            *_normed(nn.Linear(ch[-1] * (window_size if pooling_method == 'flatten' else 1), ch[-1], bias=bias),
-                     _make_norm(norm_layer, ch[-1], bias), activation_fn()),
-            nn.Linear(ch[-1], embedding_dim, bias=bias)
+            *_normed(nn.Linear(ch[-1] * (window_size if pooling_method == 'flatten' else 1), ch[-1], bias=use_bias),
+                     _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
+            nn.Linear(ch[-1], embedding_dim, bias=use_bias)
         )
         self.embedding_dim = embedding_dim
         self.hidden_dim = ch[-1]
@@ -434,7 +434,7 @@ class _Recurrent(BaseEmbedding):
     the window, and the output layer maps the last hidden state to the embedding. ``GRU`` and ``LSTM`` are its two
     registered names (``cell`` 'gru' and 'lstm')."""
     input_style = 'channels'
-    settings = frozenset({'bidirectional', 'dropout', 'norm_layer', 'bias'})
+    settings = frozenset({'use_bidirectional', 'dropout', 'norm_layer', 'use_bias'})
     needs_time_axis = True
     hidden_dim_list = False
     reads = classmethod(_recurrent_reads)
@@ -442,7 +442,7 @@ class _Recurrent(BaseEmbedding):
     _layers = {'gru': nn.GRU, 'lstm': nn.LSTM}
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 bidirectional: bool = default_of('bidirectional'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
+                 use_bidirectional: bool = default_of('use_bidirectional'), dropout: float = default_of('dropout'), use_bias: bool = default_of('use_bias'),
                  norm_layer: Optional[str] = None):
         """
         Parameters
@@ -455,7 +455,7 @@ class _Recurrent(BaseEmbedding):
             The dimensionality of the output embedding.
         n_layers : int
             The number of recurrent layers.
-        bidirectional : bool, optional
+        use_bidirectional : bool, optional
             If True, the layers read the window in both directions. Defaults to False.
         dropout : float, optional
             Dropout between stacked layers, which a single layer does not have.
@@ -467,11 +467,11 @@ class _Recurrent(BaseEmbedding):
         # The layers keep the name of their cell (self.gru or self.lstm), so the names of the parameters and of a
         # saved network stay those of the two classes that this one replaces.
         setattr(self, self.cell, self._layers[self.cell](
-            input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=bias, batch_first=True,
-            bidirectional=bidirectional, dropout=dropout if n_layers > 1 else 0.0))
-        num_directions = 2 if bidirectional else 1
-        self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, bias)
-        self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=bias)
+            input_size=input_dim, hidden_size=hidden_dim, num_layers=n_layers, bias=use_bias, batch_first=True,
+            bidirectional=use_bidirectional, dropout=dropout if n_layers > 1 else 0.0))
+        num_directions = 2 if use_bidirectional else 1
+        self.norm = _norm_or_identity(norm_layer, hidden_dim * num_directions, use_bias)
+        self.output_layer = nn.Linear(hidden_dim * num_directions, embedding_dim, bias=use_bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # The layers expect (batch, seq, features), but our data is (batch, features, seq)
@@ -555,14 +555,14 @@ class LRUBlock(nn.Module):
     """LayerNorm + LRULayer + LockedDropout + a 2-layer GELU MLP, combined
     as a residual block, the standard pre-norm transformer-style block
     shape, with the LRU recurrence standing in for self-attention."""
-    def __init__(self, hidden_dim: int, dropout: float, bias: bool = default_of('bias')):
+    def __init__(self, hidden_dim: int, dropout: float, use_bias: bool = default_of('use_bias')):
         super().__init__()
-        self.norm = (nn.LayerNorm(hidden_dim) if bias
+        self.norm = (nn.LayerNorm(hidden_dim) if use_bias
                      else nn.RMSNorm(hidden_dim, elementwise_affine=False))
         self.lru = LRULayer(hidden_dim)
         self.dropout = LockedDropout(dropout)
-        self.out_proj = nn.Sequential(nn.Linear(hidden_dim, hidden_dim, bias=bias), nn.GELU(),
-                                      nn.Linear(hidden_dim, hidden_dim, bias=bias))
+        self.out_proj = nn.Sequential(nn.Linear(hidden_dim, hidden_dim, bias=use_bias), nn.GELU(),
+                                      nn.Linear(hidden_dim, hidden_dim, bias=use_bias))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         z = self.norm(x)
@@ -582,11 +582,11 @@ class LRUEmbedding(BaseEmbedding):
     comparable parameter count.
     """
     input_style = 'channels'
-    settings = frozenset({'dropout', 'norm_layer', 'bias'})
+    settings = frozenset({'dropout', 'norm_layer', 'use_bias'})
     hidden_dim_list = False
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int = default_of('n_layers'),
-                 dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
+                 dropout: float = default_of('dropout'), use_bias: bool = default_of('use_bias'),
                  norm_layer: Optional[str] = None):
         """
         Parameters
@@ -607,10 +607,10 @@ class LRUEmbedding(BaseEmbedding):
             ``None`` (default) adds none.
         """
         super().__init__()
-        self.in_proj = nn.Linear(input_dim, hidden_dim, bias=bias)
-        self.blocks = nn.ModuleList([LRUBlock(hidden_dim, dropout, bias=bias) for _ in range(n_layers)])
-        self.norm = _norm_or_identity(norm_layer, hidden_dim, bias)
-        self.out_proj = nn.Linear(hidden_dim, embedding_dim, bias=bias)
+        self.in_proj = nn.Linear(input_dim, hidden_dim, bias=use_bias)
+        self.blocks = nn.ModuleList([LRUBlock(hidden_dim, dropout, use_bias=use_bias) for _ in range(n_layers)])
+        self.norm = _norm_or_identity(norm_layer, hidden_dim, use_bias)
+        self.out_proj = nn.Linear(hidden_dim, embedding_dim, bias=use_bias)
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -629,7 +629,7 @@ class LRUEmbedding(BaseEmbedding):
 class TCN(BaseEmbedding):
     """A Temporal Convolutional Network (TCN) for sequential data."""
     input_style = 'channels'
-    settings = frozenset({'kernel_size', 'dropout', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'kernel_size', 'dropout', 'norm_layer', 'use_bias', 'activation'})
     hidden_dim_list = True
 
     # Inner class for a Chomp layer to remove padding
@@ -644,24 +644,24 @@ class TCN(BaseEmbedding):
     # Inner class for a TCN block
     class TemporalBlock(nn.Module):
         def __init__(self, n_inputs, n_outputs, kernel_size, stride, dilation, padding, dropout, activation_fn,
-                     bias=default_of('bias'), norm_layer=None):
+                     use_bias=default_of('use_bias'), norm_layer=None):
             super().__init__()
-            self.conv1 = nn.Conv1d(n_inputs, n_outputs, kernel_size, stride=stride, padding=padding, dilation=dilation, bias=bias)
+            self.conv1 = nn.Conv1d(n_inputs, n_outputs, kernel_size, stride=stride, padding=padding, dilation=dilation, bias=use_bias)
             self.chomp1 = TCN.Chomp1d(padding)
-            self.norm1 = _make_channel_norm(norm_layer, n_outputs, bias)
+            self.norm1 = _make_channel_norm(norm_layer, n_outputs, use_bias)
             self.act1 = activation_fn()
             self.dropout1 = nn.Dropout(dropout)
 
-            self.conv2 = nn.Conv1d(n_outputs, n_outputs, kernel_size, stride=stride, padding=padding, dilation=dilation, bias=bias)
+            self.conv2 = nn.Conv1d(n_outputs, n_outputs, kernel_size, stride=stride, padding=padding, dilation=dilation, bias=use_bias)
             self.chomp2 = TCN.Chomp1d(padding)
-            self.norm2 = _make_channel_norm(norm_layer, n_outputs, bias)
+            self.norm2 = _make_channel_norm(norm_layer, n_outputs, use_bias)
             self.act2 = activation_fn()
             self.dropout2 = nn.Dropout(dropout)
 
             self.net = nn.Sequential(*[m for m in (self.conv1, self.chomp1, self.norm1, self.act1, self.dropout1,
                                                    self.conv2, self.chomp2, self.norm2, self.act2, self.dropout2)
                                        if m is not None])
-            self.downsample = nn.Conv1d(n_inputs, n_outputs, 1, bias=bias) if n_inputs != n_outputs else None
+            self.downsample = nn.Conv1d(n_inputs, n_outputs, 1, bias=use_bias) if n_inputs != n_outputs else None
             self.act = activation_fn()
 
         def forward(self, x):
@@ -671,7 +671,7 @@ class TCN(BaseEmbedding):
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  kernel_size: int = default_of('kernel_size'), dropout: float = default_of('dropout'),
-                 bias: bool = default_of('bias'), activation: str = default_of('activation'),
+                 use_bias: bool = default_of('use_bias'), activation: str = default_of('activation'),
                  norm_layer: Optional[str] = None):
         """
         Parameters
@@ -707,10 +707,10 @@ class TCN(BaseEmbedding):
             out_channels = num_channels[i]
             layers.append(TCN.TemporalBlock(in_channels, out_channels, kernel_size, stride=1, dilation=dilation_size,
                                             padding=(kernel_size-1) * dilation_size, dropout=dropout,
-                                            activation_fn=_resolve_activation(activation), bias=bias,
+                                            activation_fn=_resolve_activation(activation), use_bias=use_bias,
                                             norm_layer=norm_layer))
         self.network = nn.Sequential(*layers)
-        self.output_layer = nn.Linear(num_channels[-1], embedding_dim, bias=bias)
+        self.output_layer = nn.Linear(num_channels[-1], embedding_dim, bias=use_bias)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         out = self.network(x)
@@ -722,7 +722,7 @@ class Transformer(BaseEmbedding):
     """A Transformer Encoder model for sequential data."""
     zero_preserving = False   # the positional encoding is an additive, input-independent term
     input_style = 'channels'
-    settings = frozenset({'n_heads', 'dropout', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'n_heads', 'dropout', 'norm_layer', 'use_bias', 'activation'})
     hidden_dim_list = False
 
     class PositionalEncoding(nn.Module):
@@ -745,7 +745,7 @@ class Transformer(BaseEmbedding):
             return x + self.pe[:seq_len]
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
-                 n_heads: int = default_of('n_heads'), dropout: float = default_of('dropout'), bias: bool = default_of('bias'),
+                 n_heads: int = default_of('n_heads'), dropout: float = default_of('dropout'), use_bias: bool = default_of('use_bias'),
                  activation: str = default_of('activation'), norm_layer: Optional[str] = None):
         """
         Parameters
@@ -776,17 +776,17 @@ class Transformer(BaseEmbedding):
         
         self.model_dim = hidden_dim
         self.pos_encoder = Transformer.PositionalEncoding(hidden_dim)
-        self.input_proj = nn.Linear(input_dim, hidden_dim, bias=bias)
+        self.input_proj = nn.Linear(input_dim, hidden_dim, bias=use_bias)
         encoder_layers = nn.TransformerEncoderLayer(d_model=hidden_dim, nhead=n_heads, dropout=dropout,
                                                     activation=_resolve_activation(activation)(),
-                                                    batch_first=True, bias=bias)
+                                                    batch_first=True, bias=use_bias)
         # The nested-tensor fast path needs biased attention and a ReLU or GELU
         # feed-forward block. Without them torch warns on every construction, so
         # the path is enabled only with both.
         self.transformer_encoder = nn.TransformerEncoder(
-            encoder_layers, num_layers=n_layers, enable_nested_tensor=bias and activation in ('relu', 'gelu'))
-        self.norm = _norm_or_identity(norm_layer, hidden_dim, bias)
-        self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=bias)
+            encoder_layers, num_layers=n_layers, enable_nested_tensor=use_bias and activation in ('relu', 'gelu'))
+        self.norm = _norm_or_identity(norm_layer, hidden_dim, use_bias)
+        self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=use_bias)
         _xavier(self)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -838,7 +838,7 @@ class DeepSets(BaseEmbedding):
         Output embedding dimensionality.
     n_layers : int, optional
         Hidden layers in ``phi``. Defaults to 2.
-    bias : bool, optional
+    use_bias : bool, optional
         Defaults to True. Note that ``phi`` maps a scalar spike time, so
         without a bias it is positively homogeneous in that time and cannot
         localise a value; this encoder depends on the bias more than the
@@ -854,10 +854,10 @@ class DeepSets(BaseEmbedding):
         processor used. Defaults to 0.0.
     """
     input_style = 'channels'
-    settings = frozenset({'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'norm_layer', 'use_bias', 'activation'})
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int,
-                 n_layers: int = default_of('n_layers'), bias: bool = default_of('bias'),
+                 n_layers: int = default_of('n_layers'), use_bias: bool = default_of('use_bias'),
                  padding_value: float = 0.0, activation: str = default_of('activation'),
                  norm_layer: Optional[str] = None):
         super().__init__()
@@ -868,15 +868,15 @@ class DeepSets(BaseEmbedding):
             )
         width = hidden_dim
         act = _resolve_activation(activation)
-        phi = [nn.Linear(1, width, bias=bias), act()]
+        phi = [nn.Linear(1, width, bias=use_bias), act()]
         for _ in range(max(0, n_layers - 1)):
-            phi += [nn.Linear(width, width, bias=bias), act()]
+            phi += [nn.Linear(width, width, bias=use_bias), act()]
         self.phi = nn.Sequential(*phi)
         # A norm reads the hidden layer of rho, the summed set. In phi, batch statistics would include the
         # empty slots that the mask removes afterwards.
         self.rho = nn.Sequential(
-            *_normed(nn.Linear(width * input_dim, width, bias=bias), _make_norm(norm_layer, width, bias), act()),
-            nn.Linear(width, embedding_dim, bias=bias))
+            *_normed(nn.Linear(width * input_dim, width, bias=use_bias), _make_norm(norm_layer, width, use_bias), act()),
+            nn.Linear(width, embedding_dim, bias=use_bias))
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -910,14 +910,14 @@ class CNN2D(BaseEmbedding):
     hidden_dim : int
     """
     input_style = 'channels'
-    settings = frozenset({'kernel_size', 'norm_layer', 'bias', 'activation'})
+    settings = frozenset({'kernel_size', 'norm_layer', 'use_bias', 'activation'})
     image_input = True
     hidden_dim_list = True
     needs_rectangular_input = True
 
     def __init__(self, input_dim: int, hidden_dim, embedding_dim: int, n_layers: int,
                  activation: str = default_of('activation'), kernel_size: int = default_of('kernel_size'),
-                 bias: bool = default_of('bias'), norm_layer: Optional[str] = None):
+                 use_bias: bool = default_of('use_bias'), norm_layer: Optional[str] = None):
         """
         Parameters
         ----------
@@ -951,16 +951,16 @@ class CNN2D(BaseEmbedding):
 
         layers = []
         for c_in, c_out in zip([input_dim, *ch[:-1]], ch):
-            layers += _normed(nn.Conv2d(c_in, c_out, kernel_size=kernel_size, padding=padding, bias=bias),
-                              _make_channel_norm(norm_layer, c_out, bias), activation_fn())
+            layers += _normed(nn.Conv2d(c_in, c_out, kernel_size=kernel_size, padding=padding, bias=use_bias),
+                              _make_channel_norm(norm_layer, c_out, use_bias), activation_fn())
         self.conv_layers = nn.Sequential(*layers)
         # AdaptiveAvgPool2d(1) collapses any (H, W) → (1, 1), giving a fixed-size
         # representation that is fully picklable at construction time.
         self.final_layers = nn.Sequential(
             nn.AdaptiveAvgPool2d(1),
             nn.Flatten(),
-            *_normed(nn.Linear(ch[-1], ch[-1], bias=bias), _make_norm(norm_layer, ch[-1], bias), activation_fn()),
-            nn.Linear(ch[-1], embedding_dim, bias=bias),
+            *_normed(nn.Linear(ch[-1], ch[-1], bias=use_bias), _make_norm(norm_layer, ch[-1], use_bias), activation_fn()),
+            nn.Linear(ch[-1], embedding_dim, bias=use_bias),
         )
         self.embedding_dim = embedding_dim
         self.hidden_dim = ch[-1]
@@ -1015,9 +1015,9 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
     pytorch_predefined : str, optional
         Name of a ``torchvision.models`` model (e.g. ``'resnet18'``, ``'vgg16'``,
         ``'efficientnet_b0'``). Case-insensitive. Defaults to ``'resnet18'``.
-    pretrained : bool, optional
+    use_pretrained_weights : bool, optional
         If True, load ImageNet-pretrained weights. Defaults to False.
-    use_spectral_norm, dropout, norm_layer, bias
+    use_spectral_norm, dropout, norm_layer, use_bias
         The trainable head's, as :class:`MLP` takes them.
 
     Notes
@@ -1026,18 +1026,18 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
     already available.
 
     The backbone is always frozen (``requires_grad=False``) regardless of the
-    ``pretrained`` flag.  Only the MLP head is trainable.
+    ``use_pretrained_weights`` flag.  Only the MLP head is trainable.
     """
     zero_preserving = False   # a frozen pretrained backbone has biases baked into its weights
     input_style = 'channels'
-    settings = frozenset({'pytorch_predefined', 'pretrained', 'use_spectral_norm', 'dropout', 'norm_layer', 'bias',
+    settings = frozenset({'pytorch_predefined', 'use_pretrained_weights', 'use_spectral_norm', 'dropout', 'norm_layer', 'use_bias',
                           'activation'})
     image_input = True
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,
                  pytorch_predefined: Optional[str] = None,
-                 pretrained: bool = default_of('pretrained'), use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
-                 norm_layer: Optional[str] = None, bias: bool = default_of('bias'),
+                 use_pretrained_weights: bool = default_of('use_pretrained_weights'), use_spectral_norm: bool = default_of('use_spectral_norm'), dropout: float = default_of('dropout'),
+                 norm_layer: Optional[str] = None, use_bias: bool = default_of('use_bias'),
                  activation: str = default_of('activation')):
         super().__init__()
         try:
@@ -1051,7 +1051,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
         model_name = (pytorch_predefined or 'resnet18').lower()
 
         # --- Load backbone from torchvision ---
-        weights_arg = 'DEFAULT' if pretrained else None
+        weights_arg = 'DEFAULT' if use_pretrained_weights else None
         backbone_full = _tv_models.get_model(model_name, weights=weights_arg)
 
         # --- Strip classification head, keep feature extractor ---
@@ -1103,7 +1103,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
         # --- Spatial mismatch handling ---
         # Store the expected spatial size; actual upsample layer created lazily on first forward.
         self._expected_spatial = _probe_size
-        self._pretrained = pretrained
+        self._pretrained = use_pretrained_weights
         self._upsample: Optional[nn.Module] = None  # set on first forward if needed
 
         # Freeze all backbone parameters
@@ -1112,7 +1112,7 @@ class PretrainedBackboneEmbedding(BaseEmbedding):
 
         # --- Trainable MLP head, built with the call's MLP settings ---
         self.head = MLP(backbone_out_dim, hidden_dim, embedding_dim, n_layers, use_linear_path=False,
-                        use_spectral_norm=use_spectral_norm, dropout=dropout, norm_layer=norm_layer, bias=bias,
+                        use_spectral_norm=use_spectral_norm, dropout=dropout, norm_layer=norm_layer, use_bias=use_bias,
                         activation=activation)
 
     @property
@@ -1316,7 +1316,7 @@ class VariationalWrapper(nn.Module):
         stability.
     """
 
-    def __init__(self, base_encoder: nn.Module, embedding_dim: int, bias: bool = default_of('bias')):
+    def __init__(self, base_encoder: nn.Module, embedding_dim: int, bias: bool = default_of('use_bias')):
         super().__init__()
         self.base_encoder = base_encoder
         self.mu_head = nn.Linear(embedding_dim, embedding_dim, bias=bias)
@@ -1387,7 +1387,7 @@ class BranchedEmbedding(BaseEmbedding):
     in the same head, so the path ``C`` takes is the same network in both terms, the conditioning term's being
     the joint term's with ``A``'s branch removed. Both terms then learn their shared part the same way, and the
     errors they make on it largely cancel in the difference (``THEORY.md``, amplification). ``build_critic``
-    builds it for every term of a difference, with the call's X encoder (the built-in ``embedding_model`` or
+    builds it for every term of a difference, with the call's X encoder (the built-in ``encoder`` or
     ``custom_encoder``) as ``branch_cls``.
 
     A joint X arrives as the pair ``(a, c)``, each part at its own window length and channel count.
@@ -1404,7 +1404,7 @@ class BranchedEmbedding(BaseEmbedding):
         The parts' window lengths, for a ``branch_cls`` that takes ``window_size``.
     head : dict, optional
         The head's :class:`MLP` settings (``use_spectral_norm``, ``dropout``,
-        ``norm_layer``, ``bias``), whatever the branches' class.
+        ``norm_layer``, ``use_bias``), whatever the branches' class.
     **branch_kwargs
         Passed to every branch.
     """
@@ -1431,7 +1431,7 @@ class BranchedEmbedding(BaseEmbedding):
         return self.head(torch.cat([branch(part) for branch, part in zip(self.branches, parts)], dim=-1))
 
 
-# Every built-in encoder by the name that `embedding_model` takes. The allowed values of `embedding_model`
+# Every built-in encoder by the name that `encoder` takes. The allowed values of `encoder`
 # and MODEL_SETTINGS follow from this table.
 ENCODERS = {
     'mlp': MLP,

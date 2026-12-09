@@ -292,7 +292,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], mode: str, x, y, w
     trial_params.pop('_model_labels', None)
     # A null is drawn for the value of the direction from X to Y only, so a trial trains no reverse direction
     # of transfer entropy.
-    trial_ctx = {**ctx, 'bidirectional': False, 'reverse': None}
+    trial_ctx = {**ctx, 'both_directions': False, 'reverse': None}
     args = [(produce, mode, x, y, w, trial_params, grid, trial_ctx, to_bits, seed, shuffle_method,
              min_shift_fraction) for seed in seeds]
     show_progress = setting(base_params, 'show_progress')

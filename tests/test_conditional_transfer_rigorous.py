@@ -127,7 +127,7 @@ class TestTransferRigorous:
             assert key in result.runs.columns, f"Missing key '{key}' in result.runs"
 
     @staticmethod
-    def _bidirectional_run(bidirectional):
+    def _bidirectional_run(both_directions):
         """One small rigorous transfer run, with the number of trainings it makes and its warnings."""
         import warnings
         import neural_mi as nmi
@@ -149,7 +149,7 @@ class TestTransferRigorous:
                 warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             result = nmi.transfer_entropy(
-                source=x, target=y, history_window=5, bidirectional=bidirectional,
+                source=x, target=y, history_window=5, both_directions=both_directions,
                 rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), model=_MODEL,
                 training=Training(max_epochs=30, learning_rate=3e-3, batch_size=32, patience=10), verbose=False,
                 show_progress=False, seed=0)

@@ -31,7 +31,7 @@ EXAMPLES = {
     'interaction_information': lambda: nmi.interaction_information(x, y, w, **FAST),
     'transfer_entropy': lambda: nmi.transfer_entropy(source=x, target=y, history_window=2, **FAST),
     'transfer_entropy both ways': lambda: nmi.transfer_entropy(source=x, target=y, history_window=2,
-                                                               bidirectional=True, **FAST),
+                                                               both_directions=True, **FAST),
     'conditional_transfer_entropy': lambda: nmi.conditional_transfer_entropy(source=x, target=y, given=w,
                                                                              history_window=2, **FAST),
     'directed_information_rate': lambda: nmi.directed_information_rate(source=x, target=y, history_window=2, **FAST),

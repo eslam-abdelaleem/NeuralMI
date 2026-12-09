@@ -19,7 +19,7 @@ class TestPretrainedBackboneSpatialMismatch:
         )
 
     def test_28x28_emits_warning_and_runs(self):
-        """Passing 28×28 images to a (pretrained=False) ResNet18 should
+        """Passing 28×28 images to a (use_pretrained_weights=False) ResNet18 should
         emit a UserWarning and still produce valid MI output.
         Use 3 channels to match ResNet18's expected input channels.
         """
@@ -31,8 +31,8 @@ class TestPretrainedBackboneSpatialMismatch:
             result = nmi.mi(
                 X, Y, split=Split(split_method='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
-                            embedding_model='pretrained_backbone',
-                            pytorch_predefined='resnet18', pretrained=False),  # avoid downloading weights
+                            encoder='pretrained_backbone',
+                            pytorch_predefined='resnet18', use_pretrained_weights=False),  # avoid downloading weights
                 training=Training(max_epochs=3, patience=3, batch_size=16), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
@@ -53,8 +53,8 @@ class TestPretrainedBackboneSpatialMismatch:
             nmi.mi(
                 X, Y, split=Split(split_method='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
-                            embedding_model='pretrained_backbone',
-                            pytorch_predefined='resnet18', pretrained=False),
+                            encoder='pretrained_backbone',
+                            pytorch_predefined='resnet18', use_pretrained_weights=False),
                 training=Training(max_epochs=2, patience=2, batch_size=8), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
@@ -71,7 +71,7 @@ class TestPretrainedBackboneSpatialMismatch:
 
         emb = PretrainedBackboneEmbedding(
             input_dim=3, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
 
         # Record backbone parameters before a fake forward pass
@@ -108,7 +108,7 @@ class TestPretrainedBackboneSpatialMismatch:
         # input_dim=1 != resnet18's expected 3 channels -> forces the adapter.
         emb = PretrainedBackboneEmbedding(
             input_dim=1, hidden_dim=16, embedding_dim=8, n_layers=1,
-            pytorch_predefined='resnet18', pretrained=False,
+            pytorch_predefined='resnet18', use_pretrained_weights=False,
         )
         assert emb._channel_adapt is not None, (
             "Expected a channel adapter to be created for input_dim != backbone_in_ch"

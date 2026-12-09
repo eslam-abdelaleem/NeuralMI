@@ -349,9 +349,9 @@ class TestConditionalPlot:
 class TestTransferPlot:
 
     @staticmethod
-    def _result(bidirectional=True):
+    def _result(both_directions=True):
         comps = {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34}
-        if bidirectional:
+        if both_directions:
             comps.update(te_yx=0.12, directionality_index=0.65)
         return rf.difference('transfer_entropy', comps, 0.56)
 
@@ -369,7 +369,7 @@ class TestTransferPlot:
 
     @patch('matplotlib.pyplot.show')
     def test_transfer_one_bar_when_unidirectional(self, mock_show):
-        ax = self._result(bidirectional=False).plot(show=False)
+        ax = self._result(both_directions=False).plot(show=False)
         assert len(ax.patches) == 1
         plt.close('all')
 

@@ -46,8 +46,8 @@ DUMMY_EMBEDDING_PARAMS = {
     'input_dim_x': 10, 'input_dim_y': 10, 'embedding_dim': 4,
     'hidden_dim': 16, 'n_layers': 1, 'n_channels_x': 2, 'n_channels_y': 2,
     'window_size': 5,
-    'use_variational': False, 'embedding_model': 'mlp', 'max_rows_at_once': 512,
-    'kernel_size': 3, 'bidirectional': False, 'n_heads': 4
+    'use_variational': False, 'encoder': 'mlp', 'max_rows_at_once': 512,
+    'kernel_size': 3, 'use_bidirectional': False, 'n_heads': 4
 }
 
 def test_build_critic_concat():
@@ -89,7 +89,7 @@ def test_build_critic_custom_embedding_minimal_signature():
 def test_build_critic_custom_embedding_input_style_channels():
     """A custom class declaring input_style='channels' on itself receives
         the raw channel count as input_dim, as any built-in sequence model does;
-        build_critic decides this from the class, not from an embedding_model
+        build_critic decides this from the class, not from an encoder
         string.
     """
     import torch.nn as nn
@@ -115,7 +115,7 @@ def test_build_critic_custom_embedding_input_style_channels():
 
 
 def test_build_critic_lru():
-    params = {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'lru'}
+    params = {**DUMMY_EMBEDDING_PARAMS, 'encoder': 'lru'}
     critic = build_critic('separable', params)
     assert isinstance(critic, SeparableCritic)
     from neural_mi.models.embeddings import LRUEmbedding
@@ -129,7 +129,7 @@ def test_build_critic_branches_a_difference_term_with_the_x_encoder():
     """A term of a difference gets one branch per part of X, of the call's X encoder class: two for the joint
     term's pair, and one otherwise."""
     from neural_mi.models.embeddings import BranchedEmbedding, LSTM
-    base = {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'lstm', 'difference_term': True}
+    base = {**DUMMY_EMBEDDING_PARAMS, 'encoder': 'lstm', 'difference_term': True}
     pair = build_critic('separable', {**base, 'n_channels_x': (3, 2), 'input_dim_x': (3 * 7, 2 * 4)})
     alone = build_critic('separable', {**base, 'n_channels_x': 2, 'input_dim_x': 2 * 7})
     for critic, n in ((pair, 2), (alone, 1)):
@@ -141,7 +141,7 @@ def test_build_critic_branches_a_difference_term_with_the_x_encoder():
 
 def test_build_critic_unknown_embedding_model_lists_options():
     with pytest.raises(ValueError, match="lru"):
-        build_critic('separable', {**DUMMY_EMBEDDING_PARAMS, 'embedding_model': 'not_a_real_model'})
+        build_critic('separable', {**DUMMY_EMBEDDING_PARAMS, 'encoder': 'not_a_real_model'})
 
 
 # --- build_optimizer_and_scheduler (called by task.py for every training) ---
@@ -379,7 +379,7 @@ def _n_bias(module, prefix=''):
 
 
 class TestBias:
-    """`bias` controls whether embedding layers carry bias terms.
+    """`use_bias` controls whether embedding layers carry bias terms.
 
     With none, an all-zero input embeds to exactly zero, so a spike window
     consisting entirely of padding contributes nothing.
@@ -387,14 +387,14 @@ class TestBias:
 
     @pytest.mark.parametrize('proc_type', ['continuous', 'spike'])
     def test_default_is_biased_for_every_data_type(self, proc_type):
-        params = dict(DUMMY_EMBEDDING_PARAMS, bias=None,
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=None,
                       processor_type_x=proc_type, processor_type_y=proc_type)
         critic = build_critic('separable', params)
         assert _n_bias(critic) > 0
 
     @pytest.mark.parametrize('explicit', [True, False])
     def test_explicit_value_overrides_the_data_type(self, explicit):
-        params = dict(DUMMY_EMBEDDING_PARAMS, bias=explicit,
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=explicit,
                       processor_type_x='spike', processor_type_y='spike')
         critic = build_critic('separable', params)
         assert (_n_bias(critic) > 0) is explicit
@@ -403,12 +403,12 @@ class TestBias:
         ('mlp', {}), ('cnn', {}), ('gru', {}), ('lstm', {}), ('tcn', {}), ('lru', {}),
     ])
     def test_zero_input_embeds_to_zero(self, model, kw):
-        """The property that makes bias=False worth having.
+        """The property that makes use_bias=False worth having.
 
         Every parameter is randomised first, so this cannot pass merely because
         biases initialise to zero.
         """
-        params = dict(DUMMY_EMBEDDING_PARAMS, bias=False, embedding_model=model,
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder=model,
                       processor_type_x='spike', processor_type_y='spike', **kw)
         critic = build_critic('separable', params)
         net = critic.embedding_net_x
@@ -423,7 +423,7 @@ class TestBias:
         assert net(x).abs().max().item() == 0.0
 
     def test_custom_class_without_bias_still_builds(self):
-        """A custom class on the minimal contract must not be handed `bias`."""
+        """A custom class on the minimal contract must not be handed `use_bias`."""
         import torch.nn as nn
         from neural_mi.models.embeddings import BaseEmbedding
 
@@ -435,15 +435,15 @@ class TestBias:
             def forward(self, x):
                 return self.net(x.view(x.shape[0], -1))
 
-        params = dict(DUMMY_EMBEDDING_PARAMS, bias=False,
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False,
                       processor_type_x='spike', processor_type_y='spike')
-        with pytest.warns(UserWarning, match='does not accept a `bias` argument'):
+        with pytest.warns(UserWarning, match='does not accept a `use_bias` argument'):
             critic = build_critic('separable', params, custom_encoder=Minimal)
         assert isinstance(critic, SeparableCritic)
 
     def test_architecture_that_cannot_preserve_zero_warns(self):
-        """Transformer adds a positional encoding, so it cannot honour bias=False."""
-        params = dict(DUMMY_EMBEDDING_PARAMS, bias=False, embedding_model='transformer',
+        """Transformer adds a positional encoding, so it cannot honour use_bias=False."""
+        params = dict(DUMMY_EMBEDDING_PARAMS, use_bias=False, encoder='transformer',
                       processor_type_x='spike', processor_type_y='spike')
         with pytest.warns(UserWarning, match='input-independent additive term'):
             build_critic('separable', params)
@@ -451,10 +451,10 @@ class TestBias:
 
 
 class TestDeepSets:
-    """`embedding_model='deepsets'` aggregates over spikes, not slots."""
+    """`encoder='deepsets'` aggregates over spikes, not slots."""
 
     def _net(self, **overrides):
-        params = dict(DUMMY_EMBEDDING_PARAMS, embedding_model='deepsets',
+        params = dict(DUMMY_EMBEDDING_PARAMS, encoder='deepsets',
                       n_channels_x=3, n_channels_y=3,
                       processor_type_x='spike', processor_type_y='spike',
                       processor_params_x={'window_size': 1.0},

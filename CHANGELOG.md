@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: six more settings of `Model` and the switch of transfer entropy have their names (N-02, part 4b)
+
+Six settings of `Model` whose names of today are also other words of the code have the names of `names.md`. `embedding_model` and `embedding_model_y` are `encoder` and `encoder_y`. `critic_type` is `critic`. `bias`, `bidirectional` and `pretrained` are `use_bias`, `use_bidirectional` and `use_pretrained_weights`. The encoder classes take the settings under these names. A custom encoder receives `use_bias` when its `__init__` accepts it. The layers of torch keep their own keywords `bias` and `bidirectional`. The argument `bidirectional` of `transfer_entropy` and of `conditional_transfer_entropy` is `both_directions`, also as the key of the engine and in `result.params`. The two switches of the same name shared one entry of the schema, so the default of the switch of transfer entropy was the default of the recurrent encoder. The switch now has its own default in the parameters of its quantity. Internal functions keep the names of their parameters, as `build_decoder` keeps `embedding_model`. No default and no meaning changed.
+
 ### Changed: 14 settings of `Model` have their names (N-02, part 4a)
 
 14 settings of `Model` whose names of today name nothing else have the names of `names.md`: `max_rows_at_once`, `mi_weight`, `n_heads`, `use_input_scaling`, `use_shared_encoder`, `use_linear_path`, `use_zero_start`, `pooling_method`, `warn_first_layer_parameters_above`, `custom_encoder`, `custom_encoder_y` and the three `reconstruction_weight` settings. The layers of torch keep their own keyword `nhead`, and the formulas of `reference/THEORY.md` keep the symbol $\beta$ for `mi_weight`. No default and no meaning changed.

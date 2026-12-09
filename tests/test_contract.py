@@ -267,7 +267,7 @@ def test_single_network_modes_keep_embeddings_per_repeat(mode, n_repeats):
     assert embeddings
     for entry in embeddings.values():
         assert entry['embeddings_x'].shape[0] > 0
-        assert not any(k.startswith('embedding_dim') or k == 'embedding_model' for k in entry)
+        assert not any(k.startswith('embedding_dim') or k == 'encoder' for k in entry)
 
 
 def test_lag_keeps_embeddings_per_lag_and_repeat():

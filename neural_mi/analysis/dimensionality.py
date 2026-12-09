@@ -274,13 +274,13 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
     elif channel_split_method == 'col_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
-        embedding_model = setting(params, 'embedding_model')
+        embedding_model = setting(params, 'encoder')
         if getattr(ENCODERS.get(str(embedding_model).lower()), 'needs_rectangular_input', False):
             raise ValueError(
                 f"channel_split_method='{channel_split_method}' produces irregularly-shaped triangular "
                 f"pixel subsets that cannot be represented as rectangular (N, C, H, W) "
-                f"tensors. embedding_model='{embedding_model}' requires rectangular 2-D spatial "
-                "input. Use embedding_model='mlp' for geometric diagonal splits."
+                f"tensors. encoder='{embedding_model}' requires rectangular 2-D spatial "
+                "input. Use encoder='mlp' for geometric diagonal splits."
             )
         rows = torch.arange(H, device=x_data.device).unsqueeze(1)
         cols = torch.arange(W, device=x_data.device).unsqueeze(0)
@@ -441,9 +441,9 @@ def mode_defaults(params: Dict[str, Any], user_set: set, has_y: bool) -> Dict[st
     (analysis/modes.py, MODES) and applied wherever a configuration's settings are resolved: by run() for
     the call and here for each point of a grid, whose keys count as set."""
     out = {}
-    if 'critic_type' not in user_set:
-        out['critic_type'] = 'hybrid'
-    if out.get('critic_type', params.get('critic_type')) == 'hybrid' and setting(params, 'norm_layer') == 'auto':
+    if 'critic' not in user_set:
+        out['critic'] = 'hybrid'
+    if out.get('critic', params.get('critic')) == 'hybrid' and setting(params, 'norm_layer') == 'auto':
         # Layer norm stops the fits at k = d from stalling. It also divides out
         # each sample's scale. The reading is taken against a plateau measured
         # the same way.
@@ -543,9 +543,9 @@ def run_dimensionality_analysis(
     # The hybrid critic is this mode's default. A separable critic works with a
     # warning. run() refuses a critic without an embedding of each side before
     # any work (MODES['dimensionality'].reads_embeddings).
-    if 'critic_type' in user_set and params.get('critic_type') == 'separable':
+    if 'critic' in user_set and params.get('critic') == 'separable':
         warnings.warn(
-            "dimensionality() with critic_type='separable' overstates the dimension. A "
+            "dimensionality() with critic='separable' overstates the dimension. A "
             "dot-product critic needs more embedding dimensions than the shared structure has. "
             "The function defaults to 'hybrid'.",
             UserWarning, stacklevel=user_stacklevel(),
@@ -817,7 +817,7 @@ def check_dimensionality_settings(call) -> None:
     # encoder that differs between them is allowed and reported, because
     # it is usually unintended.
     _bp = call.settings
-    _y_side = [k for k in ('embedding_model_y', 'custom_encoder_y',
+    _y_side = [k for k in ('encoder_y', 'custom_encoder_y',
                            'hidden_dim_y', 'n_layers_y', 'embedding_dim_y')
                if _bp.get(k) is not None]
     if _y_side:

@@ -16,19 +16,19 @@ _LIST_REFUSED = ['gru', 'lstm', 'lru', 'transformer', 'deepsets']
 
 @pytest.mark.parametrize('name', _LIST_OK)
 def test_encoders_that_take_a_list_still_build(name):
-    build_critic('separable', {**_BASE, 'embedding_model': name, 'hidden_dim': [16, 16]})
+    build_critic('separable', {**_BASE, 'encoder': name, 'hidden_dim': [16, 16]})
 
 
 @pytest.mark.parametrize('name', _LIST_REFUSED)
 def test_encoders_of_one_width_refuse_a_list(name):
     with pytest.raises(ValueError, match=f"{name}.*one hidden width|DeepSets takes one hidden width"):
-        build_critic('separable', {**_BASE, 'embedding_model': name, 'hidden_dim': [16, 16]})
+        build_critic('separable', {**_BASE, 'encoder': name, 'hidden_dim': [16, 16]})
 
 
 @pytest.mark.parametrize('name', _LIST_REFUSED)
 def test_the_y_side_refuses_a_list_too(name):
     with pytest.raises(ValueError, match="one hidden width"):
-        build_critic('separable', {**_BASE, 'embedding_model': 'mlp', 'embedding_model_y': name,
+        build_critic('separable', {**_BASE, 'encoder': 'mlp', 'encoder_y': name,
                                    'hidden_dim_y': [16, 16], 'use_shared_encoder': False})
 
 
@@ -43,5 +43,5 @@ def test_a_list_with_use_decoder_names_the_decoder(name):
     x = rng.standard_normal((80, 1, 10)).astype('float32')
     y = rng.standard_normal((80, 1, 10)).astype('float32')
     with pytest.raises(ValueError, match="decoder takes one width"):
-        nmi.mi(x, y, model=Model(embedding_dim=4, hidden_dim=[8, 8], embedding_model=name, use_decoder=True),
+        nmi.mi(x, y, model=Model(embedding_dim=4, hidden_dim=[8, 8], encoder=name, use_decoder=True),
                training=Training(max_epochs=1, batch_size=16), show_progress=False, seed=0)

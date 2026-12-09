@@ -957,7 +957,7 @@ plateau.
 
 ### The curve and the reported dimension
 
-Unless you set `critic_type`, the critic is the hybrid critic. It embeds each
+Unless you set `critic`, the critic is the hybrid critic. It embeds each
 view on its own into $k$ dimensions and scores the pair with a small network on
 the concatenation of the two embeddings. Without `y`, the two views share
 one encoder unless you set `use_shared_encoder=False`. A separable critic scores the

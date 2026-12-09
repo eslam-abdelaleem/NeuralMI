@@ -85,7 +85,7 @@ def test_every_kind_names_its_joint_term_and_its_reverse():
 def test_a_request_takes_the_defaults_of_its_kind():
     kind, parameters = resolve_quantity(Quantity('transfer_entropy', history_window=5))
     assert kind is QUANTITIES['transfer_entropy']
-    assert parameters == {'history_window': 5, 'future_window': 1, 'stride': 1, 'bidirectional': False}
+    assert parameters == {'history_window': 5, 'future_window': 1, 'stride': 1, 'both_directions': False}
     assert resolve_quantity('conditional') == (QUANTITIES['conditional'], {})
 
 

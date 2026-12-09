@@ -58,8 +58,8 @@ def _check_type(value: Any, expected_type: Any, key: str, context: str) -> None:
 
 
 ALLOWED_VALUES = {
-    'critic_type': list(CRITICS),
-    'embedding_model': list(ENCODERS),
+    'critic': list(CRITICS),
+    'encoder': list(ENCODERS),
     'split_method': list(SPLIT_MODES),
     'units': list(UNITS),
     'estimator_name': list(ESTIMATORS),
@@ -380,8 +380,8 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
                 f"'{key}' sets the data check, which runs once per call before any configuration. A "
                 f"sweep_grid over it would check every configuration the same way. Run one call per value."
             )
-        # A key of the schema is a setting of the network or of the training, such as Model(bidirectional=...)
-        # for a recurrent encoder, even where the quantity of the call has an argument of the same name.
+        # A key of the schema is a setting of the network or of the training, such as
+        # Model(use_bidirectional=...) for a recurrent encoder.
         if key in BASE_PARAMS_SCHEMA and key != 'units':
             continue
         if key in mode_keys:
@@ -433,7 +433,7 @@ _HEAD_SETTINGS = ('n_layers_head', 'hidden_dim_head')
 
 # What a critic without an encoder per side (the concat critic) does not
 # build: it scores the raw pair with one MLP.
-_ENCODER_ONLY = ('embedding_model', 'embedding_dim', 'custom_encoder', 'embedding_model_y',
+_ENCODER_ONLY = ('encoder', 'embedding_dim', 'custom_encoder', 'encoder_y',
                  'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_encoder_y', 'use_shared_encoder')
 
 
@@ -451,7 +451,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     number of layers (``BaseEmbedding.reads``), so each network is asked at
     the depth that the call builds it with.
     """
-    critic = model.critic_type or _default_critic(mode)
+    critic = model.critic or _default_critic(mode)
     n_default = BASE_PARAMS_SCHEMA['n_layers']['default']
 
     def depth(hidden_dim, n_layers):
@@ -464,9 +464,9 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     def encoder(custom, name):
         return custom if custom is not None else ENCODERS.get((name or 'mlp').lower())
 
-    x_cls = encoder(model.custom_encoder, model.embedding_model)
-    if model.custom_encoder_y is not None or model.embedding_model_y is not None:
-        y_cls = encoder(model.custom_encoder_y, model.embedding_model_y)
+    x_cls = encoder(model.custom_encoder, model.encoder)
+    if model.custom_encoder_y is not None or model.encoder_y is not None:
+        y_cls = encoder(model.custom_encoder_y, model.encoder_y)
     else:
         y_cls = x_cls
     # Y takes X's width and depth where its own are unset, as models.factory.build_critic builds it.
@@ -485,11 +485,11 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
         head_depth = None
 
     def reads(cls, name, n_layers):
-        if cls is None:          # an unknown embedding_model, which the build refuses
+        if cls is None:          # an unknown encoder, which the build refuses
             return True
         if cls in ENCODERS.values():
             return cls.reads(name, n_layers)
-        return _names(cls, name) or (name == 'bias' and _accepts_kwarg(cls, 'bias'))
+        return _names(cls, name) or (name == 'use_bias' and _accepts_kwarg(cls, 'use_bias'))
 
     def head_reads(name):
         return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
@@ -510,12 +510,12 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
         if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
         where = [f"'{key}'" for key, cls in ENCODERS.items() if name in cls.settings]
-        text = f"embedding_model {', '.join(where)}" if where else ""
+        text = f"encoder {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
-            text += (" and to the MLP heads of critic_type='hybrid' or 'concat' and of a difference "
+            text += (" and to the MLP heads of critic='hybrid' or 'concat' and of a difference "
                      "quantity")
         if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
-            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only bias"
+            text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only use_bias"
         if name == 'dropout' and any(cls in ENCODERS.values() and cls is not MLP
                                      and 'dropout' in cls.settings for cls, _ in sides):
             text += "; a recurrent encoder applies it between stacked layers, which n_layers=1 lacks"
@@ -523,7 +523,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
     if not embeds_each_side(critic):
         unbuilt = [name for name in _ENCODER_ONLY if name in chosen]
         if unbuilt:
-            ignored.append((unbuilt, f"{', '.join(unbuilt)} (critic_type='{critic}' scores the raw pair with "
+            ignored.append((unbuilt, f"{', '.join(unbuilt)} (critic='{critic}' scores the raw pair with "
                                      f"one MLP and builds no encoder)"))
     return ignored
 
@@ -557,7 +557,7 @@ def _rotation_settings_ignored(output: Optional[Output], chosen: Optional[set] =
 
 def _default_critic(mode: str) -> str:
     """The critic a call of ``mode`` builds when it names none: the mode's own, or the schema's default."""
-    return MODES[mode].critic or default_of('critic_type')
+    return MODES[mode].critic or default_of('critic')
 
 
 def _unread_settings(mode: str, model: Optional[Model], training: Optional[Training],
@@ -611,12 +611,12 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
     else:
         if model is not None:
             groups += _unread_model_settings(mode, model, model_set, several_terms)
-        critic = (model.critic_type if model is not None else None) or _default_critic(mode)
+        critic = (model.critic if model is not None else None) or _default_critic(mode)
         head = [n for n in _HEAD_SETTINGS if n in model_set]
         if set_away(training, 'learning_rate_factor_head'):
             head.append('learning_rate_factor_head')
         if head and critic != 'hybrid':
-            groups.append((head, f"{', '.join(head)} (critic_type='hybrid' only)"))
+            groups.append((head, f"{', '.join(head)} (critic='hybrid' only)"))
         if 'mi_weight' in model_set and not (model.use_variational or False):
             groups.append((['mi_weight'], "mi_weight (use_variational=True only)"))
         decoder = [n for n in _DECODER_SETTINGS if n in model_set]
@@ -680,13 +680,13 @@ def _check_requests(mode: str, model: Optional[Model], output: Optional[Output],
         refuse(mode, 'embeddings', f"Output({flags[0]}=...)", several_terms=several, rigorous=rigorous,
                function=function, advice="Call mi() on the pair whose embeddings you want.")
     if spec.reads_embeddings and (model is None or model.custom_critic is None):
-        critics = {(model.critic_type if model is not None else None) or _default_critic(mode)}
-        if 'critic_type' in (sweep_grid or {}):
-            critics |= set(sweep_grid['critic_type'])
+        critics = {(model.critic if model is not None else None) or _default_critic(mode)}
+        if 'critic' in (sweep_grid or {}):
+            critics |= set(sweep_grid['critic'])
         cannot = sorted(c for c in critics if not embeds_each_side(c))
         if cannot:
             raise ValueError(
-                f"{named(mode, function)} reads the critic's embedding of each side, and critic_type='{cannot[0]}' "
+                f"{named(mode, function)} reads the critic's embedding of each side, and critic='{cannot[0]}' "
                 f"gives none: it scores X and Y jointly. Use the default '{_default_critic(mode)}' or "
                 f"'separable'."
             )

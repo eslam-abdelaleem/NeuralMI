@@ -146,15 +146,15 @@ def _params(**overrides):
 class TestASavedNetworkRebuildsAsTrained:
 
     @pytest.mark.parametrize('overrides, x', [
-        ({'bias': False, 'critic_type': 'hybrid', 'hidden_dim_head': 5}, torch.randn(7, 2, 3)),
-        ({'embedding_model': 'cnn', 'pooling_method': 'mean'}, torch.randn(7, 2, 3)),
+        ({'use_bias': False, 'critic': 'hybrid', 'hidden_dim_head': 5}, torch.randn(7, 2, 3)),
+        ({'encoder': 'cnn', 'pooling_method': 'mean'}, torch.randn(7, 2, 3)),
         ({'difference_term': True, 'n_channels_x': (1, 1), 'input_dim_x': (3, 5)},
          (torch.randn(7, 1, 3), torch.randn(7, 1, 5))),
-        ({'embedding_model_y': 'gru', 'critic_type': 'hybrid'}, torch.randn(7, 2, 3)),
+        ({'encoder_y': 'gru', 'critic': 'hybrid'}, torch.randn(7, 2, 3)),
     ], ids=['bias_and_head', 'pooling_method', 'difference_term', 'y_side'])
     def test_extract_embeddings_rebuilds_it(self, tmp_path, overrides, x):
         params = _params(save_best_model_path=str(tmp_path / 'net.pt'), **overrides)
-        critic = build_critic(params['critic_type'], params).eval()
+        critic = build_critic(params['critic'], params).eval()
         path = save_network(critic, params, ARCHITECTURE_KEYS)
         y = torch.randn(7, 2, 2)
         zx, zy = extract_embeddings(path, x, y)
