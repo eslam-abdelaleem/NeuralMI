@@ -5,6 +5,7 @@ This page describes how the test suite is laid out and where to look when someth
 ## Contents
 
 - [Running the tests](#running-the-tests)
+- [Three tests that guard every change](#three-tests-that-guard-every-change)
 - [Test map](#test-map)
 - [Where to look when something breaks](#where-to-look-when-something-breaks)
 - [Principles](#principles)
@@ -34,6 +35,35 @@ CI runs the suite with the latest release of every dependency on Python 3.11 and
 
 ---
 
+## Three tests that guard every change
+
+Three tests check what a change must keep, whatever it is about: the numbers of a set of small calls, the layers of the package and its public surface. Each one fails with the place that changed and has one command that records a change made on purpose.
+
+### The snapshot of small calls
+
+`tests/test_characterisation.py` runs the 66 cases of `tests/characterisation/cases.py` and compares their numbers with `tests/characterisation/snapshot.json`, within a relative tolerance of 1e-6. Each case calls the library once on small synthetic data with a fixed seed, on the CPU and with a few epochs. The cases cover the modes, the functions of the quantities, three estimators, every form of data, the shift of windows, a grid, the rigorous correction, the permutation test, the decoder, the returned embeddings and a pool of two workers. Every case draws its data from its own generator, so its numbers do not depend on the cases that ran before it.
+
+A change that only moves or merges code must leave every number as it is. The snapshot stores the numbers of one machine, because training amplifies the rounding differences between machines. The test therefore skips on a machine whose platform or versions of Python, torch or numpy differ from the fingerprint that the snapshot stores. A change that alters a number on purpose writes the snapshot again and lists the cases whose numbers changed in its commit message:
+
+```bash
+python -m tests.characterisation.record            # write snapshot.json
+python -m tests.characterisation.record --twice    # run every case twice and list the cases that differ
+```
+
+### The layers
+
+`tests/test_layers.py` reads every module of the package and collects each import of another module of the package. A module imports only from its own layer and from the layers below it ([INTERNALS.md](INTERNALS.md#the-layers)). No module of the package is imported inside a function, because such an import hides a cycle. `LAYERS` in the test gives the layer of every module, so a new module needs its line there.
+
+### The public surface
+
+`tests/test_public_surface.py` builds the public surface from the package and compares it with `tests/public_surface.txt`. The surface is what a user can name: the names in `neural_mi.__all__`, the parameters of each public function with their defaults, the fields of each public dataclass with their defaults and the parameters of `Estimator`. A change of the surface that is meant writes the file again, so that the diff of the file shows the change:
+
+```bash
+python -m tests.test_public_surface
+```
+
+---
+
 ## Test map
 
 Each file covers one functional area. Run `pytest --collect-only -q` for the current totals.
@@ -42,9 +72,9 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 
 | file | covers |
 |---|---|
-| `test_characterisation.py` | the numbers of 60 small calls stay as they are. `tests/characterisation/cases.py` holds the calls: the ten modes, the twelve named functions, the three estimators, every form of data, a grid, the rigorous correction, the permutation test, the decoder, returned embeddings and a pool of two workers. Each call must give the numbers stored in `tests/characterisation/snapshot.json` within a relative tolerance of 1e-6. Training amplifies the rounding differences between machines, so the comparison skips on a machine with another platform or another version of Python, torch or numpy. `python -m tests.characterisation.record` writes the snapshot again |
-| `test_layers.py` | every module of the package sits in one layer of `LAYERS` and imports only from its own layer and the layers below it. No module of the package is imported inside a function. `UPWARD` and `INSIDE_FUNCTIONS` list the places where the package breaks these rules today, each with the step that removes it. An entry that no import matches fails the test, so both lists can only shrink |
-| `test_public_surface.py` | the public surface is the one recorded in `tests/public_surface.txt`. The surface is the names in `neural_mi.__all__`, the parameters of each public function with their defaults, and the fields of each public dataclass with their defaults. A change of the surface that is meant writes the file again with `python -m tests.test_public_surface`, so that the diff of the file shows the change |
+| `test_characterisation.py` | the numbers of the 66 small calls of `tests/characterisation/cases.py` stay as they are ([the snapshot of small calls](#the-snapshot-of-small-calls)) |
+| `test_layers.py` | every module of the package sits in one layer of `LAYERS` and imports only from its own layer and the layers below it. No module of the package is imported inside a function ([the layers](#the-layers)) |
+| `test_public_surface.py` | the public surface is the one recorded in `tests/public_surface.txt` ([the public surface](#the-public-surface)) |
 | `test_registries.py` | every value that the check of the settings allows comes from a table of the code, and every name of a table passes the check. The tables are those of the critics, encoders, estimators, optimisers, schedulers, activations and processors, and the constants of the split modes, the units, the norm layers and the input scaling. A name added to a table therefore needs no other edit to be accepted |
 | `test_setting_names.py` | the name of every setting follows the grammar of the names: a role, the thing, a unit and a side, in this order. Each rule lists the settings that it covers. Each setting that a rule covers shows the mark of the rule, such as `n_` for a count. Each setting whose name shows the mark is in the list of the rule. Every setting has a role, a unit or the name of a plain thing. The settings are those of the registers of `neural_mi.places`. Every threshold that only warns is named in a message with the place that takes it, as in `Evaluation(warn_ceiling_fraction_above=...)`. |
 
@@ -56,9 +86,9 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_contract.py` | every mode with no grid, with repeats, with a configuration grid, with both, with a processor parameter in the grid, and with `rigorous=True` where it exists: each call returns the shared `Results` shape or refuses with a reason. Also embeddings kept per repeat, and the `n_workers` warning |
 | `test_docs_drift.py` | `reference/PARAMETERS.md` against every field and default of the configs and of the records of a signal and against the arguments of `mi()`, `dimensionality()` and `coding_precision()`, and `reference/MESSAGES.md` against every message the package emits, in both directions. It also checks that no message is logged as a warning (a warning is a `warnings.warn`) and that `docs/source/api_reference.rst` documents every name of `neural_mi.__all__` |
 | `test_settings_are_read.py` | every declared setting and every config field reaches code that reads it. A setting that is accepted and then ignored fails. |
-| `test_schema_defaults.py` | every default below `run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
+| `test_schema_defaults.py` | every default below `engine.run()` comes from the schema. No fallback of a `.get` writes a default a second time. Below the public signatures, a parameter named after a setting of the schema or of a mode defaults to `None` or to `default_of()`. A saved network carries every setting that its build uses, so `extract_embeddings` rebuilds it as it was trained |
 | `results_factory.py` | not a test: builds `Results` objects of any mode through the same `build_results` every mode uses, for the tests of `Results` and its plots |
-| `call_factory.py` | not a test: builds records of a call (`run.Call`) with chosen fields, for the tests of the checks that read a record |
+| `call_factory.py` | not a test: builds records of a call (`engine.Call`) with chosen fields, for the tests of the checks that read a record |
 
 ### Estimators and bounds
 
@@ -66,13 +96,13 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 |---|---|
 | `test_estimators.py` | the InfoNCE and SMILE bound functions, accuracy on known-MI data, SMILE's `clip` through the full pipeline |
 | `test_gaussian_estimator.py` | the Gaussian estimator: one channel against $-\frac{1}{2}\log(1-r^2)$, the chain rule of its conditional form, MI, conditional MI and transfer entropy against `LatentGaussian.exact`, a list of lags, a grid that runs it beside a trained estimator, the refusal of too few rows, the warnings about few rows and spike times, and the copula transform on a signal with a heavy tail |
-| `test_ksg.py` | KSG and its conditional form: agreement with scikit-learn, accuracy on Gaussian data, invariance under monotone transforms, the k-d tree and brute-force paths, the time window, the warning about tied values and its `warn_tied_fraction_above`, the modes through `run()`, and the refusal of fewer rows than the neighbours need |
+| `test_ksg.py` | KSG and its conditional form: agreement with scikit-learn, accuracy on Gaussian data, invariance under monotone transforms, the k-d tree and brute-force paths, the time window, the warning about tied values and its `warn_tied_fraction_above`, the modes through `engine.run()`, and the refusal of fewer rows than the neighbours need |
 
 ### Known answers
 
 | file | covers |
 |---|---|
-| `test_known_answers.py` | known answers the correctness fixes were found against, each with a tolerance that fails on the error its fix removed: the rate of a smooth process after whitening, an estimate unchanged across units under channel preprocessing, a W that starts late giving no conditional information, a W window unlike X's refused by `run()` and placed by `custom_quantity`, a step longer than the window, and a rigorous ladder on a starved sample that is not reliable |
+| `test_known_answers.py` | known answers the correctness fixes were found against, each with a tolerance that fails on the error its fix removed: the rate of a smooth process after whitening, an estimate unchanged across units under channel preprocessing, a W that starts late giving no conditional information, a W window unlike X's refused by `engine.run()` and placed by `custom_quantity`, a step longer than the window, and a rigorous ladder on a starved sample that is not reliable |
 | `test_flow.py` | the flow check through the public calls. Two routes to one quantity give one number for the same seed (estimate and sweep, windows of one sample, a window of several samples, `lag` at 0, a grid over `window_size`, pairwise, bits and nats, the transfer entropy functions and `conditional_mi` against `custom_quantity`, a list of `history_window`, save and load). Each named function and mode gives its known answer with KSG against `LatentGaussian.exact`. The quantities that must be zero are close to zero. The raw terms of transfer entropy match term by term, and a list of lags peaks at +3 when Y follows X by 3 rows |
 
 ### Data
@@ -129,7 +159,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_blocked_evaluation.py` | which rows the trainer evaluates, and an evaluation set larger than `max_eval_rows` scored in blocks |
 | `test_amp_and_names.py` | mixed-precision training and named-variable propagation into results |
 
-### The `run()` API
+### The call and its checks
 
 | file | covers |
 |---|---|
@@ -138,12 +168,12 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_config.py` | the typed config objects and how they lower into `base_params` |
 | `test_run.py` | mode routing, the continuous processor pipeline, spike-data rigorous end to end, and that every warning points at the caller's line |
 | `test_repeated_messages.py` | repeated warnings and log lines shown once with a count, exact repeats included, one count line per text, across worker processes and at the caller's line, and a warning about a setting shown once with any number of workers |
-| `test_run_config_api.py` | the config-object call surface of `run()`: the record of the call (`resolve_call`) that `run()` hands the engine, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
+| `test_run_config_api.py` | the groups of settings of a call: the record of the call (`resolve_call`) that `engine.run()` builds, with the settings, the streams, the quantity and the keys that the caller gave (`set_by_caller`) |
 | `test_one_reaction.py` | one reaction to each thing that a call cannot do, in every mode: a warning for a setting that nothing uses, and a refusal of a request that the critic cannot serve and of a grid that varies nothing. Also the critics' declaration of whether they embed each side |
 | `test_modifiers.py` | the modifiers wherever they have a meaning: the lag of a quantity of several terms (X moves against Y and W), the pair of such a quantity (W stays whole), a ladder for every lag, the number of networks that a call trains with the warning above `warn_networks_above`, and the half-widths of the fits in the figures of a corrected lag or pair |
-| `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts, the arguments and defaults of the function of a procedure against its declaration, the modes that `run()` refuses, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
+| `test_mode_registry.py` | each mode declared once in `MODES`: USING.md's table of what each mode accepts, the arguments and defaults of the function of a procedure against its declaration, the modes that `engine.run()` refuses, every field read somewhere, and no module that compares a mode with a mode's name or keeps a table keyed by them |
 | `test_quantity.py` | each quantity declared once in `QUANTITIES`: the offsets of every quantity at chosen times as its named function built them, the keys, signs and order of the terms, the terms that a figure shows, every mode reading its quantity from the registry, and a request for a quantity checked against its kind |
-| `test_data_check_routes.py` | every route through `run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
+| `test_data_check_routes.py` | every route through `engine.run()` reaches the data check: each setting of a processor grid with its own rows, and transfer entropy on every route with its histories |
 | `test_grid_contract.py` | a grid runs every configuration as a separate call with its settings would, for every setting a grid accepts: the same estimate, epoch and diagnosis, including the settings that change the preparation (`use_input_scaling`, `use_random_window_offset`) in an estimate over a grid, a conditional mode and the named quantities |
 
 ### Named quantities
@@ -153,7 +183,7 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | `test_quantities.py` | offset shapes, every convenience function, transfer entropy and its conditional form, sweeps, accuracy against the oracle |
 | `test_quantities_sweep.py` | sweeping a quantity's construction parameter, including `mi_rate` over either window |
 
-### Analysis modes
+### Measurements and modes
 
 | file | covers |
 |---|---|
@@ -219,11 +249,11 @@ Each file covers one functional area. Run `pytest --collect-only -q` for the cur
 | the epoch that the library picks for an estimate, or a warning about the held-out curve | `test_epoch_rule.py`, `test_best_epoch.py`, `test_held_out.py` |
 | a setting that does not reach the network, or a default | `test_network_settings.py`, `test_settings_are_read.py`, `test_schema_defaults.py` |
 | units, scaling or preprocessing | `test_preprocessing.py`, `test_input_scaling.py` |
-| a `run()` API error | `test_run.py`, `test_validation.py`, `test_config.py`, `test_one_reaction.py` |
+| an error that a call raises | `test_run.py`, `test_validation.py`, `test_config.py`, `test_one_reaction.py` |
 | a configuration that gives a different result in a grid than alone | `test_grid_contract.py`, `test_seeds.py` |
 | a named quantity | `test_quantities.py`, `test_quantities_sweep.py` |
 | conditional MI, transfer entropy, interaction information | `test_conditional.py`, `test_transfer.py`, `test_interaction.py` |
-| rigorous mode or bias correction | `test_workflow_internals.py`, `test_rigorous_diagnostics.py`, `test_conditional_transfer_rigorous.py` |
+| the rigorous correction | `test_workflow_internals.py`, `test_rigorous_diagnostics.py`, `test_conditional_transfer_rigorous.py` |
 | dimensionality | `test_dimensionality.py` |
 | amplification or a negative difference | `test_amplification_factor.py` |
 | parallel dispatch or a result that moved between runs | `test_parallel.py`, `test_reproducibility.py`, `test_seeds.py` |

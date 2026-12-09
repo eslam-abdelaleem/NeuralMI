@@ -4,49 +4,117 @@ This page describes how the library is put together and where to change it. You 
 
 ## Contents
 
-- [Codebase map](#codebase-map)
+- [The path of a call](#the-path-of-a-call)
+- [The layers](#the-layers)
+- [The package](#the-package)
+- [The home of each concept](#the-home-of-each-concept)
 - [Design decisions](#design-decisions)
 - [Extending the library](#extending-the-library)
 
 ---
 
-## Codebase map
+## The path of a call
 
-`neural_mi.engine.run()` validates the settings of a call, prepares the streams and hands the prepared data to the mode's producer. The producer trains and combines the networks and returns result rows that the shared assembly layer turns into a `Results`. A permutation test reruns the same producer on data in which X is moved in time.
+Every public function goes through one base function, `engine.run()`. A function of a quantity, such as `mi` or `transfer_entropy`, passes the quantity that it estimates (`_quantity`). A function of a measurement, `dimensionality` or `coding_precision`, passes the procedure that it runs (`_procedure`) with its settings. Inside the package a procedure is called a mode, and `MODES` (`neural_mi/analysis/modes.py`) declares each one. One call then follows one path.
 
-| file | contents |
+1. `resolve_call` turns the arguments into one record of the call (`Call`). The record contains the quantity, the mode, the settings with the set of keys that the caller set (`set_by_caller`), the settings of the steps `rigorous` and `permutation`, the grid and the streams.
+2. `_run` seeds the call and runs one preparation of the data for each value of a setting that changes the rows (`_run_preparation_grid`). In each preparation, `_estimate` checks the record, fills its defaults and builds one row plan (`RowPlan`). A plan takes the rows as given, lets the processors cut windows or builds the rows by time offset, as the quantity asks. The streams are transformed and checked on the way (`data.streams.prepare`).
+3. The producer of the mode asks for estimates (`modes.produce`). `estimate.estimate_terms` trains every term of a repeat on the rows of the plan. `quantity.combine_results` combines the terms into the value of the quantity.
+4. With `rigorous`, the same function trains on every chunk of the ladder of chunks. `ladder.fit_ladders` then fits each ladder and extrapolates it to infinite data.
+5. Every list of tasks runs through `runner.run_tasks`. No other code chooses the device or opens a pool of workers.
+6. `assemble.build_results` builds the tables of the result. The result records how it is shown (its `view`), so `Results` and the figures need nothing from `neural_mi/analysis/`.
+
+## The layers
+
+Each module imports only from its own layer and from the layers below it. `tests/test_layers.py` enforces this rule. It also refuses an import of a module of the package inside a function, because such an import hides a cycle that the layers should remove.
+
+| layer | modules |
 |---|---|
-| `neural_mi/engine.py` | `run()` builds the record of the call (`Call`) with `resolve_call` and hands it to the engine. `resolve_call` reads each config through `settings()` and runs the checks that read the call as a whole. `_run` seeds the call, announces what it costs (`_announce_call`) and runs the loop over preparations (`_run_preparation_grid`). `_estimate` checks the record and fills its defaults, builds the plan of the rows, runs the producer and builds the result |
-| `neural_mi/config.py` | the config dataclasses from `Model` to `Permutation`, the records of a signal (`Continuous`, `Spikes`, `Categorical`) and the check of the form of a group (`check_form`) |
-| `neural_mi/defaults.py` | `BASE_PARAMS_SCHEMA` and `PROCESSOR_DEFAULTS` (with `PROCESSOR_PARAMS_SCHEMA`, the names it declares): every setting's type and default. A mode's own settings are part of its declaration in `analysis/modes.py` |
-| `neural_mi/validation.py` | `ParameterValidator`, the allowed values (`ALLOWED_VALUES`, read from the tables and the constants beside the code of each setting), the per-stream processor checks, and the checks of the settings that `run()` runs before any work (`_check_grid`, `_warn_ineffective_settings`, `_check_requests` and the others). Each mode's own check is in the module of its procedure, and `MODES` names it |
-| `neural_mi/results.py` | the `Results` object: `get`, `summary`, `plot`, `compare`, `animate`, `save`, `load`, `to_dict`, `to_json`. A result draws and summarises itself from its `view`. `build_results` writes the view (`modes.view_of`). `SUMMARIES` holds the function of each summary that a view names |
-| `neural_mi/quantities.py` | the named quantities. Each builds a `Quantity` and calls `run()`, which builds its rows by offset (`estimate.prepare_offsets`) |
-| `neural_mi/parallel.py` | `worker_pool`, the one worker pool that `run_tasks` opens (`spawn` context, the parent's logging level, a share of the CPU threads per worker), and `CapturedTask` and `released`, which carry the warnings and log messages of a worker back to the calling process |
-| `neural_mi/units.py` | `NATS_TO_BITS`, `LN2` and `mi_report_units`: the one conversion between nats and bits |
-| `neural_mi/devices.py` | `get_device`: the device that a name gives, or the CPU when the call names none |
-| `neural_mi/seeds.py` | `repeat_seed`, `network_seed` and `generator`: every seed of a call, from the call's `seed`, the repeat (`repeat_id`) and the role of a network or a draw in its estimate |
-| `neural_mi/models/factory.py` | `build_critic` (the critic that the settings of a call name), `MODEL_SETTINGS` and `ARCHITECTURE_KEYS` (every setting that the build reads) |
-| `neural_mi/models/io.py` | `extract_embeddings` (reloads a saved critic) and `save_network` |
+| 0 Foundations | `exceptions`, `messages`, `repeats`, `seeds`, `units`, `devices`, `defaults`, `places`, `config`, `parallel` |
+| 1 Data and figures | `transforms`, `data/`, `visualize/` |
+| 2 Learning core | `estimators/`, `models/`, `training/`, `results` |
+| 3 Estimation | `analysis/`: `task`, `assemble`, `grid`, `permutation`, `ladder`, `runner`, `quantity`, `estimate` |
+| 4 Modes | `analysis/`: `modes`, `lag`, `pairwise`, `dimensionality`, `precision` |
+| 5 Engine | `validation`, `engine` |
+| 6 Front | `quantities`, `generators/` |
+| 7 Public names | `neural_mi/__init__.py` |
 
-**`neural_mi/analysis/`** contains the modes.
+## The package
 
-| file | contents |
+```
+neural_mi/
+  __init__.py          the public names
+  quantities.py        the public functions, each a call of engine.run (the decorator _named adds the shared arguments)
+  engine.py            run, the record of a call (Call, resolve_call), the loop over preparations and _estimate
+  validation.py        the checks of the settings and of the data that run before any work
+  config.py            the groups of settings, the steps, Estimator and the records of a signal
+  defaults.py          every setting with its type and default (BASE_PARAMS_SCHEMA, PROCESSOR_DEFAULTS)
+  places.py            the places that take a name, and the one message for a name that a place does not have
+  results.py           the Results object that draws and summarises itself from its view
+  transforms.py        the transforms of a stream before rows are built from it
+  parallel.py          worker_pool, the one pool of workers, and the return of the messages of a worker
+  repeats.py           repeated messages, shown once per call with a count
+  messages.py          the logger, the warnings and the rule that separates them
+  seeds.py             every seed of a call, from its seed, the repeat and the role
+  units.py             the one conversion between nats and bits
+  devices.py           the device that a network trains on
+  exceptions.py        the exceptions of the library and its warning categories
+  analysis/
+    quantity.py        QUANTITIES, what each quantity is, and how its terms combine
+    estimate.py        the estimates of a quantity: the plan of a pair or of offsets, its tasks and its producer
+    task.py            Task, the record of one training, and run_training_task
+    runner.py          run_tasks, the one function that runs a list of tasks, and the device of a call
+    ladder.py          the rigorous correction: the ladder of chunks of a quantity and its fit
+    permutation.py     the permutation null: the producer run again with X moved in time
+    assemble.py        build_results: the records of the repeats into the tables of a result
+    grid.py            the grid of a call: its configurations, its repeats and the configuration of a task
+    modes.py           MODES, the declaration of each mode, and ANALYSES, what each analysis accepts
+    lag.py             the shift of a lag: X moved in time against the other streams
+    pairwise.py        the MI of every pair of channels
+    dimensionality.py  the procedure of dimensionality()
+    precision.py       the procedure of coding_precision()
+  data/
+    plan.py            RowPlan: every stream that a quantity reads, on one grid
+    offsets.py         the one path to the rows of every quantity defined by time offsets
+    grid.py            samples_in, the one rule that turns a duration into a number of samples, and the grid of a call
+    processors/        the dataset of each processor and PROCESSORS, what each processor is
+    rows.py            how the rows of a call lie in time
+    shifters.py        the windowing behind the moves of a plan, and the rows that a stride thins
+    dataset.py         RowsDataset, the rows that one task trains on
+    check.py           the data check of the streams
+    streams.py         the streams of a call, transformed and then checked
+    create.py          create_dataset, the rows of a call without training
+    corruption.py      the corruption of data for coding_precision()
+    arrays.py          helpers that turn the data of a call into tensors
+  estimators/          ESTIMATORS: the bounds (bounds.py), KSG (ksg.py) and the Gaussian estimator (gaussian.py)
+  models/              the encoders (embeddings.py), the critics (critics.py), the decoders (decoders.py),
+                       build_critic (factory.py) and saved networks (io.py)
+  training/            the trainer (trainer.py), the choice of the epoch (epochs.py), the split (split.py),
+                       the optimiser (optim.py), the spectrum of the embeddings (spectrum.py) and the augmentations
+  visualize/           the figures of a result (figures.py), the plots (plot.py) and the animation (animate.py)
+  generators/          data with a known answer, and LatentGaussian with the exact values of the temporal quantities
+```
+
+## The home of each concept
+
+Each concept has one home. A change of the concept is a change of its home.
+
+| concept | home |
 |---|---|
-| `modes.py` | `MODES`, the declaration of each mode: its producer, its config class, the axis it adds, its settings with their types and defaults, the settings that it sets itself, its hooks and the names of its figure, its summary and its overlay. `ANALYSES` says what each analysis accepts. `mode_settings` resolves the settings of a mode from its declaration, and `view_of` builds the view that a result carries. `produce()` runs a mode's producer. A producer takes the prepared data and the grid and returns the repeat rows, the per-configuration details and the columns to aggregate |
-| `assemble.py` | `build_results` and `aggregate` (repeat rows into `repeats` and `dataframe`), `merge_results` (the parts of a grid that is prepared once per value into one result), `convert_record` (the one conversion from nats), `NETWORK_KEYS` (what a trained network reports about itself) |
-| `grid.py` | the grid of a call: `split_grid` (its configurations and its repeats), `config_lookup` (the configuration that a task belongs to), `split_preparation` (the settings that a call reads while it prepares its data), `merge_grid_values` (the parameters of one task) and the one product and the one hashing of a grid |
-| `runner.py` | `run_tasks`, the one function that runs a list of tasks in sequence or in a pool of workers, and `workers_for`, the rule that gives the workers to the outermost list with more than one task. `choose_device` and `with_device` give the device a call trains on when it names none. It is chosen once per call (`one_call`) by timing the first network on the CPU and, when the call is long enough, on the GPU |
-| `permutation.py` | `shift_x` (moving X for a null trial), `permutation_nulls` (running the trials), `attach_nulls` (the null columns and `p_value`) |
-| `quantity.py` | `QUANTITIES`, the one declaration of each quantity: its terms (`Term`), its names, its parameters and, for a quantity at chosen times, the offsets of its rows (`te_spec` among them). `Quantity` asks for a kind and `resolve_quantity` checks the request. The module also holds the functions that combine the terms: `combine_terms`, `combine_results`, `rung`, `rung_of`, `error_amplification`, `warn_combination` and `directionality_index` |
-| `task.py` | `Task`, the record of one training: the rows that it reads, its settings, its role and its repeat, the labels of its saved file and whether it is a term of a difference. `make_task` builds a task from the params of a producer. `run_training_task` trains the network of a task and returns its measurements with its settings |
-| `ladder.py` | the $\gamma$ ladder of every quantity: `ladder` (it cuts the plan of every configuration and repeat into chunks and trains every rung in one list) with its three parts `ladder_tasks`, `ladder_tables` and `fit_ladders`, and `fit_ladder` with `_find_linear_region`, `_extrapolate_mi` and the fit diagnostics |
-| `lag.py`, `precision.py`, `pairwise.py`, `dimensionality.py` | the shift of every lag of a grid (`lag._shift_streams`) and the procedures of the pairs of channels, of `dimensionality()` and of `coding_precision()`, each with its producer and the hooks of its declaration in `modes.MODES` (`produce_pairwise`, `produce_dimensionality` and `produce_precision`). `pairwise.pair_plans` gives the plan of every channel pair, with a stream W whole. A quantity that builds its rows by offset builds the rows of each pair from the two channels of the pair (`pairwise._offset_pairs`). Each pair is one estimate of `estimate.estimates` |
-| `estimate.py` | `pair_plan` and `offsets_plan`, the two cases of the plan of a call (the streams as a processor cuts them or as given, and rows by time offset), `estimate_terms` (it trains the terms of a quantity on the rows of a plan) with `term_tasks` and `results_by_term` for its tasks and their results, `report_combination` for the report of the combination of the terms, `estimates` (it returns the rows of the plain estimates or of the fits of the gamma ladders of the parts that an analysis asks for), `produce_estimates` (the producer of a single estimate) and `prepare_offsets` (it builds the rows of a quantity defined by time offsets from the series of its streams) |
-
-**`neural_mi/data/`** builds the rows from the streams. (The transforms that a call applies to a stream before this, `Preprocessing`, are in `neural_mi/transforms.py`.) In `plan.py`, `signal_entry` reads a signal of a call: a record of a signal, or a plain array that the window of the call cuts. `resolve_streams` resolves the streams of a call once. Every setting takes its default from the schema. Each processor warns there about the settings that it does not read. `RowPlan` is the one plan of every stream that a quantity uses. Both the rows of every task and the streams of every term come from this plan (see [The row plan](#the-row-plan) below). `create.py` has `create_dataset`. It returns the rows of the row plan of any number of streams (`PreparedRows`). The modules sit in layers from the bottom up: `arrays.py`, `grid.py`, `processors/`, `rows.py`, `shifters.py`, `dataset.py`, `plan.py`, `offsets.py`, `check.py`, `streams.py` and `create.py`. Each imports only from the modules below it, at its top. `grid.py` has `samples_in` (the one rule that turns a duration into a number of samples), `sample_clock` (the time stamps and the period of a stream), `one_grid` (the grid's one window and step), `resolve_step_size`, `stream_period`, `WindowManager` (the start of each window on the grid in time) and the two refusals of streams that cannot share a grid (`refuse_mixed_streams` and `rows_line_up`). The package `processors/` has the dataset of each processor in its own module (`continuous.py`, `spikes.py`, `binned.py` and `categorical.py`) on the base class of `base.py`. `categorical.py` also has `encode_categories`, the one encoder of categories that both routes of a plan call. `dataset.py` has `RowsDataset`, the rows of X and Y that a task trains on, with the shifter, the identity and the retention of the rows. The `__init__.py` of `processors/` declares what each processor is in `PROCESSORS`: the settings that it takes, whether its samples sit on a regular clock and the forms in which it builds its rows. Its `create_single_dataset` builds the windower of one stream. It also holds how `use_input_scaling=True` scales each kind of rows (`SCALING_OF_KIND`, `stream_kind_of` and `side_scaling`). `arrays.py` has the helpers that turn the data of a stream into a float32 tensor (`float_tensor`, `with_window_axis`, `_as_tensor` and `_ensure_cpu`). `shifters.py` has the windowing by sample number that implements the moves of a plan, and every shifter of rows: by sample number, on the grid in time, for the phases of rows thinned by a stride, and packed into the roles of a term. `offsets.py` holds the one path to the rows of every quantity defined by time offsets: `build_rows` (the rows a spec defines, through `build_offset_arrays`, and their geometry), `one_step_series` (streams onto one grid of rows one step wide that tile time, the one route of the records of a signal) and `grid_rows`. `check.py` has the check of the streams (`check_streams`). It reports the scale and the spread of each stream before rows are built. The report on the rows that reach the estimator is `estimate._warn_small_sample`, because it reads the grid, the split and the estimator of the call.
-
-**`neural_mi/models/`** has the critics (`SeparableCritic`, `HybridCritic`, `ConcatCritic`), the encoders and `VariationalWrapper` in `embeddings.py`, and the reconstruction decoders in `decoders.py`. `BranchedEncoder` is the X encoder of every term of a difference quantity. `term_tasks` (`analysis/estimate.py`) marks the task of every term of such a quantity as a term (`Task.term`). `estimate_terms` trains the terms in the order of their kind, the joint term first. The X of the joint term is the pair (rest of X, conditioning set). The plan packs this pair (`pack` in `data/plan.py`), or the quantity does so when it builds its rows by offset. `build_critic` then builds one branch per part of X from the call's encoder. Every stage that uses X takes the pair: `PairDecoder`, the augmentations, `ConcatCritic` and the nonparametric estimator. **`neural_mi/estimators/`** has the bounds in `bounds.py`, registered by name in `ESTIMATORS`. KSG is in `ksg.py` and registered in `NONPARAMETRIC`, with its conditional form in `NONPARAMETRIC_CONDITIONAL`. **`neural_mi/training/trainer.py`** has the training loop, the chunked evaluation and the epoch selection. `training/split.py` splits the rows of a task into training and held-out rows and chooses the rows that are evaluated. Its functions draw from the generator that they are given, so `dimensionality()` splits rows the way the trainer does. `training/optim.py` builds the optimiser and the scheduler. `training/spectrum.py` has the spectrum of the cross-covariance between the embeddings and its metrics. **`neural_mi/visualize/`** has the plots, the training animation and `figures.py`, which draws the figures of `Results.plot` and `Results.compare`. `FIGURES` and `OVERLAYS` hold the function of each figure that the view of a result names, so the package imports nothing from `neural_mi/analysis/`. **`neural_mi/generators/`** has the synthetic data.
+| the rows of a call | `data/plan.py`, `RowPlan` |
+| a duration as a number of samples | `data/grid.py`, `samples_in` |
+| rows by time offset | `data/offsets.py` |
+| what a quantity is | `analysis/quantity.py`, `QUANTITIES` |
+| training the terms of a repeat | `analysis/estimate.py`, `estimate_terms` |
+| running a list of tasks | `analysis/runner.py`, `run_tasks` |
+| the ladder of chunks and its fit | `analysis/ladder.py` |
+| a grid over a setting that changes the rows | `engine.py`, `_run_preparation_grid` |
+| what each analysis accepts | `analysis/modes.py`, `ANALYSES` |
+| the settings of a call | `engine.py`, `Call` |
+| a default value | `defaults.py`, `BASE_PARAMS_SCHEMA`, and `MODES` for the settings of a mode |
+| the names that a user can pass | one table for each kind: `ENCODERS`, `CRITICS`, `ESTIMATORS`, `PROCESSORS` and `QUANTITIES`, with the places of `places.py` |
+| how a result is shown | the `view` that a `Results` object records |
+| the conversion between nats and bits | `units.py` |
 
 ---
 
@@ -54,11 +122,11 @@ This page describes how the library is put together and where to change it. You 
 
 ### One entry point, one pipeline
 
-Every mode goes through `run()` and the same pipeline. The call is expanded into configurations, axis values, repeats and the networks of each repeat. Each network is trained and yields one record. The records of a repeat are combined: unchanged for a single network, as a signed sum for a difference quantity, or by a weighted extrapolation for a rigorous fit. The repeats are then aggregated into one `dataframe` row per configuration and axis value. In its producer, a mode declares only its networks and its combine step, so the shape of `Results` is the same for every mode.
+Every public function goes through `engine.run()` and the same pipeline. The call is expanded into configurations, axis values, repeats and the networks of each repeat. Each network is trained and yields one record. The records of a repeat are combined: unchanged for a single network, as a signed sum for a difference quantity, or by a weighted extrapolation for a rigorous fit. The repeats are then aggregated into one `dataframe` row per configuration and axis value. In its producer, a mode declares only its networks and its combine step, so the shape of `Results` is the same for every function.
 
 ### One place for a default
 
-Every setting's default is written once, in `BASE_PARAMS_SCHEMA` (`neural_mi/defaults.py`). `ParameterValidator.apply_defaults` fills the settings that a call leaves unset from it (`defaults.base_settings`). Code below `run()` reads a setting with `defaults.setting(params, name)`. This function falls back to that default. Below the public signatures, every signature default of a setting is `defaults.default_of(name)`. Only `run()` and the named quantities have literal defaults in their signatures. `tests/test_schema_defaults.py` checks the signatures of `Trainer` and of the encoder, decoder and critic classes against the schema and fails on any default written a second time as a literal.
+Every setting's default is written once, in `BASE_PARAMS_SCHEMA` (`neural_mi/defaults.py`). `ParameterValidator.apply_defaults` fills the settings that a call leaves unset from it (`defaults.base_settings`). Code below `engine.run()` reads a setting with `defaults.setting(params, name)`. This function falls back to that default. Below the public signatures, every signature default of a setting is `defaults.default_of(name)`. Only `engine.run()` and the public functions have literal defaults in their signatures. `tests/test_schema_defaults.py` checks the signatures of `Trainer` and of the encoder, decoder and critic classes against the schema and fails on any default written a second time as a literal.
 
 `build_critic` uses only the settings in `models.factory.ARCHITECTURE_KEYS`. `save_network` saves exactly these settings with a network, so `extract_embeddings` rebuilds the network as it was trained. A value that pickle cannot store, such as a class defined inside a function, is saved as its name. `extract_embeddings` then requires that value in `base_params`.
 
@@ -84,7 +152,7 @@ A null trial reruns the mode's producer, with X moved in time, through the same 
 
 ### Parallelism and seeds
 
-Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). Every pool opens through `parallel.worker_pool`. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every `run()`, named quantity and `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
+Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). Every pool opens through `parallel.worker_pool`. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every call of `engine.run()`, and the decorator `repeats.groups_repeats` wraps `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
 
 A message that needs the user's attention (a result that may be off, a setting not used as given, data that the library changed) is a `warnings.warn` with a category and is documented in `reference/MESSAGES.md`. Logging is used only for errors and for what the library did, at the info or debug level. `test_docs_drift.py` checks that `logger.warning` is not used.
 
@@ -112,9 +180,9 @@ Everything that depends on the time order uses the record and nothing else. The 
 
 ### The row plan
 
-`run()` builds one `RowPlan` per call and processor configuration over every stream that the call uses (`data/plan.py`). Each stream carries its processor and every setting. `resolve_stream` resolves these settings once from the call's parameters and the schema. The grid has the window and step of `one_grid`. A plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular clock that start together and step together are windowed by sample number (`shifters.BundleShifter`). Each stream then steps by a whole number of its own samples, so two streams whose steps differ in time (0.5 s is 13 samples at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move more than half a sample apart. Any other plan puts every stream on one grid in time, from the latest start to the earliest end, through the processors' own datasets, and keeps a window only where every stream is valid. A plan of rows that were built already (`'rows'`) packs them as given.
+`_estimate` builds one `RowPlan` per call and processor configuration over every stream that the call uses (`data/plan.py`). Each stream carries its processor and every setting. `resolve_stream` resolves these settings once from the call's parameters and the schema. The grid has the window and step of `one_grid`. A plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular clock that start together and step together are windowed by sample number (`shifters.BundleShifter`). Each stream then steps by a whole number of its own samples, so two streams whose steps differ in time (0.5 s is 13 samples at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move more than half a sample apart. Any other plan puts every stream on one grid in time, from the latest start to the earliest end, through the processors' own datasets, and keeps a window only where every stream is valid. A plan of rows that were built already (`'rows'`) packs them as given.
 
-`TermRows` pairs the plan with a term's `Roles`. The roles name the streams that make up the term's X (one stream, or a pair of the rest of X and the conditioning set) and those that make up its Y. Every term takes its rows from the plan through `TermRows`. Every term of a difference therefore takes the same rows, the same kept windows and the same per-stream fits. Every task reads a `TermRows`, and `task.py` builds its dataset from it. `run()` builds one plan of the streams of every mode but transfer entropy, and `estimate.pair_plan` builds the plan of a pair. A plan that does not shift is cut once in `run()` (`RowPlan.materialize`), so its rows reach the tasks already built. A plan that shifts reaches each task raw. Its dataset carries a shifter that draws one offset per epoch within one step and moves every stream by it. The shifter moves the streams either by sample number or, on the grid in time, by windowing every stream again at the starts of the rows plus the offset (`plan.GridShifter`). On the grid, a row that fails a stream's rule at that offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and contains the rows at its indices. A permutation trial moves X inside the plan without moving its grid (`RowPlan.replace`).
+`TermRows` pairs the plan with a term's `Roles`. The roles name the streams that make up the term's X (one stream, or a pair of the rest of X and the conditioning set) and those that make up its Y. Every term takes its rows from the plan through `TermRows`. Every term of a difference therefore takes the same rows, the same kept windows and the same per-stream fits. Every task reads a `TermRows`, and `task.py` builds its dataset from it. `_estimate` builds one plan of the streams of every mode but transfer entropy. `estimate.pair_plan` builds the plan of a pair. A plan that does not shift is cut once in `_estimate` (`RowPlan.materialize`), so its rows reach the tasks already built. A plan that shifts reaches each task raw. Its dataset carries a shifter that draws one offset per epoch within one step and moves every stream by it. The shifter moves the streams either by sample number or, on the grid in time, by windowing every stream again at the starts of the rows plus the offset (`plan.GridShifter`). On the grid, a row that fails a stream's rule at that offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and contains the rows at its indices. A permutation trial moves X inside the plan without moving its grid (`RowPlan.replace`).
 
 The plan contains the rows but not what a task does with them. Each term's task draws the split, the rows that each epoch evaluates and the shifts from a split seed and a shift seed that every term of a repeat shares. These draws therefore match across the terms without the plan holding them. The quantities defined by time offsets build their rows from offsets (`offsets.build_rows`). With records of signals, they read their streams from the rows of the row plan with every window kept (`offsets.grid_rows`, through `data.create.prepared_rows`).
 
@@ -130,16 +198,35 @@ Augmentations apply only inside the training batch loop. Evaluation uses a snaps
 
 ## Extending the library
 
-To add an estimator, register an `EstimatorSpec` in `ESTIMATORS` in `neural_mi/estimators/__init__.py`. A bound on the scores of a critic goes in `neural_mi/estimators/bounds.py` with `trains_network=True`. An estimator that trains nothing is a function `(x, y, **options, seed)` that returns nats, as `ksg_mi` in `ksg.py` and `gaussian_mi` in `gaussian.py` are. Its conditional form `(x, y, z, **options, seed)` is its `conditional_fn`, and the difference quantities use it. `run_training_task` returns the value as `train_mi` before any network is built.
+Each kind of name that a user can pass has one table. A new name goes into its table, and the checks, the messages and the pages read it from there. A class or a function of your own needs no edit of the library: `custom_encoder`, `custom_critic` and `custom_quantity` take it in a call ([USING.md](USING.md#custom-encoders-and-critics)).
 
-To add a processor, subclass `TemporalWindowDataset` of `neural_mi/data/processors/base.py` in a module of its own in `neural_mi/data/processors/`. The class takes a stream with every setting of its processor (`data.plan.resolve_stream`) and reads its settings from `stream.params`. Add the settings with their defaults to `PROCESSOR_DEFAULTS` in `neural_mi/defaults.py`. Then declare the record of the processor in `PROCESSORS` in `neural_mi/data/processors/__init__.py`. The record takes its settings from `PROCESSOR_DEFAULTS`, says whether the samples of the processor sit on a regular clock and lists its forms. A form names its dataset class, the settings that the class reads, the kind of rows that the class gives and how `use_input_scaling=True` scales them. `create_single_dataset` builds each stream with the class of its form and needs no edit. Document the parameters in [PARAMETERS.md](PARAMETERS.md) so that `tests/test_docs_drift.py` can check them against the schema.
+### A quantity
 
-To add an encoder, subclass `BaseEncoder`. Declare in its `settings` the `Model` settings that it reads, and set the class attributes that describe it: `image_input`, `needs_time_axis`, `hidden_dim_list` and `needs_rectangular_input`. Register the class under its name in `ENCODERS` at the end of `neural_mi/models/embeddings.py`. If it has a decoder, register that in `DECODERS` at the end of `neural_mi/models/decoders.py`, and give the decoder the settings it reads in `reads`. The allowed values of `encoder` and `MODEL_SETTINGS` follow from the tables. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
+A quantity is one `QuantityKind` in `QUANTITIES` (`neural_mi/analysis/quantity.py`). Its terms (`Term`) name the mutual informations that it combines, each with its sign and with the streams of its X and its Y. A quantity at chosen times also declares its parameters, such as `history_window`, and the function `offsets` that gives the time offsets of its rows from them. Its function goes in `neural_mi/quantities.py` under the decorator `_named`:
 
-To add an analysis mode:
+```python
+@_named
+def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0, pairwise=False, **call):
+    return run(x, y, _quantity=Quantity('mi'), window_size=window_size, step_size=step_size,
+               step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
+```
 
-1. Write the procedure in a module under `neural_mi/analysis/` when it is more than a few lines.
-2. Add a producer to the module of the procedure that returns its repeat rows through `estimate._produced(...)` with the columns to aggregate.
-3. Add its config dataclass to `neural_mi/config.py`, export it from `neural_mi/__init__.py`, and add a parameter of its name to `run()`.
-4. Declare it in `MODES`: its producer, its config, its settings with their types and defaults, the axis that it adds and its analysis. A new analysis gets a row of `ANALYSES`. The row says what the analysis does with a quantity of several terms, a grid, repeats, `rigorous`, a permutation null, returned embeddings, a call without Y and custom split indices. Give the reason for each request that it refuses. `refuse` quotes it. Name the function that prepares its own settings for its producer from the call (`prepare`) and the checks of its settings (`check`). Name its figure, its summary and its overlay (`figure`, `summary`, `overlay`) by their keys in `FIGURES`, `SUMMARIES` and `OVERLAYS`, and add a new figure or summary to its table. `run()`, the checks, the producers and the results all use the declaration, but none of them names a mode. A result carries the names of its declaration in its `view` (`view_of`). The row of its analysis is shown in [USING.md](USING.md#what-each-analysis-accepts). `tests/test_mode_registry.py` checks the table there against `ANALYSES`. `tests/test_contract.py` runs the mode with every kind of grid against the shared `Results` shape.
-5. Document its config in [PARAMETERS.md](PARAMETERS.md) and the messages that it prints in [MESSAGES.md](MESSAGES.md). `tests/test_docs_drift.py` checks both.
+The function lists its signals and its own arguments, and `**call` takes the rest. `_named` gives the function every shared argument (`SHARED`). It checks each call before the engine sees it and registers the function as a place of the rule on names (`neural_mi/places.py`). Add the function to `__all__` in `neural_mi/__init__.py` and to `docs/source/api_reference.rst`. Describe it in [USING.md](USING.md) and [THEORY.md](THEORY.md). `tests/test_quantity.py` checks the declaration, and `tests/test_public_surface.py` records the new signature.
+
+### An estimator
+
+An estimator is one `EstimatorSpec` in `ESTIMATORS` (`neural_mi/estimators/__init__.py`). A bound on the scores of a critic is a function of the score matrix in `neural_mi/estimators/bounds.py`, with `trains_network=True`. A bound that cannot exceed the log of the number of rows that it scores also sets `log_n_ceiling=True`. An estimator that trains nothing is a function `(x, y, **options, seed)` that returns nats, as `ksg_mi` in `ksg.py` and `gaussian_mi` in `gaussian.py` are. Its conditional form `(x, y, z, **options, seed)` is its `conditional_fn`. The difference quantities use that form. `run_training_task` returns its value as `train_mi` before any network is built.
+
+The options of an estimator are the arguments of its function. Each option is a key of `BASE_PARAMS_SCHEMA` with its default. The function reads that default with `default_of`. `nmi.Estimator(name, **options)` then takes the options of the estimator and refuses the option of another estimator with the message of the rule on names.
+
+### An encoder
+
+An encoder is a subclass of `BaseEncoder` (`neural_mi/models/embeddings.py`) that maps its input to an array of shape `(batch, embedding_dim)`. Declare in its `settings` the `Model` settings that it reads, each a keyword of its `__init__`. Set the class attributes that describe it: `input_style`, `zero_preserving`, `image_input`, `needs_time_axis`, `hidden_dim_list`, `needs_rectangular_input` and `has_pretrained_weights`. An encoder that `Model(freeze_encoder=True)` should freeze only in part names that part in a property `frozen_part`. Register the class under its name in `ENCODERS` at the end of the module. `check_encoders` and `MODEL_SETTINGS` read the table. If the encoder has a decoder of its own, register the decoder in `DECODERS` at the end of `neural_mi/models/decoders.py`. The decoder names the settings that it reads in `reads`. Add any new setting to `BASE_PARAMS_SCHEMA` and give it a `default_of` default.
+
+### A processor
+
+A processor turns one kind of stream into rows. Subclass `TemporalWindowDataset` of `neural_mi/data/processors/base.py` in a module of its own in `neural_mi/data/processors/`. The class takes a stream with every setting of its processor (`data.plan.resolve_stream`) and reads its settings from `stream.params`. Add the settings with their defaults to `PROCESSOR_DEFAULTS` in `neural_mi/defaults.py`. Then declare the record of the processor in `PROCESSORS` in `neural_mi/data/processors/__init__.py`. The record takes its settings from `PROCESSOR_DEFAULTS`, says whether the samples of the processor sit on a regular clock and lists its forms. A form names its dataset class, the settings that the class reads, the kind of rows that the class gives and how `use_input_scaling=True` scales them. `create_single_dataset` builds each stream with the class of its form and needs no edit. Document the settings in [PARAMETERS.md](PARAMETERS.md) so that `tests/test_docs_drift.py` can check them against the schema.
+
+### A measurement
+
+A measurement such as `dimensionality()` is a mode with a procedure of its own. Its declaration in `MODES` names its producer, its settings with their types and defaults, the checks of its settings and its figure and summary. `ANALYSES` says what it accepts, with the reason for each request that it refuses. Its function in `neural_mi/quantities.py` passes `_procedure` and `_settings` to `engine.run`. `tests/test_mode_registry.py` checks the declaration against the table of [USING.md](USING.md#what-each-analysis-accepts), and `tests/test_contract.py` runs the mode against the shared shape of `Results`.

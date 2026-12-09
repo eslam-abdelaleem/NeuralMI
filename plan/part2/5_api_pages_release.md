@@ -1596,6 +1596,8 @@ adds several.
 
 **Done when.** `tests/test_docs_drift.py` passes and `INTERNALS.md` names no deleted module.
 
+**As executed.** The owner approved the plan of the rewrite on 9 Dec 2026. `INTERNALS.md` now opens with the path of one call in six steps, the layers, the tree of the package and the home of each concept. They follow "What the code looks like at the end" and the code of today. The layers are the eight of `LAYERS` in `tests/test_layers.py`, with `repeats`, `places` and `results` where the test puts them. The design decisions stay. Their sentences that named `run()` for work that `_estimate`, `groups_repeats` or the public functions do now name that function. The part on extending the library has the four recipes of the plan: a quantity, an estimator, an encoder and a processor, each with the table that it touches. A fifth, short recipe for a measurement replaces the old recipe for an analysis mode, because the mode of a measurement is still declared in `MODES`. `TESTING.md` gains the section "Three tests that guard every change" on the snapshot, the layers and the public surface. Each part gives the command that records a change made on purpose. The rows of these three tests point to the section. The snapshot has 66 cases, where the row said 60. Two titles and five rows named `run()` or the analysis modes, and the row of `call_factory.py` named `run.Call`. `tests/test_docs_drift.py` passes, so every name of the two pages exists in the package.
+
 ### P-13 Rewrite USING.md around the functions, and run the tutorials again
 
 **When.** After phases A and N.

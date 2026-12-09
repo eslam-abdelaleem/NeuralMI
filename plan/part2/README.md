@@ -3211,6 +3211,6 @@ contain nothing.
 - [x] P-09 Build the documentation site without warnings
 - [x] P-10 Limit the CI runs
 - [ ] P-11 Cite the software
-- [ ] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
+- [x] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
 - [ ] P-13 Rewrite USING.md around the functions, and run the tutorials again
 - [ ] P-14 Remove this folder
