@@ -90,7 +90,7 @@ class TestResults:
         assert "4 rows over 4 configuration(s)" in captured
 
     def test_summary_rigorous_reliable(self, capsys):
-        r = rf.rigorous(fits=[{'estimate': 0.8, 'mi_error': 0.05, 'mi_error_pred': 0.09,
+        r = rf.rigorous(fits=[{'estimate': 0.8, 'estimate_error': 0.05, 'estimate_prediction_error': 0.09,
                                'is_reliable': True}], units='nats')
         r.summary()
         captured = capsys.readouterr().out
@@ -101,39 +101,39 @@ class TestResults:
         assert "is_reliable = True" in captured
 
     def test_summary_rigorous_unreliable(self, capsys):
-        rf.rigorous(fits=[{'estimate': 0.3, 'mi_error': 0.2, 'is_reliable': False}]).summary()
+        rf.rigorous(fits=[{'estimate': 0.3, 'estimate_error': 0.2, 'is_reliable': False}]).summary()
         assert "is_reliable = False" in capsys.readouterr().out
 
     def test_summary_rigorous_reliable_shows_r_squared(self, capsys):
-        rf.rigorous(fits=[{'estimate': 0.8, 'mi_error': 0.05, 'is_reliable': True,
+        rf.rigorous(fits=[{'estimate': 0.8, 'estimate_error': 0.05, 'is_reliable': True,
                            'r_squared': 0.987}]).summary()
         assert "R² = 0.987" in capsys.readouterr().out
 
     def test_summary_rigorous_reliable_hides_nan_r_squared(self, capsys):
-        rf.rigorous(fits=[{'estimate': 0.8, 'mi_error': 0.05, 'is_reliable': True,
+        rf.rigorous(fits=[{'estimate': 0.8, 'estimate_error': 0.05, 'is_reliable': True,
                            'r_squared': float('nan')}]).summary()
         assert "R²" not in capsys.readouterr().out
 
     def test_summary_rigorous_unreliable_names_the_deciding_checks(self, capsys):
-        # fit_quality_warning is reported beside the fit and decides nothing,
+        # has_large_residual is reported beside the fit and decides nothing,
         # so it is never given as the reason.
-        rf.rigorous(fits=[{'estimate': 0.3, 'mi_error': 0.2, 'is_reliable': False,
-                           'fit_quality_warning': True, 'leverage_warning': True,
-                           'loo_intercept_shift': 0.31, 'saturated_gammas': [1, 2]}]).summary()
+        rf.rigorous(fits=[{'estimate': 0.3, 'estimate_error': 0.2, 'is_reliable': False,
+                           'has_large_residual': True, 'has_high_leverage': True,
+                           'leverage': 0.31, 'saturated_gammas': [1, 2]}]).summary()
         captured = capsys.readouterr().out
         assert "LOO shift=0.310" in captured
         assert "ceiling-saturated gammas in the fit ([1, 2])" in captured
-        assert "fit_quality_warning" not in captured
+        assert "has_large_residual" not in captured
 
     def test_summary_rigorous_repeats_count_reliable_fits(self, capsys):
-        r = rf.rigorous(fits=[{'estimate': 0.5, 'mi_error': 0.1, 'is_reliable': True},
-                              {'estimate': 0.6, 'mi_error': 0.1, 'is_reliable': False}])
+        r = rf.rigorous(fits=[{'estimate': 0.5, 'estimate_error': 0.1, 'is_reliable': True},
+                              {'estimate': 0.6, 'estimate_error': 0.1, 'is_reliable': False}])
         r.summary()
         captured = capsys.readouterr().out
         assert "Reliable fits : 1 of 2" in captured
         # The repeats share data, so their intervals are not combined into one.
         assert "CI half-width" not in captured
-        assert math.isnan(r.dataframe['mi_error'].iloc[0])
+        assert math.isnan(r.dataframe['estimate_error'].iloc[0])
 
     # ------------------------------------------------------------------ #
     # plot() for one configuration                                        #
@@ -166,8 +166,8 @@ class TestResults:
 
     @patch('matplotlib.pyplot.show')
     def test_plot_rigorous_draws_every_repeat(self, mock_show):
-        r = rf.rigorous(fits=[{'estimate': 0.5, 'mi_error': 0.1, 'slope': -0.1, 'is_reliable': True},
-                              {'estimate': 0.6, 'mi_error': 0.1, 'slope': -0.1, 'is_reliable': True}])
+        r = rf.rigorous(fits=[{'estimate': 0.5, 'estimate_error': 0.1, 'slope': -0.1, 'is_reliable': True},
+                              {'estimate': 0.6, 'estimate_error': 0.1, 'slope': -0.1, 'is_reliable': True}])
         ax = r.plot(show=False)
         assert {'run 0', 'run 1'} <= {t.get_text() for t in ax.get_legend().get_texts()}
         plt.close('all')
@@ -183,9 +183,9 @@ class TestResults:
 
     @patch('matplotlib.pyplot.show')
     def test_plot_pairwise_missing_matrix_raises(self, mock_show):
-        r = rf.make_results('pairwise', [{'config_id': 0, 'ch_x': 0, 'ch_y': 1, 'repeat_id': 0,
-                                          'estimate': 0.1}], axis_keys=('ch_x', 'ch_y'))
-        with pytest.raises(ValueError, match="mi_matrix"):
+        r = rf.make_results('pairwise', [{'config_id': 0, 'channel_x': 0, 'channel_y': 1, 'repeat_id': 0,
+                                          'estimate': 0.1}], axis_keys=('channel_x', 'channel_y'))
+        with pytest.raises(ValueError, match="estimate_matrix"):
             r.plot()
 
     # ------------------------------------------------------------------ #
@@ -249,7 +249,7 @@ class TestResults:
     # ------------------------------------------------------------------ #
 
     def test_summary_precision_shows_baseline_mi(self, capsys):
-        r = rf.precision(mis=(1.2, 1.1, 0.9), coding_precision=0.005, threshold_value=1.08)
+        r = rf.precision(mis=(1.2, 1.1, 0.9), coding_precision=0.005, threshold_mi=1.08)
         r.summary()
         captured = capsys.readouterr().out
         assert "precision" in captured.lower()
@@ -274,8 +274,8 @@ class TestResults:
         assert "I(W;Y)" in captured
 
     def test_summary_transfer_shows_te(self, capsys):
-        r = rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
-                                               'te_yx': 0.12, 'directionality_index': 0.65}, 0.56,
+        r = rf.difference('transfer_entropy', {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.34,
+                                               'estimate_reverse': 0.12, 'directionality_index': 0.65}, 0.56,
                           quantity='transfer_entropy')
         r.summary()
         captured = capsys.readouterr().out
@@ -286,8 +286,8 @@ class TestResults:
     @pytest.mark.parametrize('band, verdict', [(None, 'source → target dominates'), (0.7, '≈ symmetric')])
     @patch('matplotlib.pyplot.show')
     def test_the_transfer_plot_names_a_direction_beyond_direction_band(self, mock_show, band, verdict):
-        r = rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
-                                       'te_yx': 0.12, 'directionality_index': 0.65}, 0.56)
+        r = rf.difference('transfer_entropy', {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.34,
+                                       'estimate_reverse': 0.12, 'directionality_index': 0.65}, 0.56)
         ax = r.plot(**({} if band is None else {'direction_band': band}))
         assert f'({verdict})' in ax.get_title()
         plt.close('all')
@@ -312,7 +312,7 @@ class TestToDict:
 
     def test_to_dict_2d_array_as_nested_lists(self):
         d = rf.pairwise(np.eye(3)).to_dict()
-        matrix = d['details']['0']['mi_matrix']
+        matrix = d['details']['0']['estimate_matrix']
         assert isinstance(matrix, list)
         assert isinstance(matrix[0], list)
 
@@ -378,12 +378,12 @@ class TestRepeatsThatProducedNothing:
         spread, and a negative mean is reported as 0 and kept in estimate_raw_mean."""
         from neural_mi.analysis.assemble import aggregate
         runs = pd.DataFrame({'config_id': 0, 'repeat_id': range(3), 'estimate': [0.075, 0.0, 0.0],
-                             'estimate_raw': [0.075, -0.25, -0.30], 'te_yx': [0.1, 0.0, 0.2],
-                             'te_yx_raw': [0.1, -0.4, 0.2]})
-        row = aggregate(runs, ['config_id'], mean_cols=['te_yx']).iloc[0]
+                             'estimate_raw': [0.075, -0.25, -0.30], 'estimate_reverse': [0.1, 0.0, 0.2],
+                             'estimate_reverse_raw': [0.1, -0.4, 0.2]})
+        row = aggregate(runs, ['config_id'], mean_cols=['estimate_reverse']).iloc[0]
         assert row['estimate_raw_mean'] == pytest.approx(-0.475 / 3) and row['estimate_mean'] == 0.0
         assert row['estimate_std'] == pytest.approx(np.std([0.075, -0.25, -0.30], ddof=1)) and row['n_zero_repeats'] == 0
-        assert row['te_yx_mean'] == 0.0                                  # the mean of -0.1 is floored
+        assert row['estimate_reverse_mean'] == 0.0                                  # the mean of -0.1 is floored
 
 
 # ---------------------------------------------------------------------------
@@ -452,9 +452,9 @@ def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
         'estimate': rf.estimate(),
         'rigorous': rf.rigorous(),
         'mi_rate': rf.difference('mi_rate', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
-        'transfer': rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
+        'transfer': rf.difference('transfer_entropy', {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.4}, 0.5),
         'sweep': rf.sweep(),
-        'precision': rf.precision(threshold_value=1.0, coding_precision=0.6),
+        'precision': rf.precision(threshold_mi=1.0, coding_precision=0.6),
         'lag': rf.make_results('estimate', [{'config_id': i, 'lag': lag, 'repeat_id': 0, 'estimate': v}
                                             for i, (lag, v) in enumerate(((0, 0.5), (1, 1.0)))],
                                config_keys=('lag',)),

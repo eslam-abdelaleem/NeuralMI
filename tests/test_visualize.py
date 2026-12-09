@@ -55,7 +55,7 @@ def rigorous_results_df():
     """Provides a sample DataFrame from a rigorous analysis."""
     gammas = np.repeat(np.arange(1, 6), 5)
     train_mi = 1.0 / gammas + 0.5 + np.random.randn(len(gammas)) * 0.1
-    data = {'gamma': gammas, 'train_mi': train_mi}
+    data = {'n_chunks': gammas, 'train_mi': train_mi}
     return pd.DataFrame(data)
 
 @patch('matplotlib.pyplot.show')
@@ -74,8 +74,8 @@ def test_plot_bias_correction_fit_runs_without_error(mock_show, rigorous_results
     corrected_result = {
         'slope': -0.5,
         'mi_corrected': 0.55,
-        'mi_error': 0.05,
-        'gammas_used': list(range(1, 6))
+        'estimate_error': 0.05,
+        'n_chunks_used': list(range(1, 6))
     }
     try:
         plot_bias_correction_fit(rigorous_results_df, corrected_result, ax=ax)
@@ -96,7 +96,7 @@ def test_results_plot_dispatcher_for_rigorous(mock_plot_bias):
     rf.rigorous().plot(show=False)
     mock_plot_bias.assert_called_once()
     ladder, fit = mock_plot_bias.call_args.args[:2]
-    assert set(ladder['gamma']) == {1, 2, 3, 4, 5}
+    assert set(ladder['n_chunks']) == {1, 2, 3, 4, 5}
     assert fit['mi_corrected'] == 0.55
 
 
@@ -108,7 +108,7 @@ def test_results_plot_dispatcher_for_rigorous(mock_plot_bias):
 def rigorous_df():
     gammas = np.repeat(np.arange(1, 5), 4)
     train_mi = 1.0 / gammas + 0.5 + np.random.default_rng(0).normal(0, 0.05, len(gammas))
-    return pd.DataFrame({'gamma': gammas, 'train_mi': train_mi})
+    return pd.DataFrame({'n_chunks': gammas, 'train_mi': train_mi})
 
 
 @pytest.fixture
@@ -116,14 +116,14 @@ def rigorous_details():
     return {
         'slope': -0.4,
         'mi_corrected': 0.52,
-        'mi_error': 0.04,
-        'gammas_used': [1, 2, 3, 4],
+        'estimate_error': 0.04,
+        'n_chunks_used': [1, 2, 3, 4],
     }
 
 
 def _rigorous_result(fit=None, n_repeats=1):
     """A rigorous result with one ladder and fit per repeat."""
-    base = {'estimate': 0.52, 'slope': -0.4, 'mi_error': 0.04, 'gammas_used': [1, 2, 3, 4]}
+    base = {'estimate': 0.52, 'slope': -0.4, 'estimate_error': 0.04, 'n_chunks_used': [1, 2, 3, 4]}
     return rf.rigorous(fits=[{**base, **(fit or {})} for _ in range(n_repeats)],
                        gammas=range(1, 5))
 
@@ -135,14 +135,14 @@ def _dim_rows(splits=(0,)):
     for s in splits:
         for k, curve in ((1, 1.0), (2, 1.9), (3, 2.0), (16, 2.0)):
             for r in range(2):
-                rows.append({'config_id': 0, 'split_id': s, 'embedding_dim': k, 'repeat_id': r,
-                             'estimate': curve - 0.1 * r, 'mi_best': curve, 'mi_curve': curve})
+                rows.append({'config_id': 0, 'channel_split_id': s, 'embedding_dim': k, 'repeat_id': r,
+                             'estimate': curve - 0.1 * r, 'best_restart_mi': curve, 'mi_running_max': curve})
     return rows
 
 
 def _dim_details(splits=(0,)):
     return {'dimension_at_most': 2, 'dimension_at_most_per_split': {s: 2 for s in splits},
-            'plateau': {s: 2.0 for s in splits}, 'saturation_ratio': 0.95, 'reference_dim': 16,
+            'plateau_mi': {s: 2.0 for s in splits}, 'plateau_fraction': 0.95, 'reference_dim': 16,
             'participation_ratio_singular': 2.1}
 
 
@@ -192,7 +192,7 @@ class TestDimensionalityPlot:
     @patch('matplotlib.pyplot.show')
     def test_dispatch_via_results_plot(self, mock_show):
         r = rf.make_results('dimensionality', _dim_rows(), details={0: _dim_details()},
-                            axis_keys=('split_id', 'embedding_dim'))
+                            axis_keys=('channel_split_id', 'embedding_dim'))
         ax = r.plot(show=False)
         assert 'at most 2' in ax.get_title()
         plt.close('all')
@@ -241,12 +241,12 @@ def test_the_mean_per_gamma_uses_the_rungs_the_fit_used(mock_show, rigorous_df, 
     points but stay out of the mean."""
     df = rigorous_df.assign(left_out=False)
     df.loc[df.index[0], ['train_mi', 'left_out']] = [9.0, True]   # at gamma 1
-    fit = {**rigorous_details, 'gammas_used': [1, 2, 3]}
+    fit = {**rigorous_details, 'n_chunks_used': [1, 2, 3]}
     fig, ax = plt.subplots()
     plot_bias_correction_fit(df, fit, ax=ax)
     mean_line = next(line for line in ax.lines if line.get_label() == 'Mean MI per Gamma')
-    kept = df[~df['left_out'].astype(bool) & df['gamma'].isin([1, 2, 3])]
-    assert np.allclose(mean_line.get_ydata(), kept.groupby('gamma')['train_mi'].mean().to_numpy())
+    kept = df[~df['left_out'].astype(bool) & df['n_chunks'].isin([1, 2, 3])]
+    assert np.allclose(mean_line.get_ydata(), kept.groupby('n_chunks')['train_mi'].mean().to_numpy())
     plt.close('all')
 
 
@@ -350,9 +350,9 @@ class TestTransferPlot:
 
     @staticmethod
     def _result(both_directions=True):
-        comps = {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34}
+        comps = {'mi_both_pasts_target_future': 0.9, 'mi_target_past_target_future': 0.34}
         if both_directions:
-            comps.update(te_yx=0.12, directionality_index=0.65)
+            comps.update(estimate_reverse=0.12, directionality_index=0.65)
         return rf.difference('transfer_entropy', comps, 0.56)
 
     @patch('matplotlib.pyplot.show')
@@ -442,7 +442,7 @@ class TestRigorousReliabilityAnnotation:
 
     @patch('matplotlib.pyplot.show')
     def test_unreliable_annotation_appears(self, mock_show):
-        ax = _rigorous_result({'is_reliable': False, 'leverage_warning': True}).plot(show=False)
+        ax = _rigorous_result({'is_reliable': False, 'has_high_leverage': True}).plot(show=False)
         texts = [t.get_text() for t in ax.texts]
         assert any('unreliable' in t.lower() or '⚠' in t for t in texts), texts
         plt.close('all')
@@ -463,8 +463,8 @@ class TestRigorousReliabilityAnnotation:
     @patch('matplotlib.pyplot.show')
     def test_unreliable_reason_reflects_actual_flags(self, mock_show):
         """The reason shown is the check that decided it, and only that one."""
-        ax = _rigorous_result({'is_reliable': False, 'fit_quality_warning': True,
-                               'leverage_warning': True}).plot(show=False)
+        ax = _rigorous_result({'is_reliable': False, 'has_large_residual': True,
+                               'has_high_leverage': True}).plot(show=False)
         texts = [t.get_text() for t in ax.texts]
         assert any('gamma=1 leverage' in t for t in texts), texts
         assert not any('fit_quality' in t for t in texts), texts
@@ -473,8 +473,8 @@ class TestRigorousReliabilityAnnotation:
     @patch('matplotlib.pyplot.show')
     def test_unreliable_no_false_reason_when_neither_flag_set(self, mock_show):
         """is_reliable can be False from too few surviving gamma points alone."""
-        ax = _rigorous_result({'is_reliable': False, 'fit_quality_warning': False,
-                               'leverage_warning': False}).plot(show=False)
+        ax = _rigorous_result({'is_reliable': False, 'has_large_residual': False,
+                               'has_high_leverage': False}).plot(show=False)
         texts = [t.get_text() for t in ax.texts]
         assert any('unreliable' in t.lower() for t in texts)
         assert not any('warning=True' in t for t in texts), texts
@@ -483,7 +483,7 @@ class TestRigorousReliabilityAnnotation:
     @patch('matplotlib.pyplot.show')
     def test_every_repeat_gets_its_own_annotation(self, mock_show):
         r = rf.rigorous(fits=[{'estimate': 0.5, 'is_reliable': True},
-                              {'estimate': 0.6, 'is_reliable': False, 'leverage_warning': True}],
+                              {'estimate': 0.6, 'is_reliable': False, 'has_high_leverage': True}],
                         gammas=range(1, 5))
         ax = r.plot(show=False)
         joined = '\n'.join(t.get_text() for t in ax.texts)
@@ -517,11 +517,11 @@ def test_a_ladder_of_several_terms_keeps_the_rungs_of_the_combined_value():
     term and one for the combined value. The figure of one result and the overlay of several both draw the rungs of
     the combined value, the value that the fit extrapolates."""
     from neural_mi.visualize.figures import _ladder_and_fit
-    trainings = pd.DataFrame([{'repeat_id': 0, 'gamma': g, 'chunk': 0, 'train_mi': mi, 'component': component}
+    trainings = pd.DataFrame([{'repeat_id': 0, 'n_chunks': g, 'chunk_id': 0, 'train_mi': mi, 'term': component}
                               for g in (1, 2) for component, mi in (('joint', 2.0), ('marginal', 1.0), ('combined', 1.0))])
-    rep = pd.Series({'repeat_id': 0, 'estimate': 1.0, 'estimate_raw': 1.1, 'slope': -0.1, 'gammas_used': [1, 2]})
+    rep = pd.Series({'repeat_id': 0, 'estimate': 1.0, 'estimate_raw': 1.1, 'slope': -0.1, 'n_chunks_used': [1, 2]})
     ladder, fit = _ladder_and_fit(trainings, rep)
-    assert set(ladder['component']) == {'combined'} and len(ladder) == 2
+    assert set(ladder['term']) == {'combined'} and len(ladder) == 2
     assert fit['mi_corrected'] == 1.1
 
 
@@ -530,7 +530,7 @@ class TestRigorousCompareReliability:
     def test_per_result_reliability_lines(self):
         """compare() labels each overlaid result's reliability."""
         r1 = _rigorous_result({'is_reliable': True})
-        r2 = _rigorous_result({'is_reliable': False, 'leverage_warning': True})
+        r2 = _rigorous_result({'is_reliable': False, 'has_high_leverage': True})
         ax = Results.compare([r1, r2], labels=['Cond A', 'Cond B'], show=False)
         joined = '\n'.join(t.get_text() for t in ax.texts)
         assert 'Cond A' in joined and 'reliable' in joined.lower()
@@ -573,9 +573,9 @@ class TestPairwisePlotFigsize:
     was already non-None by the time the pairwise branch checked them)."""
 
     def _make_pairwise_result(self, n_channels):
-        mi_matrix = np.random.rand(n_channels, n_channels)
-        np.fill_diagonal(mi_matrix, 0)
-        return rf.pairwise(mi_matrix)
+        estimate_matrix = np.random.rand(n_channels, n_channels)
+        np.fill_diagonal(estimate_matrix, 0)
+        return rf.pairwise(estimate_matrix)
 
     def test_large_matrix_uses_channel_count_sizing_not_generic_default(self):
         result = self._make_pairwise_result(20)

@@ -602,7 +602,7 @@ class Trainer:
         if curve_rows is not None:
             results['train_mi_history'] = train_history
         if track_embedding_spectrum:
-            results['spectral_metrics_history'] = metrics_tracked
+            results['embedding_spectrum_history'] = metrics_tracked
         if tracker is not None:
             results.update(tracker.results(reading.best_epoch))
         if self.decoder_x is not None or self.decoder_y is not None:

@@ -78,8 +78,8 @@ class TestTransferEntropy:
         y = np.random.randn(N, 1)
         results = nmi.transfer_entropy(
             source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
-        assert 'i_xypast_yfuture_mean' in results.dataframe.columns
-        assert 'i_ypast_yfuture_mean' in results.dataframe.columns
+        assert 'mi_both_pasts_target_future_mean' in results.dataframe.columns
+        assert 'mi_target_past_target_future_mean' in results.dataframe.columns
         assert results.get('n_samples') > 0
 
     def test_te_estimate_equals_difference(self):
@@ -90,8 +90,8 @@ class TestTransferEntropy:
         y = rng.standard_normal((N, 1))
         results = nmi.transfer_entropy(
             source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
-        expected = (results.get('i_xypast_yfuture_mean')
-                    - results.get('i_ypast_yfuture_mean'))
+        expected = (results.get('mi_both_pasts_target_future_mean')
+                    - results.get('mi_target_past_target_future_mean'))
         assert results.repeats['estimate_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
         assert results.estimate == pytest.approx(max(expected, 0.0), abs=1e-6)
 
@@ -254,7 +254,7 @@ class TestConditionalTransferEntropy:
         r = nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=5,
                                              rigorous=Rigorous(n_chunks=range(1, 4)), model=_MODEL,
                                              training=_TRAINING, n_workers=1, show_progress=False)
-        assert r.repeats['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
+        assert r.repeats['n_tasks'].iloc[0] == 6      # gamma 1 to 3, every subset with W
 
 
 def test_directionality_index_rule():
@@ -268,7 +268,7 @@ def test_directionality_index_rule():
 
 
 def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
-    """With both_directions=True a repeat whose reverse direction failed has no te_yx. n_failed_repeats counts the repeats
+    """With both_directions=True a repeat whose reverse direction failed has no estimate_reverse. n_failed_repeats counts the repeats
     of the value from X to Y, and n_failed_repeats_reverse those of the reverse direction."""
     import neural_mi.analysis.runner as runner
     from neural_mi.exceptions import TrainingError
@@ -277,7 +277,7 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
 
     def task(t):
         # The network of one term of the reverse direction in the second repeat fails to train.
-        state['fail'] = t.labels.get('component') == 'i_yxpast_xfuture' and t.repeat_id == 1
+        state['fail'] = t.labels.get('term') == 'mi_both_pasts_source_future' and t.repeat_id == 1
         return real_task(t)
 
     def train(self, dataset, settings):
@@ -299,4 +299,4 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
                                       show_progress=False, seed=0)
     row = result.dataframe.iloc[0]
     assert row['n_failed_repeats'] == 0 and row['n_failed_repeats_reverse'] == 1
-    assert result.repeats['te_yx'].isna().sum() == 1
+    assert result.repeats['estimate_reverse'].isna().sum() == 1

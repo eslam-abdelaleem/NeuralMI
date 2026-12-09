@@ -222,8 +222,8 @@ class TestRepeatRows:
     def test_the_reverse_direction_fails_on_its_own(self):
         rows = self._rows('transfer', [[_net(0.5)], [_net(0.1)]], back=[[_net(0.3)], [CONTRADICTING]])
         assert rows[0]['estimate'] == pytest.approx(0.4)
-        assert math.isnan(rows[0]['te_yx']) and math.isnan(rows[0]['directionality_index'])
-        assert rows[0]['failed_term'] == 'i_xpast_xfuture'
+        assert math.isnan(rows[0]['estimate_reverse']) and math.isnan(rows[0]['directionality_index'])
+        assert rows[0]['failed_term'] == 'mi_source_past_source_future'
 
     def test_the_row_counts_the_failed_repeats_and_averages_the_others(self):
         runs = pd.DataFrame({'config_id': [0, 0, 0], 'estimate': [0.6, math.nan, 0.8],

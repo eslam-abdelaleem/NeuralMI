@@ -68,7 +68,7 @@ def test_trainer_final_spectral_metrics_always_present(dummy_data, dummy_model):
     assert 'participation_ratio_eig' in results
     assert 'participation_ratio_singular' in results
     assert 'embedding_spectrum' in results
-    assert 'spectral_metrics_history' not in results
+    assert 'embedding_spectrum_history' not in results
     # effective_rank/spectral_entropy were dropped from the returned metrics --
     # the raw spectrum is kept instead, from which they're cheaply derivable.
     assert 'effective_rank' not in results
@@ -81,7 +81,7 @@ def test_trainer_spectral_history_per_epoch(dummy_data, dummy_model):
 
     results = trainer.train(dummy_data, train_settings(max_epochs=2, batch_size=20, track_embedding_spectrum=True, verbose=False)).results
 
-    history = results['spectral_metrics_history']
+    history = results['embedding_spectrum_history']
     assert len(history) == 2
     for epoch_metrics in history:
         assert set(epoch_metrics.keys()) == {'embedding_whitening_method', 'participation_ratio_eig', 'participation_ratio_singular', 'embedding_spectrum'}

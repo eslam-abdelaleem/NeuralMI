@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi.analysis.quantity import amplification_factor
+from neural_mi.analysis.quantity import error_amplification
 from neural_mi.defaults import default_of
 from neural_mi.generators.oracle import LatentGaussian
 
@@ -14,33 +14,33 @@ class TestAmplificationFactorMath:
     def test_matches_documented_two_term_formula(self):
         # THEORY.md defines it as (t1 + t2) / (t1 - t2) for a two-term difference.
         t1, t2 = 0.7674, 0.4463
-        assert amplification_factor([t1, t2], t1 - t2) == pytest.approx(
+        assert error_amplification([t1, t2], t1 - t2) == pytest.approx(
             (t1 + t2) / (t1 - t2))
 
     def test_near_one_when_nothing_cancels(self):
         # A residual that IS essentially the joint term amplifies nothing.
-        assert amplification_factor([1.0, 0.0], 1.0) == pytest.approx(1.0)
+        assert error_amplification([1.0, 0.0], 1.0) == pytest.approx(1.0)
 
     def test_grows_without_bound_as_result_approaches_zero(self):
         joint = 0.7674
-        factors = [amplification_factor([joint, m], joint - m)
+        factors = [error_amplification([joint, m], joint - m)
                    for m in (0.20, 0.60, 0.70, 0.76)]
         assert factors == sorted(factors), "must increase as the residual shrinks"
         assert factors[-1] > 100
 
     def test_zero_result_is_infinite(self):
-        assert amplification_factor([1.0, 1.0], 0.0) == float('inf')
+        assert error_amplification([1.0, 1.0], 0.0) == float('inf')
 
     def test_three_term_combination(self):
         # Interaction information combines three estimates, not two.
         a, b, c = 0.7674, 0.5298, 0.4463
         ii = a - b - c
-        assert amplification_factor([a, b, c], ii) == pytest.approx(
+        assert error_amplification([a, b, c], ii) == pytest.approx(
             (a + b + c) / abs(ii))
 
     def test_sign_of_result_does_not_matter(self):
-        assert amplification_factor([1.0, 0.9], 0.1) == pytest.approx(
-            amplification_factor([1.0, 0.9], -0.1))
+        assert error_amplification([1.0, 0.9], 0.1) == pytest.approx(
+            error_amplification([1.0, 0.9], -0.1))
 
 
 def _oracle_sample(w_noise, n=4000, seed=1):
@@ -61,7 +61,7 @@ class TestAmplificationFactorReported:
         r = nmi.conditional_mi(s['x'], s['y'], given=s['w'], **_RUN)
         d = r.dataframe.iloc[0]
         # it must be consistent with the component means it is derived from
-        assert d['amplification_factor'] == pytest.approx(
+        assert d['error_amplification'] == pytest.approx(
             (abs(d['mi_xw_y_mean']) + abs(d['mi_w_y_mean'])) / abs(d['estimate_mean']))
 
     @pytest.mark.slow
@@ -69,7 +69,7 @@ class TestAmplificationFactorReported:
         _orc, s = _oracle_sample(w_noise=1.0)
         r = nmi.interaction_information(s['x'], s['y'], s['w'], **_RUN)
         d = r.dataframe.iloc[0]
-        assert d['amplification_factor'] == pytest.approx(
+        assert d['error_amplification'] == pytest.approx(
             (abs(d['mi_xw_y_mean']) + abs(d['mi_x_y_mean']) + abs(d['mi_w_y_mean']))
             / abs(d['estimate_mean']))
 
@@ -84,7 +84,7 @@ class TestAmplificationFactorReported:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(s['x'], s['y'], given=s['w'], **_RUN)
-        assert r.get('amplification_factor') > default_of('warn_error_amplification_above')
+        assert r.get('error_amplification') > default_of('warn_error_amplification_above')
         text = ' '.join(str(c.message) for c in caught)
         assert 'amplification' in text, "high amplification must be surfaced to the user"
 
@@ -99,7 +99,7 @@ class TestAmplificationFactorReported:
             warnings.simplefilter('always')
             r = nmi.conditional_mi(enc(xb), enc(yb), given=enc(wb), model=nmi.Model(hidden_dim=64, n_layers=2),
                                    **_RUN)
-        assert r.get('amplification_factor') < 2.0
+        assert r.get('error_amplification') < 2.0
         text = ' '.join(str(c.message) for c in caught)
         assert 'amplification' not in text
 
@@ -119,7 +119,7 @@ class TestCombinationWarnings:
     def test_every_component_zero_is_undefined_and_quiet(self):
         # Two networks that learned nothing combine nothing, and their own
         # warnings already say so.
-        assert np.isnan(amplification_factor([0.0, 0.0], 0.0))
+        assert np.isnan(error_amplification([0.0, 0.0], 0.0))
         assert self._raised("Conditional MI", 0.0, ("XW;Y", 0.0, 'mi_xw_y'),
                             [("W;Y", 0.0, 'mi_w_y')], self.NATS) == []
 
@@ -162,7 +162,7 @@ class TestCombinationWarnings:
 
     def test_amplification_threshold_sets_when_the_factor_warns(self):
         terms = ("Conditional MI", 0.05, ("XW;Y", 0.55, 'mi_xw_y'), [("W;Y", 0.5, 'mi_w_y')])
-        assert amplification_factor([0.55, 0.5], 0.05) < 30
+        assert error_amplification([0.55, 0.5], 0.05) < 30
         assert self._raised(*terms, self.NATS)
         assert self._raised(*terms, {**self.NATS, 'warn_error_amplification_above': 30.0}) == []
 
@@ -232,7 +232,7 @@ class TestQuantitiesThatCannotBeNegative:
         rows, _ = self._rows('transfer', joint=[0.4], marginal=[0.1], both_directions=True,
                              back=([0.1], [0.3]))
         assert rows[0]['estimate'] == pytest.approx(0.3)
-        assert rows[0]['te_yx'] == 0.0 and rows[0]['te_yx_raw'] == pytest.approx(-0.2)
+        assert rows[0]['estimate_reverse'] == 0.0 and rows[0]['estimate_reverse_raw'] == pytest.approx(-0.2)
         assert rows[0]['directionality_index'] == pytest.approx(1.0)
 
     @pytest.mark.parametrize('quantity, floored', [('estimate', True), ('conditional', True),
@@ -243,7 +243,7 @@ class TestQuantitiesThatCannotBeNegative:
         kind = QUANTITIES[{'estimate': 'mi'}.get(quantity, quantity)]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            row = _fit_row({'mi_corrected': -0.05, 'mi_error': 0.08}, False, kind)
+            row = _fit_row({'mi_corrected': -0.05, 'estimate_error': 0.08}, False, kind)
         if floored:
             assert row['estimate'] == 0.0 and row['estimate_raw'] == pytest.approx(-0.05)
             assert len(caught) == 1 and "reported as 0" in str(caught[0].message)
@@ -254,8 +254,8 @@ class TestQuantitiesThatCannotBeNegative:
         from neural_mi.analysis.quantity import warn_combination
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_combination("TE(Y→X)", -0.03, ("yx_past;x_future", 0.0, 'i_yxpast_xfuture'),
-                             [("x_past;x_future", 0.03, 'i_xpast_xfuture')],
-                             {'units': 'nats'}, raw_key='te_yx_raw')
+            warn_combination("TE(Y→X)", -0.03, ("yx_past;x_future", 0.0, 'mi_both_pasts_source_future'),
+                             [("x_past;x_future", 0.03, 'mi_source_past_source_future')],
+                             {'units': 'nats'}, raw_key='estimate_reverse_raw')
         assert "reported as 0 nats" in str(caught[0].message)
-        assert "kept as te_yx_raw" in str(caught[0].message)
+        assert "kept as estimate_reverse_raw" in str(caught[0].message)

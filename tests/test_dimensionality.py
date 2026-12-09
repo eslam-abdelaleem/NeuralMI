@@ -46,12 +46,12 @@ class FakeFits:
         self.calls.append(list(ks))
         self.splits.append([v[0] for v in views])
         out = []
-        for split_id, _x, _y, params in views:
+        for channel_split_id, _x, _y, params in views:
             self.params.append(params)
             for k in ks:
                 for r in range(n_restarts):
-                    mi = self.curve(k, split_id, r)
-                    out.append(dict(split_id=split_id, embedding_dim=k, repeat_id=r, train_mi=mi,
+                    mi = self.curve(k, channel_split_id, r)
+                    out.append(dict(channel_split_id=channel_split_id, embedding_dim=k, repeat_id=r, train_mi=mi,
                                     test_mi=self.test_ratio * mi, test_eval_rows=self.test_eval_rows,
                                     n_test_eval_blocks=self.eval_blocks, participation_ratio_singular=self.pr, participation_ratio_eig=self.pr,
                                     best_epoch=5, test_mi_history=[0.0] * 20))
@@ -108,7 +108,7 @@ class TestReading:
         assert dim._reading(best, 0.95) == (3, 4.0)
 
     def test_the_best_restart_counts(self):
-        fits = [dict(split_id=0, embedding_dim=2, train_mi=v) for v in (1.0, 3.0, 2.0)]
+        fits = [dict(channel_split_id=0, embedding_dim=2, train_mi=v) for v in (1.0, 3.0, 2.0)]
         assert dim._best(fits, 0) == {2: 3.0}
 
     def test_three_consecutive_values_confirm(self):
@@ -138,14 +138,14 @@ class TestProcedure:
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             _, info = analyse(monkeypatch, fake, *xy)
         assert fake.calls[1:] == [[1, 2, 3], [4, 5, 6]]
-        assert info['stopped_early'] and info['embedding_dims'] == [1, 2, 3, 4, 5, 6, 64]
+        assert info['has_stopped_early'] and info['embedding_dims'] == [1, 2, 3, 4, 5, 6, 64]
         assert any('the grid stopped at embedding_dim=6' in r.getMessage() for r in caplog.records)
 
     def test_explicit_embedding_dims_are_all_fitted(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(3))
         _, info = analyse(monkeypatch, fake, *xy, embedding_dims=range(1, 9))
         assert fake.calls[1:] == [list(range(1, 9))]
-        assert not info['stopped_early'] and info['dimension_at_most'] == 3
+        assert not info['has_stopped_early'] and info['dimension_at_most'] == 3
 
     def test_a_reference_close_to_its_ratio_is_refitted_larger(self, monkeypatch, xy, caplog):
         fake = FakeFits(saturating_at(3), pr=40.0)
@@ -165,8 +165,8 @@ class TestProcedure:
             _, info = analyse(monkeypatch, fake, *xy)
         assert any('is extended over' in r.getMessage() for r in caplog.records)
         assert 28 <= info['dimension_at_most'] < 64
-        # The extension stopped before its last value, and stopped_early says so.
-        assert info['stopped_early'] and 63 not in info['embedding_dims']
+        # The extension stopped before its last value, and has_stopped_early says so.
+        assert info['has_stopped_early'] and 63 not in info['embedding_dims']
 
     def test_each_split_stops_once_its_own_reading_is_confirmed(self, monkeypatch, xy):
         """A split that has confirmed its dimension fits no more values, so its fits are those of a call
@@ -175,7 +175,7 @@ class TestProcedure:
         _, info = analyse(monkeypatch, fake, xy[0], n_channel_splits=2)
         assert fake.calls[1:] == [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
         assert fake.splits[1:] == [[0, 1], [0, 1], [1]]
-        assert info['dimension_at_most_per_split'] == {0: 2, 1: 6} and info['stopped_early']
+        assert info['dimension_at_most_per_split'] == {0: 2, 1: 6} and info['has_stopped_early']
 
     def test_only_the_splits_short_of_the_threshold_are_extended(self, monkeypatch, xy):
         fake = FakeFits(lambda k, s, r: TOTAL * min(k, 2) / 2 if s == 0 else TOTAL * min(k, 30) / 30)
@@ -230,8 +230,8 @@ class TestTheNextSmallerValue:
     def test_the_summary_names_it(self):
         from neural_mi.results import _summary_dimensionality
         from tests.results_factory import make_results
-        result = make_results('dimensionality', [{'config_id': 0, 'split_id': 0, 'embedding_dim': 14, 'repeat_id': 0,
-                                                  'estimate': 1.0}], axis_keys=('split_id', 'embedding_dim'),
+        result = make_results('dimensionality', [{'config_id': 0, 'channel_split_id': 0, 'embedding_dim': 14, 'repeat_id': 0,
+                                                  'estimate': 1.0}], axis_keys=('channel_split_id', 'embedding_dim'),
                               details={0: {'dimension_at_most': 14, 'embedding_dims': [1, 2, 3, 5, 7, 10, 14, 21, 64],
                                            'reference_dim': 64, 'participation_ratio_singular': 15.0}})
         assert '  The next smaller embedding_dim that was fitted is 10.' in _summary_dimensionality(result, 'bits', 1)
@@ -356,7 +356,7 @@ class TestThresholds:
         for trained, held, share in [(1.0, 0.4, 0.5), (1.0, 0.6, 0.5), (1.0, 0.85, 0.1), (1.0, 0.95, 0.1),
                                      (2.0, 1.2, 0.3), (2.0, 1.5, 0.3), (0.0, -0.1, 0.1)]:
             network = falls_short(trained, held, 0.0, None, warn_held_out_shortfall_above=share, above_zero_se=0.0)
-            reference = [{'split_id': 0, 'train_mi': trained, 'test_mi': held}]
+            reference = [{'channel_split_id': 0, 'train_mi': trained, 'test_mi': held}]
             with warnings.catch_warnings(record=True) as caught:
                 warnings.simplefilter('always')
                 dim._warn_about_fits([], reference, {}, {0: trained}, {}, 0.1, share)
@@ -534,12 +534,12 @@ def test_run_returns_the_curve_and_the_reading():
     r = nmi.dimensionality(x, y, output=nmi.Output(return_embeddings=True), seed=0, **SMALL)
     df = r.dataframe
     assert list(df['embedding_dim']) == [1, 2, 4]
-    assert {'mi_best', 'mi_curve', 'split_id', 'n_repeats'} <= set(df.columns)
-    assert (np.diff(df['mi_curve']) >= 0).all()
+    assert {'best_restart_mi', 'mi_running_max', 'channel_split_id', 'n_repeats'} <= set(df.columns)
+    assert (np.diff(df['mi_running_max']) >= 0).all()
     assert r.get('dimension_at_most') in (1, 2, 4)
     entry = r.details[0]
     assert set(entry['embeddings']) == {(0, 1, 0), (0, 2, 0), (0, 4, 0)}
-    assert 0 in entry['embeddings_at_bound']
+    assert 0 in entry['embeddings_at_reported_dim']
     r.summary()
     r.plot(show=False)
 
@@ -595,7 +595,7 @@ def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatc
     messages = [str(w.message) for w in caught]
     assert any('every network of split(s) [0] failed to train' in m for m in messages)
     assert not any('share no information' in m for m in messages)
-    assert not result.get('stopped_early') and math.isnan(result.get('plateau')[0])
+    assert not result.get('has_stopped_early') and math.isnan(result.get('plateau_mi')[0])
 
 
 # The review of phase A ---------------------------------------------------------------------------------------------

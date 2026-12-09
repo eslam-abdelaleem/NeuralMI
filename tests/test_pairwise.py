@@ -28,10 +28,10 @@ class TestPairwiseMI:
         assert len(results.dataframe) == expected_pairs
 
     def test_pairwise_self_dataframe_columns(self):
-        """Pairwise DataFrame must have ch_x, ch_y, estimate_mean, and estimate_std columns."""
+        """Pairwise DataFrame must have channel_x, channel_y, estimate_mean, and estimate_std columns."""
         x = torch.from_numpy(np.random.randn(N, N_CH).astype(np.float32))
         results = nmi.mi(x, pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1)
-        for col in ('ch_x', 'ch_y', 'estimate_mean', 'estimate_std'):
+        for col in ('channel_x', 'channel_y', 'estimate_mean', 'estimate_std'):
             assert col in results.dataframe.columns, f"Missing column: {col}"
         assert 'mi_estimate' not in results.dataframe.columns, (
             "The per-pair column is 'estimate_mean', as in every mode."
@@ -77,7 +77,7 @@ class TestPairwiseMI:
         training = Training(max_epochs=15, patience=5, batch_size=64, learning_rate=1e-3)
         results = nmi.mi(nmi.Continuous(x), pairwise=True, window_size=10, step_size=10, model=_MODEL, training=training, n_workers=1, show_progress=False, seed=0)
 
-        df = results.dataframe.set_index(['ch_x', 'ch_y'])
+        df = results.dataframe.set_index(['channel_x', 'channel_y'])
         mi_01 = df.loc[(0, 1), 'estimate_mean']
         mi_02 = df.loc[(0, 2), 'estimate_mean']
         mi_12 = df.loc[(1, 2), 'estimate_mean']
@@ -109,7 +109,7 @@ class TestEmbeddingsAreKeptPerPair:
         for entry in embeddings.values():
             assert entry['embeddings_x'].shape[0] > 0
         # The matrix itself is unaffected.
-        assert result.get('mi_matrix').shape == (N_CH, N_CH)
+        assert result.get('estimate_matrix').shape == (N_CH, N_CH)
 
     def test_no_embeddings_are_kept_unless_asked_for(self):
         result = nmi.mi(self._x(), pairwise=True, model=_MODEL, training=_TRAINING, n_workers=1,
@@ -141,7 +141,7 @@ class TestPairsOfAQuantityWithADirection:
             warnings.simplefilter('ignore')
             r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, **self.FAST)
         assert r.dataframe[['channel_source', 'channel_target']].values.tolist() == [[0, 1], [0, 2], [1, 2]]
-        matrix = r.get('mi_matrix')
+        matrix = r.get('estimate_matrix')
         assert np.all(matrix[np.tril_indices(3)] == 0)
         assert matrix[0, 1] > 0.1
 
@@ -151,11 +151,11 @@ class TestPairsOfAQuantityWithADirection:
             warnings.simplefilter('ignore')
             r = nmi.transfer_entropy(self._x()[:, :3], history_window=2, pairwise=True, both_directions=True,
                                      **self.FAST)
-        matrix = r.get('mi_matrix')
+        matrix = r.get('estimate_matrix')
         for _, row in r.dataframe.iterrows():
             i, j = int(row['channel_source']), int(row['channel_target'])
             assert matrix[i, j] == pytest.approx(row['estimate_mean'])
-            assert matrix[j, i] == pytest.approx(row['te_yx_mean'])
+            assert matrix[j, i] == pytest.approx(row['estimate_reverse_mean'])
         assert r.dataframe['directionality_index_mean'].notna().all()
         assert matrix[2, 0] > 0.1
 
@@ -187,7 +187,7 @@ def test_a_lag_together_with_pairs():
         r = nmi.mi(x, pairwise=True, lag=[0, 1], model=Model(embedding_dim=4, hidden_dim=8),
                    training=Training(max_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
     orders = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]
-    assert r.dataframe[['lag', 'ch_x', 'ch_y']].values.tolist() == [[lag, i, j] for lag in (0, 1) for i, j in orders]
+    assert r.dataframe[['lag', 'channel_x', 'channel_y']].values.tolist() == [[lag, i, j] for lag in (0, 1) for i, j in orders]
 
 
 @pytest.mark.parametrize('function', ['mi', 'transfer_entropy'])
@@ -205,7 +205,7 @@ def test_a_lag_moves_the_first_channel_of_each_pair_of_one_recording_against_the
         single = lambda i, j, lag: nmi.transfer_entropy(source=x[:, [i]], target=x[:, [j]], lag=lag, **extra,
                                                         **common).estimate
     else:
-        keys, extra = ['ch_x', 'ch_y'], {}
+        keys, extra = ['channel_x', 'channel_y'], {}
         single = lambda i, j, lag: nmi.mi(x[:, [i]], x[:, [j]], lag=lag, **common).estimate
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

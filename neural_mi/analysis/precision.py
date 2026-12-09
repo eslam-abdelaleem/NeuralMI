@@ -98,7 +98,7 @@ def run_precision_analysis(
         The precision threshold is the smallest *tau* at which MI falls below
         ``threshold_fraction × baseline_MI``.  Each value must be in (0, 1].
         If a list is provided, thresholds are computed for all ratios and
-        returned in the ``precision_thresholds`` dict; the first ratio is
+        returned in the ``coding_precision_by_threshold`` dict; the first ratio is
         used as the primary result reported in ``details['coding_precision']``.
 
     Returns
@@ -114,10 +114,10 @@ def run_precision_analysis(
           - ``'coding_precision'``: the primary estimated precision threshold
             (float), or ``None`` if MI never dropped below the threshold
             (check with ``is None``, not ``np.isnan``).
-          - ``'threshold_ratio'``: the value of ``threshold_fraction`` (scalar or list).
-          - ``'threshold_value'``: MI value at the primary threshold (float, nats).
-          - ``'precision_thresholds'``: dict mapping each ratio to its
-            ``{'coding_precision', 'threshold_value'}`` result (``coding_precision``
+          - ``'threshold_fraction'``: the value of ``threshold_fraction`` (scalar or list).
+          - ``'threshold_mi'``: MI value at the primary threshold (float, nats).
+          - ``'coding_precision_by_threshold'``: dict mapping each ratio to its
+            ``{'coding_precision', 'threshold_mi'}`` result (``coding_precision``
             is ``None`` per-ratio under the same not-found condition).
     """
     logger.info("Initializing Precision Analysis...")
@@ -188,11 +188,11 @@ def run_precision_analysis(
                 y_c = (corrupt(y_train_raw, tau, corruption_method, empty_y, generator=draws, offset=pad_y)
                        if corrupted_signal in ('y', 'both') else y_train_raw)
                 mis.append(trainer.evaluate(x_c.to(device), y_c.to(device), max_eval))
-                sample = {'tau': tau, 'mi': mis[-1]}
+                sample = {'corruption_level': tau, 'mi': mis[-1]}
                 if noise:
                     sample['noise_sample'] = len(mis) - 1
                 samples.append(sample)
-            results_list.append({'tau': tau, 'train_mi': float(np.mean(mis)),
+            results_list.append({'corruption_level': tau, 'train_mi': float(np.mean(mis)),
                                  'train_mi_std': float(np.std(mis)) if noise else float('nan'),
                                  'test_eval_rows': len(run.estimate_rows)})
 
@@ -205,7 +205,7 @@ def run_precision_analysis(
     # broken instead of how much information the corruption destroyed. Warn on
     # the first one, because the threshold crossing above it is still readable
     # and a reader plotting the tail otherwise has nothing telling them so.
-    _neg = df[(df['tau'] > 0) & (df['train_mi'] < 0)]
+    _neg = df[(df['corruption_level'] > 0) & (df['train_mi'] < 0)]
     if not _neg.empty:
         _first = _neg.iloc[0]
         _worst = df['train_mi'].min()
@@ -215,7 +215,7 @@ def run_precision_analysis(
         # caller prints.
         _depth = abs(_worst) / baseline_mi if baseline_mi else float('inf')
         warnings.warn(
-            f"coding_precision(): MI goes negative from tau={_first['tau']:g} onward and "
+            f"coding_precision(): MI goes negative from corruption_level={_first['corruption_level']:g} onward and "
             f"reaches roughly {_depth:.0f}x the baseline in the opposite direction. "
             f"Past this point the frozen critic is evaluated on inputs it was never "
             f"trained for. The estimator's lower bound is unbounded below there. The "
@@ -233,13 +233,13 @@ def run_precision_analysis(
     else:
         ratio_list = sorted([float(r) for r in threshold_fraction], reverse=True)
 
-    precision_thresholds = {}
+    coding_precision_by_threshold = {}
     for ratio in ratio_list:
         threshold_value_i = baseline_mi * ratio
         tau_i = None
         for _, row in df.iterrows():
-            if row['tau'] > 0 and row['train_mi'] < threshold_value_i:
-                tau_i = row['tau']
+            if row['corruption_level'] > 0 and row['train_mi'] < threshold_value_i:
+                tau_i = row['corruption_level']
                 break
         if tau_i is None:
             warnings.warn(
@@ -247,15 +247,15 @@ def run_precision_analysis(
                 f"Extend corruption_levels upward.",
                 UserWarning, stacklevel=user_stacklevel()
             )
-        precision_thresholds[ratio] = {
+        coding_precision_by_threshold[ratio] = {
             'coding_precision': tau_i,
-            'threshold_value': threshold_value_i,
+            'threshold_mi': threshold_value_i,
         }
 
     # The first ratio is the primary one, reported on its own as well.
     primary_ratio = ratio_list[0]
-    coding_precision = precision_thresholds[primary_ratio]['coding_precision']
-    threshold_value = precision_thresholds[primary_ratio]['threshold_value']
+    coding_precision = coding_precision_by_threshold[primary_ratio]['coding_precision']
+    threshold_mi = coding_precision_by_threshold[primary_ratio]['threshold_mi']
     logger.info(f"Precision Threshold ({primary_ratio*100:.0f}%) estimated at tau = {coding_precision}")
 
     return {
@@ -264,11 +264,11 @@ def run_precision_analysis(
         'details': {
             'baseline_mi': baseline_mi,
             'coding_precision': coding_precision,
-            'threshold_ratio': threshold_fraction,        # original input (scalar or list)
-            'threshold_value': threshold_value,        # primary threshold value
-            'precision_thresholds': precision_thresholds,  # full multi-threshold dict
+            'threshold_fraction': threshold_fraction,        # original input (scalar or list)
+            'threshold_mi': threshold_mi,        # primary threshold value
+            'coding_precision_by_threshold': coding_precision_by_threshold,  # full multi-threshold dict
             'corruption_method': corruption_method,
-            'corrupt_target': corrupted_signal,
+            'corrupted_signal': corrupted_signal,
             **({'model_path': model_path} if model_path else {}),
         }
     }
@@ -283,16 +283,16 @@ def _without_baseline(corruption_levels, threshold_fraction, corruption_method: 
               else sorted((float(r) for r in threshold_fraction), reverse=True))
     nan = float('nan')
     return {
-        'samples': [{'tau': tau, 'mi': nan} for tau in taus],
-        'dataframe': pd.DataFrame({'tau': taus, 'train_mi': nan, 'train_mi_std': nan, 'test_eval_rows': nan}),
+        'samples': [{'corruption_level': tau, 'mi': nan} for tau in taus],
+        'dataframe': pd.DataFrame({'corruption_level': taus, 'train_mi': nan, 'train_mi_std': nan, 'test_eval_rows': nan}),
         'details': {
             'baseline_mi': nan,
             'coding_precision': None,
-            'threshold_ratio': threshold_fraction,
-            'threshold_value': None,
-            'precision_thresholds': {r: {'coding_precision': None, 'threshold_value': None} for r in ratios},
+            'threshold_fraction': threshold_fraction,
+            'threshold_mi': None,
+            'coding_precision_by_threshold': {r: {'coding_precision': None, 'threshold_mi': None} for r in ratios},
             'corruption_method': corruption_method,
-            'corrupt_target': corrupted_signal,
+            'corrupted_signal': corrupted_signal,
             'training_error': error,
         },
     }
@@ -333,7 +333,7 @@ def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
     rows = []
     for record in out['samples']:
         value = convert_record({'mi': record['mi']}, to_bits)['mi']
-        row = {'config_id': cid, **values, 'tau': record['tau'], 'estimate': value}
+        row = {'config_id': cid, **values, 'corruption_level': record['corruption_level'], 'estimate': value}
         # Past the point where the curve crosses zero the frozen critic's bound
         # has broken. Those values are reported as 0, measured ones kept, and
         # precision.py's warning says so. The threshold is read off the
@@ -350,12 +350,12 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
     """The details of one baseline network: its MI and its thresholds, in the reported units."""
     info = dict(out['details'])
     scale = NATS_TO_BITS if to_bits else 1.0
-    for key in ('baseline_mi', 'threshold_value'):
+    for key in ('baseline_mi', 'threshold_mi'):
         if info.get(key) is not None:
             info[key] = info[key] * scale
-    for entry in (info.get('precision_thresholds') or {}).values():
-        if entry.get('threshold_value') is not None:
-            entry['threshold_value'] = entry['threshold_value'] * scale
+    for entry in (info.get('coding_precision_by_threshold') or {}).values():
+        if entry.get('threshold_mi') is not None:
+            entry['threshold_mi'] = entry['threshold_mi'] * scale
     return info
 
 

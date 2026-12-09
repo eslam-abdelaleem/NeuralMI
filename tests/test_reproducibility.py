@@ -149,7 +149,7 @@ class TestReproducibilityUnderParallelism:
         # dimensionality() has no mi_estimate; its result is the curve over
         # embedding dimensions and the reading, so compare those.
         r1, r2 = nmi.dimensionality(x, y, n_workers=1, **kw), nmi.dimensionality(x, y, n_workers=2, **kw)
-        for col in ('mi_curve', 'mi_best', 'participation_ratio_singular_mean'):
+        for col in ('mi_running_max', 'best_restart_mi', 'participation_ratio_singular_mean'):
             np.testing.assert_allclose(r2.dataframe[col].to_numpy(), r1.dataframe[col].to_numpy(),
                                        rtol=self.rtol, err_msg=col)
         assert r1.get('dimension_at_most') == r2.get('dimension_at_most')
@@ -159,8 +159,8 @@ class TestReproducibilityUnderParallelism:
         d = rng.normal(size=(300, 4)).astype(np.float32)
         kw = dict(pairwise=True, model=Model(embedding_dim=4, hidden_dim=16),
                   training=_TRAINING, split=_SPLIT, seed=3, show_progress=False)
-        m1 = np.asarray(nmi.mi(d, n_workers=1, **kw).get('mi_matrix'))
-        m2 = np.asarray(nmi.mi(d, n_workers=2, **kw).get('mi_matrix'))
+        m1 = np.asarray(nmi.mi(d, n_workers=1, **kw).get('estimate_matrix'))
+        m2 = np.asarray(nmi.mi(d, n_workers=2, **kw).get('estimate_matrix'))
         np.testing.assert_allclose(np.nan_to_num(m2), np.nan_to_num(m1), rtol=self.rtol)
 
 

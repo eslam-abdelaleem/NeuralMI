@@ -3,8 +3,8 @@
   "conditional": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -49,7 +49,7 @@
      2,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -166,7 +166,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.4413480233311728
     ],
     "dataframe.config_id": [
@@ -223,44 +223,44 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -268,7 +268,7 @@
      1,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "combined",
      "combined",
      "combined",
@@ -284,7 +284,7 @@
      "not_resolved",
      "not_resolved"
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -322,7 +322,7 @@
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -337,7 +337,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -346,49 +346,49 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "random"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -409,13 +409,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      5
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      1
     ]
    }
@@ -423,8 +423,8 @@
   "conditional_windows": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -469,7 +469,7 @@
      2,
      0
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -594,7 +594,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0
     ],
     "dataframe.config_id": [
@@ -650,18 +650,18 @@
   "dimensionality": {
    "columns": {
     "dataframe": [
+     "best_restart_mi",
+     "channel_split_id",
      "config_id",
      "embedding_dim",
      "estimate_mean",
      "estimate_std",
-     "mi_best",
-     "mi_curve",
+     "mi_running_max",
      "n_failed_repeats",
      "n_repeats",
      "n_zero_repeats",
      "participation_ratio_eig_mean",
      "participation_ratio_singular_mean",
-     "split_id",
      "test_mi_mean"
     ],
     "repeats": [
@@ -670,6 +670,8 @@
      "band_train_mi_high",
      "band_train_mi_low",
      "best_epoch",
+     "best_restart_mi",
+     "channel_split_id",
      "config_id",
      "curve_diagnosis",
      "device",
@@ -677,8 +679,7 @@
      "embedding_spectrum",
      "estimate",
      "is_all_negative",
-     "mi_best",
-     "mi_curve",
+     "mi_running_max",
      "n_test_eval_blocks",
      "n_train_eval_blocks",
      "n_windows_built",
@@ -689,7 +690,6 @@
      "repeat_id",
      "retained_window_fraction",
      "saturated_epoch_fraction",
-     "split_id",
      "test_ceiling_fraction",
      "test_eval_rows",
      "test_mi",
@@ -714,14 +714,14 @@
      64.0
     ],
     "0.n_restarts": 4,
-    "0.plateau.0": 0.0009335218288833252,
-    "0.plateau.1": 0.0009142597719866907,
-    "0.plateau.2": 0.001768669581473124,
+    "0.plateau_mi.0": 0.0009335218288833252,
+    "0.plateau_mi.1": 0.0009142597719866907,
+    "0.plateau_mi.2": 0.001768669581473124,
     "0.participation_ratio_eig": 1.3237245988438462,
     "0.participation_ratio_singular": 2.1452077247000823,
     "0.reference_dim": 64,
-    "0.saturation_ratio": 0.95,
-    "0.stopped_early": false
+    "0.plateau_fraction": 0.95,
+    "0.has_stopped_early": false
    },
    "embeddings": {},
    "tables": {
@@ -747,7 +747,7 @@
      2,
      64
     ],
-    "dataframe.mi_best": [
+    "dataframe.best_restart_mi": [
      9.424649267281913e-05,
      0.0007787374431067975,
      0.0009335218288833252,
@@ -758,7 +758,7 @@
      0.0007491564271583944,
      0.001768669581473124
     ],
-    "dataframe.mi_curve": [
+    "dataframe.mi_running_max": [
      9.424649267281913e-05,
      0.0007787374431067975,
      0.0009335218288833252,
@@ -846,7 +846,7 @@
      1.3290955372377977,
      1.9586402700929757
     ],
-    "dataframe.split_id": [
+    "dataframe.channel_split_id": [
      0,
      0,
      0,
@@ -1324,7 +1324,7 @@
      0.0001155723413798074,
      0.00026141362931146915
     ],
-    "repeats.mi_best": [
+    "repeats.best_restart_mi": [
      9.424649267281913e-05,
      9.424649267281913e-05,
      9.424649267281913e-05,
@@ -1362,7 +1362,7 @@
      0.001768669581473124,
      0.001768669581473124
     ],
-    "repeats.mi_curve": [
+    "repeats.mi_running_max": [
      9.424649267281913e-05,
      9.424649267281913e-05,
      9.424649267281913e-05,
@@ -2544,7 +2544,7 @@
       1.1457056226621838e-17
      ]
     ],
-    "repeats.split_id": [
+    "repeats.channel_split_id": [
      0,
      0,
      0,
@@ -7758,8 +7758,8 @@
   "interaction": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_std",
      "mi_w_y_mean",
@@ -7810,7 +7810,7 @@
      2,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_x_y",
      "mi_w_y"
@@ -7960,7 +7960,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      29.33898305084746
     ],
     "dataframe.config_id": [
@@ -8016,8 +8016,8 @@
   "ksg_conditional": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -8038,7 +8038,7 @@
     ]
    },
    "details": {
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -8077,7 +8077,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.1578290966754905
     ],
     "dataframe.config_id": [
@@ -8209,13 +8209,13 @@
   "ksg_transfer": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "i_xypast_yfuture_mean",
-     "i_ypast_yfuture_mean",
+     "mi_both_pasts_target_future_mean",
+     "mi_target_past_target_future_mean",
      "n_failed_repeats",
      "n_repeats",
      "n_zero_repeats"
@@ -8225,16 +8225,16 @@
      "estimate",
      "estimate_raw",
      "failed_term",
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future",
      "repeat_id"
     ]
    },
    "details": {
     "0.n_samples": 898,
-    "0.trainings.component": [
-     "i_xypast_yfuture",
-     "i_ypast_yfuture"
+    "0.trainings.term": [
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future"
     ],
     "0.trainings.device": [
      "cpu",
@@ -8279,16 +8279,16 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.5795362265824022
     ],
     "dataframe.config_id": [
      0
     ],
-    "dataframe.i_xypast_yfuture_mean": [
+    "dataframe.mi_both_pasts_target_future_mean": [
      0.005385217715465905
     ],
-    "dataframe.i_ypast_yfuture_mean": [
+    "dataframe.mi_target_past_target_future_mean": [
      0.023969794376784235
     ],
     "dataframe.estimate_mean": [
@@ -8315,10 +8315,10 @@
     "repeats.failed_term": [
      null
     ],
-    "repeats.i_xypast_yfuture": [
+    "repeats.mi_both_pasts_target_future": [
      0.005385217715465905
     ],
-    "repeats.i_ypast_yfuture": [
+    "repeats.mi_target_past_target_future": [
      0.023969794376784235
     ],
     "repeats.estimate": [
@@ -8712,8 +8712,8 @@
   "lag_conditional": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -8760,7 +8760,7 @@
      2,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -8898,7 +8898,7 @@
      2,
      2
     ],
-    "1.trainings.component": [
+    "1.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -9015,7 +9015,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.4413480233311728,
      5.661971830985916
     ],
@@ -9097,42 +9097,42 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
      "lag",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
      "lag",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
@@ -9184,7 +9184,7 @@
      2,
      2
     ],
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -9216,7 +9216,7 @@
      30,
      30
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -9494,7 +9494,7 @@
      0,
      0
     ],
-    "1.trainings.chunk": [
+    "1.trainings.chunk_id": [
      0,
      0,
      1,
@@ -9526,7 +9526,7 @@
      30,
      30
     ],
-    "1.trainings.gamma": [
+    "1.trainings.n_chunks": [
      1,
      2,
      2,
@@ -9767,7 +9767,7 @@
      0,
      1
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN,
      NaN
     ],
@@ -9787,7 +9787,7 @@
      1,
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0,
      0
     ],
@@ -9799,7 +9799,7 @@
      0,
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "random",
      "random"
     ],
@@ -9807,15 +9807,15 @@
      0,
      1
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false,
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false,
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      [],
      []
     ],
@@ -9827,19 +9827,19 @@
      0,
      1
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false,
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false,
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN,
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN,
      NaN
     ],
@@ -9847,11 +9847,11 @@
      NaN,
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN,
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN,
      NaN
     ],
@@ -9859,7 +9859,7 @@
      NaN,
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6,
      6
     ],
@@ -9887,7 +9887,7 @@
      NaN,
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      6,
      4
     ],
@@ -9895,7 +9895,7 @@
      1.0,
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      0,
      2
     ]
@@ -11009,13 +11009,13 @@
   "named_conditional_transfer_entropy": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "i_xypast_yfuture_mean",
-     "i_ypast_yfuture_mean",
+     "mi_both_pasts_target_future_mean",
+     "mi_target_past_target_future_mean",
      "n_failed_repeats",
      "n_repeats",
      "n_zero_repeats"
@@ -11025,8 +11025,8 @@
      "estimate",
      "estimate_raw",
      "failed_term",
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future",
      "repeat_id"
     ]
    },
@@ -11056,9 +11056,9 @@
      2,
      2
     ],
-    "0.trainings.component": [
-     "i_xypast_yfuture",
-     "i_ypast_yfuture"
+    "0.trainings.term": [
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future"
     ],
     "0.trainings.curve_diagnosis": [
      "not_resolved",
@@ -11181,16 +11181,16 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      7.363636363636364
     ],
     "dataframe.config_id": [
      0
     ],
-    "dataframe.i_xypast_yfuture_mean": [
+    "dataframe.mi_both_pasts_target_future_mean": [
      3.164480775875679e-05
     ],
-    "dataframe.i_ypast_yfuture_mean": [
+    "dataframe.mi_target_past_target_future_mean": [
      2.407757112079321e-05
     ],
     "dataframe.estimate_mean": [
@@ -11217,10 +11217,10 @@
     "repeats.failed_term": [
      null
     ],
-    "repeats.i_xypast_yfuture": [
+    "repeats.mi_both_pasts_target_future": [
      3.164480775875679e-05
     ],
-    "repeats.i_ypast_yfuture": [
+    "repeats.mi_target_past_target_future": [
      2.407757112079321e-05
     ],
     "repeats.estimate": [
@@ -11418,8 +11418,8 @@
   "named_directed_information_rate": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -11464,7 +11464,7 @@
      2,
      1
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -11589,7 +11589,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0116166505324298
     ],
     "dataframe.config_id": [
@@ -11645,8 +11645,8 @@
   "named_instantaneous_exchange": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -11691,7 +11691,7 @@
      2,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -11816,7 +11816,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0239726027397258
     ],
     "dataframe.config_id": [
@@ -12053,8 +12053,8 @@
   "named_interaction_information": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_std",
      "mi_w_y_mean",
@@ -12105,7 +12105,7 @@
      2,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_x_y",
      "mi_w_y"
@@ -12255,7 +12255,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      29.33898305084746
     ],
     "dataframe.config_id": [
@@ -12311,8 +12311,8 @@
   "named_mi_rate": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -12333,7 +12333,7 @@
     ]
    },
    "details": {
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -12380,7 +12380,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0622137207192548
     ],
     "dataframe.config_id": [
@@ -12798,13 +12798,13 @@
   "named_transfer_entropy": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "i_xypast_yfuture_mean",
-     "i_ypast_yfuture_mean",
+     "mi_both_pasts_target_future_mean",
+     "mi_target_past_target_future_mean",
      "n_failed_repeats",
      "n_repeats",
      "n_zero_repeats"
@@ -12814,8 +12814,8 @@
      "estimate",
      "estimate_raw",
      "failed_term",
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future",
      "repeat_id"
     ]
    },
@@ -12845,9 +12845,9 @@
      2,
      0
     ],
-    "0.trainings.component": [
-     "i_xypast_yfuture",
-     "i_ypast_yfuture"
+    "0.trainings.term": [
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future"
     ],
     "0.trainings.curve_diagnosis": [
      "not_resolved",
@@ -12970,16 +12970,16 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0
     ],
     "dataframe.config_id": [
      0
     ],
-    "dataframe.i_xypast_yfuture_mean": [
+    "dataframe.mi_both_pasts_target_future_mean": [
      1.99499875000858e-05
     ],
-    "dataframe.i_ypast_yfuture_mean": [
+    "dataframe.mi_target_past_target_future_mean": [
      0.0
     ],
     "dataframe.estimate_mean": [
@@ -13006,10 +13006,10 @@
     "repeats.failed_term": [
      null
     ],
-    "repeats.i_xypast_yfuture": [
+    "repeats.mi_both_pasts_target_future": [
      1.99499875000858e-05
     ],
-    "repeats.i_ypast_yfuture": [
+    "repeats.mi_target_past_target_future": [
      0.0
     ],
     "repeats.estimate": [
@@ -13027,44 +13027,44 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -13072,7 +13072,7 @@
      1,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "combined",
      "combined",
      "combined",
@@ -13088,7 +13088,7 @@
      "not_resolved",
      "not_resolved"
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -13126,7 +13126,7 @@
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -13141,7 +13141,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -13150,49 +13150,49 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "blocked"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -13213,13 +13213,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      4
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      2
     ]
    }
@@ -13227,8 +13227,8 @@
   "pairwise": {
    "columns": {
     "dataframe": [
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
      "estimate_mean",
      "estimate_std",
@@ -13244,8 +13244,8 @@
      "band_train_mi_high",
      "band_train_mi_low",
      "best_epoch",
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
      "curve_diagnosis",
      "device",
@@ -13275,7 +13275,7 @@
     ]
    },
    "details": {
-    "0.mi_matrix": [
+    "0.estimate_matrix": [
      0.0,
      6.879306034512346e-06,
      0.0,
@@ -13290,12 +13290,12 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.ch_x": [
+    "dataframe.channel_x": [
      0,
      0,
      1
     ],
-    "dataframe.ch_y": [
+    "dataframe.channel_y": [
      1,
      2,
      2
@@ -13370,12 +13370,12 @@
      0,
      0
     ],
-    "repeats.ch_x": [
+    "repeats.channel_x": [
      0,
      0,
      1
     ],
-    "repeats.ch_y": [
+    "repeats.channel_y": [
      1,
      2,
      2
@@ -13537,10 +13537,10 @@
   "pairwise_conditional": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
@@ -13551,8 +13551,8 @@
      "n_zero_repeats"
     ],
     "repeats": [
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
      "estimate",
      "estimate_raw",
@@ -13563,7 +13563,7 @@
     ]
    },
    "details": {
-    "0.mi_matrix": [
+    "0.estimate_matrix": [
      0.0,
      0.0014419025448337876,
      0.0,
@@ -13599,15 +13599,15 @@
      2,
      2
     ],
-    "0.trainings.ch_x": [
+    "0.trainings.channel_x": [
      0,
      0
     ],
-    "0.trainings.ch_y": [
+    "0.trainings.channel_y": [
      1,
      1
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "mi_xw_y",
      "mi_w_y"
     ],
@@ -13724,13 +13724,13 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      2.0486641221374047
     ],
-    "dataframe.ch_x": [
+    "dataframe.channel_x": [
      0
     ],
-    "dataframe.ch_y": [
+    "dataframe.channel_y": [
      1
     ],
     "dataframe.config_id": [
@@ -13760,10 +13760,10 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.ch_x": [
+    "repeats.channel_x": [
      0
     ],
-    "repeats.ch_y": [
+    "repeats.channel_y": [
      1
     ],
     "repeats.config_id": [
@@ -13792,49 +13792,49 @@
   "pairwise_rigorous": {
    "columns": {
     "dataframe": [
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "ch_x",
-     "ch_y",
-     "chunking_mode",
+     "channel_x",
+     "channel_y",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
-    "0.mi_matrix": [
+    "0.estimate_matrix": [
      0.0,
      NaN,
      0.0,
@@ -13894,7 +13894,7 @@
      2,
      2
     ],
-    "0.trainings.ch_x": [
+    "0.trainings.channel_x": [
      0,
      0,
      0,
@@ -13902,7 +13902,7 @@
      0,
      0
     ],
-    "0.trainings.ch_y": [
+    "0.trainings.channel_y": [
      1,
      1,
      1,
@@ -13910,7 +13910,7 @@
      1,
      1
     ],
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -13942,7 +13942,7 @@
      30,
      30
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -14175,16 +14175,16 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.ch_x": [
+    "dataframe.channel_x": [
      0
     ],
-    "dataframe.ch_y": [
+    "dataframe.channel_y": [
      1
     ],
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -14199,7 +14199,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -14208,55 +14208,55 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.ch_x": [
+    "repeats.channel_x": [
      0
     ],
-    "repeats.ch_y": [
+    "repeats.channel_y": [
      1
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "random"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -14277,13 +14277,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      5
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      1
     ]
    }
@@ -14291,8 +14291,8 @@
   "pairwise_x_and_y": {
    "columns": {
     "dataframe": [
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
      "estimate_mean",
      "estimate_std",
@@ -14308,8 +14308,8 @@
      "band_train_mi_high",
      "band_train_mi_low",
      "best_epoch",
-     "ch_x",
-     "ch_y",
+     "channel_x",
+     "channel_y",
      "config_id",
      "curve_diagnosis",
      "device",
@@ -14339,7 +14339,7 @@
     ]
    },
    "details": {
-    "0.mi_matrix": [
+    "0.estimate_matrix": [
      0.014046854991870758,
      0.0,
      0.0,
@@ -14354,7 +14354,7 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.ch_x": [
+    "dataframe.channel_x": [
      0,
      0,
      1,
@@ -14362,7 +14362,7 @@
      2,
      2
     ],
-    "dataframe.ch_y": [
+    "dataframe.channel_y": [
      0,
      1,
      0,
@@ -14482,7 +14482,7 @@
      0,
      0
     ],
-    "repeats.ch_x": [
+    "repeats.channel_x": [
      0,
      0,
      1,
@@ -14490,7 +14490,7 @@
      2,
      2
     ],
-    "repeats.ch_y": [
+    "repeats.channel_y": [
      0,
      1,
      0,
@@ -14758,30 +14758,30 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "corruption_level",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
      "n_failed_repeats",
      "n_repeats",
-     "n_zero_repeats",
-     "tau"
+     "n_zero_repeats"
     ],
     "repeats": [
      "config_id",
+     "corruption_level",
      "estimate",
-     "estimate_raw",
-     "tau"
+     "estimate_raw"
     ]
    },
    "details": {
     "0.baseline_mi": 0.009002947807366306,
     "0.coding_precision": null,
-    "0.corrupt_target": "x",
+    "0.corrupted_signal": "x",
     "0.corruption_method": "rounding",
-    "0.precision_thresholds.0.9.coding_precision": null,
-    "0.precision_thresholds.0.9.threshold_value": 0.008102653026629677,
-    "0.threshold_ratio": 0.9,
-    "0.threshold_value": 0.008102653026629677
+    "0.coding_precision_by_threshold.0.9.coding_precision": null,
+    "0.coding_precision_by_threshold.0.9.threshold_mi": 0.008102653026629677,
+    "0.threshold_fraction": 0.9,
+    "0.threshold_mi": 0.008102653026629677
    },
    "embeddings": {},
    "tables": {
@@ -14820,7 +14820,7 @@
      0,
      0
     ],
-    "dataframe.tau": [
+    "dataframe.corruption_level": [
      0.0,
      0.5,
      1.0
@@ -14840,7 +14840,7 @@
      0.009121271871159919,
      0.009007075390987013
     ],
-    "repeats.tau": [
+    "repeats.corruption_level": [
      0.0,
      0.5,
      1.0
@@ -14851,40 +14851,40 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "corruption_level",
      "embedding_dim",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
      "n_failed_repeats",
      "n_repeats",
-     "n_zero_repeats",
-     "tau"
+     "n_zero_repeats"
     ],
     "repeats": [
      "config_id",
+     "corruption_level",
      "embedding_dim",
      "estimate",
-     "estimate_raw",
-     "tau"
+     "estimate_raw"
     ]
    },
    "details": {
     "0.baseline_mi": 0.009002947807366306,
     "0.coding_precision": null,
-    "0.corrupt_target": "x",
+    "0.corrupted_signal": "x",
     "0.corruption_method": "rounding",
-    "0.precision_thresholds.0.9.coding_precision": null,
-    "0.precision_thresholds.0.9.threshold_value": 0.008102653026629677,
-    "0.threshold_ratio": 0.9,
-    "0.threshold_value": 0.008102653026629677,
+    "0.coding_precision_by_threshold.0.9.coding_precision": null,
+    "0.coding_precision_by_threshold.0.9.threshold_mi": 0.008102653026629677,
+    "0.threshold_fraction": 0.9,
+    "0.threshold_mi": 0.008102653026629677,
     "1.baseline_mi": 0.014541477095752195,
     "1.coding_precision": null,
-    "1.corrupt_target": "x",
+    "1.corrupted_signal": "x",
     "1.corruption_method": "rounding",
-    "1.precision_thresholds.0.9.coding_precision": null,
-    "1.precision_thresholds.0.9.threshold_value": 0.013087329386176976,
-    "1.threshold_ratio": 0.9,
-    "1.threshold_value": 0.013087329386176976
+    "1.coding_precision_by_threshold.0.9.coding_precision": null,
+    "1.coding_precision_by_threshold.0.9.threshold_mi": 0.013087329386176976,
+    "1.threshold_fraction": 0.9,
+    "1.threshold_mi": 0.013087329386176976
    },
    "embeddings": {},
    "tables": {
@@ -14936,7 +14936,7 @@
      0,
      0
     ],
-    "dataframe.tau": [
+    "dataframe.corruption_level": [
      0.0,
      0.5,
      0.0,
@@ -14966,7 +14966,7 @@
      0.014541477095752195,
      0.014462365076355304
     ],
-    "repeats.tau": [
+    "repeats.corruption_level": [
      0.0,
      0.5,
      0.0,
@@ -14978,40 +14978,40 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
@@ -15063,7 +15063,7 @@
      2,
      2
     ],
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -15095,7 +15095,7 @@
      30,
      30
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -15331,7 +15331,7 @@
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -15346,7 +15346,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -15355,49 +15355,49 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "random"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -15418,13 +15418,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      6
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      0
     ]
    }
@@ -15433,40 +15433,40 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
@@ -15518,7 +15518,7 @@
      2,
      2
     ],
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -15550,7 +15550,7 @@
      8,
      8
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -15802,7 +15802,7 @@
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -15817,7 +15817,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -15826,49 +15826,49 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "blocked"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -15889,13 +15889,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      6
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      0
     ]
    }
@@ -16624,13 +16624,13 @@
   "transfer": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
      "config_id",
+     "error_amplification",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "i_xypast_yfuture_mean",
-     "i_ypast_yfuture_mean",
+     "mi_both_pasts_target_future_mean",
+     "mi_target_past_target_future_mean",
      "n_failed_repeats",
      "n_repeats",
      "n_zero_repeats"
@@ -16640,8 +16640,8 @@
      "estimate",
      "estimate_raw",
      "failed_term",
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future",
      "repeat_id"
     ]
    },
@@ -16671,9 +16671,9 @@
      2,
      0
     ],
-    "0.trainings.component": [
-     "i_xypast_yfuture",
-     "i_ypast_yfuture"
+    "0.trainings.term": [
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future"
     ],
     "0.trainings.curve_diagnosis": [
      "not_resolved",
@@ -16796,16 +16796,16 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      1.0
     ],
     "dataframe.config_id": [
      0
     ],
-    "dataframe.i_xypast_yfuture_mean": [
+    "dataframe.mi_both_pasts_target_future_mean": [
      1.99499875000858e-05
     ],
-    "dataframe.i_ypast_yfuture_mean": [
+    "dataframe.mi_target_past_target_future_mean": [
      0.0
     ],
     "dataframe.estimate_mean": [
@@ -16832,10 +16832,10 @@
     "repeats.failed_term": [
      null
     ],
-    "repeats.i_xypast_yfuture": [
+    "repeats.mi_both_pasts_target_future": [
      1.99499875000858e-05
     ],
-    "repeats.i_ypast_yfuture": [
+    "repeats.mi_target_past_target_future": [
      0.0
     ],
     "repeats.estimate": [
@@ -16852,36 +16852,36 @@
   "transfer_both_directions_and_w": {
    "columns": {
     "dataframe": [
-     "amplification_factor",
-     "amplification_factor_yx",
      "config_id",
      "directionality_index_mean",
+     "error_amplification",
+     "error_amplification_reverse",
      "estimate_mean",
      "estimate_raw_mean",
+     "estimate_reverse_mean",
      "estimate_std",
-     "i_xpast_xfuture_mean",
-     "i_xypast_yfuture_mean",
-     "i_ypast_yfuture_mean",
-     "i_yxpast_xfuture_mean",
+     "mi_both_pasts_source_future_mean",
+     "mi_both_pasts_target_future_mean",
+     "mi_source_past_source_future_mean",
+     "mi_target_past_target_future_mean",
      "n_failed_repeats",
      "n_failed_repeats_reverse",
      "n_repeats",
-     "n_zero_repeats",
-     "te_yx_mean"
+     "n_zero_repeats"
     ],
     "repeats": [
      "config_id",
      "directionality_index",
      "estimate",
      "estimate_raw",
+     "estimate_reverse",
+     "estimate_reverse_raw",
      "failed_term",
-     "i_xpast_xfuture",
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
-     "i_yxpast_xfuture",
-     "repeat_id",
-     "te_yx",
-     "te_yx_raw"
+     "mi_both_pasts_source_future",
+     "mi_both_pasts_target_future",
+     "mi_source_past_source_future",
+     "mi_target_past_target_future",
+     "repeat_id"
     ]
    },
    "details": {
@@ -16922,11 +16922,11 @@
      0,
      0
     ],
-    "0.trainings.component": [
-     "i_xypast_yfuture",
-     "i_ypast_yfuture",
-     "i_yxpast_xfuture",
-     "i_xpast_xfuture"
+    "0.trainings.term": [
+     "mi_both_pasts_target_future",
+     "mi_target_past_target_future",
+     "mi_both_pasts_source_future",
+     "mi_source_past_source_future"
     ],
     "0.trainings.curve_diagnosis": [
      "not_resolved",
@@ -17117,10 +17117,10 @@
    },
    "embeddings": {},
    "tables": {
-    "dataframe.amplification_factor": [
+    "dataframe.error_amplification": [
      3.0
     ],
-    "dataframe.amplification_factor_yx": [
+    "dataframe.error_amplification_reverse": [
      NaN
     ],
     "dataframe.config_id": [
@@ -17129,16 +17129,16 @@
     "dataframe.directionality_index_mean": [
      1.0
     ],
-    "dataframe.i_xpast_xfuture_mean": [
+    "dataframe.mi_source_past_source_future_mean": [
      0.0
     ],
-    "dataframe.i_xypast_yfuture_mean": [
+    "dataframe.mi_both_pasts_target_future_mean": [
      6.879306034512345e-05
     ],
-    "dataframe.i_ypast_yfuture_mean": [
+    "dataframe.mi_target_past_target_future_mean": [
      3.439653017256172e-05
     ],
-    "dataframe.i_yxpast_xfuture_mean": [
+    "dataframe.mi_both_pasts_source_future_mean": [
      0.0
     ],
     "dataframe.estimate_mean": [
@@ -17162,7 +17162,7 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "dataframe.te_yx_mean": [
+    "dataframe.estimate_reverse_mean": [
      0.0
     ],
     "repeats.config_id": [
@@ -17174,16 +17174,16 @@
     "repeats.failed_term": [
      null
     ],
-    "repeats.i_xpast_xfuture": [
+    "repeats.mi_source_past_source_future": [
      0.0
     ],
-    "repeats.i_xypast_yfuture": [
+    "repeats.mi_both_pasts_target_future": [
      6.879306034512345e-05
     ],
-    "repeats.i_ypast_yfuture": [
+    "repeats.mi_target_past_target_future": [
      3.439653017256172e-05
     ],
-    "repeats.i_yxpast_xfuture": [
+    "repeats.mi_both_pasts_source_future": [
      0.0
     ],
     "repeats.estimate": [
@@ -17195,10 +17195,10 @@
     "repeats.repeat_id": [
      0
     ],
-    "repeats.te_yx": [
+    "repeats.estimate_reverse": [
      0.0
     ],
-    "repeats.te_yx_raw": [
+    "repeats.estimate_reverse_raw": [
      0.0
     ]
    }
@@ -17207,44 +17207,44 @@
    "columns": {
     "dataframe": [
      "config_id",
+     "estimate_error",
      "estimate_mean",
      "estimate_raw_mean",
      "estimate_std",
-     "mi_error",
      "n_failed_repeats",
-     "n_reliable",
+     "n_reliable_repeats",
      "n_repeats",
      "n_zero_repeats"
     ],
     "repeats": [
-     "chunking_mode",
+     "chunk_method",
      "config_id",
-     "enough_gamma_points",
      "estimate",
+     "estimate_error",
+     "estimate_prediction_error",
      "estimate_raw",
-     "fit_quality_warning",
-     "gammas_used",
+     "has_enough_fit_points",
+     "has_high_leverage",
+     "has_large_residual",
+     "is_linear",
      "is_reliable",
-     "leverage_warning",
-     "linear_region_found",
-     "loo_intercept_shift",
-     "max_abs_residual",
-     "mi_error",
-     "mi_error_pred",
-     "n_tasks_created",
+     "leverage",
+     "max_residual",
+     "n_chunks_used",
+     "n_tasks",
+     "n_unresolved_chunks",
      "n_windows_built",
      "n_windows_retained",
+     "n_zero_chunks",
      "r_squared",
      "repeat_id",
      "retained_window_fraction",
      "saturated_gammas",
-     "slope",
-     "unresolved_rungs",
-     "zero_rungs"
+     "slope"
     ]
    },
    "details": {
-    "0.trainings.chunk": [
+    "0.trainings.chunk_id": [
      0,
      0,
      1,
@@ -17252,7 +17252,7 @@
      1,
      2
     ],
-    "0.trainings.component": [
+    "0.trainings.term": [
      "combined",
      "combined",
      "combined",
@@ -17268,7 +17268,7 @@
      "not_resolved",
      "not_resolved"
     ],
-    "0.trainings.gamma": [
+    "0.trainings.n_chunks": [
      1,
      2,
      2,
@@ -17306,7 +17306,7 @@
     "dataframe.config_id": [
      0
     ],
-    "dataframe.mi_error": [
+    "dataframe.estimate_error": [
      NaN
     ],
     "dataframe.estimate_mean": [
@@ -17321,7 +17321,7 @@
     "dataframe.n_failed_repeats": [
      1
     ],
-    "dataframe.n_reliable": [
+    "dataframe.n_reliable_repeats": [
      0
     ],
     "dataframe.n_repeats": [
@@ -17330,49 +17330,49 @@
     "dataframe.n_zero_repeats": [
      0
     ],
-    "repeats.chunking_mode": [
+    "repeats.chunk_method": [
      "blocked"
     ],
     "repeats.config_id": [
      0
     ],
-    "repeats.enough_gamma_points": [
+    "repeats.has_enough_fit_points": [
      false
     ],
-    "repeats.fit_quality_warning": [
+    "repeats.has_large_residual": [
      false
     ],
-    "repeats.gammas_used": [
+    "repeats.n_chunks_used": [
      []
     ],
     "repeats.is_reliable": [
      false
     ],
-    "repeats.leverage_warning": [
+    "repeats.has_high_leverage": [
      false
     ],
-    "repeats.linear_region_found": [
+    "repeats.is_linear": [
      false
     ],
-    "repeats.loo_intercept_shift": [
+    "repeats.leverage": [
      NaN
     ],
-    "repeats.max_abs_residual": [
+    "repeats.max_residual": [
      NaN
     ],
     "repeats.estimate": [
      NaN
     ],
-    "repeats.mi_error": [
+    "repeats.estimate_error": [
      NaN
     ],
-    "repeats.mi_error_pred": [
+    "repeats.estimate_prediction_error": [
      NaN
     ],
     "repeats.estimate_raw": [
      NaN
     ],
-    "repeats.n_tasks_created": [
+    "repeats.n_tasks": [
      6
     ],
     "repeats.n_windows_built": [
@@ -17393,13 +17393,13 @@
     "repeats.slope": [
      NaN
     ],
-    "repeats.unresolved_rungs": [
+    "repeats.n_unresolved_chunks": [
      4
     ],
     "repeats.retained_window_fraction": [
      1.0
     ],
-    "repeats.zero_rungs": [
+    "repeats.n_zero_chunks": [
      2
     ]
    }

@@ -84,7 +84,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     # A fixed fit of the ladder, so that the test checks how run() reports it and trains nothing.
     with patch('neural_mi.analysis.estimate.run_tasks', side_effect=lambda tasks, **kw: [{'train_mi': 2.0}] * len(tasks)), \
             patch('neural_mi.analysis.estimate.fit_ladders') as mock_fits:
-        mock_fits.return_value = [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05, 'is_reliable': True,
+        mock_fits.return_value = [{'mi_corrected': 2.5, 'estimate_error': 0.1, 'slope': -0.05, 'is_reliable': True,
                                    'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
 
         result = nmi.mi(x_data, y_data, rigorous=True, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
@@ -93,7 +93,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
     assert result.estimate == 2.5
     assert isinstance(result.dataframe, pd.DataFrame)
     # One repeat: the fit's own half-width is reported with the estimate.
-    assert result.get('mi_error') == 0.1
+    assert result.get('estimate_error') == 0.1
     assert result.repeats['slope'].iloc[0] == -0.05
     assert 'trainings' in result.details[0]
 
@@ -109,9 +109,9 @@ def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_dat
     assert isinstance(result, Results)
     assert isinstance(result.dataframe, pd.DataFrame)
     df = result.dataframe
-    assert sorted(set(df['split_id'])) == [0, 1]
+    assert sorted(set(df['channel_split_id'])) == [0, 1]
     assert sorted(set(df['embedding_dim'])) == [1, 2, 4]
-    assert {'mi_best', 'mi_curve', 'participation_ratio_eig_mean', 'participation_ratio_singular_mean'} <= set(df.columns)
+    assert {'best_restart_mi', 'mi_running_max', 'participation_ratio_eig_mean', 'participation_ratio_singular_mean'} <= set(df.columns)
     # Many rows, so no single estimate.
     assert result.estimate is None
     assert len(result.repeats) == 6
@@ -119,7 +119,7 @@ def test_run_dimensionality_mode_returns_results_with_dataframe(raw_gaussian_dat
     assert set(details['dimension_at_most_per_split']) == {0, 1}
     assert details['reference_dim'] == 4
     # The halves of these X channels are independent, so there may be no reading.
-    assert 'dimension_at_most' in details and 'plateau' in details
+    assert 'dimension_at_most' in details and 'plateau_mi' in details
 
 def test_run_with_continuous_processor_returns_results(raw_gaussian_data):
     """
@@ -171,15 +171,15 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
 
     # Mock the return value of the precision engine
     mock_precision.return_value = {
-        'samples': [{'tau': 0.0, 'mi': 2.0}, {'tau': 1.0, 'mi': 0.5}],
-        'dataframe': pd.DataFrame([{'tau': 0.0, 'train_mi': 2.0}, {'tau': 1.0, 'train_mi': 0.5}]),
+        'samples': [{'corruption_level': 0.0, 'mi': 2.0}, {'corruption_level': 1.0, 'mi': 0.5}],
+        'dataframe': pd.DataFrame([{'corruption_level': 0.0, 'train_mi': 2.0}, {'corruption_level': 1.0, 'train_mi': 0.5}]),
         'details': {
             'baseline_mi': 2.0,
             'coding_precision': 1.0,
-            'threshold_ratio': 0.9,
-            'threshold_value': 1.8,
+            'threshold_fraction': 0.9,
+            'threshold_mi': 1.8,
             'corruption_method': 'rounding',
-            'corrupt_target': 'x'
+            'corrupted_signal': 'x'
         }
     }
 
@@ -198,7 +198,7 @@ def test_run_precision_mode_returns_results_with_dataframe_and_estimate(mock_pre
     # One row per tau, so there is no single estimate; the baseline and the
     # threshold tau are read from details.
     assert result.estimate is None
-    assert list(result.dataframe['tau']) == [0.0, 1.0]
+    assert list(result.dataframe['corruption_level']) == [0.0, 1.0]
     assert result.get('baseline_mi') == 2.0
     assert result.get('coding_precision') == 1.0
 
@@ -232,7 +232,7 @@ def test_rigorous_mode_with_spike_data():
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty
-    assert results.get('mi_error') is not None
+    assert results.get('estimate_error') is not None
     assert 'trainings' in results.details[0]
 
 

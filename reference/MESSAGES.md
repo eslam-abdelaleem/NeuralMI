@@ -113,7 +113,7 @@ over several repeats before drawing a conclusion.
 
 **`... estimate is negative (...). The quantity cannot be negative`**
 The quantity is reported as 0 with its measured value kept in `estimate_raw` (or
-`te_yx_raw`). The joint term came out below the term that it contains, although
+`estimate_reverse_raw`). The joint term came out below the term that it contains, although
 the true values cannot be in that order. A high amplification factor means that
 the two terms are close and that the noise of the components flipped their order
 around a true value near zero. Without more repeats
@@ -169,7 +169,7 @@ The rigorous fit extrapolated below zero. The value is reported as 0 with the
 extrapolated value kept as `estimate_raw`. The interval in the message usually includes
 zero, so the quantity is not resolved at this sample size.
 
-**`The components of ... (...) are in an impossible order`**
+**`The terms of ... (...) are in an impossible order`**
 A negative interaction information is a valid result, because the quantity is
 signed ([THEORY.md](THEORY.md#interaction-information)). Its joint term
 $I(X,W;Y)$ contains both $I(X;Y)$ and $I(W;Y)$, but here it came out below one of
@@ -301,7 +301,7 @@ enters as 0.
 An epoch whose evaluation produced NaN is skipped for early stopping. `Training(max_nan_epochs=...)` such epochs in a row stop the training of the network with `TrainingError`. The usual causes are a learning rate that is too high or a degenerate batch.
 
 **`... failed to train. ... Its result records train_mi as NaN`**
-The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed_repeats` and leaves it out of the mean. A ladder leaves its rung out and counts it in `zero_rungs`.
+The training of a network stopped with `TrainingError`. The call records the network as failed and goes on with its other networks. The warning names the network by the labels that tell it apart within the call, such as its values of the grid and its repeat, and gives the cause. Its category is `nmi.TrainingFailedWarning`. Each failed network gets a warning of its own, also when two networks differ only in the numbers of their labels. The result of the network has `train_mi` NaN and the message of the error in `training_error`. A summary over repeats counts the network in `n_failed_repeats` and leaves it out of the mean. A ladder leaves its rung out and counts it in `n_zero_chunks`.
 
 **`MI evaluation returned NaN`**, **`Score matrix contains NaN values during evaluation`**
 The critic became numerically unstable. Check `learning_rate`, `batch_size` and
@@ -404,14 +404,14 @@ straight. Use a smaller `n_chunks` or more data.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which this message fires.
 
 **`... of ... rungs of the gamma ladder produced nothing`**
-Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `zero_rungs` column of `repeats`. The message gives the count at each $\gamma$.
+Either the networks behind those rungs learned nothing that generalises (the rung is 0), or a network behind a rung failed to train or a term of a difference failed on its chunk (the rung is NaN, as in the [Amplification](#amplification) entry on repeats left out). Otherwise a rung of a difference quantity keeps its signed measured value, even a negative one. The fit leaves these rungs out like failed chunks and counts them in the `n_zero_chunks` column of `repeats`. The message gives the count at each $\gamma$.
 
 **`... of ... rungs of the gamma ladder did not resolve`**
 The held-out curves of the networks behind those rungs do not rise clearly above
 their own noise (the entry on such curves above), so their values say nothing
 about the dependence. If they entered the fit, they would pass its checks,
 because noise hides curvature. The fit therefore leaves them out and counts them
-in the `unresolved_rungs` column of `repeats`. A rung of a difference quantity is
+in the `n_unresolved_chunks` column of `repeats`. A rung of a difference quantity is
 left out when its joint term does not resolve. The joint term contains every
 variable that the other terms contain, while a smaller term can come out as
 nothing because it is zero. The message gives the count at each $\gamma$.
@@ -438,7 +438,7 @@ The fit draws its line through the rungs of the values of gamma that it keeps af
 **`...the fit is unreliable. No linear region was found`**
 Enough rungs remain, but they never met the curvature criterion. The fit uses them without the linearity that it assumes, so its intercept cannot be trusted.
 
-**`...fit diagnostics triggered: leverage_warning=...`**
+**`...fit diagnostics triggered: has_high_leverage=...`**
 Leaving out the rungs at $\gamma = 1$ moves the intercept by more than `warn_leverage_above`, because the extrapolation depends heavily on the point from the full data. `is_reliable` is `False`.
 
 ---
@@ -786,7 +786,7 @@ The lag is taken as a number of samples. With a `sample_rate`, as in `nmi.Contin
 **`MI never dropped below ...% of baseline`**
 No coding precision can be reported, because the MI never fell below the threshold at the levels of `corruption_levels`. Extend `corruption_levels` upward.
 
-**`coding_precision(): MI goes negative from tau=... onward`**
+**`coding_precision(): MI goes negative from corruption_level=... onward`**
 Beyond its threshold, the function evaluates a critic trained on clean data on
 corrupted inputs. On these inputs the bound has no lower limit. The depth of the
 fall measures how badly the bound has broken down. The message reports it as a

@@ -96,7 +96,7 @@ MODES: Dict[str, Mode] = {
     # One configuration shows the training curve of each repeat. Several configurations show the best of them in
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
     'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='sweep'),
-    'precision': Mode(produce_precision, analysis='precision', function='coding_precision', axis=('tau',),
+    'precision': Mode(produce_precision, analysis='precision', function='coding_precision', axis=('corruption_level',),
                       settings={**_WORKERS, 'corruption_levels': {'type': list, 'required': True},
                                 # corrupted_signal: 'x' corrupts only X, 'y' only Y, 'both' corrupts both
                                 # simultaneously (useful for measuring shared spike-timing precision).
@@ -106,12 +106,12 @@ MODES: Dict[str, Mode] = {
                                 'threshold_fraction': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('ch_x', 'ch_y'),
+    'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('channel_x', 'channel_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
     'dimensionality': Mode(_dimensionality, analysis='dimensionality', function='dimensionality',
-                           axis=('split_id', 'embedding_dim'),
+                           axis=('channel_split_id', 'embedding_dim'),
                            settings={
                                **_WORKERS,
                                # The embedding dimensions to fit. 'auto' (or None) chooses them from the

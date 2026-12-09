@@ -41,9 +41,9 @@ def animate_training(
     embedding_labels: Optional[Union[np.ndarray, Dict[str, np.ndarray]]] = None,
     config_id: Optional[int] = None,
     repeat_id=None,
-    ch_x=None,
-    ch_y=None,
-    split_id=None,
+    channel_x=None,
+    channel_y=None,
+    channel_split_id=None,
     embedding_dim=None,
     **kwargs,
 ) -> manim.FuncAnimation:
@@ -60,7 +60,7 @@ def animate_training(
 
         - ``'test_mi_history'``: always required (drives the MI panel).
         - ``'train_mi_history'``: overlaid on the MI panel when present.
-        - ``'spectral_metrics_history'``: drives the spectral-metrics panel.
+        - ``'embedding_spectrum_history'``: drives the spectral-metrics panel.
         - ``'embedding_history_x'``: drives the embedding panel, which shows
           the embeddings of X (populated when ``track_embeddings != False``).
 
@@ -103,9 +103,9 @@ def animate_training(
     config_id, repeat_id : optional
         The configuration and repeat of the network to animate, needed only
         when the result holds more than one.
-    ch_x, ch_y, split_id, embedding_dim : optional
-        The axis values that pick the network of a pair of channels (``ch_x``
-        and ``ch_y``) and of ``dimensionality()`` (``split_id`` and
+    channel_x, channel_y, channel_split_id, embedding_dim : optional
+        The axis values that pick the network of a pair of channels (``channel_x``
+        and ``channel_y``) and of ``dimensionality()`` (``channel_split_id`` and
         ``embedding_dim``). A call that matches more than one network is
         refused and names the keys to pass.
     **kwargs
@@ -123,7 +123,7 @@ def animate_training(
     >>> anim = result.animate(output_path='training.gif', fps=8)
 
     >>> # One network of a dimensionality curve
-    >>> anim = result.animate(split_id=0, embedding_dim=4, repeat_id=0)
+    >>> anim = result.animate(channel_split_id=0, embedding_dim=4, repeat_id=0)
 
     >>> # With embedding labels
     >>> anim = result.animate(
@@ -131,7 +131,7 @@ def animate_training(
     ...     reduction='umap',
     ... )
     """
-    axis = {k: v for k, v in dict(ch_x=ch_x, ch_y=ch_y, split_id=split_id,
+    axis = {k: v for k, v in dict(channel_x=channel_x, channel_y=channel_y, channel_split_id=channel_split_id,
                                    embedding_dim=embedding_dim).items() if v is not None}
     # The result names the axes that pick a network in its view (Results._one_network).
     details = result._one_network(config_id, repeat_id, what="animate()", **axis)
@@ -139,7 +139,7 @@ def animate_training(
     # ---- collect history arrays ----
     test_history = list(details.get('test_mi_history', []))
     train_history = list(details.get('train_mi_history', []))
-    spectral_history = list(details.get('spectral_metrics_history', []))
+    spectral_history = list(details.get('embedding_spectrum_history', []))
     embed_history_x = list(details.get('embedding_history_x', []))
     best_epoch = details.get('best_epoch')
 
@@ -404,7 +404,7 @@ def animate_training(
 def _auto_panels(details: dict) -> List[str]:
     """Infer which panels to include from result.details keys."""
     panels = ['mi']
-    spectral = details.get('spectral_metrics_history', [])
+    spectral = details.get('embedding_spectrum_history', [])
     if spectral:
         first = spectral[0]
         if 'embedding_spectrum' in first:

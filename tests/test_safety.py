@@ -363,8 +363,8 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
     result = nmi.transfer_entropy(source=x, target=y, history_window=20, future_window=1,
                                   split=nmi.Split(split_method='blocked'), training=Training(max_epochs=2, patience=2),
                                   n_workers=1, show_progress=False, seed=0)
-    trainings = result.details[0]['trainings'].set_index('component')
-    for component in ('i_xypast_yfuture', 'i_ypast_yfuture'):
+    trainings = result.details[0]['trainings'].set_index('term')
+    for component in ('mi_both_pasts_target_future', 'mi_target_past_target_future'):
         assert component in trainings.index, f"Missing the {component} network"
         for key in ('test_eval_rows', 'test_mi_ceiling', 'test_ceiling_fraction'):
             assert trainings.loc[component, key] is not None, (component, key)

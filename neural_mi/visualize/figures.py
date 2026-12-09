@@ -32,21 +32,21 @@ def _finite(value) -> bool:
 def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
     """The checks that set ``is_reliable=False`` on this fit.
 
-    These are the four that decide it. ``fit_quality_warning`` and R² are
+    These are the four that decide it. ``has_large_residual`` and R² are
     reported beside the fit and decide nothing, so they are not reasons.
     """
     reasons = []
-    if fit.get('enough_gamma_points') is False:
-        left_out = [f"{int(n)} {what}" for n, what in ((fit.get('zero_rungs'), 'produced nothing'),
-                                                       (fit.get('unresolved_rungs'), 'did not resolve'))
+    if fit.get('has_enough_fit_points') is False:
+        left_out = [f"{int(n)} {what}" for n, what in ((fit.get('n_zero_chunks'), 'produced nothing'),
+                                                       (fit.get('n_unresolved_chunks'), 'did not resolve'))
                     if _finite(n) and n]
-        reasons.append("too few gamma points (enough_gamma_points=False"
+        reasons.append("too few gamma points (has_enough_fit_points=False"
                        + (f"; rungs left out: {', '.join(left_out)}" if left_out else "") + ")")
-    if fit.get('linear_region_found') is False:
-        reasons.append("no linear region found (linear_region_found=False)")
-    if fit.get('leverage_warning'):
-        shift = fit.get('loo_intercept_shift')
-        reasons.append("gamma=1 leverage (leverage_warning=True, LOO shift"
+    if fit.get('is_linear') is False:
+        reasons.append("no linear region found (is_linear=False)")
+    if fit.get('has_high_leverage'):
+        shift = fit.get('leverage')
+        reasons.append("gamma=1 leverage (has_high_leverage=True, LOO shift"
                        + (f"={shift:.3f}" if _finite(shift) else "") + ")")
     saturated = fit.get('saturated_gammas')
     if saturated is not None and len(saturated):
@@ -70,8 +70,8 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
     fit['mi_corrected'] = fit['estimate_raw'] if _finite(fit.get('estimate_raw')) else fit.get('estimate')
     rid = fit.get('repeat_id', 0)
     ladder = trainings[trainings['repeat_id'] == rid] if 'repeat_id' in trainings.columns else trainings
-    if 'component' in ladder.columns:
-        ladder = ladder[ladder['component'] == 'combined']
+    if 'term' in ladder.columns:
+        ladder = ladder[ladder['term'] == 'combined']
     return ladder, fit
 
 
@@ -130,7 +130,7 @@ def _draw_training(result: 'Results', ax, panel):
 def _fit_errors(result: 'Results', frame) -> bool:
     """Whether ``frame``, the rows of one configuration, holds the half-width of the fit of each value of its
     axis: the call asked for the rigorous correction, and each value has one repeat."""
-    return result._is_rigorous() and 'mi_error' in frame and frame['mi_error'].notna().any()
+    return result._is_rigorous() and 'estimate_error' in frame and frame['estimate_error'].notna().any()
 
 
 def _draw_axis_curve(result: 'Results', ax, panel):
@@ -139,7 +139,7 @@ def _draw_axis_curve(result: 'Results', ax, panel):
     otherwise."""
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
     _plot.plot_sweep_curve(frame, param_col=result.view['axis'][0],
-                           std_col='mi_error' if _fit_errors(result, frame) else 'estimate_std',
+                           std_col='estimate_error' if _fit_errors(result, frame) else 'estimate_std',
                            units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
     return ax, True
 
@@ -206,9 +206,9 @@ def _draw_directions(result: 'Results', ax, panel):
     row = panel.row
     r = row.iloc[0]
     labels, values = [quantity['symbol']], [r['estimate_mean']]
-    if 'te_yx_mean' in row.columns:
+    if 'estimate_reverse_mean' in row.columns:
         labels.append('TE(target→source)')
-        values.append(r['te_yx_mean'])
+        values.append(r['estimate_reverse_mean'])
     title = quantity['title']
     if 'directionality_index_mean' in row.columns:
         di = r['directionality_index_mean']
@@ -222,14 +222,14 @@ def _draw_directions(result: 'Results', ax, panel):
 def _draw_precision(result: 'Results', ax, panel):
     """The MI against the corruption level, with the threshold and precision τ."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
-    df = panel.row.sort_values('tau')
-    ax.plot(df['tau'], df['estimate_mean'], 'o-', color='steelblue', linewidth=2,
+    df = panel.row.sort_values('corruption_level')
+    ax.plot(df['corruption_level'], df['estimate_mean'], 'o-', color='steelblue', linewidth=2,
             markersize=5, label='MI vs corruption')
     if 'estimate_std' in df.columns and df['estimate_std'].notna().any():
-        ax.fill_between(df['tau'], df['estimate_mean'] - df['estimate_std'].fillna(0),
+        ax.fill_between(df['corruption_level'], df['estimate_mean'] - df['estimate_std'].fillna(0),
                         df['estimate_mean'] + df['estimate_std'].fillna(0),
                         alpha=0.2, color='steelblue')
-    threshold = entry.get('threshold_value')
+    threshold = entry.get('threshold_mi')
     tau_star = entry.get('coding_precision')
     baseline = entry.get('baseline_mi')
     if threshold is not None:
@@ -240,7 +240,7 @@ def _draw_precision(result: 'Results', ax, panel):
                    label=f'Coding precision τ = {tau_star:.4g}')
     if baseline is not None:
         ax.annotate(f'Baseline MI = {baseline:.3f} {units}',
-                    xy=(df['tau'].iloc[0], baseline), xytext=(0.05, 0.92),
+                    xy=(df['corruption_level'].iloc[0], baseline), xytext=(0.05, 0.92),
                     textcoords='axes fraction', fontsize=9, color='gray',
                     arrowprops=dict(arrowstyle='->', color='gray', lw=1))
     ax.set_xlabel('Corruption level (τ)', fontsize=12)
@@ -254,9 +254,9 @@ def _draw_precision(result: 'Results', ax, panel):
 def _draw_matrix(result: 'Results', ax, panel):
     """The MI of every pair of channels, as a heatmap."""
     entry, units, kwargs = panel.entry, panel.units, panel.kwargs
-    matrix = entry.get('mi_matrix')
+    matrix = entry.get('estimate_matrix')
     if matrix is None:
-        raise ValueError("This pairwise result holds no 'mi_matrix' to draw.")
+        raise ValueError("This pairwise result holds no 'estimate_matrix' to draw.")
     title = kwargs.pop('title', 'Pairwise MI matrix')
     fmt = kwargs.pop('fmt', '.3f')
     cmap = kwargs.pop('cmap', 'viridis')
@@ -278,9 +278,9 @@ def _draw_matrix(result: 'Results', ax, panel):
     if frame is not None and _fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         for _, row in frame.iterrows():
-            errors[int(row['ch_x']), int(row['ch_y'])] = row['mi_error']
+            errors[int(row['channel_x']), int(row['channel_y'])] = row['estimate_error']
             if symmetric:
-                errors[int(row['ch_y']), int(row['ch_x'])] = row['mi_error']
+                errors[int(row['channel_y']), int(row['channel_x'])] = row['estimate_error']
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_x, yticklabels=names_y,
              cbar_label=f'MI ({units})', errors=errors, **kwargs)
     ax.set_title(title, fontsize=13)

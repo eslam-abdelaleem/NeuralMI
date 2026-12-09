@@ -165,13 +165,13 @@ class TestRigorousChunks:
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
         x, y = _series(800)
         result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.repeats['chunking_mode']) == {'blocked'}
+        assert set(result.repeats['chunk_method']) == {'blocked'}
 
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
         result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.repeats['chunking_mode']) == {'random'}
+        assert set(result.repeats['chunk_method']) == {'random'}
 
 
 class TestBlockShuffle:

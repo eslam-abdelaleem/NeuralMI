@@ -259,7 +259,7 @@ after any transform, whether or not it asks for one.
 | Parameter | Default | Meaning |
 |--|--|----|
 | `units` | `'bits'` | `'bits'` or `'nats'`, for every MI value in the result. |
-| `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `repeats` (`spectral_metrics_history`). Needs a critic that gives an embedding of each side (not `critic='concat'`). |
+| `track_embedding_spectrum` | `False` | Record the participation ratios and spectrum every epoch in `repeats` (`embedding_spectrum_history`). Needs a critic that gives an embedding of each side (not `critic='concat'`). |
 | `embedding_whitening_method` | `'std'` | Normalisation of the embeddings before the cross-covariance SVD behind the participation ratios and the rotated embeddings: `'std'`, `'zca'` or `'none'`. `'none'` leaves the embeddings as they are. |
 | `return_embeddings` | `False` | Keep each repeat's embeddings of every window, in `details[config_id]['embeddings']`. Available in the modes where a repeat is one network, with a critic that gives an embedding of each side (not `critic='concat'`). |
 | `track_embeddings` | `False` | Keep embeddings every epoch for `result.animate()`: `True` (512 samples), a count, a fraction or `'full'`. Needs a critic that gives an embedding of each side (not `critic='concat'`). |
@@ -280,9 +280,9 @@ These settings are the fit of the rigorous correction. A call asks for the corre
 | `n_chunks` | `range(1, 11)` | The subdivisions of the data: at $\gamma$ the data are cut into $\gamma$ chunks and each chunk is estimated on its own. |
 | `max_fit_curvature_t` | `2.0` | The t-statistic of the quadratic term below which the ladder counts as linear. |
 | `min_fit_points` | `5` | Fewest $\gamma$ values a reliable fit may use. |
-| `confidence_level` | `0.68` | Confidence level of `mi_error`. |
-| `warn_residual_above` | `2.5` | Largest studentised residual before `fit_quality_warning` is set. |
-| `warn_leverage_above` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `leverage_warning` is set. |
+| `confidence_level` | `0.68` | Confidence level of `estimate_error`. |
+| `warn_residual_above` | `2.5` | Largest studentised residual before `has_large_residual` is set. |
+| `warn_leverage_above` | `0.2` | Largest relative shift of the intercept when the $\gamma = 1$ points are left out before `has_high_leverage` is set. |
 | `max_failed_fraction` | `0.5` | The fit leaves out a value of $\gamma$, with all its rungs, when the rungs that produced nothing or did not resolve make up this share of its rungs or more. |
 | `chunk_method` | `None` | Cut chunks as contiguous stretches (`'blocked'`) or random subsets (`'random'`). `None` cuts contiguous chunks from rows in time order (windows a processor cut, the rows of a named quantity, the histories of transfer entropy) and random subsets from other rows. |
 | `warn_chunk_rows_below` | `None` | The chunk size below which a rigorous ladder warns. `None` derives it from `batch_size` and the training fraction. |

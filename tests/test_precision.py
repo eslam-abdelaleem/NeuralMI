@@ -108,7 +108,7 @@ def test_threshold_fraction_accepts_a_list():
                                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                                   training=nmi.Training(max_epochs=1, batch_size=64), show_progress=False, seed=0,
                                   device='cpu')
-    assert set(result.get('precision_thresholds')) == {0.9, 0.5}
+    assert set(result.get('coding_precision_by_threshold')) == {0.9, 0.5}
 
 
 def test_precision_mode_uses_the_callers_split(monkeypatch):
@@ -189,14 +189,14 @@ def test_run_precision_analysis_end_to_end():
     
     # 2. Check DataFrame
     assert isinstance(df, pd.DataFrame)
-    assert 'tau' in df.columns
+    assert 'corruption_level' in df.columns
     assert 'train_mi' in df.columns
     assert len(df) == 5 # 4 tau values + the 0.0 baseline
     
     # 3. Check Details
     assert 'baseline_mi' in details
     assert 'coding_precision' in details
-    assert details['corrupt_target'] == 'x'
+    assert details['corrupted_signal'] == 'x'
 
 
 def test_run_precision_analysis_corrupted_signal_both():
@@ -228,7 +228,7 @@ def test_run_precision_analysis_corrupted_signal_both():
         corruption_method='rounding',
         threshold_fraction=0.9,
     )
-    assert results['details']['corrupt_target'] == 'both'
+    assert results['details']['corrupted_signal'] == 'both'
     assert 'dataframe' in results
 
 

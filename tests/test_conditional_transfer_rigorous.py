@@ -56,8 +56,8 @@ class TestConditionalRigorous:
         result = nmi.conditional_mi(
             x, y, given=w, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2), model=_MODEL,
             training=_TRAINING, verbose=False, show_progress=False)
-        for key in ('is_reliable', 'slope', 'mi_error',
-                    'gammas_used', 'fit_quality_warning', 'leverage_warning'):
+        for key in ('is_reliable', 'slope', 'estimate_error',
+                    'n_chunks_used', 'has_large_residual', 'has_high_leverage'):
             assert key in result.repeats.columns, (
                 f"Missing key '{key}' in result.repeats; available: {sorted(result.repeats.columns)}"
             )
@@ -87,7 +87,7 @@ class TestConditionalRigorous:
             x, y, given=w, model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
         assert result.estimate is not None
         # Standard path should NOT have rigorous keys in details
-        assert 'gammas_used' not in result.repeats.columns
+        assert 'n_chunks_used' not in result.repeats.columns
 
 
 # ---------------------------------------------------------------------------
@@ -123,7 +123,7 @@ class TestTransferRigorous:
         result = nmi.transfer_entropy(
             source=x, target=y, history_window=4, rigorous=Rigorous(n_chunks=range(1, 4), min_fit_points=2),
             model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
-        for key in ('is_reliable', 'slope', 'fit_quality_warning', 'leverage_warning'):
+        for key in ('is_reliable', 'slope', 'has_large_residual', 'has_high_leverage'):
             assert key in result.repeats.columns, f"Missing key '{key}' in result.repeats"
 
     @staticmethod
@@ -162,8 +162,8 @@ class TestTransferRigorous:
         n_both, both, both_messages = self._bidirectional_run(True)
         assert n_both == 2 * n_forward
         assert both.estimate == forward.estimate
-        assert {'te_yx', 'te_yx_error', 'te_yx_is_reliable', 'directionality_index'} <= set(both.repeats.columns)
-        assert set(both.details[0]['trainings']['component']) == {'combined', 'combined_yx'}
+        assert {'estimate_reverse', 'estimate_reverse_error', 'is_reliable_reverse', 'directionality_index'} <= set(both.repeats.columns)
+        assert set(both.details[0]['trainings']['term']) == {'combined', 'combined_reverse'}
         assert not [m for m in both_messages if 'from X to Y only' in m]
 
     def test_transfer_standard_path_unaffected(self):
@@ -178,7 +178,7 @@ class TestTransferRigorous:
             show_progress=False)
         assert result.estimate is not None
         # Standard path should NOT have rigorous keys
-        assert 'gammas_used' not in result.repeats.columns
+        assert 'n_chunks_used' not in result.repeats.columns
 
     def test_transfer_rigorous_params_flag_set(self):
         """result.settings should record rigorous=True for rigorous transfer runs."""
@@ -204,10 +204,10 @@ _NATS_TO_BITS = 1 / math.log(2)
 # A fixed stand-in for the one fit that the ladder returns. Mocking the training out entirely isolates the
 # conversion of the units from the variance of training.
 _FIXED_RIG_RESULT = {
-    'mi_corrected': 1.0, 'mi_error': 0.1, 'mi_error_pred': 0.2, 'slope': -0.05,
-    'is_reliable': True, 'gammas_used': [1, 2, 3], 'r_squared': 0.9,
-    'fit_quality_warning': False, 'leverage_warning': False,
-    'max_abs_residual': 1.0, 'loo_intercept_shift': 0.01,
+    'mi_corrected': 1.0, 'estimate_error': 0.1, 'estimate_prediction_error': 0.2, 'slope': -0.05,
+    'is_reliable': True, 'n_chunks_used': [1, 2, 3], 'r_squared': 0.9,
+    'has_large_residual': False, 'has_high_leverage': False,
+    'max_residual': 1.0, 'leverage': 0.01,
 }
 
 
@@ -222,12 +222,12 @@ def _untrained(tasks, **kwargs):
 
 
 class TestRigorousConditionalTransferUnitConversion:
-    """result.estimate / details['mi_error'] and dataframe['train_mi'] must be
+    """result.estimate / details['estimate_error'] and dataframe['train_mi'] must be
     converted to bits exactly once, matching every other mode's convention.
 
     Two bugs found together in the engine's rigorous conditional/transfer branches:
-    (1) _convert_mi_units's dict branch never converted 'mi_corrected'/'mi_error'/
-        'mi_error_pred'/'slope' (only the DataFrame and list-of-dicts branches did),
+    (1) _convert_mi_units's dict branch never converted 'mi_corrected'/'estimate_error'/
+        'estimate_prediction_error'/'slope' (only the DataFrame and list-of-dicts branches did),
         so these stayed in nats even with units='bits' (the default).
     (2) 'raw_results_df' was converted once inside _convert_mi_units(rig_details, ...)
         (dict branch recurses into it), then popped and converted a SECOND time,
@@ -250,8 +250,8 @@ class TestRigorousConditionalTransferUnitConversion:
                                         rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)
 
         assert r_bits.estimate == pytest.approx(1.0 * _NATS_TO_BITS)
-        assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)
-        assert r_bits.get('mi_error_pred') == pytest.approx(0.2 * _NATS_TO_BITS)
+        assert r_bits.get('estimate_error') == pytest.approx(0.1 * _NATS_TO_BITS)
+        assert r_bits.get('estimate_prediction_error') == pytest.approx(0.2 * _NATS_TO_BITS)
         assert r_bits.repeats['slope'].iloc[0] == pytest.approx(-0.05 * _NATS_TO_BITS)
         assert r_bits.details[0]['trainings']['train_mi'].tolist() == pytest.approx(
             [1.2 * _NATS_TO_BITS, 1.1 * _NATS_TO_BITS, 1.0 * _NATS_TO_BITS]
@@ -273,7 +273,7 @@ class TestRigorousConditionalTransferUnitConversion:
                                           rigorous=Rigorous(min_fit_points=3), n_workers=1, **common)
 
         assert r_bits.estimate == pytest.approx(1.0 * _NATS_TO_BITS)
-        assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)
+        assert r_bits.get('estimate_error') == pytest.approx(0.1 * _NATS_TO_BITS)
         assert r_bits.details[0]['trainings']['train_mi'].tolist() == pytest.approx(
             [1.2 * _NATS_TO_BITS, 1.1 * _NATS_TO_BITS, 1.0 * _NATS_TO_BITS]
         )

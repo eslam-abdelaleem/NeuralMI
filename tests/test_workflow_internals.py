@@ -97,23 +97,23 @@ class TestWorkflowInternals:
 
     def test_extrapolate_mi(self):
         # _extrapolate_mi fits train_mi = intercept + slope * gamma and
-        # returns (intercept, mi_error, mi_error_pred, slope).
+        # returns (intercept, estimate_error, estimate_prediction_error, slope).
         # intercept = I_true (extrapolated at gamma=0 = infinite data).
-        # mi_error  = confidence-interval half-width on the fitted mean.
-        # mi_error_pred = prediction-interval half-width (more conservative).
+        # estimate_error  = confidence-interval half-width on the fitted mean.
+        # estimate_prediction_error = prediction-interval half-width (more conservative).
         # Data: train_mi = 2.0 + 0.5 * gamma  →  I_true = 2.0, slope = 0.5.
         gammas = [1, 2, 3, 4, 5]
         df = pd.DataFrame({
             'gamma': gammas,
             'train_mi': [2.0 + 0.5 * g for g in gammas],
         })
-        intercept, mi_error, mi_error_pred, slope = extrapolate_mi(
+        intercept, estimate_error, estimate_prediction_error, slope = extrapolate_mi(
             df, [1, 2, 3, 4, 5], confidence_level=0.95
         )
         assert np.isclose(intercept, 2.0)
         assert np.isclose(slope, 0.5)
         # prediction interval must be at least as wide as the confidence interval
-        assert mi_error_pred >= mi_error - 1e-9
+        assert estimate_prediction_error >= estimate_error - 1e-9
 
     def test_fit_ladder(self):
         """Two identical chunks at each gamma of a straight ladder extrapolate to its intercept."""

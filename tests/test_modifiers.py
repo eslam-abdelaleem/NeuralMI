@@ -62,7 +62,7 @@ def test_a_pair_keeps_w_whole(streams):
     x, w, y, params = streams
     [pair] = _rows('pairwise', _plan(x, w, y, params), params, pairs=[(0, 1)])
     [by_hand] = _rows('estimate', _plan(x[:, [0]], w, y[:, [1]], params), params)
-    assert (pair['ch_x'], pair['ch_y']) == (0, 1)
+    assert (pair['channel_x'], pair['channel_y']) == (0, 1)
     assert pair['estimate_raw'] == pytest.approx(by_hand['estimate_raw'], rel=1e-9)
 
 
@@ -74,7 +74,7 @@ def test_every_lag_has_its_own_ladder(streams):
         warnings.simplefilter('ignore')
         result = nmi.mi(x, y, lag=[0, 1], rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2), **_FAST)
     assert result.repeats['lag'].tolist() == [0, 1]
-    assert all(c in result.repeats.columns for c in ('is_reliable', 'mi_error'))
+    assert all(c in result.repeats.columns for c in ('is_reliable', 'estimate_error'))
     assert sorted(result.details) == [0, 1]
     assert all(len(result.details[c]['trainings']) == 3 for c in (0, 1))
 
@@ -128,11 +128,11 @@ def test_a_corrected_lag_draws_the_half_width_of_each_fit(corrected, monkeypatch
     lag, _ = corrected
     assert lag.settings.get('rigorous') is True
     # The tiny fits of the fixture resolve nothing, so the half-widths are set here.
-    lag.dataframe['mi_error'] = [0.01, 0.02]
+    lag.dataframe['estimate_error'] = [0.01, 0.02]
     seen = {}
     monkeypatch.setattr(results_module, 'plot_sweep_curve', lambda frame, **kwargs: seen.update(kwargs))
     lag.plot(show=False)
-    assert seen['std_col'] == 'mi_error' and seen['param_col'] == 'lag'
+    assert seen['std_col'] == 'estimate_error' and seen['param_col'] == 'lag'
 
 
 def test_a_corrected_pair_writes_the_half_width_of_its_fit(corrected, monkeypatch):
@@ -140,7 +140,7 @@ def test_a_corrected_pair_writes_the_half_width_of_its_fit(corrected, monkeypatc
     matplotlib.use('Agg')
     from neural_mi.visualize import plot as plot_module
     _, pairs = corrected
-    pairs.dataframe['mi_error'] = [0.05]
+    pairs.dataframe['estimate_error'] = [0.05]
     seen = {}
     real = plot_module._heatmap
 

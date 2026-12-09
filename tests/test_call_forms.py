@@ -69,7 +69,7 @@ def test_an_example_runs(name):
     assert isinstance(result, nmi.Results) and len(result.repeats)
     if 'pairs' in name:
         # Each configuration (here each lag) has its own matrix of the pairs.
-        assert result.details and all('mi_matrix' in entry for entry in result.details.values())
+        assert result.details and all('estimate_matrix' in entry for entry in result.details.values())
 
 
 # The wrong calls of call_forms.py that the package can make, with the names of today, and their messages.

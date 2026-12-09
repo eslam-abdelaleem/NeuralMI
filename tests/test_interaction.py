@@ -102,10 +102,10 @@ class TestInteractionInformationPlumbing:
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)
         r = nmi.interaction_information(x, y, w, model=_MODEL, training=_TRAINING, n_workers=1,
                                         show_progress=False)
-        for key in ('estimate_mean', 'mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'amplification_factor'):
+        for key in ('estimate_mean', 'mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'error_amplification'):
             assert key in r.dataframe.columns
         trainings = r.details[0]['trainings']
-        assert sorted(trainings['component']) == ['mi_w_y', 'mi_x_y', 'mi_xw_y']
+        assert sorted(trainings['term']) == ['mi_w_y', 'mi_x_y', 'mi_xw_y']
 
     def test_ii_equals_combination(self):
         x, y, w = np.random.randn(N, 1), np.random.randn(N, 1), np.random.randn(N, 1)
@@ -185,7 +185,7 @@ class TestInteractionInformationPlumbing:
         fit = r.repeats.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
         # cannot be extrapolated and reports an unreliable NaN.
-        if len(fit['gammas_used']) >= 2:
+        if len(fit['n_chunks_used']) >= 2:
             assert r.estimate is not None and np.isfinite(r.estimate)
         else:
             assert not fit['is_reliable']

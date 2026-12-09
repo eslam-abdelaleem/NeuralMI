@@ -268,7 +268,7 @@ over more than an order of magnitude. The reported numbers come from separate
 computations (the smoothed curve, the picked epoch and the final evaluation on
 the training rows), so they need not agree exactly.
 
-A quantity that cannot be negative is never reported below zero. A network's value is reported as 0 when its held-out MI never rose above zero or when its training value at the picked epoch came out negative. A conditional MI or transfer entropy formed from two networks, an extrapolated value of the rigorous correction and a point of a precision curve are reported as 0 when they come out negative. The library warns in every case. It keeps the measured value in `repeats`, under `train_mi_raw` for a network and under `estimate_raw` or `te_yx_raw` otherwise. Interaction information is signed and is reported as measured. An average over repeats of a single network treats a value reported as 0 as a run that produced nothing and leaves it out. A repeat of a combination or of a fit is a measurement whatever its sign, so the average of such repeats uses the measured value of every repeat ([the spread over repeats](#the-spread-over-repeats)).
+A quantity that cannot be negative is never reported below zero. A network's value is reported as 0 when its held-out MI never rose above zero or when its training value at the picked epoch came out negative. A conditional MI or transfer entropy formed from two networks, an extrapolated value of the rigorous correction and a point of a precision curve are reported as 0 when they come out negative. The library warns in every case. It keeps the measured value in `repeats`, under `train_mi_raw` for a network and under `estimate_raw` or `estimate_reverse_raw` otherwise. Interaction information is signed and is reported as measured. An average over repeats of a single network treats a value reported as 0 as a run that produced nothing and leaves it out. A repeat of a combination or of a fit is a measurement whatever its sign, so the average of such repeats uses the measured value of every repeat ([the spread over repeats](#the-spread-over-repeats)).
 
 A quantity combined from separately trained networks takes the value of each
 term from the training and held-out values of that term's network, repeat by
@@ -318,7 +318,7 @@ The rigorous correction (`rigorous=True`) computes the estimate on disjoint subs
    $\gamma$ fits this relation.
 3. The fit is extrapolated to the limit of infinitely large chunks at
    $\gamma = 0$. The intercept is the corrected estimate. Its confidence
-   interval gives `mi_error`.
+   interval gives `estimate_error`.
 
 The relation is only approximately linear, because at large $\gamma$ the chunks
 are so small that finite-sample effects and under-fitted networks make it curve.
@@ -327,14 +327,14 @@ values of $\gamma$ until the quadratic term's t-statistic
 $|a_2| / \mathrm{SE}(a_2)$ falls below `max_fit_curvature_t` (default 2.0,
 roughly the 5% two-sided level). The remaining points give the final regression.
 A search that reaches `min_fit_points` with the trend still curved stops there
-and sets `linear_region_found` to `False`.
+and sets `is_linear` to `False`.
 
 The fit leaves out a rung reported as 0, that is, a chunk whose networks learned
 nothing that generalises ([the reported number](#the-reported-number)). It
-counts such a rung in `zero_rungs` as a failed chunk that produced nothing. A
+counts such a rung in `n_zero_chunks` as a failed chunk that produced nothing. A
 rung of a difference whose term has no value on its chunk (NaN) is treated the
 same way. The fit also leaves out a rung whose network's held-out curve does not
-rise clearly above its own noise and counts it in `unresolved_rungs`. Such an
+rise clearly above its own noise and counts it in `n_unresolved_chunks`. Such an
 unresolved rung carries no information about the dependence. The checks of the
 fit cannot catch it either, because noise hides curvature. On one ladder whose
 deep chunks were too small for their networks, a line through every rung passed
@@ -359,8 +359,8 @@ A fit is reliable when it used at least `min_fit_points` values of $\gamma$, fou
 The extrapolation removes the part of the bias that changes with the sample
 size. Bias that is the same at every chunk size stays in the intercept. A flat
 slope shows that the estimate is stable over a range of $N$, but not that it is
-unbiased. Likewise, `mi_error` shows how well the line is determined. A reliable
-fit with a small `mi_error` has removed the part of the bias that depends on
+unbiased. Likewise, `estimate_error` shows how well the line is determined. A reliable
+fit with a small `estimate_error` has removed the part of the bias that depends on
 $N$, but it gives no bound on how far the intercept lies from the true value.
 
 ### The spread over repeats
@@ -433,7 +433,7 @@ II &= I(X,W;Y) - I(X;Y) - I(W;Y)
 $$
 
 Subtracting two similar numbers cancels most of the signal and none of the
-error. `amplification_factor` is the condition number of the combination:
+error. `error_amplification` is the condition number of the combination:
 
 $$
 \text{amp} = \frac{\sum_i |t_i|}{|\text{result}|},
@@ -1001,7 +1001,7 @@ $k^\ast$, or the grid ends before them. Where the curve shows a step, check the
 training and held-out curves of the fits. The held-out curve of every fit is
 kept in `repeats` (`test_mi_history`). The training value of each fit is taken at
 the epoch that the library picks from this curve ([The reported
-number](#the-reported-number)). `result.animate(split_id=..., embedding_dim=...,
+number](#the-reported-number)). `result.animate(channel_split_id=..., embedding_dim=...,
 repeat_id=...)` shows the held-out curve of one fit, with its training curve when
 the fit ran with `Output(track_train_mi=True)`.
 

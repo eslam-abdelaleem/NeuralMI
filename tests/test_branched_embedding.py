@@ -210,7 +210,7 @@ class TestPairOfDifferentLengths:
         fit = r.repeats.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
         # cannot be extrapolated and reports an unreliable NaN.
-        if len(fit['gammas_used']) >= 2:
+        if len(fit['n_chunks_used']) >= 2:
             assert np.isfinite(r.estimate)
         else:
             assert not fit['is_reliable']

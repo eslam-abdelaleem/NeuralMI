@@ -313,7 +313,7 @@ def plot_dimensionality_curve(
 
     Each restart is a faint point. The curve is the running maximum of the best
     restart over increasing embedding dimension. The dotted line is
-    ``saturation_ratio`` of the plateau and the dashed line the reading,
+    ``plateau_fraction`` of the plateau and the dashed line the reading,
     ``dimension_at_most``. With several splits of X each gets its own colour.
 
     Parameters
@@ -335,22 +335,22 @@ def plot_dimensionality_curve(
     -------
     plt.Axes
     """
-    if repeats is None or repeats.empty or 'mi_curve' not in repeats.columns:
+    if repeats is None or repeats.empty or 'mi_running_max' not in repeats.columns:
         raise ValueError("Cannot plot: runs holds no fits of a curve of dimensionality().")
     created_fig = ax is None
     if ax is None:
         _, ax = plt.subplots(figsize=kwargs.pop('figsize', (8, 5)))
-    ratio = details.get('saturation_ratio', 0.95)
-    splits = sorted(repeats['split_id'].unique())
+    ratio = details.get('plateau_fraction', 0.95)
+    splits = sorted(repeats['channel_split_id'].unique())
     colours = _colours(max(len(splits), 1))
     for colour, split in zip(colours, splits):
-        fits = repeats[repeats['split_id'] == split]
+        fits = repeats[repeats['channel_split_id'] == split]
         ax.scatter(fits['embedding_dim'], fits['estimate'], color=colour, alpha=0.35, s=18,
                    edgecolors='none')
-        curve = fits.groupby('embedding_dim')['mi_curve'].first().sort_index()
+        curve = fits.groupby('embedding_dim')['mi_running_max'].first().sort_index()
         ax.plot(curve.index, curve.values, '-o', color=colour, ms=4,
                 label=f'split {split}' if len(splits) > 1 else 'best restart, running maximum')
-        plateau = (details.get('plateau') or {}).get(split)
+        plateau = (details.get('plateau_mi') or {}).get(split)
         if plateau is not None:
             ax.axhline(ratio * plateau, color=colour, linestyle=':', linewidth=1)
         reading = (details.get('dimension_at_most_per_split') or {}).get(split)
@@ -392,12 +392,12 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     ----------
     raw_results_df : pd.DataFrame
         A DataFrame containing the raw results from all training runs in the
-        rigorous analysis. Must contain 'gamma' and 'train_mi' columns. A
+        rigorous analysis. Must contain 'n_chunks' and 'train_mi' columns. A
         column 'left_out', as in ``details[config_id]['trainings']``, marks
         the rungs that the fit left out. The mean per gamma leaves them out.
     corrected_result : Dict[str, Any]
         A dictionary containing the results of the bias correction, including
-        the 'slope', 'mi_corrected', 'mi_error', and 'gammas_used'.
+        the 'slope', 'mi_corrected', 'estimate_error', and 'n_chunks_used'.
     ax : plt.Axes, optional
         A matplotlib Axes object to plot on. If None, a new figure and axes
         are created. Defaults to None.
@@ -435,41 +435,41 @@ def plot_bias_correction_fit(raw_results_df: pd.DataFrame, corrected_result: Dic
     # keeps the rungs of one gamma apart. It is drawn from a generator of its own, so the figure is the same on
     # every call and the global random state stays as it was.
     jitter = np.random.default_rng(0).uniform(-0.1, 0.1, len(raw_results_df))
-    ax.scatter(raw_results_df['gamma'] - 1 + jitter, raw_results_df['train_mi'], s=25, color=raw_color,
+    ax.scatter(raw_results_df['n_chunks'] - 1 + jitter, raw_results_df['train_mi'], s=25, color=raw_color,
                alpha=0.5, linewidths=0, label='_nolegend_')
     # The mean per gamma uses the rungs the fit used: not those that produced nothing or did not resolve (the
     # column left_out of the ladder), and only at the values of gamma the fit kept. Every rung still shows as a
     # point.
-    used = raw_results_df['gamma'].isin(corrected_result['gammas_used'])
+    used = raw_results_df['n_chunks'].isin(corrected_result['n_chunks_used'])
     if 'left_out' in raw_results_df.columns:
         used &= ~raw_results_df['left_out'].eq(True)
-    agg = raw_results_df[used].groupby('gamma')['train_mi'].mean().reset_index()
+    agg = raw_results_df[used].groupby('n_chunks')['train_mi'].mean().reset_index()
 
     # A single label collapses the three elements below to one legend entry
     # (via the proxy artist added after them) instead of three near-duplicate
     # ones -- readable when compare() overlays several results on one ax.
     element_label = '_nolegend_' if label is not None else 'Mean MI per Gamma'
-    ax.plot(agg['gamma'] - 1, agg['train_mi'], 'o-', color=mean_color, label=element_label)
+    ax.plot(agg['n_chunks'] - 1, agg['train_mi'], 'o-', color=mean_color, label=element_label)
 
     slope, intercept = corrected_result['slope'], corrected_result['mi_corrected']
-    mi_error, gammas_used = corrected_result.get('mi_error', 0), corrected_result['gammas_used']
+    estimate_error, n_chunks_used = corrected_result.get('estimate_error', 0), corrected_result['n_chunks_used']
 
-    fit_x = np.array([0] + gammas_used)
+    fit_x = np.array([0] + n_chunks_used)
     fit_label = '_nolegend_' if label is not None else 'WLS Extrapolation'
     ax.plot(fit_x - 1, slope * fit_x + intercept, linestyle='--', color=fit_color,
              linewidth=2, label=fit_label)
 
     errorbar_label = ('_nolegend_' if label is not None
-                       else f'Corrected MI = {intercept:.2f} ± {mi_error:.2f} {units}')
-    ax.errorbar(x=-1, y=intercept, yerr=mi_error, marker='*', linestyle='None',
+                       else f'Corrected MI = {intercept:.2f} ± {estimate_error:.2f} {units}')
+    ax.errorbar(x=-1, y=intercept, yerr=estimate_error, marker='*', linestyle='None',
                 color=fit_color, markersize=15, capsize=5, label=errorbar_label)
 
     if label is not None:
         # Zero-length proxy artist purely to give this result one legend entry.
         ax.plot([], [], marker='*', linestyle='--', color=fit_color, markersize=10, label=label)
 
-    ax.set_xticks(np.unique(raw_results_df['gamma']) - 1)
-    ax.set_xticklabels(np.unique(raw_results_df['gamma']))
+    ax.set_xticks(np.unique(raw_results_df['n_chunks']) - 1)
+    ax.set_xticklabels(np.unique(raw_results_df['n_chunks']))
     ax.set_xlabel(r"Number of Subsets ($\gamma$)"); ax.set_ylabel(f"MI Estimate ({units})")
     ax.set_title("Bias Correction via Extrapolation"); ax.legend()
     ax.grid(True, linestyle=':'); _despine(ax)

@@ -194,10 +194,10 @@ def test_rigorous_quantities_follow_the_contract(mode, grid_name):
     if n_repeats == 1:
         # A ladder left with fewer than two values of gamma cannot be fitted and
         # reports no interval.
-        fitted = result.repeats['gammas_used'].map(len) >= 2
-        assert result.dataframe.loc[fitted.values, 'mi_error'].notna().all()
+        fitted = result.repeats['n_chunks_used'].map(len) >= 2
+        assert result.dataframe.loc[fitted.values, 'estimate_error'].notna().all()
     else:
-        assert result.dataframe['mi_error'].isna().all()
+        assert result.dataframe['estimate_error'].isna().all()
     for cid in range(n_configs):
         assert 'trainings' in result.details[cid]
 
@@ -207,7 +207,7 @@ def test_rigorous_repeats_are_separate_extrapolations():
     assert len(result.repeats) == 2
     ladder = result.details[0]['trainings']
     assert sorted(ladder['repeat_id'].unique()) == [0, 1]
-    assert math.isnan(result.dataframe['mi_error'].iloc[0])
+    assert math.isnan(result.dataframe['estimate_error'].iloc[0])
 
 
 @pytest.mark.parametrize('mode, rigorous', [('estimate', True), ('conditional', False), ('estimate', False),

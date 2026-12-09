@@ -38,7 +38,7 @@ parallel across ``n_workers``, and returns one ``Results`` with a configuration
 per value. ``rigorous=True`` extrapolates each repeat to infinite data.
 
 The conditional quantities are chain-rule differences of larger estimates and
-report an ``amplification_factor`` in ``result.dataframe``. :doc:`THEORY`
+report an ``error_amplification`` in ``result.dataframe``. :doc:`THEORY`
 explains how to read it before quoting a small value.
 
 .. autofunction:: neural_mi.mi

@@ -195,7 +195,7 @@ class TestTransferEntropy:
         via_wrapper = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
         via_run = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
         assert via_wrapper.estimate == via_run.estimate
-        assert via_wrapper.get('amplification_factor') is not None
+        assert via_wrapper.get('error_amplification') is not None
 
     def test_history_window_sweep_returns_sweep_shaped_results(self):
         x, y = self._lagged_pair()
@@ -233,7 +233,7 @@ class TestConditionalTransferEntropy:
 
         assert isinstance(r, nmi.Results)
         assert r.estimate is not None and np.isfinite(r.estimate)
-        amp = r.get('amplification_factor')
+        amp = r.get('error_amplification')
         assert amp is not None, "callers need the amplification factor to read this at all"
         assert np.isfinite(amp) and amp > 0
 

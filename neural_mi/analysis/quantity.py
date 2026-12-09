@@ -272,18 +272,18 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('interaction', 'Interaction information', _INTERACTION, symbol='II', signed=True,
                  title='Interaction information components', joint='mi_xw_y', shows_terms=True),
     QuantityKind('transfer_entropy', 'TE(source→target)',
-                 (Term('i_xypast_yfuture', 1, ('x', 'w'), label='xy_past;y_future'),
-                  Term('i_ypast_yfuture', -1, ('w',), label='y_past;y_future')),
-                 symbol='TE(source→target)', title='Transfer entropy', joint='i_xypast_yfuture',
+                 (Term('mi_both_pasts_target_future', 1, ('x', 'w'), label='xy_past;y_future'),
+                  Term('mi_target_past_target_future', -1, ('w',), label='y_past;y_future')),
+                 symbol='TE(source→target)', title='Transfer entropy', joint='mi_both_pasts_target_future',
                  parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE,
                              'both_directions': {'type': bool, 'default': False}},
                  offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
                  signals=_DIRECTED),
     # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.
     QuantityKind('transfer_entropy_reverse', 'TE(target→source)',
-                 (Term('i_yxpast_xfuture', 1, ('x', 'w'), label='yx_past;x_future'),
-                  Term('i_xpast_xfuture', -1, ('w',), label='x_past;x_future')),
-                 symbol='TE(target→source)', joint='i_yxpast_xfuture', signals=_DIRECTED,
+                 (Term('mi_both_pasts_source_future', 1, ('x', 'w'), label='yx_past;x_future'),
+                  Term('mi_source_past_source_future', -1, ('w',), label='x_past;x_future')),
+                 symbol='TE(target→source)', joint='mi_both_pasts_source_future', signals=_DIRECTED,
                  offsets=lambda history_window, future_window=1, conditioned_on_w=False: te_spec(
                      history_window, future_window, source='y', target='x', conditioned_on_w=conditioned_on_w),
                  reverse='transfer_entropy'),
@@ -320,7 +320,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
 # How the terms combine
 # ---------------------------------------------------------------------------
 
-def amplification_factor(components: Sequence[float], result: float) -> float:
+def error_amplification(components: Sequence[float], result: float) -> float:
     """Error-amplification factor for a quantity built by combining MI terms.
 
     Every quantity with a conditioning variable is computed as a combination of
@@ -417,24 +417,24 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
     short = [m for m in marginals if j_value < m[1]]
     if short:
         m_label, m_value, _ = max(short, key=lambda m: m[1])
-        pair_amp = amplification_factor([j_value, m_value], j_value - m_value)
+        pair_amp = error_amplification([j_value, m_value], j_value - m_value)
         order = (f"The joint term I({j_label})={j_value * _scale:.4f} came out below "
                  f"the I({m_label})={m_value * _scale:.4f} it contains.")
         if pair_amp >= threshold:
             reading = (f"The two are close enough (error-amplification factor {pair_amp:.0f}x) "
                        f"for an error of about {100.0 / pair_amp:.2g}% in either one to flip the "
                        f"order. The true difference between them is most likely near zero. More "
-                       f"repeats (a longer sweep_grid repeat_id range) or more data narrow it.")
+                       f"repeats (a larger n_repeats) or more data narrow it.")
         else:
             reading = (f"At this error-amplification factor ({pair_amp:.1f}x) flipping the order "
-                       f"takes an error of more than {100.0 / pair_amp:.2g}% in a component. One "
+                       f"takes an error of more than {100.0 / pair_amp:.2g}% in a term. One "
                        f"of the two networks most likely fell short. The joint network is the "
                        f"usual one because its input is larger. Train longer or with more "
                        f"capacity before reading the result.")
         if signed:
             warnings.warn(
-                f"The components of {quantity_name} ({result * _scale:.4f} {_units}) are in an "
-                f"impossible order. {order} {reading} The component estimates are in "
+                f"The terms of {quantity_name} ({result * _scale:.4f} {_units}) are in an "
+                f"impossible order. {order} {reading} The estimates of the terms are in "
                 f"result.repeats ({keys}).",
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
@@ -442,12 +442,12 @@ def warn_combination(quantity_name: str, result: float, joint: tuple, marginals:
             warnings.warn(
                 f"{quantity_name} estimate is negative ({result * _scale:.4f} {_units}). The "
                 f"quantity cannot be negative. It is reported as 0 {_units} and the measured value "
-                f"is kept as {raw_key} in result.repeats. {order} {reading} The component estimates "
+                f"is kept as {raw_key} in result.repeats. {order} {reading} The estimates of the terms "
                 f"are in result.repeats ({keys}).",
                 CombinationWarning, stacklevel=user_stacklevel(),
             )
         return
-    amp = amplification_factor([value for _, value, _ in terms], result)
+    amp = error_amplification([value for _, value, _ in terms], result)
     if amp >= threshold:
         count = {2: 'two', 3: 'three'}.get(len(terms), str(len(terms)))
         listing = ', '.join(f"I({label})={value * _scale:.4f}" for label, value, _ in terms)
@@ -655,12 +655,12 @@ def combine_terms(terms: Sequence[tuple], *, quantity_name: str = '',
             'per_run': tuple([components[key][i] for i in used] for _, key, _, _ in terms)}
 
 
-def directionality_index(te_xy: float, te_yx: float) -> float:
+def directionality_index(te_xy: float, estimate_reverse: float) -> float:
     """(TE_xy - TE_yx) / (|TE_xy| + |TE_yx|), NaN when either direction is NaN, 0.0 when both are zero."""
-    total = abs(te_xy) + abs(te_yx)
+    total = abs(te_xy) + abs(estimate_reverse)
     if math.isnan(total):
         return math.nan
-    return (te_xy - te_yx) / total if total > 1e-10 else 0.0
+    return (te_xy - estimate_reverse) / total if total > 1e-10 else 0.0
 
 
 # ---------------------------------------------------------------------------

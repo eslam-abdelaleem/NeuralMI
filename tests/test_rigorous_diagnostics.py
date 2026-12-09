@@ -32,10 +32,10 @@ class TestComputeFitDiagnostics:
         # The thresholds of the fit, resolved as a call resolves them.
         settings = rigorous_settings()
 
-        def fn(group, gammas_used, **given):
+        def fn(group, n_chunks_used, **given):
             thresholds = {name: given.get(name, settings[name]) for name in ('warn_residual_above',
                                                                                 'warn_leverage_above')}
-            return _compute_fit_diagnostics(group, gammas_used, **thresholds)
+            return _compute_fit_diagnostics(group, n_chunks_used, **thresholds)
         self._fn = fn
 
     def test_clean_linear_fit_no_warnings(self):
@@ -45,24 +45,24 @@ class TestComputeFitDiagnostics:
         mi_vals = [1.5 + 0.1 * g for g in gammas]
         df = _make_df(gammas, mi_vals)
         result = self._fn(df, gammas)
-        assert not result['fit_quality_warning'], "Clean linear fit should not flag residuals."
-        assert not result['leverage_warning'], "Clean linear fit should not flag leverage."
+        assert not result['has_large_residual'], "Clean linear fit should not flag residuals."
+        assert not result['has_high_leverage'], "Clean linear fit should not flag leverage."
         assert result['r_squared'] > 0.99
 
     def test_outlier_gamma1_triggers_leverage_warning(self):
-        """When gamma=1 is a strong outlier, leverage_warning should fire."""
+        """When gamma=1 is a strong outlier, has_high_leverage should fire."""
         gammas = [1, 2, 3, 4, 5]
         # Normal linear trend except gamma=1 is a huge outlier
         mi_vals = [1.5 + 0.1 * g for g in gammas]
         mi_vals[0] = 10.0  # gamma=1 is an extreme outlier
         df = _make_df(gammas, mi_vals)
         result = self._fn(df, gammas, warn_leverage_above=0.10)
-        assert result['leverage_warning'], (
-            "Extreme gamma=1 outlier should trigger leverage_warning."
+        assert result['has_high_leverage'], (
+            "Extreme gamma=1 outlier should trigger has_high_leverage."
         )
 
     def test_noisy_data_can_trigger_residual_warning(self):
-        """Highly scattered data (large studentized residuals) should trigger fit_quality_warning."""
+        """Highly scattered data (large studentized residuals) should trigger has_large_residual."""
         # Seed chosen so at least one residual exceeds the default threshold of 2.5.
         rng = np.random.default_rng(0)
         gammas = list(range(1, 8))
@@ -71,10 +71,10 @@ class TestComputeFitDiagnostics:
         result = self._fn(df, gammas)
         # R² is still reported regardless.
         assert result['r_squared'] is not None
-        # fit_quality_warning is driven only by studentized residuals, not R².
+        # has_large_residual is driven only by studentized residuals, not R².
 
     def test_low_r2_does_not_trigger_fit_quality_warning(self):
-        """Near-flat MI curve (large N, tiny bias) has low R² but must NOT flag fit_quality_warning."""
+        """Near-flat MI curve (large N, tiny bias) has low R² but must NOT flag has_large_residual."""
         # Simulate the large-N scenario: slope ≈ 0, all values clustered ≈ 0.93,
         # residuals small.  R² collapses because SS_tot ≈ noise variance >> signal variance.
         rng = np.random.default_rng(7)
@@ -85,8 +85,8 @@ class TestComputeFitDiagnostics:
         assert result['r_squared'] < 0.5, (
             f"Near-flat line should have low R², got {result['r_squared']:.3f}"
         )
-        assert not result['fit_quality_warning'], (
-            "Low R² alone must not trigger fit_quality_warning; "
+        assert not result['has_large_residual'], (
+            "Low R² alone must not trigger has_large_residual; "
             "only large studentized residuals do."
         )
 
@@ -94,11 +94,11 @@ class TestComputeFitDiagnostics:
         """With fewer than 3 points, diagnostics should return safe (no-flag) defaults."""
         df = _make_df([1, 2], [1.0, 1.5])
         result = self._fn(df, [1, 2])
-        assert not result['fit_quality_warning']
-        assert not result['leverage_warning']
+        assert not result['has_large_residual']
+        assert not result['has_high_leverage']
         assert np.isnan(result['r_squared'])
-        assert np.isnan(result['max_abs_residual'])
-        assert np.isnan(result['loo_intercept_shift'])
+        assert np.isnan(result['max_residual'])
+        assert np.isnan(result['leverage'])
 
     def test_no_gamma1_skips_loo_check(self):
         """When no gamma=1 rows exist, LOO check should be skipped (no penalty)."""
@@ -106,15 +106,15 @@ class TestComputeFitDiagnostics:
         mi_vals = [1.5 + 0.1 * g for g in gammas]
         df = _make_df(gammas, mi_vals)
         result = self._fn(df, gammas)
-        assert not result['leverage_warning']
-        assert np.isnan(result['loo_intercept_shift'])
+        assert not result['has_high_leverage']
+        assert np.isnan(result['leverage'])
 
     def test_returns_all_required_keys(self):
         """The return dict must contain exactly the expected keys."""
         df = _make_df([1, 2, 3, 4, 5], [2.0, 1.8, 1.7, 1.6, 1.55])
         result = self._fn(df, [1, 2, 3, 4, 5])
-        required = {'fit_quality_warning', 'leverage_warning', 'r_squared',
-                    'max_abs_residual', 'loo_intercept_shift'}
+        required = {'has_large_residual', 'has_high_leverage', 'r_squared',
+                    'max_residual', 'leverage'}
         assert required.issubset(set(result.keys()))
 
 
@@ -130,8 +130,8 @@ class TestTheFitOfALadder:
         rows = [{'gamma': gamma, 'train_mi': 1.5 + 0.1 * gamma + np.random.normal(0, 0.02)}
                 for gamma in range(1, 8) for _ in range(3)]
         fit = fit_ladder(pd.DataFrame(rows), rigorous_settings(), "Fit for this call: ")
-        for key in ('fit_quality_warning', 'leverage_warning', 'r_squared',
-                    'max_abs_residual', 'loo_intercept_shift', 'is_reliable'):
+        for key in ('has_large_residual', 'has_high_leverage', 'r_squared',
+                    'max_residual', 'leverage', 'is_reliable'):
             assert key in fit, f"Key '{key}' missing from the fit: {fit.keys()}"
 
     def test_a_straight_ladder_extrapolates_to_its_intercept(self):
@@ -159,8 +159,8 @@ class TestTheFitOfALadder:
         df = pd.DataFrame([{'gamma': g, 'train_mi': 1.5 + 0.1 * g} for g in range(1, 8) for _ in range(3)])
         with pytest.warns(UserWarning, match='the linear region is too small after pruning'):
             fit = ladder_module.fit_ladder(df, rigorous_settings(), "Fit for this call: ")
-        assert fit['gammas_used'] == list(range(1, 8))
-        assert fit['is_reliable'] is False and fit['linear_region_found'] is False
+        assert fit['n_chunks_used'] == list(range(1, 8))
+        assert fit['is_reliable'] is False and fit['is_linear'] is False
 
     def test_gamma1_outlier_sets_is_reliable_false(self):
         """When gamma=1 is a strong outlier, is_reliable should be False."""
@@ -223,9 +223,9 @@ class TestTheLadder:
         # The values of each fit come in the order of the grid's configurations and repeats.
         assert [(fit['embedding_dim'], fit['repeat_id']) for fit in fits] == [(4, 0), (4, 1), (8, 0), (8, 1)]
         for fit in fits:
-            assert {'mi_corrected', 'mi_error', 'slope', 'is_reliable', 'gammas_used', 'fit_quality_warning',
-                    'leverage_warning', 'chunking_mode', 'n_tasks_created', 'rungs'} <= set(fit)
-            assert fit['n_tasks_created'] == sum(range(1, 6))
+            assert {'mi_corrected', 'estimate_error', 'slope', 'is_reliable', 'n_chunks_used', 'has_large_residual',
+                    'has_high_leverage', 'chunk_method', 'n_tasks', 'rungs'} <= set(fit)
+            assert fit['n_tasks'] == sum(range(1, 6))
             assert list(fit['rungs']['gamma']) == [g for g in range(1, 6) for _ in range(g)]
 
     def test_every_term_of_a_rung_reads_the_rows_of_its_chunk(self, monkeypatch):
@@ -262,8 +262,8 @@ class TestTheLadder:
         _fake_runner(monkeypatch, trained)
         [fit], _ = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None,
                                  rigorous_settings({'n_chunks': range(1, 9), 'min_fit_points': 3}))
-        assert fit['unresolved_rungs'] == 7 + 8 and fit['zero_rungs'] == 0
-        assert max(fit['gammas_used']) <= 6
+        assert fit['n_unresolved_chunks'] == 7 + 8 and fit['n_zero_chunks'] == 0
+        assert max(fit['n_chunks_used']) <= 6
         assert fit['mi_corrected'] == pytest.approx(1.0, abs=0.05)
         assert len(fit['rungs']) == sum(range(1, 9))
         assert (fit['rungs']['curve_diagnosis'] == 'not_resolved').sum() == 15
@@ -282,14 +282,14 @@ class TestTheLadder:
         [several], several_said = _quiet_ladder(_rows_plan(600, ('x', 'w', 'y')), 'conditional', {}, None, settings)
         text = "Fit for this call: the fit is unreliable, because it uses fewer values of gamma than min_fit_points=5 ([1, 2, 3])."
         assert text in one_said and text in several_said
-        for key in ('mi_corrected', 'enough_gamma_points', 'is_reliable', 'gammas_used'):
+        for key in ('mi_corrected', 'has_enough_fit_points', 'is_reliable', 'n_chunks_used'):
             assert one[key] == pytest.approx(several[key])
 
     def test_one_gamma_reports_nan_and_does_not_raise(self, monkeypatch):
         _fake_runner(monkeypatch, lambda task: {'train_mi': 1.0})
         [fit], said = _quiet_ladder(_rows_plan(), 'mi', {}, None, rigorous_settings({'n_chunks': [1]}))
         assert any("only gamma=1 has rungs left" in m for m in said)
-        assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False and fit['gammas_used'] == [1]
+        assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False and fit['n_chunks_used'] == [1]
 
     def test_the_ladder_raises_when_no_rung_has_a_value(self, monkeypatch):
         from neural_mi.exceptions import InsufficientDataError
@@ -597,7 +597,7 @@ def test_zero_rungs_are_left_out_of_the_fit_and_counted_per_gamma():
 
 def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_rungs():
     """A rung whose held-out curve does not rise above its noise says nothing about the dependence. The fit
-    leaves it out, names it per gamma and counts it in unresolved_rungs. A rung at 0 counts as a zero rung,
+    leaves it out, names it per gamma and counts it in n_unresolved_chunks. A rung at 0 counts as a zero rung,
     although its curve did not resolve either."""
     from neural_mi.analysis.ladder import _drop_rungs
     ladder = pd.DataFrame({'gamma': [1, 2, 2, 3, 3, 3, 3, 3],
@@ -640,7 +640,7 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
                                    to_bits=False, n_workers=1)
     table = produced['details'][0]['trainings']
     marked = table[table['left_out']]
-    assert sorted(zip(marked['gamma'], marked['chunk'])) == [(2, 0), (3, 1)]
+    assert sorted(zip(marked['n_chunks'], marked['chunk_id'])) == [(2, 0), (3, 1)]
     assert len(table) == sum(range(1, 6))
 
 
@@ -661,12 +661,12 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
                             'curve_diagnosis': ['not_resolved'] * 3})
     fit, messages = _fit(nothing, min_fit_points=2)
     assert fit['mi_corrected'] == 0.0 and fit['is_reliable'] is False
-    assert (fit['zero_rungs'], fit['unresolved_rungs']) == (3, 0)
+    assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (3, 0)
     assert any("every rung of the gamma ladder produced nothing" in m for m in messages)
     unresolved = nothing.assign(train_mi=[0.0, 0.3, 0.2])
     fit, messages = _fit(unresolved, min_fit_points=2)
     assert np.isnan(fit['mi_corrected']) and fit['is_reliable'] is False
-    assert (fit['zero_rungs'], fit['unresolved_rungs']) == (1, 2)
+    assert (fit['n_zero_chunks'], fit['n_unresolved_chunks']) == (1, 2)
     assert any("no value of gamma is left" in m for m in messages)
 
 
@@ -683,8 +683,8 @@ def test_a_ladder_whose_deep_rungs_did_not_resolve_is_not_reliable():
     blind, _ = _fit(ladder.assign(curve_diagnosis='ok'))
     assert blind['is_reliable'] is True
     fit, messages = _fit(ladder)
-    assert fit['is_reliable'] is False and fit['enough_gamma_points'] is False
-    assert fit['unresolved_rungs'] == 55 - 6 and sorted(fit['gammas_used']) == [1, 2, 3]
+    assert fit['is_reliable'] is False and fit['has_enough_fit_points'] is False
+    assert fit['n_unresolved_chunks'] == 55 - 6 and sorted(fit['n_chunks_used']) == [1, 2, 3]
     assert any("49 of 55 rungs of the gamma ladder did not resolve" in m for m in messages)
 
 

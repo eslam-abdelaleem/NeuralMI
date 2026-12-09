@@ -188,9 +188,9 @@ def test_transfer_entropy_terms_equal_offset_quantity_terms(short):
     xs, ys, _ = short
     a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST).repeats.iloc[0]
     b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2), **FAST).repeats.iloc[0]
-    same(float(a['i_xypast_yfuture']), float(b['mi_xw_y']))
-    same(float(a['i_ypast_yfuture']), float(b['mi_w_y']))
-    same(float(a['i_xypast_yfuture']) - float(a['i_ypast_yfuture']),
+    same(float(a['mi_both_pasts_target_future']), float(b['mi_xw_y']))
+    same(float(a['mi_target_past_target_future']), float(b['mi_w_y']))
+    same(float(a['mi_both_pasts_target_future']) - float(a['mi_target_past_target_future']),
          float(b['mi_xw_y']) - float(b['mi_w_y']))
 
 
@@ -295,7 +295,7 @@ def test_transfer_entropy_y_to_x(gauss, exact):
 def test_transfer_entropy_bidirectional_reverse_column(gauss, exact):
     x, y, _, _ = gauss
     r = nmi.transfer_entropy(source=x, target=y, history_window=2, both_directions=True, **KSG)
-    col = next((c for c in ('te_yx_mean', 'te_yx') if c in r.dataframe.columns), None)
+    col = next((c for c in ('estimate_reverse_mean', 'estimate_reverse') if c in r.dataframe.columns), None)
     assert col is not None, list(r.dataframe.columns)
     near(float(r.dataframe[col].iloc[0]), exact(past('y'), [('x', 0)], past('x')))
 
@@ -354,7 +354,7 @@ def test_mode_pairwise_map(gauss, exact):
     r = nmi.mi(np.hstack([x, y, w]), pairwise=True, **KSG)
     names = ['x', 'y', 'w']
     for _, row in r.dataframe.iterrows():
-        i, j = int(row['ch_x']), int(row['ch_y'])
+        i, j = int(row['channel_x']), int(row['channel_y'])
         near(float(row['estimate_mean']), exact([(names[i], 0)], [(names[j], 0)]))
 
 

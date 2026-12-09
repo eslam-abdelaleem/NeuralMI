@@ -309,7 +309,7 @@ def test_components_of_a_difference_are_saved_apart(tmp_path):
     result = _save_call(tmp_path, function=lambda x, y, **kw: nmi.conditional_mi(x, y, given=w, **kw),
                         training=nmi.Training(max_epochs=1, batch_size=64),
                         output=nmi.Output(save_best_model_path=str(tmp_path / 'm.pt')))
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['m_component-mi_w_y.pt', 'm_component-mi_xw_y.pt']
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['m_term-mi_w_y.pt', 'm_term-mi_xw_y.pt']
     assert result.details[0]['trainings']['model_path'].notna().all()
 
 

@@ -18,7 +18,7 @@ The functions split by whether the quantity has a conditioning set:
 Two functions measure something other than an MI value. :func:`dimensionality` reports a number of embedding
 dimensions, and :func:`coding_precision` reports a scale. Their arguments are the settings of their procedure.
 
-Every conditioned quantity and the combination report an ``amplification_factor``, because a small difference of
+Every conditioned quantity and the combination report an ``error_amplification``, because a small difference of
 two large estimates inherits their error magnified. Amplification says how fragile the arithmetic is. Whether the
 result is distinguishable from zero is a separate question that only repeats can settle, through ``estimate_std`` or a
 permutation test.
@@ -277,7 +277,7 @@ def mi(x, y=None, *, window_size=None, step_size=None, step_fraction=None, lag=0
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
-        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
+        recording. ``details[config_id]['estimate_matrix']`` holds the value of each pair.
 
     Returns
     -------
@@ -312,7 +312,7 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
-        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
+        recording. ``details[config_id]['estimate_matrix']`` holds the value of each pair.
 
     Returns
     -------
@@ -444,7 +444,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     target already predicts. :func:`conditional_transfer_entropy` is the same quantity given a third signal.
 
     TE is a difference of two separately trained MI estimates, and on real recordings the difference is often small
-    relative to both. The result's ``amplification_factor`` reports
+    relative to both. The result's ``error_amplification`` reports
     :math:`(|I(XY_{past};Y_0)| + |I(Y_{past};Y_0)|)\,/\,|\text{TE}|`. The library warns when the factor is large.
     Amplification is a property of the decomposition. Whether the answer is measurable is a separate question that
     repeats settle. Run several with ``n_repeats=...`` and compare ``estimate_mean`` with ``estimate_std`` before
@@ -483,7 +483,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
-        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
+        recording. ``details[config_id]['estimate_matrix']`` holds the value of each pair.
 
     Returns
     -------
@@ -539,7 +539,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     pairwise : bool or list of pairs, default=False
         Estimates the quantity for pairs of channels. ``True`` takes every pair, and a list of pairs
         ``[(i, j), ...]`` takes those pairs. Without a second signal the pairs are pairs of channels of the one
-        recording. ``details[config_id]['mi_matrix']`` holds the value of each pair.
+        recording. ``details[config_id]['estimate_matrix']`` holds the value of each pair.
 
     Returns
     -------

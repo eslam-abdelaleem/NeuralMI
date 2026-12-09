@@ -159,5 +159,5 @@ def test_a_ladder_of_chunks_too_small_to_resolve_is_not_reliable():
                                                          mi=4.0, seed=0)
     r = _quiet(nmi.mi, x, y, rigorous=True, split=nmi.Split(split_method='random'), seed=0)
     fit = r.repeats.iloc[0]
-    assert not fit['is_reliable'] and not fit['enough_gamma_points']
-    assert fit['zero_rungs'] + fit['unresolved_rungs'] >= sum(range(5, 11))
+    assert not fit['is_reliable'] and not fit['has_enough_fit_points']
+    assert fit['n_zero_chunks'] + fit['n_unresolved_chunks'] >= sum(range(5, 11))

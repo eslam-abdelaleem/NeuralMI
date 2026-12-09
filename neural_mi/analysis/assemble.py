@@ -8,7 +8,7 @@ not depend on the mode: enumerating configurations from a ``sweep_grid``, and
 assembling repeat rows into a :class:`~neural_mi.results.Results`.
 
 A repeat row is a plain dict carrying ``config_id``, the grid keys of its
-configuration, the mode's axis keys (``lag``, ``tau``, ``ch_x``/``ch_y``), a
+configuration, the mode's axis keys (``lag``, ``tau``, ``channel_x``/``channel_y``), a
 repeat index (``repeat_id``), the repeat's value of the quantity
 under ``mi``, and whatever per-repeat diagnostics the mode reports.
 """
@@ -36,7 +36,7 @@ NETWORK_KEYS: Tuple[str, ...] = (
     'participation_ratio_eig', 'participation_ratio_singular', 'embedding_spectrum', 'decoder_recon_loss',
     'retained_window_fraction', 'n_windows_built', 'n_windows_retained',
     'row_step', 'row_span', 'model_path', 'device', 'training_error',
-    'test_mi_history', 'train_mi_history', 'spectral_metrics_history',
+    'test_mi_history', 'train_mi_history', 'embedding_spectrum_history',
 )
 
 # Per-network outputs too large or too structured for a table column: every
@@ -54,7 +54,7 @@ REPEAT_KEYS: Tuple[str, ...] = ('repeat_id', 'noise_sample')
 # The key of every term of every quantity is one of them (neural_mi/analysis/quantity.py).
 MI_KEYS: Tuple[str, ...] = tuple(dict.fromkeys((
     'estimate', 'estimate_raw', 'train_mi', 'test_mi', 'train_mi_raw', 'train_mi_at_peak', 'band_train_mi_low', 'band_train_mi_high',
-    'mi_error', 'mi_error_pred', 'slope', 'te_yx', 'te_yx_raw', 'te_yx_error',
+    'estimate_error', 'estimate_prediction_error', 'slope', 'estimate_reverse', 'estimate_reverse_raw', 'estimate_reverse_error',
     *(term.key for kind in QUANTITIES.values() for term in kind.terms),
 )))
 MI_HISTORY_KEYS: Tuple[str, ...] = ('test_mi_history', 'train_mi_history')
@@ -141,7 +141,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str], value_col: str = 'e
     ``counted`` maps a column of ``mean_cols`` to the key under which the
     repeats without a value in it (NaN) are counted, as ``n_failed_repeats`` counts
     those of the value: ``n_failed_repeats_reverse`` for the reverse direction
-    of transfer entropy (``te_yx``).
+    of transfer entropy (``estimate_reverse``).
     Grid values that pandas cannot group on (dicts) are grouped by a hashable
     stand-in and restored afterwards.
     """
@@ -272,8 +272,8 @@ def build_results(params: Dict[str, Any], runs_rows: List[Dict[str, Any]], *,
         ``{config_id: {...}}`` structured diagnostics per configuration.
     row_scalars : dict, optional
         ``{config_id: {column: value}}`` scalars that belong on every
-        ``dataframe`` row of a configuration (``amplification_factor``,
-        ``mi_error``). They are computed by the mode,
+        ``dataframe`` row of a configuration (``error_amplification``,
+        ``estimate_error``). They are computed by the mode,
         not averaged here, because they are functions of the aggregate.
         A key ``(*axis values, config_id)`` puts them on the row of one
         value of the axis, such as the fit of one lag.

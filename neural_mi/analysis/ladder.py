@@ -122,7 +122,7 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
 
     Theory: MI ≈ I_true + (a/N) * gamma, so MI is linear in gamma.
     Fits ``train_mi = intercept + slope * gamma`` via WLS and returns
-    ``(intercept, mi_error, mi_error_pred, slope)``.
+    ``(intercept, estimate_error, estimate_prediction_error, slope)``.
 
     The extrapolation point is gamma=0 (i.e. the infinite-data limit),
     where ``MI = intercept = I_true``.
@@ -130,20 +130,20 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
     Two uncertainty intervals are computed at the extrapolation point
     (``gamma = 0``):
 
-    **Confidence interval** (``mi_error``, default reported)
+    **Confidence interval** (``estimate_error``, default reported)
         Uncertainty in the *fitted mean* at the extrapolation point.  This is
         the correct interval to report when you want to quantify how well the
         bias-corrected MI estimate is determined by the data.  It only reflects
         uncertainty in the regression coefficients.
 
-    **Prediction interval** (``mi_error_pred``)
+    **Prediction interval** (``estimate_prediction_error``)
         Uncertainty for a *single new observation* at the extrapolation point.
         Always wider than the confidence interval because it also accounts for
         residual noise.  Useful if you want a conservative bound that would
         also cover a hypothetical individual training run at infinite data.
 
-    The ``mi_error`` (confidence interval half-width) is returned as the
-    primary uncertainty measure; ``mi_error_pred`` is provided for completeness.
+    The ``estimate_error`` (confidence interval half-width) is returned as the
+    primary uncertainty measure; ``estimate_prediction_error`` is provided for completeness.
     """
     final_subset = group[group['gamma'].isin(gammas_to_fit)].copy()
     if len(final_subset) < 2:
@@ -160,13 +160,13 @@ def _extrapolate_mi(group: pd.DataFrame, gammas_to_fit: List[int],
 
     # Confidence interval: uncertainty in the fitted mean at gamma = 0
     ci = pred.conf_int(obs=False, alpha=alpha)[0]
-    mi_error = (ci[1] - ci[0]) / 2.0
+    estimate_error = (ci[1] - ci[0]) / 2.0
 
     # Prediction interval: also accounts for residual noise (always wider)
     pi = pred.conf_int(obs=True, alpha=alpha)[0]
-    mi_error_pred = (pi[1] - pi[0]) / 2.0
+    estimate_prediction_error = (pi[1] - pi[0]) / 2.0
 
-    return intercept, mi_error, mi_error_pred, slope
+    return intercept, estimate_error, estimate_prediction_error, slope
 
 
 def _fit_target(param_dict: Dict[str, Any]) -> str:
@@ -208,10 +208,10 @@ def _unfittable_ladder(kept: pd.DataFrame, where: str, all_zero: bool = False) -
                       UserWarning, stacklevel=user_stacklevel())
         value = float('nan')
     nan = float('nan')
-    return {'mi_corrected': value, 'mi_error': nan, 'mi_error_pred': nan, 'slope': nan,
-            'is_reliable': False, 'linear_region_found': False, 'enough_gamma_points': False,
-            'gammas_used': gammas, 'fit_quality_warning': False, 'leverage_warning': False,
-            'r_squared': nan, 'max_abs_residual': nan, 'loo_intercept_shift': nan}
+    return {'mi_corrected': value, 'estimate_error': nan, 'estimate_prediction_error': nan, 'slope': nan,
+            'is_reliable': False, 'is_linear': False, 'has_enough_fit_points': False,
+            'n_chunks_used': gammas, 'has_large_residual': False, 'has_high_leverage': False,
+            'r_squared': nan, 'max_residual': nan, 'leverage': nan}
 
 
 def _per_gamma(group: pd.DataFrame, left_out: pd.Series) -> str:
@@ -260,7 +260,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
             f"nothing when the networks behind it learned nothing that generalises (it is reported "
             f"as 0), or when a network behind it failed to train or a term of a difference failed on its "
             f"chunk (NaN). runs counts them in "
-            f"zero_rungs.",
+            f"n_zero_chunks.",
             UserWarning, stacklevel=user_stacklevel()
         )
     if unresolved.any():
@@ -269,7 +269,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
             f"resolve and are left out of the fit ({_per_gamma(group, unresolved)}). A rung does "
             f"not resolve when the held-out curve of its network, or of the joint term of a "
             f"difference, does not rise clearly above its own noise, so its value says nothing "
-            f"about the dependence. runs counts them in unresolved_rungs.",
+            f"about the dependence. runs counts them in n_unresolved_chunks.",
             UserWarning, stacklevel=user_stacklevel()
         )
     left_out = zero | unresolved
@@ -288,7 +288,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     return group[~left_out & ~group['gamma'].isin(dropped)], int(zero.sum()), int(unresolved.sum())
 
 
-def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
+def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
                                warn_residual_above: float, warn_leverage_above: float) -> Dict[str, Any]:
     """Computes fit diagnostics for the WLS linear extrapolation.
 
@@ -297,10 +297,10 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
     Check A, Residual quality: fits the WLS line on the final subset and
     examines externally studentized residuals.  Flags if
     ``max(|r_i|) > warn_residual_above``.  R² is computed and returned for
-    transparency but does **not** affect ``fit_quality_warning``: with large N
+    transparency but does **not** affect ``has_large_residual``: with large N
     the bias across gamma is inherently small (near-flat line) so R² collapses
     toward zero even for a sound fit, making it an unreliable gate here.
-    ``fit_quality_warning`` itself is also informational only, it does **not**
+    ``has_large_residual`` itself is also informational only, it does **not**
     affect ``is_reliable`` upstream, because the heteroscedastic WLS structure
     (low-gamma rows dominating MSE, high-gamma rows having natural noise)
     routinely produces large studentized residuals for valid fits.
@@ -313,7 +313,7 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
     ----------
     group : pd.DataFrame
         DataFrame with at least 'gamma' and 'train_mi' columns.
-    gammas_used : list of int
+    n_chunks_used : list of int
         The gamma values retained after ``_find_linear_region``.
     warn_residual_above : float
         Maximum allowed absolute externally studentized residual.
@@ -323,18 +323,18 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
     Returns
     -------
     dict
-        Keys: ``fit_quality_warning``, ``leverage_warning``, ``r_squared``,
-        ``max_abs_residual``, ``loo_intercept_shift``.
+        Keys: ``has_large_residual``, ``has_high_leverage``, ``r_squared``,
+        ``max_residual``, ``leverage``.
     """
     _empty = {
-        'fit_quality_warning': False,
-        'leverage_warning': False,
+        'has_large_residual': False,
+        'has_high_leverage': False,
         'r_squared': float('nan'),
-        'max_abs_residual': float('nan'),
-        'loo_intercept_shift': float('nan'),
+        'max_residual': float('nan'),
+        'leverage': float('nan'),
     }
 
-    final_subset = group[group['gamma'].isin(gammas_used)].copy()
+    final_subset = group[group['gamma'].isin(n_chunks_used)].copy()
     if len(final_subset) < 3:
         return _empty
 
@@ -357,14 +357,14 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
         denom = np.sqrt(fit_linear.mse_resid) + 1e-12
         ext_resids = fit_linear.resid / denom
 
-    max_abs_residual = float(np.max(np.abs(ext_resids)))
-    fit_quality_warning = (max_abs_residual > warn_residual_above)
+    max_residual = float(np.max(np.abs(ext_resids)))
+    has_large_residual = (max_residual > warn_residual_above)
 
     # ------------------------------------------------------------------
     # Check B: LOO γ=1 stability
     # ------------------------------------------------------------------
-    leverage_warning = False
-    loo_intercept_shift = float('nan')
+    has_high_leverage = False
+    leverage = float('nan')
 
     gamma1_mask = final_subset['gamma'] == 1
     if gamma1_mask.any():
@@ -377,20 +377,20 @@ def _compute_fit_diagnostics(group: pd.DataFrame, gammas_used: List[int],
             I_full = fit_linear.params.iloc[0]   # intercept ('const')
             I_loo = fit_loo.params.iloc[0]
             delta_loo = abs(I_full - I_loo) / (abs(I_full) + 1e-8)
-            loo_intercept_shift = float(delta_loo)
-            leverage_warning = delta_loo > warn_leverage_above
+            leverage = float(delta_loo)
+            has_high_leverage = delta_loo > warn_leverage_above
         # else: fewer than 2 points after removing γ=1, skip silently
 
     return {
-        'fit_quality_warning': bool(fit_quality_warning),
-        'leverage_warning': bool(leverage_warning),
+        'has_large_residual': bool(has_large_residual),
+        'has_high_leverage': bool(has_high_leverage),
         'r_squared': float(r_squared),
-        'max_abs_residual': max_abs_residual,
-        'loo_intercept_shift': loo_intercept_shift,
+        'max_residual': max_residual,
+        'leverage': leverage,
     }
 
 
-def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) -> Dict[str, Any]:
+def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]) -> Dict[str, Any]:
     """Per-gamma diagnostics the extrapolation currently has no visibility into.
 
     Both are blind spots for the same underlying reason: ``_find_linear_region``
@@ -433,7 +433,7 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, gammas_used: List[int]) 
             mean_sat = float(sat_vals.mean()) if len(sat_vals) else float('nan')
             out['per_gamma_ceiling_mi'][g] = mean_ceil
             out['per_gamma_saturation'][g] = mean_sat
-            if g in gammas_used and mean_sat == mean_sat and mean_sat > fraction:
+            if g in n_chunks_used and mean_sat == mean_sat and mean_sat > fraction:
                 saturated_gammas.append(g)
     if saturated_gammas:
         warnings.warn(
@@ -466,60 +466,60 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
     each value of gamma come in every case.
     """
     n_rungs = len(rungs)
-    kept, zero_rungs, unresolved_rungs = _drop_rungs(rungs, where, settings['max_failed_fraction'],
+    kept, n_zero_chunks, n_unresolved_chunks = _drop_rungs(rungs, where, settings['max_failed_fraction'],
                                                      settings['min_fit_points'])
-    counts = {'zero_rungs': zero_rungs, 'unresolved_rungs': unresolved_rungs}
-    unfittable = _unfittable_ladder(kept, where, zero_rungs == n_rungs)
+    counts = {'n_zero_chunks': n_zero_chunks, 'n_unresolved_chunks': n_unresolved_chunks}
+    unfittable = _unfittable_ladder(kept, where, n_zero_chunks == n_rungs)
     if unfittable is not None:
         return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [])}
     min_fit_points = settings['min_fit_points']
-    gammas_used, linear_region_found, curvature_stats = _find_linear_region(
+    n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
-    gammas_used = [int(g) for g in gammas_used]
+    n_chunks_used = [int(g) for g in n_chunks_used]
     try:
-        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
+        mi_corrected, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     except InsufficientDataError:
         # Pruning left too few rungs for the line: the fit uses every value of gamma and is unreliable.
-        gammas_used = sorted(int(g) for g in kept['gamma'].unique())
-        linear_region_found = False
+        n_chunks_used = sorted(int(g) for g in kept['gamma'].unique())
+        is_linear = False
         warnings.warn(
             f"{where}the linear region is too small after pruning. The fit falls back to all "
-            f"{len(gammas_used)} gamma values and is_reliable is False.",
+            f"{len(n_chunks_used)} gamma values and is_reliable is False.",
             UserWarning, stacklevel=user_stacklevel())
-        mi_corrected, mi_error, mi_error_pred, slope = _extrapolate_mi(kept, gammas_used, settings['confidence_level'])
-    diagnostics = _compute_fit_diagnostics(kept, gammas_used, settings['warn_residual_above'],
+        mi_corrected, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
+    diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
-    per_gamma = _compute_per_gamma_diagnostics(kept, gammas_used)
+    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used)
 
-    enough_gamma_points = len(gammas_used) >= min_fit_points
-    is_reliable = enough_gamma_points and linear_region_found
-    if not enough_gamma_points:
+    has_enough_fit_points = len(n_chunks_used) >= min_fit_points
+    is_reliable = has_enough_fit_points and is_linear
+    if not has_enough_fit_points:
         warnings.warn(f"{where}the fit is unreliable, because it uses fewer values of gamma than "
-                      f"min_fit_points={min_fit_points} ({gammas_used}).",
+                      f"min_fit_points={min_fit_points} ({n_chunks_used}).",
                       UserWarning, stacklevel=user_stacklevel())
-    elif not linear_region_found:
+    elif not is_linear:
         warnings.warn(
             f"{where}the fit is unreliable. No linear region was found down to "
-            f"min_fit_points={min_fit_points}. The fit uses gamma={gammas_used} without having "
+            f"min_fit_points={min_fit_points}. The fit uses gamma={n_chunks_used} without having "
             f"satisfied the curvature criterion.",
             UserWarning, stacklevel=user_stacklevel())
-    if diagnostics['leverage_warning']:
+    if diagnostics['has_high_leverage']:
         is_reliable = False
-        warnings.warn(f"{where}fit diagnostics triggered: leverage_warning={diagnostics['leverage_warning']}.",
+        warnings.warn(f"{where}fit diagnostics triggered: has_high_leverage={diagnostics['has_high_leverage']}.",
                       UserWarning, stacklevel=user_stacklevel())
-    # fit_quality_warning is informational only; does not affect is_reliable
-    if diagnostics['fit_quality_warning']:
-        logger.debug(f"{where}fit_quality_warning=True (large studentized residuals from heteroscedastic WLS "
+    # has_large_residual is informational only; does not affect is_reliable
+    if diagnostics['has_large_residual']:
+        logger.debug(f"{where}has_large_residual=True (large studentized residuals from heteroscedastic WLS "
                      f"noise, informational only).")
     # Saturation is smooth in gamma, the blind spot of the curvature check and of
-    # leverage_warning. A fit anchored on saturated rungs is unreliable.
+    # has_high_leverage. A fit anchored on saturated rungs is unreliable.
     if per_gamma['saturated_gammas']:
         is_reliable = False
         warnings.warn(f"{where}the fit is unreliable: gamma={per_gamma['saturated_gammas']} used in the fit "
                       f"are ceiling-saturated.", UserWarning, stacklevel=user_stacklevel())
-    return {'mi_corrected': mi_corrected, 'mi_error': mi_error, 'mi_error_pred': mi_error_pred, 'slope': slope,
-            'is_reliable': is_reliable, 'linear_region_found': linear_region_found,
-            'enough_gamma_points': enough_gamma_points, **curvature_stats, 'gammas_used': gammas_used,
+    return {'mi_corrected': mi_corrected, 'estimate_error': estimate_error, 'estimate_prediction_error': estimate_prediction_error, 'slope': slope,
+            'is_reliable': is_reliable, 'is_linear': is_linear,
+            'has_enough_fit_points': has_enough_fit_points, **curvature_stats, 'n_chunks_used': n_chunks_used,
             **counts, **diagnostics, **per_gamma}
 
 
@@ -609,7 +609,7 @@ def ladder_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any], grid
                     rungs.append((gamma, c, len(tasks)))
                     for term in kind.terms:
                         # Each saved network is named by its values of the grid, its rung and its term.
-                        labels = dict(values, gamma=gamma, chunk=c, **({'component': term.key} if several else {}))
+                        labels = dict(values, n_chunks=gamma, chunk_id=c, **({'term': term.key} if several else {}))
                         tasks.append(make_task(TermRows(chunk_plan, Roles(x=term.x, y=term.y)),
                                                with_model_labels(rung, **labels), role=role, term=several))
             ladders.append((values, chunker.mode, rungs))
@@ -643,11 +643,11 @@ def refuse_valueless(tables: List[pd.DataFrame]) -> None:
 def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapping[str, Any],
                 direction: str = '', axis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """One fit (:func:`fit_ladder`) for each ladder of :func:`ladder_tasks`, with the values of its grid,
-    ``chunking_mode``, ``n_tasks_created`` (the number of its rungs) and ``rungs`` (the table that the fit
+    ``chunk_method``, ``n_tasks`` (the number of its rungs) and ``rungs`` (the table that the fit
     read). The messages of a fit name the values of its grid and of ``axis``, such as its lag. ``direction``
     names the reverse direction of transfer entropy."""
     return [{**values, **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction)),
-             'chunking_mode': mode, 'n_tasks_created': len(rungs), 'rungs': table}
+             'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table}
             for (values, mode, rungs), table in zip(ladders, tables)]
 
 
@@ -665,7 +665,7 @@ def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[
     :func:`fit_ladder` then fits the rungs of each configuration and repeat.
 
     Returns one dict for each configuration and repeat, in the order of the grid. It holds the values of the
-    grid, the fit, ``chunking_mode``, ``n_tasks_created`` (the number of rungs of the ladder) and ``rungs``
+    grid, the fit, ``chunk_method``, ``n_tasks`` (the number of rungs of the ladder) and ``rungs``
     (the table of the rungs that the fit read). Raises ``InsufficientDataError`` when no rung of the call has
     a value.
     """

@@ -42,7 +42,7 @@ def _make_result(
             if include_spectrum:
                 entry['embedding_spectrum'] = list(np.linspace(1.0, 0.1, 8))
             spectral.append(entry)
-        extra['spectral_metrics_history'] = spectral
+        extra['embedding_spectrum_history'] = spectral
     embeddings = None
     if include_embeddings:
         embeddings = {
@@ -67,7 +67,7 @@ class TestAutoPanels:
     def test_spectral_metrics_detected(self):
         details = {
             'test_mi_history': [1.0],
-            'spectral_metrics_history': [{'participation_ratio_singular': 2.0}],
+            'embedding_spectrum_history': [{'participation_ratio_singular': 2.0}],
         }
         panels = _auto_panels(details)
         assert 'spectral_metrics' in panels
@@ -75,7 +75,7 @@ class TestAutoPanels:
     def test_spectrum_detected(self):
         details = {
             'test_mi_history': [1.0],
-            'spectral_metrics_history': [{'participation_ratio_singular': 2.0, 'embedding_spectrum': [1, 2, 3]}],
+            'embedding_spectrum_history': [{'participation_ratio_singular': 2.0, 'embedding_spectrum': [1, 2, 3]}],
         }
         panels = _auto_panels(details)
         assert 'spectrum' in panels
@@ -389,33 +389,33 @@ def _axis_result(mode, axis):
 
 class TestPickOneNetwork:
     def test_the_axis_values_and_run_id_pick_the_network(self):
-        view = _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(repeat_id=1, ch_y=2)
+        view = _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(repeat_id=1, channel_y=2)
         assert view['tag'] == (2, 1) and view['test_mi_history'][-1] == 3.0
 
     def test_an_ambiguous_call_names_the_keys_to_pass(self):
-        with pytest.raises(ValueError, match=r"Pass ch_y=\.\.\., repeat_id=\.\.\."):
-            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network()
+        with pytest.raises(ValueError, match=r"Pass channel_y=\.\.\., repeat_id=\.\.\."):
+            _axis_result('pairwise', {'channel_y': (0, 2)})._one_network()
         with pytest.raises(ValueError, match=r"Pass repeat_id=\.\.\. \(repeat_id in \[0, 1\]\)"):
-            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(ch_y=0)
+            _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_y=0)
 
     def test_a_dimensionality_network_is_picked_by_split_size_and_restart(self):
-        result = _axis_result('dimensionality', {'split_id': (0, 1), 'embedding_dim': (2, 4)})
-        assert result._one_network(split_id=1, embedding_dim=4, repeat_id=0)['tag'] == (1, 4, 0)
+        result = _axis_result('dimensionality', {'channel_split_id': (0, 1), 'embedding_dim': (2, 4)})
+        assert result._one_network(channel_split_id=1, embedding_dim=4, repeat_id=0)['tag'] == (1, 4, 0)
         with pytest.raises(ValueError, match='embedding_dim=...'):
-            result._one_network(split_id=1, repeat_id=0)
+            result._one_network(channel_split_id=1, repeat_id=0)
 
     def test_a_value_no_network_has_is_refused(self):
-        with pytest.raises(ValueError, match='No network of configuration 0 has ch_y=5'):
-            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(ch_y=5, repeat_id=0)
+        with pytest.raises(ValueError, match='No network of configuration 0 has channel_y=5'):
+            _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_y=5, repeat_id=0)
 
     def test_an_axis_of_another_mode_is_refused(self):
-        with pytest.raises(ValueError, match="split_id does not pick a network of this result"):
-            _axis_result('pairwise', {'ch_y': (0, 2)})._one_network(split_id=0)
+        with pytest.raises(ValueError, match="channel_split_id does not pick a network of this result"):
+            _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_split_id=0)
 
     def test_animate_forwards_the_axis_values(self):
-        result = _axis_result('pairwise', {'ch_x': (0,), 'ch_y': (1, 2)})
+        result = _axis_result('pairwise', {'channel_x': (0,), 'channel_y': (1, 2)})
         with pytest.raises(ValueError, match=r"animate\(\) shows one network"):
             animate_training(result, show=False)
-        anim = animate_training(result, ch_x=0, ch_y=2, repeat_id=1, panels=['mi'], show=False)
+        anim = animate_training(result, channel_x=0, channel_y=2, repeat_id=1, panels=['mi'], show=False)
         assert isinstance(anim, manim.FuncAnimation)
         plt.close('all')

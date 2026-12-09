@@ -337,25 +337,25 @@ def _fit(views: List[Tuple[int, Any, Any, Dict[str, Any]]], ks: Sequence[int], n
     plan of its pair (:func:`neural_mi.analysis.estimate.pair_plan`): rows built already, or raw streams that
     each task windows."""
     tasks = []
-    for split_id, x_a, x_b, params in views:
-        labelled = with_model_labels(params, split_id=split_id)
+    for channel_split_id, x_a, x_b, params in views:
+        labelled = with_model_labels(params, channel_split_id=channel_split_id)
         rows = TermRows(pair_plan(x_a, x_b, labelled), PAIR)
         grid = {'embedding_dim': list(ks), 'repeat_id': list(range(n_restarts))}
         for task in grid_tasks(rows, labelled, grid):
             # A restart is a repeat (its repeat_id), and each split and k is a role
             # of its own, so every fit draws independently (neural_mi/seeds.py).
-            tasks.append(replace(task, settings={**task.settings, 'split_id': split_id},
-                                 role=f"split{split_id}dim{task.settings['embedding_dim']}"))
+            tasks.append(replace(task, settings={**task.settings, 'channel_split_id': channel_split_id},
+                                 role=f"split{channel_split_id}dim{task.settings['embedding_dim']}"))
     return run_tasks(tasks, n_workers=n_workers, desc="Dimensionality",
                      show_progress=setting(views[0][3], 'show_progress')) if tasks else []
 
 
-def _best(fits: List[Dict[str, Any]], split_id: int) -> Dict[int, float]:
+def _best(fits: List[Dict[str, Any]], channel_split_id: int) -> Dict[int, float]:
     """The best restart's training-side MI at each k of one split, in nats. A restart that failed to train has
     no value (NaN), so a k whose restarts all failed has no entry."""
     best: Dict[int, float] = {}
     for f in fits:
-        if f['split_id'] == split_id and f.get('train_mi') is not None and not math.isnan(f['train_mi']):
+        if f['channel_split_id'] == channel_split_id and f.get('train_mi') is not None and not math.isnan(f['train_mi']):
             k = int(f['embedding_dim'])
             best[k] = max(best.get(k, -math.inf), float(f['train_mi']))
     return best
@@ -406,15 +406,15 @@ def _run_grid(views, grid: List[int], n_restarts: int, n_workers: int, ratio: fl
         new += _fit(active, wave, n_restarts, n_workers)
         seen, still = fits + new, []
         for view in active:
-            split_id = view[0]
-            done[split_id] += wave
-            best = _best(seen, split_id)
+            channel_split_id = view[0]
+            done[channel_split_id] += wave
+            best = _best(seen, channel_split_id)
             # A split whose networks have all failed so far has no plateau, so nothing confirms a value yet.
             threshold = ratio * max(best.values()) if best else math.inf
-            if _confirmed(best, done[split_id], threshold, confirm_steps) is None:
+            if _confirmed(best, done[channel_split_id], threshold, confirm_steps) is None:
                 still.append(view)
-            elif len(done[split_id]) < len(grid):
-                stops[split_id] = done[split_id][-1]
+            elif len(done[channel_split_id]) < len(grid):
+                stops[channel_split_id] = done[channel_split_id][-1]
         active = still
         if not active:
             break
@@ -528,14 +528,14 @@ def run_dimensionality_analysis(
     Returns
     -------
     fits : list of dict
-        One training result per network, with ``split_id``, ``embedding_dim``
+        One training result per network, with ``channel_split_id``, ``embedding_dim``
         and ``repeat_id``.
     info : dict
         The reading and how it was reached: ``dimension_at_most`` (the median
         over splits), ``dimension_at_most_std``, ``dimension_at_most_per_split``,
         ``plateau`` (per split, nats), ``embedding_dims`` (every value fitted),
-        ``reference_dim``, ``participation_ratio_singular``, ``participation_ratio_eig``, ``saturation_ratio`` (the value of ``plateau_fraction``),
-        ``n_restarts`` and ``stopped_early`` (whether the grid of any split
+        ``reference_dim``, ``participation_ratio_singular``, ``participation_ratio_eig``, ``plateau_fraction`` (the value of ``plateau_fraction``),
+        ``n_restarts`` and ``has_stopped_early`` (whether the grid of any split
         stopped before its last value).
     """
     params = dict(base_params)
@@ -642,7 +642,7 @@ def run_dimensionality_analysis(
         for s in unsaturated:
             fitted[s] += more[s]
             planned[s] += extra
-    stopped_early = any(len(fitted[s]) < len(planned[s]) for s in split_ids)
+    has_stopped_early = any(len(fitted[s]) < len(planned[s]) for s in split_ids)
 
     # 4. The readings.
     readings, plateaus = {}, {}
@@ -680,14 +680,14 @@ def run_dimensionality_analysis(
         'dimension_at_most': _median_reading(reached),
         'dimension_at_most_std': float(np.std(reached, ddof=1)) if len(reached) > 1 else None,
         'dimension_at_most_per_split': readings,
-        'plateau': plateaus,
+        'plateau_mi': plateaus,
         'embedding_dims': sorted(set().union(*fitted.values()) | {reference_dim}),
         'reference_dim': reference_dim,
         'participation_ratio_singular': pr,
         'participation_ratio_eig': _median([f.get('participation_ratio_eig') for f in reference_fits]),
-        'saturation_ratio': plateau_fraction,
+        'plateau_fraction': plateau_fraction,
         'n_restarts': n_restarts,
-        'stopped_early': bool(stopped_early),
+        'has_stopped_early': bool(has_stopped_early),
     }
     # A grid on a log scale skips values, so the message names the next smaller value that was fitted.
     below = next_smaller_fitted(info['dimension_at_most'], info['embedding_dims'])
@@ -754,9 +754,9 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
     for s, reading in readings.items():
         if reading is None:
             continue
-        for k in sorted({int(f['embedding_dim']) for f in fits if f['split_id'] == s and f['embedding_dim'] < reading}):
+        for k in sorted({int(f['embedding_dim']) for f in fits if f['channel_split_id'] == s and f['embedding_dim'] < reading}):
             values = [f['train_mi'] for f in fits
-                      if f['split_id'] == s and f['embedding_dim'] == k and f.get('train_mi') is not None]
+                      if f['channel_split_id'] == s and f['embedding_dim'] == k and f.get('train_mi') is not None]
             if len(values) > 1 and max(values) - min(values) > warn_restart_spread_above * plateaus[s]:
                 spread.append(k)
     if spread:
@@ -771,7 +771,7 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
     # information per dimension, and the reported dimension may be too high. The two medians
     # describe the same networks.
     for s in plateaus:
-        reference = [f for f in reference_fits if f['split_id'] == s]
+        reference = [f for f in reference_fits if f['channel_split_id'] == s]
         held_out = _median([f.get('test_mi') for f in reference])
         trained = _median([f.get('train_mi') for f in reference])
         if held_out_falls_short(trained, held_out, warn_reference_held_out_shortfall_above):
@@ -840,7 +840,7 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
 
     A repeat is one network: a restart at one embedding dimension of one split.
     Each ``dataframe`` row is one split and one embedding dimension, carrying
-    the best restart (``mi_best``) and the curve (``mi_curve``), the running
+    the best restart (``best_restart_mi``) and the curve (``mi_running_max``), the running
     maximum of the best restarts over increasing dimension.
     """
     x, y = _streams_of(x, y)
@@ -853,19 +853,19 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
         params = merge_grid_values(base_params, cfg)
         fits, info = run_dimensionality_analysis(x, params, y_data=y, n_workers=n_workers,
                                                  user_set_keys=user_set | set(cfg), **dim_kwargs)
-        best = {s: _best(fits, s) for s in {f['split_id'] for f in fits}}
+        best = {s: _best(fits, s) for s in {f['channel_split_id'] for f in fits}}
         curves = {s: _curve(b) for s, b in best.items()}
-        entry = dict(info, plateau={s: v * scale for s, v in info['plateau'].items()})
+        entry = dict(info, plateau_mi={s: v * scale for s, v in info['plateau_mi'].items()})
         embeddings = {}
         for f in fits:
-            s, k, r = f['split_id'], int(f['embedding_dim']), f['repeat_id']
+            s, k, r = f['channel_split_id'], int(f['embedding_dim']), f['repeat_id']
             values = convert_record(network_values(f), to_bits)
             rows.append({'config_id': cid, **{c: cfg.get(c) for c in config_keys},
-                         'split_id': s, 'embedding_dim': k, 'repeat_id': r,
+                         'channel_split_id': s, 'embedding_dim': k, 'repeat_id': r,
                          'estimate': 0.0 if f.get('is_all_negative') else values.get('train_mi'), **values,
                          # A k whose restarts all failed to train has no value on the curve.
-                         'mi_best': best[s].get(k, math.nan) * scale,
-                         'mi_curve': curves[s].get(k, math.nan) * scale})
+                         'best_restart_mi': best[s].get(k, math.nan) * scale,
+                         'mi_running_max': curves[s].get(k, math.nan) * scale})
             found = embedding_values(f)
             if found:
                 embeddings[(s, k, r)] = found
@@ -873,16 +873,16 @@ def produce_dimensionality(x, y, base_params, grid, *, to_bits, n_workers, dim_k
             entry['embeddings'] = embeddings
             at_bound = {}
             for s, k in info['dimension_at_most_per_split'].items():
-                fits_at = [f for f in fits if f['split_id'] == s and int(f['embedding_dim']) == k]
+                fits_at = [f for f in fits if f['channel_split_id'] == s and int(f['embedding_dim']) == k]
                 if fits_at:
                     top = max(fits_at, key=lambda f: f.get('train_mi') or -math.inf)
                     at_bound[s] = embeddings.get((s, k, top['repeat_id']))
-            entry['embeddings_at_bound'] = at_bound
+            entry['embeddings_at_reported_dim'] = at_bound
         details[cid] = entry
-    rows.sort(key=lambda row: (row['config_id'], row['split_id'], row['embedding_dim'], row['repeat_id']))
+    rows.sort(key=lambda row: (row['config_id'], row['channel_split_id'], row['embedding_dim'], row['repeat_id']))
     return _produced(rows, details, config_keys,
                      mean_cols=('test_mi', 'participation_ratio_eig', 'participation_ratio_singular'),
-                     first_cols=('mi_best', 'mi_curve'))
+                     first_cols=('best_restart_mi', 'mi_running_max'))
 
 
 def _prepare_dimensionality(call) -> Dict[str, Any]:

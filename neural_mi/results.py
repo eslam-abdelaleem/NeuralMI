@@ -43,10 +43,10 @@ def _repeats_used(row) -> int:
 def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
     """The summary lines of one extrapolation fit: its intervals and reliability."""
     lines = []
-    if _finite(fit.get('mi_error')):
-        lines.append(f"  CI half-width : {fit['mi_error']:.4f} {units}  [confidence interval on the fitted mean]")
-    if _finite(fit.get('mi_error_pred')):
-        lines.append(f"  PI half-width : {fit['mi_error_pred']:.4f} {units}  [prediction interval, more conservative]")
+    if _finite(fit.get('estimate_error')):
+        lines.append(f"  CI half-width : {fit['estimate_error']:.4f} {units}  [confidence interval on the fitted mean]")
+    if _finite(fit.get('estimate_prediction_error')):
+        lines.append(f"  PI half-width : {fit['estimate_prediction_error']:.4f} {units}  [prediction interval, more conservative]")
     r_squared = fit.get('r_squared')
     if fit.get('is_reliable') is False:
         lines.append("  ⚠  is_reliable = False: the extrapolation is unreliable.")
@@ -82,7 +82,7 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
         spread = entry.get('dimension_at_most_std')
         spread = f" ± {spread:.1f} over splits" if spread is not None else ""
         lines.append(f"  At most {entry.get('dimension_at_most')} embedding dimensions carry "
-                     f"{entry.get('saturation_ratio', 0.95):.0%} of the MI{spread}"
+                     f"{entry.get('plateau_fraction', 0.95):.0%} of the MI{spread}"
                      + (f"  (configuration {cid})" if n_cfg > 1 else ""))
         below = next_smaller_fitted(entry.get('dimension_at_most'), entry.get('embedding_dims'))
         if below is not None:
@@ -95,7 +95,7 @@ def _summary_dimensionality(result: 'Results', units: str, n_cfg: int) -> List[s
 def _summary_precision(result: 'Results', units: str, n_cfg: int) -> List[str]:
     lines = []
     for key, label in (('baseline_mi', 'Baseline MI'), ('coding_precision', 'Coding precision τ'),
-                       ('threshold_value', 'Threshold MI')):
+                       ('threshold_mi', 'Threshold MI')):
         try:
             value = result.get(key)
         except ValueError:
@@ -133,7 +133,7 @@ def _summary_sweep(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 
 def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
-    matrix = result.get('mi_matrix') if n_cfg == 1 else None
+    matrix = result.get('estimate_matrix') if n_cfg == 1 else None
     if matrix is None:
         return []
     finite = matrix[np.isfinite(matrix)]
@@ -147,10 +147,10 @@ def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
     """Transfer entropy from the target to the source and the directionality index of a result of one row that
     estimated both directions."""
     df = result.dataframe
-    if df is None or len(df) != 1 or 'te_yx_mean' not in df.columns:
+    if df is None or len(df) != 1 or 'estimate_reverse_mean' not in df.columns:
         return []
     row = df.iloc[0]
-    lines = [f"  TE(target→source): {row['te_yx_mean']:.4f} {units}"]
+    lines = [f"  TE(target→source): {row['estimate_reverse_mean']:.4f} {units}"]
     if 'directionality_index_mean' in df.columns:
         lines.append(f"  Directionality index : {row['directionality_index_mean']:.4f}"
                      f"  (+1 = source→target, -1 = target→source, 0 = symmetric)")
@@ -476,14 +476,14 @@ class Results:
             for col, label in self.view.get('terms') or ():
                 if f'{col}_mean' in df.columns:
                     print(f"  {label:<12}: {row[f'{col}_mean']:.4f} {units}")
-            if 'amplification_factor' in df.columns and not pd.isna(row['amplification_factor']):
-                print(f"  Amplification factor : {row['amplification_factor']:.1f}x")
+            if 'error_amplification' in df.columns and not pd.isna(row['error_amplification']):
+                print(f"  Amplification factor : {row['error_amplification']:.1f}x")
             if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:
                 fit = {k: _scalar(v) for k, v in self.repeats.iloc[0].items()}
                 for line in _fit_lines(fit, units):
                     print(line)
-            elif 'n_reliable' in df.columns:
-                print(f"  Reliable fits : {int(row['n_reliable'])} of {n_repeats}")
+            elif 'n_reliable_repeats' in df.columns:
+                print(f"  Reliable fits : {int(row['n_reliable_repeats'])} of {n_repeats}")
         else:
             print(f"  {n_rows} rows over {n_cfg} configuration(s); see result.dataframe")
         summary = SUMMARIES.get(self.view.get('summary'))
@@ -556,7 +556,7 @@ class Results:
                 kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
             if kind == 'line':
                 # With the rigorous correction the error bars are the half-widths of the fits.
-                errors = {'std_col': 'mi_error'} if _fit_errors(self, self.dataframe) else {}
+                errors = {'std_col': 'estimate_error'} if _fit_errors(self, self.dataframe) else {}
                 plot_sweep_curve(self.dataframe, param_col=grouped[0], units=units,
                                  ax=ax, show=show, **errors, **kwargs)
             elif kind == 'heatmap':
@@ -643,8 +643,8 @@ class Results:
         """Animate one network's training history as a GIF or MP4.
 
         A thin wrapper around :func:`neural_mi.visualize.animate_training`.
-        ``config_id``, ``repeat_id`` and the axis values of the analysis (``ch_x``
-        and ``ch_y`` of the pairs of channels, ``split_id`` and
+        ``config_id``, ``repeat_id`` and the axis values of the analysis (``channel_x``
+        and ``channel_y`` of the pairs of channels, ``channel_split_id`` and
         ``embedding_dim`` of :func:`neural_mi.dimensionality`) pick the network
         when the result holds more than one. Every other keyword
         argument is forwarded unchanged.

@@ -313,7 +313,7 @@ def attach_nulls(result, trials, axis_keys) -> None:
 
     A configuration without an axis gets a list of null values under
     ``details[config_id]['null_distribution']`` (and the unclipped values under
-    ``'null_distribution_raw'``). With an axis (``lag``, or ``ch_x``/``ch_y``)
+    ``'null_distribution_raw'``). With an axis (``lag``, or ``channel_x``/``channel_y``)
     each of those is a dict keyed by the axis value. ``p_value`` is
     ``(1 + #{null >= observed}) / (1 + n)`` over the trials that succeeded.
     """

@@ -45,11 +45,11 @@ def test_the_terms_keep_their_keys_signs_and_order():
     assert {name: terms(QUANTITIES[name]) for name in ('conditional', 'interaction', 'transfer_entropy')} == {
         'conditional': [('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)],
         'interaction': [('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)],
-        'transfer_entropy': [('i_xypast_yfuture', 'raw_xypast_yfuture', 1),
-                             ('i_ypast_yfuture', 'raw_ypast_yfuture', -1)],
+        'transfer_entropy': [('mi_both_pasts_target_future', 'raw_both_pasts_target_future', 1),
+                             ('mi_target_past_target_future', 'raw_target_past_target_future', -1)],
     }
-    assert terms(QUANTITIES['transfer_entropy_reverse']) == [('i_yxpast_xfuture', 'raw_yxpast_xfuture', 1),
-                                                             ('i_xpast_xfuture', 'raw_xpast_xfuture', -1)]
+    assert terms(QUANTITIES['transfer_entropy_reverse']) == [('mi_both_pasts_source_future', 'raw_both_pasts_source_future', 1),
+                                                             ('mi_source_past_source_future', 'raw_source_past_source_future', -1)]
     # The joint term reads the pair in the order of its difference: the conditioning set comes second.
     assert QUANTITIES['conditional'].joint_term.x == ('x', 'w')
     assert QUANTITIES['interaction'].joint_term.x == ('w', 'x')

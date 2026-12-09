@@ -3,7 +3,7 @@
 
 **Self-pairwise** (x_data only): estimates MI between every unique pair of
 channels ``(i, j)`` with ``i < j`` inside *x_data*. Each pair is estimated
-once, and the returned ``mi_matrix`` is written symmetrically, so both
+once, and the returned ``estimate_matrix`` is written symmetrically, so both
 ``[i, j]`` and ``[j, i]`` carry the value and the matrix needs no mirroring
 by the caller. The diagonal is left at zero, since a channel's MI with itself
 is not estimated.
@@ -38,8 +38,8 @@ from neural_mi.messages import logger
 def pair_keys(kind) -> Tuple[str, str]:
     """The keys under which a result names the two channels of a pair: ``channel_source`` and ``channel_target``
     for a quantity whose function names its signals ``source`` and ``target`` (``QuantityKind.signals``), and
-    ``ch_x`` and ``ch_y`` for every other quantity."""
-    return ('channel_source', 'channel_target') if kind.signals[0] == 'source' else ('ch_x', 'ch_y')
+    ``channel_x`` and ``channel_y`` for every other quantity."""
+    return ('channel_source', 'channel_target') if kind.signals[0] == 'source' else ('channel_x', 'channel_y')
 
 
 def _n_channels_of(data) -> int:
@@ -151,7 +151,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
     rigorous correction, for every configuration and repeat (:func:`estimates`). A stream W stays whole in every
     pair.
 
-    ``details[config_id]['mi_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
+    ``details[config_id]['estimate_matrix']`` holds the mean over the repeats of each pair. Without Y the matrix of a
     quantity that does not depend on the order of its two signals is mirrored. A quantity that does, such as
     transfer entropy, is estimated from its first channel to its second and is not mirrored. Such a quantity
     builds the rows of each pair from the two channels of the pair, and its result names them
@@ -186,9 +186,9 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
             if not cross and kind.reverse is None and not ctx.get('one_signal'):
                 matrix[j, i] = matrix[i, j]
             elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
-                back = [row['te_yx'] for row in rows if row.get('te_yx') is not None]
+                back = [row['estimate_reverse'] for row in rows if row.get('estimate_reverse') is not None]
                 matrix[j, i] = float(np.mean(back)) if back else float('nan')
-        entry.update(mi_matrix=matrix, n_channels=shape if cross else shape[0])
+        entry.update(estimate_matrix=matrix, n_channels=shape if cross else shape[0])
         if cross:
             if names_x is not None:
                 entry['variable_names_y'] = list(names_x)[:shape[0]]

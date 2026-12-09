@@ -57,20 +57,20 @@ def sweep(values=(4, 8, 16, 32), means=(0.5, 0.9, 1.2, 1.25), key='embedding_dim
 
 def rigorous(fits=None, gammas=range(1, 6), units='bits', seed=0):
     """One configuration, one repeat per fit, each with its own gamma ladder."""
-    fits = fits or [{'estimate': 0.55, 'mi_error': 0.05, 'slope': -0.5, 'is_reliable': True,
-                     'gammas_used': list(gammas)}]
+    fits = fits or [{'estimate': 0.55, 'estimate_error': 0.05, 'slope': -0.5, 'is_reliable': True,
+                     'n_chunks_used': list(gammas)}]
     rng = np.random.default_rng(seed)
     rows, ladder = [], []
     for rid, fit in enumerate(fits):
-        fit = {'gammas_used': list(gammas), 'slope': 0.0, **fit}
+        fit = {'n_chunks_used': list(gammas), 'slope': 0.0, **fit}
         rows.append({'config_id': 0, 'repeat_id': rid, **fit})
         for gamma in gammas:
             for chunk in range(gamma):
-                ladder.append({'repeat_id': rid, 'gamma': gamma, 'chunk': chunk,
+                ladder.append({'repeat_id': rid, 'n_chunks': gamma, 'chunk_id': chunk,
                                'train_mi': fit['estimate'] + fit.get('slope', 0) * gamma
                                + 0.01 * rng.standard_normal(), 'left_out': False})
-    scalars = {0: {'mi_error': fits[0].get('mi_error') if len(fits) == 1 else float('nan'),
-                   'n_reliable': sum(bool(f.get('is_reliable')) for f in fits)}}
+    scalars = {0: {'estimate_error': fits[0].get('estimate_error') if len(fits) == 1 else float('nan'),
+                   'n_reliable_repeats': sum(bool(f.get('is_reliable')) for f in fits)}}
     return make_results('estimate', rows, details={0: {'trainings': pd.DataFrame(ladder)}},
                         row_scalars=scalars, units=units, rigorous=True)
 
@@ -84,18 +84,18 @@ def difference(kind, components, mi, *, n_repeats=1, units='bits', scalars=None,
 
 
 def precision(taus=(0.0, 0.5, 1.0), mis=(1.2, 1.1, 0.9), units='bits', **info):
-    rows = [{'config_id': 0, 'tau': tau, 'estimate': mi} for tau, mi in zip(taus, mis)]
+    rows = [{'config_id': 0, 'corruption_level': tau, 'estimate': mi} for tau, mi in zip(taus, mis)]
     details = {0: {'baseline_mi': mis[0], **info}}
-    return make_results('precision', rows, axis_keys=('tau',), details=details, units=units)
+    return make_results('precision', rows, axis_keys=('corruption_level',), details=details, units=units)
 
 
 def pairwise(matrix, units='bits', names=None):
     n = matrix.shape[0]
-    rows = [{'config_id': 0, 'ch_x': i, 'ch_y': j, 'repeat_id': 0, 'estimate': float(matrix[i, j])}
+    rows = [{'config_id': 0, 'channel_x': i, 'channel_y': j, 'repeat_id': 0, 'estimate': float(matrix[i, j])}
             for i in range(n) for j in range(i + 1, n)]
-    entry = {'mi_matrix': matrix, 'n_channels': n}
+    entry = {'estimate_matrix': matrix, 'n_channels': n}
     if names is not None:
         entry['variable_names_x'] = list(names)
         entry['variable_names_y'] = list(names)
-    return make_results('pairwise', rows, axis_keys=('ch_x', 'ch_y'), details={0: entry},
+    return make_results('pairwise', rows, axis_keys=('channel_x', 'channel_y'), details={0: entry},
                         units=units)

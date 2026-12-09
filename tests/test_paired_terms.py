@@ -86,7 +86,7 @@ def test_unseeded_call_records_a_seed_that_reproduces_it():
     seed = first.settings['random_seed']
     assert isinstance(seed, int)
     again = nmi.transfer_entropy(source=x, target=y, history_window=2, seed=seed, **_FAST)
-    for column in ('i_xypast_yfuture_mean', 'i_ypast_yfuture_mean'):
+    for column in ('mi_both_pasts_target_future_mean', 'mi_target_past_target_future_mean'):
         assert again.dataframe[column].iloc[0] == first.dataframe[column].iloc[0]
 
 

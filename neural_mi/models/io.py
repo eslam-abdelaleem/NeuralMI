@@ -97,7 +97,7 @@ def announce_saving_several(save_path: str) -> None:
     logger.info(
         f"save_best_model_path: this call trains several networks and saves every one of "
         f"them as {root}_<labels>{ext}. The labels name each network by its grid values and "
-        f"repeat_id, plus its gamma and chunk, component, lag, channel pair or split where the "
+        f"repeat_id, plus its n_chunks and chunk_id, term, lag, channel pair or channel_split_id where the "
         f"call has them. Each network's path is recorded as 'model_path' in result.repeats. "
         f"Where a repeat trains several networks the paths are in "
         f"result.details[config_id]['trainings']. Every file holds a whole network and the "

@@ -26,7 +26,7 @@ import torch
 from neural_mi.analysis.assemble import convert_record, network_values, single_network_rows
 from neural_mi.analysis.grid import _product, config_lookup, grid_settings, merge_grid_values, split_grid
 from neural_mi.analysis.ladder import fit_ladders, ladder_tables, ladder_tasks, refuse_valueless, rungs_left_out
-from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, amplification_factor, combine_results,
+from neural_mi.analysis.quantity import (QUANTITIES, QuantityKind, error_amplification, combine_results,
                                          directionality_index, rung, warn_combination)
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.check import _spike_population_extent
@@ -137,7 +137,7 @@ def term_tasks(plan: RowPlan, kind: QuantityKind, params: Dict[str, Any],
     several = len(kind.terms) > 1
     tasks, sizes = [], []
     for term in kind.terms:
-        term_params = with_model_labels(params, component=term.key) if several else dict(params)
+        term_params = with_model_labels(params, term=term.key) if several else dict(params)
         found = grid_tasks(TermRows(plan, Roles(x=term.x, y=term.y)), term_params, grid, term=several)
         tasks.extend(found)
         sizes.append(len(found))
@@ -177,7 +177,7 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
     """Log the terms of a combined quantity (:func:`combine_terms`) and warn when the combination cannot be read
     as it stands (:func:`warn_combination`). ``raw_key`` is where the caller keeps the measured value."""
     means, value = combined['means'], combined['value']
-    amp = amplification_factor([means[term.key] for term in kind.terms], value)
+    amp = error_amplification([means[term.key] for term in kind.terms], value)
     # The values are nats internally and the frame is converted downstream, so the message quotes them in the
     # units that the caller reads.
     scale, units = mi_report_units(params)
@@ -196,11 +196,11 @@ def report_combination(kind: QuantityKind, combined: Dict[str, Any], params: Dic
 
 # Repeat-level fit values a rigorous extrapolation reports.
 _FIT_KEYS = (
-    'mi_error', 'mi_error_pred', 'slope', 'is_reliable', 'linear_region_found',
-    'enough_gamma_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
-    'curvature_slope', 'fit_quality_warning', 'leverage_warning', 'r_squared',
-    'max_abs_residual', 'loo_intercept_shift', 'gammas_used', 'chunking_mode',
-    'n_tasks_created', 'saturated_gammas', 'zero_rungs', 'unresolved_rungs',
+    'estimate_error', 'estimate_prediction_error', 'slope', 'is_reliable', 'is_linear',
+    'has_enough_fit_points', 'curvature_coefficient', 'curvature_se', 'curvature_t',
+    'curvature_slope', 'has_large_residual', 'has_high_leverage', 'r_squared',
+    'max_residual', 'leverage', 'n_chunks_used', 'chunk_method',
+    'n_tasks', 'saturated_gammas', 'n_zero_chunks', 'n_unresolved_chunks',
 )
 
 
@@ -227,7 +227,7 @@ def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
 
 # The count of the repeats whose reverse direction of transfer entropy has no value (names.md: a count names its
 # things, and `reverse` marks the direction that both_directions=True adds).
-_REVERSE_COUNT = {'te_yx': 'n_failed_repeats_reverse'}
+_REVERSE_COUNT = {'estimate_reverse': 'n_failed_repeats_reverse'}
 
 
 @dataclass(frozen=True)
@@ -316,7 +316,7 @@ def _plain_estimates(parts, by_part, kind, grid, to_bits) -> Dict[str, Any]:
         return _produced(rows, details, config_keys)
     mean_cols = [term.key for term in kind.terms]
     if both:
-        mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['te_yx', 'directionality_index']
+        mean_cols += [term.key for term in QUANTITIES[kind.reverse].terms] + ['estimate_reverse', 'directionality_index']
     return _produced(rows, details, config_keys, mean_cols=mean_cols, row_scalars=scalars,
                      counted=_REVERSE_COUNT if both else None)
 
@@ -333,7 +333,7 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     """The rows of the fits of the gamma ladders: one fit per configuration and repeat of each part and
     direction. ``details[config_id]['trainings']`` holds one row for each rung. For plain MI it is the network of
     the rung with all its values. For a quantity of several terms it is the combined value of the rung with the
-    diagnosis of its joint term, under the component ``'combined'``, and ``'combined_yx'`` for the reverse
+    diagnosis of its joint term, under the term ``'combined'``, and ``'combined_reverse'`` for the reverse
     direction of transfer entropy."""
     config_keys, configs, find = config_lookup(grid)
     tables = [[ladder_tables(direction, results, ladders) for direction, results, ladders in read] for read in by_part]
@@ -348,12 +348,12 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
             cid, rid = find(fit), fit.get('repeat_id', 0)
             row = {'config_id': cid, **{k: fit.get(k) for k in config_keys}, **part.axis, 'repeat_id': rid,
                    **_fit_row(fit, to_bits, kind), **_retention_of(part.plan)}
-            directions = [(fit, '', {'component': 'combined'} if several else {})]
+            directions = [(fit, '', {'term': 'combined'} if several else {})]
             if len(fits) > 1:
                 back = fits[1][i]
                 row.update(_reverse_fit_row(back, to_bits, QUANTITIES[kind.reverse]))
-                row['directionality_index'] = directionality_index(row['estimate'], row['te_yx'])
-                directions.append((back, '_yx', {'component': 'combined_yx'}))
+                row['directionality_index'] = directionality_index(row['estimate'], row['estimate_reverse'])
+                directions.append((back, '_reverse', {'term': 'combined_reverse'}))
             rows.append(row)
             for direction, suffix, component in directions:
                 for key, values in _per_gamma(direction, to_bits).items():
@@ -361,14 +361,14 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
                 # A rung that produced nothing or did not resolve is left out of every fit (left_out).
                 zero, unresolved = rungs_left_out(direction['rungs'])
                 for rung, left_out in zip(direction['rungs'].to_dict(orient='records'), zero | unresolved):
-                    trainings[cid].append({**part.axis, 'repeat_id': rid, 'gamma': rung['gamma'], 'chunk': rung['chunk'],
+                    trainings[cid].append({**part.axis, 'repeat_id': rid, 'n_chunks': rung['gamma'], 'chunk_id': rung['chunk'],
                                            **component, **convert_record(network_values(rung), to_bits),
                                            'left_out': bool(left_out)})
     for cid, records in trainings.items():
         details[cid]['trainings'] = pd.DataFrame(records)
     produced = _rigorous_produced(rows, details, config_keys, axis_keys=tuple(parts[0].axis))
     if len(by_part[0]) > 1:
-        produced['mean_cols'] = ['te_yx', 'directionality_index']
+        produced['mean_cols'] = ['estimate_reverse', 'directionality_index']
         produced['counted'] = dict(_REVERSE_COUNT)
     return produced
 
@@ -393,17 +393,17 @@ def _fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str
     row.update({k: fit[k] for k in _FIT_KEYS if k in fit})
     row = convert_record(row, to_bits)
     if not kind.signed:
-        _floor_fit(row, 'estimate', 'mi_error', kind, to_bits)
+        _floor_fit(row, 'estimate', 'estimate_error', kind, to_bits)
     return row
 
 
 def _reverse_fit_row(fit: Dict[str, Any], to_bits: bool, kind: QuantityKind) -> Dict[str, Any]:
     """The columns of the reverse direction of transfer entropy from the fit of its own ladder: its value
-    ``te_yx``, the half-width ``te_yx_error`` and ``te_yx_is_reliable``."""
-    row = convert_record({'te_yx': fit.get('mi_corrected'), 'te_yx_error': fit.get('mi_error')}, to_bits)
-    row['te_yx_is_reliable'] = fit.get('is_reliable')
+    ``estimate_reverse``, the half-width ``estimate_reverse_error`` and ``is_reliable_reverse``."""
+    row = convert_record({'estimate_reverse': fit.get('mi_corrected'), 'estimate_reverse_error': fit.get('estimate_error')}, to_bits)
+    row['is_reliable_reverse'] = fit.get('is_reliable')
     if not kind.signed:
-        _floor_fit(row, 'te_yx', 'te_yx_error', kind, to_bits)
+        _floor_fit(row, 'estimate_reverse', 'estimate_reverse_error', kind, to_bits)
     return row
 
 
@@ -432,8 +432,8 @@ def _rigorous_produced(rows, details, config_keys, axis_keys=()):
     scalars = {}
     for key, reps in by_group.items():
         scalars[key] = {
-            'mi_error': reps[0].get('mi_error') if len(reps) == 1 else math.nan,
-            'n_reliable': int(sum(bool(r.get('is_reliable')) for r in reps)),
+            'estimate_error': reps[0].get('estimate_error') if len(reps) == 1 else math.nan,
+            'n_reliable_repeats': int(sum(bool(r.get('is_reliable')) for r in reps)),
         }
     return _produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
 
@@ -470,7 +470,7 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
     values, components, failed = _combined(kind, raw, n, scale, report=report)
     if both_directions:
         back_values, back_components, back_failed = _combined(QUANTITIES[kind.reverse], raw, n, scale,
-                                                              report=report, raw_key='te_yx_raw')
+                                                              report=report, raw_key='estimate_reverse_raw')
     rows, trainings = [], []
     for i, rid in enumerate(run_ids):
         comp = {col: vals[i] for col, vals in components.items()}
@@ -481,16 +481,16 @@ def _difference_rows(kind, raw, cid, cfg, config_keys, run_ids, to_bits, both_di
         failed_terms = list(failed[i])
         if both_directions:
             row.update({col: vals[i] for col, vals in back_components.items()})
-            row['te_yx'] = back_values[i]
-            _floor_at_zero(row, 'te_yx')
+            row['estimate_reverse'] = back_values[i]
+            _floor_at_zero(row, 'estimate_reverse')
             failed_terms += back_failed[i]
-            row['directionality_index'] = directionality_index(row['estimate'], row['te_yx'])
+            row['directionality_index'] = directionality_index(row['estimate'], row['estimate_reverse'])
         row['failed_term'] = ', '.join(failed_terms) if failed_terms else None
         rows.append(row)
     for term in kind.terms + (QUANTITIES[kind.reverse].terms if both_directions else ()):
         for i, result in enumerate(raw.get(term.raw) or []):
             rid = run_ids[i] if i < len(run_ids) else i
-            trainings.append({'repeat_id': rid, 'component': term.key,
+            trainings.append({'repeat_id': rid, 'term': term.key,
                               **convert_record(network_values(result), to_bits)})
     return rows, trainings
 
@@ -508,11 +508,11 @@ def _difference_scalars(kind, rows, both_directions) -> Dict[str, Any]:
     the factor infinite. Repeats without a value are left out of every mean."""
     means = [_mean_with_value([r[term.key] for r in rows]) for term in kind.terms]
     result = _mean_with_value([r.get('estimate_raw', r['estimate']) for r in rows])
-    scalars = {'amplification_factor': amplification_factor(means, result)}
+    scalars = {'error_amplification': error_amplification(means, result)}
     if both_directions:
         back = [_mean_with_value([r[term.key] for r in rows]) for term in QUANTITIES[kind.reverse].terms]
-        te_yx = _mean_with_value([r.get('te_yx_raw', r['te_yx']) for r in rows])
-        scalars['amplification_factor_yx'] = amplification_factor(back, te_yx)
+        estimate_reverse = _mean_with_value([r.get('estimate_reverse_raw', r['estimate_reverse']) for r in rows])
+        scalars['error_amplification_reverse'] = error_amplification(back, estimate_reverse)
     return scalars
 
 
