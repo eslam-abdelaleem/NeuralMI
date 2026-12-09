@@ -4,12 +4,10 @@
 
 names
   CombinationWarning (class)
-  Conditional (dataclass)
   DataShapeError (class)
   Dimensionality (dataclass)
   Estimator (dataclass)
   InsufficientDataError (class)
-  Interaction (dataclass)
   Lag (dataclass)
   Model (dataclass)
   NeuralMIError (class)
@@ -25,7 +23,6 @@ names
   Training (dataclass)
   TrainingError (class)
   TrainingFailedWarning (class)
-  Transfer (dataclass)
   active_information_storage (function)
   block_mi (function)
   conditional_mi (function)
@@ -376,10 +373,7 @@ functions
     rigorous=False
     precision=None
     lag=None
-    transfer=None
     dimensionality=None
-    conditional=None
-    interaction=None
     pairwise=None
     n_workers=1
     warn_networks_above=100
@@ -419,8 +413,6 @@ functions
   )
 
 dataclasses
-  Conditional
-    w_data=None
   Dimensionality
     embedding_dims=None
     n_restarts=None
@@ -443,8 +435,6 @@ dataclasses
   Estimator
     name=None
     params=None
-  Interaction
-    w_data=None
   Lag
     lag_range=None
     equalize_n=None
@@ -603,9 +593,3 @@ dataclasses
     small_sample=None
     warn_retained_window_fraction_below=None
     nan_streak=None
-  Transfer
-    history_window=None
-    prediction_horizon=None
-    stride=None
-    bidirectional=None
-    w_data=None

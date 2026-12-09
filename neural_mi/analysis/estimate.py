@@ -558,10 +558,10 @@ def _series_of(data, name: str, where: str):
         tensor = tensor.reshape(tensor.shape[0], tensor.shape[1])
     if tensor.ndim not in (1, 2):
         raise ValueError(
-            f"{where} builds its rows from (T, n_channels) series, and {name}_data has "
+            f"{where} builds its rows from (T, n_channels) series, and the signal `{name}` has "
             f"shape {tuple(tensor.shape)}. Pass the series unwindowed, or put spike times and "
             f"streams on separate clocks onto one grid with processing=. Rows built elsewhere "
-            f"go to nmi.run()."
+            f"go to nmi.mi()."
         )
     return tensor
 
@@ -589,7 +589,10 @@ def prepare_offsets(call, where: str) -> Tuple[Any, Dict[str, Any]]:
             (name, dict(data=stream.data, time=stream.time, processor_type=stream.processor,
                         processor_params=stream.params)) for name, stream in streams.items()), where)
     else:
-        series = OrderedDict((name, _series_of(stream.data, name, where)) for name, stream in streams.items())
+        # A message names each stream with the word of the call (QuantityKind.signals).
+        signal = dict(zip(('x', 'y', 'w'), kind.signals))
+        series = OrderedDict((name, _series_of(stream.data, signal.get(name, name), where))
+                             for name, stream in streams.items())
     kinds = {name: stream_kind_of(processors[name], streams[name].params) for name in series}
     params = call.settings
     reaches = encoders_scale(setting(params, 'input_scaling'), params.get('custom_critic'))

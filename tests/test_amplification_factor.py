@@ -58,8 +58,7 @@ _RUN = dict(training=nmi.Training(n_epochs=25, patience=10),
 class TestAmplificationFactorReported:
     def test_conditional_mi_reports_the_factor(self):
         _orc, s = _oracle_sample(w_noise=1.0)
-        r = nmi.run(s['x'], s['y'], mode='conditional',
-                    conditional=nmi.Conditional(w_data=s['w']), **_RUN)
+        r = nmi.conditional_mi(s['x'], s['y'], given=s['w'], **_RUN)
         d = r.dataframe.iloc[0]
         # it must be consistent with the component means it is derived from
         assert d['amplification_factor'] == pytest.approx(
@@ -68,8 +67,7 @@ class TestAmplificationFactorReported:
     @pytest.mark.slow
     def test_interaction_reports_the_three_term_factor(self):
         _orc, s = _oracle_sample(w_noise=1.0)
-        r = nmi.run(s['x'], s['y'], mode='interaction',
-                    interaction=nmi.Interaction(w_data=s['w']), **_RUN)
+        r = nmi.interaction_information(s['x'], s['y'], s['w'], **_RUN)
         d = r.dataframe.iloc[0]
         assert d['amplification_factor'] == pytest.approx(
             (abs(d['mi_xw_y_mean']) + abs(d['mi_x_y_mean']) + abs(d['mi_w_y_mean']))
@@ -85,8 +83,7 @@ class TestAmplificationFactorReported:
         assert orc.exact([('x', 0)], [('y', 0)], [('w', 0)]) == pytest.approx(0.0, abs=1e-4)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.run(s['x'], s['y'], mode='conditional',
-                        conditional=nmi.Conditional(w_data=s['w']), **_RUN)
+            r = nmi.conditional_mi(s['x'], s['y'], given=s['w'], **_RUN)
         assert r.get('amplification_factor') > default_of('amplification_threshold')
         text = ' '.join(str(c.message) for c in caught)
         assert 'amplification' in text, "high amplification must be surfaced to the user"
@@ -100,9 +97,8 @@ class TestAmplificationFactorReported:
         enc = lambda b: (2.0 * b - 1.0 + rng.normal(0, 0.15, len(b))).astype('float32')[:, None]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            r = nmi.run(enc(xb), enc(yb), mode='conditional',
-                        conditional=nmi.Conditional(w_data=enc(wb)),
-                        model=nmi.Model(hidden_dim=64, n_layers=2), **_RUN)
+            r = nmi.conditional_mi(enc(xb), enc(yb), given=enc(wb), model=nmi.Model(hidden_dim=64, n_layers=2),
+                                   **_RUN)
         assert r.get('amplification_factor') < 2.0
         text = ' '.join(str(c.message) for c in caught)
         assert 'amplification' not in text
@@ -182,9 +178,8 @@ class TestCombinationWarnings:
         x, y, w = (rng.standard_normal((300, 2)).astype(np.float32) for _ in range(3))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, mode='interaction', interaction=nmi.Interaction(w_data=w),
-                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                    training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False)
+            nmi.interaction_information(x, y, w, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                        training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False)
         assert len(calls) == 1
         args, kwargs = calls[0]
         assert kwargs.get('signed') is True and len(args[3]) == 2
@@ -198,10 +193,9 @@ class TestQuantitiesThatCannotBeNegative:
 
     @staticmethod
     def _rows(mode, joint, marginal, bidirectional=False, back=None):
-        from neural_mi.analysis.modes import MODES
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = MODES[mode].quantity
+        kind = QUANTITIES[{'transfer': 'transfer_entropy'}.get(mode, mode)]
         terms = kind.terms
         raw = {terms[0].raw: [{'train_mi': v} for v in joint],
                terms[1].raw: [{'train_mi': v} for v in marginal]}
@@ -244,10 +238,9 @@ class TestQuantitiesThatCannotBeNegative:
     @pytest.mark.parametrize('quantity, floored', [('estimate', True), ('conditional', True),
                                                    ('interaction', False)])
     def test_an_extrapolated_value(self, quantity, floored):
-        from neural_mi.analysis.modes import MODES
         from neural_mi.analysis.estimate import _fit_row
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = MODES[quantity].quantity or QUANTITIES['mi']
+        kind = QUANTITIES[{'estimate': 'mi'}.get(quantity, quantity)]
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             row = _fit_row({'mi_corrected': -0.05, 'mi_error': 0.08}, False, kind)

@@ -129,16 +129,16 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
 
 
 def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
-    """Transfer entropy from Y to X and the directionality index of a result of one row that estimated both
-    directions."""
+    """Transfer entropy from the target to the source and the directionality index of a result of one row that
+    estimated both directions."""
     df = result.dataframe
     if df is None or len(df) != 1 or 'te_yx_mean' not in df.columns:
         return []
     row = df.iloc[0]
-    lines = [f"  TE(Y→X)     : {row['te_yx_mean']:.4f} {units}"]
+    lines = [f"  TE(target→source): {row['te_yx_mean']:.4f} {units}"]
     if 'directionality_index_mean' in df.columns:
         lines.append(f"  Directionality index : {row['directionality_index_mean']:.4f}"
-                     f"  (+1 = X→Y, -1 = Y→X, 0 = symmetric)")
+                     f"  (+1 = source→target, -1 = target→source, 0 = symmetric)")
     return lines
 
 

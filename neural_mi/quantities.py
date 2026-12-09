@@ -138,6 +138,16 @@ def _check_direction(function: str, signature: inspect.Signature, args: tuple, k
         raise TypeError(f"{function}() needs `source` and `target`. It got {got}.")
 
 
+def _refuse_missing(function: str, signal: str) -> None:
+    """Refuse a signal that a call of ``function`` passes as None. The signal that a quantity is conditioned on
+    names the function of the same quantity without it."""
+    if signal == 'given':
+        plain = function.replace('conditional_', '')
+        raise TypeError(f"{function}() needs `given`, the signal that it is conditioned on. nmi.{plain}() is the "
+                        f"same quantity without it.")
+    raise TypeError(f"{function}() needs the signal `{signal}`, and it got None.")
+
+
 def _named(function):
     """Make ``function`` the public function of its quantity.
 
@@ -145,14 +155,18 @@ def _named(function):
     (:data:`SHARED`). Its signature gets every shared argument. Its docstring gets their description. Every call
     goes through one check before the engine sees it. A keyword that the function does not take stops the call
     with the message of the rule on a name that a place does not have. A function with a direction refuses signals
-    that are not named ``source`` and ``target``. Python refuses a missing argument. A group or a step that is not
-    written in its one form stops the call, and so does a key of ``sweep_grid`` that the grid of the function does
-    not take. The function is registered as a place of the rule (:mod:`neural_mi.places`).
+    that are not named ``source`` and ``target``. Python refuses a missing argument, and the check refuses a signal
+    passed as None. A group or a step that is not written in its one form stops the call, and so does a key of
+    ``sweep_grid`` that the grid of the function does not take. The function is registered as a place of the rule
+    (:mod:`neural_mi.places`).
     """
     name = function.__name__
     own = [p for p in inspect.signature(function).parameters.values() if p.kind is not p.VAR_KEYWORD]
     signature = inspect.signature(function).replace(parameters=own + list(SHARED))
     accepted = set(signature.parameters)
+    # The signals that the function needs. A function with a direction checks its two signals by name.
+    required = [p.name for p in own if p.name in SIGNALS and p.default is p.empty
+                and not (name in DIRECTED and p.name in ('source', 'target'))]
 
     @functools.wraps(function)
     def checked(*args, **kwargs):
@@ -162,10 +176,14 @@ def _named(function):
         if name in DIRECTED:
             _check_direction(name, signature, args, kwargs)
         bound = signature.bind(*args, **kwargs)
+        for signal in required:
+            if bound.arguments.get(signal) is None:
+                _refuse_missing(name, signal)
         for keyword, value in kwargs.items():
             if keyword in GROUPS or keyword in STEPS:
                 check_form(name, keyword, value)
-        for key in kwargs.get('sweep_grid') or {}:
+        grid = kwargs.get('sweep_grid')
+        for key in grid if isinstance(grid, dict) else ():
             if key not in grid_keys(name):
                 raise refuse(grid_place(name), key)
         bound.apply_defaults()
@@ -234,7 +252,9 @@ def conditional_mi(x, y, *, given, **call) -> Results:
     -------
     neural_mi.results.Results
     """
-    return run({'x': x, 'y': y, 'w': given}, _quantity=Quantity('conditional'), **call)
+    result = run({'x': x, 'y': y, 'w': given}, _quantity=Quantity('conditional'), **call)
+    result.params['quantity'] = 'conditional_mi'
+    return result
 
 
 # ---------------------------------------------------------------------------

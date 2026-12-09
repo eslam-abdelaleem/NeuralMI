@@ -40,13 +40,14 @@ def test_conditional_transfer_entropy_folds_the_past_of_w_into_the_conditioning_
 
 
 def test_the_terms_keep_their_keys_signs_and_order():
-    """The columns of a result come from the keys, so they are the ones the modes declared before."""
+    """The columns of a result come from the keys of the terms."""
     def terms(kind):
         return [(term.key, term.raw, term.sign) for term in kind.terms]
-    assert {name: terms(mode.quantity) for name, mode in MODES.items() if mode.quantity} == {
+    assert {name: terms(QUANTITIES[name]) for name in ('conditional', 'interaction', 'transfer_entropy')} == {
         'conditional': [('mi_xw_y', 'raw_xw_y', 1), ('mi_w_y', 'raw_w_y', -1)],
         'interaction': [('mi_xw_y', 'raw_xw_y', 1), ('mi_x_y', 'raw_x_y', -1), ('mi_w_y', 'raw_w_y', -1)],
-        'transfer': [('i_xypast_yfuture', 'raw_xypast_yfuture', 1), ('i_ypast_yfuture', 'raw_ypast_yfuture', -1)],
+        'transfer_entropy': [('i_xypast_yfuture', 'raw_xypast_yfuture', 1),
+                             ('i_ypast_yfuture', 'raw_ypast_yfuture', -1)],
     }
     assert terms(QUANTITIES['transfer_entropy_reverse']) == [('i_yxpast_xfuture', 'raw_yxpast_xfuture', 1),
                                                              ('i_xpast_xfuture', 'raw_xpast_xfuture', -1)]
@@ -62,10 +63,18 @@ def test_a_figure_shows_the_terms_of_conditional_mi_and_interaction_information(
     assert QUANTITIES['transfer_entropy'].components == ()
 
 
-def test_every_mode_reads_its_quantity_from_the_registry():
-    for name, mode in MODES.items():
-        assert mode.quantity is None or QUANTITIES[mode.quantity.name] is mode.quantity, name
-    assert {name for name, mode in MODES.items() if mode.quantity} == {'conditional', 'interaction', 'transfer'}
+def test_an_estimate_of_several_terms_shows_the_figure_of_its_kind():
+    """An estimate runs every quantity. A quantity of several terms shows its terms, or its two directions for
+    transfer entropy, in place of a training curve, and ranks no configurations."""
+    from neural_mi.analysis.modes import view_of
+    assert MODES.keys() == {'estimate', 'lag', 'precision', 'pairwise', 'dimensionality'}
+    assert view_of('estimate')['figure'] == 'training' and view_of('estimate')['ranks']
+    for name, figure, summary in (('conditional', 'components', None), ('interaction', 'components', None),
+                                  ('transfer_entropy', 'directions', 'directions')):
+        view = view_of('estimate', QUANTITIES[name])
+        assert (view['figure'], view['summary'], view['overlay'], view['ranks']) == (figure, summary, None, False)
+        assert view_of('estimate', QUANTITIES[name], rigorous=True)['figure'] == 'extrapolation'
+    assert view_of('lag', QUANTITIES['conditional'])['figure'] == 'axis_curve'
 
 
 def test_every_kind_names_its_joint_term_and_its_reverse():

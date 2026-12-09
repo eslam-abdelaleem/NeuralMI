@@ -128,8 +128,8 @@ def _run(key, value, context, grid=None):
     data = (XS, YS, WINDOWED) if context.get('windowed') else (X, Y, {})
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(data[0], data[1], mode='estimate', sweep_grid=grid, n_workers=1,
-                       seed=0, show_progress=False, **_objects(_configs(key, value, context)), **data[2])
+        return nmi.mi(data[0], data[1], sweep_grid=grid, n_workers=1, seed=0, show_progress=False,
+                      **_objects(_configs(key, value, context)), **data[2])
 
 
 def _reading(runs):
@@ -176,9 +176,7 @@ def _with(base, **settings):
 # of two networks, a named quantity whose rows run() builds, one that builds its rows itself, and transfer
 # entropy, whose rows its own mode builds.
 PATHS = {
-    'conditional': lambda kw, grid=None: nmi.run(
-        1000 * X, Y, mode='conditional', conditional=nmi.Conditional(w_data=W),
-        sweep_grid=grid, **_objects(kw)),
+    'conditional': lambda kw, grid=None: nmi.conditional_mi(1000 * X, Y, given=W, sweep_grid=grid, **_objects(kw)),
     'block_mi': lambda kw, grid=None: nmi.block_mi(1000 * XS, YS, window_size=3, sweep_grid=grid, **_objects(kw)),
     'active_information_storage': lambda kw, grid=None: nmi.active_information_storage(
         XS, k=3, stride=3, sweep_grid=grid, **_objects(kw)),

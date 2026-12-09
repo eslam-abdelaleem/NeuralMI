@@ -41,10 +41,11 @@ def _data(n=300, seed=0):
     return x, (x + rng.standard_normal((n, 2))).astype(np.float32)
 
 
-def _run(*args, **kwargs):
+def _run(*args, function=None, **kwargs):
+    """A call of ``function`` (MI by default) with the small training, and the warnings that it gives."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(*args, training=_TRAINING, show_progress=False, n_workers=1, **kwargs)
+        result = (function or nmi.mi)(*args, training=_TRAINING, show_progress=False, n_workers=1, **kwargs)
     return result, [str(w.message) for w in caught]
 
 
@@ -52,7 +53,7 @@ def _run(*args, **kwargs):
 def test_an_object_is_refused_with_the_new_form(value):
     x, y = _data()
     with pytest.raises(TypeError, match=r"custom_critic=MyCritic"):
-        nmi.run(x, y, model=nmi.Model(custom_critic=value), training=_TRAINING, show_progress=False)
+        nmi.mi(x, y, model=nmi.Model(custom_critic=value), training=_TRAINING, show_progress=False)
 
 
 def test_every_repeat_builds_its_own_critic_with_the_sizes_it_names():
@@ -67,7 +68,7 @@ def test_every_term_of_a_difference_builds_its_own():
     Recipe.built.clear()
     x, y = _data()
     w = x[:, :1].copy()
-    result, _ = _run(x, y, mode='conditional', conditional=nmi.Conditional(w_data=w),
+    result, _ = _run(x, y, function=nmi.conditional_mi, given=w,
                      model=nmi.Model(custom_critic=Recipe, embedding_dim=4), seed=0, device='cpu')
     # The terms build in the order of their kind: the pair (X, W), then the conditioning term.
     assert Recipe.built == [((2, 1), 2, 4), (1, 2, 4)]
@@ -85,7 +86,7 @@ def test_a_recipe_that_cannot_take_the_pair_is_told_why():
 
     x, y = _data()
     with pytest.raises(TypeError) as caught:
-        _run(x, y, mode='conditional', conditional=nmi.Conditional(w_data=x[:, :1].copy()),
+        _run(x, y, function=nmi.conditional_mi, given=x[:, :1].copy(),
              model=nmi.Model(custom_critic=OneX), seed=0, device='cpu')
     assert any('the pair (rest of X, conditioning set)' in note for note in caught.value.__notes__)
 
@@ -154,5 +155,5 @@ def test_a_recipe_that_needs_more_than_the_library_passes_is_refused():
 
     x, y = _data()
     with pytest.raises(Exception, match='something_else'):
-        nmi.run(x, y, model=nmi.Model(custom_critic=needs_more), training=_TRAINING, show_progress=False,
-                n_workers=1)
+        nmi.mi(x, y, model=nmi.Model(custom_critic=needs_more), training=_TRAINING, show_progress=False,
+               n_workers=1)

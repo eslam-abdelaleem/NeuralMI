@@ -7,7 +7,7 @@ import numpy as np
 import torch
 import neural_mi as nmi
 from neural_mi import Rigorous
-from neural_mi import Model, Training, Transfer, Output
+from neural_mi import Model, Training, Output
 from neural_mi.data.offsets import build_rows
 from neural_mi.analysis.quantity import te_spec
 
@@ -64,15 +64,11 @@ class TestTransferEntropy:
     def test_te_returns_results_object(self):
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
-        results = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=H, prediction_horizon=1),
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.transfer_entropy(
+            source=x, target=y, history_window=H, prediction_horizon=1, model=_MODEL, training=_TRAINING,
+            n_workers=1)
         assert results is not None
-        assert results.mode == 'transfer'
+        assert results.mode == 'estimate' and results.params['quantity'] == 'transfer_entropy'
         assert results.mi_estimate is not None
         assert isinstance(results.mi_estimate, float)
         assert np.isfinite(results.mi_estimate)
@@ -80,13 +76,8 @@ class TestTransferEntropy:
     def test_te_details_keys(self):
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
-        results = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=H),
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.transfer_entropy(
+            source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
         assert 'i_xypast_yfuture_mean' in results.dataframe.columns
         assert 'i_ypast_yfuture_mean' in results.dataframe.columns
         assert results.get('n_samples') > 0
@@ -97,13 +88,8 @@ class TestTransferEntropy:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((N, 1))
         y = rng.standard_normal((N, 1))
-        results = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=H),
-            model=_MODEL, training=_TRAINING,
-            n_workers=1,
-        )
+        results = nmi.transfer_entropy(
+            source=x, target=y, history_window=H, model=_MODEL, training=_TRAINING, n_workers=1)
         expected = (results.get('i_xypast_yfuture_mean')
                     - results.get('i_ypast_yfuture_mean'))
         assert results.runs['mi_raw'].iloc[0] == pytest.approx(expected, abs=1e-6)
@@ -113,22 +99,16 @@ class TestTransferEntropy:
         """No single network of the two describes the transfer entropy."""
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
-        with pytest.raises(ValueError, match="not available for mode='transfer'"):
-            nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=H, bidirectional=True),
-                    model=_MODEL, training=_TRAINING, output=Output(return_embeddings=True),
-                    n_workers=1)
+        with pytest.raises(ValueError, match="not available for .*one network per term"):
+            nmi.transfer_entropy(source=x, target=y, history_window=H, bidirectional=True, model=_MODEL,
+                                 training=_TRAINING, output=Output(return_embeddings=True), n_workers=1)
 
     def test_te_missing_history_window_raises(self):
-        """mode='transfer' without history_window should raise ValueError."""
+        """transfer_entropy() needs history_window."""
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
-        with pytest.raises((ValueError, TypeError)):
-            nmi.run(
-                x, y,
-                mode='transfer',   # no Transfer config -> history_window missing
-                model=_MODEL, training=_TRAINING,
-                n_workers=1,
-            )
+        with pytest.raises(TypeError, match="missing a required argument: 'history_window'"):
+            nmi.transfer_entropy(source=x, target=y, model=_MODEL, training=_TRAINING, n_workers=1)
 
 
 class _SharedLatentTripleOracle:
@@ -198,22 +178,17 @@ class _SharedLatentTripleOracle:
 
 
 class TestConditionalTransferEntropy:
-    """Tests for Transfer's w_data extension (conditional TE)."""
+    """Conditional transfer entropy, with W on the conditioning side."""
 
-    def test_w_data_none_is_regression_safe(self):
-        """Omitting w_data (or passing None explicitly) must reproduce exactly
-        the same result as before this parameter existed -- same seed, same
-        everything else."""
+    def test_given_none_is_refused_and_names_transfer_entropy(self):
+        """Conditional transfer entropy needs the signal that it is conditioned on. Without it, transfer_entropy()
+        is the same quantity."""
         x = np.random.randn(N, 1).astype(np.float32)
         y = np.random.randn(N, 1).astype(np.float32)
-        r_default = nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=H),
-                            model=_MODEL, training=_TRAINING, n_workers=1, seed=7,
-                            show_progress=False)
-        r_explicit_none = nmi.run(x, y, mode='transfer',
-                                  transfer=Transfer(history_window=H, w_data=None),
-                                  model=_MODEL, training=_TRAINING, n_workers=1, seed=7,
-                                  show_progress=False)
-        assert r_default.mi_estimate == r_explicit_none.mi_estimate
+        with pytest.raises(TypeError, match=r"conditional_transfer_entropy\(\) needs `given`.*"
+                                            r"nmi\.transfer_entropy\(\) is the same quantity without it"):
+            nmi.conditional_transfer_entropy(source=x, target=y, given=None, history_window=H, model=_MODEL,
+                                             training=_TRAINING, n_workers=1, seed=7, show_progress=False)
 
     def test_w_past_joins_the_conditioning_set_of_the_pair(self):
         """A is the source's past alone and C the target's past followed by W's, each part on the same
@@ -241,9 +216,9 @@ class TestConditionalTransferEntropy:
         monkeypatch.setattr(task_module, 'build_critic', spy)
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(600, seed=1)
-        for w_data in (None, w):
-            nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=5, w_data=w_data),
-                    model=_MODEL, training=_TRAINING, n_workers=1, seed=0, show_progress=False)
+        common = dict(history_window=5, model=_MODEL, training=_TRAINING, n_workers=1, seed=0, show_progress=False)
+        nmi.transfer_entropy(source=x, target=y, **common)
+        nmi.conditional_transfer_entropy(source=x, target=y, given=w, **common)
         pairs = sorted({c for c in channels if isinstance(c, tuple)})
         assert pairs == [(x.shape[1], y.shape[1]), (x.shape[1], y.shape[1] + w.shape[1])]
 
@@ -262,10 +237,9 @@ class TestConditionalTransferEntropy:
         assert cte_exact < te_exact * 0.5  # exact-math sanity check on the oracle itself
 
         x, y, w = oracle.sample(6000, seed=2)
-        r_te = nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=k),
-                       n_workers=1, seed=0, show_progress=False)
-        r_cte = nmi.run(x, y, mode='transfer', transfer=Transfer(history_window=k, w_data=w),
-                        n_workers=1, seed=0, show_progress=False)
+        r_te = nmi.transfer_entropy(source=x, target=y, history_window=k, n_workers=1, seed=0, show_progress=False)
+        r_cte = nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, n_workers=1,
+                                                 seed=0, show_progress=False)
         # Both should be non-negative-ish (small negative noise is expected,
         # per THEORY.md's TE-is-a-difference discussion) and CTE should come
         # in below plain TE, matching the exact-math direction above.
@@ -277,9 +251,9 @@ class TestConditionalTransferEntropy:
         conditions on W."""
         oracle = _SharedLatentTripleOracle()
         x, y, w = oracle.sample(1500, seed=3)
-        r = nmi.run(x, y, mode='transfer',
-                   transfer=Transfer(history_window=5, w_data=w), rigorous=Rigorous(gamma_range=range(1, 4)),
-                   model=_MODEL, training=_TRAINING, n_workers=1, show_progress=False)
+        r = nmi.conditional_transfer_entropy(source=x, target=y, given=w, history_window=5,
+                                             rigorous=Rigorous(gamma_range=range(1, 4)), model=_MODEL,
+                                             training=_TRAINING, n_workers=1, show_progress=False)
         assert r.runs['n_tasks_created'].iloc[0] == 6      # gamma 1 to 3, every subset with W
 
 
@@ -318,9 +292,11 @@ def test_a_failed_reverse_direction_is_counted_apart(monkeypatch):
     y = np.roll(x, 1, axis=0) + 0.5 * rng.standard_normal((300, 1))
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=2, bidirectional=True),
-                         sweep_grid={'run_id': [0, 1]}, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1, show_progress=False, seed=0)
+        result = nmi.transfer_entropy(source=x, target=y, history_window=2, bidirectional=True,
+                                      sweep_grid={'run_id': [0, 1]},
+                                      model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                                      training=nmi.Training(n_epochs=1, batch_size=64), n_workers=1,
+                                      show_progress=False, seed=0)
     row = result.dataframe.iloc[0]
     assert row['n_failed'] == 0 and row['n_failed_repeats_reverse'] == 1
     assert result.runs['te_yx'].isna().sum() == 1

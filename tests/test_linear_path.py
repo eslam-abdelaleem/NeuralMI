@@ -88,6 +88,6 @@ def test_a_setting_no_network_reads_is_reported():
     x = rng.standard_normal((200, 2, 6)).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x, model=nmi.Model(embedding_model='cnn', linear_path=False, hidden_dim=8, embedding_dim=4),
-                training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+        nmi.mi(x, x, model=nmi.Model(embedding_model='cnn', linear_path=False, hidden_dim=8, embedding_dim=4),
+               training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
     assert any('linear_path' in str(w.message) and "embedding_model 'mlp'" in str(w.message) for w in caught)

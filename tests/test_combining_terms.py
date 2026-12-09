@@ -202,10 +202,9 @@ class TestRepeatRows:
 
     @staticmethod
     def _rows(mode, terms, back=None):
-        from neural_mi.analysis.modes import MODES
         from neural_mi.analysis.estimate import _difference_rows
         from neural_mi.analysis.quantity import QUANTITIES
-        kind = MODES[mode].quantity
+        kind = QUANTITIES[{'transfer': 'transfer_entropy'}.get(mode, mode)]
         raw = {term.raw: results for term, results in zip(kind.terms, terms)}
         if back is not None:
             raw.update({term.raw: results for term, results in zip(QUANTITIES[kind.reverse].terms, back)})
@@ -290,9 +289,9 @@ class TestTermsReadTheSameRows:
         x, y, w = _spikes(rng, 0.0), _spikes(rng, 0.0), _spikes(rng, 40.0)
         spike = {'window_size': 0.5}
         processing = nmi.Processing(x='spike', x_params=spike, y='spike', y_params=spike, w='spike', w_params=spike)
-        config = (nmi.Conditional(w_data=w) if mode == 'conditional' else nmi.Interaction(w_data=w))
-        result = nmi.run(x, y, mode=mode, processing=processing, estimator=nmi.Estimator(name='ksg'),
-                         show_progress=False, **{mode: config})
+        settings = dict(processing=processing, estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
+                  else nmi.interaction_information(x, y, w, **settings))
         sizes = set(result.details[0]['trainings']['eval_size'])
         assert len(sizes) == 1 and sizes.pop() <= 320
 
@@ -302,6 +301,7 @@ class TestTermsReadTheSameRows:
         rng = np.random.default_rng(0)
         x, w = rng.standard_normal((2000, 2)), rng.standard_normal((2000, 2))
         y = x + w + rng.standard_normal((2000, 2))
-        config = (nmi.Conditional(w_data=w) if mode == 'conditional' else nmi.Interaction(w_data=w))
-        result = nmi.run(x, y, mode=mode, estimator=nmi.Estimator(name='ksg'), show_progress=False, **{mode: config})
+        settings = dict(estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        result = (nmi.conditional_mi(x, y, given=w, **settings) if mode == 'conditional'
+                  else nmi.interaction_information(x, y, w, **settings))
         assert np.isfinite(result.mi_estimate)

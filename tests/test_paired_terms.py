@@ -55,10 +55,8 @@ def rows(monkeypatch):
 
 CALLS = {
     'transfer': (lambda x, y, w, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **_FAST, **kw), 2),
-    'conditional': (lambda x, y, w, **kw: nmi.run(x, y, mode='conditional',
-                                                  conditional=nmi.Conditional(w_data=w), **_FAST, **kw), 2),
-    'interaction': (lambda x, y, w, **kw: nmi.run(x, y, mode='interaction',
-                                                  interaction=nmi.Interaction(w_data=w), **_FAST, **kw), 3),
+    'conditional': (lambda x, y, w, **kw: nmi.conditional_mi(x, y, given=w, **_FAST, **kw), 2),
+    'interaction': (lambda x, y, w, **kw: nmi.interaction_information(x, y, w, **_FAST, **kw), 3),
 }
 
 

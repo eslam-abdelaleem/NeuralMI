@@ -84,8 +84,8 @@ def test_timing_a_task_does_not_train_it():
 def test_a_call_that_names_no_device_records_the_one_it_used():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((1000, 3))
-    result = nmi.run(x, x + rng.standard_normal(x.shape), mode='estimate', training=nmi.Training(n_epochs=3),
-                     seed=0, show_progress=False, verbose=False)
+    result = nmi.mi(x, x + rng.standard_normal(x.shape), training=nmi.Training(n_epochs=3), seed=0,
+                    show_progress=False, verbose=False)
     assert result.runs['device'].tolist() == ['cpu']      # too short a call to time a GPU
 
 
@@ -123,12 +123,12 @@ def test_every_mode_that_trains_asks_for_a_device(monkeypatch, mode, kwargs):
     assert seen and set(seen) == {'cpu'}
 
 
-def _memory_warnings(**run_kwargs):
+def _memory_warnings(mode='estimate', **run_kwargs):
     import warnings
     x, y = _pair()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x[:300], y[:300], training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
+        nmi.run(x[:300], y[:300], mode=mode, training=nmi.Training(n_epochs=1, batch_size=64, dataset_device='auto'),
                 show_progress=False, verbose=False, **run_kwargs)
     return [w for w in caught if 'sequential tasks' in str(w.message)]
 
@@ -141,7 +141,7 @@ def test_a_lag_call_gives_the_memory_warning_a_sweep_gives():
 
 
 @pytest.mark.parametrize('mode, kwargs', [
-    ('conditional', {'conditional': nmi.Conditional(w_data=np.random.default_rng(1).standard_normal((400, 2)))}),
+    ('conditional', {}),
     ('lag', {'lag': nmi.Lag(lag_range=range(-1, 2))}),
 ])
 def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
@@ -149,7 +149,10 @@ def test_a_call_chooses_its_device_once(monkeypatch, mode, kwargs):
     device once and trains every network on the choice (one_call)."""
     calls, seen = _device_spy(monkeypatch)
     x, y = _pair()
-    nmi.run(x, y, mode=mode, training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False,
-            verbose=False, **kwargs)
+    settings = dict(training=nmi.Training(n_epochs=2, batch_size=64), show_progress=False, verbose=False)
+    if mode == 'conditional':
+        nmi.conditional_mi(x, y, given=np.random.default_rng(1).standard_normal((400, 2)), **settings)
+    else:
+        nmi.run(x, y, mode=mode, **settings, **kwargs)
     assert len(calls) == 1
     assert len(seen) > 1 and set(seen) == {'cpu'}

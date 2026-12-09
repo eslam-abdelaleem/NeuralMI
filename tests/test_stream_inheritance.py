@@ -32,10 +32,12 @@ def _streams(n=3000, seed=0):
     return x.astype(np.float32), y.astype(np.float32), w.astype(np.float32)
 
 
-def _run(*args, **kwargs):
+def _run(*args, function=None, **kwargs):
+    """A call of ``function``, of run() for a call that names its mode, or else of mi()."""
+    call = function or (nmi.run if 'mode' in kwargs else nmi.mi)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(*args, model=_MODEL, show_progress=False, seed=0, **kwargs)
+        return call(*args, model=_MODEL, show_progress=False, seed=0, **kwargs)
 
 
 def _rows(result):
@@ -103,12 +105,12 @@ class TestEveryPathReadsTheSameSettings:
         _same(inherited, explicit)
 
     def test_a_processor_grid_gives_every_part_xs_other_settings(self):
-        """mode='conditional' splits a window grid into one call per window. W names its processor and
-        no settings, and Y names neither: in every part both read the grid's window with X's
-        sample_rate, not the grid's window alone."""
+        """Conditional MI splits a window grid into one call per window. W names its processor and
+        no settings, and Y names neither. In every part both read the window of the grid with the
+        sample_rate of X."""
         x, y, w = _streams()
-        common = dict(mode='conditional', sweep_grid={'window_size': [0.05, 0.1]},
-                      training=nmi.Training(n_epochs=2, batch_size=32), conditional=nmi.Conditional(w_data=w))
+        common = dict(function=nmi.conditional_mi, given=w, sweep_grid={'window_size': [0.05, 0.1]},
+                      training=nmi.Training(n_epochs=2, batch_size=32))
         inherited = _run(x, y, processing=nmi.Processing(x='continuous', x_params=_X_PARAMS, w='continuous'),
                          **common)
         explicit = _run(x, y, processing=nmi.Processing(x='continuous', x_params=_X_PARAMS, y='continuous',

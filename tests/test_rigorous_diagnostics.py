@@ -384,15 +384,12 @@ class TestDecoderInTraining:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(N, C, W)).astype(np.float32)
         y = rng.normal(size=(N, C, W)).astype(np.float32)
-        result = nmi.run(
+        result = nmi.mi(
             x, y,
-            mode='estimate',
             model=Model(embedding_model='mlp', hidden_dim=16, embedding_dim=8,
                         n_layers=1, use_decoder=True, decoder_lambda=0.5),
-            training=Training(n_epochs=3, batch_size=64, patience=100, learning_rate=1e-3),
-            verbose=False,
-            show_progress=False,
-        )
+            training=Training(n_epochs=3, batch_size=64, patience=100, learning_rate=1e-3), verbose=False,
+            show_progress=False)
         assert result.mi_estimate is not None
         assert result.get('decoder_recon_loss') is not None
 
@@ -490,13 +487,11 @@ class TestRigorousShiftWindowsEndToEnd:
                               y='continuous', y_params={'window_size': 20, 'step_size': 20})
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            results = nmi.run(
+            results = nmi.mi(
                 x, y, processing=proc,
                 training=Training(n_epochs=1, batch_size=16, shift_windows=True,
                                   min_reliable_samples=1),
-                rigorous=Rigorous(gamma_range=range(1, 4)),
-                n_workers=1, show_progress=False, seed=0,
-            )
+                rigorous=Rigorous(gamma_range=range(1, 4)), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
         assert np.all(np.isfinite(ladder['train_mi'].values))
@@ -517,14 +512,12 @@ class TestRigorousShiftingSpikesEndToEnd:
             n_neurons=5, n_windows=600, window_size=0.05, seed=0)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            results = nmi.run(
+            results = nmi.mi(
                 x_spikes, y_spikes, processing=nmi.Processing(x='spike', x_params={'window_size': 0.05}),
                 model=nmi.Model(embedding_dim=8, hidden_dim=16, n_layers=1),
                 training=Training(n_epochs=1, batch_size=16, shift_windows=True,
                                   min_reliable_samples=1),
-                rigorous=Rigorous(gamma_range=range(1, 4)),
-                n_workers=1, show_progress=False, seed=0,
-            )
+                rigorous=Rigorous(gamma_range=range(1, 4)), n_workers=1, show_progress=False, seed=0)
         ladder = results.details[0]['trainings']
         assert len(ladder) == sum(range(1, 4))  # 1 + 2 + 3 = 6 networks
         assert np.all(np.isfinite(ladder['train_mi'].values))

@@ -166,10 +166,10 @@ def test_full_reaches_run_and_is_reported_per_repeat():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((600, 2))
     y = x + rng.standard_normal((600, 2))
-    result = nmi.run(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8),
-                     training=nmi.Training(n_epochs=1, batch_size=64, max_eval_samples=100, train_subset_size='full',
+    result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8),
+                    training=nmi.Training(n_epochs=1, batch_size=64, max_eval_samples=100, train_subset_size='full',
                                            test_subset_size='full'),
-                     seed=0, show_progress=False, verbose=False)
+                    seed=0, show_progress=False, verbose=False)
     run = result.runs.iloc[0]
     assert run['train_eval_size'] > 100 and run['train_eval_blocks'] == math.ceil(run['train_eval_size'] / 100)
     assert run['eval_size'] == held_out_rows(600, 0.9) and run['test_eval_blocks'] == 1

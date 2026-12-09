@@ -226,10 +226,9 @@ keeps improving.
 ```python
 import neural_mi as nmi
 
-result = nmi.run(x_data.numpy(), y_data.numpy(), mode='estimate',
-                 model=nmi.Model(hidden_dim=256, embedding_dim=32),
-                 training=nmi.Training(n_epochs=200, batch_size=128, learning_rate=1e-3),
-                 split=nmi.Split(mode='random'), seed=0)
+result = nmi.mi(x_data.numpy(), y_data.numpy(), model=nmi.Model(hidden_dim=256, embedding_dim=32),
+                training=nmi.Training(n_epochs=200, batch_size=128, learning_rate=1e-3),
+                split=nmi.Split(mode='random'), seed=0)
 print(f"library estimate       : {result.mi_estimate:.2f} bits "
       f"at epoch {result.get('best_epoch')}")
 ```

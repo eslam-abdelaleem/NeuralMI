@@ -90,7 +90,6 @@ def test_run_takes_one_config_per_mode_that_has_one():
 def test_every_declaration_is_complete(name):
     mode = MODES[name]
     assert isinstance(mode, Mode) and callable(mode.produce)
-    assert mode.quantity is None or mode.quantity.terms, name
     if mode.reads_embeddings:
         assert mode.critic is not None, name
 

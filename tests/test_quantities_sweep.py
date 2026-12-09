@@ -107,8 +107,9 @@ class TestMiRateSweepsEitherWindow:
         assert list(zip(r.dataframe['h'], r.dataframe['half_width'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
 
 
-def test_a_window_in_sweep_grid_is_the_list_of_its_function():
-    """sweep_grid={'history_window': [1, 2]} and history_window=[1, 2] are one mechanism (step E-10)."""
+def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():
+    """history_window=[1, 2] runs every value as a configuration. The grid refuses the window, so the call has one
+    form for it."""
     import warnings
     import neural_mi as nmi
     rng = np.random.default_rng(0)
@@ -119,7 +120,7 @@ def test_a_window_in_sweep_grid_is_the_list_of_its_function():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         listed = nmi.transfer_entropy(source=x, target=y, history_window=[1, 2], **fast)
-        gridded = nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(), sweep_grid={'history_window': [1, 2]},
-                          **fast)
-    assert gridded.params['config_keys'] == listed.params['config_keys'] == ['history_window']
-    assert gridded.runs['mi'].tolist() == pytest.approx(listed.runs['mi'].tolist(), rel=1e-9)
+    assert listed.params['config_keys'] == ['history_window']
+    assert list(listed.dataframe['history_window']) == [1, 2]
+    with pytest.raises(ValueError, match="takes 'history_window' as its own argument"):
+        nmi.transfer_entropy(source=x, target=y, history_window=1, sweep_grid={'history_window': [1, 2]}, **fast)

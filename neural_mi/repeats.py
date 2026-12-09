@@ -173,7 +173,7 @@ def groups_repeats(fn):
 def grouped_warnings():
     """Show each kind of NeuralMI warning once across several calls.
 
-    Every call to ``nmi.run()`` or a named quantity inside the block shares one
+    Every call of a function of the library inside the block shares one
     count. Each kind of warning or log message is shown the first time it comes
     up, later ones whose first sentence differs only in its numbers are counted,
     exact repeats included, and the block
@@ -183,7 +183,7 @@ def grouped_warnings():
 
         with nmi.grouped_warnings():
             for seed in range(10):
-                nmi.run(x, y, seed=seed)
+                nmi.mi(x, y, seed=seed)
     """
     global _session
     if _session is not None or _in_worker:

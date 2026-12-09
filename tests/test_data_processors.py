@@ -296,11 +296,7 @@ def iid_3d_data():
 def test_random_split_mode(iid_3d_data):
     """Random split mode runs without error and returns a float MI estimate."""
     x, y = iid_3d_data
-    results = nmi.run(
-        x, y, mode='estimate',
-        model=_MODEL_SPLIT, training=_TRAINING_SPLIT,
-        split=Split(mode='random'), verbose=False
-    )
+    results = nmi.mi(x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(mode='random'), verbose=False)
     assert results.mi_estimate is not None
     assert not np.isnan(results.mi_estimate)
 
@@ -310,11 +306,9 @@ def test_custom_indices_split(iid_3d_data):
     x, y = iid_3d_data
     n = x.shape[0]
     idx = np.random.permutation(n)
-    results = nmi.run(
-        x, y, mode='estimate',
-        model=_MODEL_SPLIT, training=_TRAINING_SPLIT,
-        split=Split(train_indices=idx[:80], test_indices=idx[80:]), verbose=False
-    )
+    results = nmi.mi(
+        x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT,
+        split=Split(train_indices=idx[:80], test_indices=idx[80:]), verbose=False)
     assert results.mi_estimate is not None
     assert not np.isnan(results.mi_estimate)
 
@@ -322,11 +316,8 @@ def test_custom_indices_split(iid_3d_data):
 def test_default_blocked_split(iid_3d_data):
     """Default blocked split mode runs correctly."""
     x, y = iid_3d_data
-    results = nmi.run(
-        x, y, mode='estimate',
-        model=_MODEL_SPLIT, training=_TRAINING_SPLIT,
-        split=Split(mode='blocked'), verbose=False
-    )
+    results = nmi.mi(
+        x, y, model=_MODEL_SPLIT, training=_TRAINING_SPLIT, split=Split(mode='blocked'), verbose=False)
     assert results.mi_estimate is not None
     assert not np.isnan(results.mi_estimate)
 
@@ -469,11 +460,9 @@ class TestDatasetDevice:
         import neural_mi as nmi
         x = np.random.randn(80, 4, 1)
         y = np.random.randn(80, 4, 1)
-        result = nmi.run(
-            x, y,
-            model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='cpu'),
-            n_workers=1)
+        result = nmi.mi(
+            x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
+            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='cpu'), n_workers=1)
         assert hasattr(result, 'mi_estimate')
 
     def test_dataset_device_auto_in_run(self):
@@ -481,11 +470,9 @@ class TestDatasetDevice:
         import neural_mi as nmi
         x = np.random.randn(80, 4, 1)
         y = np.random.randn(80, 4, 1)
-        result = nmi.run(
-            x, y,
-            model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='auto'),
-            n_workers=1)
+        result = nmi.mi(
+            x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
+            training=Training(n_epochs=1, batch_size=32, patience=1, dataset_device='auto'), n_workers=1)
         assert hasattr(result, 'mi_estimate')
 
 
@@ -719,12 +706,11 @@ def test_binned_spikes_unsorted_equal_sorted_through_run():
     shuffled, sorted_ = _shuffled_and_sorted(n=300)
     estimates = []
     for x in (shuffled, sorted_):
-        r = nmi.run(x, x[::-1], mode='estimate',
-                    processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
+        r = nmi.mi(x, x[::-1],
+                   processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
                                               y='spike', y_params={'window_size': 1.0, 'bin_size': 0.1}),
-                    model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                    training=nmi.Training(n_epochs=1, patience=1),
-                    n_workers=1, seed=0, show_progress=False)
+                   model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                   training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
         estimates.append(r.mi_estimate)
     assert estimates[0] == estimates[1]
 
@@ -734,11 +720,10 @@ def test_spike_stream_sample_rate_is_an_unknown_setting(spike_data):
     import neural_mi as nmi
     with pytest.raises(TypeError, match="A 'spike' stream has no setting `sample_rate`.*It is a setting of a "
                                         "'continuous' and 'categorical' stream"):
-        nmi.run(spike_data, spike_data, mode='estimate',
-                processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'sample_rate': 1000.0}),
-                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                training=nmi.Training(n_epochs=1, patience=1),
-                n_workers=1, show_progress=False)
+        nmi.mi(spike_data, spike_data,
+               processing=nmi.Processing(x='spike', x_params={'window_size': 1.0, 'sample_rate': 1000.0}),
+               model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+               training=nmi.Training(n_epochs=1, patience=1), n_workers=1, show_progress=False)
 
 
 def _spikes_ending_early(seed=0, n_neurons=3, duration=20.0):
@@ -811,11 +796,9 @@ def _run_with(params):
     x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x[::-1], mode='estimate',
-                processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
-                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                training=nmi.Training(n_epochs=1, patience=1),
-                n_workers=1, seed=0, show_progress=False)
+        nmi.mi(x, x[::-1], processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+               model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+               training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
     return _setting_warnings(caught)
 
 
@@ -865,12 +848,11 @@ def _run_spike_x(params, x_time):
     x = _spike_population()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        result = nmi.run(x, x[::-1], mode='estimate',
-                         processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params,
+        result = nmi.mi(x, x[::-1],
+                        processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params,
                                                    x_time=x_time),
-                         model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                         training=nmi.Training(n_epochs=1, patience=1),
-                         n_workers=1, seed=0, show_progress=False)
+                        model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                        training=nmi.Training(n_epochs=1, patience=1), n_workers=1, seed=0, show_progress=False)
     return (torch.tensor(result.dataframe['mi_mean'].to_numpy()),
             [w for w in caught if _SPIKE_CLOCK_NOT_READ in str(w.message)])
 

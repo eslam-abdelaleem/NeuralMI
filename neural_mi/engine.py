@@ -21,7 +21,6 @@ from collections import OrderedDict
 from collections.abc import Mapping
 
 from .data.rows import PHASES_KEY, kept_rows, record_rows, row_geometry
-from neural_mi.data.offsets import validate_window
 from neural_mi.analysis.lag import _shift_streams
 from .results import Results
 from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
@@ -39,8 +38,7 @@ from .defaults import default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA,
 from .analysis.modes import MODES
 from .config import (
     Model, Training, Split, Estimator, Output, Processing, Preprocessing,
-    Rigorous, Permutation, Precision, Lag, Transfer, Dimensionality, Conditional,
-    Interaction, Pairwise, check_form, LABELS,
+    Rigorous, Permutation, Precision, Lag, Dimensionality, Pairwise, check_form, LABELS,
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, refuse, view_of
@@ -203,16 +201,16 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     return merge_results(parts, full_grid, params)
 
 
-def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dict]):
+def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
     """The streams and the quantity of a call that names its quantity (``run(_quantity=...)``, which the named
     functions set).
 
     A mapping in place of ``x_data`` gives the streams by name: ``'x'``, ``'y'`` and ``'w'``, or the names that
-    the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid.
-    When ``mode`` names a single estimate of plain MI, the quantity sets it. A quantity of several terms runs the mode of
-    its terms, and a quantity of one term runs ``'estimate'``, with a grid or without one. A mode that names its own
-    quantity refuses another one.
-    Returns ``(x_data, y_data, w_data, streams, quantity, mode, sweep_grid)``.
+    the offsets of the quantity read. A list for a window of the quantity runs every value as a key of the grid,
+    and the grid refuses a window that the call also gives. ``several`` says whether each estimate trains the terms
+    of a quantity of several terms. A quantity over time whose windows leave its conditioning group empty trains
+    one term.
+    Returns ``(x_data, y_data, w_data, streams, quantity, sweep_grid, several)``.
     """
     streams = None
     w_data = None
@@ -222,60 +220,21 @@ def _call_quantity(x_data, y_data, quantity, mode: str, sweep_grid: Optional[dic
         y_data = streams.get('y', y_data)
         w_data = streams.get('w')
     if quantity is None:
-        return x_data, y_data, w_data, streams, None, mode, sweep_grid
+        return x_data, y_data, w_data, streams, None, sweep_grid, False
     given = quantity.parameters if isinstance(quantity, Quantity) else {}
-    quantity = _with_grid_windows(quantity, sweep_grid)
     kind, parameters = resolve_quantity(quantity)
     for name in given:
         if name in (sweep_grid or {}):
             raise ValueError(f"{kind.name}() takes '{name}' as its own argument. Pass the values as {name}=[...] "
                              f"and leave '{name}' out of sweep_grid.")
-    own = MODES[mode].quantity
-    if own is not None and own is not kind:
-        raise ValueError(f"mode='{mode}' estimates {own.label}, and quantity names {kind.name}. Pass one of the two.")
     swept = {name: list(value) for name, value in parameters.items() if isinstance(value, list)}
     fixed = {name: (value[0] if name in swept else value) for name, value in parameters.items()}
     if swept:
         sweep_grid = {**swept, **(sweep_grid or {})}
-    if MODES[mode].analysis == 'estimate' and MODES[mode].quantity is None:
-        with_w = w_data is not None or (streams is not None and 'w' in streams)
-        several = len(kind.terms) > 1 and (kind.offsets is None or bool(offsets_of(kind, fixed, with_w).get('C')))
-        if several:
-            mode = next(name for name, spec in MODES.items() if spec.quantity is not None
-                        and spec.quantity.terms == kind.terms)
-        else:
-            mode = 'estimate'
+    with_w = w_data is not None or (streams is not None and 'w' in streams)
+    several = len(kind.terms) > 1 and (kind.offsets is None or bool(offsets_of(kind, fixed, with_w).get('C')))
     return x_data, y_data, w_data, streams, Quantity(kind.name, **{k: v for k, v in fixed.items() if v is not None}), \
-        mode, sweep_grid
-
-
-def _with_grid_windows(quantity, sweep_grid):
-    """The request of a quantity with each window that it needs and leaves unset taken from the first value of
-    the grid, which runs every value of it."""
-    request = quantity if isinstance(quantity, Quantity) else Quantity(quantity)
-    kind = QUANTITIES.get(request.name)
-    missing = {name: list(sweep_grid[name])[0] for name, schema in (kind.parameters.items() if kind else ())
-               if schema.get('required') and name not in request.parameters and name in (sweep_grid or {})}
-    return Quantity(request.name, **request.parameters, **missing) if missing else quantity
-
-
-def _config_quantity(kind, config, sweep_grid, mode: str):
-    """The request of the quantity of a mode whose quantity is defined by time offsets, from the fields of its
-    config and from the grid. A window given in both is refused."""
-    given = {name: getattr(config, name) for name in kind.parameters
-             if config is not None and getattr(config, name, None) is not None}
-    for name in given:
-        if name in (sweep_grid or {}):
-            raise ValueError(
-                f"mode='{mode}' reads '{name}' once from its config. A sweep_grid over it "
-                f"would run every configuration with the same value. Give it in the config or in the grid.")
-    if 'history_window' in kind.parameters and given.get('history_window') is None \
-            and 'history_window' not in (sweep_grid or {}):
-        raise ValueError(f"`history_window` must be provided for mode='{mode}'.")
-    for name in ('history_window', 'prediction_horizon'):
-        if given.get(name) is not None:
-            validate_window(given[name], name, f"mode='{mode}'", 1)
-    return _with_grid_windows(Quantity(kind.name, **given), sweep_grid)
+        sweep_grid, several
 
 
 def _rows_are_the_input(kind, parameters) -> bool:
@@ -440,10 +399,7 @@ def run(
     rigorous: Union[bool, Rigorous] = False,
     precision: Optional[Precision] = None,
     lag: Optional[Lag] = None,
-    transfer: Optional[Transfer] = None,
     dimensionality: Optional[Dimensionality] = None,
-    conditional: Optional[Conditional] = None,
-    interaction: Optional[Interaction] = None,
     pairwise: Optional[Pairwise] = None,
     n_workers: int = 1,
     warn_networks_above: int = 100,
@@ -478,8 +434,9 @@ def run(
         that consecutive rows are consecutive steps, so their chunks are contiguous and the
         leak checks of the split apply. On the same arrays and seed the two can therefore
         differ with a random split and an evaluation subset.
-    mode : {'estimate', 'lag', 'precision', 'conditional', 'interaction', 'transfer', 'pairwise', 'dimensionality'}, default='estimate'
-        The analysis to run.
+    mode : {'estimate', 'lag', 'precision', 'pairwise', 'dimensionality'}, default='estimate'
+        The analysis to run. Each quantity has a function of its own, such as
+        :func:`neural_mi.mi` or :func:`neural_mi.transfer_entropy`.
     processing : Processing, optional
         Raw-data processors, e.g. ``Processing(x='continuous', x_params={'window_size': 1})``.
     preprocessing : Preprocessing, optional
@@ -507,12 +464,9 @@ def run(
         every analysis that accepts it (``analysis.modes.ANALYSES``). ``True``
         takes the defaults of the fit, and ``Rigorous(...)`` sets them, e.g.
         ``rigorous=Rigorous(confidence_level=0.68)``.
-    precision, lag, transfer, dimensionality, conditional, interaction, pairwise : mode config, optional
+    precision, lag, dimensionality, pairwise : mode config, optional
         Mode-specific parameters. Only the one matching ``mode`` is used. E.g.
         ``precision=Precision(tau_grid=[...])``,
-        ``transfer=Transfer(history_window=10)`` (or ``Transfer(history_window=10, w_data=w)`` for conditional TE),
-        ``conditional=Conditional(w_data=w)``,
-        ``interaction=Interaction(w_data=w)``,
         ``pairwise=Pairwise(pairs=[(0, 1), (0, 2)])``.
     n_workers : int, default=1
         Worker processes for parallelisable modes.
@@ -564,10 +518,8 @@ def run(
     started = time.time()
     for name, value in (('processing', processing), ('preprocessing', preprocessing), ('model', model),
                         ('training', training), ('split', split), ('estimator', estimator), ('output', output),
-                        ('precision', precision), ('lag', lag), ('transfer', transfer),
-                        ('dimensionality', dimensionality), ('conditional', conditional),
-                        ('interaction', interaction), ('pairwise', pairwise), ('rigorous', rigorous),
-                        ('permutation', permutation)):
+                        ('precision', precision), ('lag', lag), ('dimensionality', dimensionality),
+                        ('pairwise', pairwise), ('rigorous', rigorous), ('permutation', permutation)):
         check_form('run', name, value)
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
@@ -575,8 +527,7 @@ def run(
         call = resolve_call(
             x_data, y_data, mode=mode, quantity=_quantity, processing=processing, preprocessing=preprocessing,
             model=model, training=training, split=split, estimator=estimator, output=output, sweep_grid=sweep_grid,
-            configs={'rigorous': correction, 'precision': precision, 'lag': lag, 'transfer': transfer,
-                     'dimensionality': dimensionality, 'conditional': conditional, 'interaction': interaction,
+            configs={'rigorous': correction, 'precision': precision, 'lag': lag, 'dimensionality': dimensionality,
                      'pairwise': pairwise},
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
             show_progress=show_progress, device=device, permutation=test)
@@ -612,10 +563,12 @@ class Call:
     # The analysis (analysis/modes.py, MODES).
     mode: str
     # The kind of quantity that the call estimates and the values of its parameters. ``quantity_named`` says that
-    # the call named the quantity, or that its mode took the windows of its quantity from its config.
+    # the call named the quantity. ``several_terms`` says that each estimate trains the terms of a quantity of
+    # several terms. A quantity over time whose windows leave its conditioning group empty trains one term.
     quantity: QuantityKind
     quantity_parameters: Dict[str, Any]
     quantity_named: bool
+    several_terms: bool
     # Every base setting (defaults.BASE_PARAMS_SCHEMA) and the keys that the caller gave in a config or in the
     # grid.
     settings: Dict[str, Any]
@@ -660,9 +613,9 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     Each config is read through ``settings()``. The fields of the shared configs are base settings, the channel
     names of ``Output`` label the result, and ``Processing`` says how each stream is read. Of the configs of the
     modes only the config of ``mode`` is read, and ``rigorous``, which asks for the rigorous correction in every
-    other mode (``configs`` holds them by name). A quantity defined by time offsets takes its windows from the call
-    or from the config of its mode. The checks that read the call as a whole run here: the grid, the requests that
-    the analysis refuses, the estimator, the permutation test and custom split indices.
+    other mode (``configs`` holds them by name). A quantity defined by time offsets takes its windows from the call.
+    The checks that read the call as a whole run here: the grid, the requests that the analysis refuses, the
+    estimator, the permutation test and custom split indices.
     """
     if mode not in MODES:
         raise ValueError(f"Unknown mode: '{mode}'. Expected one of: {', '.join(repr(m) for m in MODES)}.")
@@ -671,9 +624,8 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
     grid = _normalise_grid(sweep_grid)
-    x_data, y_data, w_given, named_streams, request, mode, grid = _call_quantity(
-        x_data, y_data, quantity, mode, grid)
-    _warn_ineffective_settings(mode, model, training, output, split, estimator)
+    x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
+    _warn_ineffective_settings(mode, model, training, output, split, estimator, several_terms=several)
     _check_estimator_params(estimator)
     if estimator is not None and not trains_network(estimator.name) and MODES[mode].reads_critic:
         raise ValueError(
@@ -708,23 +660,17 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
         )
     mode_cfg = configs.get(mode) if spec.config is not None else None
     given_mode = mode_cfg.settings() if mode_cfg is not None else {}
-    w_data = given_mode.pop('w_data', None)
     if correction is not None:
         given_mode.update(correction.settings(), rigorous=True)
-    if request is None and spec.quantity is not None and spec.quantity.offsets is not None:
-        # mode='transfer' estimates transfer entropy with the windows of its config or of the grid.
-        request = _config_quantity(spec.quantity, mode_cfg, grid, mode)
-    kind, parameters = resolve_quantity(request) if request is not None else (spec.quantity or QUANTITIES['mi'], {})
+    kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
     corrected = bool(given_mode.get('rigorous'))
     fit = {name: value for name, value in given_mode.items() if name in RIGOROUS_SETTINGS}
     own = {name: value for name, value in given_mode.items()
            if name in spec.settings and name not in RIGOROUS_SETTINGS and name != 'rigorous'}
     _check_grid(mode, grid, model, training, output, split, estimator,
-                quantity_keys=tuple(kind.parameters) if request is not None else ())
+                quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several)
     _check_requests(mode, model, output, grid, y_data is not None or kind.offsets is not None,
                     permutation is not None, corrected, several_terms=len(kind.terms) > 1)
-    if w_data is None:
-        w_data = w_given
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
     # quantities built on them) are separate trainings. They train and evaluate on the same rows only because
@@ -768,13 +714,12 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     processor_w = resolved['w'].processor if 'w' in resolved else given['w'][2]
     if reads_w and w_data is not None and given['w'][2] is None and processor_w is not None:
         logger.info(
-            f"mode='{mode}': w_data has no processor of its own, so X's processor "
-            f"('{processor_x}') builds its rows on the same grid. Set Processing(w=...) to "
-            f"process it differently."
+            f"W has no processor of its own, so the processor of X ('{processor_x}') builds its rows on the same "
+            f"grid. Set Processing(w=...) to process it differently."
         )
     if w_data is not None and not reads_w:
         warnings.warn(
-            f"w_data was provided but {kind.label} does not use it. A quantity of several terms, such as "
+            f"A third stream W was given, but {kind.label} does not read it. A quantity of several terms, such as "
             f"conditional MI, reads it.",
             UserWarning, stacklevel=user_stacklevel()
         )
@@ -800,7 +745,7 @@ def resolve_call(x_data, y_data, *, mode: str, quantity, processing, preprocessi
     if save_path:
         settings['save_best_model_path'] = save_path
     return Call(mode=mode, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
-                settings=settings, set_by_caller=set_by_caller, mode_settings=own,
+                several_terms=several, settings=settings, set_by_caller=set_by_caller, mode_settings=own,
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
@@ -836,6 +781,7 @@ def _run(call: Call) -> Results:
                        'bidirectional': call.quantity_parameters.get('bidirectional')}
             _announce_call(call, networks_of(call.mode, call.grid, {k: v for k, v in counted.items() if v is not None},
                                              n_pairs=_n_pairs(call),
+                                             n_terms=len(call.quantity.terms) if call.several_terms else 1,
                                              n_permutations=call.permutation['n_permutations'] if call.permutation
                                              else 0))
             if prep_grid:
@@ -938,8 +884,7 @@ def _estimate(call: Call) -> Results:
     plan = None
     if not offsets:
         if reads_w and w_data is None:
-            raise ValueError(f"`w_data` must be provided for "
-                             f"{f'mode={call.mode!r}' if spec.quantity is kind else kind.label}.")
+            raise ValueError(f"{kind.label} needs a third stream W, and this call gives none.")
         if y_data is None:
             refuse(call.mode, 'without_y', 'A call without y_data')
         # One plan of every stream of the call: the streams that a processor windows, or the rows built already.
@@ -996,8 +941,8 @@ def _estimate(call: Call) -> Results:
     # prepares its own settings from the record (analysis/modes.py, MODES).
     ctx = {'rigorous': call.rigorous, 'quantity': kind}
     if offsets:
-        # A quantity of the mode itself is named by the mode, and another one by its function.
-        where = f"mode='{call.mode}'" if spec.quantity is kind else f"{kind.name}()"
+        # The messages about the rows by offset name the function of the quantity.
+        where = f"{kind.name}()"
         plan, built_ctx = prepare_offsets(call, where)
         ctx.update(built_ctx)
     if spec.prepare is not None:

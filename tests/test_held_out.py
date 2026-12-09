@@ -25,8 +25,8 @@ def _messages(n, *, batch_size=64, **kwargs):
     y = (x + rng.standard_normal((n, 2))).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, y, model=_MODEL, training=nmi.Training(n_epochs=1, batch_size=batch_size),
-                show_progress=False, seed=0, **kwargs)
+        nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=1, batch_size=batch_size), show_progress=False,
+               seed=0, **kwargs)
     return [str(w.message) for w in caught]
 
 
@@ -76,8 +76,8 @@ class TestTheDataCheckSaysSo:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((300, 2)).astype(np.float32)
         with caplog.at_level(logging.INFO, logger='neural_mi'):
-            nmi.run(x, x + rng.standard_normal((300, 2)).astype(np.float32), estimator=nmi.Estimator(name='ksg'),
-                    show_progress=False, verbose=True)
+            nmi.mi(x, x + rng.standard_normal((300, 2)).astype(np.float32), estimator=nmi.Estimator(name='ksg'),
+                   show_progress=False, verbose=True)
         [line] = [r.getMessage() for r in caplog.records if r.getMessage().startswith('Data check:')]
         assert 'a nonparametric estimate holds none out' in line and 'training batch' not in line
 
@@ -111,6 +111,6 @@ class TestTheCurveWarningsNameIt:
             y = (x + 0.1 * rng.standard_normal((n, 2))).astype(np.float32)
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore')
-                nmi.run(x, y, model=_MODEL, training=nmi.Training(n_epochs=epochs, batch_size=64),
-                        show_progress=False, seed=0)
+                nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=epochs, batch_size=64),
+                       show_progress=False, seed=0)
         assert seen == [30, None]

@@ -34,8 +34,8 @@ class TestEstimateModeReproducibility:
         x, y = _make_data()
 
         def run_once():
-            return nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                           split=_SPLIT, seed=42, n_workers=1, show_progress=False).mi_estimate
+            return nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=42, n_workers=1,
+                          show_progress=False).mi_estimate
 
         assert run_once() == run_once() == run_once()
 
@@ -44,10 +44,10 @@ class TestEstimateModeReproducibility:
                 ignored entirely cannot pass the test above vacuously.
         """
         x, y = _make_data()
-        r1 = nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                    split=_SPLIT, seed=1, n_workers=1, show_progress=False).mi_estimate
-        r2 = nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING,
-                    split=_SPLIT, seed=2, n_workers=1, show_progress=False).mi_estimate
+        r1 = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=1, n_workers=1,
+                    show_progress=False).mi_estimate
+        r2 = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=2, n_workers=1,
+                    show_progress=False).mi_estimate
         assert r1 != r2
 
 
@@ -57,9 +57,8 @@ class TestSweepModeReproducibility:
         x, y = _make_data()
 
         def run_once():
-            result = nmi.run(x, y, sweep_grid={'run_id': list(range(3))},
-                             model=_MODEL, training=_TRAINING, split=_SPLIT,
-                             seed=7, n_workers=1, show_progress=False)
+            result = nmi.mi(x, y, sweep_grid={'run_id': list(range(3))}, model=_MODEL, training=_TRAINING,
+                            split=_SPLIT, seed=7, n_workers=1, show_progress=False)
             return result.runs['train_mi'].tolist()
 
         assert run_once() == run_once()
@@ -69,17 +68,15 @@ class TestSweepModeReproducibility:
         the same task_seed (that would defeat the point of averaging over
         repeats to estimate variance)."""
         x, y = _make_data()
-        result = nmi.run(x, y, sweep_grid={'run_id': list(range(3))},
-                         model=_MODEL, training=_TRAINING, split=_SPLIT,
-                         seed=7, n_workers=1, show_progress=False)
+        result = nmi.mi(x, y, sweep_grid={'run_id': list(range(3))}, model=_MODEL, training=_TRAINING,
+                        split=_SPLIT, seed=7, n_workers=1, show_progress=False)
         train_mis = result.runs['train_mi'].tolist()
         assert len(set(train_mis)) > 1
 
     def test_role_does_not_leak_into_dataframe(self):
         x, y = _make_data()
-        result = nmi.run(x, y, sweep_grid={'run_id': list(range(2))},
-                         model=_MODEL, training=_TRAINING, split=_SPLIT,
-                         seed=7, n_workers=1, show_progress=False)
+        result = nmi.mi(x, y, sweep_grid={'run_id': list(range(2))}, model=_MODEL, training=_TRAINING,
+                        split=_SPLIT, seed=7, n_workers=1, show_progress=False)
         assert '_role' not in result.runs.columns
         assert '_role' not in result.dataframe.columns
 
@@ -90,18 +87,18 @@ class TestRigorousModeReproducibility:
         x, y = _make_data(n=400)
 
         def run_once():
-            result = nmi.run(x, y, model=_MODEL, training=_TRAINING,
-                             split=_SPLIT, rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-                             seed=11, n_workers=1, show_progress=False)
+            result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
+                            rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2), seed=11,
+                            n_workers=1, show_progress=False)
             return result.details[0]['trainings']['train_mi'].tolist()
 
         assert run_once() == run_once()
 
     def test_role_does_not_leak_into_rigorous_dataframe(self):
         x, y = _make_data(n=400)
-        result = nmi.run(x, y, model=_MODEL, training=_TRAINING,
-                         split=_SPLIT, rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-                         seed=11, n_workers=1, show_progress=False)
+        result = nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT,
+                        rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2), seed=11, n_workers=1,
+                        show_progress=False)
         assert '_role' not in result.runs.columns
         assert '_role' not in result.dataframe.columns
 
@@ -130,8 +127,8 @@ class TestReproducibilityUnderParallelism:
         kw = dict(model=_MODEL, training=_TRAINING,
                   split=_SPLIT, seed=42, show_progress=False,
                   sweep_grid={'run_id': [0, 1]})
-        serial = nmi.run(x, y, n_workers=1, **kw).runs['mi'].to_numpy()
-        parallel = nmi.run(x, y, n_workers=2, **kw).runs['mi'].to_numpy()
+        serial = nmi.mi(x, y, n_workers=1, **kw).runs['mi'].to_numpy()
+        parallel = nmi.mi(x, y, n_workers=2, **kw).runs['mi'].to_numpy()
         np.testing.assert_allclose(parallel, serial, rtol=self.rtol)
 
     def test_no_reproducibility_warning_is_emitted(self):
@@ -139,9 +136,8 @@ class TestReproducibilityUnderParallelism:
         x, y = _make_data()
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, model=_MODEL, training=_TRAINING,
-                    split=_SPLIT, seed=42, n_workers=2, sweep_grid={'run_id': [0, 1]},
-                    show_progress=False)
+            nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=42, n_workers=2,
+                   sweep_grid={'run_id': [0, 1]}, show_progress=False)
         assert not any('eproducibility' in str(w.message) for w in caught)
 
     def test_dimensionality_matches_between_serial_and_parallel(self):
@@ -181,12 +177,11 @@ class TestCudnnFlagsAreRestored:
         before = (flags.deterministic, flags.benchmark)
         try:
             flags.deterministic, flags.benchmark = False, True
-            nmi.run(x, y, mode='estimate', model=_MODEL, training=_TRAINING, split=_SPLIT,
-                    seed=1, n_workers=1, show_progress=False)
+            nmi.mi(x, y, model=_MODEL, training=_TRAINING, split=_SPLIT, seed=1, n_workers=1, show_progress=False)
             assert (flags.deterministic, flags.benchmark) == (False, True)
             with pytest.raises(Exception):
-                nmi.run(x, y[:10], mode='estimate', model=_MODEL, training=_TRAINING,
-                        split=_SPLIT, seed=1, n_workers=1, show_progress=False)
+                nmi.mi(x, y[:10], model=_MODEL, training=_TRAINING, split=_SPLIT, seed=1, n_workers=1,
+                       show_progress=False)
             assert (flags.deterministic, flags.benchmark) == (False, True)
         finally:
             flags.deterministic, flags.benchmark = before

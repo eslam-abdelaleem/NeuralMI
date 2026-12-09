@@ -4,9 +4,9 @@
 These dataclasses group the many individual parameters of ``run()`` into a few
 cohesive, discoverable objects (:class:`Model`, :class:`Training`, :class:`Split`,
 :class:`Estimator`, :class:`Output`, :class:`Processing`, :class:`Preprocessing`)
-plus one config per analysis mode (:class:`Rigorous`, :class:`Precision`,
-:class:`Lag`, :class:`Transfer`, :class:`Dimensionality`, :class:`Conditional`,
-:class:`Interaction`, :class:`Pairwise`).
+plus the two steps (:class:`Rigorous`, :class:`Permutation`) and one config per
+analysis mode of ``run()`` (:class:`Precision`, :class:`Lag`, :class:`Dimensionality`,
+:class:`Pairwise`).
 
 Design notes
 ------------
@@ -34,8 +34,7 @@ from neural_mi.places import class_place, refuse, register_class
 
 __all__ = [
     "Model", "Training", "Split", "Estimator", "Output", "Processing", "Preprocessing",
-    "Rigorous", "Precision", "Lag", "Transfer", "Dimensionality", "Conditional",
-    "Interaction", "Pairwise",
+    "Rigorous", "Permutation", "Precision", "Lag", "Dimensionality", "Pairwise",
     "check_form",
 ]
 
@@ -258,8 +257,11 @@ class Output:
 class Processing:
     """How each raw stream is read: its processor, parameters and clock.
 
-    ``w`` is the third stream of ``mode='conditional'``, ``'interaction'`` and
-    ``'transfer'`` and of the named quantities that take one. A stream whose
+    ``w`` is the third stream of a call that has one: ``given`` of
+    :func:`~neural_mi.quantities.conditional_mi` and of
+    :func:`~neural_mi.quantities.conditional_transfer_entropy`, ``w`` of
+    :func:`~neural_mi.quantities.interaction_information` and the stream ``'w'``
+    of :func:`~neural_mi.quantities.offset_quantity`. A stream whose
     processor is unset reads with X's, and one whose parameters are unset reads
     with X's parameters, kept to the keys its processor takes
     (``defaults.stream_processing``). Every stream of a call is built on one
@@ -385,31 +387,6 @@ class Lag:
         return _non_none(self)
 
 
-@_group('transfer')
-@dataclass
-class Transfer:
-    """Parameters for ``mode='transfer'`` transfer entropy.
-
-    ``w_data`` adds a third signal to the conditioning side, computing
-    conditional transfer entropy TE(X->Y|W) = I(Y_0; X_past | Y_past, W_past)
-    instead of plain TE(X->Y) = I(Y_0; X_past | Y_past). Leave ``w_data=None``
-    (the default) for plain transfer entropy.
-
-    ``stride`` is the distance in samples between consecutive rows of the
-    history/future arrays this mode builds. It defaults to 1, every valid position, so neighbouring rows share ``history_window - 1`` of
-    their samples.
-    """
-    history_window: Optional[int] = None
-    prediction_horizon: Optional[int] = None
-    stride: Optional[int] = None
-    bidirectional: Optional[bool] = None
-    w_data: Optional[Any] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
-        return _non_none(self)
-
-
 @_group('dimensionality')
 @dataclass
 class Dimensionality:
@@ -443,38 +420,6 @@ class Dimensionality:
         return _non_none(self)
 
 
-@_group('conditional')
-@dataclass
-class Conditional:
-    """Parameters for ``mode='conditional'`` conditional MI (the W variable).
-
-    The joint term reads X and W as a pair, each part on a branch of its own
-    and at its own window length.
-    """
-    w_data: Optional[Any] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
-        return _non_none(self)
-
-
-@_group('interaction')
-@dataclass
-class Interaction:
-    """Parameters for ``mode='interaction'`` interaction information (the W variable).
-
-    II = I(X,W;Y) - I(X;Y) - I(W;Y): how much shared information between X
-    and Y changes once a third population W is also observed. The one
-    quantity in the taxonomy built from three separate MI estimates combined
-    by a formula instead of a single conditional MI call. See ``THEORY.md``.
-    """
-    w_data: Optional[Any] = None
-
-    def settings(self) -> Dict[str, Any]:
-        """The fields that are set. ``w_data`` is the stream W, and how W is read belongs to ``Processing``."""
-        return _non_none(self)
-
-
 @_group('pairwise')
 @dataclass
 class Pairwise:
@@ -489,9 +434,8 @@ class Pairwise:
 # The groups of settings of a call, by the argument that takes each one. A group is an object of its class.
 GROUPS: Dict[str, type] = {'processing': Processing, 'preprocessing': Preprocessing, 'model': Model,
                            'training': Training, 'split': Split, 'estimator': Estimator, 'output': Output,
-                           'precision': Precision, 'lag': Lag, 'transfer': Transfer,
-                           'dimensionality': Dimensionality, 'conditional': Conditional,
-                           'interaction': Interaction, 'pairwise': Pairwise}
+                           'precision': Precision, 'lag': Lag, 'dimensionality': Dimensionality,
+                           'pairwise': Pairwise}
 
 # The steps of a call: an argument that is True for its defaults, False to leave it out, or an object of its class.
 STEPS: Dict[str, type] = {'rigorous': Rigorous, 'permutation': Permutation}

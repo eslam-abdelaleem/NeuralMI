@@ -38,8 +38,9 @@ def test_a_sweep_without_a_grid_runs_one_estimate():
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 2)).astype(np.float32)
-    result = nmi.run(x, x + rng.standard_normal((200, 2)).astype(np.float32), model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1),
-                     show_progress=False, verbose=False)
+    result = nmi.mi(x, x + rng.standard_normal((200, 2)).astype(np.float32),
+                    model=nmi.Model(embedding_dim=4, hidden_dim=8), training=nmi.Training(n_epochs=1),
+                    show_progress=False, verbose=False)
     assert len(result.runs) == 1
 
 def test_data_validator_spike_data_errors():
@@ -97,34 +98,34 @@ def small_data():
 def test_run_rejects_unknown_config_field(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match=r"nmi\.Model\(\) has no setting `typo_param`"):
-        nmi.run(x, y, model=nmi.Model(typo_param=10), n_workers=1)
+        nmi.mi(x, y, model=nmi.Model(typo_param=10), n_workers=1)
 
 
 def test_run_validates_types(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match="Parameter 'n_epochs' must be of type"):
-        nmi.run(x, y, training=nmi.Training(n_epochs='50'), n_workers=1)
+        nmi.mi(x, y, training=nmi.Training(n_epochs='50'), n_workers=1)
 
 
 def test_run_validates_min_values(small_data):
     x, y = small_data
     with pytest.raises(ValueError, match="Parameter 'batch_size' must be >= 1"):
-        nmi.run(x, y, training=nmi.Training(n_epochs=1, batch_size=0), n_workers=1)
+        nmi.mi(x, y, training=nmi.Training(n_epochs=1, batch_size=0), n_workers=1)
 
 
 def test_run_detects_invalid_choice_values(small_data):
     x, y = small_data
     with pytest.raises(ValueError, match="Parameter 'critic_type' has invalid value 'bla'"):
-        nmi.run(x, y, model=nmi.Model(critic_type='bla'), n_workers=1)
+        nmi.mi(x, y, model=nmi.Model(critic_type='bla'), n_workers=1)
 
 
 def test_run_detects_invalid_processor_params(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match="A 'continuous' stream has no setting `invalid_param`"):
-        nmi.run(x, y,
-                processing=Processing(x='continuous',
+        nmi.mi(x, y,
+               processing=Processing(x='continuous',
                                       x_params={'window_size': 1, 'invalid_param': 5}),
-                training=nmi.Training(n_epochs=1), n_workers=1)
+               training=nmi.Training(n_epochs=1), n_workers=1)
 
 
 def test_validator_apply_defaults_logic():
@@ -140,7 +141,7 @@ def test_validator_apply_defaults_logic():
 def test_run_applies_defaults(small_data, caplog):
     x, y = small_data
     with caplog.at_level('INFO', logger='neural_mi'):
-        result = nmi.run(x, y, training=nmi.Training(n_epochs=2, batch_size=16), verbose=True, n_workers=1)
+        result = nmi.mi(x, y, training=nmi.Training(n_epochs=2, batch_size=16), verbose=True, n_workers=1)
     assert "Parameter 'n_layers' not specified. Defaulting to 2" in caplog.text
     assert "Parameter 'embedding_dim' not specified. Defaulting to 64" in caplog.text
     assert result.mi_estimate is not None
@@ -150,37 +151,36 @@ def test_run_defaults_logging_suppressed_if_not_verbose(small_data, caplog):
     x, y = small_data
     caplog.clear()
     with caplog.at_level('INFO'):
-        nmi.run(x, y, training=nmi.Training(n_epochs=1, batch_size=16), verbose=False, n_workers=1)
+        nmi.mi(x, y, training=nmi.Training(n_epochs=1, batch_size=16), verbose=False, n_workers=1)
     assert "Parameter 'n_layers' not specified" not in caplog.text
 
 
 def test_run_preserves_optimizer_params(small_data):
     """Dict params carried on a config survive into the resolved base_params."""
     x, y = small_data
-    result = nmi.run(
-        x, y, training=Training(n_epochs=1, batch_size=16,
+    result = nmi.mi(
+        x, y,
+        training=Training(n_epochs=1, batch_size=16,
                                 optimizer_params={'weight_decay': 1e-2}),
-        n_workers=1,
-    )
+        n_workers=1)
     assert result.params['base_params']['optimizer_params'] == {'weight_decay': 1e-2}
 
 
 def test_run_preserves_estimator_params(small_data):
     x, y = small_data
-    result = nmi.run(
+    result = nmi.mi(
         x, y, estimator=Estimator(name='smile', params={'clip': 5.0}),
-        training=Training(n_epochs=1, batch_size=16), n_workers=1,
-    )
+        training=Training(n_epochs=1, batch_size=16), n_workers=1)
     assert result.params['base_params']['estimator_params'] == {'clip': 5.0}
 
 
 def test_run_preserves_scheduler_params(small_data):
     x, y = small_data
-    result = nmi.run(
-        x, y, training=Training(n_epochs=1, batch_size=16,
+    result = nmi.mi(
+        x, y,
+        training=Training(n_epochs=1, batch_size=16,
                                 scheduler='step', scheduler_params={'gamma': 0.5}),
-        n_workers=1,
-    )
+        n_workers=1)
     assert result.params['base_params']['scheduler_params'] == {'gamma': 0.5}
 
 
@@ -188,23 +188,21 @@ def test_run_rejects_bool_for_int_param(small_data):
     """bool is an int subclass in Python; n_epochs=True must not silently validate."""
     x, y = small_data
     with pytest.raises(TypeError, match="Parameter 'n_epochs' must be of type"):
-        nmi.run(x, y, training=Training(n_epochs=True), n_workers=1)
+        nmi.mi(x, y, training=Training(n_epochs=True), n_workers=1)
 
 
 def test_run_validates_the_settings_of_the_correction(small_data):
     """The settings of the rigorous correction (Rigorous(...)) are type-checked like the settings of a mode."""
     x, y = small_data
     with pytest.raises(TypeError, match="residual_threshold"):
-        nmi.run(x, y, rigorous=Rigorous(residual_threshold='bad'),
-                training=Training(n_epochs=1), n_workers=1)
+        nmi.mi(x, y, rigorous=Rigorous(residual_threshold='bad'), training=Training(n_epochs=1), n_workers=1)
 
 
 def test_run_refuses_a_config_it_does_not_take(small_data):
     x, y = small_data
     with pytest.raises(TypeError, match="sweep"):
-        nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]},
-                sweep={'max_samples_per_task': 10},
-                training=Training(n_epochs=1), n_workers=1)
+        nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, sweep={'max_samples_per_task': 10},
+               training=Training(n_epochs=1), n_workers=1)
 
 
 def test_a_missing_required_mode_setting_names_its_config():

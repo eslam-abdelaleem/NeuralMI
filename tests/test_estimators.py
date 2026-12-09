@@ -52,13 +52,9 @@ class TestEstimators:
         x_raw, y_raw = nmi.generators.generate_correlated_gaussians(
             n_samples=2000, dim=5, mi=ground_truth_mi, seed=0
         )
-        result = nmi.run(
-            np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'),
-            mode='estimate',
-            split=nmi.Split(mode='random'),
-            estimator=nmi.Estimator(name=estimator_name),
-            n_workers=1, show_progress=False, seed=0,
-        )
+        result = nmi.mi(
+            np.asarray(x_raw, dtype='float32'), np.asarray(y_raw, dtype='float32'), split=nmi.Split(mode='random'),
+            estimator=nmi.Estimator(name=estimator_name), n_workers=1, show_progress=False, seed=0)
         estimated_mi = result.mi_estimate
         assert abs(estimated_mi - ground_truth_mi) < 0.6, (
             f"{estimator_name} estimated {estimated_mi:.3f} against a "
@@ -77,17 +73,15 @@ class TestEstimators:
                           y='continuous', y_params={'window_size': 1})
 
         # Run without clipping
-        results_unclipped = nmi.run(
-            x_data, y_data, mode='estimate', estimator=nmi.Estimator(name='smile'), processing=proc, model=model,
-            training=training, verbose=False, seed=42, n_workers=1)
+        results_unclipped = nmi.mi(
+            x_data, y_data, estimator=nmi.Estimator(name='smile'), processing=proc, model=model, training=training,
+            verbose=False, seed=42, n_workers=1)
 
         # Run with a strong clipping value
-        results_clipped = nmi.run(
-            x_data, y_data, mode='estimate',
+        results_clipped = nmi.mi(
+            x_data, y_data,
             estimator=Estimator(name='smile', params={'clip': 0.1}),  # strong clipping
-            processing=proc, model=model, training=training,
-            verbose=False, seed=42, n_workers=1
-        )
+            processing=proc, model=model, training=training, verbose=False, seed=42, n_workers=1)
 
         assert isinstance(results_unclipped.mi_estimate, float)
         assert isinstance(results_clipped.mi_estimate, float)
@@ -109,5 +103,5 @@ def test_every_registered_estimator_runs_through_run(name):
                         device='cpu')
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, estimator=nmi.Estimator(name=name), **settings)
+        result = nmi.mi(x, y, estimator=nmi.Estimator(name=name), **settings)
     assert np.isfinite(result.mi_estimate)

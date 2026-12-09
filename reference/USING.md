@@ -41,7 +41,7 @@ rng = np.random.default_rng(0)
 x = rng.standard_normal((5000, 4))
 y = 0.7 * x + 0.3 * rng.standard_normal((5000, 4))
 
-result = nmi.run(x, y, mode='estimate', seed=0)
+result = nmi.mi(x, y, seed=0)
 print(result.mi_estimate)
 result.summary()
 ```
@@ -71,12 +71,9 @@ data.
 ```python
 from neural_mi import Model, Training, Split, Output
 
-result = nmi.run(x, y, mode='estimate',
-                 model=Model(embedding_dim=32, hidden_dim=128),
-                 training=Training(n_epochs=100, batch_size=256),
-                 split=Split(mode='random'),
-                 output=Output(units='nats'),
-                 seed=0)
+result = nmi.mi(x, y, model=Model(embedding_dim=32, hidden_dim=128),
+                training=Training(n_epochs=100, batch_size=256), split=Split(mode='random'),
+                output=Output(units='nats'), seed=0)
 ```
 
 ---
@@ -196,22 +193,13 @@ its grid values and `run_id`, plus its `gamma` and `chunk`, `component`, `lag`,
 channel pair or `split_id` where the call has them.
 
 ```python
-result = nmi.run(x, y,
-                 sweep_grid={'embedding_dim': [16, 32], 'run_id': range(2)},
-                 training=Training(save_best_model_path='models/best.pt'))
+result = nmi.mi(x, y, sweep_grid={'embedding_dim': [16, 32], 'run_id': range(2)},
+                training=Training(save_best_model_path='models/best.pt'))
 # models/best_embedding_dim-16_run_id-0.pt, ..., models/best_embedding_dim-32_run_id-1.pt
 result.runs[['embedding_dim', 'run_id', 'model_path']]
 ```
 
-Each path is recorded as `model_path` in the row of its network in
-`result.runs`, or in `details[config_id]['trainings']` where a repeat trains
-several networks. The path of a single saved network is
-`result.get('model_path')`. If you give a directory instead of a file name, the
-networks are saved under the generated name `neuralmi_<mode>_<timestamp>.pt` with
-the same labels. A large grid or a rigorous ladder of whole networks can fill a
-disk, so a call that saves several networks warns before training and afterwards
-logs how many it saved and their total size. To keep one model, rerun the
-configuration you want on its own. Permutation trials are never saved.
+Each path is recorded as `model_path` in the row of its network in `result.runs`, or in `details[config_id]['trainings']` where a repeat trains several networks. The path of a single saved network is `result.get('model_path')`. If you give a directory instead of a file name, the networks are saved under the generated name `neuralmi_<name>_<timestamp>.pt` with the same labels. `<name>` is the quantity of the call, such as `mi`, or the mode of a call of `run()`. A large grid or a rigorous ladder of whole networks can fill a disk, so a call that saves several networks warns before training and afterwards logs how many it saved and their total size. To keep one model, rerun the configuration you want on its own. Permutation trials are never saved.
 
 ---
 
@@ -224,31 +212,25 @@ Each mode reports one kind of quantity:
 | `'estimate'` | $I(X;Y)$, for every configuration of `sweep_grid` when the call has one | `mi_estimate`, or `dataframe` over the grid |
 | `'lag'` | $I(X;Y)$ with Y shifted by each lag | `dataframe` over `lag` |
 | `'precision'` | how MI falls as X is coarsened in time or value | `get('precision_tau')` |
-| `'conditional'` | $I(X;Y \mid W)$ | `mi_estimate` |
-| `'interaction'` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ | `mi_estimate` |
-| `'transfer'` | transfer entropy from X to Y | `mi_estimate` |
 | `'pairwise'` | MI between every pair of channels | `get('mi_matrix')` |
 | `'dimensionality'` | the smallest embedding size that carries `saturation_ratio` of the MI | `get('dimension_at_most')` |
 
-The functions of [the named quantities](#the-named-quantities) build their
-arrays, call one of these modes and return its `Results`.
+Conditional MI, interaction information and transfer entropy are functions of their own: `conditional_mi(x, y, given=w)`, `interaction_information(x, y, w)` and `transfer_entropy(source=x, target=y, history_window=...)`. They run the analysis `estimate`, as `mi(x, y)` does. The functions of [the named quantities](#the-named-quantities) build their arrays, run one of these modes and return its `Results`.
 
 ### `estimate`
 
 ```python
-result = nmi.run(x, y, mode='estimate')
+result = nmi.mi(x, y)
 result.mi_estimate
 result.plot()          # held-out MI against epoch, with the chosen epoch marked
 ```
 
-`dataframe` also gives the held-out MI at the chosen epoch as `test_mi_mean`. Without a `sweep_grid` the call runs one configuration once. For one configuration, `result.plot()` draws the training curve of each repeat. For several configurations, it draws the MI against the swept keys. `result.summary()` then names the best configurations (`result.best`, below).
+`conditional_mi()` is the same quantity given a third signal W ([below](#conditional_mi)). `dataframe` also gives the held-out MI at the chosen epoch as `test_mi_mean`. Without a `sweep_grid` the call runs one configuration once. For one configuration, `result.plot()` draws the training curve of each repeat. For several configurations, it draws the MI against the swept keys. `result.summary()` then names the best configurations (`result.best`, below).
 
 ### `sweep_grid`
 
 ```python
-result = nmi.run(x, y,
-                 sweep_grid={'embedding_dim': [16, 32, 64], 'run_id': range(3)},
-                 n_workers=4)
+result = nmi.mi(x, y, sweep_grid={'embedding_dim': [16, 32, 64], 'run_id': range(3)}, n_workers=4)
 result.dataframe[['embedding_dim', 'mi_mean', 'mi_std', 'n_runs']]
 result.plot()          # MI against embedding_dim, shaded by the spread over repeats
 ```
@@ -278,9 +260,7 @@ configuration whose estimate no longer changes.
 ```python
 from neural_mi import Rigorous
 
-result = nmi.run(x, y,
-                 rigorous=Rigorous(gamma_range=range(1, 11), confidence_level=0.95),
-                 n_workers=4)
+result = nmi.mi(x, y, rigorous=Rigorous(gamma_range=range(1, 11), confidence_level=0.95), n_workers=4)
 print(f"{result.mi_estimate:.3f} ± {result.get('mi_error'):.3f} bits,"
       f" reliable: {result.get('is_reliable')}")
 result.plot()          # the ladder, the fit and the extrapolated point
@@ -389,13 +369,10 @@ zero are reported as 0 with a warning and keep their measured values in
 
 `mode='precision'` runs one configuration once and ignores `sweep_grid` and repeats with a warning. It refuses `rigorous=True`, `permutation=True` and `return_embeddings`.
 
-### `conditional`
+### `conditional_mi`
 
 ```python
-from neural_mi import Conditional
-
-result = nmi.run(x, y, mode='conditional', conditional=Conditional(w_data=w),
-                 sweep_grid={'run_id': range(5)}, n_workers=4)
+result = nmi.conditional_mi(x, y, given=w, sweep_grid={'run_id': range(5)}, n_workers=4)
 result.mi_estimate, result.get('mi_std')
 result.dataframe[['mi_xw_y_mean', 'mi_w_y_mean', 'amplification_factor']]
 result.plot()          # the components beside the difference
@@ -427,12 +404,10 @@ their own window length. When a processor windows W, W shares the grid of X and
 Y, including their window and step
 ([One grid for every stream](#one-grid-for-every-stream)).
 
-### `interaction`
+### `interaction_information`
 
 ```python
-from neural_mi import Interaction
-
-result = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=w))
+result = nmi.interaction_information(x, y, w)
 result.mi_estimate                      # negative for redundancy, positive for synergy
 result.dataframe[['mi_xw_y_mean', 'mi_x_y_mean', 'mi_w_y_mean', 'amplification_factor']]
 ```
@@ -444,23 +419,17 @@ amplification factor is the sum of the magnitudes of the three components divide
 by the magnitude of the result. A combination of three terms reaches a large
 factor more readily than a combination of two.
 
-### `transfer`
+### `transfer_entropy`
 
 ```python
-from neural_mi import Transfer
-
-result = nmi.run(x, y, mode='transfer',
-                 transfer=Transfer(history_window=10, bidirectional=True),
-                 n_workers=4)
-result.mi_estimate                                   # TE from X to Y
+result = nmi.transfer_entropy(source=x, target=y, history_window=10, bidirectional=True, n_workers=4)
+result.mi_estimate                                   # TE from the source to the target
 result.dataframe[['te_yx_mean', 'directionality_index_mean']]
 ```
 
-Transfer entropy from X to Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `prediction_horizon` rows. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `Transfer(bidirectional=True)` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
+Transfer entropy from the source X to the target Y is $I(X_{past}, Y_{past}; Y_{fut}) - I(Y_{past}; Y_{fut})$ for histories of `history_window` rows and a future made of Y's next `prediction_horizon` rows. The value changes when the two signals change places, so the call names them `source` and `target`. Its components are the columns `i_xypast_yfuture` and `i_ypast_yfuture`. `bidirectional=True` also estimates the direction from Y to X and the directionality index $(\mathrm{TE}_{X \to Y} - \mathrm{TE}_{Y \to X}) / (|\mathrm{TE}_{X \to Y}| + |\mathrm{TE}_{Y \to X}|)$. The reverse direction is `te_yx`, with components `i_yxpast_xfuture` and `i_xpast_xfuture` and its own `amplification_factor_yx`. A repeat that comes out negative is reported as 0 and keeps the measured value in `mi_raw` (`te_yx_raw` for the reverse direction). `n_failed` counts the repeats without a value from X to Y, and `n_failed_repeats_reverse` counts those without a value of `te_yx`, such as a repeat whose reverse network failed to train. With `rigorous=True` each direction has its own ladder, and the reverse direction reports `te_yx` with `te_yx_error` and `te_yx_is_reliable`. Transfer entropy measures predictive information flow, so a large value in one direction is no evidence of a causal influence in that direction ([THEORY.md](THEORY.md#temporal-information-quantities)).
 
-For conditional transfer entropy, `Transfer(w_data=w)` also conditions both
-components on the history of W. `details[config_id]['n_samples']` gives the
-number of history windows that were built.
+`conditional_transfer_entropy(source=x, target=y, given=w, history_window=...)` is the same quantity given a third signal W. It also conditions both components on the history of W. `details[config_id]['n_samples']` gives the number of history windows that were built.
 
 The library builds the histories row by row from input series of shape
 `(T, n_channels)`. With `processing=`, every stream is first put on one grid whose
@@ -554,9 +523,7 @@ curve's own plateau.
 `run_id` in `sweep_grid` repeats every configuration on the same data:
 
 ```python
-result = nmi.run(x, y,
-                 sweep_grid={'hidden_dim': [64, 256], 'run_id': range(5)},
-                 n_workers=8, seed=0)
+result = nmi.mi(x, y, sweep_grid={'hidden_dim': [64, 256], 'run_id': range(5)}, n_workers=8, seed=0)
 ```
 
 Each repeat retrains its networks from a different initialisation and draws a
@@ -599,17 +566,17 @@ belongs in its uncertainty.
 
 ### What each analysis accepts
 
-Each mode runs one analysis. The modes `estimate`, `conditional`, `interaction` and `transfer` make estimates of a quantity. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
+Each mode runs one analysis. The mode `estimate` makes the estimate of a quantity. Every function of a quantity runs it. The modes `lag`, `pairwise`, `dimensionality` and `precision` are analyses of their own. The table says what each analysis accepts. A call that asks an analysis for something that it cannot give stops with the reason that the table gives.
 
 | analysis | modes | quantity of several terms | grid | repeats | `rigorous` | permutation test | returned embeddings | without Y | custom split indices |
 |---|---|---|---|---|---|---|---|---|---|
-| estimate | `estimate`, `conditional`, `interaction`, `transfer` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
+| estimate | `estimate` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | yes |
 | lag | `lag` | yes | yes | yes | yes | yes | yes | refused: it estimates the dependence between X and Y | refused: it trains on copies of the data shifted by each lag |
 | pairwise | `pairwise` | yes | yes | yes | yes | yes | yes | yes | yes |
 | dimensionality | `dimensionality` | refused: it reads the embeddings of one critic | yes | refused: its restarts are its repeats (Dimensionality(n_restarts=...)) | refused: no ladder is defined for its curve | refused: its curve has no null distribution | yes | yes | yes |
 | precision | `precision` | refused: it evaluates one frozen critic | yes | refused: it trains one baseline network for each configuration, and its noise samples (Precision(n_noise_samples=...)) give the spread of its curve | refused: no ladder is defined for its curve | refused: its curve has no null distribution | refused: it trains one baseline network and reports how its MI degrades, so there is no repeat whose embeddings the result could hold | refused: it estimates the dependence between X and Y | yes |
 
-A quantity of several terms and the rigorous correction refuse returned embeddings in every analysis, because no one network describes the result. The rigorous correction refuses custom split indices in every analysis, because its networks train on chunks of the data. Transfer entropy refuses them too, because its networks train on histories built from the data. `mode='rigorous'` is the rigorous correction of a single estimate. `rigorous=Rigorous(...)` asks for the correction in every other mode whose analysis accepts it. Each lag or pair then has a ladder of its own. `Conditional`, `Interaction` and `Transfer` also ask for it with `rigorous=True`. A call that asks for it in both places stops. Every named quantity takes `rigorous=True` or `rigorous=Rigorous(...)`.
+A quantity of several terms and the rigorous correction refuse returned embeddings in every analysis, because no one network describes the result. The rigorous correction refuses custom split indices in every analysis, because its networks train on chunks of the data. Transfer entropy refuses them too, because its networks train on histories built from the data. The argument `rigorous` asks for the correction in every analysis that accepts it and in every function of a quantity. It takes `True` for the defaults of the fit or `Rigorous(...)` to set them. Each lag or pair then has a ladder of its own.
 
 A call with `n_workers` above 1 warns when it trains only one network, because
 there is nothing to run in parallel.
@@ -619,9 +586,7 @@ there is nothing to run in parallel.
 `rigorous=True` on a difference quantity extrapolates the quantity itself. At every chunk the components are trained on the same samples, so part of their shared noise cancels when they are combined. The library then fits the combined values against $\gamma$.
 
 ```python
-result = nmi.run(x, y, mode='conditional',
-                 conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 11)),
-                 n_workers=8)
+result = nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 11)), n_workers=8)
 result.get('is_reliable'), result.get('mi_error')
 ```
 
@@ -632,8 +597,7 @@ You set the fit with `rigorous=Rigorous(...)`, as for plain MI. `runs` has the s
 `permutation=True` tests every row of the result against a null distribution. Each null trial reruns the call with the source X shifted in time while Y and W stay in place. Shifting X breaks its link with Y. Y, W, the link between them and the history of Y in transfer entropy stay as recorded. X keeps its own temporal structure except at the seams where it wraps around or where blocks meet.
 
 ```python
-result = nmi.run(x, y, mode='estimate', permutation=nmi.Permutation(n_permutations=200),
-                 n_workers=8, seed=0)
+result = nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=200), n_workers=8, seed=0)
 result.get('p_value')
 result.get('null_distribution')
 ```
@@ -692,7 +656,7 @@ workers start by re-importing the module that launched them, so a top-level
 
 ```python
 if __name__ == '__main__':
-    result = nmi.run(x, y, sweep_grid=grid, n_workers=4)
+    result = nmi.mi(x, y, sweep_grid=grid, n_workers=4)
 ```
 
 A notebook needs no guard because its kernel is never re-imported.
@@ -720,7 +684,7 @@ from neural_mi import Processing
 processing = Processing(x='spike', x_params={'window_size': 0.1, 'bin_size': 0.01},
                         y='continuous', y_params={'window_size': 0.1, 'sample_rate': 1000},
                         y_time=behaviour_t)
-result = nmi.run(spike_times, behaviour, mode='estimate', processing=processing)
+result = nmi.mi(spike_times, behaviour, processing=processing)
 ```
 
 Every processor turns its stream into a tensor of windows of shape `(n_windows,
@@ -768,8 +732,7 @@ All the streams of a call are windowed on one grid (the *row plan* of the call).
 processing = Processing(x='spike', x_params={'window_size': 1.0, 'bin_size': 0.1},
                         y='continuous', y_time=pos_t,
                         w='categorical', w_time=pos_t)
-result = nmi.run(spikes, position, mode='conditional',
-                 conditional=Conditional(w_data=direction), processing=processing)
+result = nmi.conditional_mi(spikes, position, given=direction, processing=processing)
 ```
 
 When Y and W name no processor, they use the processor of X. When they are given no parameters, they use the parameters of X. A stream that falls back to the parameters of X keeps only the keys that its own processor takes. Parameters given to a stream are its own and are not merged with those of X. Every setting is resolved once for the whole call, from these rules and the defaults (`data.plan.resolve_streams`). A setting that the processor of a stream does not take is refused there.
@@ -854,9 +817,9 @@ and W separately. `result.params['preprocessing']` records what it applied:
 from neural_mi import Preprocessing
 from neural_mi.preprocessing import PCA
 
-nmi.run(x, y, preprocessing=Preprocessing(channel='zscore'))
+nmi.mi(x, y, preprocessing=Preprocessing(channel='zscore'))
 nmi.mi_rate(x, y, h=10, half_width=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
-nmi.run(x, y, preprocessing=Preprocessing(channel=PCA(n_components=8)))
+nmi.mi(x, y, preprocessing=Preprocessing(channel=PCA(n_components=8)))
 ```
 
 The channel transforms (`'zscore'`, `'zca'`, `'pca'`, `'copula'`) are
@@ -899,8 +862,8 @@ By default, `Training(shift_windows=True)` moves the windows of the training row
 
 | call | rows a processor cuts | rows passed in built already |
 |---|---|---|
-| every mode but `transfer` | shifted | not shifted |
-| `transfer`, the named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
+| `mi`, `conditional_mi`, `interaction_information` and the modes of `run()` | shifted | not shifted |
+| `transfer_entropy`, the other named quantities, `offset_quantity` | shifted at `stride` above 1 | shifted at `stride` above 1 |
 | `block_mi` | shifted | not shifted |
 
 On a grid in time (a spike stream, an irregular clock, clocks that start at different times or sample rates whose steps differ in time), a moved window can fail the rule of its stream. Examples are a spike window that falls silent under `drop_empty_windows` and a continuous window that moves into a hole or out of the recording. The row then keeps its unmoved windows in every stream for that epoch, so training never sees a row that the estimate leaves out.
@@ -964,9 +927,8 @@ so the analysis has to use the same `window_size` and no shifting:
 
 ```python
 x, y, exact = generators.generate_spike_pair(coding='timing', window_size=1.0)
-nmi.run(x, y, mode='estimate',
-        processing=Processing(x='spike', y='spike', x_params={'window_size': 1.0}),
-        training=Training(shift_windows=False))
+nmi.mi(x, y, processing=Processing(x='spike', y='spike', x_params={'window_size': 1.0}),
+       training=Training(shift_windows=False))
 ```
 
 With shifting on, a window spans two independent draws and can carry more
@@ -1029,32 +991,25 @@ directed.exact([(0, -1)], [(4, 0)])                  # one channel of X to one o
 
 ## The named quantities
 
-`nmi.transfer_entropy`, `nmi.mi_rate` and the other named functions each build
-the arrays that their quantity needs and then call `run()`. They take every
-keyword that `run()` takes and return the same `Results`.
-[THEORY.md](THEORY.md#temporal-information-quantities) defines each quantity and
-the identities between them.
+`nmi.transfer_entropy`, `nmi.mi_rate` and the other named functions each build the arrays that their quantity needs and then run the analysis `estimate`. They take the arguments that every function of a quantity takes (`help(nmi.mi)` lists them) and return a `Results`. [THEORY.md](THEORY.md#temporal-information-quantities) defines each quantity and the identities between them.
 
-The named functions record that consecutive rows are consecutive steps in time,
-so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows
-given to `run()` without a processor carry no order in time, so a ladder cuts
-them in a random order. On the same arrays and seed, `run(x, y)` and
-`instantaneous_mi(x, y)` agree by default but can differ with a random split and
-an evaluation subset.
+The named functions record that consecutive rows are consecutive steps in time, so a ladder cuts contiguous chunks and the leak checks of the split apply. Rows given to `mi()` without a processor carry no order in time, so a ladder cuts them in a random order. On the same arrays and seed, `mi(x, y)` and `instantaneous_mi(x, y)` agree by default but can differ with a random split and an evaluation subset.
 
-| function | quantity | runs as |
-|---|---|---|
-| `active_information_storage(x, k, future_k=1)` | $I(X_{past}(k); X_0)$ | `estimate` |
-| `predictive_information(x, k)` | $I(X_{past}(k); X_{fut}(k))$ | `estimate` |
-| `instantaneous_mi(x, y)` | $I(X_0; Y_0)$ | `estimate` |
-| `cross_predictive_information(x, y, k)` | $I(X_{past}(k); Y_{fut}(k))$ | `estimate` |
-| `block_mi(x, y, window_size)` | $I(X_{1:w}; Y_{1:w})$ | `estimate`, windowed by the processors |
-| `transfer_entropy(x, y, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ | `transfer` |
-| `conditional_transfer_entropy(x, y, w, history_window, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ | `transfer` |
-| `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ | `interaction` |
-| `mi_rate(x, y, h, half_width)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ | `conditional` |
-| `instantaneous_exchange(x, y, k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ | `conditional` |
-| `directed_information_rate(x, y, k)` | $I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))$ | `conditional` |
+| function | quantity |
+|---|---|
+| `active_information_storage(x, k=k, future_k=1)` | $I(X_{past}(k); X_0)$ |
+| `predictive_information(x, k=k)` | $I(X_{past}(k); X_{fut}(k))$ |
+| `instantaneous_mi(x, y)` | $I(X_0; Y_0)$ |
+| `cross_predictive_information(source=x, target=y, k=k)` | $I(X_{past}(k); Y_{fut}(k))$ |
+| `block_mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, windowed by the processors |
+| `transfer_entropy(source=x, target=y, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
+| `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
+| `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ |
+| `mi_rate(x, y, h=h, half_width=L)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ |
+| `instantaneous_exchange(x, y, k=k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ |
+| `directed_information_rate(source=x, target=y, k=k)` | $I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))$ |
+
+The value of the four quantities with a direction changes when their two signals change places, so their functions take the two signals by name, as `source` and `target`. The source is X and the target is Y in the definitions.
 
 $X_{all}(L)$ is a window of $2L+1$ steps centred on $Y_0$. `half_width` sets its
 $L$.
@@ -1123,8 +1078,8 @@ configuration per value. `sweep_grid` adds repeats and further settings at every
 value.
 
 ```python
-r = nmi.transfer_entropy(x, y, history_window=[2, 4, 8, 16],
-                         sweep_grid={'run_id': range(3)}, n_workers=8)
+r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], sweep_grid={'run_id': range(3)},
+                         n_workers=8)
 r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 ```
 
@@ -1169,7 +1124,7 @@ spec = {'A': [('x', s) for s in range(-10, 0)],     # X's past
 r = nmi.offset_quantity({'x': x, 'y': y}, spec, stride=1)
 ```
 
-Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group runs `mode='conditional'`. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.params['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.offsets.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.run()` by hand, the library does not know that they are in time order.
+Offsets count rows, with negative offsets in the past and zero at the present. Every group is cut to the range over which all its offsets exist. A spec with a `C` group is the difference of two networks. Its joint term takes the pair (A, C). A spec without a `C` group is a single MI estimate. `result.params['spec']` records the spec. The rows record their geometry, so the leak checks of the split, the rigorous chunks and the permutation blocks treat them as the rows of a named quantity. `neural_mi.data.offsets.build_offset_arrays(data, spec, stride=...)` returns the arrays themselves, each of shape `(n_valid, n_channels, n_offsets)`. If you pass these arrays to `nmi.run()` by hand, the library does not know that they are in time order.
 
 ---
 
@@ -1404,7 +1359,7 @@ class MySequenceEmbedding(BaseEmbedding):
         _, h = self.net(x.permute(0, 2, 1))
         return h.squeeze(0)
 
-result = nmi.run(x, y, model=Model(custom_embedding_cls=MyEmbedding, embedding_dim=32))
+result = nmi.mi(x, y, model=Model(custom_embedding_cls=MyEmbedding, embedding_dim=32))
 ```
 
 A class receives `bias` only when its `__init__` accepts it, directly or through
@@ -1445,7 +1400,7 @@ class MyCritic(nmi.models.BaseCritic):
         zy = self.fy(y.reshape(len(y), -1))
         return zx @ zy.T, torch.tensor(0.0)
 
-result = nmi.run(x, y, model=Model(custom_critic=MyCritic, embedding_dim=16))
+result = nmi.mi(x, y, model=Model(custom_critic=MyCritic, embedding_dim=16))
 ```
 
 ### The scale of the rows

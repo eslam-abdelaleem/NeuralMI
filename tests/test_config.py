@@ -85,13 +85,6 @@ def test_processing_renames():
     assert d == {"processor_type_x": "continuous", "processor_params_x": {"window_size": 1}}
 
 
-def test_conditional_gives_w_and_the_correction_is_an_argument_of_its_own():
-    """Conditional holds W only. The rigorous correction is the argument rigorous of the call."""
-    assert cfg.Conditional(w_data=[1, 2]).settings() == {"w_data": [1, 2]}
-    with pytest.raises(TypeError):
-        cfg.Conditional(w_data=[1, 2], rigorous=True)
-
-
 @pytest.mark.parametrize("value", [{"confidence_level": 0.9}, "yes", None])
 def test_a_correction_in_another_form_is_refused_with_the_form_to_write(value):
     """rigorous takes True, for the defaults, or a Rigorous(...). A dict stops the call with the object to write."""
@@ -129,10 +122,8 @@ def test_processing_keys_are_run_processor_keys():
     (cfg.Dimensionality, "dimensionality"),
 ])
 def test_mode_config_keys_are_valid_mode_kwargs(cls, mode):
-    # Precision, Lag, and Dimensionality map exactly onto their modes' settings.
-    # (Rigorous/Transfer/Conditional also carry keys consumed directly by their
-    # analysis functions, such as gamma_range, so they are not asserted against
-    # the schema here; their lowering is covered above.)
+    # Precision, Lag, and Dimensionality map exactly onto their modes' settings. Rigorous carries the settings of
+    # the fit, which the ladder reads, so it is not asserted against the settings of a mode here.
     emitted = set(_fill_all(cls).settings())
     allowed = set(MODES[mode].settings)
     unknown = emitted - allowed

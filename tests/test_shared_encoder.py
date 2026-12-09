@@ -125,10 +125,7 @@ def test_dimensionality_shared_encoder_can_be_overridden():
 def test_run_shared_encoder_shortcut():
     """Model(shared_encoder=True) should build a siamese critic without error."""
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=200, dim=4, mi=0.5)
-    results = nmi.run(
-        x, y, mode='estimate',
-        model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=True),
-        training=_TRAINING,
-        n_workers=1,
-    )
+    results = nmi.mi(
+        x, y, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, shared_encoder=True), training=_TRAINING,
+        n_workers=1)
     assert isinstance(results.mi_estimate, float)

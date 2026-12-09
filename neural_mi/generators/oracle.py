@@ -838,11 +838,11 @@ def generate_spike_pair(n_windows: int = 4000, window_size: float = 1.0,
        size and not re-tile::
 
            x, y, exact = generate_spike_pair(coding='timing', window_size=1.0)
-           nmi.run(x, y, mode='estimate',
-                   processing=nmi.Processing(x='spike', y='spike',
-                                             x_params={'window_size': 1.0},
-                                             y_params={'window_size': 1.0}),
-                   training=nmi.Training(shift_windows=False))
+           nmi.mi(x, y,
+                  processing=nmi.Processing(x='spike', y='spike',
+                                            x_params={'window_size': 1.0},
+                                            y_params={'window_size': 1.0}),
+                  training=nmi.Training(shift_windows=False))
 
        With ``shift_windows`` left on (the default),
        or with a different ``window_size``, an analysis window spans two

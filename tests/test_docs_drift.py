@@ -62,8 +62,7 @@ def _literal(cell):
 
 TABLES = _parameter_tables()
 CONFIGS = [cfg.Model, cfg.Training, cfg.Split, cfg.Estimator, cfg.Output, cfg.Processing, cfg.Preprocessing,
-           cfg.Rigorous, cfg.Precision, cfg.Lag, cfg.Transfer, cfg.Conditional, cfg.Interaction,
-           cfg.Pairwise, cfg.Dimensionality]
+           cfg.Rigorous, cfg.Permutation, cfg.Precision, cfg.Lag, cfg.Pairwise, cfg.Dimensionality]
 # Config fields stored under another name in the parameter schema.
 SCHEMA_NAME = {'Split': {'mode': 'split_mode', 'gap_fraction': 'split_gap_fraction'},
                'Estimator': {'name': 'estimator_name', 'params': 'estimator_params'},

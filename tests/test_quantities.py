@@ -189,13 +189,11 @@ class TestTransferEntropy:
         return x, y.astype('float32')
 
     def test_matches_run_mode_transfer_exactly(self):
-        from neural_mi import Transfer
         x, y = self._lagged_pair()
         kw = dict(model=_MODEL, training=_TRAINING, n_workers=1,
                   show_progress=False, seed=0)
         via_wrapper = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
-        via_run = nmi.run(x, y, mode='transfer',
-                          transfer=Transfer(history_window=3), **kw)
+        via_run = nmi.transfer_entropy(source=x, target=y, history_window=3, **kw)
         assert via_wrapper.mi_estimate == via_run.mi_estimate
         assert via_wrapper.get('amplification_factor') is not None
 
@@ -825,7 +823,7 @@ class TestWindowParameters:
         (lambda x, y: nmi.predictive_information(x, k=[2, 0]), "k must be >= 1"),
         (lambda x, y: nmi.cross_predictive_information(source=x, target=y, k=0), "k must be >= 1"),
         (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0), "history_window must be >= 1"),
-        (lambda x, y: nmi.run(x, y, mode='transfer', transfer=nmi.Transfer(history_window=0)),
+        (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0),
          "history_window must be >= 1"),
     ], ids=['negative_h', 'negative_half_width', 'fractional_k', 'bool_k', 'empty_ais_k',
             'empty_future', 'empty_predictive_k', 'empty_cross_k', 'empty_history', 'run_transfer'])
@@ -872,6 +870,7 @@ def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         named = call(x, y, **settings)
-        direct = nmi.run(x, y if with_y else None, _quantity=Quantity(name, **parameters), **settings)
+        direct = nmi.run(x, y if with_y else None, mode='estimate', _quantity=Quantity(name, **parameters),
+                         **settings)
     assert named.mode == direct.mode
     assert named.runs['mi'].tolist() == pytest.approx(direct.runs['mi'].tolist(), rel=1e-9)

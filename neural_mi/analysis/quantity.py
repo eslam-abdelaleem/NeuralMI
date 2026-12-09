@@ -71,7 +71,9 @@ class QuantityKind:
     that its figure and its summary show the terms beside the quantity (``components``). ``parameters`` gives
     each parameter of the quantity with its type, its bounds and its default. ``offsets`` builds the offsets of
     the rows of a quantity at chosen times from its parameters. ``reverse`` names the kind that measures the
-    other direction.
+    other direction. ``figure`` and ``summary`` name the figure and the summary of an estimate of the quantity
+    when it trains several terms (``Results.view``). ``signals`` gives the names under which the function of the
+    quantity takes the streams X, Y and W, so that a message uses the words of the call.
     """
     name: str
     label: str
@@ -86,6 +88,9 @@ class QuantityKind:
     reverse: Optional[str] = None
     # The parameter that leaves the conditioning group empty at 0, and what the kind computes then.
     unconditioned: Optional[Tuple[str, str]] = None
+    figure: str = 'components'
+    summary: Optional[str] = None
+    signals: Tuple[str, str, str] = ('x', 'y', 'w')
 
     def streams_read(self) -> set:
         """The streams of a plan that the terms of the kind read: ``'x'``, ``'y'`` and ``'w'``."""
@@ -229,6 +234,10 @@ _CONDITIONAL = (Term('mi_xw_y', 1, ('x', 'w'), label='X,W;Y'), Term('mi_w_y', -1
 _INTERACTION = (Term('mi_xw_y', 1, ('w', 'x'), label='X,W;Y'), Term('mi_x_y', -1, ('x',), label='X;Y'),
                 Term('mi_w_y', -1, ('w',), label='W;Y'))
 
+# The names under which the function of a quantity whose value depends on the order of its two signals takes the
+# streams X, Y and W (neural_mi.quantities.DIRECTED).
+_DIRECTED = ('source', 'target', 'given')
+
 # The parameters of the quantities at chosen times. A window is a whole number of steps of at least its 'min'.
 _STRIDE = {'stride': {'type': int, 'min': 1, 'default': 1}}
 
@@ -251,18 +260,19 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  title='Conditional MI components', joint='mi_xw_y', shows_terms=True),
     QuantityKind('interaction', 'Interaction information', _INTERACTION, symbol='II', signed=True,
                  title='Interaction information components', joint='mi_xw_y', shows_terms=True),
-    QuantityKind('transfer_entropy', 'TE(X→Y)',
+    QuantityKind('transfer_entropy', 'TE(source→target)',
                  (Term('i_xypast_yfuture', 1, ('x', 'w'), label='xy_past;y_future'),
                   Term('i_ypast_yfuture', -1, ('w',), label='y_past;y_future')),
-                 symbol='TE(X→Y)', title='Transfer entropy', joint='i_xypast_yfuture',
+                 symbol='TE(source→target)', title='Transfer entropy', joint='i_xypast_yfuture',
                  parameters={'history_window': _window(1), 'prediction_horizon': _window(1, 1), **_STRIDE,
                              'bidirectional': {'type': bool, 'default': default_of('bidirectional')}},
-                 offsets=te_spec, reverse='transfer_entropy_reverse'),
+                 offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
+                 signals=_DIRECTED),
     # The other direction of transfer entropy, from Y to X, on the offsets with the roles of X and Y swapped.
-    QuantityKind('transfer_entropy_reverse', 'TE(Y→X)',
+    QuantityKind('transfer_entropy_reverse', 'TE(target→source)',
                  (Term('i_yxpast_xfuture', 1, ('x', 'w'), label='yx_past;x_future'),
                   Term('i_xpast_xfuture', -1, ('w',), label='x_past;x_future')),
-                 symbol='TE(Y→X)', joint='i_yxpast_xfuture',
+                 symbol='TE(target→source)', joint='i_yxpast_xfuture', signals=_DIRECTED,
                  offsets=lambda history_window, prediction_horizon=1, conditioned_on_w=False: te_spec(
                      history_window, prediction_horizon, source='y', target='x', conditioned_on_w=conditioned_on_w),
                  reverse='transfer_entropy'),
@@ -272,7 +282,8 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('predictive_information', 'predictive_information', _PLAIN, joint='mi',
                  parameters={'k': _window(1), **_STRIDE}, offsets=_spec_predictive_information),
     QuantityKind('cross_predictive_information', 'cross_predictive_information', _PLAIN, joint='mi',
-                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information),
+                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information,
+                 signals=_DIRECTED),
     QuantityKind('instantaneous_mi', 'instantaneous_mi', _PLAIN, joint='mi', parameters=dict(_STRIDE),
                  offsets=_spec_instantaneous_mi),
     QuantityKind('mi_rate', 'mi_rate', _conditional('X_all,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
@@ -288,7 +299,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('directed_information_rate', 'directed_information_rate',
                  _conditional('X_past,X_0,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_past,X_0;Y_0|Y_past)', title='Directed information rate components', shows_terms=True,
-                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate,
+                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate, signals=_DIRECTED,
                  unconditioned=('k', 'instantaneous_mi, I(X_0; Y_0)')),
     QuantityKind('offset_quantity', 'offset_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
                  symbol='I(A;B|C)', title='Offset quantity components', shows_terms=True,

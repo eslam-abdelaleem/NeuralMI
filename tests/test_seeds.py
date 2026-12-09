@@ -12,7 +12,7 @@ import torch
 
 import neural_mi as nmi
 import neural_mi.analysis.task as task
-from neural_mi import Conditional, Lag, Model, Rigorous, Split, Training
+from neural_mi import Lag, Model, Rigorous, Split, Training
 from neural_mi.analysis.dimensionality import _halves
 from neural_mi.analysis.estimate import pair_plan
 from neural_mi.analysis.ladder import _Chunker
@@ -57,9 +57,9 @@ def test_a_seed_depends_on_the_call_seed_the_repeat_and_the_role_alone():
 
 def test_a_configuration_reads_the_same_alone_and_in_a_grid_in_any_order():
     x, y = _pair()
-    alone = nmi.run(x, y, mode='estimate', **_KW)
-    grid = nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]}, **_KW)
-    flipped = nmi.run(x, y, sweep_grid={'embedding_dim': [8, 4]}, **_KW)
+    alone = nmi.mi(x, y, **_KW)
+    grid = nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, **_KW)
+    flipped = nmi.mi(x, y, sweep_grid={'embedding_dim': [8, 4]}, **_KW)
 
     def value(result, k):
         return result.runs.loc[result.runs['embedding_dim'] == k, 'mi'].item()
@@ -76,8 +76,8 @@ def test_a_processor_setting_reads_the_same_in_a_grid_and_alone():
         params = {'window_size': 4, 'step_size': step}
         return nmi.Processing(x='continuous', x_params=params, y_params=params)
 
-    grid = nmi.run(x, y, sweep_grid={'step_size': [2, 4]}, processing=processing(2), **_KW)
-    alone = nmi.run(x, y, mode='estimate', processing=processing(4), **_KW)
+    grid = nmi.mi(x, y, sweep_grid={'step_size': [2, 4]}, processing=processing(2), **_KW)
+    alone = nmi.mi(x, y, processing=processing(4), **_KW)
     assert grid.runs.loc[grid.runs['step_size'] == 4, 'mi'].item() == alone.mi_estimate
 
 
@@ -85,8 +85,7 @@ def test_each_repeat_draws_its_own_seeds_and_the_terms_of_a_repeat_share_them(mo
     seen = _recorded(monkeypatch)
     x, y = _pair()
     w = np.random.default_rng(1).normal(size=(len(x), 1)).astype(np.float32)
-    nmi.run(x, y, mode='conditional', conditional=Conditional(w_data=w),
-            sweep_grid={'run_id': [0, 1]}, **_KW)
+    nmi.conditional_mi(x, y, given=w, sweep_grid={'run_id': [0, 1]}, **_KW)
     seeds = {}
     for s in seen:
         seeds.setdefault(s['params']['run_id'], set()).add((s['network'], s['repeat']))
@@ -113,8 +112,8 @@ def test_lag_seeds_its_networks_alike_with_and_without_run_id(monkeypatch):
 def test_the_rungs_of_a_ladder_draw_apart_and_configurations_share_them(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair(n=400)
-    nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]},
-            rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
+    nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]},
+           rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
     rungs = {}
     for s in seen:
         rungs.setdefault(s['params']['embedding_dim'], []).append((s['role'], s['network']))
@@ -128,9 +127,7 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
     seen = _recorded(monkeypatch)
     x, y = _pair(n=400)
     w = np.random.default_rng(1).normal(size=(len(x), 1)).astype(np.float32)
-    nmi.run(x, y, mode='conditional',
-            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
-            **_KW)
+    nmi.conditional_mi(x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 3), min_gamma_points=2), **_KW)
     rungs = {}
     for s in seen:
         rungs.setdefault(s['role'], set()).add(s['network'])
@@ -143,8 +140,8 @@ def test_the_rungs_of_a_difference_ladder_draw_apart_and_their_terms_share(monke
 def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
     seen = _recorded(monkeypatch)
     x, y = _pair()
-    nmi.run(x, y, estimator=nmi.Estimator(name='ksg'), sweep_grid={'run_id': [0, 1]}, seed=3, n_workers=1,
-            show_progress=False)
+    nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), sweep_grid={'run_id': [0, 1]}, seed=3, n_workers=1,
+           show_progress=False)
     assert len({s['network'] for s in seen}) == 2
 
 

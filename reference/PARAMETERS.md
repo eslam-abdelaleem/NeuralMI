@@ -18,19 +18,17 @@ means that the setting falls back to the value given for X.
 - [`Split`](#split)
 - [`Estimator`](#estimator)
 - [`Output`](#output)
-- Mode configs: [`Rigorous`](#rigorous), [`Precision`](#precision), [`Lag`](#lag),
-  [`Transfer`](#transfer), [`Conditional`](#conditional), [`Interaction`](#interaction),
-  [`Pairwise`](#pairwise), [`Dimensionality`](#dimensionality)
+- Mode configs: [`Rigorous`](#rigorous), [`Permutation`](#permutation), [`Precision`](#precision), [`Lag`](#lag), [`Pairwise`](#pairwise), [`Dimensionality`](#dimensionality)
 
 ## `run()`
 
-The arguments of `nmi.run()` itself, beside the config objects.
+The arguments of `nmi.run()` itself, beside the config objects. Every function of a quantity, such as `nmi.mi()`, takes the arguments of this table but `x_data`, `y_data` and `mode`. Its signals and the arguments of its quantity come first (`help(nmi.mi)`).
 
 | Parameter | Default | Meaning |
 |--|--|----|
 | `x_data`, `y_data` | required | The two variables. `y_data` is optional for `mode='pairwise'` (pairs within X) and `mode='dimensionality'` (two halves of X). |
-| `mode` | `'estimate'` | The analysis: `'estimate'`, `'lag'`, `'precision'`, `'conditional'`, `'interaction'`, `'transfer'`, `'pairwise'` or `'dimensionality'`. |
-| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters, the windows of a transfer entropy and `lag`, which shifts X against the other streams by each value as `mode='lag'` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
+| `mode` | `'estimate'` | The analysis: `'estimate'`, `'lag'`, `'precision'`, `'pairwise'` or `'dimensionality'`. Each quantity has a function of its own, such as `nmi.conditional_mi()` and `nmi.transfer_entropy()`, which runs the analysis `'estimate'`. |
+| `sweep_grid` | `None` | A dict that maps setting names to the values to run. A list, tuple, range or array gives one configuration per value, while a single value fixes the setting. Every combination of values is one configuration. `run_id` in the grid repeats each configuration. The keys are the settings of `Model`, `Training`, `Split` and `Estimator`, the processor parameters and `lag`, which shifts X against the other streams by each value as `mode='lag'` does. In a grid, `Split(mode=...)`, `Split(gap_fraction=...)`, `Estimator(name=...)` and `Estimator(params=...)` are named `split_mode`, `split_gap_fraction`, `estimator_name` and `estimator_params`. |
 | `rigorous` | `False` | Extrapolate each repeat to infinite data (the rigorous correction) in every analysis that accepts it ([USING.md](USING.md#what-each-analysis-accepts)). `True` takes the fit settings of `Rigorous` at their defaults, and `rigorous=Rigorous(...)` sets them. A dict in place of the object stops the call and shows the object to write. |
 | `n_workers` | `1` | Worker processes. Tasks run in parallel across repeats, configurations, chunks, pairs or permutation trials. Each worker gets an equal share of the CPU threads. Results do not depend on the count. |
 | `warn_networks_above` | `100` | The call warns when it trains more networks than this. The number multiplies the configurations and repeats, the lags or pairs, the terms of the quantity, the rungs of the gamma ladder and the runs of a permutation test. The log gives the number for every call. |
@@ -55,7 +53,7 @@ taken as already windowed, with shape `(n_samples, n_channels)` or
 | `x_params` | `None` | X's processor parameters, listed below. |
 | `y` | X's | Y's processor. |
 | `y_params` | X's | Y's processor parameters. When Y falls back to X's, only the keys Y's processor takes are kept. |
-| `w` | X's | The third stream's processor, for `mode='conditional'`, `'interaction'`, `'transfer'` and the named quantities that take one. |
+| `w` | X's | The third stream's processor, for a call that has a third signal: `given` of `conditional_mi()` and of `conditional_transfer_entropy()`, `w` of `interaction_information()` and the stream `'w'` of `offset_quantity()`. |
 | `w_params` | X's | The third stream's processor parameters. When W falls back to X's, only the keys W's processor takes are kept. |
 | `x_time`, `y_time`, `w_time` | `None` | A timestamp per sample of a continuous or categorical stream. With a clock `window_size` and `step_size` are in the clock's units. Without one they are in samples (seconds with `sample_rate`). A spike stream reads none, and one given for it is reported. |
 
@@ -249,7 +247,7 @@ after any transform, whether or not it asks for one.
 | `train_fraction` | `0.9` | Fraction of the samples used for training. |
 | `n_test_blocks` | `5` | Number of contiguous test stretches under `'blocked'`. |
 | `gap_fraction` | `0.5` | Gap left between training and test stretches as a fraction of a test block. |
-| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: in `mode='rigorous'`, `'lag'` and `'transfer'`, with `rigorous=True`, with a dimensionality `lag`, for data windowed through `Processing` and for the named quantities that build their own rows. |
+| `train_indices`, `test_indices` | `None` | An explicit split given as two lists. It overrides the settings above. The indices address the rows that the network trains on, so they are refused where those rows are not the ones passed in: in `mode='lag'`, in transfer entropy, with `rigorous=True`, with a dimensionality `lag`, for data windowed through `Processing` and for the named quantities that build their own rows. |
 
 ## `Estimator`
 
@@ -325,34 +323,6 @@ For `mode='lag'`.
 |--|--|----|
 | `lag_range` | required | The lags to test in samples (seconds with `sample_rate`). A positive lag compares X with Y's future. |
 | `equalize_n` | `False` | Cut every lag to the sample count of the largest one so that all lags use the same data. |
-
-### `Transfer`
-
-For `mode='transfer'`.
-
-| Parameter | Default | Meaning |
-|--|--|----|
-| `history_window` | required | Length of the X and Y histories, in rows. |
-| `prediction_horizon` | `1` | The number of Y's next rows that form its future. |
-| `stride` | `1` | Rows between consecutive history windows. |
-| `bidirectional` | `False` | Also estimate transfer entropy from Y to X and the directionality index. With `rigorous=True` each direction has its own ladder, and `runs` reports the corrected value from Y to X as `te_yx` with `te_yx_error` and `te_yx_is_reliable`. |
-| `w_data` | `None` | A third process whose history is conditioned on, for conditional transfer entropy. |
-
-### `Conditional`
-
-For `mode='conditional'`.
-
-| Parameter | Default | Meaning |
-|--|--|----|
-| `w_data` | required | The conditioning variable $W$ in $I(X;Y \mid W)$. |
-
-### `Interaction`
-
-For `mode='interaction'`.
-
-| Parameter | Default | Meaning |
-|--|--|----|
-| `w_data` | required | The third population $W$. |
 
 ### `Pairwise`
 

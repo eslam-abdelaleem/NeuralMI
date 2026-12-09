@@ -21,8 +21,7 @@ from neural_mi.analysis.lag import _prepare_lag, check_lag_settings, produce_lag
 from neural_mi.analysis.pairwise import _prepare_pairwise, produce_pairwise
 from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
-from neural_mi.config import (Conditional, Dimensionality, Interaction, Lag, Pairwise, Precision,
-                              Transfer)
+from neural_mi.config import Dimensionality, Lag, Pairwise, Precision
 from neural_mi.defaults import RIGOROUS_SETTINGS, rigorous_settings, resolved
 
 
@@ -59,9 +58,6 @@ class Mode:
     analysis: str = 'estimate'
     # The grid keys it sets itself, and the setting it takes each from.
     sets_itself: Mapping[str, str] = field(default_factory=dict)
-    # The quantity it estimates when that is not plain MI: its terms, its names and the title of its
-    # figure (neural_mi/analysis/quantity.py).
-    quantity: Optional[QuantityKind] = None
     # It windows inside each training task.
     windows_in_task: bool = False
     # It reads a trained critic, which a nonparametric estimator does not train.
@@ -117,13 +113,6 @@ MODES: Dict[str, Mode] = {
                                 'threshold_ratio': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'conditional': Mode(produce_estimates, config=Conditional, settings=_WORKERS, quantity=QUANTITIES['conditional'],
-                        figure='components'),
-    'interaction': Mode(produce_estimates, config=Interaction, settings=_WORKERS, quantity=QUANTITIES['interaction'],
-                        figure='components'),
-    'transfer': Mode(produce_estimates, config=Transfer, settings=_WORKERS,
-                     quantity=QUANTITIES['transfer_entropy'],
-                     figure='directions', summary='directions'),
     'pairwise': Mode(produce_pairwise, config=Pairwise, analysis='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
@@ -195,24 +184,28 @@ def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[b
     The view names the figure of one configuration, the summary and the overlay (``Mode``). It gives the name,
     the symbol and the title of the quantity, the keys and labels of the terms that the figure and the summary
     show beside it, the keys of the axis and the flags of the figure. ``kind`` is the quantity that the call
-    estimated (the quantity of the mode, or plain MI, when it is None). A call with ``rigorous`` extrapolates
-    every value. The figure of a single estimate is then its ladder. A result needs nothing else to draw and
-    summarise itself, so a result loaded from a file draws without this registry.
+    estimated (plain MI when it is None). An estimate of a quantity of several terms shows its terms, or its two
+    directions, in place of a training curve (``QuantityKind.figure`` and ``QuantityKind.summary``). A call with
+    ``rigorous`` extrapolates every value. The figure of a single estimate is then its ladder. A result needs
+    nothing else to draw and summarise itself, so a result loaded from a file draws without this registry.
     """
     spec = MODES[mode]
-    kind = kind or spec.quantity or QUANTITIES['mi']
+    kind = kind or QUANTITIES['mi']
     extrapolates = bool(rigorous)
+    terms = spec.analysis == 'estimate' and not spec.axis and len(kind.terms) > 1
+    figure, summary = (kind.figure, kind.summary) if terms else (spec.figure, spec.summary)
+    overlay = None if terms else spec.overlay
     return {
-        'figure': 'extrapolation' if extrapolates and not spec.axis else spec.figure,
-        'summary': spec.summary,
+        'figure': 'extrapolation' if extrapolates and not spec.axis else figure,
+        'summary': summary,
         # Extrapolated estimates overlay their fits in place of their training curves.
-        'overlay': 'extrapolations' if extrapolates and spec.overlay == 'training' else spec.overlay,
+        'overlay': 'extrapolations' if extrapolates and overlay == 'training' else overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
         'axis': list(spec.axis),
         'signed': kind.signed,
         'extrapolates': extrapolates,
-        'ranks': spec.ranks,
+        'ranks': spec.ranks and not terms,
         'own_figure': spec.own_figure,
         'draws_per_config': spec.draws_per_config,
         'groups_by_axis': spec.groups_by_axis,
@@ -288,19 +281,18 @@ def refusal(mode: str, request: str, *, several_terms: bool = False, rigorous: O
     return None
 
 
-def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 1,
+def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 1, n_terms: int = 1,
                 n_permutations: int = 0) -> Tuple[int, bool]:
     """How many networks a call trains, and whether that number is exact.
 
-    The number multiplies the configurations and repeats of ``grid``, the lags or pairs of the analysis, the terms
-    of the quantity, the two directions of transfer entropy (``bidirectional``), the rungs of the gamma ladder
+    The number multiplies the configurations and repeats of ``grid``, the lags or pairs of the analysis, the
+    ``n_terms`` terms that each estimate of the quantity trains, the two directions of transfer entropy (``bidirectional``), the rungs of the gamma ladder
     (``rigorous``) and the runs of a permutation test. ``settings`` holds the settings of the call's analysis
     and of its correction. The dimensionality analysis trains ``n_restarts`` networks at its reference dimension
     and at every value of ``embedding_dims`` of every split. Without ``embedding_dims`` it chooses its grid from
     the reference fit, so the number is then a lower bound.
     """
     spec = MODES[mode]
-    kind = spec.quantity or QUANTITIES['mi']
     configs, run_ids = split_grid(grid)
     exact = True
     if spec.analysis == 'dimensionality':
@@ -309,7 +301,7 @@ def networks_of(mode: str, grid, settings: Mapping[str, Any], *, n_pairs: int = 
         per_estimate = restarts * (1 + (len(dims) if dims is not None else 0)) * (settings.get('n_splits') or 1)
         exact, estimates_of_a_repeat = dims is not None, 1
     else:
-        per_estimate = len(kind.terms) * (2 if settings.get('bidirectional') else 1)
+        per_estimate = n_terms * (2 if settings.get('bidirectional') else 1)
         if settings.get('rigorous'):
             per_estimate *= sum(rigorous_settings({k: v for k, v in settings.items() if k in RIGOROUS_SETTINGS})
                                 ['gamma_range'])

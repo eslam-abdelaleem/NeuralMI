@@ -120,7 +120,7 @@ def animate_training(
 
     Examples
     --------
-    >>> result = nmi.run(x, y, output=nmi.Output(track_embeddings=True))
+    >>> result = nmi.mi(x, y, output=nmi.Output(track_embeddings=True))
     >>> anim = result.animate(output_path='training.gif', fps=8)
 
     >>> # One network of a dimensionality curve

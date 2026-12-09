@@ -198,9 +198,9 @@ class TestTheSettingsReachTheTrainer:
         import neural_mi as nmi
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(TestTheSettingsReachTheTrainer.X, TestTheSettingsReachTheTrainer.X,
-                             model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                             training=nmi.Training(n_epochs=3, **training), show_progress=False, seed=0)
+            result = nmi.mi(TestTheSettingsReachTheTrainer.X, TestTheSettingsReachTheTrainer.X,
+                            model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+                            training=nmi.Training(n_epochs=3, **training), show_progress=False, seed=0)
         return result, [str(w.message) for w in caught]
 
     def test_every_curve_setting_reaches_the_trainer(self, monkeypatch):
@@ -305,9 +305,9 @@ class TestTheWarningsAboutTheValueRead:
         y = (x[:, :2] @ rng.standard_normal((2, 40)) + 2.0 * rng.standard_normal((300, 40))).astype(np.float32)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(x, y, model=nmi.Model(embedding_dim=16, hidden_dim=64, n_layers=2),
-                             training=nmi.Training(n_epochs=150, patience=150, **training), show_progress=False,
-                             seed=0)
+            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=16, hidden_dim=64, n_layers=2),
+                            training=nmi.Training(n_epochs=150, patience=150, **training), show_progress=False,
+                            seed=0)
         return result, [str(w.message) for w in caught]
 
     def test_run_warns_when_the_held_out_rows_do_not_confirm_the_estimate(self):
@@ -338,8 +338,8 @@ class TestTheWarningsAboutTheValueRead:
         # only when the scores start spread out, so this run keeps the networks' own start.
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
-                             training=nmi.Training(n_epochs=4, ceiling_fraction=0.0), show_progress=False, seed=0)
+            result = nmi.mi(x, y, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, zero_start=False),
+                            training=nmi.Training(n_epochs=4, ceiling_fraction=0.0), show_progress=False, seed=0)
         assert result.runs.iloc[0]['mi'] == 0
         assert not any('near its ceiling' in str(w.message) for w in caught)
 

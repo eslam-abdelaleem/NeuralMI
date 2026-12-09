@@ -40,13 +40,7 @@ def test_run_estimate_mode_returns_results_with_float(gaussian_data):
     Verifies that mode='estimate' returns a Results object with a float mi_estimate.
     """
     x_data, y_data = gaussian_data
-    result = nmi.run(
-        x_data, y_data,
-        mode='estimate',
-        model=MODEL, training=TRAINING,
-        output=NATS,
-        n_workers=1
-    )
+    result = nmi.mi(x_data, y_data, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
     assert isinstance(result, Results)
     assert isinstance(result.mi_estimate, float)
     # One configuration, one repeat: one dataframe row, whose mean is the estimate.
@@ -60,13 +54,8 @@ def test_run_sweep_mode_returns_results_with_dataframe(gaussian_data):
     """
     x_data, y_data = gaussian_data
     sweep_grid = {'embedding_dim': [4, 8]}
-    result = nmi.run(
-        x_data, y_data,
-        model=MODEL, training=TRAINING,
-        sweep_grid=sweep_grid,
-        output=NATS,
-        n_workers=1
-    )
+    result = nmi.mi(
+        x_data, y_data, model=MODEL, training=TRAINING, sweep_grid=sweep_grid, output=NATS, n_workers=1)
     assert isinstance(result, Results)
     assert isinstance(result.dataframe, pd.DataFrame)
     assert 'embedding_dim' in result.dataframe.columns
@@ -79,13 +68,8 @@ def test_run_sweep_mode_tolerates_unhashable_swept_values(gaussian_data):
     """
     x_data, y_data = gaussian_data
     sweep_grid = {'hidden_dim': [[8, 8], [16]]}
-    result = nmi.run(
-        x_data, y_data,
-        model=MODEL, training=TRAINING,
-        sweep_grid=sweep_grid,
-        output=NATS,
-        n_workers=1
-    )
+    result = nmi.mi(
+        x_data, y_data, model=MODEL, training=TRAINING, sweep_grid=sweep_grid, output=NATS, n_workers=1)
     assert isinstance(result.dataframe, pd.DataFrame)
     assert len(result.dataframe) == 2
     assert set(result.dataframe['hidden_dim']) == {(8, 8), (16,)}
@@ -104,13 +88,7 @@ def test_run_rigorous_mode_returns_results_with_details(gaussian_data):
         mock_fits.return_value = [{'mi_corrected': 2.5, 'mi_error': 0.1, 'slope': -0.05, 'is_reliable': True,
                                    'rungs': pd.DataFrame([{'gamma': 1, 'chunk': 0, 'train_mi': 2.0}])}]
 
-        result = nmi.run(
-            x_data, y_data,
-            rigorous=True,
-            model=MODEL, training=TRAINING,
-            output=NATS,
-            n_workers=1
-        )
+        result = nmi.mi(x_data, y_data, rigorous=True, model=MODEL, training=TRAINING, output=NATS, n_workers=1)
 
     assert isinstance(result, Results)
     assert result.mi_estimate == 2.5
@@ -156,15 +134,11 @@ def test_run_with_continuous_processor_returns_results(raw_gaussian_data):
     Tests that the raw data pipeline returns a correct Results object.
     """
     x_raw, y_raw = raw_gaussian_data
-    result = nmi.run(
+    result = nmi.mi(
         x_raw, y_raw,
-        mode='estimate',
         processing=Processing(x='continuous', x_params={'window_size': 10},
                               y='continuous', y_params={'window_size': 10}),
-        model=MODEL, training=TRAINING,
-        output=NATS,
-        n_workers=1
-    )
+        model=MODEL, training=TRAINING, output=NATS, n_workers=1)
     assert isinstance(result, Results)
     assert isinstance(result.mi_estimate, float)
 
@@ -190,14 +164,9 @@ def test_run_with_custom_critic(gaussian_data):
     """
     x_data, y_data = gaussian_data
 
-    result = nmi.run(
-        x_data, y_data,
-        mode='estimate',
-        model=Model(custom_critic=MyCustomCritic),
-        training=TRAINING,
-        n_workers=1,
-        output=NATS  # Use nats for direct comparison with np.log
-    )
+    result = nmi.mi(
+        x_data, y_data, model=Model(custom_critic=MyCustomCritic), training=TRAINING, n_workers=1,
+        output=NATS)  # Use nats for direct comparison with np.log
     assert isinstance(result, nmi.results.Results)
     assert isinstance(result.mi_estimate, float)
 
@@ -265,12 +234,9 @@ TRAINING_INTEGRATION = Training(n_epochs=2, learning_rate=1e-4, batch_size=32, p
 def test_run_sweep_mode_processor_param(raw_gaussian_data):
     """Tests a sweep over a processor parameter (window_size), distinct from model param sweeps."""
     x, y = raw_gaussian_data
-    results = nmi.run(
-        x, y, processing=Processing(x='continuous', x_params={}),
-        model=MODEL_INTEGRATION, training=TRAINING_INTEGRATION,
-        sweep_grid={'window_size': [5, 10]},
-        seed=42, n_workers=1
-    )
+    results = nmi.mi(
+        x, y, processing=Processing(x='continuous', x_params={}), model=MODEL_INTEGRATION,
+        training=TRAINING_INTEGRATION, sweep_grid={'window_size': [5, 10]}, seed=42, n_workers=1)
     assert isinstance(results.dataframe, pd.DataFrame)
     assert len(results.dataframe) == 2
 
@@ -281,15 +247,14 @@ def test_rigorous_mode_with_spike_data():
     for every rung to resolve."""
     x_spikes, y_spikes, _ = nmi.generators.generate_spike_pair(
             n_neurons=5, n_windows=1000, window_size=1.0, seed=0)
-    results = nmi.run(
-        x_spikes, y_spikes, processing=Processing(x='spike', x_params={'window_size': 1.0},
+    results = nmi.mi(
+        x_spikes, y_spikes,
+        processing=Processing(x='spike', x_params={'window_size': 1.0},
                               y='spike', y_params={'window_size': 1.0}),
         model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
         training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10,
                           shift_windows=False),
-        rigorous=Rigorous(gamma_range=range(1, 3)),
-        n_workers=1, seed=42
-    )
+        rigorous=Rigorous(gamma_range=range(1, 3)), n_workers=1, seed=42)
     assert isinstance(results, nmi.results.Results)
     assert isinstance(results.mi_estimate, float)
     assert results.dataframe is not None and not results.dataframe.empty
@@ -300,8 +265,7 @@ def test_rigorous_mode_with_spike_data():
 # --- Where warnings point ---
 
 def _run_from_a_helper(x, y):
-    return nmi.run(x, y, mode='estimate', model=MODEL,
-                   training=Training(n_epochs=1, batch_size=512), show_progress=False)
+    return nmi.mi(x, y, model=MODEL, training=Training(n_epochs=1, batch_size=512), show_progress=False)
 
 
 def test_warnings_point_at_the_callers_line(raw_gaussian_data):
@@ -370,7 +334,7 @@ def test_one_small_data_warning_for_both_routes(route):
                              y='continuous', y_params={'window_size': 10}))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, y, processing=processing, model=MODEL, training=TRAINING, show_progress=False)
+        nmi.mi(x, y, processing=processing, model=MODEL, training=TRAINING, show_progress=False)
     small = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     unit = 'samples' if route == 'arrays' else 'windows'
     # Shifted windows keep a one-window margin, so 1,500 samples give 149.
@@ -384,17 +348,17 @@ def test_no_small_data_warning_from_two_hundred_up():
     x = rng.standard_normal((300, 2)).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x + rng.standard_normal((300, 2)).astype(np.float32),
-                model=MODEL, training=TRAINING, show_progress=False)
+        nmi.mi(x, x + rng.standard_normal((300, 2)).astype(np.float32), model=MODEL, training=TRAINING,
+               show_progress=False)
     assert not any('reach the estimator' in str(w.message) or 'Small dataset' in str(w.message)
                    for w in caught)
 
 
-def _small_data_messages(*args, **kwargs):
+def _small_data_messages(*args, mode='estimate', **kwargs):
     import warnings
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(*args, model=MODEL, training=TRAINING, show_progress=False, **kwargs)
+        nmi.run(*args, mode=mode, model=MODEL, training=TRAINING, show_progress=False, **kwargs)
     return [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
 
 
@@ -428,9 +392,9 @@ def test_small_data_warning_suggests_layer_norm_only_where_it_is_off(critic, sug
     x = rng.standard_normal((100, 3)).astype(np.float32)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x + rng.standard_normal((100, 3)).astype(np.float32),
-                model=Model(embedding_dim=8, hidden_dim=32, n_layers=1, critic_type=critic),
-                training=TRAINING, show_progress=False)
+        nmi.mi(x, x + rng.standard_normal((100, 3)).astype(np.float32),
+               model=Model(embedding_dim=8, hidden_dim=32, n_layers=1, critic_type=critic), training=TRAINING,
+               show_progress=False)
     messages = [str(w.message) for w in caught if 'reach the estimator' in str(w.message)]
     assert len(messages) == 1
     assert ("norm_layer='layer'" in messages[0]) == suggested
@@ -446,6 +410,6 @@ def test_a_lag_in_sweep_grid_gives_the_numbers_of_mode_lag():
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         by_mode = nmi.run(x, y, mode='lag', lag=nmi.Lag(lag_range=[0, 1, 2]), **fast)
-        by_grid = nmi.run(x, y, sweep_grid={'lag': [0, 1, 2]}, **fast)
+        by_grid = nmi.mi(x, y, sweep_grid={'lag': [0, 1, 2]}, **fast)
     assert by_grid.params['config_keys'] == ['lag']
     assert by_grid.runs['mi'].tolist() == pytest.approx(by_mode.runs['mi'].tolist(), rel=1e-9)

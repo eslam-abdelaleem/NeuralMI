@@ -365,10 +365,9 @@ class TestBuilderEndToEnd:
         a, b, c, n = build_offset_arrays(data, spec)
         exact = o.exact(spec['A'], spec['B'])
 
-        result = nmi.run(a, b, mode='estimate',
-                         model=nmi.Model(embedding_dim=8, hidden_dim=32, n_layers=2),
-                         training=nmi.Training(n_epochs=20, patience=10, batch_size=128),
-                         n_workers=1, seed=0, show_progress=False)
+        result = nmi.mi(a, b, model=nmi.Model(embedding_dim=8, hidden_dim=32, n_layers=2),
+                        training=nmi.Training(n_epochs=20, patience=10, batch_size=128), n_workers=1, seed=0,
+                        show_progress=False)
         assert np.isfinite(result.mi_estimate)
         # A lower-bound estimator on a short run should land below the exact
         # value while still finding a clearly positive dependence.

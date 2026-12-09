@@ -101,7 +101,7 @@ class TestAWThatStartsLate:
         x, y, _ = nmi.generators.generate_spike_pair(n_windows=400, window_size=1.0, coding='count', seed=0)
         w = [s[s >= 40.0] for s in x]
         p = {'window_size': 1.0}
-        r = _quiet(nmi.run, x, y, mode='conditional', conditional=nmi.Conditional(w_data=w), seed=0,
+        r = _quiet(nmi.conditional_mi, x, y, given=w, seed=0,
                    sweep_grid={'run_id': range(3)},
                    processing=nmi.Processing(x='spike', x_params=p, y='spike', y_params=p,
                                              w='spike', w_params=p))
@@ -118,8 +118,8 @@ class TestAWThatStartsLate:
         t = np.arange(12000) / 100.0
         late = t >= 40.0
         p = {'window_size': 0.05, 'sample_rate': 100.0}
-        r = _quiet(nmi.run, data['x'], data['y'], mode='conditional', estimator=nmi.Estimator(name='ksg'), seed=0,
-                   conditional=nmi.Conditional(w_data=data['x'][late]),
+        r = _quiet(nmi.conditional_mi, data['x'], data['y'], given=data['x'][late],
+                   estimator=nmi.Estimator(name='ksg'), seed=0,
                    processing=nmi.Processing(x='continuous', x_params=p, y='continuous', y_params=p,
                                              w='continuous', w_params=p, x_time=t, y_time=t, w_time=t[late]))
         components = r.dataframe.iloc[0]
@@ -136,11 +136,11 @@ class TestAWWindowUnlikeX:
         """One grid has one window and one step, so run() cannot place W's window of its own."""
         data = self._model.sample(2000, seed=0)
         with pytest.raises(ValueError, match="Stream 'w' asks for window_size=.* share one grid"):
-            nmi.run(data['x'], data['y'], mode='conditional', conditional=nmi.Conditional(w_data=data['w']),
-                    processing=nmi.Processing(x='continuous', x_params={'window_size': 5},
+            nmi.conditional_mi(data['x'], data['y'], given=data['w'],
+                               processing=nmi.Processing(x='continuous', x_params={'window_size': 5},
                                               y='continuous', y_params={'window_size': 5},
                                               w='continuous', w_params={'window_size': 9}),
-                    show_progress=False)
+                               show_progress=False)
 
     @pytest.mark.slow
     def test_offset_quantity_places_it_and_reads_the_exact_value(self):

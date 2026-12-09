@@ -115,8 +115,8 @@ class TestSettingsResolvedOnce:
         w = rng.integers(0, 3, (600, 1))
         processing = nmi.Processing(x='continuous', x_params={'window_size': 10}, y='continuous',
                                     w='categorical', w_params={'encoding': 'probability'})
-        nmi.run(x, y, mode='interaction', interaction=nmi.Interaction(w_data=w), processing=processing,
-                estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        nmi.interaction_information(x, y, w, processing=processing, estimator=nmi.Estimator(name='ksg'),
+                                    show_progress=False)
         assert seen[0]['w'].params['encoding'] == 'probability'
 
     @pytest.mark.parametrize('key, value', [('window_size', 20), ('step_size', 5)])
@@ -246,8 +246,8 @@ class TestAWindowContainsEverySampleStampedInsideIt:
             return built
         monkeypatch.setattr(RowPlan, 'rows', spy)
         x, params, _ = self._plan()
-        nmi.run(x, x, processing=nmi.Processing(x='continuous', x_params=params),
-                estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        nmi.mi(x, x, processing=nmi.Processing(x='continuous', x_params=params),
+               estimator=nmi.Estimator(name='ksg'), show_progress=False)
         assert widths and set(widths) == {13}
 
     def test_the_unfold_route_says_how_many_samples_a_window_takes(self, caplog):
@@ -392,8 +392,8 @@ class TestCreateDatasetReturnsTheRowsOfRun:
         monkeypatch.setattr(RowPlan, 'rows', spy)
         processing = nmi.Processing(x=kind_x, x_params=params_x, x_time=time_x, y=kind_y, y_params=params_y,
                                     y_time=time_y)
-        nmi.run(x, y, processing=processing, estimator=nmi.Estimator(name='ksg'),
-                training=nmi.Training(shift_windows=shift), show_progress=False)
+        nmi.mi(x, y, processing=processing, estimator=nmi.Estimator(name='ksg'),
+               training=nmi.Training(shift_windows=shift), show_progress=False)
         assert seen
         for built in seen:
             n = len(built['times'])

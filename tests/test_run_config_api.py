@@ -5,10 +5,14 @@ import torch
 import pytest
 
 import neural_mi as nmi
-from neural_mi import (Model, Training, Split, Output, Processing,
-                       Precision, Transfer, Conditional, Lag)
+from neural_mi import Model, Training, Split, Output, Processing, Precision, Lag
 
 import neural_mi.engine as engine
+
+
+class _Answer(str):
+    """What the stub engine returns: the text ENGINE_CALLED, with the parameters of a result. A function of a
+    quantity writes its name into them."""
 
 
 @pytest.fixture
@@ -18,15 +22,17 @@ def capture_engine(monkeypatch):
 
     def fake(call):
         seen['call'] = call
-        return "ENGINE_CALLED"
+        answer = _Answer("ENGINE_CALLED")
+        answer.params = {}
+        return answer
 
     monkeypatch.setattr(engine, '_run', fake)
     return seen
 
 
 def test_shared_configs_route_to_engine(capture_engine):
-    out = nmi.run(
-        [[1]], [[1]], mode='estimate', model=Model(embedding_dim=8, dropout=0.1), training=Training(n_epochs=5),
+    out = nmi.mi(
+        [[1]], [[1]], model=Model(embedding_dim=8, dropout=0.1), training=Training(n_epochs=5),
         split=Split(mode='random', gap_fraction=0.0), estimator=nmi.Estimator(name='smile'),
         output=Output(units='nats'), n_workers=3, seed=7)
     assert out == "ENGINE_CALLED"
@@ -57,14 +63,12 @@ def test_processing_and_precision_route(capture_engine):
 
 
 def test_output_track_spectral_history_routes(capture_engine):
-    nmi.run([[1]], [[1]], mode='estimate',
-            output=Output(track_spectral_history=True))
+    nmi.mi([[1]], [[1]], output=Output(track_spectral_history=True))
     assert capture_engine['call'].settings['track_spectral_history'] is True
 
 
 def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
-    nmi.run([[1]], [[1]], mode='transfer',
-            transfer=Transfer(history_window=10, bidirectional=True))
+    nmi.transfer_entropy(source=[[1]], target=[[1]], history_window=10, bidirectional=True)
     call = capture_engine['call']
     assert call.quantity.name == 'transfer_entropy' and call.quantity_named
     assert call.quantity_parameters['history_window'] == 10
@@ -75,24 +79,22 @@ def test_the_windows_of_transfer_go_to_its_quantity(capture_engine):
 
 def test_conditional_w_split(capture_engine):
     w = [[0.0]]
-    nmi.run([[1]], [[1]], mode='conditional',
-            conditional=Conditional(w_data=w), rigorous=True)
+    nmi.conditional_mi([[1]], [[1]], given=w, rigorous=True)
     call = capture_engine['call']
     assert call.streams['w'].data == w
     # The call asks for the correction. Its settings are filled when the record is checked.
     assert call.rigorous == {}
 
 
-def test_an_unknown_argument_is_named_by_python(capture_engine):
-    with pytest.raises(TypeError, match="unexpected keyword argument 'seeds'") as caught:
-        nmi.run([[1]], [[1]], mode='estimate', seeds=1)
+def test_an_unknown_argument_is_answered_with_the_closest_name(capture_engine):
+    with pytest.raises(TypeError, match=r"mi\(\) takes no `seeds`\. Did you mean `seed`\?") as caught:
+        nmi.mi([[1]], [[1]], seeds=1)
     assert "config objects" not in str(caught.value)
 
 
 def test_stray_mode_config_warns(capture_engine):
     with pytest.warns(UserWarning, match="ignored"):
-        nmi.run([[1]], [[1]], mode='estimate',
-                precision=Precision(tau_grid=[0.1]))  # precision cfg but estimate mode
+        nmi.run([[1]], [[1]], mode='estimate', precision=Precision(tau_grid=[0.1]))  # precision cfg but estimate mode
 
 
 def test_end_to_end_estimate_runs():
@@ -100,13 +102,9 @@ def test_end_to_end_estimate_runs():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 1)).astype('float32')
     y = (x + 0.3 * rng.standard_normal((400, 1))).astype('float32')
-    res = nmi.run(
-        x, y, mode='estimate',
-        split=Split(mode='random'),
-        model=Model(embedding_dim=8, hidden_dim=32),
-        training=Training(n_epochs=5, batch_size=64),
-        seed=0, show_progress=False,
-    )
+    res = nmi.mi(
+        x, y, split=Split(mode='random'), model=Model(embedding_dim=8, hidden_dim=32),
+        training=Training(n_epochs=5, batch_size=64), seed=0, show_progress=False)
     assert np.isfinite(res.mi_estimate)
 
 
@@ -125,20 +123,20 @@ def test_end_to_end_estimate_runs():
 ])
 def test_ineffective_setting_warns(capture_engine, model, training, named):
     with pytest.warns(UserWarning, match=f"no effect in this call.*{named}"):
-        nmi.run([[1]], [[1]], mode='estimate', model=model, training=training)
+        nmi.mi([[1]], [[1]], model=model, training=training)
 
 
 def test_split_settings_that_custom_indices_replace_warn(capture_engine):
     split = Split(mode='random', train_fraction=0.8, train_indices=np.arange(8), test_indices=np.arange(8, 10))
     with pytest.warns(UserWarning, match="no effect in this call.*Split mode, train_fraction"):
-        nmi.run([[1]], [[1]], mode='estimate', split=split)
+        nmi.mi([[1]], [[1]], split=split)
 
 
 def test_custom_indices_alone_are_quiet(capture_engine):
     import warnings
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        nmi.run([[1]], [[1]], mode='estimate', split=Split(train_indices=np.arange(8), test_indices=np.arange(8, 10)))
+        nmi.mi([[1]], [[1]], split=Split(train_indices=np.arange(8), test_indices=np.arange(8, 10)))
 
 
 @pytest.mark.parametrize('mode, model', [
@@ -161,20 +159,17 @@ def test_setting_spelled_out_at_its_default_is_quiet(capture_engine):
     from neural_mi.defaults import BASE_PARAMS_SCHEMA
     with warnings.catch_warnings():
         warnings.filterwarnings('error', message="These settings have no effect")
-        nmi.run([[1]], [[1]], mode='estimate',
-                model=Model(kernel_size=BASE_PARAMS_SCHEMA['kernel_size']['default']))
+        nmi.mi([[1]], [[1]], model=Model(kernel_size=BASE_PARAMS_SCHEMA['kernel_size']['default']))
 
 
 def test_unknown_estimator_parameter_raises_before_training(capture_engine):
     with pytest.raises(TypeError, match=r"The estimator 'smile' has no option `clp`\. Did you mean `clip`\?"):
-        nmi.run([[1]], [[1]], mode='estimate',
-                estimator=nmi.Estimator(name='smile', params={'clp': 5.0}))
+        nmi.mi([[1]], [[1]], estimator=nmi.Estimator(name='smile', params={'clp': 5.0}))
     assert 'call' not in capture_engine
 
 
 def test_known_estimator_parameter_is_accepted(capture_engine):
-    nmi.run([[1]], [[1]], mode='estimate',
-            estimator=nmi.Estimator(name='smile', params={'clip': 5.0}))
+    nmi.mi([[1]], [[1]], estimator=nmi.Estimator(name='smile', params={'clip': 5.0}))
     assert 'call' in capture_engine
 
 
@@ -185,10 +180,10 @@ def test_known_estimator_parameter_is_accepted(capture_engine):
 def test_set_by_caller_holds_exactly_the_keys_the_caller_gave(capture_engine):
     """The keys given in a config or in the grid count as set, and no default that the checks fill later does.
     The settings that only run() itself takes (show_progress, seed) and the labels of the result do not count."""
-    nmi.run([[1]], [[1]], model=Model(embedding_dim=8), training=Training(n_epochs=5),
-            split=Split(mode='random'), output=Output(units='nats', channel_names_x=['a']),
-            processing=Processing(x='continuous', x_params={'window_size': 1}),
-            sweep_grid={'hidden_dim': [4, 8]}, seed=3, show_progress=False)
+    nmi.mi([[1]], [[1]], model=Model(embedding_dim=8), training=Training(n_epochs=5), split=Split(mode='random'),
+           output=Output(units='nats', channel_names_x=['a']),
+           processing=Processing(x='continuous', x_params={'window_size': 1}), sweep_grid={'hidden_dim': [4, 8]},
+           seed=3, show_progress=False)
     call = capture_engine['call']
     assert call.set_by_caller == {'embedding_dim', 'n_epochs', 'split_mode', 'output_units', 'processor_type_x',
                                   'processor_params_x', 'hidden_dim'}

@@ -50,9 +50,9 @@ class TestSweepMechanics:
 
         x = np.random.randn(60, 4, 1)
         y = np.random.randn(60, 4, 1)
-        nmi.run(x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
-                training=Training(n_epochs=1, batch_size=32, patience=1),
-                sweep_grid={'embedding_dim': [4, 8]}, n_workers=1)
+        nmi.mi(x, y, model=Model(embedding_dim=4, hidden_dim=16, n_layers=1),
+               training=Training(n_epochs=1, batch_size=32, patience=1), sweep_grid={'embedding_dim': [4, 8]},
+               n_workers=1)
         assert len(built) == 1
 
     def test_memory_warning_for_on_device_sweep(self, monkeypatch):
@@ -137,38 +137,37 @@ class TestGridValues:
         ids=['list', 'tuple', 'array', 'tensor', 'generator', 'range'])
     def test_every_iterable_gives_one_configuration_per_value(self, values):
         x, y = self._data()
-        r = nmi.run(x, y, sweep_grid={'embedding_dim': values},
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+        r = nmi.mi(x, y, sweep_grid={'embedding_dim': values}, training=nmi.Training(n_epochs=1),
+                   show_progress=False)
         assert r.dataframe['embedding_dim'].tolist() == [4, 8]
 
     def test_a_single_value_fixes_the_setting(self):
         x, y = self._data()
-        r = nmi.run(x, y, sweep_grid={'embedding_dim': 8, 'run_id': range(2)},
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+        r = nmi.mi(x, y, sweep_grid={'embedding_dim': 8, 'run_id': range(2)}, training=nmi.Training(n_epochs=1),
+                   show_progress=False)
         assert r.dataframe['embedding_dim'].tolist() == [8]
         assert r.runs['embedding_dim'].tolist() == [8, 8]
 
     def test_a_string_is_one_value_and_not_its_letters(self):
         x, y = self._data()
-        r = nmi.run(x, y, sweep_grid={'embedding_model': 'mlp', 'embedding_dim': [4, 8]},
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+        r = nmi.mi(x, y, sweep_grid={'embedding_model': 'mlp', 'embedding_dim': [4, 8]},
+                   training=nmi.Training(n_epochs=1), show_progress=False)
         assert len(r.dataframe) == 2
 
     def test_a_dict_is_one_value(self):
         x, y = self._data()
-        r = nmi.run(x, y, estimator=nmi.Estimator(name='smile'),
-                    sweep_grid={'estimator_params': {'clip': 5.0}, 'embedding_dim': [4, 8]},
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+        r = nmi.mi(x, y, estimator=nmi.Estimator(name='smile'),
+                   sweep_grid={'estimator_params': {'clip': 5.0}, 'embedding_dim': [4, 8]},
+                   training=nmi.Training(n_epochs=1), show_progress=False)
         assert len(r.dataframe) == 2
 
     def test_an_empty_value_list_is_refused(self):
         x, y = self._data()
         with pytest.raises(ValueError, match="holds no values"):
-            nmi.run(x, y, sweep_grid={'embedding_dim': []},
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+            nmi.mi(x, y, sweep_grid={'embedding_dim': []}, training=nmi.Training(n_epochs=1), show_progress=False)
 
     def test_a_grid_that_is_not_a_dict_is_refused(self):
         x, y = self._data()
         with pytest.raises(TypeError, match="must be a dict"):
-            nmi.run(x, y, sweep_grid=[('embedding_dim', [4, 8])],
-                    training=nmi.Training(n_epochs=1), show_progress=False)
+            nmi.mi(x, y, sweep_grid=[('embedding_dim', [4, 8])], training=nmi.Training(n_epochs=1),
+                   show_progress=False)

@@ -28,7 +28,7 @@ MODE_CONFIGS = {'estimate': {}, 'rigorous': {'rigorous': True}, 'lag': {'lag': n
 def _quietly(*args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(*args, **kwargs)
+        return nmi.mi(*args, **kwargs)
 
 
 def test_each_critic_declares_whether_it_embeds_each_side():
@@ -41,7 +41,7 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
     """It builds no encoder, so X's and Y's encoder settings and shared_encoder have no effect."""
     model = nmi.Model(critic_type='concat', embedding_dim=8, embedding_model_y='mlp', shared_encoder=True)
     with pytest.warns(UserWarning, match=r"embedding_dim, embedding_model_y, shared_encoder \(critic_type='concat'"):
-        result = nmi.run(X, Y, model=model, **QUICK)
+        result = nmi.mi(X, Y, model=model, **QUICK)
     assert result.runs is not None
 
 
@@ -53,7 +53,7 @@ def test_settings_the_concat_critic_does_not_read_are_ignored_with_one_warning()
 def test_a_request_for_embeddings_the_critic_cannot_give_is_refused(asked):
     kwargs = {'model': nmi.Model(critic_type='concat'), **asked}
     with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
-        nmi.run(X, Y, **kwargs, **QUICK)
+        nmi.mi(X, Y, **kwargs, **QUICK)
 
 
 def test_the_concat_critic_reports_no_spectrum_of_embeddings_it_does_not_have():
@@ -86,7 +86,7 @@ def test_precision_refuses_repeats_and_an_estimate_runs_them():
     with pytest.raises(ValueError, match="because it trains one baseline network for each configuration"):
         nmi.run(X, Y, mode='precision', precision=nmi.Precision(tau_grid=[0.0, 0.01]),
                 sweep_grid={'run_id': [0, 1]}, **QUICK)
-    assert len(_quietly(X, Y, mode='estimate', sweep_grid={'run_id': [0, 1]}, **QUICK).runs) == 2
+    assert len(_quietly(X, Y, sweep_grid={'run_id': [0, 1]}, **QUICK).runs) == 2
 
 
 def test_dimensionality_takes_its_repeats_from_its_restarts():

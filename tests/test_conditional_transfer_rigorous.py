@@ -15,7 +15,7 @@ def _make_random_3d(N, C, W, seed=0):
     return rng.normal(size=(N, C, W)).astype(np.float32)
 
 
-from neural_mi import Model, Training, Conditional, Transfer, Rigorous
+from neural_mi import Model, Training, Rigorous
 
 _MODEL = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
 _TRAINING = Training(n_epochs=3, batch_size=64, patience=1000, learning_rate=1e-3)
@@ -38,14 +38,11 @@ class TestConditionalRigorous:
         # A rung whose joint network does not resolve is left out of the fit, so
         # the dependence is strong and low-dimensional, and every chunk's joint network resolves
         # it within a few epochs.
-        result = nmi.run(
-            x, y,
-            mode='conditional',
-            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
+        result = nmi.conditional_mi(
+            x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=Model(embedding_dim=8, hidden_dim=16, n_layers=1),
-            training=Training(n_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3),
-            verbose=False, show_progress=False, seed=0,
-        )
+            training=Training(n_epochs=30, batch_size=64, patience=1000, learning_rate=3e-3), verbose=False,
+            show_progress=False, seed=0)
         assert result.mi_estimate is not None, "rigorous conditional should set mi_estimate"
         assert result.dataframe is not None, "rigorous conditional should set dataframe"
 
@@ -56,13 +53,9 @@ class TestConditionalRigorous:
         x = _make_random_3d(N, 2, 8, seed=4)
         y = _make_random_3d(N, 2, 8, seed=5)
         w = _make_random_3d(N, 2, 8, seed=6)
-        result = nmi.run(
-            x, y,
-            mode='conditional',
-            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.conditional_mi(
+            x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), model=_MODEL,
+            training=_TRAINING, verbose=False, show_progress=False)
         for key in ('is_reliable', 'slope', 'mi_error',
                     'gammas_used', 'fit_quality_warning', 'leverage_warning'):
             assert key in result.runs.columns, (
@@ -76,13 +69,9 @@ class TestConditionalRigorous:
         x = _make_random_3d(N, 1, 5, seed=7)
         y = _make_random_3d(N, 1, 5, seed=8)
         w = _make_random_3d(N, 1, 5, seed=9)
-        result = nmi.run(
-            x, y,
-            mode='conditional',
-            conditional=Conditional(w_data=w), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.conditional_mi(
+            x, y, given=w, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), model=_MODEL,
+            training=_TRAINING, verbose=False, show_progress=False)
         assert result.params.get('rigorous'), (
             "result.params should have rigorous=True for rigorous conditional"
         )
@@ -94,13 +83,8 @@ class TestConditionalRigorous:
         x = _make_random_3d(N, 2, 6, seed=10)
         y = _make_random_3d(N, 2, 6, seed=11)
         w = _make_random_3d(N, 2, 6, seed=12)
-        result = nmi.run(
-            x, y,
-            mode='conditional',
-            conditional=Conditional(w_data=w),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.conditional_mi(
+            x, y, given=w, model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
         assert result.mi_estimate is not None
         # Standard path should NOT have rigorous keys in details
         assert 'gammas_used' not in result.runs.columns
@@ -122,13 +106,10 @@ class TestTransferRigorous:
         y = (np.roll(x, 1, axis=0) + 0.3 * rng.normal(size=(T, 2))).astype(np.float32)     # X's past drives Y
         # A rung whose joint network does not resolve is left out of the fit, so
         # X's past drives Y strongly enough for every chunk's joint network to resolve it.
-        result = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=5), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
+        result = nmi.transfer_entropy(
+            source=x, target=y, history_window=5, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
-            verbose=False, show_progress=False, seed=0,
-        )
+            verbose=False, show_progress=False, seed=0)
         assert result.mi_estimate is not None, "rigorous transfer should set mi_estimate"
         assert result.dataframe is not None, "rigorous transfer should set dataframe"
 
@@ -139,13 +120,9 @@ class TestTransferRigorous:
         rng = np.random.default_rng(14)
         x = rng.normal(size=(T, 1)).astype(np.float32)
         y = rng.normal(size=(T, 1)).astype(np.float32)
-        result = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=4), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.transfer_entropy(
+            source=x, target=y, history_window=4, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
+            model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
         for key in ('is_reliable', 'slope', 'fit_quality_warning', 'leverage_warning'):
             assert key in result.runs.columns, f"Missing key '{key}' in result.runs"
 
@@ -171,12 +148,11 @@ class TestTransferRigorous:
         with patch.object(runner_module, 'run_training_task', counted(runner_module.run_training_task)), \
                 warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(
-                x, y, mode='transfer',
-                transfer=Transfer(history_window=5, bidirectional=bidirectional), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-                model=_MODEL, training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10),
-                verbose=False, show_progress=False, seed=0,
-            )
+            result = nmi.transfer_entropy(
+                source=x, target=y, history_window=5, bidirectional=bidirectional,
+                rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2), model=_MODEL,
+                training=Training(n_epochs=30, learning_rate=3e-3, batch_size=32, patience=10), verbose=False,
+                show_progress=False, seed=0)
         return len(calls), result, [str(w.message) for w in caught]
 
     def test_transfer_rigorous_bidirectional_gives_each_direction_its_own_ladder(self):
@@ -197,13 +173,9 @@ class TestTransferRigorous:
         rng = np.random.default_rng(15)
         x = rng.normal(size=(T, 1)).astype(np.float32)
         y = rng.normal(size=(T, 1)).astype(np.float32)
-        result = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=3),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.transfer_entropy(
+            source=x, target=y, history_window=3, model=_MODEL, training=_TRAINING, verbose=False,
+            show_progress=False)
         assert result.mi_estimate is not None
         # Standard path should NOT have rigorous keys
         assert 'gammas_used' not in result.runs.columns
@@ -215,13 +187,9 @@ class TestTransferRigorous:
         rng = np.random.default_rng(16)
         x = rng.normal(size=(T, 1)).astype(np.float32)
         y = rng.normal(size=(T, 1)).astype(np.float32)
-        result = nmi.run(
-            x, y,
-            mode='transfer',
-            transfer=Transfer(history_window=4), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
-            model=_MODEL, training=_TRAINING,
-            verbose=False, show_progress=False,
-        )
+        result = nmi.transfer_entropy(
+            source=x, target=y, history_window=4, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
+            model=_MODEL, training=_TRAINING, verbose=False, show_progress=False)
         assert result.params.get('rigorous'), (
             "result.params should have rigorous=True for rigorous transfer"
         )
@@ -268,7 +236,7 @@ class TestRigorousConditionalTransferUnitConversion:
 
     def test_conditional_rigorous_scalar_fields_converted_exactly_once(self):
         import neural_mi as nmi
-        from neural_mi import Model, Split, Training as _Training, Conditional, Output
+        from neural_mi import Model, Split, Training as _Training, Output
         x = np.random.default_rng(0).normal(size=(50, 1)).astype(np.float32)
         y = np.random.default_rng(1).normal(size=(50, 1)).astype(np.float32)
         w = np.random.default_rng(2).normal(size=(50, 1)).astype(np.float32)
@@ -278,9 +246,8 @@ class TestRigorousConditionalTransferUnitConversion:
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
-            r_bits = nmi.run(x, y, mode='conditional', output=Output(units='bits'),
-                             conditional=Conditional(w_data=w), rigorous=Rigorous(min_gamma_points=3),
-                             n_workers=1, **common)
+            r_bits = nmi.conditional_mi(x, y, given=w, output=Output(units='bits'),
+                                        rigorous=Rigorous(min_gamma_points=3), n_workers=1, **common)
 
         assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)
         assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)
@@ -292,7 +259,7 @@ class TestRigorousConditionalTransferUnitConversion:
 
     def test_transfer_rigorous_scalar_fields_converted_exactly_once(self):
         import neural_mi as nmi
-        from neural_mi import Model, Split, Training as _Training, Transfer, Output
+        from neural_mi import Model, Split, Training as _Training, Output
         rng = np.random.default_rng(3)
         x = rng.normal(size=(200, 1)).astype(np.float32)
         y = rng.normal(size=(200, 1)).astype(np.float32)
@@ -302,9 +269,8 @@ class TestRigorousConditionalTransferUnitConversion:
 
         with patch('neural_mi.analysis.estimate.run_tasks', side_effect=_untrained), \
                 patch('neural_mi.analysis.estimate.fit_ladders', return_value=_fixed_rig_result()):
-            r_bits = nmi.run(x, y, mode='transfer', output=Output(units='bits'),
-                             transfer=Transfer(history_window=4), rigorous=Rigorous(min_gamma_points=3),
-                             n_workers=1, **common)
+            r_bits = nmi.transfer_entropy(source=x, target=y, history_window=4, output=Output(units='bits'),
+                                          rigorous=Rigorous(min_gamma_points=3), n_workers=1, **common)
 
         assert r_bits.mi_estimate == pytest.approx(1.0 * _NATS_TO_BITS)
         assert r_bits.get('mi_error') == pytest.approx(0.1 * _NATS_TO_BITS)

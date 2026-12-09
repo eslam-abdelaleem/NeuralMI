@@ -43,6 +43,5 @@ def test_a_list_with_use_decoder_names_the_decoder(name):
     x = rng.standard_normal((80, 1, 10)).astype('float32')
     y = rng.standard_normal((80, 1, 10)).astype('float32')
     with pytest.raises(ValueError, match="decoder takes one width"):
-        nmi.run(x, y, mode='estimate',
-                model=Model(embedding_dim=4, hidden_dim=[8, 8], embedding_model=name, use_decoder=True),
-                training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+        nmi.mi(x, y, model=Model(embedding_dim=4, hidden_dim=[8, 8], embedding_model=name, use_decoder=True),
+               training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)

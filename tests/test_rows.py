@@ -209,7 +209,7 @@ class TestOffsetQuantity:
         x, y = _series()
         spec = {'A': [('x', s) for s in range(-3, 0)], 'B': [('y', 0)], 'C': [('y', s) for s in range(-2, 0)]}
         result, _ = _quiet(nmi.offset_quantity, {'x': x, 'y': y}, spec, stride=2)
-        assert result.params['spec'] == spec and result.mode == 'conditional'
+        assert result.params['spec'] == spec and result.mode == 'estimate'
         assert _recorded(result) == {(2.0, 4.0)}
 
     def test_processing_needs_the_stream_names_it_reads(self):

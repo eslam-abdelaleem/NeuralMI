@@ -265,26 +265,27 @@ class TestResults:
         assert r.get('precision_tau') == 0.007
 
     def test_summary_conditional_shows_components(self, capsys):
-        rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82).summary()
+        rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='conditional_mi').summary()
         captured = capsys.readouterr().out
-        assert "conditional" in captured.lower()
+        assert "quantity    : conditional_mi" in captured
         assert "0.8200" in captured
         assert "I(X,W;Y)" in captured
         assert "I(W;Y)" in captured
 
     def test_summary_transfer_shows_te(self, capsys):
-        r = rf.difference('transfer', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
-                                       'te_yx': 0.12, 'directionality_index': 0.65}, 0.56)
+        r = rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
+                                               'te_yx': 0.12, 'directionality_index': 0.65}, 0.56,
+                          quantity='transfer_entropy')
         r.summary()
         captured = capsys.readouterr().out
-        assert "transfer" in captured.lower()
-        assert "TE(Y→X)" in captured
+        assert "quantity    : transfer_entropy" in captured
+        assert "TE(source→target): 0.5600" in captured and "TE(target→source): 0.1200" in captured
         assert "Directionality" in captured
 
-    @pytest.mark.parametrize('band, verdict', [(None, 'X → Y dominates'), (0.7, '≈ symmetric')])
+    @pytest.mark.parametrize('band, verdict', [(None, 'source → target dominates'), (0.7, '≈ symmetric')])
     @patch('matplotlib.pyplot.show')
     def test_the_transfer_plot_names_a_direction_beyond_direction_band(self, mock_show, band, verdict):
-        r = rf.difference('transfer', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
+        r = rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34,
                                        'te_yx': 0.12, 'directionality_index': 0.65}, 0.56)
         ax = r.plot(**({} if band is None else {'direction_band': band}))
         assert f'({verdict})' in ax.get_title()
@@ -413,10 +414,10 @@ class TestNamedQuantityTitle:
         assert 'I(X_all;Y_0|Y_past):' in out and 'I(Y_past;Y_0):' in out and 'I(W;Y)' not in out
 
     def test_summary_names_the_quantity(self, capsys):
-        rf.difference('conditional', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
+        rf.difference('mi_rate', self.COMPONENTS, 0.82, quantity='mi_rate').summary()
         out = capsys.readouterr().out
         assert "quantity    : mi_rate" in out
-        assert "mode = 'conditional'" in out
+        assert "mode = 'estimate'" in out
 
     def test_conditional_result_without_a_quantity_is_unchanged(self, capsys):
         r = rf.difference('conditional', self.COMPONENTS, 0.82)
@@ -449,8 +450,8 @@ def test_a_saved_result_loads_and_draws_without_the_analysis_package(tmp_path):
     results = {
         'estimate': rf.estimate(),
         'rigorous': rf.rigorous(),
-        'mi_rate': rf.difference('conditional', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
-        'transfer': rf.difference('transfer', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
+        'mi_rate': rf.difference('mi_rate', {'mi_xw_y': 1.25, 'mi_w_y': 0.43}, 0.82, quantity='mi_rate'),
+        'transfer': rf.difference('transfer_entropy', {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.4}, 0.5),
         'sweep': rf.sweep(),
         'precision': rf.precision(threshold_value=1.0, precision_tau=0.6),
         'lag': rf.make_results('lag', [{'config_id': 0, 'lag': lag, 'run_id': 0, 'mi': v}
@@ -488,7 +489,7 @@ class TestPlotWithoutTrainingHistory:
         x = rng.normal(size=(300, 1)).astype(np.float32)
         y = x + rng.normal(size=(300, 1)).astype(np.float32)
         import neural_mi as nmi
-        return nmi.run(x, y, estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
+        return nmi.mi(x, y, estimator=nmi.Estimator(name='ksg'), seed=0, verbose=False, show_progress=False)
 
     def test_ksg_estimate_plots_one_bar(self):
         r = self._ksg_estimate()

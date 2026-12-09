@@ -29,9 +29,8 @@ def _data(n=600, seed=0):
 def _estimate(x, y, **model):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(x, y, model=nmi.Model(hidden_dim=16, embedding_dim=4, **model),
-                       training=nmi.Training(n_epochs=4, batch_size=64), show_progress=False, seed=0,
-                       n_workers=1)
+        return nmi.mi(x, y, model=nmi.Model(hidden_dim=16, embedding_dim=4, **model),
+                      training=nmi.Training(n_epochs=4, batch_size=64), show_progress=False, seed=0, n_workers=1)
 
 
 def _params(**overrides):
@@ -46,10 +45,10 @@ def _saved(tmp_path, x, y, name, processing=None, **model):
     """The state dict and build settings of the network a run saves."""
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model), processing=processing,
-                         training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False,
+        result = nmi.mi(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4, **model), processing=processing,
+                        training=nmi.Training(n_epochs=2, batch_size=64, shift_windows=False,
                                                save_best_model_path=str(tmp_path / name)),
-                         show_progress=False, seed=0, n_workers=1)
+                        show_progress=False, seed=0, n_workers=1)
     saved = torch.load(result.runs['model_path'].iloc[0], weights_only=False)
     return saved['state_dict'], saved['build_params']
 
@@ -231,10 +230,10 @@ def test_the_statistics_are_fitted_saved_and_applied_on_rebuild(tmp_path):
     x, y = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x * 1e3 + 5, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                         training=nmi.Training(n_epochs=2, batch_size=64,
+        result = nmi.mi(x * 1e3 + 5, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
+                        training=nmi.Training(n_epochs=2, batch_size=64,
                                                save_best_model_path=str(tmp_path / 'net.pt')),
-                         show_progress=False, seed=0, n_workers=1)
+                        show_progress=False, seed=0, n_workers=1)
     path = result.runs['model_path'].iloc[0]
     state = torch.load(path, weights_only=False)['state_dict']
     shift, scale = state['embedding_net_x.scalers.0.shift'], state['embedding_net_x.scalers.0.scale']
@@ -260,10 +259,10 @@ def test_spike_times_read_the_same_in_any_unit():
         p = {'window_size': 1.0 * f}
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            readings.append(nmi.run(_spikes(f), _spikes(f), processing=nmi.Processing(x='spike', x_params=p),
-                                    model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                                    training=nmi.Training(n_epochs=3, batch_size=64, shift_windows=False),
-                                    show_progress=False, seed=0, n_workers=1).mi_estimate)
+            readings.append(nmi.mi(_spikes(f), _spikes(f), processing=nmi.Processing(x='spike', x_params=p),
+                                   model=nmi.Model(hidden_dim=8, embedding_dim=4),
+                                   training=nmi.Training(n_epochs=3, batch_size=64, shift_windows=False),
+                                   show_progress=False, seed=0, n_workers=1).mi_estimate)
     assert readings[1] == pytest.approx(readings[0], abs=1e-3)
 
 

@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 import neural_mi as nmi
-from neural_mi import Conditional, Interaction, Lag, Model, Output, Processing, Training
+from neural_mi import Lag, Model, Output, Processing, Training
 from neural_mi.analysis.quantity import te_spec
 from neural_mi.generators import generate_lagged_pair, generate_shared_latent_gaussian
 
@@ -97,12 +97,12 @@ def independent():
 
 @pytest.fixture(scope='module')
 def estimate(short):
-    return nmi.run(short[0], short[1], **FAST)
+    return nmi.mi(short[0], short[1], **FAST)
 
 
 @pytest.fixture(scope='module')
 def window4(short):
-    return val(nmi.run(short[0], short[1], processing=WIN(4), **FAST))
+    return val(nmi.mi(short[0], short[1], processing=WIN(4), **FAST))
 
 
 @pytest.fixture(scope='module')
@@ -113,12 +113,12 @@ def te_result(short):
 # ------------------------------------------------------------------ A: two routes give one number
 
 def test_estimate_equals_sweep_with_one_repeat(short, estimate):
-    r = nmi.run(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.mi(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
     same(val(estimate), val(r))
 
 
 def test_rows_given_equal_windows_of_one_sample(short, estimate):
-    same(val(estimate), val(nmi.run(short[0], short[1], processing=WIN(1), **FAST)))
+    same(val(estimate), val(nmi.mi(short[0], short[1], processing=WIN(1), **FAST)))
 
 
 def test_block_mi_equals_run_with_a_windowed_processing(short, window4):
@@ -132,8 +132,8 @@ def test_lag_at_zero_equals_estimate_with_windows_of_four(short, window4):
 
 def test_grid_over_window_size_equals_separate_calls(short, window4):
     xs, ys, _ = short
-    g = nmi.run(xs, ys, sweep_grid={'window_size': [2, 4]}, processing=WIN(2), **FAST)
-    same(val(g, where={'window_size': 2}), val(nmi.run(xs, ys, processing=WIN(2), **FAST)))
+    g = nmi.mi(xs, ys, sweep_grid={'window_size': [2, 4]}, processing=WIN(2), **FAST)
+    same(val(g, where={'window_size': 2}), val(nmi.mi(xs, ys, processing=WIN(2), **FAST)))
     same(val(g, where={'window_size': 4}), window4)
 
 
@@ -143,7 +143,7 @@ def test_pairwise_for_one_pair_equals_estimate(short, estimate):
 
 
 def test_bits_equal_nats_over_ln2(short, estimate):
-    n = val(nmi.run(short[0], short[1], output=Output(units='nats'), **FAST))
+    n = val(nmi.mi(short[0], short[1], output=Output(units='nats'), **FAST))
     same(val(estimate), n / LN2)
 
 
@@ -165,18 +165,11 @@ def test_bidirectional_forward_value_equals_one_direction(short, te_result):
     same(val(r), val(te_result))
 
 
-def test_mode_conditional_equals_offset_quantity_at_offset_zero(short):
+def test_conditional_mi_equals_offset_quantity_at_offset_zero(short):
     xs, ys, ws = short
-    a = nmi.run(xs, ys, mode='conditional', conditional=Conditional(w_data=ws), **FAST)
+    a = nmi.conditional_mi(xs, ys, given=ws, **FAST)
     b = nmi.offset_quantity({'x': xs, 'y': ys, 'w': ws},
                             {'A': [('x', 0)], 'B': [('y', 0)], 'C': [('w', 0)]}, **FAST)
-    same(val(a), val(b))
-
-
-def test_interaction_information_equals_mode_interaction(short):
-    xs, ys, ws = short
-    a = nmi.interaction_information(xs, ys, ws, **FAST)
-    b = nmi.run(xs, ys, mode='interaction', interaction=Interaction(w_data=ws), **FAST)
     same(val(a), val(b))
 
 
@@ -188,7 +181,7 @@ def test_named_function_with_a_list_equals_separate_calls(short):
 
 
 def test_save_and_load_keep_the_dataframe(short, tmp_path):
-    r = nmi.run(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
+    r = nmi.mi(short[0], short[1], sweep_grid={'run_id': [0]}, **FAST)
     path = r.save(os.path.join(str(tmp_path), 'r'))
     back = nmi.Results.load(path)
     assert back.dataframe.equals(r.dataframe)
@@ -218,7 +211,7 @@ def test_lag_sign_when_y_follows_x_by_three_rows():
 
 def test_run_xy(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.run(x, y, **KSG)), exact([('x', 0)], [('y', 0)]))
+    near(val(nmi.mi(x, y, **KSG)), exact([('x', 0)], [('y', 0)]))
 
 
 def test_instantaneous_mi(gauss, exact):
@@ -333,13 +326,13 @@ def test_mi_rate(gauss, exact):
 
 def test_mode_conditional(gauss, exact):
     x, y, w, _ = gauss
-    r = nmi.run(x, y, mode='conditional', conditional=Conditional(w_data=w), **KSG)
+    r = nmi.conditional_mi(x, y, given=w, **KSG)
     near(val(r), exact([('x', 0)], [('y', 0)], [('w', 0)]))
 
 
 def test_mode_interaction(gauss, exact):
     x, y, w, _ = gauss
-    r = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=w), **KSG)
+    r = nmi.interaction_information(x, y, w, **KSG)
     ex = exact([('x', 0), ('w', 0)], [('y', 0)]) - exact([('x', 0)], [('y', 0)]) - exact([('w', 0)], [('y', 0)])
     near(val(r), ex)
 
@@ -369,7 +362,7 @@ def test_mode_pairwise_map(gauss, exact):
 
 def test_independent_signals_give_about_zero(independent):
     xi, yi, _ = independent
-    assert abs(val(nmi.run(xi, yi, **KSG))) < 0.03
+    assert abs(val(nmi.mi(xi, yi, **KSG))) < 0.03
 
 
 def test_transfer_entropy_between_independent_series_is_about_zero(independent):
@@ -379,14 +372,14 @@ def test_transfer_entropy_between_independent_series_is_about_zero(independent):
 
 def test_conditioning_on_an_independent_signal_changes_nothing(gauss, independent):
     x, y, _, _ = gauss
-    a = val(nmi.run(x, y, **KSG))
-    b = val(nmi.run(x, y, mode='conditional', conditional=Conditional(w_data=independent[2]), **KSG))
+    a = val(nmi.mi(x, y, **KSG))
+    b = val(nmi.conditional_mi(x, y, given=independent[2], **KSG))
     assert abs(a - b) < 0.05
 
 
 def test_interaction_with_an_independent_signal_is_about_zero(gauss, independent):
     x, y, _, _ = gauss
-    r = nmi.run(x, y, mode='interaction', interaction=Interaction(w_data=independent[2]), **KSG)
+    r = nmi.interaction_information(x, y, independent[2], **KSG)
     assert abs(val(r)) < 0.05
 
 
@@ -394,7 +387,7 @@ def test_plot_of_a_ksg_estimate_is_one_bar(short):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    r = nmi.run(short[0], short[1], **KSG)
+    r = nmi.mi(short[0], short[1], **KSG)
     ax = r.plot(show=False)
     assert len(ax.patches) == 1
     assert ax.patches[0].get_height() == pytest.approx(r.mi_estimate)

@@ -5,7 +5,6 @@ This module contains validators that are used by the main `run` function to
 ensure that the provided data and hyperparameters are valid and compatible
 before starting a potentially long-running analysis.
 """
-import inspect as _inspect
 import warnings
 from dataclasses import fields
 from typing import Any, List, Optional, Tuple
@@ -331,7 +330,7 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
 def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
-                quantity_keys=()) -> None:
+                quantity_keys=(), several_terms: bool = False) -> None:
     """Refuse a sweep_grid that would run configurations that do not differ, before any work.
 
     A grid varies the settings of Model, Training, Split, Estimator and the
@@ -366,8 +365,8 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
                 f"'{key}' sets the data check, which runs once per call before any configuration. A "
                 f"sweep_grid over it would check every configuration the same way. Run one call per value."
             )
-        # A network setting wins over a mode setting of the same name, such as
-        # Model(bidirectional=...) for a recurrent encoder in mode='transfer'.
+        # A key of the schema is a setting of the network or of the training, such as Model(bidirectional=...)
+        # for a recurrent encoder, even where the quantity of the call has an argument of the same name.
         if key in BASE_PARAMS_SCHEMA and key != 'output_units':
             continue
         if key in mode_keys:
@@ -398,7 +397,7 @@ def _check_grid(mode: str, sweep_grid: Optional[dict], model: Optional[Model] = 
               for cls, cfg in configs.items()}
         unread = set()
         for group, text in _unread_settings(mode, at[Model], at[Training], at[Output], split, estimator,
-                                            chosen=set(judged)):
+                                            chosen=set(judged), several_terms=several_terms):
             unread |= set(group)
             why.update({name: text for name in group})
         read |= set(judged) - unread
@@ -421,14 +420,17 @@ _ENCODER_ONLY = ('embedding_model', 'embedding_dim', 'custom_embedding_cls', 'em
                  'embedding_dim_y', 'hidden_dim_y', 'n_layers_y', 'custom_embedding_cls_y', 'shared_encoder')
 
 
-def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[List[str], str]]:
+def _unread_model_settings(mode: str, model: Model, chosen: set,
+                           several_terms: bool = False) -> List[Tuple[List[str], str]]:
     """The Model settings in ``chosen`` that no network this call builds reads, each with where it applies.
 
     Each built-in encoder declares the settings it reads
     (``BaseEmbedding.settings``), a custom one reads those its ``__init__``
     names, and the MLPs built around the encoders (the hybrid critic's head,
     the concat critic's network, the head of a difference term's branched
-    encoder) read the MLP settings. What a network reads can depend on its
+    encoder) read the MLP settings. ``several_terms`` says that each estimate of
+    the call trains the terms of a quantity of several terms, whose branched
+    encoders have a head. What a network reads can depend on its
     number of layers (``BaseEmbedding.reads``), so each network is asked at
     the depth that the call builds it with.
     """
@@ -460,7 +462,7 @@ def _unread_model_settings(mode: str, model: Model, chosen: set) -> List[Tuple[L
     # (neural_mi/models/embeddings.py, BranchedEmbedding) always have a hidden layer.
     if not embeds_each_side(critic):
         head_depth = x_depth
-    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or MODES[mode].quantity is not None:
+    elif getattr(CRITICS.get(critic), 'has_mlp_head', False) or several_terms:
         head_depth = 1
     else:
         head_depth = None
@@ -544,11 +546,12 @@ def _default_critic(mode: str) -> str:
 def _unread_settings(mode: str, model: Optional[Model], training: Optional[Training],
                      output: Optional[Output] = None, split: Optional[Split] = None,
                      estimator: Optional[Estimator] = None,
-                     chosen: Optional[set] = None) -> List[Tuple[List[str], str]]:
+                     chosen: Optional[set] = None, several_terms: bool = False) -> List[Tuple[List[str], str]]:
     """The Model, Training, Output and Split settings that nothing this call builds or runs reads.
 
     Each group is the settings' names and the text that says why. ``chosen``
-    names the settings asked about. By default they are the ones the caller set
+    names the settings asked about. ``several_terms`` says that each estimate of
+    the call trains the terms of a quantity of several terms. By default they are the ones the caller set
     away from their default, so a setting spelled out at its default goes
     unremarked. The settings warning and the grid check both ask here: a
     setting nothing reads is ignored with a warning, and a grid over one is
@@ -589,7 +592,7 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
             groups.append((['beta'], "beta (use_variational=True only)"))
     else:
         if model is not None:
-            groups += _unread_model_settings(mode, model, model_set)
+            groups += _unread_model_settings(mode, model, model_set, several_terms)
         critic = (model.critic_type if model is not None else None) or _default_critic(mode)
         head = [n for n in _HEAD_SETTINGS if n in model_set]
         if set_away(training, 'lr_head_multiplier'):
@@ -618,13 +621,13 @@ def _unread_settings(mode: str, model: Optional[Model], training: Optional[Train
 
 def _warn_ineffective_settings(mode: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
-                               estimator: Optional[Estimator] = None) -> None:
+                               estimator: Optional[Estimator] = None, several_terms: bool = False) -> None:
     """Warn about Model, Training, Output and Split settings that this call would ignore.
 
     Only values the caller set away from their default count, so a setting
     that is spelled out at its default does not warn.
     """
-    groups = _unread_settings(mode, model, training, output, split, estimator)
+    groups = _unread_settings(mode, model, training, output, split, estimator, several_terms=several_terms)
     if groups:
         warnings.warn(
             f"These settings have no effect in this call and are ignored: "

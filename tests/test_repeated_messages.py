@@ -25,9 +25,9 @@ def _small_rigorous(n_workers):
     # 300 samples and batches of 256: every rung past gamma=1 caps its batch,
     # so the same warning comes up once per chunk.
     x, y = nmi.generators.generate_correlated_gaussians(300, 2, 1.0, use_torch=False, seed=0)
-    return nmi.run(x, y, rigorous=nmi.Rigorous(gamma_range=range(1, 6), min_gamma_points=3),
-                   training=nmi.Training(n_epochs=2, batch_size=256),
-                   n_workers=n_workers, seed=0, show_progress=False)
+    return nmi.mi(x, y, rigorous=nmi.Rigorous(gamma_range=range(1, 6), min_gamma_points=3),
+                  training=nmi.Training(n_epochs=2, batch_size=256), n_workers=n_workers, seed=0,
+                  show_progress=False)
 
 
 def _run_recording(n_workers, caplog):
@@ -310,9 +310,8 @@ def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_worke
     params = {'window_size': 1.0, 'bin_size': 0.1, 'max_spikes_per_window': 7}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.run(x, x[::-1], sweep_grid={'run_id': [0, 1, 2, 3]},
-                processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
-                model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
-                training=nmi.Training(n_epochs=1, patience=1),
-                n_workers=n_workers, seed=0, show_progress=False)
+        nmi.mi(x, x[::-1], sweep_grid={'run_id': [0, 1, 2, 3]},
+               processing=nmi.Processing(x='spike', x_params=params, y='spike', y_params=params),
+               model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+               training=nmi.Training(n_epochs=1, patience=1), n_workers=n_workers, seed=0, show_progress=False)
     assert len([w for w in caught if 'given but not used' in str(w.message)]) == 1

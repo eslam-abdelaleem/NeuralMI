@@ -95,7 +95,7 @@ def test_a_call_with_step_size_and_step_fraction_stops():
                                                           'step_fraction': 0.5})
     with pytest.raises(ValueError, match="step_size=5 and step_fraction=0.5 both write the step between two "
                                          "windows. Pass one of them."):
-        nmi.run(x, x, processing=processing, estimator=nmi.Estimator(name='ksg'), show_progress=False)
+        nmi.mi(x, x, processing=processing, estimator=nmi.Estimator(name='ksg'), show_progress=False)
 
 
 def test_a_step_fraction_reaches_the_shift_path():
@@ -450,11 +450,10 @@ def test_the_small_sample_warning_counts_the_windows_that_are_built():
     for shift in (True, False):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(spikes(0), spikes(1), mode='estimate',
-                    processing=Processing(x='spike', x_params=p, y='spike', y_params=p),
-                    training=Training(n_epochs=1, patience=1, shift_windows=shift, batch_size=16),
-                    model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,
-                    show_progress=False)
+            nmi.mi(spikes(0), spikes(1), processing=Processing(x='spike', x_params=p, y='spike', y_params=p),
+                   training=Training(n_epochs=1, patience=1, shift_windows=shift, batch_size=16),
+                   model=Model(hidden_dim=8, embedding_dim=4, n_layers=1), n_workers=1, seed=0,
+                   show_progress=False)
         shown[shift] = [str(m.message) for m in caught if 'reach the estimator' in str(m.message)]
     assert shown[False], 'the call without shifts gives the warning'
     assert shown[True], 'the call with shifts gives it too'

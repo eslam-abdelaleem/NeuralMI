@@ -17,7 +17,7 @@ def make_call(mode='estimate', settings=None, streams=None, mode_settings=None, 
     and ``fields`` sets any field by its name."""
     entries = OrderedDict((name, {'data': None, 'processor': processor, 'params': params, 'time': None})
                           for name, (processor, params) in (streams or {}).items())
-    record = dict(mode=mode, quantity=QUANTITIES['mi'], quantity_parameters={}, quantity_named=False,
+    record = dict(mode=mode, quantity=QUANTITIES['mi'], quantity_parameters={}, quantity_named=False, several_terms=False,
                   settings=dict(settings or {}), set_by_caller=frozenset(settings or {}),
                   mode_settings=dict(mode_settings or {}), rigorous=rigorous, permutation=None, grid={},
                   streams=entries, preprocessing=None, labels={}, n_workers=1, seed=0, verbose=None,

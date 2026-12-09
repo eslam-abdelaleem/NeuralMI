@@ -17,9 +17,11 @@ from neural_mi.analysis.quantity import QUANTITIES
 
 
 def make_results(mode, rows, *, config_keys=(), axis_keys=(), details=None, units='bits',
-                 mean_cols=(), first_cols=(), row_scalars=None, rigorous=False, **params):
-    # A mode that the registry does not know gives a result that names no figure.
-    view = view_of(mode, QUANTITIES.get(params.get('quantity')), rigorous) if mode in MODES else {}
+                 mean_cols=(), first_cols=(), row_scalars=None, rigorous=False, kind=None, **params):
+    # A mode that the registry does not know gives a result that names no figure. ``kind`` names the quantity of
+    # the view. Without it the quantity of the parameters names it, as the call of a named quantity does.
+    quantity = QUANTITIES[kind] if kind else QUANTITIES.get(params.get('quantity'))
+    view = view_of(mode, quantity, rigorous) if mode in MODES else {}
     return build_results(mode, {'output_units': units, **params}, rows,
                          config_keys=config_keys, axis_keys=axis_keys, mean_cols=mean_cols,
                          first_cols=first_cols, details=details or {},
@@ -73,10 +75,11 @@ def rigorous(fits=None, gammas=range(1, 6), units='bits', seed=0):
                         row_scalars=scalars, units=units, rigorous=True)
 
 
-def difference(mode, components, mi, *, n_runs=1, units='bits', scalars=None, **params):
-    """A conditional, interaction or transfer result: component values per repeat."""
+def difference(kind, components, mi, *, n_runs=1, units='bits', scalars=None, **params):
+    """An estimate of a quantity of several terms, ``kind`` (a name of QUANTITIES), with the values of its terms
+    per repeat."""
     rows = [{'config_id': 0, 'run_id': rid, 'mi': mi, **components} for rid in range(n_runs)]
-    return make_results(mode, rows, mean_cols=tuple(components), units=units,
+    return make_results('estimate', rows, kind=kind, mean_cols=tuple(components), units=units,
                         row_scalars={0: scalars} if scalars else None, **params)
 
 

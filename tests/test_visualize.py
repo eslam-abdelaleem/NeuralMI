@@ -353,7 +353,7 @@ class TestTransferPlot:
         comps = {'i_xypast_yfuture': 0.9, 'i_ypast_yfuture': 0.34}
         if bidirectional:
             comps.update(te_yx=0.12, directionality_index=0.65)
-        return rf.difference('transfer', comps, 0.56)
+        return rf.difference('transfer_entropy', comps, 0.56)
 
     @patch('matplotlib.pyplot.show')
     def test_transfer_plot_returns_axes(self, mock_show):

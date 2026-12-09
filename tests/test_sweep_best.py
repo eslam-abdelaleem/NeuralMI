@@ -59,9 +59,9 @@ def test_a_sweep_through_run_ranks_its_configurations():
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, sweep_grid={'hidden_dim': [4, 32], 'run_id': range(2)},
-                         split=nmi.Split(mode='random'), training=nmi.Training(n_epochs=10), seed=0,
-                         show_progress=False)
+        result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 32], 'run_id': range(2)},
+                        split=nmi.Split(mode='random'), training=nmi.Training(n_epochs=10), seed=0,
+                        show_progress=False)
     best = result.best
     assert best['test_mi_mean'].iloc[0] == result.dataframe['test_mi_mean'].max()
     assert best['config_id'].iloc[0] in result.config_ids
@@ -73,6 +73,6 @@ def test_best_reads_the_top_se_of_the_call():
     x, y = nmi.generators.generate_correlated_gaussians(n_samples=600, dim=3, mi=1.0, seed=0)
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, sweep_grid={'hidden_dim': [4, 8, 32]},
-                         training=nmi.Training(n_epochs=3, top_se=0.0), show_progress=False, seed=0, verbose=False)
+        result = nmi.mi(x, y, sweep_grid={'hidden_dim': [4, 8, 32]}, training=nmi.Training(n_epochs=3, top_se=0.0),
+                        show_progress=False, seed=0, verbose=False)
     assert len(result.best) == 1

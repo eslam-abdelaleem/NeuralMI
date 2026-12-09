@@ -30,7 +30,7 @@ def streams():
     x = rng.standard_normal((n, 2)).astype(np.float32)
     w = rng.standard_normal((n, 1)).astype(np.float32)
     y = (np.roll(x, 2, axis=0) + 0.5 * w + 0.5 * rng.standard_normal((n, 2))).astype(np.float32)
-    params = dict(nmi.run(x, y, mode='conditional', conditional=nmi.Conditional(w_data=w), **_FAST)
+    params = dict(nmi.conditional_mi(x, y, given=w, **_FAST)
                   .params['base_params'])
     return x, w, y, params
 
@@ -52,8 +52,8 @@ def test_a_lag_moves_x_against_y_and_w(streams):
     x, w, y, params = streams
     lagged = _rows('lag', _plan(x, w, y, params), params, lag_range=[0, 2])
     assert [row['lag'] for row in lagged] == [0, 2]
-    by_hand = _rows('conditional', _plan(x[:-2], w[2:], y[2:], params), params)
-    as_they_are = _rows('conditional', _plan(x, w, y, params), params)
+    by_hand = _rows('estimate', _plan(x[:-2], w[2:], y[2:], params), params)
+    as_they_are = _rows('estimate', _plan(x, w, y, params), params)
     assert lagged[0]['mi_raw'] == pytest.approx(as_they_are[0]['mi_raw'], rel=1e-9)
     assert lagged[1]['mi_raw'] == pytest.approx(by_hand[0]['mi_raw'], rel=1e-9)
 
@@ -61,7 +61,7 @@ def test_a_lag_moves_x_against_y_and_w(streams):
 def test_a_pair_keeps_w_whole(streams):
     x, w, y, params = streams
     [pair] = _rows('pairwise', _plan(x, w, y, params), params, pairs=[(0, 1)])
-    [by_hand] = _rows('conditional', _plan(x[:, [0]], w, y[:, [1]], params), params)
+    [by_hand] = _rows('estimate', _plan(x[:, [0]], w, y[:, [1]], params), params)
     assert (pair['ch_x'], pair['ch_y']) == (0, 1)
     assert pair['mi_raw'] == pytest.approx(by_hand['mi_raw'], rel=1e-9)
 
@@ -87,9 +87,10 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
     fit chooses makes its number a lower bound."""
     from neural_mi.analysis.modes import networks_of
     assert networks_of('estimate', None, {'rigorous': True}) == (55, True)
-    assert networks_of('conditional', None, {'rigorous': True}) == (110, True)
+    assert networks_of('estimate', None, {'rigorous': True}, n_terms=2) == (110, True)
     assert networks_of('lag', None, {'lag_range': range(-10, 11), 'rigorous': True}) == (1155, True)
-    assert networks_of('transfer', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True}) == (24, True)
+    assert networks_of('estimate', None, {'rigorous': True, 'gamma_range': range(1, 4), 'bidirectional': True},
+                       n_terms=2) == (24, True)
     assert networks_of('estimate', {'run_id': [0, 1]}, {}, n_permutations=10) == (22, True)
     assert networks_of('pairwise', None, {}, n_pairs=6) == (6, True)
     assert networks_of('dimensionality', None, {}) == (4, False)
@@ -98,13 +99,13 @@ def test_the_number_of_networks_multiplies_every_part_of_a_call():
 def test_a_call_warns_above_warn_networks_above_and_runs():
     x = np.random.default_rng(0).standard_normal((200, 2)).astype(np.float32)
     with pytest.warns(UserWarning, match=r"This call trains 3 networks, more than warn_networks_above=2\."):
-        result = nmi.run(x, x, sweep_grid={'run_id': [0, 1, 2]}, warn_networks_above=2, **_FAST)
+        result = nmi.mi(x, x, sweep_grid={'run_id': [0, 1, 2]}, warn_networks_above=2, **_FAST)
     assert len(result.runs) == 3
 
 
 def test_warn_networks_above_is_a_positive_int():
     with pytest.raises(ValueError, match="warn_networks_above must be an int of at least 1"):
-        nmi.run(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)
+        nmi.mi(np.zeros((50, 2)), np.zeros((50, 2)), warn_networks_above=0)
 
 
 @pytest.fixture(scope='module')

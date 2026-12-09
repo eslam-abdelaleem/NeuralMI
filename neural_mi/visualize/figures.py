@@ -207,13 +207,13 @@ def _draw_directions(result: 'Results', ax, panel):
     r = row.iloc[0]
     labels, values = [quantity['symbol']], [r['mi_mean']]
     if 'te_yx_mean' in row.columns:
-        labels.append('TE(Y→X)')
+        labels.append('TE(target→source)')
         values.append(r['te_yx_mean'])
     title = quantity['title']
     if 'directionality_index_mean' in row.columns:
         di = r['directionality_index_mean']
-        verdict = ('X → Y dominates' if di > band else
-                   'Y → X dominates' if di < -band else '≈ symmetric')
+        verdict = ('source → target dominates' if di > band else
+                   'target → source dominates' if di < -band else '≈ symmetric')
         title += f'\nDirectionality index = {di:.3f}  ({verdict})'
     _bars(ax, labels, values, panel.colours, panel.units, panel.kwargs.pop('title', title))
     return ax, False

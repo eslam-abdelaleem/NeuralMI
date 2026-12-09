@@ -28,17 +28,12 @@ class TestPretrainedBackboneSpatialMismatch:
         X, Y = self._make_image_data(60, 3, 28, 28)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(
-                X, Y,
-                mode='estimate',
-                split=Split(mode='random'),
+            result = nmi.mi(
+                X, Y, split=Split(mode='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),  # avoid downloading weights
-                training=Training(n_epochs=3, patience=3, batch_size=16),
-                seed=0,
-                show_progress=False,
-            )
+                training=Training(n_epochs=3, patience=3, batch_size=16), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
                             or 'upsample' in str(w.message).lower()]
@@ -55,17 +50,12 @@ class TestPretrainedBackboneSpatialMismatch:
         X, Y = self._make_image_data(20, 3, 224, 224)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(
-                X, Y,
-                mode='estimate',
-                split=Split(mode='random'),
+            nmi.mi(
+                X, Y, split=Split(mode='random'),
                 model=Model(embedding_dim=8, hidden_dim=16, n_layers=1,
                             embedding_model='pretrained_backbone',
                             pytorch_predefined='resnet18', pretrained=False),
-                training=Training(n_epochs=2, patience=2, batch_size=8),
-                seed=0,
-                show_progress=False,
-            )
+                training=Training(n_epochs=2, patience=2, batch_size=8), seed=0, show_progress=False)
 
         spatial_warnings = [w for w in caught if 'spatial size' in str(w.message).lower()
                             or 'upsample' in str(w.message).lower()]

@@ -36,19 +36,21 @@ from neural_mi.models.factory import build_critic
 MODEL_EXTENSION = '.pt'
 
 
-def resolve_model_path(path: Optional[str], mode: str) -> Optional[str]:
+def resolve_model_path(path: Optional[str], name: str) -> Optional[str]:
     """The file stem a call saves its networks under.
 
     A directory (an existing one, or a path ending in a separator) becomes
-    ``<dir>/neuralmi_<mode>_<timestamp>.pt``, numbered when that stem is taken.
-    A file name is used as given, with ``.pt`` added when it has no extension.
+    ``<dir>/neuralmi_<name>_<timestamp>.pt``, numbered when that stem is taken.
+    ``name`` is the quantity of the call, or the mode of a call that names no
+    quantity. A file name is used as given, with ``.pt`` added when it has no
+    extension.
     """
     if not path:
         return None
     path = os.fspath(path)
     if os.path.isdir(path) or path.endswith(('/', os.sep)):
         os.makedirs(path, exist_ok=True)
-        stem = f"neuralmi_{mode}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        stem = f"neuralmi_{name}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
         taken = {f.split('.')[0] for f in os.listdir(path)}
         base, n = stem, 1
         while any(t == base or t.startswith(base + '_') for t in taken):

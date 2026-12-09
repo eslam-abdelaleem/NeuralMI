@@ -22,23 +22,20 @@ class TestAMP:
     def test_use_amp_auto_cpu_completes(self):
         """use_amp='auto' on CPU runs without error and returns a finite MI."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate',
-                    model=_MODEL, training=_training(use_amp='auto'), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp='auto'), n_workers=1)
         assert r.mi_estimate is not None
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_false_completes(self):
         """use_amp=False runs without error on CPU."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate',
-                    model=_MODEL, training=_training(use_amp=False), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp=False), n_workers=1)
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_true_cpu_no_crash(self):
         """use_amp=True on CPU must not raise (AMP silently no-ops on CPU)."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate',
-                    model=_MODEL, training=_training(use_amp=True), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(use_amp=True), n_workers=1)
         assert r.mi_estimate is not None
 
     def test_use_amp_in_base_params_schema(self):
@@ -56,15 +53,15 @@ class TestAMP:
     def test_use_amp_via_training_dict(self):
         """use_amp can also be set via a plain training dict without error."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate', model=_MODEL,
-                    training=nmi.Training(n_epochs=3, batch_size=64, use_amp=False), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=nmi.Training(n_epochs=3, batch_size=64, use_amp=False),
+                   n_workers=1)
         assert np.isfinite(r.mi_estimate)
 
     def test_use_amp_sweep_mode(self):
         """use_amp='auto' works with a grid."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, sweep_grid={'embedding_dim': [4, 8]},
-                    model=_MODEL, training=_training(use_amp='auto'), n_workers=1)
+        r = nmi.mi(x, y, sweep_grid={'embedding_dim': [4, 8]}, model=_MODEL, training=_training(use_amp='auto'),
+                   n_workers=1)
         assert r.dataframe is not None
 
 
@@ -74,8 +71,7 @@ class TestNamedVariables:
     def test_no_names_leaves_params_clean(self):
         """Omitting names does not add spurious keys to result.params."""
         x, y = nmi.generators.generate_correlated_gaussians(N, dim=2, mi=0.5)
-        r = nmi.run(x, y, mode='estimate',
-                    model=_MODEL, training=_training(), n_workers=1)
+        r = nmi.mi(x, y, model=_MODEL, training=_training(), n_workers=1)
         assert 'channel_names_x' not in r.params
 
     def test_channel_names_x_in_pairwise_details_self(self):

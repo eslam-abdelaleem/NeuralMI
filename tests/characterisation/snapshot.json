@@ -165,7 +165,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.4413480233311728
@@ -319,7 +319,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -595,7 +595,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -7912,7 +7912,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "interaction",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      29.33898305084746
@@ -8030,7 +8030,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.1578290966754905
@@ -8234,7 +8234,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.5795362265824022
@@ -11062,7 +11062,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      7.363636363636364
@@ -11472,7 +11472,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0116166505324298
@@ -11700,7 +11700,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0239726027397258
@@ -12141,7 +12141,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "interaction",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      29.33898305084746
@@ -12267,7 +12267,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "conditional",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0622137207192548
@@ -12860,7 +12860,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -13014,7 +13014,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0
@@ -16699,7 +16699,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      1.0
@@ -17021,7 +17021,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.amplification_factor": [
      3.0
@@ -17208,7 +17208,7 @@
     ]
    },
    "embeddings": {},
-   "mode": "transfer",
+   "mode": "estimate",
    "tables": {
     "dataframe.config_id": [
      0

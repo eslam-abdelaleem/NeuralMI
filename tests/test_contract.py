@@ -1,9 +1,10 @@
 # tests/test_contract.py
-"""Every mode returns the same result shape, or refuses clearly.
+"""Every analysis returns the same result shape, or refuses clearly.
 
-Each mode is run with no grid, with repeats, with a configuration grid, with
-both, with a processor parameter in the grid, and (where the mode has one)
-with rigorous=True. A call either returns a Results that follows the contract
+Each analysis is run with no grid, with repeats, with a configuration grid, with
+both, with a processor parameter in the grid, and (where the analysis has one)
+with rigorous=True. The analyses are the modes of run() and the functions of
+the three quantities of several terms. A call either returns a Results that follows the contract
 in archive/specs/results_contract.md, or raises a ValueError that says why.
 Nothing is dropped or averaged silently.
 """
@@ -40,9 +41,9 @@ def _mode_kwargs(mode, w, rigorous=False):
         'estimate': {},
         'lag': {'lag': nmi.Lag(lag_range=[0, 1])},
         'precision': {'precision': nmi.Precision(tau_grid=[0.0, 0.5])},
-        'conditional': {'conditional': nmi.Conditional(w_data=w)},
-        'interaction': {'interaction': nmi.Interaction(w_data=w)},
-        'transfer': {'transfer': nmi.Transfer(history_window=2)},
+        'conditional': {},
+        'interaction': {},
+        'transfer': {},
         'pairwise': {},
         'dimensionality': {'dimensionality': nmi.Dimensionality(n_restarts=2, reference_dim=4,
                                                                 embedding_dims=[1, 2])},
@@ -56,7 +57,20 @@ GRIDS = {
     'both': {'embedding_dim': [4, 8], 'run_id': [0, 1]},
     'processor': {'window_size': [1, 2]},
 }
-MODES = list(DECLARED)
+# The quantities of several terms. Each is a function of its own beside the modes of run().
+FUNCTIONS = {
+    'conditional': lambda x, y, w, **kw: nmi.conditional_mi(x, y, given=w, **kw),
+    'interaction': lambda x, y, w, **kw: nmi.interaction_information(x, y, w, **kw),
+    'transfer': lambda x, y, w, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
+}
+MODES = list(DECLARED) + list(FUNCTIONS)
+
+
+def _call(mode, x, y, w, **kwargs):
+    """A call of the analysis ``mode``: the function of a quantity of several terms, or run() with the mode."""
+    if mode in FUNCTIONS:
+        return FUNCTIONS[mode](x, y, w, **kwargs)
+    return nmi.run(x, y, mode=mode, **kwargs)
 # Combinations that must refuse, with the message that says why.
 REFUSED = {
     ('dimensionality', 'repeats'): "n_restarts",
@@ -93,7 +107,7 @@ def _run(mode, grid_name, rigorous=False):
     x_arg = x[:, :1] if mode == 'pairwise' else x
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        return nmi.run(x_arg, y_arg, mode=mode, **kwargs)
+        return _call(mode, x_arg, y_arg, w, **kwargs)
 
 
 def _check(result, mode, grid_name):
@@ -206,15 +220,15 @@ def test_a_processor_grid_windows_each_setting(mode, rigorous):
 def test_a_processor_key_without_a_processor_is_refused():
     x, y, _ = _data()
     with pytest.raises(ValueError, match="No stream in this call has a processor"):
-        nmi.run(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
+        nmi.mi(x, y, sweep_grid={'window_size': [1, 2]}, **_COMMON)
 
 
 def test_rigorous_difference_quantities_refuse_embeddings():
     x, y, w = _data()
     for mode, rigorous in (('conditional', False), ('estimate', True)):
         with pytest.raises(ValueError, match="not available"):
-            nmi.run(x, y, mode=mode, output=nmi.Output(return_embeddings=True),
-                    **_COMMON, **_mode_kwargs(mode, w, rigorous))
+            _call(mode, x, y, w, output=nmi.Output(return_embeddings=True),
+                  **_COMMON, **_mode_kwargs(mode, w, rigorous))
 
 
 @pytest.mark.parametrize('mode, grid', [('estimate', None), ('estimate', {'run_id': [0, 1]}), ('lag', None),
@@ -245,27 +259,26 @@ def test_lag_keeps_embeddings_per_lag_and_repeat():
 def test_n_workers_on_a_single_network_warns():
     x, y, _ = _data()
     with pytest.warns(UserWarning, match="n_workers=2 has no effect"):
-        nmi.run(x, y, mode='estimate', **dict(_COMMON, n_workers=2))
+        nmi.mi(x, y, **dict(_COMMON, n_workers=2))
 
 
 @pytest.mark.parametrize('grid, mode, extra, error, match', [
     ({'banana': [1, 2]}, 'estimate', {}, TypeError, "takes no key `banana`. No other part of the library has it"),
     ({'mode': ['random']}, 'estimate', {}, TypeError, "In a grid it is the key `split_mode`"),
-    ({'history_window': [1, 3]}, 'transfer', {'transfer': nmi.Transfer(history_window=1)}, ValueError,
-     "mode='transfer' reads"),
+    ({'history_window': [1, 3]}, 'transfer', {}, ValueError,
+     "transfer_entropy\\(\\) takes 'history_window' as its own argument"),
     ({'n_splits': [2, 3]}, 'dimensionality', {}, ValueError, "mode='dimensionality' reads"),
     ({'output_units': ['nats']}, 'estimate', {}, ValueError, "units of the whole result"),
 ])
 def test_a_grid_key_that_changes_nothing_is_refused(grid, mode, extra, error, match):
-    x, y, _ = _data()
+    x, y, w = _data()
     with pytest.raises(error, match=match):
-        nmi.run(x, y, mode=mode, sweep_grid=grid, **_COMMON, **extra)
+        _call(mode, x, y, w, sweep_grid=grid, **_COMMON, **extra)
 
 
 def test_renamed_config_fields_are_swept_under_their_schema_names():
     x, y, _ = _data()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.run(x, y, sweep_grid={'split_mode': ['blocked', 'random']},
-                         **{**_COMMON, 'split': None})
+        result = nmi.mi(x, y, sweep_grid={'split_mode': ['blocked', 'random']}, **{**_COMMON, 'split': None})
     assert result.dataframe['split_mode'].tolist() == ['blocked', 'random']

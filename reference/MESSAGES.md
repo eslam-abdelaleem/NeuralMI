@@ -29,6 +29,7 @@ the end, under [Informational messages](#informational-messages).
 - [Settings that had no effect](#settings-that-had-no-effect)
 - [Performance](#performance)
 - [Other](#other)
+- [A name that a place does not have](#a-name-that-a-place-does-not-have)
 - [Informational messages](#informational-messages)
 
 ---
@@ -691,8 +692,8 @@ so the run did something other than what was asked.
 **`Mode config(s) ... were provided for a call with mode='...'`**
 Only the config of the active mode is used.
 
-**`w_data was provided but ... does not use it`**
-The quantity of the call has one term and reads no third variable. A quantity of several terms reads one: conditional MI, interaction information and transfer entropy.
+**`A third stream W was given, but ... does not read it. A quantity of several terms, such as conditional MI, reads it.`**
+The quantity of the call has one term and reads no third stream. A quantity of several terms reads one: conditional MI, interaction information and conditional transfer entropy.
 
 **`... is a list, so ... one hidden layer for each of its widths and ... not read ...`**
 A network that takes a list of widths has one hidden layer for each width, so it does not read its
@@ -856,6 +857,18 @@ layers. Accept `bias` in its `__init__` and pass it to the layers.
 
 **`FFMpeg was not found and the animation is written with PillowWriter as a GIF`**
 Install ffmpeg to write MP4.
+
+---
+
+## A name that a place does not have
+
+A call that writes a name in a place that does not have it stops with a `TypeError`. The place can be an argument of a function, a setting of a group or of a step, a setting of a stream, an option of an estimator or a key of a sweep grid. One rule writes the message for every such place (`neural_mi/places.py`). The message says where the library has the name, with the form to write:
+
+```
+mi() takes no `embedding_dim`. It is a setting of nmi.Model(), as in model=nmi.Model(embedding_dim=...).
+```
+
+A quantity of several terms is a function of its own, and the message names it, as in "mi() takes no `given`. nmi.conditional_mi() is the same quantity with `given`." When no place has the name, the message names the closest name of the library, as in "Did you mean `embedding_dim`?". Without a close name, it says that no part of the library has the name and where the names of the place are listed.
 
 ---
 

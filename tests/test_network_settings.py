@@ -150,8 +150,8 @@ class TestASettingNoNetworkReadsWarns:
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            nmi.run(x, y, model=nmi.Model(**{'hidden_dim': 8, 'embedding_dim': 4, **model}),
-                    training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
+            nmi.mi(x, y, model=nmi.Model(**{'hidden_dim': 8, 'embedding_dim': 4, **model}),
+                   training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
         return [str(w.message) for w in caught if 'no effect' in str(w.message)]
 
     def test_spectral_norm_on_a_recurrent_separable_critic(self):
@@ -240,9 +240,9 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         from neural_mi.validation import _unread_settings
         params = _params(n_layers=0, difference_term=True, dropout=0.3)
         assert _modules(build_critic('separable', params).embedding_net_x.head, nn.Dropout)
-        assert _unread_settings('conditional', nmi.Model(n_layers=0, dropout=0.3), None) == []
-        named = [names for names, _ in _unread_settings('conditional', nmi.Model(n_layers=0, linear_path=False),
-                                                         None)]
+        assert _unread_settings('estimate', nmi.Model(n_layers=0, dropout=0.3), None, several_terms=True) == []
+        named = [names for names, _ in _unread_settings('estimate', nmi.Model(n_layers=0, linear_path=False),
+                                                         None, several_terms=True)]
         assert named == [['linear_path']]
 
     def test_a_grid_over_a_setting_that_the_linear_encoder_does_not_read_is_refused(self):
@@ -251,11 +251,11 @@ class TestAnMLPWithoutAHiddenLayerReadsOnlyTheBias:
         y = (x + rng.standard_normal(x.shape)).astype(np.float32)
         quick = dict(training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0)
         with pytest.raises(ValueError, match="sweep_grid varies 'dropout', which nothing in this call reads"):
-            nmi.run(x, y, model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
+            nmi.mi(x, y, model=nmi.Model(n_layers=0), sweep_grid={'dropout': [0.1, 0.3]}, **quick)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            result = nmi.run(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
-                             sweep_grid={'dropout': [0.1, 0.3], 'n_layers': [0, 1]}, **quick)
+            result = nmi.mi(x, y, model=nmi.Model(hidden_dim=8, embedding_dim=4),
+                            sweep_grid={'dropout': [0.1, 0.3], 'n_layers': [0, 1]}, **quick)
         assert len(result.dataframe) == 4
 
 
@@ -276,7 +276,7 @@ class TestADepthOfZeroForYIsAValue:
     def test_a_negative_depth_is_refused(self):
         x = np.zeros((50, 2), dtype=np.float32)
         with pytest.raises(ValueError, match="'n_layers_y' must be >= 0"):
-            nmi.run(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(n_epochs=1), show_progress=False)
+            nmi.mi(x, x, model=nmi.Model(n_layers_y=-1), training=nmi.Training(n_epochs=1), show_progress=False)
 
     def test_an_encoder_that_cannot_be_linear_names_the_settings_of_its_side(self):
         with pytest.raises(ValueError, match="n_layers_y=0 builds a linear encoder.*embedding_model_y='gru'"):
@@ -369,8 +369,8 @@ class TestAnEmptyListOfWidthsIsNoHiddenLayer:
         fixed = dict(training=nmi.Training(n_epochs=2), seed=0, show_progress=False)
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            by_list = nmi.run(x, y, model=nmi.Model(hidden_dim=[]), **fixed)
-            by_depth = nmi.run(x, y, model=nmi.Model(n_layers=0), **fixed)
+            by_list = nmi.mi(x, y, model=nmi.Model(hidden_dim=[]), **fixed)
+            by_depth = nmi.mi(x, y, model=nmi.Model(n_layers=0), **fixed)
         assert by_list.mi_estimate == by_depth.mi_estimate
 
     def test_the_note_on_a_large_first_layer_counts_the_only_layer(self, caplog):
@@ -393,9 +393,8 @@ class TestADepthBesideAListOfWidthsWarns:
         sweep = dict(sweep_grid=grid) if grid else {}
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            result = nmi.run(x, y, model=nmi.Model(**{'embedding_dim': 4, **model}),
-                             training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0,
-                             **sweep)
+            result = nmi.mi(x, y, model=nmi.Model(**{'embedding_dim': 4, **model}),
+                            training=nmi.Training(n_epochs=1, batch_size=64), show_progress=False, seed=0, **sweep)
         return result, [str(w.message) for w in caught if 'is a list, so' in str(w.message)]
 
     @staticmethod

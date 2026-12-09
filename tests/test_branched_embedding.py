@@ -11,7 +11,7 @@ import torch
 
 import neural_mi as nmi
 from neural_mi import Rigorous
-from neural_mi import Model, Training, Conditional
+from neural_mi import Model, Training
 from neural_mi.analysis import task as task_module
 from neural_mi.models.embeddings import BranchedEmbedding, GRU, InputScaling, MLP
 
@@ -156,12 +156,12 @@ class TestEveryTermOfADifference:
 
     def test_conditional(self, encoders):
         x, y, w = _data()
-        nmi.run(x, y, mode='conditional', conditional=Conditional(w_data=w), **_FAST)
+        nmi.conditional_mi(x, y, given=w, **_FAST)
         assert self._terms(encoders)[2][2] == (3, 2)               # (X, W)
 
     def test_interaction(self, encoders):
         x, y, w = _data()
-        nmi.run(x, y, mode='interaction', interaction=nmi.Interaction(w_data=w), **_FAST)
+        nmi.interaction_information(x, y, w, **_FAST)
         assert self._terms(encoders)[2][2] == (2, 3)               # (W, X): the conditioning set is X
         assert {len(b) for _, b, _ in encoders} == {1, 2}
 
@@ -173,7 +173,7 @@ class TestEveryTermOfADifference:
 
     def test_a_single_mi_is_not_branched(self, encoders):
         x, y, _ = _data()
-        nmi.run(x, y, mode='estimate', **_FAST)
+        nmi.mi(x, y, **_FAST)
         assert all(cls is MLP for cls, _, _ in encoders)
 
     def test_shared_encoder_is_refused(self):
@@ -192,25 +192,22 @@ class TestPairOfDifferentLengths:
 
     def test_a_pair_of_different_lengths_runs(self):
         a, c, y = self._mismatched_data()
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),
-                    model=_DB_MODEL, training=_TRAINING, show_progress=False, seed=0)
+        r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
         assert 'mi_xw_y' in _components(r) and 'mi_w_y' in _components(r)
 
     @pytest.mark.slow
     def test_n_workers_2(self):
         a, c, y = self._mismatched_data()
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),
-                    model=_DB_MODEL, training=_TRAINING, n_workers=2, show_progress=False,
-                    sweep_grid={'run_id': [0, 1]}, seed=0)
+        r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, n_workers=2,
+                               show_progress=False, sweep_grid={'run_id': [0, 1]}, seed=0)
         assert np.isfinite(r.mi_estimate)
 
     def test_rigorous_end_to_end(self):
         np.random.seed(0)
         a, c, y = self._mismatched_data()
-        r = nmi.run(a, y, mode='conditional',
-                    conditional=Conditional(w_data=c), rigorous=Rigorous(gamma_range=range(1, 4)),
-                    model=_DB_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.conditional_mi(a, y, given=c, rigorous=Rigorous(gamma_range=range(1, 4)), model=_DB_MODEL,
+                               training=_TRAINING, show_progress=False)
         fit = r.runs.iloc[0]
         # A ladder left with fewer than two values of gamma that produced a value
         # cannot be extrapolated and reports an unreliable NaN.
@@ -221,21 +218,20 @@ class TestPairOfDifferentLengths:
 
     def test_a_permutation_null_moves_x_of_the_pair(self):
         a, c, y = self._mismatched_data(N=300)
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c), model=_DB_MODEL,
-                    training=_TRAINING, show_progress=False, seed=0,
-                    permutation=nmi.Permutation(n_permutations=2))
+        r = nmi.conditional_mi(a, y, given=c, model=_DB_MODEL, training=_TRAINING, show_progress=False, seed=0,
+                               permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
 
     @pytest.mark.parametrize('extra', [{'use_decoder': True}, {'use_variational': True}],
                              ids=['decoder', 'variational'])
     def test_every_stage_takes_the_pair(self, extra):
         a, c, y = self._mismatched_data(N=200)
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),
-                    model=Model(embedding_model='gru', embedding_dim=8, hidden_dim=16, n_layers=1, **extra),
-                    training=Training(n_epochs=2, patience=1,
+        r = nmi.conditional_mi(a, y, given=c,
+                               model=Model(embedding_model='gru', embedding_dim=8, hidden_dim=16, n_layers=1, **extra),
+                               training=Training(n_epochs=2, patience=1,
                                       augmentation_params={'gaussian_noise': {'std': 0.1},
                                                            'intensity_scale': {}}),
-                    show_progress=False, seed=0)
+                               show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 
     def test_a_named_quantity_runs_its_permutation_null(self):
@@ -248,9 +244,9 @@ class TestPairOfDifferentLengths:
 
     def test_the_concat_critic_takes_the_pair(self):
         a, c, y = self._mismatched_data(N=200)
-        r = nmi.run(a, y, mode='conditional', conditional=Conditional(w_data=c),
-                    model=Model(critic_type='concat', hidden_dim=16, n_layers=1, input_scaling='auto'),
-                    training=Training(n_epochs=2, patience=1), show_progress=False, seed=0)
+        r = nmi.conditional_mi(a, y, given=c,
+                               model=Model(critic_type='concat', hidden_dim=16, n_layers=1, input_scaling='auto'),
+                               training=Training(n_epochs=2, patience=1), show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 
 
@@ -368,14 +364,10 @@ class TestPairUnderShiftWindows:
                                     y='continuous', y_params={'window_size': 20, 'step_size': 20})
         with pytest.raises(ValueError, match=f"Stream 'w' asks for {key}=.* The streams of one quantity "
                                              f"share one grid"):
-            nmi.run(
-                x, y, mode='conditional',
-                conditional=Conditional(w_data=c),
-                processing=dataclasses.replace(processing, w='continuous', w_params=w_params),
-                model=_DB_MODEL,
-                training=Training(n_epochs=2, patience=1, shift_windows=True),
-                n_workers=1, show_progress=False, seed=0,
-            )
+            nmi.conditional_mi(
+                x, y, given=c, processing=dataclasses.replace(processing, w='continuous', w_params=w_params),
+                model=_DB_MODEL, training=Training(n_epochs=2, patience=1, shift_windows=True), n_workers=1,
+                show_progress=False, seed=0)
 
     def test_c_equal_to_x_gives_near_zero_cmi_under_shift(self):
         """C as an exact copy of X carries no information beyond X, so
@@ -390,14 +382,11 @@ class TestPairUnderShiftWindows:
         c = x.copy()  # an exact copy of X: no information beyond X
         processing = nmi.Processing(x='continuous', x_params={'window_size': window_size, 'step_size': window_size},
                                     y='continuous', y_params={'window_size': window_size, 'step_size': window_size})
-        results = nmi.run(
-            x, y, mode='conditional',
-            conditional=Conditional(w_data=c),
+        results = nmi.conditional_mi(
+            x, y, given=c,
             processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': window_size, 'step_size': window_size}),
-            model=_DB_MODEL,
-            training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True),
-            n_workers=1, show_progress=False, seed=0,
-        )
+            model=_DB_MODEL, training=Training(n_epochs=15, patience=5, batch_size=32, shift_windows=True),
+            n_workers=1, show_progress=False, seed=0)
         details = _components(results)
         assert np.isfinite(details['mi_xw_y']) and np.isfinite(details['mi_w_y'])
         assert abs(details['mi_xw_y'] - details['mi_w_y']) < 0.3, (
@@ -419,12 +408,9 @@ class TestPairUnderShiftWindows:
         y = np.random.randn(T, 2).astype('float32')
         processing = nmi.Processing(x='continuous', x_params={'window_size': 20, 'step_size': 20},
                                     y='continuous', y_params={'window_size': 20, 'step_size': 20})
-        result = nmi.run(
-            x, y, mode='conditional',
-            conditional=Conditional(w_data=c), rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
+        result = nmi.conditional_mi(
+            x, y, given=c, rigorous=Rigorous(gamma_range=range(1, 4), min_gamma_points=2),
             processing=dataclasses.replace(processing, w='continuous', w_params={'window_size': 20, 'step_size': 20}),
-            model=_DB_MODEL,
-            training=Training(n_epochs=1, patience=1, shift_windows=True, min_reliable_samples=1),
-            n_workers=1, show_progress=False, seed=0,
-        )
+            model=_DB_MODEL, training=Training(n_epochs=1, patience=1, shift_windows=True, min_reliable_samples=1),
+            n_workers=1, show_progress=False, seed=0)
         assert result.details[0]['trainings'].shape[0] == 6

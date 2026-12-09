@@ -75,9 +75,8 @@ from neural_mi import Split
 x, y = nmi.generators.generate_correlated_gaussians(
     n_samples=2000, dim=5, mi=2.0, seed=0)
 
-result = nmi.run(
+result = nmi.mi(
     x, y,
-    mode='estimate',
     split=Split(mode='random'),   # for independent samples
     seed=0,
 )

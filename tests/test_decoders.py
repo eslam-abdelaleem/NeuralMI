@@ -84,9 +84,9 @@ def test_a_critic_without_an_embedding_of_each_side_refuses_a_decoder():
     rng = np.random.default_rng(0)
     x = rng.standard_normal((200, 3)).astype(np.float32)
     with pytest.raises(ValueError, match="needs the critic's embedding of each side"):
-        nmi.run(x, x + rng.standard_normal((200, 3)).astype(np.float32),
-                model=Model(critic_type='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
-                training=Training(n_epochs=1, batch_size=32), show_progress=False, seed=0)
+        nmi.mi(x, x + rng.standard_normal((200, 3)).astype(np.float32),
+               model=Model(critic_type='concat', use_decoder=True, embedding_dim=4, hidden_dim=8),
+               training=Training(n_epochs=1, batch_size=32), show_progress=False, seed=0)
 
 
 class TestUseDecoderEndToEnd:
@@ -97,13 +97,11 @@ class TestUseDecoderEndToEnd:
         # Pre-processed 3D data: (n_samples, n_channels, window_size).
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         y = rng.standard_normal((80, 1, 10)).astype('float32')
-        res = nmi.run(
-            x, y, mode='estimate',
+        res = nmi.mi(
+            x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16),
-            show_progress=False, seed=0,
-        )
+            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
     def test_cnn2d_embedding_use_decoder_trains_without_crashing(self):
@@ -111,13 +109,11 @@ class TestUseDecoderEndToEnd:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 8, 8)).astype('float32')
         y = rng.standard_normal((80, 1, 8, 8)).astype('float32')
-        res = nmi.run(
-            x, y, mode='estimate',
+        res = nmi.mi(
+            x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn2d', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16),
-            show_progress=False, seed=0,
-        )
+            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
     def test_cnn2d_embedding_use_decoder_asymmetric_xy_shapes(self):
@@ -125,13 +121,11 @@ class TestUseDecoderEndToEnd:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 8, 8)).astype('float32')
         y = rng.standard_normal((80, 2, 6, 6)).astype('float32')
-        res = nmi.run(
-            x, y, mode='estimate',
+        res = nmi.mi(
+            x, y,
             model=Model(embedding_dim=4, hidden_dim=8, n_layers=1,
                        embedding_model='cnn2d', use_decoder=True),
-            training=Training(n_epochs=1, batch_size=16),
-            show_progress=False, seed=0,
-        )
+            training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
         assert np.isfinite(res.mi_estimate)
 
 
@@ -155,15 +149,14 @@ class TestBottleneckWeighting:
         rng = np.random.default_rng(0)
         x = rng.normal(size=(256, 2, 8)).astype(np.float32)
         y = rng.normal(size=(256, 2, 8)).astype(np.float32)
-        result = nmi.run(
-            x, y, mode='estimate',
+        result = nmi.mi(
+            x, y,
             model=Model(embedding_model='mlp', hidden_dim=8, embedding_dim=4,
                         n_layers=1, use_decoder=True, decoder_lambda=lam,
                         use_variational=variational, beta=beta, **model_kw),
             training=Training(n_epochs=1, batch_size=128, patience=100,
                               learning_rate=0.0),
-            verbose=False, show_progress=False,
-        )
+            verbose=False, show_progress=False)
         return result.get('decoder_recon_loss')
 
     def test_beta_scales_the_reconstruction_term(self):
@@ -212,8 +205,8 @@ class TestDecoderOfEachSide:
         y = rng.standard_normal((80, 1, 10)).astype('float32')
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            nmi.run(x, y, mode='estimate', model=Model(embedding_dim=4, use_decoder=True, **model_kwargs),
-                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+            nmi.mi(x, y, model=Model(embedding_dim=4, use_decoder=True, **model_kwargs),
+                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
         return calls
 
     def test_y_decoder_follows_the_y_settings(self, monkeypatch):
@@ -240,10 +233,10 @@ class TestDecoderOfEachSide:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class MyEncoder'"):
-            nmi.run(x, x + 0.1, mode='estimate',
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
+            nmi.mi(x, x + 0.1,
+                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=MyEncoder,
                                 use_decoder=True),
-                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
 
     def test_a_custom_encoder_named_like_a_built_in_still_gets_the_mlp_warning(self):
         from neural_mi.models.embeddings import MLP
@@ -254,10 +247,10 @@ class TestDecoderOfEachSide:
         rng = np.random.default_rng(0)
         x = rng.standard_normal((80, 1, 10)).astype('float32')
         with pytest.warns(UserWarning, match="No dedicated decoder exists for embedding_model='custom class GRU'"):
-            nmi.run(x, x + 0.1, mode='estimate',
-                    model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
+            nmi.mi(x, x + 0.1,
+                   model=Model(embedding_dim=4, hidden_dim=8, n_layers=1, custom_embedding_cls=GRU,
                                 use_decoder=True),
-                    training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
+                   training=Training(n_epochs=1, batch_size=16), show_progress=False, seed=0)
 
 
 class TestTransformerDecoderHeads:
