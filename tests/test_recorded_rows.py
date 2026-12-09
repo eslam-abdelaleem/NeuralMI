@@ -136,7 +136,7 @@ def test_a_row_that_a_time_filter_computes_from_a_missing_row_is_missing():
     marks[100:110] = True
     x[marks] = np.nan
     out = apply_preprocessing({'x': x}, {'x': 'continuous'}, nmi.Preprocessing(time_transform=nmi.preprocessing.ARWhitening(2),
-                                                                                channel_transform='zscore'),
+                                                                                channel_transform='std'),
                               quantity='q', rate=True, missing={'x': marks})
     after = missing_after({'x': x}, out, {'x': marks})['x']
     np.testing.assert_array_equal(np.flatnonzero(after), np.arange(100, 112))

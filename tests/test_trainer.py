@@ -373,7 +373,7 @@ class TestTheDefaultStoppingRule:
         rising = 0.01 * np.arange(1, n + 1) + 0.001 * np.random.default_rng(0).standard_normal(n)
         trained, messages = self._epochs_trained(rising, dummy_data, dummy_model, monkeypatch)
         assert trained == n
-        assert any('still rising' in m for m in messages)
+        assert any('still_rising' in m for m in messages)
 
 
 class TestSelectTrainEvalIndices:

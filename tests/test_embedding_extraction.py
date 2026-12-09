@@ -53,6 +53,23 @@ def test_return_embeddings_shapes(simple_data):
     assert zy.shape[1] == _BASE['embedding_dim']
 
 
+def test_whitening_none_leaves_the_embeddings_as_they_are(simple_data):
+    """embedding_whitening_method='none' takes the rotation from the cross-covariance of the embeddings as they
+    are. Its singular values are those of that matrix, and the default 'std' gives others for the same network."""
+    x, y = simple_data
+
+    def rotation(method):
+        output = Output(return_embeddings=True, return_rotated_embeddings=True, embedding_whitening_method=method)
+        results = nmi.mi(x, y, model=_MODEL, training=_TRAINING, output=output, seed=0, n_workers=1)
+        zx, zy = (np.asarray(results.get(f'embeddings_{side}'), dtype=np.float64) for side in 'xy')
+        return results.get('embeddings_rotation_singular_values'), zx - zx.mean(axis=0), zy - zy.mean(axis=0)
+
+    singular, zx, zy = rotation('none')
+    expected = np.linalg.svd(zx.T @ zy / (len(zx) - 1), compute_uv=False)
+    np.testing.assert_allclose(singular, expected, rtol=1e-6)
+    assert not np.allclose(rotation('std')[0], singular)
+
+
 def test_return_embeddings_false_no_keys(simple_data):
     """return_embeddings=False (default) must NOT add embeddings to details."""
     x, y = simple_data

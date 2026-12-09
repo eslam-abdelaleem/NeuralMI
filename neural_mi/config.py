@@ -104,7 +104,7 @@ class Model:
     dropout: Optional[float] = None
     norm_layer: Optional[str] = None               # 'auto'|'layer'|'batch'|'none'; 'auto' = layer for hybrid in dimensionality()
     use_spectral_norm: Optional[bool] = None
-    use_input_scaling: Optional[str] = None            # 'auto' (each stream as its kind asks) | 'none'
+    use_input_scaling: Optional[bool] = None           # True (each stream as its kind asks) | False
     use_zero_start: Optional[bool] = None              # every score starts at exactly zero; default True
     use_linear_path: Optional[bool] = None             # MLP encoders: a linear path from input to embedding; default True
     activation: Optional[str] = None               # every rectified hidden layer; default 'leaky_relu'
@@ -237,7 +237,7 @@ class Output:
     return_embeddings: Optional[bool] = None
     track_embeddings: Optional[Union[bool, float, int, str]] = None
     return_rotated_embeddings: Optional[bool] = None
-    embedding_whitening_method: Optional[str] = None  # 'std'|'zca'|None, for spectra and rotations
+    embedding_whitening_method: Optional[str] = None  # 'std' | 'zca' | 'none', for spectra and rotations
     rotate_each_epoch: Optional[bool] = None
     return_rotation_matrices: Optional[bool] = None
     track_train_mi: Optional[Union[bool, float, int, str]] = None   # True | 'full' | 1.0 | frac | count
@@ -253,7 +253,7 @@ class Output:
 class Preprocessing:
     """Transforms of each continuous stream before rows are built from it, made only when asked.
 
-    ``channel_transform`` acts across a stream's channels: ``'zscore'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
+    ``channel_transform`` acts across a stream's channels: ``'std'``, ``'zca'``, ``'pca'`` or ``'copula'``, each
     leaving every quantity unchanged. ``time_transform`` acts along each channel: ``'ar'`` filters it by its own
     autoregressive fit, which leaves the rate quantities unchanged in the limit of long windows and changes the
     others. Either also takes a transform object (:mod:`neural_mi.preprocessing`), such as ``PCA(n_components=8)``
@@ -296,7 +296,7 @@ class Rigorous:
     warn_residual_above: Optional[float] = None
     warn_leverage_above: Optional[float] = None
     max_failed_fraction: Optional[float] = None
-    chunk_method: Optional[bool] = None
+    chunk_method: Optional[str] = None
     # The rows of a chunk below which the ladder warns. None derives the line from the batch and the split.
     warn_chunk_rows_below: Optional[int] = None
 

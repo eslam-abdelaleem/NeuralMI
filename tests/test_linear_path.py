@@ -18,7 +18,7 @@ from neural_mi.models.factory import build_critic
 def _params(**overrides):
     params = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
     params.update(input_dim_x=15, input_dim_y=15, n_channels_x=3, n_channels_y=3, hidden_dim=16, embedding_dim=8,
-                  use_input_scaling='none')
+                  use_input_scaling=False)
     params.update(overrides)
     return params
 

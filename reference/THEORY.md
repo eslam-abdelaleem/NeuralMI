@@ -254,7 +254,7 @@ held-out rows these epochs are indistinguishable, so the band shows how
 precisely those rows determine the estimate. The library evaluates the training
 value at the first and the last epoch of the band on the same rows. `band_low`
 and `band_high` keep the lower and the higher of these two values. The curve is
-diagnosed `'flat top'` when they differ by more than `flat_top_change_fraction` of the
+diagnosed `'flat_top'` when they differ by more than `flat_top_change_fraction` of the
 estimate. `band_within_se` and `flat_top_change_fraction` are settings of `Training(...)`.
 
 The held-out curve plays the part that the choice of a bandwidth plays in kernel density estimation. The critic can fit ever finer structure in the training rows, while the held-out rows set the scale of structure that the data support. The MI is a property of the dataset. Once the held-out curve has fixed the epoch, the library therefore evaluates the MI on the training rows, because they are the larger sample ([Abdelaleem et al., 2025a](https://arxiv.org/abs/2506.00330)). Evaluating on more rows also raises the $\log N$ ceiling of the estimate and lowers its variance. The rigorous correction (`rigorous=True`) extrapolates the same training values, so every mode reports the same kind of number.

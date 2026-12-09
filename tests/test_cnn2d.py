@@ -303,17 +303,17 @@ class TestSpatialSplits:
 
     def test_col_interleaved_interleaves_columns(self):
         x = self._4d()
-        [(a, b, _)] = self._split(x, 'col_interleaved')
+        [(a, b, _)] = self._split(x, 'column_interleaved')
         assert torch.equal(a, x[:, :, :, 0::2]) and torch.equal(b, x[:, :, :, 1::2])
 
     @pytest.mark.parametrize('method', ['horizontal', 'vertical', 'row_interleaved',
-                                        'col_interleaved', 'diagonal', 'antidiagonal'])
+                                        'column_interleaved', 'diagonal', 'antidiagonal'])
     def test_3d_input_raises_for_spatial_splits(self, method):
         with pytest.raises(ValueError, match='requires 4-D input'):
             self._split(torch.randn(20, 4, 8), method)
 
     @pytest.mark.parametrize('method, h, w', [('horizontal', 1, 8), ('row_interleaved', 1, 8),
-                                              ('vertical', 8, 1), ('col_interleaved', 8, 1)])
+                                              ('vertical', 8, 1), ('column_interleaved', 8, 1)])
     def test_a_single_row_or_column_raises(self, method, h, w):
         with pytest.raises(ValueError, match='requires'):
             self._split(self._4d(h=h, w=w), method)

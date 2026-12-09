@@ -39,7 +39,7 @@ OWNER = {f.name: slot for slot, cls in (('model', nmi.Model), ('training', nmi.T
 
 # Two values for the settings whose schema default and type give no obvious second value.
 ALTERNATIVES = {
-    'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', None], 'use_input_scaling': ['auto', 'none'],
+    'split_method': ['random', 'blocked'], 'embedding_whitening_method': ['std', 'none'], 'use_input_scaling': [True, False],
     'activation': ['leaky_relu', 'relu'], 'estimator_name': ['infonce', 'smile'],
     'optimizer': ['adam', 'adamw'], 'scheduler': [None, 'cosine'], 'critic': ['separable', 'concat'],
     'encoder': ['mlp', 'gru'], 'norm_layer': ['auto', 'layer'], 'epoch_selection_method': ['plateau_start', 'peak'],
@@ -185,7 +185,7 @@ PATHS = {
         source=XL, target=YL, history_window=3, stride=3, sweep_grid=grid,
         **_objects({**kw, 'training': {**kw['training'], 'max_epochs': 20}})),
 }
-CASES = [('conditional', 'use_input_scaling', ['auto', 'none']), ('block_mi', 'use_input_scaling', ['auto', 'none']),
+CASES = [('conditional', 'use_input_scaling', [True, False]), ('block_mi', 'use_input_scaling', [True, False]),
          ('active_information_storage', 'use_random_window_offset', [True, False]),
          ('transfer_entropy', 'use_random_window_offset', [True, False])]
 

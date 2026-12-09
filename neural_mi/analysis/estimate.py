@@ -748,7 +748,7 @@ def _report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[di
             warnings.warn(
                 f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
                 f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
-                f"{held_in} Model(use_input_scaling='auto'), the default, divides them by one number for the whole "
+                f"{held_in} Model(use_input_scaling=True), the default, divides them by one number for the whole "
                 f"stream. That removes the unit and keeps the neurons' relative scales.",
                 UserWarning, stacklevel=user_stacklevel(),
             )

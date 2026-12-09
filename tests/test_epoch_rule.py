@@ -56,10 +56,10 @@ def test_a_curve_flat_from_the_start_is_read_at_epoch_zero():
 
 
 @pytest.mark.parametrize('curve, ran_to_limit, diagnosis', [
-    (E / 60, True, 'still rising'),
+    (E / 60, True, 'still_rising'),
     (1 - np.exp(-(E + 1) / 2), True, 'ok'),               # a plateau that ran to the limit is not rising
-    (np.zeros(60), False, 'not resolved'),
-    (np.where(E <= 2, 1 - 0.3 * (2 - E), 1 - 0.15 * np.abs(E - 2) ** 1.5), False, 'too fast'),
+    (np.zeros(60), False, 'not_resolved'),
+    (np.where(E <= 2, 1 - 0.3 * (2 - E), 1 - 0.15 * np.abs(E - 2) ** 1.5), False, 'too_fast'),
 ])
 def test_each_diagnosis(curve, ran_to_limit, diagnosis):
     assert np.mean(_reads(curve, sigma=0.01, ran_to_limit=ran_to_limit)[2] == diagnosis) >= 0.85
@@ -100,7 +100,7 @@ def test_standard_error_of_blocks_and_of_one_block():
     assert standard_error([0.5], 1000) == pytest.approx(np.sqrt(2 * 0.5 / 1000))
 
 
-@pytest.mark.parametrize('diagnosis', ['not resolved', 'still rising', 'too fast', 'flat top'])
+@pytest.mark.parametrize('diagnosis', ['not_resolved', 'still_rising', 'too_fast', 'flat_top'])
 def test_each_warning_differs_between_networks_only_in_its_numbers(diagnosis):
     """The library shows a message once per call and counts repeats that differ only in numbers."""
     with warnings.catch_warnings(record=True) as caught:
@@ -116,8 +116,8 @@ def test_more_epochs_are_suggested_only_when_training_ran_to_its_limit():
     """A run that stopped before max_epochs had stopped improving, so its message suggests no more epochs."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        warn_about_curve('not resolved', 3, 4, 6, 100, ran_to_limit=True)
-        warn_about_curve('not resolved', 3, 4, 6, 100, ran_to_limit=False)
+        warn_about_curve('not_resolved', 3, 4, 6, 100, ran_to_limit=True)
+        warn_about_curve('not_resolved', 3, 4, 6, 100, ran_to_limit=False)
     limit, early = (str(w.message) for w in caught)
     assert 'More data, more epochs or another network may resolve it.' in limit
     assert 'More data or another network may resolve it.' in early and 'more epochs would not change it' in early
@@ -130,7 +130,7 @@ def test_a_flat_curve_a_little_above_zero_is_not_resolved_on_few_rows():
     history = 0.001 + 1e-6 * np.random.default_rng(0).standard_normal(40)   # nats, nearly flat
     smoothed = Trainer._smooth(None, list(history), 1.0, 5)
     assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'ok'
-    assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, n_rows=14)[2] == 'not resolved'
+    assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, n_rows=14)[2] == 'not_resolved'
     # 0.001 nats clears 3 standard errors, sqrt(2 * 0.001 / N), once N exceeds 18 / 0.001 rows.
     assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, n_rows=20000)[2] == 'ok'
 
@@ -157,20 +157,20 @@ class TestEveryThresholdIsASetting:
         history, smoothed = _one_draw(curve)
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'ok'
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False,
-                            resolved_above_noise=1e6)[2] == 'not resolved'
+                            resolved_above_noise=1e6)[2] == 'not_resolved'
         assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, n_rows=1000,
-                            above_zero_se=1e6)[2] == 'not resolved'
+                            above_zero_se=1e6)[2] == 'not_resolved'
 
     def test_rising_epochs_and_rising_noise_decide_whether_the_curve_still_rises(self):
         history, smoothed = _one_draw(E / 60)
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True)[2] == 'still rising'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True, still_rising_noise=1e6)[2] != 'still rising'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True)[2] == 'still_rising'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, True, still_rising_noise=1e6)[2] != 'still_rising'
 
     def test_fast_epochs_and_fall_noise_decide_whether_the_top_came_too_fast(self):
         history, smoothed = _one_draw(np.where(E <= 2, 1 - 0.3 * (2 - E), 1 - 0.15 * np.abs(E - 2) ** 1.5))
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'too fast'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_noise=1e6)[2] != 'too fast'
-        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_epochs=0)[2] != 'too fast'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False)[2] == 'too_fast'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_noise=1e6)[2] != 'too_fast'
+        assert choose_epoch(history, smoothed, 'plateau_start', REACH, False, too_fast_fall_epochs=0)[2] != 'too_fast'
 
     def test_top_se_widens_the_band(self):
         history, smoothed = _one_draw(1 - np.exp(-(E + 1) / 6))
@@ -181,7 +181,7 @@ class TestEveryThresholdIsASetting:
     def test_the_flat_top_message_names_its_settings(self):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('flat top', 17, 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
+            warn_about_curve('flat_top', 17, 21, 6, 200, values=(1.0, 1.0, 0.7), band=(9, 40, 0.8, 1.3),
                              band_within_se=1.5, flat_top_change_fraction=0.25)
         text = str(caught[0].message)
         assert 'Evaluation(band_within_se=1.5)' in text and 'Evaluation(flat_top_change_fraction=0.25)' in text
@@ -238,7 +238,7 @@ class TestTheSettingsReachTheTrainer:
 
     def test_a_setting_changes_the_diagnosis(self):
         result, _ = self._run(resolved_above_noise=1e6)
-        assert set(result.runs['curve_diagnosis']) == {'not resolved'}
+        assert set(result.runs['curve_diagnosis']) == {'not_resolved'}
 
 
 class TestTheWarningsAboutTheValueRead:
@@ -302,7 +302,7 @@ class TestTheWarningsAboutTheValueRead:
     def test_a_curve_that_did_not_resolve_states_both_values(self, values, stated):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('not resolved', 3, 4, 6, 100, values=values)
+            warn_about_curve('not_resolved', 3, 4, 6, 100, values=values)
         assert stated in str(caught[0].message)
 
     @staticmethod
@@ -323,7 +323,7 @@ class TestTheWarningsAboutTheValueRead:
     def test_run_warns_when_the_held_out_rows_do_not_confirm_the_estimate(self):
         result, messages = self._overfit()
         row = result.runs.iloc[0]
-        assert row['curve_diagnosis'] != 'not resolved' and row['test_mi'] < 0.5 * row['mi']
+        assert row['curve_diagnosis'] != 'not_resolved' and row['test_mi'] < 0.5 * row['mi']
         gap = [m for m in messages if 'Evaluation(warn_held_out_shortfall_above=0.5)' in m]
         assert len(gap) == 1 and f"({row['mi']:.4f} bits)" in gap[0]
         _, messages = self._overfit(warn_held_out_shortfall_above=0.3)
@@ -357,10 +357,10 @@ class TestTheWarningsAboutTheValueRead:
 
 
 @pytest.mark.parametrize('diagnosis, settings, named', [
-    ('not resolved', dict(resolved_above_noise=9.0, above_zero_se=2.5), ('Evaluation(resolved_above_noise=9)', 'Evaluation(above_zero_se=2.5)')),
-    ('still rising', dict(still_rising_noise=4.0, still_rising_epochs=25),
+    ('not_resolved', dict(resolved_above_noise=9.0, above_zero_se=2.5), ('Evaluation(resolved_above_noise=9)', 'Evaluation(above_zero_se=2.5)')),
+    ('still_rising', dict(still_rising_noise=4.0, still_rising_epochs=25),
      ('Evaluation(still_rising_noise=4)', 'Evaluation(still_rising_epochs=25)')),
-    ('too fast', dict(too_fast_fall_noise=3.5, too_fast_fall_epochs=7), ('Evaluation(too_fast_fall_noise=3.5)', 'Evaluation(too_fast_fall_epochs=7)')),
+    ('too_fast', dict(too_fast_fall_noise=3.5, too_fast_fall_epochs=7), ('Evaluation(too_fast_fall_noise=3.5)', 'Evaluation(too_fast_fall_epochs=7)')),
 ])
 def test_each_curve_warning_names_the_settings_that_decided_it(diagnosis, settings, named):
     with warnings.catch_warnings(record=True) as caught:

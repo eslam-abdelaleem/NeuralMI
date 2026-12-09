@@ -54,8 +54,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -277,12 +277,12 @@
      "combined"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.gamma": [
      1,
@@ -347,7 +347,7 @@
      0
     ],
     "runs.chunking_mode": [
-     "permuted"
+     "random"
     ],
     "runs.config_id": [
      0
@@ -474,8 +474,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -1135,42 +1135,42 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -3277,7 +3277,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -3458,7 +3458,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -3639,7 +3639,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -3820,7 +3820,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -3996,7 +3996,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -4158,7 +4158,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.decoder_recon_loss": [
      0.0023486063480377198
@@ -4357,7 +4357,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -4554,7 +4554,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -4729,7 +4729,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -4908,7 +4908,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5081,7 +5081,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5254,7 +5254,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5429,7 +5429,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5623,7 +5623,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5813,7 +5813,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -5992,7 +5992,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -6165,7 +6165,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -6340,7 +6340,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -6519,7 +6519,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -6694,7 +6694,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -6875,7 +6875,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -7056,7 +7056,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -7235,7 +7235,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -7410,7 +7410,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -7591,7 +7591,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -7816,9 +7816,9 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -8488,11 +8488,11 @@
      4
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -8765,8 +8765,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -8903,8 +8903,8 @@
      "mi_w_y"
     ],
     "1.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "1.trainings.device": [
      "cpu",
@@ -9193,12 +9193,12 @@
      2
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -9503,12 +9503,12 @@
      2
     ],
     "1.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "1.trainings.device": [
      "cpu",
@@ -9800,8 +9800,8 @@
      0
     ],
     "runs.chunking_mode": [
-     "permuted",
-     "permuted"
+     "random",
+     "random"
     ],
     "runs.config_id": [
      0,
@@ -10029,9 +10029,9 @@
      2
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -10350,11 +10350,11 @@
      4
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -10698,8 +10698,8 @@
      1
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -10918,7 +10918,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -11061,8 +11061,8 @@
      "i_ypast_yfuture"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -11327,7 +11327,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -11469,8 +11469,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -11696,8 +11696,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -11962,7 +11962,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -12111,9 +12111,9 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -12526,7 +12526,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -12707,7 +12707,7 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved"
+     "not_resolved"
     ],
     "runs.device": [
      "cpu"
@@ -12850,8 +12850,8 @@
      "i_ypast_yfuture"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -13081,12 +13081,12 @@
      "combined"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.gamma": [
      1,
@@ -13151,7 +13151,7 @@
      0
     ],
     "runs.chunking_mode": [
-     "contiguous"
+     "blocked"
     ],
     "runs.config_id": [
      0
@@ -13386,9 +13386,9 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -13612,8 +13612,8 @@
      "mi_w_y"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -13919,12 +13919,12 @@
      2
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -14215,7 +14215,7 @@
      1
     ],
     "runs.chunking_mode": [
-     "permuted"
+     "random"
     ],
     "runs.config_id": [
      0
@@ -14507,12 +14507,12 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -15072,12 +15072,12 @@
      2
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -15356,7 +15356,7 @@
      0
     ],
     "runs.chunking_mode": [
-     "permuted"
+     "random"
     ],
     "runs.config_id": [
      0
@@ -15527,12 +15527,12 @@
      2
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -15827,7 +15827,7 @@
      0
     ],
     "runs.chunking_mode": [
-     "contiguous"
+     "blocked"
     ],
     "runs.config_id": [
      0
@@ -16005,9 +16005,9 @@
      0
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -16264,8 +16264,8 @@
      1
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -16494,8 +16494,8 @@
      1
     ],
     "runs.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "runs.device": [
      "cpu",
@@ -16676,8 +16676,8 @@
      "i_ypast_yfuture"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -16929,10 +16929,10 @@
      "i_xpast_xfuture"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.device": [
      "cpu",
@@ -17261,12 +17261,12 @@
      "combined"
     ],
     "0.trainings.curve_diagnosis": [
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved",
-     "not resolved"
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved",
+     "not_resolved"
     ],
     "0.trainings.gamma": [
      1,
@@ -17331,7 +17331,7 @@
      0
     ],
     "runs.chunking_mode": [
-     "contiguous"
+     "blocked"
     ],
     "runs.config_id": [
      0

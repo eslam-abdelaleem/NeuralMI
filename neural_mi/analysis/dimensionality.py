@@ -57,7 +57,7 @@ REFIT_REACH = 4.0
 # The divisions of X into two views when the call has no Y. A list of first_side_channels gives one more: the
 # channels that it names against the other channels.
 SPLIT_METHODS = ('random', 'spatial', 'lagged', 'horizontal', 'vertical',
-                 'row_interleaved', 'col_interleaved', 'diagonal', 'antidiagonal')
+                 'row_interleaved', 'column_interleaved', 'diagonal', 'antidiagonal')
 
 
 def _is_auto(value) -> bool:
@@ -263,7 +263,7 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
     H, W = x_data.shape[2], x_data.shape[3]
     if channel_split_method in ('horizontal', 'row_interleaved') and H < 2:
         raise ValueError(f"channel_split_method='{channel_split_method}' requires H >= 2, got H={H}.")
-    if channel_split_method in ('vertical', 'col_interleaved') and W < 2:
+    if channel_split_method in ('vertical', 'column_interleaved') and W < 2:
         raise ValueError(f"channel_split_method='{channel_split_method}' requires W >= 2, got W={W}.")
     if channel_split_method == 'horizontal':
         x_a, x_b = x_data[:, :, :H // 2, :], x_data[:, :, H // 2:, :]
@@ -271,7 +271,7 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
         x_a, x_b = x_data[:, :, :, :W // 2], x_data[:, :, :, W // 2:]
     elif channel_split_method == 'row_interleaved':
         x_a, x_b = x_data[:, :, 0::2, :], x_data[:, :, 1::2, :]
-    elif channel_split_method == 'col_interleaved':
+    elif channel_split_method == 'column_interleaved':
         x_a, x_b = x_data[:, :, :, 0::2], x_data[:, :, :, 1::2]
     else:  # diagonal or antidiagonal: triangular pixel masks
         embedding_model = setting(params, 'encoder')

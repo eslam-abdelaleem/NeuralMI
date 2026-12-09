@@ -764,7 +764,7 @@ def dimensionality(x, y=None, *, window_size=None, step_size=None, step_fraction
     channel_split_method : str, default='random'
         Without ``y``, how X is divided into two views: ``'random'`` (two random halves of the channels),
         ``'spatial'`` (the channels divided at the midpoint), ``'lagged'`` (X against X at ``temporal_lag``), or,
-        for image data, ``'horizontal'``, ``'vertical'``, ``'row_interleaved'``, ``'col_interleaved'``,
+        for image data, ``'horizontal'``, ``'vertical'``, ``'row_interleaved'``, ``'column_interleaved'``,
         ``'diagonal'`` and ``'antidiagonal'``.
     n_channel_splits : int, optional
         The number of random divisions of the channels of X (5 when None). Only ``'random'`` draws more than one.

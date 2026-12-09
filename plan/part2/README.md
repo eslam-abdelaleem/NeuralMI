@@ -3192,7 +3192,7 @@ contain nothing.
 **N. Names**
 - [x] N-01 `nmi.Training` becomes two groups, and three settings move
 - [x] N-02 Every setting has one name, the name of `names.md`
-- [ ] N-03 The values of a setting follow four rules
+- [x] N-03 The values of a setting follow four rules
 - [ ] N-04 The held-out shortfall has one definition
 - [ ] N-05 The options of an estimator are keywords
 - [ ] N-06 The keys of a result follow six rules

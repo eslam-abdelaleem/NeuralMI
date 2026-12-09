@@ -123,7 +123,7 @@ MODES: Dict[str, Mode] = {
                                # close to that.
                                'reference_dim': {'type': (int, str, type(None)), 'min': 2, 'default': 'auto'},
                                # 'random', 'spatial', 'lagged', 'horizontal', 'vertical', 'row_interleaved',
-                               # 'col_interleaved', 'diagonal' or 'antidiagonal'.
+                               # 'column_interleaved', 'diagonal' or 'antidiagonal'.
                                'channel_split_method': {'type': str, 'default': 'random'},
                                # Random channel splits of X, no two alike; the other split methods give one.
                                'n_channel_splits': {'type': (int, type(None)), 'min': 1, 'default': None},

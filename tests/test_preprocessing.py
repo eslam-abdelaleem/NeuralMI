@@ -38,7 +38,7 @@ def _caught(fn, *args, **kwargs):
 
 class TestTransforms:
 
-    def test_zscore_centres_and_scales_and_leaves_a_constant_channel_unscaled(self):
+    def test_std_centres_and_scales_and_leaves_a_constant_channel_unscaled(self):
         data = np.c_[np.random.default_rng(0).normal(5, 3, 500), np.full(500, 7.0)]
         out = ZScore().fit(data).transform(data)
         assert out[:, 0].mean() == pytest.approx(0, abs=1e-12) and out[:, 0].std() == pytest.approx(1)
@@ -90,14 +90,14 @@ class TestApplying:
 
     def test_channel_transforms_remove_the_units(self):
         x = np.random.default_rng(7).standard_normal((400, 3)).astype(np.float32)
-        a = apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
-        b = apply_preprocessing({'x': x * 1e3}, {}, nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
+        a = apply_preprocessing({'x': x}, {}, nmi.Preprocessing(channel_transform='std'), quantity='q', rate=False)
+        b = apply_preprocessing({'x': x * 1e3}, {}, nmi.Preprocessing(channel_transform='std'), quantity='q', rate=False)
         assert a['x'].dtype == np.float32 and np.allclose(a['x'], b['x'], atol=1e-5)
 
     def test_rows_passed_in_take_the_channel_transform_only(self):
         rows = torch.randn(50, 2, 5) * 100
         (out,), messages = _caught(lambda: apply_preprocessing(
-            {'x': rows}, {}, nmi.Preprocessing(channel_transform='zscore', time_transform='ar'), quantity='q', rate=True).values())
+            {'x': rows}, {}, nmi.Preprocessing(channel_transform='std', time_transform='ar'), quantity='q', rate=True).values())
         assert torch.is_tensor(out) and out.shape == rows.shape
         assert np.allclose(out.permute(0, 2, 1).reshape(-1, 2).std(dim=0, unbiased=False).numpy(), 1, atol=1e-4)
         assert any('leaves x as it is in time' in m for m in messages)
@@ -105,9 +105,9 @@ class TestApplying:
     def test_spike_and_categorical_streams_take_nothing(self):
         spikes = [np.sort(np.random.default_rng(8).uniform(0, 10, 50))]
         out, messages = _caught(apply_preprocessing, {'x': spikes}, {'x': 'spike'},
-                                nmi.Preprocessing(channel_transform='zscore'), quantity='q', rate=False)
+                                nmi.Preprocessing(channel_transform='std'), quantity='q', rate=False)
         assert out['x'] is spikes
-        assert any("a nmi.Spikes() signal, as it is" in m and "use_input_scaling='auto'), the default" in m for m in messages)
+        assert any("a nmi.Spikes() signal, as it is" in m and "use_input_scaling=True), the default" in m for m in messages)
 
     def test_a_time_transform_warns_outside_the_rate_quantities(self):
         x = _ar2()
@@ -150,7 +150,7 @@ class TestThroughTheCalls:
         monkeypatch.setattr(run_module, 'produce', capture)
         x = np.random.default_rng(11).standard_normal((300, 2)).astype(np.float32) * 1e3
         with pytest.raises(RuntimeError, match='captured'):
-            nmi.mi(x, x, preprocessing=nmi.Preprocessing(channel_transform='zscore'), show_progress=False)
+            nmi.mi(x, x, preprocessing=nmi.Preprocessing(channel_transform='std'), show_progress=False)
         # run() hands the producer the plan of the call, whose rows are the transformed series.
         rows = seen['x'].rows()['windows']['x']
         assert np.allclose(np.asarray(rows).std(axis=0), 1, atol=1e-4)
@@ -195,9 +195,9 @@ class TestTheCheck:
     def test_it_warns_about_units_unless_a_channel_transform_is_set(self):
         x = np.random.default_rng(15).standard_normal((200, 2)) * 1e3
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False)
-        assert any('typical scale of' in m and "Preprocessing(channel_transform='zscore')" in m for m in messages)
+        assert any('typical scale of' in m and "Preprocessing(channel_transform='std')" in m for m in messages)
         _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False,
-                              preprocessing=nmi.Preprocessing(channel_transform='zscore'))
+                              preprocessing=nmi.Preprocessing(channel_transform='std'))
         assert not any('typical scale' in m for m in messages)
 
     def test_its_report_names_the_own_past_for_a_rate_quantity(self, caplog):
@@ -217,9 +217,9 @@ class TestTheCheck:
 class TestTheRowsPartOfTheCheck:
 
     @staticmethod
-    def _spike_call(params, use_input_scaling='none'):
+    def _spike_call(params, use_input_scaling=False):
         """The scale warnings of a run on spike rows, which the encoders leave as they are under
-        use_input_scaling='none' and divide by one number under the default."""
+        use_input_scaling=False and divide by one number under the default."""
         rng = np.random.default_rng(17)
         spikes = [np.sort(rng.uniform(0, 20, 400)) for _ in range(3)]
         with warnings.catch_warnings(record=True) as caught:
@@ -244,8 +244,8 @@ class TestTheRowsPartOfTheCheck:
     def test_spike_times_far_from_unit_scale_warn(self):
         messages = self._spike_call({'window_size': 0.01})
         assert messages and 'spike times within each window' in messages[0]
-        assert "Model(use_input_scaling='auto'), the default, divides them by one number" in messages[0]
-        assert not self._spike_call({'window_size': 0.01}, use_input_scaling='auto')
+        assert "Model(use_input_scaling=True), the default, divides them by one number" in messages[0]
+        assert not self._spike_call({'window_size': 0.01}, use_input_scaling=True)
 
     def test_rates_from_fine_bins_warn_and_name_the_counts(self):
         messages = self._spike_call({'window_size': 0.1, 'bin_size': 0.001, 'convert_counts_to_rates': True})
@@ -258,7 +258,7 @@ class TestTheRowsPartOfTheCheck:
         spikes = [np.sort(rng.uniform(0, 20, 400)) for _ in range(3)]
         with warnings.catch_warnings(record=True) as caught, caplog.at_level(logging.INFO, logger='neural_mi'):
             warnings.simplefilter('always')
-            nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling='none'), training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
+            nmi.mi(nmi.Spikes(spikes), nmi.Spikes(spikes), window_size=0.01, model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling=False), training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         assert any('spike times within each window' in str(w.message) for w in caught)
         assert 'their scale is x ' in caplog.text
 
@@ -304,7 +304,7 @@ class TestTheCheckSettings:
         from neural_mi.models.factory import _encoders_scale
         # The first ten rows are a thousand times smaller than the rest.
         rows = {'x': torch.cat([torch.rand(10, 3, 5) * 1e-3, torch.rand(990, 3, 5)])}
-        unscaled = {'use_input_scaling': 'none'}
+        unscaled = {'use_input_scaling': False}
         scales = _encoders_scale(unscaled, {'x': 'spike'})
         _, every = _caught(_report_rows, 1000, 'windows', unscaled, rows, {'x': 'spike'}, encoder_scales=scales)
         _, first = _caught(_report_rows, 1000, 'windows', {'check_first_rows': 10, **unscaled}, rows, {'x': 'spike'},
@@ -315,7 +315,7 @@ class TestTheCheckSettings:
     def test_they_reach_the_check_through_run_and_change_no_stream(self):
         """With the encoders' scaling off, the stream's scale warns, and a wider warn_scale_factor_above silences it."""
         x = np.random.default_rng(22).standard_normal((300, 2)).astype(np.float32) * 30
-        kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling='none'),
+        kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling=False),
                       training=nmi.Training(max_epochs=1), show_progress=False, seed=0)
         _, plain = _caught(nmi.mi, x, x, **kwargs)
         result, wide = _caught(nmi.mi, x, x, preprocessing=nmi.Preprocessing(warn_scale_factor_above=100), **kwargs)
@@ -324,7 +324,7 @@ class TestTheCheckSettings:
 
     def test_a_named_quantity_passes_them_to_both_checks(self):
         x = (np.random.default_rng(23).standard_normal((400, 1)) * 30).astype(np.float32)
-        kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling='none'),
+        kwargs = dict(model=nmi.Model(embedding_dim=4, hidden_dim=8, n_layers=1, use_input_scaling=False),
                       training=nmi.Training(max_epochs=1), show_progress=False)
         _, plain = _caught(nmi.mi, x, x, window_size=1, **kwargs)
         _, wide = _caught(nmi.mi, x, x, window_size=1, preprocessing=nmi.Preprocessing(warn_scale_factor_above=100), **kwargs)
@@ -334,7 +334,7 @@ class TestTheCheckSettings:
 class TestTheChecksOfInputScaling:
     """The data check says which streams the encoders scale, warns about the data that channel-by-channel
     scaling serves badly, and warns about scales far from unit scale in a stream that the encoders leave as it
-    is, as they do under use_input_scaling='none'. Each warning names its setting of Preprocessing(...)."""
+    is, as they do under use_input_scaling=False. Each warning names its setting of Preprocessing(...)."""
 
     @staticmethod
     def _messages(x, scaled=True, **settings):
@@ -348,13 +348,13 @@ class TestTheChecksOfInputScaling:
             check_streams({'x': x, 'y': x}, {}, quantity='q', rate=False, encoder_scales={'x': True, 'y': False})
         assert 'x: 2 channels, scale' in caplog.text and 'centred and scaled channel by channel' in caplog.text
         assert caplog.text.count('by its encoder') == 1
-        assert "Model(use_input_scaling='none') turns the encoders' scaling off." in caplog.text
+        assert "Model(use_input_scaling=False) turns the encoders' scaling off." in caplog.text
 
     def test_far_from_unit_scale_warns_only_when_the_encoder_leaves_the_stream(self):
         x = np.random.default_rng(31).standard_normal((300, 2))
         assert not any('typical scale' in m for m in self._messages(x * 1e3))
         messages = self._messages(x * 1e3, scaled=False)
-        assert any('typical scale of' in m and "Model(use_input_scaling='auto'), the default, centres and scales" in m
+        assert any('typical scale of' in m and "Model(use_input_scaling=True), the default, centres and scales" in m
                    for m in messages)
         messages = self._messages(x + 300, scaled=False)
         assert any('typical mean of' in m and 'Preprocessing(warn_scale_factor_above=10)' in m for m in messages)
@@ -363,9 +363,9 @@ class TestTheChecksOfInputScaling:
         x = np.random.default_rng(32).standard_normal((300, 3)) * [1.0, 1.0, 30.0]
         scaled = [m for m in self._messages(x) if 'span a factor of' in m]
         assert scaled and 'Preprocessing(warn_scale_spread_above=10)' in scaled[0] and 'same weight' in scaled[0]
-        assert "Model(use_input_scaling='none') keeps the channels' relative scales" in scaled[0]
+        assert "Model(use_input_scaling=False) keeps the channels' relative scales" in scaled[0]
         kept = [m for m in self._messages(x, scaled=False) if 'span a factor of' in m]
-        assert kept and 'loudest' in kept[0] and "Model(use_input_scaling='auto'), the default, scales each" in kept[0]
+        assert kept and 'loudest' in kept[0] and "Model(use_input_scaling=True), the default, scales each" in kept[0]
         assert 'quiet because it carries little' in kept[0]
         assert not any('span a factor of' in m for m in self._messages(x, warn_scale_spread_above=100.0))
 
@@ -414,7 +414,7 @@ class TestEncodersThatScaleTheirInputs:
         from neural_mi.analysis.estimate import _report_rows
         from neural_mi.models.factory import _encoders_scale
         rows = {'x': torch.rand(100, 3, 5) * 1e-3}
-        none = {'use_input_scaling': 'none'}
+        none = {'use_input_scaling': False}
         _, plain = _caught(_report_rows, 100, 'windows', none, rows, {'x': 'spike'},
                            encoder_scales=_encoders_scale(none, {'x': 'spike'}))
         _, scaled = _caught(_report_rows, 100, 'windows', {}, rows, {'x': 'spike'},

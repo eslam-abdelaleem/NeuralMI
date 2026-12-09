@@ -244,7 +244,7 @@ class TestPairOfDifferentLengths:
     def test_the_concat_critic_takes_the_pair(self):
         a, c, y = self._mismatched_data(N=200)
         r = nmi.conditional_mi(a, y, given=c,
-                               model=Model(critic='concat', hidden_dim=16, n_layers=1, use_input_scaling='auto'),
+                               model=Model(critic='concat', hidden_dim=16, n_layers=1, use_input_scaling=True),
                                training=Training(max_epochs=2, patience=1), show_progress=False, seed=0)
         assert np.isfinite(r.mi_estimate)
 

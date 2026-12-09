@@ -14,7 +14,6 @@ import torch
 
 from neural_mi.analysis.modes import MODES, mode_settings, named, refusal, refuse
 from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
-from neural_mi.data.processors import INPUT_SCALINGS
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
                                 RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings)
@@ -28,6 +27,7 @@ from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_k
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.data.grid import rows_line_up
@@ -66,7 +66,7 @@ ALLOWED_VALUES = {
     'optimizer': list(_OPTIMIZERS),
     'scheduler': [None, *_SCHEDULER_NAMES],
     'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
-    'use_input_scaling': [None, *INPUT_SCALINGS],
+    'embedding_whitening_method': [None, *WHITENING_METHODS],
     'activation': [None, *ACTIVATIONS],
 }
 

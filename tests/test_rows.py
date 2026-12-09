@@ -141,21 +141,21 @@ class TestRigorousChunks:
 
     def test_recorded_rows_are_cut_in_time_order(self):
         chunker = self._chunker(torch.zeros(10, 1, 3), {'row_step': 1, 'row_span': 3})
-        assert chunker.mode == 'contiguous'
+        assert chunker.mode == 'blocked'
         assert [c.tolist() for c in chunker.chunks(2)] == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9]]
 
     def test_other_rows_are_cut_in_a_random_order_unless_told(self):
         np.random.seed(0)
-        assert self._chunker(torch.zeros(10, 1), {}).mode == 'permuted'
-        assert self._chunker(torch.zeros(10, 1), {}, chunk_method=True).mode == 'contiguous'
+        assert self._chunker(torch.zeros(10, 1), {}).mode == 'random'
+        assert self._chunker(torch.zeros(10, 1), {}, chunk_method='blocked').mode == 'blocked'
 
     def test_a_recording_each_chunk_windows_cannot_be_permuted(self):
         params = {'processor_type_x': 'continuous', 'processor_type_y': 'continuous', 'use_random_window_offset': True,
                   'processor_params_x': {'window_size': 5}}
         x = torch.zeros(200, 1)
-        assert self._chunker(x, params).mode == 'contiguous'
-        with pytest.raises(ValueError, match=r"chunk_method=False\) cannot apply"):
-            self._chunker(x, params, chunk_method=False)
+        assert self._chunker(x, params).mode == 'blocked'
+        with pytest.raises(ValueError, match=r"chunk_method='random'\) cannot apply"):
+            self._chunker(x, params, chunk_method='random')
 
     @pytest.mark.parametrize('call', [
         lambda x, y, **kw: nmi.active_information_storage(x, history_window=3, **kw),
@@ -165,13 +165,13 @@ class TestRigorousChunks:
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
         x, y = _series(800)
         result, _ = _quiet(call, x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.runs['chunking_mode']) == {'contiguous'}
+        assert set(result.runs['chunking_mode']) == {'blocked'}
 
     def test_independent_rows_are_still_permuted(self):
         rng = np.random.default_rng(2)
         x = rng.standard_normal((800, 2)).astype(np.float32)
         result, _ = _quiet(nmi.mi, x, x + rng.standard_normal(x.shape).astype(np.float32), rigorous=nmi.Rigorous(n_chunks=[1, 2], min_fit_points=2))
-        assert set(result.runs['chunking_mode']) == {'permuted'}
+        assert set(result.runs['chunking_mode']) == {'random'}
 
 
 class TestBlockShuffle:

@@ -225,7 +225,7 @@ def rungs_left_out(group: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:
     """Which rungs of a ladder the fit leaves out, as two masks: those that produced nothing (0 or NaN) and
     those that did not resolve (:func:`_drop_rungs`)."""
     zero = (group['train_mi'] == 0) | group['train_mi'].isna()
-    unresolved = ~zero & (group['curve_diagnosis'] == 'not resolved'
+    unresolved = ~zero & (group['curve_diagnosis'] == 'not_resolved'
                           if 'curve_diagnosis' in group else False)
     return zero, unresolved
 
@@ -241,7 +241,7 @@ def _drop_rungs(group: pd.DataFrame, where: str, max_failed_fraction: float,
     failed (:func:`neural_mi.analysis.quantity.combine_terms`). A rung did not resolve when
     the held-out curve of its network, or of the joint term of a difference
     (:func:`neural_mi.analysis.quantity.rung`), does not rise clearly above its own
-    noise (``curve_diagnosis`` is ``'not resolved'``,
+    noise (``curve_diagnosis`` is ``'not_resolved'``,
     :func:`neural_mi.training.epochs.choose_epoch`). Its value then says nothing
     about the dependence, and it would enter the fit anyway: noisy rungs pass
     the curvature test easily, because noise hides curvature. A rung of a
@@ -527,6 +527,11 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
 # The ladder
 # ---------------------------------------------------------------------------
 
+# The values of chunk_method. 'blocked' cuts each chunk as a stretch of the rows in their order, and 'random'
+# as a random subset of them.
+CHUNK_METHODS = ('blocked', 'random')
+
+
 class _Chunker:
     """The rows of a plan cut into the chunks of the gamma ladder.
 
@@ -545,19 +550,19 @@ class _Chunker:
     A chunk is the plan of its rows (:meth:`~neural_mi.data.plan.RowPlan.cut`). Every term of its rung reads it.
     """
 
-    def __init__(self, plan: RowPlan, params: Dict[str, Any], *, chunk_method: Optional[bool] = None):
+    def __init__(self, plan: RowPlan, params: Dict[str, Any], *, chunk_method: Optional[str] = None):
         self.plan = plan
         self.n = len(plan)
         raw = plan.route != 'rows'
-        if raw and chunk_method is False:
+        if raw and chunk_method == 'random':
             raise ValueError(
-                "Rigorous(chunk_method=False) cannot apply here: each chunk's task windows a raw "
+                "Rigorous(chunk_method='random') cannot apply here: each chunk's task windows a raw "
                 "recording for itself, and a chunk of a recording is a stretch of it. Leave "
                 "chunk_method unset."
             )
         in_time = raw or plan.geometry() is not None or rows_in_time(params)
-        self.contiguous = in_time if chunk_method is None else bool(chunk_method)
-        self.mode = 'contiguous' if self.contiguous else 'permuted'
+        self.contiguous = in_time if chunk_method is None else chunk_method == 'blocked'
+        self.mode = 'blocked' if self.contiguous else 'random'
         self.seed = setting(params, 'random_seed')
         self.reorder(params.get('run_id', 0))
 
@@ -707,8 +712,8 @@ def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str
 
 
 def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
-    """max_fit_curvature_t is positive and confidence_level lies in (0, 1), among the settings of the rigorous
-    correction that a call gave."""
+    """max_fit_curvature_t is positive, confidence_level lies in (0, 1) and chunk_method is one of
+    ``CHUNK_METHODS``, among the settings of the rigorous correction that a call gave."""
     dt = settings.get('max_fit_curvature_t')
     if dt is not None and (not isinstance(dt, (int, float)) or dt <= 0):
         raise ValueError(
@@ -719,3 +724,6 @@ def check_rigorous_settings(settings: Mapping[str, Any]) -> None:
         raise ValueError(
             f"confidence_level must be a float in (0, 1), got {cl!r}."
         )
+    method = settings.get('chunk_method')
+    if method is not None and method not in CHUNK_METHODS:
+        raise ValueError(f"chunk_method must be 'blocked' or 'random', got {method!r}.")

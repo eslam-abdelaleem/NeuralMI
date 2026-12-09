@@ -123,7 +123,7 @@ def _scaled_input(net: nn.Module, embedding_params: Dict[str, Any], side: str, m
 def encoders_scale(use_input_scaling, custom_critic=None) -> bool:
     """Whether the encoders scale their own input: ``Model(use_input_scaling=...)`` is set and reaches them. Every
     encoder the library builds takes it, and a ``custom_critic`` only when its recipe names it."""
-    if use_input_scaling in (None, 'none'):
+    if not use_input_scaling:
         return False
     if custom_critic is None:
         return True
@@ -453,7 +453,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
                   if difference_term else Model_x(input_dim_x, **model_kwargs))
     net_y_base = net_x_base if use_shared_encoder else Model_y(input_dim_y, **model_kwargs_y)
 
-    # Model(use_input_scaling='auto'): each input reaches its encoder with its units
+    # Model(use_input_scaling=True): each input reaches its encoder with its units
     # and offset removed, as the stream behind it asks (data.processors.SCALING_OF_KIND),
     # by statistics the trainer sets from the training rows
     # (models.critics.fit_input_scaling). They are buffers of the network, saved

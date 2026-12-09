@@ -78,7 +78,7 @@ def test_an_estimate_does_not_depend_on_the_units_with_channel_preprocessing():
     thousandth of it."""
     x, y, _ = nmi.generators.generate_correlated_gaussians(n_samples=2000, dim=3, mi=2.0, seed=0)
     x, y = np.asarray(x, dtype=np.float32), np.asarray(y, dtype=np.float32)
-    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='zscore'),
+    values = [_quiet(nmi.mi, x * scale, y * scale, preprocessing=nmi.Preprocessing(channel_transform='std'),
                      split=nmi.Split(split_method='random'), seed=0).mi_estimate
               for scale in (1.0, 1e3, 1e-3)]
     # The three scales reach the network as the same values up to float rounding,

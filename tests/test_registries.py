@@ -9,12 +9,13 @@ be accepted.
 """
 import pytest
 
-from neural_mi.data.processors import INPUT_SCALINGS, PROCESSORS
+from neural_mi.data.processors import PROCESSORS
 from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
 from neural_mi.estimators import ESTIMATORS
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ACTIVATIONS, ENCODERS, NORM_LAYERS
 from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
 from neural_mi.validation import ALLOWED_VALUES, ParameterValidator
@@ -32,7 +33,7 @@ TABLES = {
     'split_method': (SPLIT_MODES,),
     'units': (UNITS,),
     'norm_layer': (NO_NORM_LAYER, NORM_LAYERS),
-    'use_input_scaling': (INPUT_SCALINGS,),
+    'embedding_whitening_method': (WHITENING_METHODS,),
 }
 
 

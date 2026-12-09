@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the values of five settings follow the rules of the values (N-03)
+
+A value is in lower case with underscores. `None` means that a setting is not set, and one operation has one word. Five settings change their values. `Output(embedding_whitening_method='none')` switches the whitening of the embeddings off. `None` means that the setting is not set, so the default `'std'` applies. In a sweep grid `None` switched the whitening off. There it now means the default as well. The channel transform that centres a channel and divides it by its standard deviation is `'std'` in place of `'zscore'`, the word that the whitening uses for the same transform. `Model(use_input_scaling=...)` is a switch, `True` by default, in place of `'auto'` and `'none'`. `Rigorous(chunk_method=...)` takes `'blocked'` or `'random'` in place of `True` and `False`. It refuses another value. `runs['chunking_mode']` reports the same two words in place of `'contiguous'` and `'permuted'`. The value `'col_interleaved'` of `channel_split_method` is `'column_interleaved'`. The four values of `curve_diagnosis` have an underscore in place of the space: `'flat_top'`, `'not_resolved'`, `'too_fast'` and `'still_rising'`. A call that writes the new value of an old one gives the same numbers.
+
 ### Changed: the k-d trees of KSG run on the threads of the process
 
 KSG searches the neighbours of a row with k-d trees up to 20 joint dimensions and compares every pair of rows above that. The trees ran on one thread, while the search over all pairs runs on the threads of torch. The trees now run on `torch.get_num_threads()` threads as well. This is the share of the cores that the library gives each process, so the workers of a parallel call do not compete for the cores. On 5000 rows the trees take 4 to 5 times less time on the 6 threads of the test machine. The limit of 20 dimensions stays, because the search over all pairs was as fast as the trees or faster above it in every case measured, also on 12 threads and up to 1000 dimensions (`plan/part2/established/ksg_tree_threads.py`). The estimates do not change.

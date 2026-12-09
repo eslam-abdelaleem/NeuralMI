@@ -27,7 +27,7 @@ smoothed held-out value lies within ``band_within_se`` standard errors of the cu
 (:func:`standard_error` of the maximum on the held-out rows) is one that those rows cannot tell apart from
 the top. These epochs are the band (:func:`top_band`). The trainer evaluates the training value at the first
 and the last epoch of the band, on the rows on which it evaluates the estimate. It diagnoses a flat top
-('flat top') when the two values differ by more than ``flat_top_change_fraction`` of the estimate.
+('flat_top') when the two values differ by more than ``flat_top_change_fraction`` of the estimate.
 
 Every threshold here is a setting of ``Training(...)``, with its default in
 :data:`neural_mi.defaults.BASE_PARAMS_SCHEMA`.
@@ -97,14 +97,14 @@ def choose_epoch(history, smoothed, rule: str, reach: Optional[int],
     every epoch scores, None when unknown. The diagnosis is one of:
 
     - ``'ok'``.
-    - ``'not resolved'``: the top does not stand clearly above the curve's noise:
+    - ``'not_resolved'``: the top does not stand clearly above the curve's noise:
       ``resolved_above_noise`` times its epoch-to-epoch noise, or zero by ``above_zero_se``
       standard errors of its held-out rows (:func:`stands_above_zero`). Every
       epoch scores the same rows, so their sampling error moves the whole curve
       together and never shows in its epoch-to-epoch noise.
-    - ``'still rising'``: training ran to its limit while the curve rose by more
+    - ``'still_rising'``: training ran to its limit while the curve rose by more
       than ``still_rising_noise`` noise units over its last ``still_rising_epochs`` epochs.
-    - ``'too fast'``: the curve reached its top within the smoothing's reach of
+    - ``'too_fast'``: the curve reached its top within the smoothing's reach of
       the start and fell by more than ``too_fast_fall_noise`` noise units within
       ``too_fast_fall_epochs`` epochs after, so the start of the curve placed it.
 
@@ -112,7 +112,7 @@ def choose_epoch(history, smoothed, rule: str, reach: Optional[int],
     ``top_within_noise`` noise units of the maximum, and the plateau starts at the first
     epoch within ``plateau_start_within_noise`` noise units of that level.
 
-    The trainer adds ``'flat top'`` when the estimate at the two ends of the
+    The trainer adds ``'flat_top'`` when the estimate at the two ends of the
     band differs by more than ``flat_top_change_fraction`` of the estimate (see the module
     docstring).
     """
@@ -149,16 +149,16 @@ def top_band(smoothed, n_rows: Optional[int], band_within_se: float = default_of
 def _diagnose(s, start, level, noise, reach, ran_to_limit, n_rows, *, resolved_above_noise, too_fast_fall_epochs, too_fast_fall_noise,
               above_zero_se, still_rising_epochs, still_rising_noise) -> str:
     if n_rows and not stands_above_zero(level, n_rows, above_zero_se):
-        return 'not resolved'
+        return 'not_resolved'
     if not noise > 0:
         return 'ok'
     if level < resolved_above_noise * noise:
-        return 'not resolved'
+        return 'not_resolved'
     if ran_to_limit and s[-1] - s[max(0, len(s) - 1 - still_rising_epochs)] > still_rising_noise * noise:
-        return 'still rising'
+        return 'still_rising'
     drop = np.flatnonzero(s[start:] < level - too_fast_fall_noise * noise)
     if reach is not None and start < reach and len(drop) and drop[0] < too_fast_fall_epochs:
-        return 'too fast'
+        return 'too_fast'
     return 'ok'
 
 
@@ -188,14 +188,14 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
     ``held_out`` is the count of held-out rows the curve scores, given when it is smaller than one training
     batch (``split.too_few_held_out``), and each message then names it. ``values`` are the reported
     estimate, the measured one and the held-out value of the network at the chosen epoch, in ``units``. The
-    'not resolved' and 'flat top' messages state them. ``band`` is the band's first and last epoch and the estimate
+    'not_resolved' and 'flat_top' messages state them. ``band`` is the band's first and last epoch and the estimate
     at each, in ``units`` (:func:`top_band`). ``ran_to_limit`` is whether training ran to ``max_epochs``. More
     epochs are suggested only then, since a run that stopped earlier had stopped improving. Each message names
     the settings that determined its diagnosis."""
     note = (f" The curve scores only {held_out} held-out rows, fewer than one training batch, so its noise is "
             f"large and its ceiling of log({held_out}) low. More data, or a lower Split(train_fraction=...), "
             f"gives it more." if held_out else "")
-    if diagnosis == 'not resolved':
+    if diagnosis == 'not_resolved':
         remedy = ("More data, more epochs or another network may resolve it." if ran_to_limit else
                   f"More data or another network may resolve it. Training stopped before max_epochs={max_epochs} "
                   f"because the curve had stopped improving, so more epochs would not change it.")
@@ -206,20 +206,20 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
             f"the epoch at which the estimate is taken nor the estimate. Check the curve with result.plot(). "
             f"{remedy}{_values_read(values, units)}{note}",
             UserWarning, stacklevel=user_stacklevel())
-    elif diagnosis == 'still rising':
+    elif diagnosis == 'still_rising':
         warnings.warn(
             f"The held-out MI was still rising when training reached max_epochs={max_epochs}. It rose by more than "
             f"Evaluation(still_rising_noise={still_rising_noise:g}) noise units over its last Evaluation(still_rising_epochs="
             f"{still_rising_epochs}) epochs. The estimate may then be an under-trained lower bound. Raise max_epochs, or "
             f"learning_rate so that each epoch goes further.{note}", UserWarning, stacklevel=user_stacklevel())
-    elif diagnosis == 'too fast':
+    elif diagnosis == 'too_fast':
         warnings.warn(
             f"The held-out MI reached its top at epoch {peak} and fell clearly soon after, by more than "
             f"Evaluation(too_fast_fall_noise={too_fast_fall_noise:g}) noise units within Evaluation(too_fast_fall_epochs={too_fast_fall_epochs}) epochs. "
             f"A top this early lies "
             f"within the {reach} epochs over which the curve is smoothed, so the start of the curve determined it. Lower "
             f"learning_rate to spread the rise over more epochs.{note}", UserWarning, stacklevel=user_stacklevel())
-    elif diagnosis == 'flat top':
+    elif diagnosis == 'flat_top':
         first, last, at_first, at_last = band
         warnings.warn(
             f"The held-out MI stays within Evaluation(band_within_se={band_within_se:g}) standard errors of its top from epoch "
@@ -423,7 +423,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     read_se = r.train_se if r.conservative_se is None else r.conservative_se
     diagnosis = r.diagnosis
     if diagnosis == 'ok' and raw_train_mi > 0 and abs(band[1] - band[0]) > flat_top_change_fraction * raw_train_mi:
-        diagnosis = 'flat top'
+        diagnosis = 'flat_top'
     # The held-out value of the network read: the curve at the epoch read, on the rows every epoch scores.
     held_at_read = r.test_mi if read_ep == best_ep else history[read_ep]
 
@@ -479,7 +479,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
     # The warnings about the value the run reports, now that it is final: the curve's (which states the values when
     # the curve did not resolve), each side's ceiling, and a held-out value far below the estimate. A curve that
     # never rose above zero has had its own message.
-    if not (diagnosis == 'not resolved' and all_negative):
+    if not (diagnosis == 'not_resolved' and all_negative):
         warn_about_curve(diagnosis, read_ep, peak_ep, r.reach, r.max_epochs, units,
                          held_out=eval_size if too_few_held_out(eval_size or 0, rows.batch_size) else None,
                          values=(final_train_mi * scale, raw_train_mi * scale, held_at_read * scale),
@@ -493,7 +493,7 @@ def diagnose(r: Reading, rows: EvalRows, settings: Mapping[str, Any], units: str
         ceiling_side = warn_about_ceiling(
             final_train_mi * scale, held_at_read * scale, train_ceiling, test_ceiling,
             rows.train_block_size, rows.test_block_size, rows.n_held_out, units, warn_ceiling_fraction_above)
-    if (diagnosis != 'not resolved' and ceiling_side != 'training'
+    if (diagnosis != 'not_resolved' and ceiling_side != 'training'
             and falls_short(final_train_mi, held_at_read, read_se, eval_size, warn_held_out_shortfall_above, above_zero_se)):
         warn_about_gap(final_train_mi * scale, held_at_read * scale, units, warn_held_out_shortfall_above, above_zero_se)
 

@@ -36,7 +36,7 @@ def _estimate(x, y, **model):
 def _params(**overrides):
     params = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
     params.update(input_dim_x=6, input_dim_y=6, n_channels_x=2, n_channels_y=2, hidden_dim=8, embedding_dim=4,
-                  use_input_scaling='auto', input_scaling_x=('channel',), input_scaling_y='channel')
+                  use_input_scaling=True, input_scaling_x=('channel',), input_scaling_y='channel')
     params.update(overrides)
     return params
 
@@ -63,15 +63,15 @@ def _spikes(f=1.0, n=300, seed=0):
 
 def test_how_each_kind_of_stream_is_scaled():
     from neural_mi.data.processors import stream_kind_of, stream_scaling
-    assert BASE_PARAMS_SCHEMA['use_input_scaling']['default'] == 'auto'
+    assert BASE_PARAMS_SCHEMA['use_input_scaling']['default'] is True
     assert stream_kind_of(None) == stream_kind_of('continuous') == 'continuous'
     assert stream_kind_of('spike', {'bin_size': 0.01}) == 'spike_counts'
     assert stream_kind_of('spike', {'window_size': 1.0}) == 'spike_times'
     assert stream_kind_of('categorical') == 'categorical'
-    assert stream_scaling('auto', 'continuous') == stream_scaling('auto', None) == 'channel'
-    assert stream_scaling('auto', 'spike_counts') == 'counts' and stream_scaling('auto', 'spike_times') == 'times'
-    assert stream_scaling('auto', 'categorical') is None and stream_scaling('auto', 'mixed') is None
-    assert stream_scaling('none', 'continuous') is None
+    assert stream_scaling(True, 'continuous') == stream_scaling(True, None) == 'channel'
+    assert stream_scaling(True, 'spike_counts') == 'counts' and stream_scaling(True, 'spike_times') == 'times'
+    assert stream_scaling(True, 'categorical') is None and stream_scaling(True, 'mixed') is None
+    assert stream_scaling(False, 'continuous') is None
 
 
 def test_channel_mode_centres_and_scales_each_channel():
@@ -205,9 +205,9 @@ def test_the_default_scales_a_continuous_stream_and_none_scales_nothing(tmp_path
     x, y = _data()
     state, built = _saved(tmp_path, x, y, 'default.pt')
     assert 'embedding_net_x.scalers.0.shift' in state and 'embedding_net_y.scalers.0.shift' in state
-    assert built['use_input_scaling'] == 'auto' and built['input_scaling_x'] == ('channel',)
+    assert built['use_input_scaling'] is True and built['input_scaling_x'] == ('channel',)
     assert built['input_scaling_y'] == 'channel'
-    state, built = _saved(tmp_path, x, y, 'none.pt', use_input_scaling='none')
+    state, built = _saved(tmp_path, x, y, 'none.pt', use_input_scaling=False)
     assert not any('scalers' in key for key in state) and built['input_scaling_x'] == (None,)
 
 
@@ -271,10 +271,10 @@ def test_binned_spikes_enter_as_counts():
 
 
 def test_a_named_quantity_agrees_with_run_about_scaling():
-    """Under 'none' its data check warns about rows far from unit scale, and by default it leaves the scale to
+    """Under False its data check warns about rows far from unit scale, and by default it leaves the scale to
     the encoders, whose estimate then does not depend on the units, as run() does."""
     x, y = _data()
-    for scaling, warns in (('none', True), (None, False)):
+    for scaling, warns in ((False, True), (None, False)):
         model = nmi.Model(hidden_dim=16, embedding_dim=4, use_input_scaling=scaling)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')

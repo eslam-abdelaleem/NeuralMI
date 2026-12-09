@@ -88,8 +88,8 @@ class TestTheCurveWarningsNameIt:
         from neural_mi.training.epochs import warn_about_curve
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            warn_about_curve('still rising', 5, 5, 6, 10, held_out=29)
-            warn_about_curve('still rising', 5, 5, 6, 10)
+            warn_about_curve('still_rising', 5, 5, 6, 10, held_out=29)
+            warn_about_curve('still_rising', 5, 5, 6, 10)
         noted, plain = (str(w.message) for w in caught)
         assert 'scores only 29 held-out rows' in noted and 'held-out rows' not in plain
 

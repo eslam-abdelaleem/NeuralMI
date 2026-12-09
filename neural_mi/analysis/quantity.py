@@ -472,12 +472,12 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
 
     The terms come combined by :func:`combine_terms`, so a rung whose term failed is NaN, and the fit
     leaves it out. The joint term holds every variable the others hold. On a chunk too small for it, its
-    networks do not resolve and the difference says nothing, so the rung is ``'not resolved'`` when any of
+    networks do not resolve and the difference says nothing, so the rung is ``'not_resolved'`` when any of
     them is, and the fit leaves it out too. A smaller term can read nothing because there is nothing there
     (W independent of Y), so its own curve does not decide."""
     value = float(sum(sign * raw[key] for key, sign in terms))
     diagnoses = [r.get('curve_diagnosis') for r in raw.get(joint) or [] if isinstance(r, dict)]
-    out = {'train_mi': value, 'curve_diagnosis': 'not resolved' if 'not resolved' in diagnoses else
+    out = {'train_mi': value, 'curve_diagnosis': 'not_resolved' if 'not_resolved' in diagnoses else
            next((d for d in diagnoses if d), None)}
     paths = saved_paths(raw)
     if paths:

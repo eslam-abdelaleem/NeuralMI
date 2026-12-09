@@ -418,7 +418,7 @@ class ConcatCritic(BaseCritic):
         self.embedding_dim = embedding_dim
         self.max_rows_at_once = max_rows_at_once
         self.use_variational = use_variational
-        # Model(use_input_scaling='auto'): each side's InputScaling, applied before
+        # Model(use_input_scaling=True): each side's InputScaling, applied before
         # the pair is formed.
         self.scaling = nn.ModuleList(scaling) if scaling is not None else None
 
@@ -501,5 +501,5 @@ def fit_input_scaling(critic: nn.Module, x, y) -> None:
 
 
 def has_input_scaling(critic: nn.Module) -> bool:
-    """Whether ``critic`` scales its inputs (``Model(use_input_scaling='auto')``)."""
+    """Whether ``critic`` scales its inputs (``Model(use_input_scaling=True)``)."""
     return any(isinstance(m, ChannelScaling) for m in critic.modules())

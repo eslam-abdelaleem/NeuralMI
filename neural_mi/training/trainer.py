@@ -355,7 +355,7 @@ class Trainer:
         custom_smoothing_fn : Callable, optional
             A custom function for smoothing the validation MI history, which takes
             a list of MI values and returns a smoothed array. If not provided, a default Gaussian + median filter will be used.
-        whitening : {'std', 'zca', None}, optional
+        whitening : {'std', 'zca', 'none'}, optional
             Normalization of the embeddings before the cross-covariance SVD behind
             both the spectral metrics and the rotated embeddings (see
             :func:`neural_mi.training.spectrum.cross_covariance_svd`). Defaults to 'std'.
@@ -519,7 +519,7 @@ class Trainer:
         display_progress = show_progress if show_progress is not None else verbose
         epoch_iterator = tqdm(range(max_epochs), desc="Training", leave=False, disable=not display_progress)
 
-        # Model(use_input_scaling='auto'): the scaling of every encoder's input
+        # Model(use_input_scaling=True): the scaling of every encoder's input
         # takes its statistics from the training rows, before the first epoch.
         if has_input_scaling(self.model):
             fit_input_scaling(self.model, _index_batch(x_source, train_eval), y_source[train_eval, ...])

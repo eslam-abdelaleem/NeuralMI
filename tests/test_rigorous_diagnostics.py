@@ -256,7 +256,7 @@ class TestTheLadder:
             n = len(task.rows.plan)
             if task.rows.roles.x == ('x', 'w'):
                 return {'train_mi': 1.0 - 20.0 / n + rng.normal(0, 0.005),
-                        'curve_diagnosis': 'ok' if n >= 100 else 'not resolved'}
+                        'curve_diagnosis': 'ok' if n >= 100 else 'not_resolved'}
             return {'train_mi': 0.0, 'curve_diagnosis': 'ok'}
 
         _fake_runner(monkeypatch, trained)
@@ -266,7 +266,7 @@ class TestTheLadder:
         assert max(fit['gammas_used']) <= 6
         assert fit['mi_corrected'] == pytest.approx(1.0, abs=0.05)
         assert len(fit['rungs']) == sum(range(1, 9))
-        assert (fit['rungs']['curve_diagnosis'] == 'not resolved').sum() == 15
+        assert (fit['rungs']['curve_diagnosis'] == 'not_resolved').sum() == 15
 
     def test_a_short_ladder_warns_alike_for_one_term_and_for_several(self, monkeypatch):
         """The same values give the same fit and the same messages, whether a rung is one network of plain MI
@@ -602,8 +602,8 @@ def test_rungs_that_did_not_resolve_are_left_out_and_counted_apart_from_zero_run
     from neural_mi.analysis.ladder import _drop_rungs
     ladder = pd.DataFrame({'gamma': [1, 2, 2, 3, 3, 3, 3, 3],
                            'train_mi': [0.5, 0.4, 0.45, 0.3, 0.9, 0.35, 0.0, 0.32],
-                           'curve_diagnosis': ['ok', 'ok', 'not resolved', 'ok', 'not resolved',
-                                               'flat top', 'not resolved', 'ok']})
+                           'curve_diagnosis': ['ok', 'ok', 'not_resolved', 'ok', 'not_resolved',
+                                               'flat_top', 'not_resolved', 'ok']})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         kept, n_zero, n_unresolved = _drop_rungs(ladder, "Rigorous fit: ", 0.5, 5)
@@ -629,7 +629,7 @@ def test_the_table_of_the_ladder_marks_each_rung_that_the_fit_left_out(monkeypat
             rung = (params['gamma'], params['chunk'])
             out.append({**{k: v for k, v in params.items() if not k.startswith('_')},
                         'train_mi': 0.0 if rung == (2, 0) else 1.0 - 0.01 * params['gamma'],
-                        'curve_diagnosis': 'not resolved' if rung == (3, 1) else 'ok'})
+                        'curve_diagnosis': 'not_resolved' if rung == (3, 1) else 'ok'})
         return out
 
     monkeypatch.setattr(estimate, 'run_tasks', run)
@@ -658,7 +658,7 @@ def test_a_ladder_with_no_rung_left_reports_nan_unless_every_rung_produced_nothi
     an unreliable 0. Once rungs that did not resolve are out as well, nothing says the dependence is 0, so
     the fit reports NaN."""
     nothing = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [0.0, 0.0, 0.0],
-                            'curve_diagnosis': ['not resolved'] * 3})
+                            'curve_diagnosis': ['not_resolved'] * 3})
     fit, messages = _fit(nothing, min_fit_points=2)
     assert fit['mi_corrected'] == 0.0 and fit['is_reliable'] is False
     assert (fit['zero_rungs'], fit['unresolved_rungs']) == (3, 0)
@@ -677,7 +677,7 @@ def test_a_ladder_whose_deep_rungs_did_not_resolve_is_not_reliable():
     gamma are left."""
     rng = np.random.default_rng(0)
     rows = [{'gamma': g, 'chunk': c, 'train_mi': 2.5 + rng.normal(0, 0.5),
-             'curve_diagnosis': 'ok' if g <= 3 else 'not resolved'}
+             'curve_diagnosis': 'ok' if g <= 3 else 'not_resolved'}
             for g in range(1, 11) for c in range(g)]
     ladder = pd.DataFrame(rows)
     blind, _ = _fit(ladder.assign(curve_diagnosis='ok'))
@@ -690,7 +690,7 @@ def test_a_ladder_whose_deep_rungs_did_not_resolve_is_not_reliable():
 
 def test_a_rung_of_a_difference_resolves_with_its_joint_term():
     """The joint term holds every variable the others hold. On a chunk too small for it the difference says
-    nothing, and the rung is 'not resolved'. A smaller term reads nothing when it is zero (W independent of
+    nothing, and the rung is 'not_resolved'. A smaller term reads nothing when it is zero (W independent of
     Y), so its own curve does not decide."""
     from neural_mi.analysis.quantity import rung
     terms = (('mi_xw_y', 1), ('mi_w_y', -1))
@@ -699,10 +699,10 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
         return {'mi_xw_y': 0.9, 'mi_w_y': 0.1,
                 'raw_xw_y': [{'curve_diagnosis': joint}], 'raw_w_y': [{'curve_diagnosis': marginal}]}
 
-    resolved = rung(raw('ok', 'not resolved'), terms, joint='raw_xw_y')
+    resolved = rung(raw('ok', 'not_resolved'), terms, joint='raw_xw_y')
     assert resolved['train_mi'] == pytest.approx(0.8) and resolved['curve_diagnosis'] == 'ok'
     assert 'model_path' not in resolved
-    assert rung(raw('not resolved', 'ok'), terms, joint='raw_xw_y')['curve_diagnosis'] == 'not resolved'
+    assert rung(raw('not_resolved', 'ok'), terms, joint='raw_xw_y')['curve_diagnosis'] == 'not_resolved'
     saved = raw('ok', 'ok')
     saved['raw_xw_y'][0]['model_path'] = 'joint.pt'
     assert rung(saved, terms, joint='raw_xw_y')['model_path'] == ('joint.pt',)

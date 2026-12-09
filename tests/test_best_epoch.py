@@ -127,12 +127,12 @@ def test_plateau_start_reads_and_evaluates_the_start_of_the_top(monkeypatch):
                                                 Trainer._smoothing_reach(1.0, 5), ran_to_limit=True,
                                                 n_rows=N_TEST)
     assert results['best_epoch'] == expected < results['peak_epoch'] == peak
-    assert results['curve_diagnosis'] in (diagnosis, 'flat top')
+    assert results['curve_diagnosis'] in (diagnosis, 'flat_top')
     assert train_side[-1] == at_epoch[expected]
 
 
 @pytest.mark.parametrize('rule', ['plateau_start', 'peak'])
-@pytest.mark.parametrize('flat_top_change_fraction, diagnosis', [(0.0, 'flat top'), (np.inf, 'ok')])
+@pytest.mark.parametrize('flat_top_change_fraction, diagnosis', [(0.0, 'flat_top'), (np.inf, 'ok')])
 def test_the_band_reads_the_networks_at_its_first_and_last_epochs(monkeypatch, rule, flat_top_change_fraction, diagnosis):
     """The estimate is read at the first and the last epoch of the band, on the same rows, before the network
     reported. A band whose two readings differ by more than flat_top_change_fraction of the estimate is a flat top."""

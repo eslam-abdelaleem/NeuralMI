@@ -260,7 +260,7 @@ rungs beyond that point are noise that a straight line can still pass through.
 `Rigorous(warn_chunk_rows_below=...)` moves the point at which the run warns.
 
 With repeats, `mi_mean` and `mi_std` are the mean and the spread of the extrapolated values of the repeats. `dataframe['n_reliable']` counts the reliable fits. `dataframe['mi_error']` is filled only for a single repeat, because the intervals of repeats that share data cannot be combined. Rows in time order (the windows that the window of a call cut, the rows that a named quantity builds and the histories of transfer entropy) are cut into the same contiguous chunks for every repeat and every quantity. Other rows are reordered at random for each repeat, since the library cannot know whether an array that you pass in already built is in time order. `Rigorous(chunk_method=True)` tells it that the array is.
-`runs['chunking_mode']` records which chunking was used.
+`runs['chunking_mode']` records which chunking was used, `'blocked'` or `'random'`.
 
 ### `lag`
 
@@ -385,7 +385,7 @@ result.plot()          # MI against embedding_dim, with the reading
 
 A large reference fit runs first (`reference_dim`, 64 unless set). Its participation ratio sets the size of the grid of `embedding_dim`. The grid of each split stops once three values in a row reach the threshold. `embedding_dims=range(1, 13)` fits exactly the values given. Each value gets `n_restarts` networks (4) and the best one counts. The messages say when the grid grows, stops early or is extended ([MESSAGES.md](MESSAGES.md#dimensionality)). A grid on a log scale skips values. With a participation ratio of 15 the grid is 1, 2, 3, 5, 7, 10, 14, 21, 30, so data that need 11 dimensions give a reading of 14. The summary and the last line of the log then name the next smaller value that was fitted, here 10.
 
-Without `y`, the function splits the channels of X into two halves with `channel_split_method` and compares the halves. `'random'` draws `n_channel_splits` (5) different channel assignments and reports the median value with the standard deviation over splits. The other split methods give one split. A list of `first_side_channels` gives one split as well. It divides the named channels from the other channels. With `y`, the two views are X and Y. The image splits (`'horizontal'`, `'vertical'`, `'row_interleaved'`, `'col_interleaved'`, `'diagonal'`, `'antidiagonal'`) need input of shape `(N, C, H, W)`. The two diagonal splits cannot be used with a convolutional encoder.
+Without `y`, the function splits the channels of X into two halves with `channel_split_method` and compares the halves. `'random'` draws `n_channel_splits` (5) different channel assignments and reports the median value with the standard deviation over splits. The other split methods give one split. A list of `first_side_channels` gives one split as well. It divides the named channels from the other channels. With `y`, the two views are X and Y. The image splits (`'horizontal'`, `'vertical'`, `'row_interleaved'`, `'column_interleaved'`, `'diagonal'`, `'antidiagonal'`) need input of shape `(N, C, H, W)`. The two diagonal splits cannot be used with a convolutional encoder.
 
 `dataframe` has one row per split and `embedding_dim`. Its `mi_mean` averages
 the restarts, `mi_best` is the best of them and `mi_curve` is the running maximum
@@ -669,12 +669,12 @@ and W separately. `result.params['preprocessing']` records what it applied:
 from neural_mi import Preprocessing
 from neural_mi.preprocessing import PCA
 
-nmi.mi(x, y, preprocessing=Preprocessing(channel_transform='zscore'))
-nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time_transform='ar', channel_transform='zscore'))
+nmi.mi(x, y, preprocessing=Preprocessing(channel_transform='std'))
+nmi.mi_rate(x, y, history_window=10, half_window_x=5, preprocessing=Preprocessing(time_transform='ar', channel_transform='std'))
 nmi.mi(x, y, preprocessing=Preprocessing(channel_transform=PCA(n_components=8)))
 ```
 
-The channel transforms (`'zscore'`, `'zca'`, `'pca'`, `'copula'`) are
+The channel transforms (`'std'`, `'zca'`, `'pca'`, `'copula'`) are
 invertible, so every quantity keeps its value. They also remove the dependence of
 the estimate on units. As an example of this dependence, a pair gives an estimate
 close to its true value at unit scale but close to 0 at a thousand times that
@@ -1219,7 +1219,7 @@ result = nmi.mi(x, y, model=Model(custom_critic=MyCritic, embedding_dim=16))
 ### The scale of the rows
 
 The networks start from weights sized for inputs near zero and of unit scale. By
-default (`Model(use_input_scaling='auto')`), each encoder therefore removes the units
+default (`Model(use_input_scaling=True)`), each encoder therefore removes the units
 and the offset of its input before its first layer. It uses statistics of the
 training rows, so that an estimate does not depend on the units of the data. How
 it does so depends on the kind of stream behind the input:
@@ -1240,7 +1240,7 @@ so its input is scaled without centring. DeepSets tells a spike from padding by
 the padding value, so its scaling leaves that value in place. X, Y and W each
 have their own statistics, as does each side of a shared encoder. The statistics
 are part of the network. They are saved with it and applied by
-`extract_embeddings`. `Model(use_input_scaling='none')` leaves every input as it is.
+`extract_embeddings`. `Model(use_input_scaling=False)` leaves every input as it is.
 
 Scaling channel by channel gives every channel of a continuous stream the same
 weight. This is right when the channels differ only in units, but it amplifies

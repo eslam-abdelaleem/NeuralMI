@@ -11,16 +11,22 @@ from neural_mi.defaults import default_of
 from neural_mi.preprocessing import ZCA, ZScore
 
 
+# The values of embedding_whitening_method. 'none' leaves the embeddings as they are.
+WHITENING_METHODS = ('std', 'zca', 'none')
+
+
 def _whiten(z: np.ndarray, whitening: Optional[str]) -> np.ndarray:
     """Normalize centred embeddings before their cross-covariance is taken, with the transforms
     ``Preprocessing`` applies to streams (:mod:`neural_mi.preprocessing`). Dead dimensions keep their
-    (zero) scale instead of being divided by it."""
+    (zero) scale instead of being divided by it. None is the default."""
+    if whitening is None:
+        whitening = default_of('embedding_whitening_method')
     if whitening == 'std':
         return ZScore().fit(z).transform(z)
     if whitening == 'zca':
         return ZCA().fit(z).transform(z)
-    if whitening is not None:
-        raise ValueError(f"Unknown embedding_whitening_method {whitening!r}. Expected 'std', 'zca' or None.")
+    if whitening != 'none':
+        raise ValueError(f"Unknown embedding_whitening_method {whitening!r}. Expected 'std', 'zca' or 'none'.")
     return z
 
 

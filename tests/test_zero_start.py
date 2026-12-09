@@ -18,7 +18,7 @@ ENCODERS = ('mlp', 'cnn', 'gru', 'lstm', 'tcn', 'transformer', 'lru', 'deepsets'
 def _params(**overrides):
     params = {k: v['default'] for k, v in BASE_PARAMS_SCHEMA.items() if 'default' in v}
     params.update(input_dim_x=15, input_dim_y=15, n_channels_x=3, n_channels_y=3, hidden_dim=16, embedding_dim=8,
-                  use_input_scaling='none')
+                  use_input_scaling=False)
     params.update(overrides)
     return params
 
@@ -57,7 +57,7 @@ def test_a_network_that_scores_the_pair_starts_at_zero(critic_type):
 
 
 def test_scaled_and_variational_encoders_start_at_zero():
-    for overrides in ({'use_input_scaling': 'auto', 'input_scaling_x': ('channel',), 'input_scaling_y': 'channel'},
+    for overrides in ({'use_input_scaling': True, 'input_scaling_x': ('channel',), 'input_scaling_y': 'channel'},
                       {'use_variational': True}):
         critic = build_critic('separable', _params(**overrides))
         assert torch.count_nonzero(_scores(critic)) == 0, overrides

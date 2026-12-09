@@ -49,7 +49,7 @@ BASE_PARAMS_SCHEMA = {
     # An encoder's input with its units and offset removed by the training rows'
     # statistics, saved with the network: 'auto' scales each stream as its kind asks
     # (data.processors.stream_scaling), and 'none' leaves every input as it is.
-    'use_input_scaling': {'type': (str, type(None)), 'default': 'auto'},
+    'use_input_scaling': {'type': (bool, type(None)), 'default': True},
     # Every score of a critic the library builds starts at exactly zero
     # (BaseCritic.start_at_zero), so the start does not depend on the data's
     # dimension or on the spread of the first scores.
@@ -330,7 +330,7 @@ RIGOROUS_SETTINGS = {
     'n_chunks': {'type': (range, list, type(None)), 'default': range(1, 11)},
     # None: contiguous chunks for rows recorded in time order (neural_mi/data/rows.py), permuted otherwise.
     # True or False overrides that choice.
-    'chunk_method': {'type': (bool, type(None)), 'default': None},
+    'chunk_method': {'type': (str, type(None)), 'default': None},
     'max_fit_curvature_t': {'type': float, 'default': 2.0},
     'min_fit_points': {'type': int, 'default': 5},
     'confidence_level': {'type': float, 'default': 0.68},

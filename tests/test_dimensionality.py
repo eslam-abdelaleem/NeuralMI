@@ -491,7 +491,7 @@ class TestHalves:
 
     @pytest.mark.parametrize('method, a_shape, b_shape', [
         ('horizontal', (5, 1, 2, 4), (5, 1, 2, 4)), ('vertical', (5, 1, 4, 2), (5, 1, 4, 2)),
-        ('row_interleaved', (5, 1, 2, 4), (5, 1, 2, 4)), ('col_interleaved', (5, 1, 4, 2), (5, 1, 4, 2)),
+        ('row_interleaved', (5, 1, 2, 4), (5, 1, 2, 4)), ('column_interleaved', (5, 1, 4, 2), (5, 1, 4, 2)),
         ('diagonal', (5, 1, 10), (5, 1, 6)), ('antidiagonal', (5, 1, 10), (5, 1, 6))])
     def test_image_splits_cut_the_picture(self, method, a_shape, b_shape):
         [(a, b, _)] = dim._halves(torch.randn(5, 1, 4, 4), {}, method, 1)

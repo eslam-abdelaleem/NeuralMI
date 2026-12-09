@@ -1202,7 +1202,7 @@ class ChannelScaling(nn.Module):
     them, in double precision. A channel that does not vary keeps a scale of 1,
     judged against the channel that varies most, as the data check judges it
     (:func:`neural_mi.preprocessing.constant_channels`), so data in any unit is
-    scaled. ``Model(use_input_scaling='auto')`` puts one in front of an encoder's input
+    scaled. ``Model(use_input_scaling=True)`` puts one in front of an encoder's input
     (:class:`InputScaling`), or of each side of the concat critic.
     """
 

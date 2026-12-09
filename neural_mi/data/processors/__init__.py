@@ -4,7 +4,7 @@
 A processor reads the raw data of a stream and builds its windows of rows. ``PROCESSORS`` holds one record for
 each processor. The record holds the settings that the processor takes with their defaults, whether its samples
 sit on a regular clock, and its forms. A form is one dataset class that builds the rows, together with the kind
-of rows that it gives and with how ``use_input_scaling='auto'`` scales them. The spike processor has two forms. Its
+of rows that it gives and with how ``use_input_scaling=True`` scales them. The spike processor has two forms. Its
 setting ``bin_size`` chooses between them. Each other processor has one form.
 
 Every part of the library that needs to know what a processor is reads its record. ``create_single_dataset``
@@ -33,7 +33,7 @@ class Form:
 
     ``dataset`` is the class that builds the rows from a stream with every setting of its processor.
     ``settings`` names the settings that the class reads. ``kind`` is the kind of rows that the class gives.
-    ``scaling`` is how ``use_input_scaling='auto'`` scales these rows (``SCALING_OF_KIND``). ``chosen_by`` names
+    ``scaling`` is how ``use_input_scaling=True`` scales these rows (``SCALING_OF_KIND``). ``chosen_by`` names
     the setting that chooses the form when the setting is set.
     """
     dataset: type
@@ -136,7 +136,7 @@ PROCESSORS = {processor.name: processor for processor in (
                           kind='categorical', scaling=None),)),
 )}
 
-# How use_input_scaling='auto' scales the rows of each kind (stream_scaling). It uses one scale per unit. The
+# How use_input_scaling=True scales the rows of each kind (stream_scaling). It uses one scale per unit. The
 # channels of a continuous stream, or of rows passed in built already, can each be a different quantity.
 # 'channel' therefore centres each channel by its own mean and scales it by its own spread. Every channel of a
 # spike stream has the same unit, so the stream takes one scale and a quiet neuron stays quiet. 'counts'
@@ -163,15 +163,10 @@ def stream_kind_of(processor: Optional[str], params: Optional[Dict[str, Any]] = 
     return record.form(params or {}).kind if record is not None else 'continuous'
 
 
-# The values of use_input_scaling. 'auto' scales each stream as the kind of its rows asks. 'none' leaves
-# every input as it is.
-INPUT_SCALINGS = ('auto', 'none')
-
-
-def stream_scaling(use_input_scaling: Optional[str], kind: Optional[str]) -> Optional[str]:
+def stream_scaling(use_input_scaling: Optional[bool], kind: Optional[str]) -> Optional[str]:
     """How an encoder scales the rows of a stream of ``kind`` (:func:`stream_kind_of`): under
-    ``use_input_scaling='auto'`` as :data:`SCALING_OF_KIND` says, and under ``'none'`` not at all."""
-    if use_input_scaling != 'auto':
+    ``use_input_scaling=True`` as :data:`SCALING_OF_KIND` says, and under ``False`` not at all."""
+    if not use_input_scaling:
         return None
     return SCALING_OF_KIND[kind or 'continuous']
 

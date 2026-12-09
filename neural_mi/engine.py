@@ -655,7 +655,7 @@ def run(
         random split and an evaluation subset.
     preprocessing : Preprocessing, optional
         Transforms of each continuous stream before rows are built from it,
-        e.g. ``Preprocessing(channel_transform='zscore')``. Recorded in
+        e.g. ``Preprocessing(channel_transform='std')``. Recorded in
         ``result.params['preprocessing']``. See :mod:`neural_mi.preprocessing`.
     model : Model, optional
         Architecture, e.g. ``Model(embedding_dim=16, hidden_dim=64, critic='separable')``.

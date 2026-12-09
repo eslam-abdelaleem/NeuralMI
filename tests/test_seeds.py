@@ -142,7 +142,7 @@ def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
 
 def test_the_ladder_deals_its_rows_by_repeat_whatever_else_drew_first():
     rows = np.zeros((60, 1), dtype=np.float32)
-    chunker = _Chunker(pair_plan(rows, rows, {}), {'random_seed': 3}, chunk_method=False)
+    chunker = _Chunker(pair_plan(rows, rows, {}), {'random_seed': 3}, chunk_method='random')
     first = chunker.order.copy()
     np.random.seed(0)
     np.random.permutation(10)

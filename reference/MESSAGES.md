@@ -464,30 +464,30 @@ direction along which to sphere it.
 
 **`The channels of ... have a typical scale of ..., more than a factor of ... from unit scale`**, **`The channels of ... have a typical mean of ..., more than ... from zero`**
 The encoders leave this stream as it is, as they do under
-`Model(use_input_scaling='none')` and under a custom critic that does not take the
+`Model(use_input_scaling=False)` and under a custom critic that does not take the
 setting. The median standard deviation of its channels lies more than a factor of
 `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction, or their median mean
 lies further than that from zero. The networks start from weights sized for
 inputs near zero and of unit scale, so their estimate depends on units. The same
 dependence can give a value close to its true value at unit scale and close to 0
-far from it. The default `Model(use_input_scaling='auto')` centres and scales each
+far from it. The default `Model(use_input_scaling=True)` centres and scales each
 channel of a continuous stream inside the network.
-`Preprocessing(channel_transform='zscore')` does the same before the rows are built.
+`Preprocessing(channel_transform='std')` does the same before the rows are built.
 Neither changes any quantity. The check does not fire when a channel transform is
 set.
 
 **`The standard deviations of the channels of ... span a factor of ..., more than Preprocessing(warn_scale_spread_above=...)`**
-When the encoders leave the channels as they are (`Model(use_input_scaling='none')`),
+When the encoders leave the channels as they are (`Model(use_input_scaling=False)`),
 the loudest channels dominate what the networks receive. The estimate can then
 miss information that the quiet channels carry. The default
-`Model(use_input_scaling='auto')` brings each channel of a continuous stream to unit
+`Model(use_input_scaling=True)` brings each channel of a continuous stream to unit
 scale and so gives every channel the same weight. This is right when the scales
 differ only in units, as for variables recorded in different units. A channel can
 also be quiet because it carries little, like a neuron that rarely fires or an
 electrode that picks up only noise. Scaling then raises its noise to the level of
 the signal, so the network needs more rows to learn to ignore it. The two cases
 look the same to the check, so the message describes both. When the encoders
-scale the stream, the message names `Model(use_input_scaling='none')` as the setting
+scale the stream, the message names `Model(use_input_scaling=False)` as the setting
 that keeps the relative scales of the channels. Dividing the stream by one number
 before the call (such as its overall standard deviation) then brings it near unit
 scale.
@@ -498,12 +498,12 @@ digits). For a channel whose mean is many standard deviations from zero, few of
 these digits are left for its variation, although the variation is where the
 information is. No scaling inside a network can recover them. Subtract the mean
 of each channel before the call, while the data are still in double precision,
-or set `Preprocessing(channel_transform='zscore')` to centre each channel before the rows
+or set `Preprocessing(channel_transform='std')` to centre each channel before the rows
 are built. Data stored in single precision with such an offset have already lost
 these digits.
 
 **`In ... of ..., more than Preprocessing(warn_constant_fraction_above=...) of the values are one repeated value`**
-Some channels of a stream that the encoder scales channel by channel consist mostly of one value. Padded or sparse rows look like this, for example spike rows built by hand, sparse counts or the padding of a window with few events. Scaling moves the repeated value away from 0, where an encoder may take it for an event. Scaling also raises a channel that is quiet because it carries little to the level of the others. The rows of a record of spikes (`nmi.Spikes`) are instead divided by one number for the whole stream, so the padding stays at 0 and quiet neurons stay quiet. `Model(use_input_scaling='none')` leaves the rows as they are.
+Some channels of a stream that the encoder scales channel by channel consist mostly of one value. Padded or sparse rows look like this, for example spike rows built by hand, sparse counts or the padding of a window with few events. Scaling moves the repeated value away from 0, where an encoder may take it for an event. Scaling also raises a channel that is quiet because it carries little to the level of the others. The rows of a record of spikes (`nmi.Spikes`) are instead divided by one number for the whole stream, so the padding stays at 0 and quiet neurons stay quiet. `Model(use_input_scaling=False)` leaves the rows as they are.
 
 **`... of ... have heavy tails`**
 In these channels, the standard deviation exceeds `Preprocessing(warn_heavy_tail_above=...)`
@@ -515,7 +515,7 @@ quantity unchanged. The entry above covers channels that are mostly one repeated
 value.
 
 **`The rows of the spike signal ... have a typical scale of ..., more than a factor of ... from unit scale`**
-The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(use_input_scaling='none')`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`convert_counts_to_rates`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(use_input_scaling='auto')` divides the rows by one number for the whole stream.
+The rows of a spike signal come from its record, after any preprocessing. Here the encoders leave them as they are (`Model(use_input_scaling=False)`). The typical standard deviation of the rows lies more than a factor of `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction. Spike times within a window are small numbers in seconds. Binned counts divided by the bin width (`convert_counts_to_rates`) are rates in the hundreds or thousands at fine bins. At such scales a clear dependence can come out as 0. The default `Model(use_input_scaling=True)` divides the rows by one number for the whole stream.
 
 **`Preprocessing(time_transform=...) filters each channel by its own past, which changes what ... measures`**
 Filtering each process invertibly by its own past leaves the rate quantities
@@ -527,7 +527,7 @@ original ones. Use it with another quantity only when that is the quantity that
 you want.
 
 **`Preprocessing leaves ..., a ... signal, as it is`**
-A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `convert_counts_to_rates` for spikes, `encoding` for labels). For spikes, the default `Model(use_input_scaling='auto')` divides the rows that an encoder receives by one number for the whole signal.
+A record of spikes or of labels has no continuous values to transform. The settings of its record set the values of its rows (`bin_size` and `convert_counts_to_rates` for spikes, `encoding` for labels). For spikes, the default `Model(use_input_scaling=True)` divides the rows that an encoder receives by one number for the whole signal.
 
 **`Preprocessing(time_transform=...) leaves ... as it is in time`**
 The stream came as rows that were already built (three or more dimensions), so there is no single series to filter. It still takes the channel transform. Pass the series instead, so that the window of the call or a named quantity builds the rows.
@@ -857,7 +857,7 @@ and the rate is a small residual of it. The line then suggests
 unchanged. Spike-time and categorical streams are only named, because their
 processors build their rows. A stream whose encoder centres and scales it channel
 by channel is marked as such. The line then ends by naming
-`Model(use_input_scaling='none')` as the setting that turns this off.
+`Model(use_input_scaling=False)` as the setting that turns this off.
 
 **`A window of ... and a step of ... are ... and ... samples of stream '...'`**
 A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start. A window of a continuous stream on the grid starts with the sample nearest to its start. The line gives the largest distance between the start of a window and its first sample. It also gives the smallest step that is a whole number of samples of every stream.
