@@ -1438,7 +1438,7 @@ matrix of `.github/workflows/tests.yml`.
 
 **Done when.** CI passes on the three versions.
 
-**As executed.** The owner chose on 9 Dec 2026 to keep `Development Status :: 5 - Production/Stable`, because version 1.0.0 promises stable names. Python 3.13 joins the classifiers of `pyproject.toml` and the matrix of `tests.yml`. The environment of the session runs Python 3.13.18, and the suite passes there. The notes of 1.0.0 name the three versions since commit `770d5a4`. The CI run of the next push shows whether the three versions pass.
+**As executed.** The owner chose on 9 Dec 2026 to keep `Development Status :: 5 - Production/Stable`, because version 1.0.0 promises stable names. Python 3.13 joins the classifiers of `pyproject.toml` and the matrix of `tests.yml`. The environment of the session runs Python 3.13.18, and the suite passes there. The notes of 1.0.0 name the three versions since commit `770d5a4`. CI run 48406309582 of commit `6c5010c` passed on Python 3.11, 3.12 and 3.13, at the floors of the dependencies and in the job of the archives.
 
 ### P-04 Check what the wheel and the source distribution contain
 
