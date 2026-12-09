@@ -429,7 +429,7 @@ Compare configurations by their held-out values (`test_mi` in `runs`) rather
 than by the reported ones. On average, the held-out value is a lower bound on
 the information. The training value is not, because a network that overfits can
 push it above the true value. A run warns when the held-out value of its network
-falls below `Evaluation(warn_held_out_shortfall_above=...)` of the estimate by more than noise
+falls short of the estimate by more than `Evaluation(warn_held_out_shortfall_above=...)` of it and by more than noise
 ([MESSAGES.md](MESSAGES.md#training)). For a difference quantity, compare the sum
 of the held-out values of its terms (`details[config_id]['trainings']`, one row
 per term).

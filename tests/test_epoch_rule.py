@@ -246,11 +246,11 @@ class TestTheWarningsAboutTheValueRead:
     same network and with the ceiling of each side, and the warning about a curve that did not resolve states
     both values."""
 
-    def test_a_held_out_value_falls_short_below_gap_share_and_beyond_noise(self):
+    def test_a_held_out_value_falls_short_by_more_than_the_share_and_beyond_noise(self):
         from neural_mi.training.epochs import falls_short
         assert falls_short(1.0, 0.4, 0.01, 1000)
         assert not falls_short(1.0, 0.6, 0.01, 1000)
-        assert falls_short(1.0, 0.6, 0.01, 1000, warn_held_out_shortfall_above=0.7)
+        assert falls_short(1.0, 0.6, 0.01, 1000, warn_held_out_shortfall_above=0.3)
         # A small estimate on few rows: the difference is within its standard errors.
         assert not falls_short(0.05, 0.0, 0.02, 50)
         assert falls_short(0.05, 0.0, 0.02, 50, above_zero_se=1.0)
@@ -262,8 +262,9 @@ class TestTheWarningsAboutTheValueRead:
             warnings.simplefilter('always')
             warn_about_gap(2.5, 0.75, 'bits', warn_held_out_shortfall_above=0.5, above_zero_se=3.0)
         text = str(caught[0].message)
-        assert text.startswith('At the chosen epoch, the held-out MI of the network (0.7500 bits) is less than '
-                               'Evaluation(warn_held_out_shortfall_above=0.5) of the estimate (2.5000 bits).')
+        assert text.startswith('At the chosen epoch, the held-out MI of the network (0.7500 bits) falls short of '
+                               'the estimate (2.5000 bits) by more than '
+                               'Evaluation(warn_held_out_shortfall_above=0.5) of it.')
         assert 'Evaluation(above_zero_se=3)' in text
 
     @pytest.mark.parametrize('held_out_rows, advice', [(5000, 'Raising max_eval_rows'),
@@ -326,7 +327,7 @@ class TestTheWarningsAboutTheValueRead:
         assert row['curve_diagnosis'] != 'not_resolved' and row['test_mi'] < 0.5 * row['mi']
         gap = [m for m in messages if 'Evaluation(warn_held_out_shortfall_above=0.5)' in m]
         assert len(gap) == 1 and f"({row['mi']:.4f} bits)" in gap[0]
-        _, messages = self._overfit(warn_held_out_shortfall_above=0.3)
+        _, messages = self._overfit(warn_held_out_shortfall_above=0.7)
         assert not any('warn_held_out_shortfall_above' in m for m in messages)
 
     def test_the_values_stated_are_those_of_the_network_read(self):

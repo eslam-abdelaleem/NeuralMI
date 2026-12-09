@@ -1209,6 +1209,8 @@ verdict for the same pair of values and the same share.
 **Done when.** One function compares the held-out value with the training value for both
 settings.
 
+**As executed.** `held_out_falls_short` in `training/epochs.py` compares the two values for both settings. `falls_short` adds the condition on the standard errors, as before. `dimensionality.py` imports the function from the lower layer. The warning about the network at the chosen epoch now uses the words of the warning of `dimensionality`: "falls short of the estimate (...) by more than Evaluation(warn_held_out_shortfall_above=0.5) of it". Two tests wrote a share in the old direction. The test of `falls_short` wrote 0.7 and now writes 0.3. The test of an overfitting run wrote 0.3 and now writes 0.7. The new test `test_the_two_shortfall_settings_give_the_same_verdict` in `tests/test_dimensionality.py` runs both checks on seven pairs of values and shares. No number of the snapshot changed.
+
 ### N-05 The options of an estimator are keywords
 
 **Decided.** The owner decided this on 4 Dec 2026, in the sixth answer.

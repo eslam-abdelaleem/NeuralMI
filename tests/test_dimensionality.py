@@ -349,6 +349,20 @@ class TestThresholds:
                 assert 'warn_reference_held_out_shortfall_above=0.1 ' in messages[0]
 
 
+    def test_the_two_shortfall_settings_give_the_same_verdict(self):
+        """The check of the network at the chosen epoch and the check of the reference networks warn for the same
+        pair of a training value and a held-out value under the same share."""
+        from neural_mi.training.epochs import falls_short
+        for trained, held, share in [(1.0, 0.4, 0.5), (1.0, 0.6, 0.5), (1.0, 0.85, 0.1), (1.0, 0.95, 0.1),
+                                     (2.0, 1.2, 0.3), (2.0, 1.5, 0.3), (0.0, -0.1, 0.1)]:
+            network = falls_short(trained, held, 0.0, None, warn_held_out_shortfall_above=share, above_zero_se=0.0)
+            reference = [{'split_id': 0, 'train_mi': trained, 'test_mi': held}]
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                dim._warn_about_fits([], reference, {}, {0: trained}, {}, 0.1, share)
+            assert any('may then be too high' in str(w.message) for w in caught) == network, (trained, held, share)
+
+
 class TestSettings:
     def test_the_mode_trains_a_hybrid_critic_to_convergence(self, monkeypatch, xy):
         fake = FakeFits(saturating_at(2))

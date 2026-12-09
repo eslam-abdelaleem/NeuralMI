@@ -255,11 +255,11 @@ values cover its warnings. `runs` keeps the epochs of the band as
 `band_first_epoch` and `band_last_epoch` and its two values as `band_low` and
 `band_high`. `result.plot()` shows the curve with the chosen epoch and the peak.
 
-**`At the chosen epoch, the held-out MI of the network (...) is less than Evaluation(warn_held_out_shortfall_above=...) of the estimate`**
+**`At the chosen epoch, the held-out MI of the network (...) falls short of the estimate (...) by more than Evaluation(warn_held_out_shortfall_above=...) of it`**
 The estimate comes from the rows that the network trained on. The held-out value
 of the same network comes from rows that it did not train on. Their ratio has no
 units and says how much of the estimate the held-out rows confirm. The call warns
-when the held-out value is below `Evaluation(warn_held_out_shortfall_above=...)` of a positive estimate
+when the held-out value falls short of a positive estimate by more than `Evaluation(warn_held_out_shortfall_above=...)` of it
 and the difference is more than `Evaluation(above_zero_se=...)` of its standard errors.
 The second condition keeps a small estimate on few rows from warning because of
 noise alone. The estimate exceeds the information when the network fits its

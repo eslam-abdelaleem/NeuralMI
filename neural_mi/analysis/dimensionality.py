@@ -33,6 +33,7 @@ from neural_mi.models.io import with_model_labels
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.data.rows import warn_if_random_split_leaks
 from neural_mi.models.embeddings import ENCODERS
+from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
 from neural_mi.data.arrays import _ensure_cpu
 from neural_mi.data.plan import TermRows
@@ -773,7 +774,7 @@ def _warn_about_fits(fits, reference_fits, readings, plateaus, params, warn_rest
         reference = [f for f in reference_fits if f['split_id'] == s]
         held_out = _median([f.get('test_mi') for f in reference])
         trained = _median([f.get('train_mi') for f in reference])
-        if trained > 0 and np.isfinite(held_out) and held_out < (1 - warn_reference_held_out_shortfall_above) * trained:
+        if held_out_falls_short(trained, held_out, warn_reference_held_out_shortfall_above):
             warnings.warn(
                 f"Dimensionality: at the reference fit the held-out MI ({held_out * scale:.3f} {units}) "
                 f"falls short of the training MI of the same networks ({trained * scale:.3f} {units}) "

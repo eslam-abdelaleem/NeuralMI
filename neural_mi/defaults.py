@@ -211,8 +211,9 @@ BASE_PARAMS_SCHEMA = {
     # smoothed held-out curve lies above saturated_above_ceiling_fraction of its ceiling.
     'saturated_above_ceiling_fraction': {'type': float, 'min': 0.0, 'default': 0.9},
     'warn_saturated_epoch_fraction_above': {'type': float, 'min': 0.0, 'default': 0.5},
-    # The held-out value of the network at the chosen epoch falls short of a positive estimate when it
-    # is below warn_held_out_shortfall_above of it, by more than above_zero_se standard errors of their difference.
+    # The held-out value of the network at the chosen epoch falls short of a positive estimate when the
+    # difference is more than warn_held_out_shortfall_above of the estimate and more than above_zero_se
+    # standard errors of the difference.
     'warn_held_out_shortfall_above': {'type': float, 'min': 0.0, 'default': 0.5},
     # A quantity combined from several terms warns when an error in a term reaches
     # its value amplified this many times (neural_mi/analysis/sweep.py).

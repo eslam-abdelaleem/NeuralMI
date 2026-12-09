@@ -231,14 +231,22 @@ def warn_about_curve(diagnosis: str, epoch: int, peak: int, reach: Optional[int]
             f"curve with result.plot().{note}", UserWarning, stacklevel=user_stacklevel())
 
 
+def held_out_falls_short(trained: float, held: Optional[float], share: float) -> bool:
+    """Whether the held-out value ``held`` falls short of a positive training value ``trained`` by more than
+    ``share`` of it. The check of the network at the chosen epoch (:func:`falls_short`) and the check of the
+    reference networks of ``dimensionality()`` both use it."""
+    return held is not None and bool(np.isfinite(held)) and trained > 0 and held < (1 - share) * trained
+
+
 def falls_short(estimate: float, held: Optional[float], estimate_se: float, n_rows: Optional[int],
                 warn_held_out_shortfall_above: float = default_of('warn_held_out_shortfall_above'), above_zero_se: float = default_of('above_zero_se')) -> bool:
     """Whether the held-out value of the network at the chosen epoch, ``held``, falls short of its estimate, both in nats:
-    below ``warn_held_out_shortfall_above`` of a positive estimate, by more than ``above_zero_se`` standard errors of their difference.
+    by more than ``warn_held_out_shortfall_above`` of a positive estimate (:func:`held_out_falls_short`) and by more
+    than ``above_zero_se`` standard errors of their difference.
     The estimate's standard error is ``estimate_se``, and the held-out value's is that of one block of
     ``n_rows`` rows (:func:`standard_error`). The ratio of the two values is free of scale, and the standard
     errors keep a small estimate on few rows from counting a gap that noise alone makes."""
-    if held is None or not np.isfinite(held) or not estimate > 0 or held >= warn_held_out_shortfall_above * estimate:
+    if not held_out_falls_short(estimate, held, warn_held_out_shortfall_above):
         return False
     held_se = standard_error([max(held, 0.0)], int(n_rows)) if n_rows else 0.0
     return bool(estimate - held > above_zero_se * float(np.hypot(estimate_se, held_se)))
@@ -249,8 +257,9 @@ def warn_about_gap(estimate: float, held: float, units: str = default_of('units'
     """The warning for a held-out value that falls short of the estimate (:func:`falls_short`), both in
     ``units``."""
     warnings.warn(
-        f"At the chosen epoch, the held-out MI of the network ({held:.4f} {units}) is less than "
-        f"Evaluation(warn_held_out_shortfall_above={warn_held_out_shortfall_above:g}) of the estimate ({estimate:.4f} {units}). The difference is more than "
+        f"At the chosen epoch, the held-out MI of the network ({held:.4f} {units}) falls short of the estimate "
+        f"({estimate:.4f} {units}) by more than Evaluation(warn_held_out_shortfall_above={warn_held_out_shortfall_above:g}) "
+        f"of it. The difference is more than "
         f"Evaluation(above_zero_se={above_zero_se:g}) of its standard errors. The estimate is measured on the rows that the "
         f"network trained on, so it exceeds the information when the network fits those rows beyond what "
         f"generalises to new rows. The held-out value is a lower bound in expectation. The rest of the estimate may be "
