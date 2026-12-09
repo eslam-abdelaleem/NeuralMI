@@ -141,14 +141,14 @@ class TestConvenienceFunctionsReturnResults:
 
     def test_active_information_storage_returns_results(self):
         x = torch.randn(300, 1)
-        r = nmi.active_information_storage(x, k=3, model=_MODEL, training=_TRAINING,
+        r = nmi.active_information_storage(x, history_window=3, model=_MODEL, training=_TRAINING,
                                             show_progress=False)
         assert isinstance(r, nmi.Results)
         assert r.mi_estimate is not None
 
     def test_predictive_information_returns_results(self):
         x = torch.randn(300, 1)
-        r = nmi.predictive_information(x, k=3, model=_MODEL, training=_TRAINING,
+        r = nmi.predictive_information(x, history_window=3, model=_MODEL, training=_TRAINING,
                                 show_progress=False)
         assert isinstance(r, nmi.Results)
 
@@ -159,7 +159,7 @@ class TestConvenienceFunctionsReturnResults:
 
     def test_cross_predictive_information_returns_results(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
-        r = nmi.cross_predictive_information(source=x, target=y, k=3, model=_MODEL, training=_TRAINING,
+        r = nmi.cross_predictive_information(source=x, target=y, history_window=3, model=_MODEL, training=_TRAINING,
                                              show_progress=False)
         assert isinstance(r, nmi.Results)
 
@@ -259,13 +259,13 @@ class TestConvenienceFunctionsSweep:
     @pytest.mark.slow
     def test_active_information_storage_sweep_returns_results(self):
         x = torch.randn(300, 1)
-        r = nmi.active_information_storage(x, k=[2, 3, 4], model=_MODEL, training=_TRAINING,
+        r = nmi.active_information_storage(x, history_window=[2, 3, 4], model=_MODEL, training=_TRAINING,
                                              n_workers=2, show_progress=False)
         assert isinstance(r, nmi.Results)
         assert r.mode == 'estimate'
         assert r.mi_estimate is None          # a sweep is a curve, not one number
         df = r.dataframe
-        assert list(df['k']) == [2, 3, 4]
+        assert list(df['history_window']) == [2, 3, 4]
         assert 'mi_mean' in df.columns
         assert df['mi_mean'].notna().all()
         assert len(r.runs) == 3
@@ -282,10 +282,10 @@ class TestConvenienceFunctionsSweep:
         calling the scalar path once per value (same seed, same architecture)."""
         x = torch.randn(300, 1)
         seed = 123
-        r = nmi.active_information_storage(x, k=[3, 5], model=_MODEL, training=_TRAINING,
+        r = nmi.active_information_storage(x, history_window=[3, 5], model=_MODEL, training=_TRAINING,
                                              n_workers=1, show_progress=False, seed=seed)
         individual = [
-            nmi.active_information_storage(x, k=kv, model=_MODEL, training=_TRAINING,
+            nmi.active_information_storage(x, history_window=kv, model=_MODEL, training=_TRAINING,
                                             show_progress=False, seed=seed).mi_estimate
             for kv in [3, 5]
         ]
@@ -305,7 +305,7 @@ class TestAccuracyAgainstOracle:
         x, _y = self._oracle.sample(4000, seed=1)
         exact = self._oracle.ais_exact(k)
         r = nmi.active_information_storage(
-            torch.from_numpy(x), k=k, show_progress=False, seed=0,
+            torch.from_numpy(x), history_window=k, show_progress=False, seed=0,
         )
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
@@ -318,10 +318,10 @@ class TestAccuracyAgainstOracle:
         assert ee_exact >= ais_exact - 1e-9  # exact-math sanity check on the oracle itself
 
         r_ais = nmi.active_information_storage(
-            torch.from_numpy(x), k=k, show_progress=False, seed=0,
+            torch.from_numpy(x), history_window=k, show_progress=False, seed=0,
         )
         r_ee = nmi.predictive_information(
-            torch.from_numpy(x), k=k, show_progress=False, seed=0,
+            torch.from_numpy(x), history_window=k, show_progress=False, seed=0,
         )
         assert abs(r_ais.mi_estimate - ais_exact) < 0.15 * ais_exact
         assert abs(r_ee.mi_estimate - ee_exact) < 0.15 * ee_exact
@@ -331,7 +331,7 @@ class TestAccuracyAgainstOracle:
         x, y = self._oracle.sample(4000, seed=2)
         exact = self._oracle.cross_predictive_exact(k)
         r = nmi.cross_predictive_information(
-            source=torch.from_numpy(x), target=torch.from_numpy(y), k=k, show_progress=False, seed=0)
+            source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=k, show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
     def test_instantaneous_mi_accuracy(self):
@@ -376,7 +376,7 @@ class TestSweepShowProgressPropagation:
 
         monkeypatch.setattr(nmi.quantities, 'run', _spy)
         x = torch.randn(300, 1)
-        nmi.active_information_storage(x, k=[2, 3], model=_MODEL, training=_TRAINING,
+        nmi.active_information_storage(x, history_window=[2, 3], model=_MODEL, training=_TRAINING,
                                        n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
@@ -405,7 +405,7 @@ class TestSweepShowProgressPropagation:
         monkeypatch.setattr(nmi.quantities, 'run', _spy)
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         model = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-        nmi.mi_rate(x, y, h=[0, 3], half_width=5, model=model, training=Training(n_epochs=2, patience=1),
+        nmi.mi_rate(x, y, history_window=[0, 3], half_width=5, model=model, training=Training(n_epochs=2, patience=1),
                    n_workers=1, show_progress=False)
         assert received and all(v is False for v in received)
 
@@ -437,17 +437,17 @@ class TestIterableAndGridCompose:
         x, y, _ = self._data()
         calls = {
             'active_information_storage': lambda: nmi.active_information_storage(
-                x, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                x, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'predictive_information': lambda: nmi.predictive_information(
-                x, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                x, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'cross_predictive_information': lambda: nmi.cross_predictive_information(
-                source=x, target=y, k=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
+                source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'block_mi': lambda: nmi.mi(
                 x, y, window_size=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
             'transfer_entropy': lambda: nmi.transfer_entropy(
                 source=x, target=y, history_window=[2, 3], sweep_grid={'run_id': [0, 1]}, **self._cheap()),
         }
-        param = {'block_mi': 'window_size', 'transfer_entropy': 'history_window'}.get(quantity, 'k')
+        param = {'block_mi': 'window_size'}.get(quantity, 'history_window')
         result = calls[quantity]()
         assert list(result.dataframe[param]) == [2, 3]
         assert list(result.dataframe['n_runs']) == [2, 2]
@@ -456,8 +456,9 @@ class TestIterableAndGridCompose:
 
     def test_the_parameter_inside_sweep_grid_is_refused(self):
         x, _, _ = self._data()
-        with pytest.raises(ValueError, match="leave 'k' out of sweep_grid"):
-            nmi.active_information_storage(x, k=[2, 3], sweep_grid={'k': [4]}, **self._cheap())
+        with pytest.raises(ValueError, match="leave 'history_window' out of sweep_grid"):
+            nmi.active_information_storage(x, history_window=[2, 3], sweep_grid={'history_window': [4]},
+                                           **self._cheap())
 
     @pytest.mark.parametrize("quantity", ['transfer_entropy', 'interaction_information'])
     def test_repeats_of_a_difference_quantity_are_kept_per_repeat(self, quantity):
@@ -489,7 +490,7 @@ class TestIterableAndGridCompose:
     def test_rigorous_runs_on_a_single_mi_quantity(self):
         x, _, _ = self._data()
         result = nmi.active_information_storage(
-            x, k=2, rigorous=nmi.Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
+            x, history_window=2, rigorous=nmi.Rigorous(gamma_range=range(1, 3), min_gamma_points=2),
             **self._cheap())
         assert result.mode == 'estimate' and result.view['extrapolates']
         assert 'trainings' in result.details[0]
@@ -612,7 +613,7 @@ class TestOffsetQuantitiesAcceptAGrid:
     def test_spike_input_now_works_and_finds_real_structure(self):
         t, pos, spikes, bin_size = self._spiking_driven_by_position()
         source, target = self._signals(spikes, pos, t, bin_size)
-        driven = nmi.cross_predictive_information(source=source, target=target, k=10, **self._cfg())
+        driven = nmi.cross_predictive_information(source=source, target=target, history_window=10, **self._cfg())
         assert driven.mi_estimate > 0.5
 
     def test_and_reports_nothing_when_there_is_nothing(self):
@@ -620,7 +621,7 @@ class TestOffsetQuantitiesAcceptAGrid:
         rng = np.random.default_rng(1)
         randomised = [np.sort(rng.uniform(0, 600.0, len(s))) for s in spikes]
         source, target = self._signals(randomised, pos, t, bin_size)
-        flat = nmi.cross_predictive_information(source=source, target=target, k=10, **self._cfg())
+        flat = nmi.cross_predictive_information(source=source, target=target, history_window=10, **self._cfg())
         assert abs(flat.mi_estimate) < 0.2
 
     def test_a_raw_array_is_unchanged_by_the_new_route(self):
@@ -714,7 +715,7 @@ class TestStride:
                                          QUANTITIES['directed_information_rate'].offsets],
                              ids=['instantaneous_exchange', 'directed_information_rate'])
     def test_the_k_zero_forms_take_the_stride_too(self, spec_of):
-        """At k=0 the rows used to be every row whatever the stride."""
+        """At history_window=0 the rows used to be every row whatever the stride."""
         x = self._ramp(60)
         a, b, c, rows = build_rows({'x': x, 'y': x + 1000.0}, spec_of(0), stride=3)
         assert c is None and a.shape[0] == 20
@@ -728,7 +729,7 @@ class TestStride:
         x, _y = self._oracle.sample(8000, seed=1)
         exact = self._oracle.ais_exact(5)
         got = [nmi.active_information_storage(
-                   torch.from_numpy(x), k=5, stride=st, model=_MODEL,
+                   torch.from_numpy(x), history_window=5, stride=st, model=_MODEL,
                    training=_TRAINING, show_progress=False, seed=0).mi_estimate
                for st in (1, 2)]
         for value in got:
@@ -779,7 +780,7 @@ class TestStride:
     def test_rejects_a_stride_that_is_not_a_whole_count(self, bad):
         x, _y = self._oracle.sample(400, seed=5)
         with pytest.raises(ValueError, match="stride must be"):
-            nmi.active_information_storage(torch.from_numpy(x), k=3, stride=bad,
+            nmi.active_information_storage(torch.from_numpy(x), history_window=3, stride=bad,
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)
 
@@ -787,7 +788,7 @@ class TestStride:
         """The message has to explain why a fraction works for mi() with a window and not here."""
         x, _y = self._oracle.sample(400, seed=5)
         with pytest.raises(ValueError, match="no fractional reading(.|\n)*step_fraction"):
-            nmi.active_information_storage(torch.from_numpy(x), k=3, stride=0.5,
+            nmi.active_information_storage(torch.from_numpy(x), history_window=3, stride=0.5,
                                            model=_MODEL, training=_TRAINING,
                                            show_progress=False, seed=0)
 
@@ -805,32 +806,32 @@ class TestWindowParameters:
         return rng.standard_normal((T, 1)).astype('float32'), rng.standard_normal((T, 1)).astype('float32')
 
     @pytest.mark.parametrize('call, message', [
-        (lambda x, y: nmi.mi_rate(x, y, h=-1, half_width=3), "h must be >= 0"),
-        (lambda x, y: nmi.mi_rate(x, y, h=2, half_width=[3, -1]), "half_width must be >= 0"),
-        (lambda x, y: nmi.instantaneous_exchange(x, y, k=1.5), "k must be a whole number"),
-        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=True), "k must be a whole number"),
-        (lambda x, y: nmi.active_information_storage(x, k=0), "k must be >= 1"),
-        (lambda x, y: nmi.active_information_storage(x, k=3, future_k=0), "future_k must be >= 1"),
-        (lambda x, y: nmi.predictive_information(x, k=[2, 0]), "k must be >= 1"),
-        (lambda x, y: nmi.cross_predictive_information(source=x, target=y, k=0), "k must be >= 1"),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=-1, half_width=3), "history_window must be >= 0"),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=2, half_width=[3, -1]), "half_width must be >= 0"),
+        (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=1.5), "history_window must be a whole number"),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=True), "history_window must be a whole number"),
+        (lambda x, y: nmi.active_information_storage(x, history_window=0), "history_window must be >= 1"),
+        (lambda x, y: nmi.active_information_storage(x, history_window=3, future_window=0), "future_window must be >= 1"),
+        (lambda x, y: nmi.predictive_information(x, history_window=[2, 0]), "history_window must be >= 1"),
+        (lambda x, y: nmi.cross_predictive_information(source=x, target=y, history_window=0), "history_window must be >= 1"),
         (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0), "history_window must be >= 1"),
         (lambda x, y: nmi.transfer_entropy(source=x, target=y, history_window=0),
          "history_window must be >= 1"),
-    ], ids=['negative_h', 'negative_half_width', 'fractional_k', 'bool_k', 'empty_ais_k',
-            'empty_future', 'empty_predictive_k', 'empty_cross_k', 'empty_history', 'run_transfer'])
+    ], ids=['negative_history', 'negative_half_width', 'fractional_history', 'bool_history', 'empty_ais_history',
+            'empty_future', 'empty_predictive_history', 'empty_cross_history', 'empty_history', 'run_transfer'])
     def test_a_window_that_is_not_a_count_of_steps_is_refused(self, call, message):
         with pytest.raises(ValueError, match=message):
             call(*self._xy())
 
     def test_mi_rate_needs_half_width(self):
         with pytest.raises(TypeError, match="half_width"):
-            nmi.mi_rate(*self._xy(), h=2)
+            nmi.mi_rate(*self._xy(), history_window=2)
 
     @pytest.mark.parametrize('call, computes', [
-        (lambda x, y: nmi.instantaneous_exchange(x, y, k=0), 'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
-        (lambda x, y: nmi.directed_information_rate(source=x, target=y, k=[0, 2]),
+        (lambda x, y: nmi.instantaneous_exchange(x, y, history_window=0), 'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
+        (lambda x, y: nmi.directed_information_rate(source=x, target=y, history_window=[0, 2]),
          'computes I(X_0; Y_0), the MI of mi(x, y, window_size=1)'),
-        (lambda x, y: nmi.mi_rate(x, y, h=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
+        (lambda x, y: nmi.mi_rate(x, y, history_window=0, half_width=3), 'computes I(X_{-L..L}; Y_0)'),
     ], ids=['exchange', 'directed_rate_sweep', 'mi_rate'])
     def test_an_empty_history_names_the_quantity_computed(self, monkeypatch, call, computes):
         import neural_mi.analysis.estimate as estimate_module
@@ -845,14 +846,15 @@ class TestWindowParameters:
 
 
 @pytest.mark.parametrize('name, call, with_y', [
-    ('active_information_storage', lambda x, y, **kw: nmi.active_information_storage(x, k=2, **kw), False),
-    ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, h=1, half_width=1, **kw), True),
+    ('active_information_storage', lambda x, y, **kw: nmi.active_information_storage(x, history_window=2, **kw), False),
+    ('mi_rate', lambda x, y, **kw: nmi.mi_rate(x, y, history_window=1, half_width=1, **kw), True),
     ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw), True),
 ])
 def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
     """Each named function builds a Quantity and calls run(), which builds the rows by offset (step E-09)."""
     from neural_mi.analysis.quantity import Quantity
-    parameters = {'active_information_storage': {'k': 2}, 'mi_rate': {'h': 1, 'half_width': 1},
+    parameters = {'active_information_storage': {'history_window': 2},
+                  'mi_rate': {'history_window': 1, 'half_width': 1},
                   'transfer_entropy': {'history_window': 2}}[name]
     rng = np.random.default_rng(0)
     x = rng.standard_normal((300, 1)).astype(np.float32)

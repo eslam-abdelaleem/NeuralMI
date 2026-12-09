@@ -66,19 +66,19 @@ class TestGeometry:
 class TestEveryBuilderRecordsItsRows:
 
     @pytest.mark.parametrize('call, expected', [
-        (lambda x, y, **kw: nmi.active_information_storage(x, k=4, stride=2, **kw), (2.0, 5.0)),
-        (lambda x, y, **kw: nmi.predictive_information(x, k=3, **kw), (1.0, 6.0)),
-        (lambda x, y, **kw: nmi.cross_predictive_information(source=x, target=y, k=3, **kw), (1.0, 6.0)),
+        (lambda x, y, **kw: nmi.active_information_storage(x, history_window=4, stride=2, **kw), (2.0, 5.0)),
+        (lambda x, y, **kw: nmi.predictive_information(x, history_window=3, **kw), (1.0, 6.0)),
+        (lambda x, y, **kw: nmi.cross_predictive_information(source=x, target=y, history_window=3, **kw), (1.0, 6.0)),
         (lambda x, y, **kw: nmi.mi(x, y, window_size=1, **kw), (1.0, 1.0)),
         (lambda x, y, **kw: nmi.mi(x, y, window_size=4, **kw), (4.0, 4.0)),
         (lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=3, stride=2, **kw), (2.0, 4.0)),
         (lambda x, y, **kw: nmi.conditional_transfer_entropy(source=x, target=y, given=y[::-1].copy(),
                                                              history_window=3, **kw),
          (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, h=3, half_width=5, **kw), (1.0, 11.0)),
-        (lambda x, y, **kw: nmi.mi_rate(x, y, h=7, half_width=2, **kw), (1.0, 10.0)),
-        (lambda x, y, **kw: nmi.instantaneous_exchange(x, y, k=3, **kw), (1.0, 4.0)),
-        (lambda x, y, **kw: nmi.directed_information_rate(source=x, target=y, k=2, **kw), (1.0, 3.0)),
+        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=3, half_width=5, **kw), (1.0, 11.0)),
+        (lambda x, y, **kw: nmi.mi_rate(x, y, history_window=7, half_width=2, **kw), (1.0, 10.0)),
+        (lambda x, y, **kw: nmi.instantaneous_exchange(x, y, history_window=3, **kw), (1.0, 4.0)),
+        (lambda x, y, **kw: nmi.directed_information_rate(source=x, target=y, history_window=2, **kw), (1.0, 3.0)),
     ], ids=['ais', 'predictive', 'cross_predictive', 'instantaneous', 'block', 'transfer',
             'conditional_transfer', 'mi_rate', 'mi_rate_long_history', 'exchange', 'directed_rate'])
     def test_the_rows_of_every_temporal_quantity_are_recorded(self, call, expected):
@@ -88,7 +88,7 @@ class TestEveryBuilderRecordsItsRows:
 
     def test_records_put_the_rows_one_step_apart(self):
         x, y = _series()
-        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), h=1, half_width=1)
+        result, _ = _quiet(nmi.mi_rate, nmi.Continuous(x), nmi.Continuous(y), history_window=1, half_width=1)
         assert _recorded(result) == {(1.0, 3.0)}
 
     def test_rows_passed_in_built_are_not_known_to_be_in_time_order(self):
@@ -104,7 +104,7 @@ class TestTheSplitReadsTheRecord:
         # 370 rows of span 31, 37 held out in five blocks of 7: a gap of 4 rows
         # buys 4 samples, far short of a row.
         x, _ = _series(400)
-        _, messages = _quiet(nmi.active_information_storage, x, k=30)
+        _, messages = _quiet(nmi.active_information_storage, x, history_window=30)
         assert any('Blocked split may leak raw samples' in m for m in messages)
 
     def test_a_random_split_of_overlapping_rows_warns(self):
@@ -112,7 +112,7 @@ class TestTheSplitReadsTheRecord:
         and a CNN averaging over positions read a random split far above the exact value, and the MLP
         did not."""
         x, _ = _series()
-        _, messages = _quiet(nmi.active_information_storage, x, k=4, split=nmi.Split(mode='random'))
+        _, messages = _quiet(nmi.active_information_storage, x, history_window=4, split=nmi.Split(mode='random'))
         leak = [m for m in messages if 'Random split of rows that share samples' in m]
         assert leak and 'recurrent' in leak[0] and 'default MLP, is less exposed' in leak[0]
 
@@ -158,8 +158,8 @@ class TestRigorousChunks:
             self._chunker(x, params, temporal_chunking=False)
 
     @pytest.mark.parametrize('call', [
-        lambda x, y, **kw: nmi.active_information_storage(x, k=3, **kw),
-        lambda x, y, **kw: nmi.mi_rate(x, y, h=2, half_width=2, **kw),
+        lambda x, y, **kw: nmi.active_information_storage(x, history_window=3, **kw),
+        lambda x, y, **kw: nmi.mi_rate(x, y, history_window=2, half_width=2, **kw),
         lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw),
     ], ids=['ais', 'mi_rate', 'transfer'])
     def test_every_temporal_quantity_is_cut_into_contiguous_chunks(self, call):
@@ -247,7 +247,7 @@ class TestShiftingRowsAStrideThins:
         monkeypatch.setattr(RowPlan, 'build', spy)
         x, _ = _series(900)
         training = nmi.Training(n_epochs=2, batch_size=32, shift_windows=shift)
-        result, _ = _quiet(nmi.active_information_storage, x, k=4, stride=stride, training=training)
+        result, _ = _quiet(nmi.active_information_storage, x, history_window=4, stride=stride, training=training)
         assert set(seen) == {phases}
         assert _recorded(result) == {(float(stride), 5.0)}
 
@@ -258,7 +258,7 @@ class TestShiftingRowsAStrideThins:
         x, _ = _series(604)
         for shift, leaks in ((False, False), (True, True)):
             training = nmi.Training(n_epochs=2, batch_size=16, shift_windows=shift)
-            _, messages = _quiet(nmi.active_information_storage, x, k=4, stride=3, training=training)
+            _, messages = _quiet(nmi.active_information_storage, x, history_window=4, stride=3, training=training)
             assert any('Blocked split may leak' in m for m in messages) == leaks
 
     @pytest.mark.parametrize('params', [{'window_size': 5, 'step_size': 3},

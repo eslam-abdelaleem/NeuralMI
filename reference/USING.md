@@ -685,7 +685,7 @@ from neural_mi import Preprocessing
 from neural_mi.preprocessing import PCA
 
 nmi.mi(x, y, preprocessing=Preprocessing(channel='zscore'))
-nmi.mi_rate(x, y, h=10, half_width=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
+nmi.mi_rate(x, y, history_window=10, half_width=5, preprocessing=Preprocessing(time='ar', channel='zscore'))
 nmi.mi(x, y, preprocessing=Preprocessing(channel=PCA(n_components=8)))
 ```
 
@@ -843,17 +843,17 @@ The named functions record that consecutive rows are consecutive steps in time, 
 
 | function | quantity |
 |---|---|
-| `active_information_storage(x, k=k, future_k=1)` | $I(X_{past}(k); X_0)$ |
-| `predictive_information(x, k=k)` | $I(X_{past}(k); X_{fut}(k))$ |
+| `active_information_storage(x, history_window=k, future_window=1)` | $I(X_{past}(k); X_0)$ |
+| `predictive_information(x, history_window=k)` | $I(X_{past}(k); X_{fut}(k))$ |
 | `mi(x, y, window_size=1)` | $I(X_0; Y_0)$ |
-| `cross_predictive_information(source=x, target=y, k=k)` | $I(X_{past}(k); Y_{fut}(k))$ |
+| `cross_predictive_information(source=x, target=y, history_window=k)` | $I(X_{past}(k); Y_{fut}(k))$ |
 | `mi(x, y, window_size=w)` | $I(X_{1:w}; Y_{1:w})$, in windows of `w` samples |
-| `transfer_entropy(source=x, target=y, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
-| `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, prediction_horizon=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
+| `transfer_entropy(source=x, target=y, history_window=k, future_window=1)` | $I(Y_0; X_{past} \mid Y_{past})$ |
+| `conditional_transfer_entropy(source=x, target=y, given=w, history_window=k, future_window=1)` | $I(Y_0; X_{past} \mid Y_{past}, W_{past})$ |
 | `interaction_information(x, y, w)` | $I(X,W;Y) - I(X;Y) - I(W;Y)$ |
-| `mi_rate(x, y, h=h, half_width=L)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ |
-| `instantaneous_exchange(x, y, k=k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ |
-| `directed_information_rate(source=x, target=y, k=k)` | $I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))$ |
+| `mi_rate(x, y, history_window=h, half_width=L)` | $I(X_{all}(L); Y_0 \mid Y_{past}(h))$ |
+| `instantaneous_exchange(x, y, history_window=k)` | $I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))$ |
+| `directed_information_rate(source=x, target=y, history_window=k)` | $I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))$ |
 
 The value of the four quantities with a direction changes when their two signals change places, so their functions take the two signals by name, as `source` and `target`. The source is X and the target is Y in the definitions.
 
@@ -865,7 +865,7 @@ $L$.
 Plain arrays passed on their own are series of shape `(T, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array beside a record is a continuous signal without a clock on that grid. This is the route for spike times and for signals on different clocks. It is the same for every quantity defined by time offsets, transfer entropy included:
 
 ```python
-r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_empty_windows=False), k=3)
+r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_empty_windows=False), history_window=3)
 ```
 
 A function over time takes no window, because an offset of one row would otherwise skip the steps inside a row or reach back into the row before. A categorical signal spends the last axis of its rows on its categories, so a function over time refuses it. Pass rows built in any other way to `nmi.mi()`.
@@ -879,30 +879,16 @@ a group with its own window length. Like every joint term, their joint term take
 the two groups as a pair ([the encoder of a difference](#the-encoder-of-a-difference)).
 
 ```python
-r = nmi.mi_rate(x, y, h=[0, 5, 10, 20], half_width=20, n_workers=4)
+r = nmi.mi_rate(x, y, history_window=[0, 5, 10, 20], half_width=20, n_workers=4)
 ```
 
-A window on X that is too narrow (`half_width`) leaves signal out, so the
-estimate comes out too low. Too little history on Y (`h`) can make the estimate
-too high or too low. It is too high when the memory of Y comes from what Y shares
-with X, and too low when Y has a private memory that its own past would cancel
-([THEORY.md](THEORY.md#temporal-information-quantities)). Sweep one of the two,
-fix it past its knee and then sweep the other. Passing an iterable for both
-raises an error. `half_width` has no default, because the answer depends on it
-as much as on `h`.
+A window on X that is too narrow (`half_width`) leaves signal out, so the estimate comes out too low. Too little history on Y (`history_window`) can make the estimate too high or too low. It is too high when the memory of Y comes from what Y shares with X, and too low when Y has a private memory that its own past would cancel ([THEORY.md](THEORY.md#temporal-information-quantities)). Sweep one of the two, fix it past its knee and then sweep the other. An iterable for both runs every combination of their values. `half_width` has no default, because the answer depends on it as much as on `history_window`.
 
-Every window parameter (`k`, `future_k`, `h`, `half_width`, `history_window`) is
-a whole number of steps and is checked the way `stride` is. The conditioning
-histories (`h` of `mi_rate`, and `k` of `instantaneous_exchange` and
-`directed_information_rate`) may be 0. There is then nothing to condition on, so the call computes $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`, with one network and warns. For `mi_rate`, this is the MI between the present of Y and the whole window of X. In the sweep above, the `h=0` point is this baseline.
+Every window parameter (`history_window`, `future_window`, `half_width`) is a whole number of steps and is checked the way `stride` is. The conditioning histories (`history_window` of `mi_rate`, `instantaneous_exchange` and `directed_information_rate`) may be 0. There is then nothing to condition on, so the call computes $I(X_0; Y_0)$, the MI of `mi(x, y, window_size=1)`, with one network and warns. For `mi_rate`, this is the MI between the present of Y and the whole window of X. In the sweep above, the `history_window=0` point is this baseline.
 
 ### Sweeps, repeats and rigour
 
-The parameter of a quantity (`k`, `history_window`, `window_size`, `h`,
-`half_width`) takes a scalar or an iterable. With an iterable, the call runs every
-value in parallel across `n_workers` and returns one `Results` with one
-configuration per value. `sweep_grid` adds repeats and further settings at every
-value.
+A window of a quantity (`history_window`, `future_window`, `half_width`) and the window of a call (`window_size`) take a scalar or an iterable. With an iterable, the call runs every value in parallel across `n_workers` and returns one `Results` with one configuration per value. `sweep_grid` adds repeats and further settings at every value.
 
 ```python
 r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], sweep_grid={'run_id': range(3)},
@@ -910,10 +896,7 @@ r = nmi.transfer_entropy(source=x, target=y, history_window=[2, 4, 8, 16], sweep
 r.dataframe[['history_window', 'mi_mean', 'mi_std']]
 ```
 
-`rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every
-repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy`
-also take `bidirectional=True`, and `prediction_horizon`, one whole number for
-the call that sets how many of Y's next rows form its future.
+`rigorous=True` (or a `Rigorous(...)` with fit settings) extrapolates every repeat of every quantity. `transfer_entropy` and `conditional_transfer_entropy` also take `bidirectional=True` and `future_window`, the number of Y's next rows that form its future.
 
 For a quantity built as a difference, `mi_std` over repeats tells you whether the
 difference is resolved at all. A value smaller than its spread has no reliable
@@ -926,7 +909,7 @@ neighbouring rows overlap in all but one step. `stride=n` cuts one row every `n`
 steps:
 
 ```python
-r = nmi.active_information_storage(x, k=5, stride=4)
+r = nmi.active_information_storage(x, history_window=5, stride=4)
 ```
 
 Neighbouring rows that nearly duplicate each other can inflate the estimate under

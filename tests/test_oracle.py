@@ -264,33 +264,33 @@ class TestNamedQuantitiesRunTheirSpecs:
     def test_active_information_storage(self, monkeypatch, xy):
         printed = {'A': _past('x', 6), 'B': [('x', 0)]}
         assert QUANTITIES['active_information_storage'].offsets(6) == printed
-        assert self._spec_used(monkeypatch, lambda: nmi.active_information_storage(xy[0], k=6)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.active_information_storage(xy[0], history_window=6)) == printed
 
     def test_predictive_information(self, monkeypatch, xy):
         printed = {'A': _past('x', 6), 'B': [('x', s) for s in range(0, 6)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.predictive_information(xy[0], k=6)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.predictive_information(xy[0], history_window=6)) == printed
 
     def test_cross_predictive_information(self, monkeypatch, xy):
         printed = {'A': _past('x', 6), 'B': [('y', s) for s in range(0, 6)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.cross_predictive_information(source=xy[0], target=xy[1], k=6)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.cross_predictive_information(source=xy[0], target=xy[1], history_window=6)) == printed
 
     def test_mi_rate(self, monkeypatch, xy):
         w, h = 5, 4
         printed = {'A': [('x', s) for s in range(-w, w + 1)], 'B': [('y', 0)],
                    'C': [('y', s) for s in range(-h, 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.mi_rate(*xy, h=h, half_width=w)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.mi_rate(*xy, history_window=h, half_width=w)) == printed
 
     def test_instantaneous_exchange(self, monkeypatch, xy):
         k = 6
         printed = {'A': [('x', 0)], 'B': [('y', 0)],
                    'C': [('x', s) for s in range(-k, 0)] + [('y', s) for s in range(-k, 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.instantaneous_exchange(*xy, k=k)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.instantaneous_exchange(*xy, history_window=k)) == printed
 
     def test_directed_information_rate(self, monkeypatch, xy):
         k = 6
         printed = {'A': [('x', s) for s in range(-k, 1)], 'B': [('y', 0)],
                    'C': [('y', s) for s in range(-k, 0)]}
-        assert self._spec_used(monkeypatch, lambda: nmi.directed_information_rate(source=xy[0], target=xy[1], k=k)) == printed
+        assert self._spec_used(monkeypatch, lambda: nmi.directed_information_rate(source=xy[0], target=xy[1], history_window=k)) == printed
 
     def test_transfer_entropy(self):
         from neural_mi.analysis.quantity import te_spec

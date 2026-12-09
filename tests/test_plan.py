@@ -165,7 +165,7 @@ def test_drop_empty_windows_has_no_effect_on_rows_built_by_offset():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         try:
-            nmi.active_information_storage(nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), k=2,
+            nmi.active_information_storage(nmi.Spikes(spikes, bin_size=0.1, drop_empty_windows=True), history_window=2,
                                            estimator=nmi.Estimator(name='ksg'), show_progress=False)
         except Exception:
             pass

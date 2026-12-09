@@ -430,13 +430,13 @@ def ksg_transfer():
 def named_active_information_storage_list_of_k():
     """A list for the function's own window runs the function once for each value."""
     d = _data()
-    return nmi.active_information_storage(d.x[:, :1], k=[1, 2], **_fast())
+    return nmi.active_information_storage(d.x[:, :1], history_window=[1, 2], **_fast())
 
 
 @case
 def named_predictive_information():
     d = _data()
-    return nmi.predictive_information(d.x[:, :1], k=2, **_fast())
+    return nmi.predictive_information(d.x[:, :1], history_window=2, **_fast())
 
 
 @case
@@ -448,7 +448,7 @@ def named_instantaneous_mi():
 @case
 def named_cross_predictive_information():
     d = _data()
-    return nmi.cross_predictive_information(source=d.x, target=d.y, k=2, **_fast())
+    return nmi.cross_predictive_information(source=d.x, target=d.y, history_window=2, **_fast())
 
 
 @case
@@ -485,19 +485,19 @@ def named_interaction_information():
 @case
 def named_mi_rate():
     d = _data()
-    return nmi.mi_rate(d.x[:, :1], d.y[:, :1], h=2, half_width=1, **_ksg())
+    return nmi.mi_rate(d.x[:, :1], d.y[:, :1], history_window=2, half_width=1, **_ksg())
 
 
 @case
 def named_instantaneous_exchange():
     d = _data()
-    return nmi.instantaneous_exchange(d.x, d.y, k=2, **_fast())
+    return nmi.instantaneous_exchange(d.x, d.y, history_window=2, **_fast())
 
 
 @case
 def named_directed_information_rate():
     d = _data()
-    return nmi.directed_information_rate(source=d.x, target=d.y, k=2, **_fast())
+    return nmi.directed_information_rate(source=d.x, target=d.y, history_window=2, **_fast())
 
 
 @case

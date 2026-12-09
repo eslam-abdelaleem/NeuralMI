@@ -52,8 +52,8 @@ functions
   active_information_storage(
     x
     *
-    k
-    future_k=1
+    history_window
+    future_window=1
     stride=1
     rigorous=False
     permutation=False
@@ -135,7 +135,7 @@ functions
     history_window
     stride=1
     bidirectional=False
-    prediction_horizon=1
+    future_window=1
     lag=0
     pairwise=False
     rigorous=False
@@ -159,7 +159,8 @@ functions
     *
     source
     target
-    k
+    history_window
+    future_window=None
     stride=1
     rigorous=False
     permutation=False
@@ -215,7 +216,7 @@ functions
     *
     source
     target
-    k
+    history_window
     stride=1
     rigorous=False
     permutation=False
@@ -247,7 +248,7 @@ functions
     x
     y
     *
-    k
+    history_window
     stride=1
     rigorous=False
     permutation=False
@@ -321,7 +322,7 @@ functions
     x
     y
     *
-    h
+    history_window
     half_width
     stride=1
     rigorous=False
@@ -366,7 +367,8 @@ functions
   predictive_information(
     x
     *
-    k
+    history_window
+    future_window=None
     stride=1
     rigorous=False
     permutation=False
@@ -396,7 +398,7 @@ functions
     history_window
     stride=1
     bidirectional=False
-    prediction_horizon=1
+    future_window=1
     lag=0
     pairwise=False
     rigorous=False

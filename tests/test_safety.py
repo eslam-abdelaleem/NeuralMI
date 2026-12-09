@@ -271,7 +271,7 @@ def test_transfer_path_leakage_warns_when_history_window_exceeds_gap():
     y = np.random.randn(3000, 2).astype('float32')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.transfer_entropy(source=x, target=y, history_window=50, prediction_horizon=1,
+        nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(mode='blocked', gap_fraction=0.1, n_test_blocks=3),
                              training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
@@ -285,7 +285,7 @@ def test_transfer_path_leakage_no_warning_with_large_gap():
     y = np.random.randn(3000, 2).astype('float32')
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
-        nmi.transfer_entropy(source=x, target=y, history_window=50, prediction_horizon=1,
+        nmi.transfer_entropy(source=x, target=y, history_window=50, future_window=1,
                              split=nmi.Split(mode='blocked', gap_fraction=0.95, n_test_blocks=3),
                              training=Training(n_epochs=1, patience=1), n_workers=1, show_progress=False, seed=0)
     leak_msgs = [str(w.message) for w in caught if 'may leak' in str(w.message)]
@@ -362,7 +362,7 @@ def test_transfer_mode_returns_diagnostics_for_both_components():
     np.random.seed(0)
     x = np.random.randn(3000, 2).astype('float32')
     y = np.random.randn(3000, 2).astype('float32')
-    result = nmi.transfer_entropy(source=x, target=y, history_window=20, prediction_horizon=1,
+    result = nmi.transfer_entropy(source=x, target=y, history_window=20, future_window=1,
                                   split=nmi.Split(mode='blocked'), training=Training(n_epochs=2, patience=2),
                                   n_workers=1, show_progress=False, seed=0)
     trainings = result.details[0]['trainings'].set_index('component')
@@ -557,7 +557,7 @@ def test_custom_split_needs_both_index_lists():
 def test_named_quantity_that_builds_rows_refuses_a_custom_split():
     x, y, _ = _custom_split_data()
     with pytest.raises(ValueError, match="rows built by time offsets"):
-        nmi.active_information_storage(x, k=3, split=_CUSTOM_SPLIT, training=_TRAINING,
+        nmi.active_information_storage(x, history_window=3, split=_CUSTOM_SPLIT, training=_TRAINING,
                                        show_progress=False)
 
 

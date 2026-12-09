@@ -371,6 +371,8 @@ it.
 **Done when.** `grep -rn "future_k\|prediction_horizon" neural_mi/` shows nothing, and no named
 function has a parameter called `k` or `h`.
 
+**As executed.** The kinds of quantity, their specs, the nine functions and `te_spec` take the new names. `resolve_quantity` reads a list for every window of a quantity, so a list of `future_window` runs every value as a key of the grid, as a list of `history_window` does. `future_window` of `predictive_information` and `cross_predictive_information` is unset by default and then takes the length of the past. A script renamed the keywords of the calls of the nine functions in 18 test files, and the tests that read a column, a key of the grid or a message were edited by hand. The test that refused a list of `prediction_horizon` now checks that 0 and 1.5 stop and that a list runs. The snapshot case `named_active_information_storage_list_of_k` was recorded again after a script compared it with the snapshot under the old column name. Every table and every other part was equal. The docstring of `mi_rate` said that two lists raise, and E-08 had lifted that refusal. `grep -rn "future_k\|prediction_horizon" neural_mi/` shows nothing, and no named function has a parameter called `k` or `h`.
+
 ### A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes
 
 **Why.** `estimate` refuses a `sweep_grid` and `sweep` requires one (analysis/modes.py:775-781).

@@ -675,6 +675,8 @@ window $X_{all}(L) = X_{t-L:t+L}$ of half-width $L$, the quantities are:
 | instantaneous exchange | $X_0$ | $Y_0$ | $X_{past}, Y_{past}$ |
 | directed information rate | $X_{past}, X_0$ | $Y_0$ | $Y_{past}$ |
 
+In the formulas below, $k$ and $h$ are lengths of a past in steps. The argument `history_window` of each function sets them.
+
 The first five have no conditioning set. Each of them is a single estimate of
 $I(A;B)$, so it is free of the [amplification](#amplification) that a difference
 carries. The literature defines these quantities in several ways that differ in

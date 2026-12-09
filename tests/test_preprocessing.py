@@ -164,11 +164,11 @@ class TestThroughTheCalls:
 
     def test_a_named_quantity_transforms_its_series_once(self):
         x, y = _ar2(seed=1), _ar2(seed=2)
-        result, messages = _caught(nmi.mi_rate, x, y, h=2, half_width=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
+        result, messages = _caught(nmi.mi_rate, x, y, history_window=2, half_width=1, estimator=nmi.Estimator(name='ksg'), show_progress=False,
                                    preprocessing=nmi.Preprocessing(time='ar'))
         assert result.params['preprocessing'] == {'time': 'ar'}
         assert not any('changes what' in m or 'as it is in time' in m for m in messages)
-        _, messages = _caught(nmi.active_information_storage, x, k=2, estimator=nmi.Estimator(name='ksg'), show_progress=False,
+        _, messages = _caught(nmi.active_information_storage, x, history_window=2, estimator=nmi.Estimator(name='ksg'), show_progress=False,
                               preprocessing=nmi.Preprocessing(time='ar'))
         assert any('changes what active_information_storage() measures' in m for m in messages)
 
@@ -436,5 +436,5 @@ class TestEncodersThatScaleTheirInputs:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
             with pytest.raises(Built):
-                nmi.active_information_storage(x, k=1, show_progress=False, verbose=False)
+                nmi.active_information_storage(x, history_window=1, show_progress=False, verbose=False)
         assert not any('typical scale' in str(w.message) for w in caught)

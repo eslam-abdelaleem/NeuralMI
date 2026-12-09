@@ -221,8 +221,8 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
     ``stride`` is the offset family's analogue of a processor's ``step_size``:
     the distance in samples between the start of one row and the start of the
     next. These quantities have no single window length
-    (``cross_predictive_information`` has its own ``k``, ``mi_rate`` has ``h``
-    and ``half_width``), so a stride cannot be a fraction of a window as a
+    (``cross_predictive_information`` has ``history_window`` and ``future_window``,
+    ``mi_rate`` has ``history_window`` and ``half_width``), so a stride cannot be a fraction of a window as a
     processor's ``step_fraction`` is. It counts whole samples.
     """
     if isinstance(stride, bool) or not isinstance(stride, (int, np.integer)):
@@ -238,7 +238,7 @@ def validate_stride(stride: Any, quantity: str = "this quantity") -> int:
 
 
 def validate_window(value: Any, name: str, quantity: str = "this quantity", minimum: int = 1) -> int:
-    """Check a window parameter (``k``, ``h``, ``half_width``, ``history_window``...) and return it as
+    """Check a window parameter (``history_window``, ``future_window``, ``half_width``) and return it as
     an int, as :func:`validate_stride` checks ``stride``.
 
     A window counts steps of the series, so it is a whole number, at least

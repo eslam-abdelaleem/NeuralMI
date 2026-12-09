@@ -85,15 +85,15 @@ def test_every_kind_names_its_joint_term_and_its_reverse():
 def test_a_request_takes_the_defaults_of_its_kind():
     kind, parameters = resolve_quantity(Quantity('transfer_entropy', history_window=5))
     assert kind is QUANTITIES['transfer_entropy']
-    assert parameters == {'history_window': 5, 'prediction_horizon': 1, 'stride': 1, 'bidirectional': False}
+    assert parameters == {'history_window': 5, 'future_window': 1, 'stride': 1, 'bidirectional': False}
     assert resolve_quantity('conditional') == (QUANTITIES['conditional'], {})
 
 
 @pytest.mark.parametrize('request_, match', [
     (Quantity('entropy'), "Unknown quantity 'entropy'"),
-    (Quantity('mi_rate', h=2), "needs the parameter half_width"),
+    (Quantity('mi_rate', history_window=2), "needs the parameter half_width"),
     (Quantity('mi', k=2), "takes no parameter k"),
-    (Quantity('predictive_information', k=0), "k"),
+    (Quantity('predictive_information', history_window=0), "history_window"),
 ])
 def test_a_request_that_the_kind_cannot_take_is_refused(request_, match):
     with pytest.raises(ValueError, match=match):

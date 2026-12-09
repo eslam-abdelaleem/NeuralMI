@@ -153,7 +153,7 @@ def test_a_quantity_over_time_with_filled_rows_hears_that_they_change_the_quanti
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), k=3, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False)
+            nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), history_window=3, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False)
     finally:
         logger.removeHandler(handler)
         logger.setLevel(level)
@@ -199,7 +199,7 @@ def test_a_time_filter_makes_the_count_of_the_remedy_of_a_quantity_over_time_an_
     x = np.zeros((n, 1))
     for i in range(1, n):                             # an AR(1) process, so the AR filter of Preprocessing has an order
         x[i, 0] = 0.8 * x[i - 1, 0] + noise[i]
-    message = _logged_message(lambda: nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), k=3, preprocessing=nmi.Preprocessing(time='ar'), estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False),
+    message = _logged_message(lambda: nmi.active_information_storage(nmi.Continuous(x[keep], timestamps=t[keep]), history_window=3, preprocessing=nmi.Preprocessing(time='ar'), estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False),
         'rows were dropped (')
     assert "nmi.Continuous(x, interpolation_method='linear', gap_multiple=2.5) keeps about" in message
 

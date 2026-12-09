@@ -171,9 +171,9 @@ def test_conditional_mi_equals_offset_quantity_at_offset_zero(short):
 
 def test_named_function_with_a_list_equals_separate_calls(short):
     xs = short[0]
-    g = nmi.active_information_storage(xs, k=[1, 2], **FAST)
-    same(val(g, where={'k': 1}), val(nmi.active_information_storage(xs, k=1, **FAST)))
-    same(val(g, where={'k': 2}), val(nmi.active_information_storage(xs, k=2, **FAST)))
+    g = nmi.active_information_storage(xs, history_window=[1, 2], **FAST)
+    same(val(g, where={'history_window': 1}), val(nmi.active_information_storage(xs, history_window=1, **FAST)))
+    same(val(g, where={'history_window': 2}), val(nmi.active_information_storage(xs, history_window=2, **FAST)))
 
 
 def test_save_and_load_keep_the_dataframe(short, tmp_path):
@@ -216,17 +216,17 @@ def test_instantaneous_mi(gauss, exact):
 
 
 def test_active_information_storage(gauss, exact):
-    near(val(nmi.active_information_storage(gauss[0], k=2, **KSG)), exact(past('x'), [('x', 0)]))
+    near(val(nmi.active_information_storage(gauss[0], history_window=2, **KSG)), exact(past('x'), [('x', 0)]))
 
 
 def test_predictive_information(gauss, exact):
-    near(val(nmi.predictive_information(gauss[0], k=2, **KSG)),
+    near(val(nmi.predictive_information(gauss[0], history_window=2, **KSG)),
          exact(past('x'), [('x', 0), ('x', 1)]))
 
 
 def test_cross_predictive_information(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.cross_predictive_information(source=x, target=y, k=2, **KSG)),
+    near(val(nmi.cross_predictive_information(source=x, target=y, history_window=2, **KSG)),
          exact(past('x'), [('y', 0), ('y', 1)]))
 
 
@@ -242,34 +242,36 @@ def test_transfer_entropy_x_to_y(gauss, exact):
          exact(past('x'), [('y', 0)], past('y')))
 
 
-def test_transfer_entropy_prediction_horizon_equals_offset_quantity(short):
+def test_transfer_entropy_future_window_equals_offset_quantity(short):
     xs, ys, _ = short
-    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=2, **FAST)
+    a = nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=2, **FAST)
     b = nmi.offset_quantity({'x': xs, 'y': ys}, te_spec(2, 2), **FAST)
     same(val(a), val(b))
-    assert a.params['prediction_horizon'] == 2
+    assert a.params['future_window'] == 2
 
 
-def test_transfer_entropy_prediction_horizon_value(gauss, exact):
+def test_transfer_entropy_future_window_value(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.transfer_entropy(source=x, target=y, history_window=2, prediction_horizon=2, **KSG)),
+    near(val(nmi.transfer_entropy(source=x, target=y, history_window=2, future_window=2, **KSG)),
          exact(past('x'), [('y', 0), ('y', 1)], past('y')))
 
 
-def test_transfer_entropy_default_prediction_horizon_is_one(short):
+def test_transfer_entropy_default_future_window_is_one(short):
     xs, ys, _ = short
     same(val(nmi.transfer_entropy(source=xs, target=ys, history_window=2, **FAST)),
-         val(nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=1, **FAST)))
+         val(nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=1, **FAST)))
 
 
-def test_prediction_horizon_is_one_whole_number(short):
+def test_future_window_is_a_whole_number_or_a_list(short):
     xs, ys, ws = short
-    for bad in ([1, 2], 0, 1.5):
-        with pytest.raises(ValueError, match='prediction_horizon'):
-            nmi.transfer_entropy(source=xs, target=ys, history_window=2, prediction_horizon=bad, **FAST)
-        with pytest.raises(ValueError, match='prediction_horizon'):
+    for bad in (0, 1.5):
+        with pytest.raises(ValueError, match='future_window'):
+            nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=bad, **FAST)
+        with pytest.raises(ValueError, match='future_window'):
             nmi.conditional_transfer_entropy(source=xs, target=ys, given=ws, history_window=2,
-                                             prediction_horizon=bad, **FAST)
+                                             future_window=bad, **FAST)
+    swept = nmi.transfer_entropy(source=xs, target=ys, history_window=2, future_window=[1, 2], **FAST)
+    assert list(swept.dataframe['future_window']) == [1, 2]
 
 
 def test_transfer_entropy_takes_every_argument_by_name():
@@ -306,19 +308,19 @@ def test_conditional_transfer_entropy(gauss, exact):
 
 def test_instantaneous_exchange(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.instantaneous_exchange(x, y, k=2, **KSG)),
+    near(val(nmi.instantaneous_exchange(x, y, history_window=2, **KSG)),
          exact([('x', 0)], [('y', 0)], past('x') + past('y')))
 
 
 def test_directed_information_rate(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.directed_information_rate(source=x, target=y, k=2, **KSG)),
+    near(val(nmi.directed_information_rate(source=x, target=y, history_window=2, **KSG)),
          exact([('x', s) for s in range(-2, 1)], [('y', 0)], past('y')))
 
 
 def test_mi_rate(gauss, exact):
     x, y, _, _ = gauss
-    near(val(nmi.mi_rate(x, y, h=2, half_width=1, **KSG)),
+    near(val(nmi.mi_rate(x, y, history_window=2, half_width=1, **KSG)),
          exact([('x', s) for s in (-1, 0, 1)], [('y', 0)], past('y')))
 
 

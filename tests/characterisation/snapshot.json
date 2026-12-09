@@ -10551,7 +10551,7 @@
    "columns": {
     "dataframe": [
      "config_id",
-     "k",
+     "history_window",
      "mi_mean",
      "mi_std",
      "n_failed",
@@ -10570,7 +10570,7 @@
      "curve_diagnosis",
      "device",
      "eval_size",
-     "k",
+     "history_window",
      "mi",
      "n_windows_built",
      "n_windows_retained",
@@ -10604,7 +10604,7 @@
      0,
      1
     ],
-    "dataframe.k": [
+    "dataframe.history_window": [
      1,
      2
     ],
@@ -10672,7 +10672,7 @@
      90,
      90
     ],
-    "runs.k": [
+    "runs.history_window": [
      1,
      2
     ],

@@ -146,9 +146,12 @@ def resolve_quantity(quantity) -> Tuple[QuantityKind, Dict[str, Any]]:
         value = request.parameters[name]
         if name == 'stride':
             value = validate_stride(value, f"{kind.name}()")
-        elif schema.get('required') and schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
-            # A list for a window that the kind needs runs every value, one preparation of the rows each.
+        elif schema['type'] is int and isinstance(value, (list, tuple, range, np.ndarray)):
+            # A list for a window runs every value, one preparation of the rows each.
             value = [validate_window(v, name, f"{kind.name}()", schema.get('min', 1)) for v in value]
+        elif schema['type'] is int and value is None and 'default' in schema and schema['default'] is None:
+            # A window that is unset takes the length of another window (_OPTIONAL_WINDOW).
+            value = None
         elif schema['type'] is int:
             value = validate_window(value, name, f"{kind.name}()", schema.get('min', 1))
         elif not isinstance(value, schema['type']):
@@ -166,63 +169,67 @@ def _steps(name: str, first: int, last: int) -> list:
     return [(name, s) for s in range(first, last + 1)]
 
 
-def te_spec(history_window: int, prediction_horizon: int = 1, *, source: str = 'x',
+def te_spec(history_window: int, future_window: int = 1, *, source: str = 'x',
             target: str = 'y', conditioned_on_w: bool = False) -> Dict[str, Any]:
     """The offsets of transfer entropy from ``source`` to ``target``, as a spec for
     :func:`neural_mi.data.offsets.build_rows`.
 
     A is the source's ``history_window`` steps, the rest of the joint term's X.
-    B is the target's next ``prediction_horizon`` steps. C is the conditioning
+    B is the target's next ``future_window`` steps. C is the conditioning
     past, the target's ``history_window`` steps (and W's when
     ``conditioned_on_w``): the marginal term's X, and beside A the joint term's
     pair.
     """
     past = range(-history_window, 0)
     return {'A': [(source, s) for s in past],
-            'B': [(target, s) for s in range(prediction_horizon)],
+            'B': [(target, s) for s in range(future_window)],
             'C': [(target, s) for s in past] + ([('w', s) for s in past] if conditioned_on_w else [])}
 
 
-def _spec_active_information_storage(k: int, future_k: int = 1) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, future_k - 1)}
+def _spec_active_information_storage(history_window: int, future_window: int = 1) -> dict:
+    return {'A': _steps('x', -history_window, -1), 'B': _steps('x', 0, future_window - 1)}
 
 
-def _spec_predictive_information(k: int) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('x', 0, k - 1)}
+def _spec_predictive_information(history_window: int, future_window: Optional[int] = None) -> dict:
+    """The past of X against its future. Without ``future_window`` the future is as long as the past."""
+    future = history_window if future_window is None else future_window
+    return {'A': _steps('x', -history_window, -1), 'B': _steps('x', 0, future - 1)}
 
 
-def _spec_cross_predictive_information(k: int) -> dict:
-    return {'A': _steps('x', -k, -1), 'B': _steps('y', 0, k - 1)}
+def _spec_cross_predictive_information(history_window: int, future_window: Optional[int] = None) -> dict:
+    """The past of X against the future of Y. Without ``future_window`` the future is as long as the past."""
+    future = history_window if future_window is None else future_window
+    return {'A': _steps('x', -history_window, -1), 'B': _steps('y', 0, future - 1)}
 
 
 def _spec_instantaneous_mi() -> dict:
     return {'A': [('x', 0)], 'B': [('y', 0)]}
 
 
-def _spec_mi_rate(h: int, half_width: int) -> dict:
-    """X_all, the steps from ``-half_width`` to ``half_width`` around Y_0, given Y's ``h`` steps before
-    Y_0. Without a history (``h=0``) it is one MI estimate."""
+def _spec_mi_rate(history_window: int, half_width: int) -> dict:
+    """X_all, the steps from ``-half_width`` to ``half_width`` around Y_0, given Y's ``history_window`` steps before
+    Y_0. Without a history (``history_window=0``) it is one MI estimate."""
     spec = {'A': _steps('x', -half_width, half_width), 'B': [('y', 0)]}
-    if h > 0:
-        spec['C'] = _steps('y', -h, -1)
+    if history_window > 0:
+        spec['C'] = _steps('y', -history_window, -1)
     return spec
 
 
-def _spec_instantaneous_exchange(k: int) -> dict:
-    """X_0 and Y_0 given both pasts of ``k`` steps, X's channels first. At ``k=0`` it is
+def _spec_instantaneous_exchange(history_window: int) -> dict:
+    """X_0 and Y_0 given both pasts of ``history_window`` steps, X's channels first. At ``history_window=0`` it is
     the MI of the present samples, I(X_0; Y_0)."""
     spec = _spec_instantaneous_mi()
-    if k > 0:
-        spec['C'] = _steps('x', -k, -1) + _steps('y', -k, -1)
+    if history_window > 0:
+        spec['C'] = _steps('x', -history_window, -1) + _steps('y', -history_window, -1)
     return spec
 
 
-def _spec_directed_information_rate(k: int) -> dict:
-    """X's past of ``k`` steps and X_0 against Y_0, given Y's past of ``k`` steps. At ``k=0`` it is
-    instantaneous MI."""
-    spec = {'A': _steps('x', -k, 0), 'B': [('y', 0)]}
-    if k > 0:
-        spec['C'] = _steps('y', -k, -1)
+def _spec_directed_information_rate(history_window: int) -> dict:
+    """X's past of ``history_window`` steps and X_0 against Y_0, given Y's past of ``history_window`` steps. At
+    ``history_window=0`` it is the MI of the present samples."""
+    spec = {'A': _steps('x', -history_window, 0), 'B': [('y', 0)]}
+    if history_window > 0:
+        spec['C'] = _steps('y', -history_window, -1)
     return spec
 
 
@@ -254,6 +261,10 @@ def _window(minimum: int, default: Any = None) -> Dict[str, Any]:
             else {'type': int, 'min': minimum, 'default': default})
 
 
+# A window that is unset by default and then takes the length of another window.
+_OPTIONAL_WINDOW = {'type': int, 'min': 1, 'default': None}
+
+
 QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
     QuantityKind('mi', 'MI', _PLAIN, symbol='I(X;Y)', joint='mi'),
     QuantityKind('conditional', 'Conditional MI', _CONDITIONAL, symbol='I(X;Y|W)',
@@ -264,7 +275,7 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  (Term('i_xypast_yfuture', 1, ('x', 'w'), label='xy_past;y_future'),
                   Term('i_ypast_yfuture', -1, ('w',), label='y_past;y_future')),
                  symbol='TE(source→target)', title='Transfer entropy', joint='i_xypast_yfuture',
-                 parameters={'history_window': _window(1), 'prediction_horizon': _window(1, 1), **_STRIDE,
+                 parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE,
                              'bidirectional': {'type': bool, 'default': default_of('bidirectional')}},
                  offsets=te_spec, reverse='transfer_entropy_reverse', figure='directions', summary='directions',
                  signals=_DIRECTED),
@@ -273,31 +284,33 @@ QUANTITIES: Dict[str, QuantityKind] = {kind.name: kind for kind in (
                  (Term('i_yxpast_xfuture', 1, ('x', 'w'), label='yx_past;x_future'),
                   Term('i_xpast_xfuture', -1, ('w',), label='x_past;x_future')),
                  symbol='TE(target→source)', joint='i_yxpast_xfuture', signals=_DIRECTED,
-                 offsets=lambda history_window, prediction_horizon=1, conditioned_on_w=False: te_spec(
-                     history_window, prediction_horizon, source='y', target='x', conditioned_on_w=conditioned_on_w),
+                 offsets=lambda history_window, future_window=1, conditioned_on_w=False: te_spec(
+                     history_window, future_window, source='y', target='x', conditioned_on_w=conditioned_on_w),
                  reverse='transfer_entropy'),
     QuantityKind('active_information_storage', 'active_information_storage', _PLAIN, joint='mi',
-                 parameters={'k': _window(1), 'future_k': _window(1, 1), **_STRIDE},
+                 parameters={'history_window': _window(1), 'future_window': _window(1, 1), **_STRIDE},
                  offsets=_spec_active_information_storage),
     QuantityKind('predictive_information', 'predictive_information', _PLAIN, joint='mi',
-                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_predictive_information),
+                 parameters={'history_window': _window(1), 'future_window': _OPTIONAL_WINDOW, **_STRIDE},
+                 offsets=_spec_predictive_information),
     QuantityKind('cross_predictive_information', 'cross_predictive_information', _PLAIN, joint='mi',
-                 parameters={'k': _window(1), **_STRIDE}, offsets=_spec_cross_predictive_information,
+                 parameters={'history_window': _window(1), 'future_window': _OPTIONAL_WINDOW, **_STRIDE},
+                 offsets=_spec_cross_predictive_information,
                  signals=_DIRECTED),
     QuantityKind('mi_rate', 'mi_rate', _conditional('X_all,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_all;Y_0|Y_past)', title='MI rate components', shows_terms=True,
-                 parameters={'h': _window(0), 'half_width': _window(0), **_STRIDE}, offsets=_spec_mi_rate,
-                 unconditioned=('h', 'I(X_{-L..L}; Y_0) for L = half_width')),
+                 parameters={'history_window': _window(0), 'half_width': _window(0), **_STRIDE},
+                 offsets=_spec_mi_rate, unconditioned=('history_window', 'I(X_{-L..L}; Y_0) for L = half_width')),
     QuantityKind('instantaneous_exchange', 'instantaneous_exchange',
                  _conditional('X_0,X_past,Y_past;Y_0', 'X_past,Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_0;Y_0|X_past,Y_past)', title='Instantaneous exchange components', shows_terms=True,
-                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange,
-                 unconditioned=('k', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
+                 parameters={'history_window': _window(0), **_STRIDE}, offsets=_spec_instantaneous_exchange,
+                 unconditioned=('history_window', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
     QuantityKind('directed_information_rate', 'directed_information_rate',
                  _conditional('X_past,X_0,Y_past;Y_0', 'Y_past;Y_0'), joint='mi_xw_y',
                  symbol='I(X_past,X_0;Y_0|Y_past)', title='Directed information rate components', shows_terms=True,
-                 parameters={'k': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate, signals=_DIRECTED,
-                 unconditioned=('k', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
+                 parameters={'history_window': _window(0), **_STRIDE}, offsets=_spec_directed_information_rate,
+                 signals=_DIRECTED, unconditioned=('history_window', 'I(X_0; Y_0), the MI of mi(x, y, window_size=1)')),
     QuantityKind('offset_quantity', 'offset_quantity', _conditional('A,C;B', 'C;B'), joint='mi_xw_y',
                  symbol='I(A;B|C)', title='Offset quantity components', shows_terms=True,
                  parameters={'spec': {'type': dict, 'required': True}, **_STRIDE}, offsets=lambda spec: spec),

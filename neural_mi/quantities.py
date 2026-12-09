@@ -36,9 +36,9 @@ checks (:data:`MEASUREMENTS`). One check reads every call before the engine sees
 that a place does not have (:mod:`neural_mi.places`). A group or a step that is not written in its one form stops
 the call as well (:func:`neural_mi.config.check_form`).
 
-The window of a quantity (``k``, ``history_window``, ``window_size``, ``h``, ``half_width``) takes a scalar or a
-list. A list runs every value, in parallel across ``n_workers``, and the values are configurations of one
-:class:`~neural_mi.results.Results`.
+A window of a quantity (``history_window``, ``future_window``, ``half_width``) and the window of a call
+(``window_size``) take a scalar or a list. A list runs every value, in parallel across ``n_workers``, and the values
+are configurations of one :class:`~neural_mi.results.Results`.
 """
 import functools
 import inspect
@@ -327,23 +327,24 @@ def conditional_mi(x, y=None, *, given, window_size=None, step_size=None, step_f
 # ---------------------------------------------------------------------------
 
 @_named
-def active_information_storage(x, *, k: Union[int, list], future_k: int = 1, stride: int = 1, **call) -> Results:
+def active_information_storage(x, *, history_window: Union[int, list], future_window: Union[int, list] = 1,
+                               stride: int = 1, **call) -> Results:
     r"""Active information storage :math:`I(X_{past}; X_0)`.
 
-    How much a window of X's own past predicts its present: the ``k`` steps of X before the present against its
-    ``future_k`` steps from the present on.
+    How much a window of X's own past predicts its present: the ``history_window`` steps of X before the present
+    against its ``future_window`` steps from the present on.
 
     Parameters
     ----------
     x : array-like, shape (T, n_channels)
         A raw time series, or a record of a signal that the call reads at its time step: one sample of a
         continuous signal or the ``bin_size`` of spikes.
-    k : int or list of int
-        The length of the history, a whole number of steps of at least 1. A list runs every value, and each value is
-        one configuration of the result, with ``k`` a column of ``dataframe``.
-    future_k : int, default=1
-        The length of the future window. 1 is the present. :func:`predictive_information` takes a longer future
-        window.
+    history_window : int or list of int
+        The length of the history, a whole number of steps of at least 1. A list runs every value. Each value is one
+        configuration of the result, with ``history_window`` a column of ``dataframe``.
+    future_window : int or list of int, default=1
+        The length of the future window, a whole number of steps of at least 1. 1 is the present. A list runs every
+        value, as for ``history_window``.
     stride : int, default=1
         The distance in samples between consecutive rows of the arrays that the call builds. At 1, every valid
         position becomes a row, and neighbours share all but one of their samples. That is the densest sampling of
@@ -356,26 +357,30 @@ def active_information_storage(x, *, k: Union[int, list], future_k: int = 1, str
     -------
     neural_mi.results.Results
     """
-    return run(x, _quantity=Quantity('active_information_storage', k=k, future_k=future_k, stride=stride), **call)
+    return run(x, _quantity=Quantity('active_information_storage', history_window=history_window,
+                                     future_window=future_window, stride=stride), **call)
 
 
 @_named
-def predictive_information(x, *, k: Union[int, list], stride: int = 1, **call) -> Results:
-    r"""Predictive information :math:`I(X_{past}(k); X_{fut}(k))`.
+def predictive_information(x, *, history_window: Union[int, list],
+                           future_window: Optional[Union[int, list]] = None, stride: int = 1, **call) -> Results:
+    r"""Predictive information :math:`I(X_{past}; X_{fut})`.
 
-    How much a window of a process's own past tells about an equally long window of its future. The two windows
-    have the same length by definition, so ``k`` sets both.
+    How much a window of a process's own past tells about a window of its future. Without ``future_window`` the two
+    windows have the same length, so ``history_window`` sets both.
 
-    Excess entropy is the :math:`k \to \infty` limit of this quantity. Sweep ``k`` to read it. Where the curve
-    plateaus, the plateau is that limit. Where it keeps climbing, no finite excess entropy exists for the process,
-    and the growth law is the result.
+    Excess entropy is the limit of this quantity as the two windows grow. Sweep ``history_window`` to read it. Where
+    the curve plateaus, the plateau is that limit. Where it keeps climbing, no finite excess entropy exists for the
+    process, and the growth law is the result.
 
     Parameters
     ----------
     x : array-like, shape (T, n_channels)
         A raw time series.
-    k : int or list of int
-        The length of both the past and the future window. See :func:`active_information_storage` for a list.
+    history_window : int or list of int
+        The length of the past window. See :func:`active_information_storage` for a list.
+    future_window : int or list of int, optional
+        The length of the future window. Without it the future window is as long as the past window.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -383,29 +388,33 @@ def predictive_information(x, *, k: Union[int, list], stride: int = 1, **call) -
     -------
     neural_mi.results.Results
     """
-    return run(x, _quantity=Quantity('predictive_information', k=k, stride=stride), **call)
+    return run(x, _quantity=Quantity('predictive_information', history_window=history_window,
+                                     future_window=future_window, stride=stride), **call)
 
 
 @_named
-def cross_predictive_information(*, source, target, k: Union[int, list], stride: int = 1, **call) -> Results:
-    r"""Cross-predictive information :math:`I(X_{past}(k); Y_{fut}(k))` from the source X to the target Y.
+def cross_predictive_information(*, source, target, history_window: Union[int, list],
+                                 future_window: Optional[Union[int, list]] = None, stride: int = 1,
+                                 **call) -> Results:
+    r"""Cross-predictive information :math:`I(X_{past}; Y_{fut})` from the source X to the target Y.
 
-    The two-process form of predictive information: the past of one process against the future of the other, both
-    windows of length ``k``. It is unconditioned, so it trains one network and subtracts nothing. It measures the
-    shared predictive content without isolating the unique contribution of the source. Transfer entropy conditions
-    for that contribution. The name is descriptive. The literature calls this quantity predictive information too and
-    measures it in this cross-process form.
+    The two-process form of predictive information: the past of one process against the future of the other. The
+    future window is as long as the past window unless ``future_window`` sets it. It is unconditioned, so it trains
+    one network and subtracts nothing. It measures the shared predictive content without isolating the unique
+    contribution of the source. Transfer entropy conditions for that contribution. The name is descriptive. The
+    literature calls this quantity predictive information too and measures it in this cross-process form.
 
     The first input of the network holds the past of the source. The second input holds the future of the target,
-    its ``k`` steps from the present on.
+    its ``future_window`` steps from the present on.
 
     Parameters
     ----------
     source, target : array-like, shape (T, n_channels)
         The two signals, with the same leading dimension. The value depends on their order, so the call names them.
-    k : int or list of int
-        The length of the past window of the source and of the future window of the target. See
-        :func:`active_information_storage` for a list.
+    history_window : int or list of int
+        The length of the past window of the source. See :func:`active_information_storage` for a list.
+    future_window : int or list of int, optional
+        The length of the future window of the target. Without it the future window is as long as the past window.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -413,7 +422,8 @@ def cross_predictive_information(*, source, target, k: Union[int, list], stride:
     -------
     neural_mi.results.Results
     """
-    return run(source, target, _quantity=Quantity('cross_predictive_information', k=k, stride=stride), **call)
+    return run(source, target, _quantity=Quantity('cross_predictive_information', history_window=history_window,
+                                                  future_window=future_window, stride=stride), **call)
 
 
 # ---------------------------------------------------------------------------
@@ -422,7 +432,7 @@ def cross_predictive_information(*, source, target, k: Union[int, list], stride:
 
 @_named
 def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[int, list], stride: int = 1,
-                     bidirectional: bool = False, prediction_horizon: int = 1, lag=0, pairwise=False,
+                     bidirectional: bool = False, future_window: Union[int, list] = 1, lag=0, pairwise=False,
                      **call) -> Results:
     r"""Transfer entropy :math:`\text{TE}_{X\to Y} = I(Y_0; X_{past} \mid Y_{past})` from the source X to the
     target Y.
@@ -439,7 +449,7 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
 
     Each of the two networks reads pasts on its first input and the future of the target on its second input. The
     first input of the first network holds the pasts of the source and of the target. The first input of the second
-    network holds the past of the target alone. The second input of both holds the next ``prediction_horizon``
+    network holds the past of the target alone. The second input of both holds the next ``future_window``
     steps of the target.
 
     Parameters
@@ -460,8 +470,9 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
         Also estimate the transfer entropy from the target to the source, and the directionality index. With
         ``rigorous=True`` the correction covers the direction from the source to the target only, and the call
         warns that the reverse direction is not in the result.
-    prediction_horizon : int, default=1
-        The number of the next rows of the target that form its future. It is one whole number for the call.
+    future_window : int or list of int, default=1
+        The number of the next rows of the target that form its future. A list runs every value, as for
+        ``history_window``.
     lag : number or list, default=0
         Moves the source in time against the target. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
@@ -477,13 +488,14 @@ def transfer_entropy(x=None, *, source=None, target=None, history_window: Union[
     """
     signals = (x, None) if x is not None else (source, target)
     return run(*signals, _quantity=Quantity('transfer_entropy', history_window=history_window,
-                                            prediction_horizon=prediction_horizon, stride=stride,
+                                            future_window=future_window, stride=stride,
                                             bidirectional=bidirectional), lag=lag, pairwise=pairwise, **call)
 
 
 @_named
 def conditional_transfer_entropy(x=None, *, source=None, target=None, given, history_window: Union[int, list],
-                                 stride: int = 1, bidirectional: bool = False, prediction_horizon: int = 1, lag=0,
+                                 stride: int = 1, bidirectional: bool = False, future_window: Union[int, list] = 1,
+                                 lag=0,
                                  pairwise=False, **call) -> Results:
     r"""Conditional transfer entropy :math:`\text{TE}_{X\to Y}(W) = I(Y_0; X_{past} \mid Y_{past}, W_{past})` from
     the source X to the target Y, given a third signal W.
@@ -494,7 +506,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
 
     Each of the two networks reads pasts on its first input and the future of the target on its second input. The
     first input of the first network holds the pasts of the source, the target and W. The first input of the second
-    network holds the pasts of the target and W. The second input of both holds the next ``prediction_horizon``
+    network holds the pasts of the target and W. The second input of both holds the next ``future_window``
     steps of the target.
 
     Parameters
@@ -514,8 +526,9 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     bidirectional : bool, default=False
         Also estimate the reverse direction, conditioned on W as well. With ``rigorous=True`` the correction covers
         the direction from the source to the target only.
-    prediction_horizon : int, default=1
-        The number of the next rows of the target that form its future. It is one whole number for the call.
+    future_window : int or list of int, default=1
+        The number of the next rows of the target that form its future. A list runs every value, as for
+        ``history_window``.
     lag : number or list, default=0
         Moves the source in time against the target and W. A number estimates the quantity at that lag, and a list estimates it at
         every lag of the list, as ``sweep_grid={'lag': [...]}`` does. A positive lag compares X with the future of
@@ -532,7 +545,7 @@ def conditional_transfer_entropy(x=None, *, source=None, target=None, given, his
     streams = {'x': x, 'w': given} if x is not None else {'x': source, 'y': target, 'w': given}
     result = run(streams,
                  _quantity=Quantity('transfer_entropy', history_window=history_window,
-                                    prediction_horizon=prediction_horizon, stride=stride, bidirectional=bidirectional),
+                                    future_window=future_window, stride=stride, bidirectional=bidirectional),
                  lag=lag, pairwise=pairwise, **call)
     result.params['quantity'] = 'conditional_transfer_entropy'
     return result
@@ -572,31 +585,33 @@ def interaction_information(x, y, w, *, window_size=None, step_size=None, step_f
 # own length, as for every difference.
 
 @_named
-def mi_rate(x, y, *, h: Union[int, list], half_width: Union[int, list], stride: int = 1, **call) -> Results:
-    r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past}(h))`, the two-sided, per-sample information rate as
-    :math:`h \to \infty`.
+def mi_rate(x, y, *, history_window: Union[int, list], half_width: Union[int, list], stride: int = 1,
+            **call) -> Results:
+    r"""MI rate :math:`I(X_{all}; Y_0 \mid Y_{past})`, the two-sided, per-sample information rate as the history
+    of Y grows.
 
     :math:`X_{all}` is a symmetric two-sided window of half-width ``half_width`` around the same time index as
-    :math:`Y_0`. :math:`X_{all}` and :math:`Y_{past}(h)` generally differ in window length, and the joint term reads
-    them as a pair. At ``h=0`` there is no conditioning, and one network estimates the quantity. ``THEORY.md``
-    explains why the rate converges to its true value only once ``h`` covers the dependence structure of Y.
+    :math:`Y_0`. :math:`Y_{past}` holds the ``history_window`` steps of Y before :math:`Y_0`. The two windows
+    generally differ in length, and the joint term reads them as a pair. At ``history_window=0`` there is no
+    conditioning, and one network estimates the quantity. ``THEORY.md`` explains why the rate converges to its true
+    value only once ``history_window`` covers the dependence structure of Y.
 
     Parameters
     ----------
     x, y : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension.
-    h : int or list of int
-        The conditioning history of Y, in steps. See :func:`active_information_storage` for a list. At ``h=0``
-        there is no history to condition on. The call then computes :math:`I(X_{-L..L}; Y_0)` with one network and
-        warns.
+    history_window : int or list of int
+        The conditioning history of Y, in steps. See :func:`active_information_storage` for a list. At
+        ``history_window=0`` there is no history to condition on. The call then computes :math:`I(X_{-L..L}; Y_0)`
+        with one network and warns.
     half_width : int or list of int
         The half-width of X_all, in steps. The full window spans ``2 * half_width + 1`` steps. It has no default,
-        because the answer depends on it as much as on ``h``. Either ``h`` or ``half_width`` may be a list, and the
-        other stays fixed. Both windows change the answer, so a curve that has flattened along one of them is no
-        evidence on its own. Too narrow a window on X omits signal and reads low. Too little conditioning history
-        reads high when the memory of Y comes from what it shares with X, and low when Y has private memory that
-        its own past would cancel. Sweep one, fix it past its knee, then sweep the other. Lists for both raise,
-        since the grid multiplies training runs for a reading that two sequential sweeps already give.
+        because the answer depends on it as much as on ``history_window``. Either ``history_window`` or
+        ``half_width`` may be a list, and the other stays fixed. Both windows change the answer, so a curve that has
+        flattened along one of them is no evidence on its own. Too narrow a window on X omits signal and reads low.
+        Too little conditioning history reads high when the memory of Y comes from what it shares with X, and low
+        when Y has private memory that its own past would cancel. Sweep one, fix it past its knee, then sweep the
+        other. Lists for both run every combination of their values.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -604,26 +619,27 @@ def mi_rate(x, y, *, h: Union[int, list], half_width: Union[int, list], stride: 
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('mi_rate', h=h, half_width=half_width, stride=stride), **call)
+    return run(x, y, _quantity=Quantity('mi_rate', history_window=history_window, half_width=half_width,
+                                        stride=stride), **call)
 
 
 @_named
-def instantaneous_exchange(x, y, *, k: Union[int, list], stride: int = 1, **call) -> Results:
-    r"""Instantaneous exchange :math:`I(X_0; Y_0 \mid X_{past}(k), Y_{past}(k))`.
+def instantaneous_exchange(x, y, *, history_window: Union[int, list], stride: int = 1, **call) -> Results:
+    r"""Instantaneous exchange :math:`I(X_0; Y_0 \mid X_{past}, Y_{past})`.
 
     How much X and Y share at the same instant, beyond what their shared past already predicts.
-    :math:`A=X_0` (window length 1) and :math:`C=[X_{past}(k) \Vert Y_{past}(k)]` (window length k) differ in
-    length whenever ``k > 0``, and the joint term reads them as a pair. At ``k=0`` there is no conditioning, and
-    one network estimates the quantity.
+    :math:`A=X_0` (window length 1) and :math:`C=[X_{past} \Vert Y_{past}]` (window length ``history_window``)
+    differ in length whenever ``history_window > 0``, and the joint term reads them as a pair. At
+    ``history_window=0`` there is no conditioning, and one network estimates the quantity.
 
     Parameters
     ----------
     x, y : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension.
-    k : int or list of int
+    history_window : int or list of int
         The conditioning history of both X and Y, in steps. See :func:`active_information_storage` for a list. At
-        ``k=0`` there is no past to condition on. The call then computes :func:`instantaneous_mi` with one network
-        and warns.
+        ``history_window=0`` there is no past to condition on. The call then computes the MI of
+        ``mi(x, y, window_size=1)`` with one network and warns.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -631,19 +647,21 @@ def instantaneous_exchange(x, y, *, k: Union[int, list], stride: int = 1, **call
     -------
     neural_mi.results.Results
     """
-    return run(x, y, _quantity=Quantity('instantaneous_exchange', k=k, stride=stride), **call)
+    return run(x, y, _quantity=Quantity('instantaneous_exchange', history_window=history_window, stride=stride),
+               **call)
 
 
 @_named
-def directed_information_rate(*, source, target, k: Union[int, list], stride: int = 1, **call) -> Results:
-    r"""Directed information rate :math:`I(X_{past}(k), X_0; Y_0 \mid Y_{past}(k))` from the source X to the
+def directed_information_rate(*, source, target, history_window: Union[int, list], stride: int = 1,
+                              **call) -> Results:
+    r"""Directed information rate :math:`I(X_{past}, X_0; Y_0 \mid Y_{past})` from the source X to the
     target Y.
 
     The call computes it from its own :math:`A`/:math:`B`/:math:`C` arrays. The identity
     :math:`\text{TE}_{X\to Y} + \text{instantaneous exchange}` is exact on the oracle, but going through it would
-    carry the small, high-variance residual of TE into this estimate (``THEORY.md``). :math:`A=[X_{past}(k) \Vert
-    X_0]` (window length k+1) and :math:`C=Y_{past}(k)` (window length k) differ by one position whenever
-    ``k > 0``. The joint term reads them as a pair, so :math:`X_0` is kept.
+    carry the small, high-variance residual of TE into this estimate (``THEORY.md``). :math:`A=[X_{past} \Vert
+    X_0]` (window length ``history_window + 1``) and :math:`C=Y_{past}` (window length ``history_window``) differ by
+    one position whenever ``history_window > 0``. The joint term reads them as a pair, so :math:`X_0` is kept.
 
     The first input of the first network holds the past and the present of the source and the past of the target.
     The first input of the second network holds the past of the target alone. The second input of both holds the
@@ -653,10 +671,10 @@ def directed_information_rate(*, source, target, k: Union[int, list], stride: in
     ----------
     source, target : array-like, shape (T, n_channels)
         Raw time series with the same leading dimension. The value depends on their order, so the call names them.
-    k : int or list of int
+    history_window : int or list of int
         The history of both the source and the target, in steps. See :func:`active_information_storage` for a
-        list. At ``k=0`` there is no past to condition on. The call then computes :func:`instantaneous_mi` with one
-        network and warns.
+        list. At ``history_window=0`` there is no past to condition on. The call then computes the MI of
+        ``mi(x, y, window_size=1)`` with one network and warns.
     stride : int, default=1
         See :func:`active_information_storage`.
 
@@ -664,7 +682,8 @@ def directed_information_rate(*, source, target, k: Union[int, list], stride: in
     -------
     neural_mi.results.Results
     """
-    return run(source, target, _quantity=Quantity('directed_information_rate', k=k, stride=stride), **call)
+    return run(source, target, _quantity=Quantity('directed_information_rate', history_window=history_window,
+                                                  stride=stride), **call)
 
 
 # ---------------------------------------------------------------------------

@@ -1148,6 +1148,12 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: `history_window` and `future_window` name every window in time
+
+The window of the past is `history_window` in every function over time, and the window of the future is `future_window`. `k` of `active_information_storage`, `predictive_information`, `cross_predictive_information`, `instantaneous_exchange` and `directed_information_rate` is gone. So are `h` of `mi_rate`, `future_k` of `active_information_storage` and `prediction_horizon` of `transfer_entropy` and `conditional_transfer_entropy`. `predictive_information` and `cross_predictive_information` take `future_window`. Without it the future window is as long as the past window, as before. A list for any window, `future_window` included, runs every value as a key of the grid. The name of the argument is the column of the result. `te_spec` and the specs of the quantities take the new names.
+
+`mi_rate` already ran two lists in every combination of their values, so its docstring and `reference/USING.md` now say so. The docstrings of `instantaneous_exchange` and `directed_information_rate` named the deleted `instantaneous_mi` and now name `mi(x, y, window_size=1)`. `k` is now only an option of the estimator 'ksg', so a misplaced `k` names that option alone. The snapshot case of a list of windows of `active_information_storage` names its column `history_window`. Its values are unchanged. `reference/THEORY.md` keeps $k$ and $h$ in its formulas and says that `history_window` sets them. Three cells of tutorial 03 call the functions with the new names. The cells are edited and not run.
+
 ### Removed: `run` and `mode` from the public surface
 
 The package no longer exports `run`. Each quantity and each measurement is a function of its own, and the fourteen functions call the engine, `neural_mi.engine.run`. The engine takes no `mode`. The procedure of a call follows from the function that was called and from `pairwise`. A call such as `nmi.mi(x, y, mode='lag')` stops as a call with any unknown argument does: "mi() takes no `mode`. It is a setting of nmi.Split(), as in split=nmi.Split(mode=...)." The engine no longer checks the form of the groups, because each function checks them under its own name.

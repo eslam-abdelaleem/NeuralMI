@@ -24,7 +24,7 @@ class TestQuantitySweep:
     def test_sweep_grid_aggregates_over_a_group_variable(self):
         x = _ar1()
         r = q.active_information_storage(
-            x, k=2, sweep_grid={'hidden_dim': [16, 32], 'run_id': [0, 1]},
+            x, history_window=2, sweep_grid={'hidden_dim': [16, 32], 'run_id': [0, 1]},
             **{k: v for k, v in _FAST.items() if k != 'model'},
             model=nmi.Model(embedding_model='mlp', embedding_dim=8))
         assert isinstance(r, Results)
@@ -34,19 +34,19 @@ class TestQuantitySweep:
 
     def test_without_a_grid_it_is_still_a_single_estimate(self):
         x = _ar1()
-        r = q.active_information_storage(x, k=2, **_FAST)
+        r = q.active_information_storage(x, history_window=2, **_FAST)
         assert isinstance(r, Results)
         assert np.isfinite(r.mi_estimate)
 
     def test_parameter_sweep_over_k_is_unchanged(self):
         x = _ar1()
-        r = q.active_information_storage(x, k=[1, 2], **_FAST)
+        r = q.active_information_storage(x, history_window=[1, 2], **_FAST)
         assert isinstance(r, nmi.Results)
-        assert sorted(r.dataframe['k']) == [1, 2]
+        assert sorted(r.dataframe['history_window']) == [1, 2]
 
     @pytest.mark.parametrize('fn,kwargs', [
-        (q.predictive_information, dict(k=2)),
-        (q.cross_predictive_information, dict(k=2)),
+        (q.predictive_information, dict(history_window=2)),
+        (q.cross_predictive_information, dict(history_window=2)),
     ])
     def test_other_single_mi_quantities_accept_a_grid(self, fn, kwargs):
         x = _ar1()
@@ -84,27 +84,27 @@ class TestMiRateSweepsEitherWindow:
                       + 0.4 * rng.standard_normal((400, 2))).astype(np.float32)
         return mk(), mk()
 
-    def test_sweeping_h_records_the_fixed_half_width(self):
+    def test_sweeping_the_history_records_the_fixed_half_width(self):
         x, y = self._pair()
-        r = q.mi_rate(x, y, h=[1, 2], half_width=5, **self._cfg())
-        assert list(r.dataframe['h']) == [1, 2]
-        assert r.params['config_keys'] == ['h']
+        r = q.mi_rate(x, y, history_window=[1, 2], half_width=5, **self._cfg())
+        assert list(r.dataframe['history_window']) == [1, 2]
+        assert r.params['config_keys'] == ['history_window']
         assert r.params['half_width'] == 5
 
-    def test_sweeping_half_width_records_the_fixed_h(self):
+    def test_sweeping_half_width_records_the_fixed_history(self):
         x, y = self._pair()
-        r = q.mi_rate(x, y, h=2, half_width=[3, 5], **self._cfg())
+        r = q.mi_rate(x, y, history_window=2, half_width=[3, 5], **self._cfg())
         assert r.dataframe['half_width'].tolist() == [3, 5]
         assert r.params['config_keys'] == ['half_width']
-        assert r.params['h'] == 2
+        assert r.params['history_window'] == 2
 
     def test_both_at_once_sweeps_every_pair_of_values(self):
         """A list for each window costs one estimate for each pair of values. The call announces the cost and
         does not refuse it."""
         x, y = self._pair()
-        r = q.mi_rate(x, y, h=[1, 2], half_width=[3, 5], **self._cfg())
-        assert r.params['config_keys'] == ['h', 'half_width']
-        assert list(zip(r.dataframe['h'], r.dataframe['half_width'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
+        r = q.mi_rate(x, y, history_window=[1, 2], half_width=[3, 5], **self._cfg())
+        assert r.params['config_keys'] == ['history_window', 'half_width']
+        assert list(zip(r.dataframe['history_window'], r.dataframe['half_width'])) == [(1, 3), (1, 5), (2, 3), (2, 5)]
 
 
 def test_a_window_is_a_list_in_its_argument_and_no_key_of_the_grid():

@@ -73,7 +73,7 @@ def test_the_storage_of_white_noise_with_ten_holes_is_near_zero():
     t = (np.arange(n) / rate)[keep]
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        result = nmi.active_information_storage(nmi.Continuous(white[keep], timestamps=t), k=3, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False, verbose=False)
+        result = nmi.active_information_storage(nmi.Continuous(white[keep], timestamps=t), history_window=3, estimator=nmi.Estimator(name='ksg'), seed=0, show_progress=False, verbose=False)
     assert abs(float(result.dataframe['mi_mean'].iloc[0])) < 0.02
     assert int(result.runs['eval_size'].iloc[0]) == 17967
 

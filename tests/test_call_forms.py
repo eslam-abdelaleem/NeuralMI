@@ -34,10 +34,10 @@ EXAMPLES = {
                                                                bidirectional=True, **FAST),
     'conditional_transfer_entropy': lambda: nmi.conditional_transfer_entropy(source=x, target=y, given=w,
                                                                              history_window=2, **FAST),
-    'directed_information_rate': lambda: nmi.directed_information_rate(source=x, target=y, k=2, **FAST),
-    'cross_predictive_information': lambda: nmi.cross_predictive_information(source=x, target=y, k=2, **FAST),
-    'predictive_information': lambda: nmi.predictive_information(x, k=2, **FAST),
-    'mi_rate': lambda: nmi.mi_rate(x, y, h=2, half_width=1, **FAST),
+    'directed_information_rate': lambda: nmi.directed_information_rate(source=x, target=y, history_window=2, **FAST),
+    'cross_predictive_information': lambda: nmi.cross_predictive_information(source=x, target=y, history_window=2, **FAST),
+    'predictive_information': lambda: nmi.predictive_information(x, history_window=2, **FAST),
+    'mi_rate': lambda: nmi.mi_rate(x, y, history_window=2, half_width=1, **FAST),
     'rigorous': lambda: nmi.mi(x, y, rigorous=nmi.Rigorous(gamma_range=range(1, 4), min_gamma_points=2), **FAST),
     'permutation': lambda: nmi.mi(x, y, permutation=nmi.Permutation(n_permutations=2, warn_permutations_below=2),
                                   **FAST),
@@ -87,18 +87,15 @@ REFUSED = [
     (lambda: nmi.mi(x, y, bin_size=0.01),
      "mi() takes no `bin_size`. It is a setting of nmi.Spikes(), as in nmi.Spikes(data, bin_size=...)."),
     (lambda: nmi.mi(x, y, k=4),
-     "mi() takes no `k`. It is an argument of active_information_storage(), predictive_information(), "
-     "cross_predictive_information(), instantaneous_exchange() and directed_information_rate(). It is an option "
-     "of the estimator 'ksg', as in estimator=nmi.Estimator(name='ksg', params={'k': ...})."),
+     "mi() takes no `k`. It is an option of the estimator 'ksg', as in "
+     "estimator=nmi.Estimator(name='ksg', params={'k': ...})."),
     (lambda: nmi.mi(x, y, model=nmi.Model(seed=0)),
      "nmi.Model() has no setting `seed`. It is an argument of every function."),
     (lambda: nmi.mi(x, y, rigorous=nmi.Rigorous(n_permutations=200)),
      "nmi.Rigorous() has no setting `n_permutations`. It is a setting of nmi.Permutation(), as in "
      "permutation=nmi.Permutation(n_permutations=...)."),
     (lambda: nmi.mi(x, y, estimator=nmi.Estimator(name='smile', params={'k': 4}), **FAST),
-     "The estimator 'smile' has no option `k`. It is an argument of active_information_storage(), "
-     "predictive_information(), cross_predictive_information(), instantaneous_exchange() and "
-     "directed_information_rate(). It is an option of the estimator 'ksg', as in "
+     "The estimator 'smile' has no option `k`. It is an option of the estimator 'ksg', as in "
      "estimator=nmi.Estimator(name='ksg', params={'k': ...})."),
     (lambda: nmi.mi(x, y, sweep_grid={'n_permutations': [25, 100]}),
      "sweep_grid of mi() takes no key `n_permutations`. It is a setting of nmi.Permutation(), as in "
@@ -133,12 +130,12 @@ REFUSED = [
     (lambda: nmi.conditional_transfer_entropy(x, y, w, history_window=5),
      "conditional_transfer_entropy() takes its two signals by name, because its value depends on their order. "
      "Write conditional_transfer_entropy(source=..., target=..., given=..., history_window=...)."),
-    (lambda: nmi.directed_information_rate(x, y, k=5),
+    (lambda: nmi.directed_information_rate(x, y, history_window=5),
      "directed_information_rate() takes its two signals by name, because its value depends on their order. Write "
-     "directed_information_rate(source=..., target=..., k=...)."),
-    (lambda: nmi.cross_predictive_information(x, k=5),
+     "directed_information_rate(source=..., target=..., history_window=...)."),
+    (lambda: nmi.cross_predictive_information(x, history_window=5),
      "cross_predictive_information() takes its two signals by name. Write cross_predictive_information("
-     "source=..., target=..., k=...)."),
+     "source=..., target=..., history_window=...)."),
     # an argument that is missing
     (lambda: nmi.mi(x),
      "mi() needs a second signal `y`. With one signal, pairwise=True estimates every pair of its channels."),

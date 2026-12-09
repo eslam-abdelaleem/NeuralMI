@@ -12,9 +12,9 @@ from neural_mi.data.offsets import build_rows
 from neural_mi.analysis.quantity import te_spec
 
 
-def _build_te_arrays(x, y, history_window, prediction_horizon=1, stride=1):
+def _build_te_arrays(x, y, history_window, future_window=1, stride=1):
     """X's and Y's pasts and Y's future as transfer entropy builds them, through the one builder."""
-    joint, y_future, y_past, _ = build_rows({'x': x, 'y': y}, te_spec(history_window, prediction_horizon),
+    joint, y_future, y_past, _ = build_rows({'x': x, 'y': y}, te_spec(history_window, future_window),
                                             stride=stride)
     n_x = np.shape(x)[1]
     return joint[:, :n_x], y_past, y_future
@@ -33,7 +33,7 @@ class TestBuildTeArrays:
     def test_output_shapes(self):
         x = np.random.randn(N, 2)
         y = np.random.randn(N, 3)
-        x_past, y_past, y_future = _build_te_arrays(x, y, history_window=H, prediction_horizon=1)
+        x_past, y_past, y_future = _build_te_arrays(x, y, history_window=H, future_window=1)
         # n_valid = T - H - h + 1: all valid starting positions i where
         # history [i, i+H) and future [i+H, i+H+h) both fit within [0, T).
         n_valid = N - H - 1 + 1  # = N - H = 290
@@ -49,11 +49,11 @@ class TestBuildTeArrays:
         assert isinstance(y_past, torch.Tensor)
         assert isinstance(y_future, torch.Tensor)
 
-    def test_prediction_horizon(self):
+    def test_future_window(self):
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
         h = 1
-        x_past, _, y_future = _build_te_arrays(x, y, history_window=H, prediction_horizon=h)
+        x_past, _, y_future = _build_te_arrays(x, y, history_window=H, future_window=h)
         n_valid = N - H - h + 1  # correct: T - H - h + 1 valid windows
         assert x_past.shape[0] == n_valid
 
@@ -65,7 +65,7 @@ class TestTransferEntropy:
         x = np.random.randn(N, 1)
         y = np.random.randn(N, 1)
         results = nmi.transfer_entropy(
-            source=x, target=y, history_window=H, prediction_horizon=1, model=_MODEL, training=_TRAINING,
+            source=x, target=y, history_window=H, future_window=1, model=_MODEL, training=_TRAINING,
             n_workers=1)
         assert results is not None
         assert results.mode == 'estimate' and results.params['quantity'] == 'transfer_entropy'

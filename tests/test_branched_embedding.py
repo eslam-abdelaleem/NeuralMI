@@ -236,7 +236,7 @@ class TestPairOfDifferentLengths:
     def test_a_named_quantity_runs_its_permutation_null(self):
         """mi_rate reads the pair (X's window, Y's past), and its null moves X within it."""
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.mi_rate(x, y, h=3, half_width=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
+        r = nmi.mi_rate(x, y, history_window=3, half_width=2, model=Model(embedding_dim=4, hidden_dim=8, n_layers=1),
                         training=Training(n_epochs=1, patience=1), show_progress=False, seed=0,
                         permutation=nmi.Permutation(n_permutations=2))
         assert len(r.details[0]['null_distribution']) == 2
@@ -253,46 +253,46 @@ class TestQuantitiesShapesAndSweep:
     def test_zero_lag_forms(self):
         x, y = torch.randn(300, 1), torch.randn(300, 1)
         model = Model(embedding_dim=8, hidden_dim=16, n_layers=1)
-        assert isinstance(nmi.mi_rate(x, y, h=0, half_width=5, model=model, training=_TRAINING,
+        assert isinstance(nmi.mi_rate(x, y, history_window=0, half_width=5, model=model, training=_TRAINING,
                                       show_progress=False), nmi.Results)
-        assert isinstance(nmi.instantaneous_exchange(x, y, k=0, model=model, training=_TRAINING,
+        assert isinstance(nmi.instantaneous_exchange(x, y, history_window=0, model=model, training=_TRAINING,
                                                      show_progress=False), nmi.Results)
 
     def test_mi_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.mi_rate(x, y, h=3, half_width=5, model=_DB_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.mi_rate(x, y, history_window=3, half_width=5, model=_DB_MODEL, training=_TRAINING, show_progress=False)
         assert np.isfinite(r.mi_estimate)
 
     def test_instantaneous_exchange_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.instantaneous_exchange(x, y, k=3, model=_DB_MODEL, training=_TRAINING, show_progress=False)
+        r = nmi.instantaneous_exchange(x, y, history_window=3, model=_DB_MODEL, training=_TRAINING, show_progress=False)
         assert np.isfinite(r.mi_estimate)
 
     def test_directed_information_rate_scalar_returns_results(self):
         x, y = torch.randn(400, 1), torch.randn(400, 1)
-        r = nmi.directed_information_rate(source=x, target=y, k=3, model=_DB_MODEL, training=_TRAINING,
+        r = nmi.directed_information_rate(source=x, target=y, history_window=3, model=_DB_MODEL, training=_TRAINING,
                                           show_progress=False)
         assert np.isfinite(r.mi_estimate)
 
     def test_mi_rate_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
-        r = nmi.mi_rate(x, y, h=[0, 2, 4], half_width=5, model=_DB_MODEL, training=_TRAINING,
+        r = nmi.mi_rate(x, y, history_window=[0, 2, 4], half_width=5, model=_DB_MODEL, training=_TRAINING,
                         n_workers=2, show_progress=False)
-        assert list(r.dataframe['h']) == [0, 2, 4]
+        assert list(r.dataframe['history_window']) == [0, 2, 4]
         assert r.dataframe['mi_mean'].notna().all()
 
     def test_instantaneous_exchange_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
-        r = nmi.instantaneous_exchange(x, y, k=[0, 2, 4], model=_DB_MODEL, training=_TRAINING,
+        r = nmi.instantaneous_exchange(x, y, history_window=[0, 2, 4], model=_DB_MODEL, training=_TRAINING,
                                        n_workers=2, show_progress=False)
-        assert list(r.dataframe['k']) == [0, 2, 4]
+        assert list(r.dataframe['history_window']) == [0, 2, 4]
 
     @pytest.mark.slow
     def test_directed_information_rate_sweep_returns_results(self):
         x, y = torch.randn(500, 1), torch.randn(500, 1)
-        r = nmi.directed_information_rate(source=x, target=y, k=[1, 2, 3], model=_DB_MODEL, training=_TRAINING,
+        r = nmi.directed_information_rate(source=x, target=y, history_window=[1, 2, 3], model=_DB_MODEL, training=_TRAINING,
                                           n_workers=2, show_progress=False)
-        assert list(r.dataframe['k']) == [1, 2, 3]
+        assert list(r.dataframe['history_window']) == [1, 2, 3]
 
 
 # --------------------------------------------------------------------------
@@ -308,7 +308,7 @@ class TestAccuracyAgainstOracle:
         h, W = 3, 5
         x, y = self._oracle.sample(6000, seed=10)
         exact = self._oracle.mi_rate_exact(h, W)
-        r = nmi.mi_rate(torch.from_numpy(x), torch.from_numpy(y), h=h, half_width=W,
+        r = nmi.mi_rate(torch.from_numpy(x), torch.from_numpy(y), history_window=h, half_width=W,
                         show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
@@ -317,7 +317,7 @@ class TestAccuracyAgainstOracle:
         k = 3
         x, y = self._oracle.sample(6000, seed=11)
         exact = self._oracle.inst_exchange_exact(k)
-        r = nmi.instantaneous_exchange(torch.from_numpy(x), torch.from_numpy(y), k=k,
+        r = nmi.instantaneous_exchange(torch.from_numpy(x), torch.from_numpy(y), history_window=k,
                                        show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 
@@ -326,7 +326,7 @@ class TestAccuracyAgainstOracle:
         k = 3
         x, y = self._oracle.sample(6000, seed=12)
         exact = self._oracle.dir_info_rate_exact(k)
-        r = nmi.directed_information_rate(source=torch.from_numpy(x), target=torch.from_numpy(y), k=k,
+        r = nmi.directed_information_rate(source=torch.from_numpy(x), target=torch.from_numpy(y), history_window=k,
                                           show_progress=False, seed=0)
         assert abs(r.mi_estimate - exact) < 0.15 * exact
 

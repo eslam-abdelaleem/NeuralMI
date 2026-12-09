@@ -30,8 +30,8 @@ Named quantities (``quantities``)
 
 Functions for the standard information-theoretic quantities. Each names its quantity and returns a ``Results``. Every function takes the groups of settings and the arguments that :doc:`PARAMETERS` lists. None adds estimation logic of its own. All are importable from ``neural_mi``, as in ``from neural_mi import transfer_entropy``.
 
-A quantity's own parameter (``k``, ``history_window``, ``window_size``, ``h``,
-``half_width``) takes a scalar or an iterable. An iterable runs every value, in
+A window of a quantity (``history_window``, ``future_window``, ``half_width``) and the window of a call
+(``window_size``) take a scalar or an iterable. An iterable runs every value, in
 parallel across ``n_workers``, and returns one ``Results`` with a configuration
 per value. ``rigorous=True`` extrapolates each repeat to infinite data.
 
