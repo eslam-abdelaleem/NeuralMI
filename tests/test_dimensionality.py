@@ -582,3 +582,25 @@ def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatc
     assert any('every network of split(s) [0] failed to train' in m for m in messages)
     assert not any('share no information' in m for m in messages)
     assert not result.get('stopped_early') and math.isnan(result.get('plateau')[0])
+
+
+# The review of phase A ---------------------------------------------------------------------------------------------
+
+def test_dimensionality_of_one_record_splits_its_channels_on_its_clock():
+    """The second half of the channels of X reads with the clock of X, and a list of spike trains splits into lists
+    of spike trains. The lagged split keeps the times of the first half for both halves."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    spikes = [np.sort(rng.uniform(0, 60, 600)) for _ in range(4)]
+    t = np.arange(0, 60, 0.01)
+    c = np.sin(t)[:, None] + 0.1 * rng.normal(size=(len(t), 4))
+    fast = dict(embedding_dims=[1, 2], training=nmi.Training(n_epochs=1), show_progress=False, seed=0)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for record in (nmi.Spikes(spikes, bin_size=0.05), nmi.Continuous(c, timestamps=t)):
+            assert nmi.dimensionality(record, window_size=0.3, **fast).get('dimension_at_most') is not None
+        nmi.dimensionality(nmi.Continuous(c, timestamps=t), window_size=0.3, channel_split_method='lagged',
+                           temporal_lag=5, **fast)
+    with pytest.raises(ValueError, match="Spike times have no samples"):
+        nmi.dimensionality(nmi.Spikes(spikes, bin_size=0.05), window_size=0.3, channel_split_method='lagged',
+                           temporal_lag=5, **fast)

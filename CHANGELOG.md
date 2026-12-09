@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: dimensionality() of one record
+
+`nmi.dimensionality(nmi.Spikes(spikes, bin_size=0.05), window_size=0.3)` failed with `AttributeError: 'list' object has no attribute 'shape'`. `nmi.dimensionality(nmi.Continuous(pos, timestamps=t), window_size=0.3)` failed with a mismatch of shapes. The review of phase A found both. Both failed in the same way in the form of the end of phase T. Y without data, the second half of the channels of X, now reads with the clock of X as well as with its processor and its settings. The halves of a list of spike trains are lists of spike trains. The lagged split gives both halves the times of the first half. It refuses spike times with the reason, because they have no samples to pair.
+
 ### Fixed: a record is checked where a call reads it
 
 The review of phase A ran 36 forms of a call with records against the code of the end of phase T. Every form gave the same rows and estimates. The review also found records that a call could not read and that gave a wrong message or a raw error. A call now checks each record where it reads it (`data.plan.check_record`). A `bin_size` or a `sample_rate` that is not a positive number stops the call under its own name. Before, a function over time reported a bad `bin_size` as `window_size`, and a `sample_rate` of 0 divided by zero. The `timestamps` of a record must give one finite time for each sample and increase from each sample to the next. Timestamps of the wrong length passed in silence unless a spike signal was in the call. A column of shape (samples, 1) gives one time for each sample, as a vector does. A record without data, spike times that are no list of arrays and a list of arrays of different lengths in `nmi.Continuous` stop the call with the reason. Data of shape (samples,) are one channel, as `reference/PARAMETERS.md` says. Before, the data check refused them. Rows passed as given of shape (samples,) stop the call with the reason, where a task failed with an `IndexError`. The data check names the signals as the function names its arguments, in place of `x_data` and `y_data`.

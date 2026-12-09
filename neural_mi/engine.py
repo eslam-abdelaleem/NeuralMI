@@ -948,7 +948,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, sp
         entries.move_to_end('x', last=False)
     first = next(iter(entries))
     if 'y' not in entries:
-        entries['y'] = (None, None) + tuple(entries[first][2:])
+        # Y without data, the second half of the channels of X, reads with the clock, the processor and the
+        # settings of X.
+        entries['y'] = (None,) + tuple(entries[first][1:])
 
     def where(name: str) -> str:
         # Y without data has the settings of X.

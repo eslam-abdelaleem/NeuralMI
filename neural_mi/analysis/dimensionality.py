@@ -163,6 +163,18 @@ def _distinct_orders(n_channels: int, n_channel_splits: int, seed, splits_chosen
     return orders
 
 
+def _take(data, channels):
+    """The channels ``channels`` of X: the spike trains of a list of neurons, or axis 1 of an array."""
+    if isinstance(data, list):
+        return [data[int(i)] for i in channels]
+    return data[:, channels, ...]
+
+
+def _described(data) -> str:
+    """The size of X or of a half of X in a message."""
+    return f"{len(data)} spike trains" if isinstance(data, list) else f"the shape {tuple(data.shape)}"
+
+
 def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: str, n_channel_splits: int,
             first_side_channels: Optional[Sequence[int]] = None, temporal_lag: Optional[int] = None,
             shared_chosen: bool = False,
@@ -173,16 +185,21 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
     ``'random'`` draws a new channel assignment per split, and no two of its splits divide the channels the same
     way. Every other method has one fixed assignment and so gives one split. ``shared_chosen`` and
     ``splits_chosen`` are whether the user set ``shared_encoder`` and ``n_channel_splits``, as opposed to the
-    defaults of the function.
+    defaults of the function. X is an array or a list of spike trains, one for each neuron. A half of a list is a
+    list of its neurons.
     """
-    n_channels = x_data.shape[1]
+    spikes = isinstance(x_data, list)
+    n_channels = len(x_data) if spikes else x_data.shape[1]
+
+    def width(part):
+        return len(part) if isinstance(part, list) else int(np.prod(part.shape[1:]))
 
     def unequal(a, b, by):
         # Halves of different sizes cannot share one encoder. Turning off a shared
         # encoder the user asked for warns; turning off the default of the function only logs.
-        if setting(params, 'shared_encoder') and int(np.prod(a.shape[1:])) != int(np.prod(b.shape[1:])):
+        if setting(params, 'shared_encoder') and width(a) != width(b):
             text = (f"{by} produced unequal halves "
-                    f"(X: {tuple(a.shape[1:])}, Y: {tuple(b.shape[1:])}). shared_encoder=True needs "
+                    f"(X: {_described(a)}, Y: {_described(b)}). shared_encoder=True needs "
                     f"equal halves and is turned off for this run.")
             if shared_chosen:
                 warnings.warn(text, UserWarning, stacklevel=user_stacklevel())
@@ -202,7 +219,7 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
         second = sorted(set(range(n_channels)) - set(first))
         if not second:
             raise ValueError("first_side_channels holds every channel and leaves the second side empty.")
-        x_a, x_b = x_data[:, first, ...], x_data[:, second, ...]
+        x_a, x_b = _take(x_data, first), _take(x_data, second)
         return [(x_a, x_b, unequal(x_a, x_b, f"first_side_channels={first}"))]
 
     by = f"channel_split_method='{channel_split_method}'"
@@ -210,27 +227,36 @@ def _halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_method: 
         lag = temporal_lag
         if not isinstance(lag, (int, np.integer)) or isinstance(lag, bool) or lag < 1:
             raise ValueError(f"temporal_lag must be a whole number of 1 or more, got {lag!r}.")
+        if spikes:
+            raise ValueError("channel_split_method='lagged' pairs each sample of X with the sample temporal_lag "
+                             "samples later. Spike times have no samples, so the lagged split needs a continuous "
+                             "signal or rows built already.")
         x_a, x_b = x_data[:-lag, ...], x_data[lag:, ...]
+        clock = params.get('x_time')
+        if clock is not None:
+            # Both halves keep the times of the first half, so that the row of a time pairs the sample of X at that
+            # time with the sample temporal_lag samples later.
+            params = {**params, 'x_time': clock[:-lag], 'y_time': clock[:-lag]}
         logger.info(f"The lagged split at temporal_lag={lag}: {x_a.shape[0]} aligned sample pairs.")
         return [(x_a, x_b, params)]
 
     if channel_split_method in ('random', 'spatial'):
         if n_channels < 2:
-            raise ValueError(f"{by} needs at least 2 channels. X has the shape {tuple(x_data.shape)}.")
+            raise ValueError(f"{by} needs at least 2 channels. X has {_described(x_data)}.")
         half = n_channels // 2
         orders = (_distinct_orders(n_channels, n_channel_splits, setting(params, 'random_seed'), splits_chosen)
                   if channel_split_method == 'random' else [np.arange(n_channels)])
         out = []
         for order in orders:
-            x_a, x_b = x_data[:, order[:half], ...], x_data[:, order[half:], ...]
+            x_a, x_b = _take(x_data, order[:half]), _take(x_data, order[half:])
             out.append((x_a, x_b, unequal(x_a, x_b, by)))
         return out
 
     # The image splits.
-    if x_data.ndim != 4:
+    if spikes or x_data.ndim != 4:
         raise ValueError(
             f"channel_split_method='{channel_split_method}' requires 4-D input (N, C, H, W). "
-            f"Got shape {tuple(x_data.shape)} ({x_data.ndim}-D). "
+            f"X has {_described(x_data)}. "
             "For 3-D or 2-D data, use channel_split_method='random' or 'spatial' to "
             "split along the channel axis instead."
         )
