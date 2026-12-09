@@ -478,3 +478,38 @@ Four notes are for later steps.
 4. The report on the rows that reach the estimator names the sides of the rows `x`, `y` and `w`. For transfer entropy these sides are histories and no signal of the call.
 
 No question blocks the next step. A-11 follows, then phase P.
+
+### 9 Dec 2026: A-11 and the first steps of phase P
+
+Phase A is done. A-11 ran after phase N, as the table of phases says (`08f7711`). An agent reviewed it, and the commit `133c9ba` settles six of its eight points. Six steps of phase P followed, each in a commit of its own: P-10 (`b43cf61`), P-02 (`0e98526`), P-04 (`eb81289`), P-08 (`6c755ff`), P-09 (`ee424d3`) and item 6 of P-13 (`86bc0d0`). This entry and every commit before it are pushed to `streamlined`. Nothing is half done.
+
+At the end the whole suite gives 3185 passed and 2 skipped tests. The fast part gives 3163 passed and 2 skipped tests. No number of the snapshot changed. A frozen network of torchvision gives the numbers of the old value `'pretrained_backbone'` to every digit (`plan/part2/established/frozen_encoder_numbers.py`).
+
+A-11 makes every classification network of torchvision a value of `encoder`, and such a network now trains by default. `use_pretrained_weights` loads its weights. The new switch `freeze_encoder` keeps any encoder fixed under a head that trains. A Y side with an encoder of its own has the switches `use_pretrained_weights_y` and `freeze_encoder_y`. `check_encoders` checks the encoders of every configuration of a grid before any work.
+
+The owner's rule asks for a review after a step that changes behaviour, so an agent reviewed A-11. It trained frozen encoders through every path that builds a critic and found no frozen value that changed. The note "As executed" of A-11 lists its eight points and what became of each.
+
+- An estimator that trains no network skips the checks of the two switches.
+- The warning about unread settings counts the head of a frozen encoder as a reader of the settings of an MLP.
+- The messages and the pages name the 80 classification networks of torchvision, which the library accepts, in place of every name of `list_models()`.
+- GoogLeNet, Inception v3, MaxViT and the five ViTs could not be built. They now run their own forward without their classification head, so all 80 networks build.
+- Two texts were wrong, and a class that declares weights without taking the switch now leaves it unread.
+- One point stays. A `custom_critic` builds its own networks, so the switches that freeze are unread with it.
+
+The steps of phase P so far:
+
+- P-02 writes the version once, in `neural_mi/__init__.py`.
+- P-04 adds `MANIFEST.in` and a job of `tests.yml` that builds both archives, checks them and imports the wheel from a clean environment. The job runs for the first time with this push. The step is ticked once it passes.
+- P-08 stores the two sessions of tutorial 04 as `.npz` files and describes their source in `tutorials/data/README.md`.
+- P-09 makes the site build without a warning, and `docs.yml` builds with `-W --keep-going`.
+- P-10 sets time limits on the jobs and builds the paper only when it changes.
+- Item 6 of P-13 makes every paragraph and list item of the pages and the tutorials one line.
+
+The session installed the extra `docs` in the environment of the repository, with IPython 9.19.1.
+
+Four notes are for later steps.
+
+1. The other steps of phase P wait for the owner. P-01 items 2 and 3, P-03, P-05, P-06, P-11 and P-14 need the choices of the release (the table of open points above). P-12 and items 1, 2 and 5 of P-13 rewrite `INTERNALS.md`, `TESTING.md`, `USING.md` and the paragraph of `paper.md` that still describes `nmi.run(x, y, mode=...)`. The rules of writing ask for the plan of a rewrite before its text, so the report of this session gives the plans. P-07 items 2 and 3 come last.
+2. Item 4 of P-13 runs the tutorials. Their stored timings add up to about 32 minutes.
+3. The held-out value of one case of `frozen_encoder_numbers.py` differed in its fourth digit between runs of the same script, with the old package as with the new one. The estimate and the training value did not change. The cause is not known.
+4. The measurement of KSG still waits for the case of the owner's measurement (the note of phase N).
