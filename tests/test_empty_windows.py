@@ -179,7 +179,7 @@ class TestRetentionReporting:
 
 
 class TestMixedUnitWarning:
-    """The spike-plus-regular-grid unit warning stays silent on correct usage.
+    """The warning about a signal without a clock beside one with a clock stays silent on correct usage.
 
         An explicit time vector already puts the regular-grid side into real
         seconds, so it counts as a shared unit, the same as `sample_rate`.
@@ -197,7 +197,7 @@ class TestMixedUnitWarning:
             settings = {key: value for key, value in (y_params or {}).items() if key != 'window_size'}
             create_dataset(nmi.Spikes(spikes), nmi.Continuous(values, timestamps=times if y_time else None, **settings),
                            window_size=1.0)
-        return any("has no clock" in str(w.message) for w in caught)
+        return any("has none, so its window counts samples" in str(w.message) for w in caught)
 
     def test_explicit_time_vector_suppresses_the_warning(self):
         assert not self._warns(y_time=True)

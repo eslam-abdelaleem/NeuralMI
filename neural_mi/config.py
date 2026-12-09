@@ -381,8 +381,9 @@ class _Signal:
 class Continuous(_Signal):
     """A continuous signal: an array of shape (samples, channels), with how to read it.
 
-    An object of the class is a record. It keeps the data and the settings, and it computes and checks nothing when
-    it is built. The function that receives it reads it and builds the rows. A function that cuts windows cuts them
+    An object of the class is a record. It keeps the data and the settings. When it is built it refuses a setting
+    that its kind does not have and computes nothing. The function that receives it checks the data and the values
+    of the settings, reads it and builds the rows. A function that cuts windows cuts them
     with its argument ``window_size``. A function over time reads one row for each sample. ``timestamps`` gives the
     time of each sample. A setting that is left out has the default of the library (``reference/PARAMETERS.md``).
     """

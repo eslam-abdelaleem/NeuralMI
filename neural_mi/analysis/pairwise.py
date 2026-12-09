@@ -75,9 +75,9 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
             hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim') and x_data.ndim == y_data.ndim)
         if not same_kind:
             raise ValueError(
-                "x_data and y_data must both be raw (n_samples, n_channels), both "
-                "already-windowed (n_samples, n_channels, window_size) or both a "
-                "list of per-neuron spike-time arrays."
+                "pairwise=True pairs each channel of the first signal with each channel of the second, so the two "
+                "signals must have one form: both arrays of shape (samples, channels), both rows of shape (samples, "
+                "channels, window) or both lists with one array of spike times for each neuron."
             )
         shape = (_n_channels_of(x_data), _n_channels_of(y_data))
         if pairs is None:

@@ -73,7 +73,7 @@ ALLOWED_VALUES = {
 class DataValidator:
     """Validates the input data for type, shape, and content for two potentially different streams."""
     def __init__(self, x_data: Any, y_data: Any, processor_type_x: Optional[str], processor_type_y: Optional[str],
-                 lagged: bool = False):
+                 lagged: bool = False, names: Tuple[str, str] = ('x', 'y')):
         """
         Parameters
         ----------
@@ -88,15 +88,18 @@ class DataValidator:
         lagged : bool, optional
             The streams of one lag of a grid, which the library moved in time after it checked the data of the
             call. A spike time may then lie before 0.
+        names : tuple of str, optional
+            The names of the two signals in a message, as the function names its arguments.
         """
         self.x_data, self.y_data = x_data, y_data
+        self.names = tuple(names)
         self.proc_type_x, self.proc_type_y = processor_type_x, processor_type_y
         self.lagged = lagged
 
     def validate(self):
         """Runs all validation checks in sequence for both data streams."""
-        self._validate_stream(self.x_data, 'x_data', self.proc_type_x)
-        self._validate_stream(self.y_data, 'y_data', self.proc_type_y)
+        self._validate_stream(self.x_data, self.names[0], self.proc_type_x)
+        self._validate_stream(self.y_data, self.names[1], self.proc_type_y)
         self._validate_compatibility()
 
     def _validate_stream(self, data: Any, name: str, proc_type: Optional[str]):
@@ -153,6 +156,12 @@ class DataValidator:
                     f"or a pre-processed 3D tensor. It is a {data.ndim}D array."
                 )
             if data.size == 0: raise ValueError(f"{name} is empty.")
+        elif proc_type is None and isinstance(data, (np.ndarray, torch.Tensor)) and data.ndim < 2:
+            raise DataShapeError(
+                f"{name} holds the rows of the call as given, of shape (samples, channels) or (samples, channels, "
+                f"window). It is a {data.ndim}-D array. The rows of one channel are the column data[:, None], and "
+                f"window_size=... cuts a signal of one channel into rows."
+            )
         elif proc_type == 'spike':
             if not isinstance(data, list) or len(data) == 0:
                 raise TypeError(f"{name} must be a non-empty list of arrays for spike data.")
@@ -186,7 +195,8 @@ class DataValidator:
         
         if self.proc_type_x == 'spike' and self.proc_type_y == 'spike':
             if is_x_list and is_y_list and len(self.x_data) != len(self.y_data):
-                logger.debug(f"x_data has {len(self.x_data)} channels, y_data has {len(self.y_data)}.")
+                logger.debug(f"{self.names[0]} has {len(self.x_data)} channels, {self.names[1]} has "
+                             f"{len(self.y_data)}.")
         elif not is_x_list and not is_y_list:
             if self.x_data.ndim == 3 and self.y_data.ndim == 3:
                 rows_line_up({'x': self.x_data.shape[0], 'y': self.y_data.shape[0]})

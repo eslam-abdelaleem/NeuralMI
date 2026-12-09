@@ -163,3 +163,90 @@ class TestAFunctionOverTime:
                                              r"time reads one row for each time step"):
             nmi.transfer_entropy(source=nmi.Continuous(_pair(600)[0]), target=nmi.Categorical(labels),
                                  history_window=2, **FAST)
+
+
+# The review of phase A ---------------------------------------------------------------------------------------------
+
+_RNG = np.random.default_rng(0)
+_SPIKES = [np.sort(_RNG.uniform(0, 60, 600)) for _ in range(2)]
+_T = np.arange(0, 60, 0.01)
+_C = np.sin(_T)[:, None] + 0.1 * _RNG.normal(size=(len(_T), 1))
+_GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), show_progress=False, seed=0)
+
+
+def _warned(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        call()
+    return [str(w.message) for w in caught]
+
+
+def test_a_function_over_time_refuses_a_signal_without_a_clock_beside_one_with_a_clock():
+    """A plain array counts samples, so it has no time on the grid of a record with a clock."""
+    with pytest.raises(ValueError, match="The signal `source` has a clock. The signal `target` has none"):
+        nmi.transfer_entropy(source=nmi.Spikes(_SPIKES, bin_size=0.01), target=_C, history_window=1, **_GAUSSIAN)
+    # Beside a record without a clock a plain array is read as the record is, one row for each sample.
+    nmi.transfer_entropy(source=nmi.Continuous(_C), target=_C[::-1].copy(), history_window=1, **_GAUSSIAN)
+
+
+def test_a_function_that_cuts_windows_warns_about_a_signal_without_a_clock_beside_one_with_a_clock():
+    caught = _warned(lambda: create_dataset(nmi.Continuous(_C, timestamps=_T), _C, window_size=0.5))
+    assert any("The signal 'x' has a clock. The signal 'y' has none, so its window counts samples" in w
+               for w in caught)
+    caught = _warned(lambda: nmi.mi(nmi.Spikes(_SPIKES, bin_size=0.1), _C, window_size=0.5, **_GAUSSIAN))
+    assert any("The signal `x` has a clock. The signal `y` has none" in w for w in caught)
+
+
+@pytest.mark.parametrize('record, match', [
+    (nmi.Spikes(_SPIKES, bin_size=0), "bin_size in nmi.Spikes\\(\\) of `x` must be a positive number, got 0"),
+    (nmi.Continuous(_C, sample_rate=0), "sample_rate in nmi.Continuous\\(\\) of `x` must be a positive number"),
+    (nmi.Continuous(_C, timestamps=_T[::-1].copy()), "must increase from each sample to the next"),
+    (nmi.Continuous(_C, timestamps=_T[:-5]), "has 6000 samples and 5995 timestamps"),
+    (nmi.Continuous(_C, timestamps=np.where(_T > 30, np.nan, _T)), "hold a value that is not a finite number"),
+    (nmi.Continuous(None), "nmi.Continuous\\(\\) of `x` holds no data"),
+    (nmi.Spikes(_SPIKES[0], bin_size=0.1), "must be a list with one 1-D array of spike times for each neuron"),
+    (nmi.Continuous([_SPIKES[0], _SPIKES[1][:500]]), "a list of arrays of different lengths, so it has no samples"),
+])
+def test_a_record_that_a_function_over_time_cannot_read_is_refused_under_its_own_names(record, match):
+    """The step of a record is checked before the call reads it, so a message names the setting that the call
+    wrote. A bad bin_size was reported as window_size, and a sample_rate of 0 divided by zero."""
+    with pytest.raises(ValueError, match=match):
+        nmi.active_information_storage(record, history_window=1, **_GAUSSIAN)
+
+
+def test_timestamps_of_one_column_and_data_of_one_channel_read_as_vectors():
+    as_column = nmi.active_information_storage(nmi.Continuous(_C[:, 0], timestamps=_T[:, None]), history_window=1,
+                                               **_GAUSSIAN).mi_estimate
+    as_given = nmi.active_information_storage(nmi.Continuous(_C, timestamps=_T), history_window=1,
+                                              **_GAUSSIAN).mi_estimate
+    assert as_column == as_given
+    one_channel = nmi.mi(nmi.Continuous(_C[:, 0], timestamps=_T), nmi.Continuous(_C, timestamps=_T),
+                         window_size=0.1, **_GAUSSIAN).mi_estimate
+    assert one_channel == nmi.mi(nmi.Continuous(_C, timestamps=_T), nmi.Continuous(_C, timestamps=_T),
+                                 window_size=0.1, **_GAUSSIAN).mi_estimate
+
+
+def test_a_spike_bin_longer_than_the_window_warns():
+    caught = _warned(lambda: create_dataset(nmi.Spikes(_SPIKES, bin_size=0.05), window_size=0.01))
+    assert any("bin_size=0.05 in nmi.Spikes() of 'x' is longer than window_size=0.01" in w for w in caught)
+    caught = _warned(lambda: nmi.transfer_entropy(source=nmi.Spikes(_SPIKES, bin_size=0.05),
+                                                  target=nmi.Continuous(_C, timestamps=_T), history_window=1,
+                                                  **_GAUSSIAN))
+    assert any("is longer than 0.01, the shortest time step of the signals" in w for w in caught)
+
+
+def test_a_plan_names_the_signals_that_its_dataset_needs():
+    built = create_dataset({'spikes': nmi.Spikes(_SPIKES, bin_size=0.1), 'position': nmi.Continuous(_C, timestamps=_T)},
+                           window_size=0.5)
+    with pytest.raises(ValueError, match="from its signals 'x' and 'y'. This plan has the signals 'spikes', 'position'"):
+        built.plan.build()
+
+
+def test_a_step_without_a_window_is_named():
+    with pytest.raises(ValueError, match="The call gives step_size without window_size"):
+        nmi.mi(_C, _C, step_size=2, **_GAUSSIAN)
+
+
+def test_the_data_check_names_the_signal_as_the_function_does():
+    with pytest.raises(DataShapeError, match="^x holds the rows of the call as given"):
+        nmi.mi(_C[:, 0], _C, **_GAUSSIAN)

@@ -49,7 +49,7 @@ from neural_mi.analysis.quantity import QUANTITIES, Quantity, QuantityKind, reso
 from neural_mi.analysis.permutation import attach_nulls, check_permutation_settings, permutation_nulls
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (RowPlan, Stream, resolve_stream, resolve_streams, report_dropped, drop_note,
-                                 refuse_spike_times, signal_entry,
+                                 refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
                                  warn_spikes_at_window_start)
 from neural_mi.estimators import ESTIMATORS, trains_network
 from neural_mi.models.critics import embeds_each_side
@@ -180,7 +180,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     if 'lag' in prep_grid:
         # The data of the call are checked before the lags move them in time (DataValidator(lagged=...)).
         DataValidator(call.x_stream().data, call.data('y'), call.settings.get('processor_type_x'),
-                      call.settings.get('processor_type_y')).validate()
+                      call.settings.get('processor_type_y'), names=call.quantity.signals[:2]).validate()
         lagged = _lagged_streams(call, prep_grid['lag'], call.equalize_rows)
     records = []
     for fixed in split_grid(prep_grid)[0]:
@@ -345,8 +345,9 @@ def _step_of(record) -> Optional[float]:
         return record.bin_size
     if record.sample_rate is not None:
         return 1.0 / record.sample_rate
-    if record.timestamps is not None and len(record.timestamps) > 1:
-        return float(np.median(np.diff(np.asarray(record.timestamps, dtype=float))))
+    clock = clock_of(record)
+    if clock is not None and len(clock) > 1:
+        return float(np.median(np.diff(clock)))
     return 1.0
 
 
@@ -387,9 +388,10 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
     windows adds its window to the settings of every signal that it cuts: every record and every plain array of one
     or two dimensions. Such an array is a continuous signal without a clock. A function over time reads each record
     at its time step: the bin of spikes and one sample of a continuous signal. When the records give different
-    steps, the grid has the shortest one, so every recorded sample has a row. A plain array beside a record is then
-    a continuous signal without a clock on that grid. Without a record, a function over time reads its plain arrays
-    as the series that they are. A window key of the grid is the window of the call for every signal that it cuts.
+    steps, the grid has the shortest one, so every recorded sample has a row. A plain array has no clock and counts
+    samples. Beside a record with a clock it has no time on that grid, so the call stops (data.plan.check_clocks).
+    Without a record, a function over time reads its plain arrays as the series that they are. A window key of the
+    grid is the window of the call for every signal that it cuts.
     """
     over_time = kind.offsets is not None
     records = OrderedDict((name, signal) for name, signal in data_of.items()
@@ -402,6 +404,7 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
                 raise ValueError(f"The signal `{argument}` is a nmi.Categorical() signal. A function over time reads "
                                  f"one row for each time step. A categorical signal spends the last axis of its rows "
                                  f"on its categories, so a function over time cannot read it.")
+            check_record(record, _where_described(name, record, kind))
             if _step_of(record) is None:
                 raise ValueError(f"The signal `{argument}` is a nmi.Spikes() signal without bin_size. A function over "
                                  f"time reads one row for each time step. The step of a spike signal is its bin_size. "
@@ -413,17 +416,23 @@ def _described_signals(data_of, window: Dict[str, Any], kind,
         for key in ('window_size', 'step_size', 'step_fraction'):
             if key not in cut and key in (grid or {}):
                 cut[key] = list(grid[key])[0]
+        moved = [key for key in ('step_size', 'step_fraction') if key in cut]
+        if moved and 'window_size' not in cut:
+            raise ValueError(f"The call gives {moved[0]} without window_size. {moved[0]} moves the window that "
+                             f"window_size sets, so pass window_size=... with it.")
         if records and 'window_size' not in cut:
             name, record = next(iter(records.items()))
             raise ValueError(f"The rows of the signal `{_argument_of(name, kind)}`, {record!r}, are cut by the window "
                              f"of the call, and the call has no window_size. Pass window_size=... to the function.")
     described = OrderedDict()
     for name, signal in data_of.items():
-        entry = signal_entry(signal, cut) if not over_time or records else None
+        entry = (signal_entry(signal, cut, where=_where_described(name, signal, kind), over_time=over_time)
+                 if not over_time or records else None)
         if entry is not None:
             described[name] = entry
         else:
             refuse_spike_times(_argument_of(name, kind), signal)
+    check_clocks(described, lambda name: f"`{_argument_of(name, kind)}`", over_time)
     if window and not over_time and not described:
         raise ValueError("window_size cuts the rows of a raw signal. Every signal of this call holds rows that are "
                          "built already, so the window has no signal to cut.")
@@ -1069,7 +1078,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         _announce_loss(params)
 
     DataValidator(x_data, y_data, processor_type_x, processor_type_y,
-                  lagged=bool(call.grid_part and 'lag' in call.grid_part)).validate()
+                  lagged=bool(call.grid_part and 'lag' in call.grid_part), names=kind.signals[:2]).validate()
     # Checked per side, since the two sides can name different encoders and are read through their own
     # processor. A sequential encoder on Y with a static Y is the same mistake as on X. Every encoder a grid names
     # is checked. A quantity defined by time offsets builds its rows from raw (T, n_channels) series. That is the

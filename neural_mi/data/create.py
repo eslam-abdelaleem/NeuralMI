@@ -5,18 +5,15 @@
 that ``run()`` trains on, and returns its rows at offset 0 as :class:`PreparedRows`. A user reads in them
 the width of a window, the number of windows and the share of the windows that a call keeps.
 """
-import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
 from typing import Optional, Tuple
 
 import numpy as np
 
-from neural_mi.data.plan import (RowPlan, Stream, refuse_spike_times, report_dropped, resolve_streams,
-                                 signal_entry, warn_spikes_at_window_start)
-from neural_mi.data.processors import regular_clock
+from neural_mi.data.plan import (RowPlan, Stream, check_clocks, refuse_spike_times, report_dropped,
+                                 resolve_streams, signal_entry, warn_spikes_at_window_start)
 from neural_mi.data.arrays import storage_device
-from neural_mi.messages import user_stacklevel
 from neural_mi.repeats import groups_repeats
 
 
@@ -159,7 +156,7 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                              f"array or a torch.Tensor) or a record of its kind, as in nmi.Continuous(data).")
     entries = OrderedDict()
     for name, signal in signals.items():
-        entry = signal_entry(signal, window)
+        entry = signal_entry(signal, window, where=f"nmi.{type(signal).__name__}() of {name!r}")
         if entry is None:
             refuse_spike_times(name, signal)
             entry = (signal, None, None, None)
@@ -180,7 +177,7 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
     (:func:`prepared_rows`)."""
     if len(entries) > 1:
-        _warn_on_mixed_units(entries)
+        check_clocks(entries, repr)
     streams = resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}"))
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
@@ -192,26 +189,3 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
 # The rows of streams that the library describes itself, as those of a quantity over time
 # (neural_mi.data.offsets.grid_rows).
 prepared_rows = groups_repeats(_prepared_rows)
-
-
-def _warn_on_mixed_units(entries):
-    """Warn when a spike signal meets a signal on a regular grid in another unit.
-
-    Spike times are in seconds. A continuous or a categorical signal without ``timestamps`` and without a
-    ``sample_rate`` counts samples. Every signal shares one grid, which combines their extents by their plain
-    numbers, so a mismatch destroys the alignment. A continuous recording of 20000 samples against spike times of 40
-    seconds keeps only the samples 0 to 40 of the continuous signal. A time vector puts a signal in real time, as a
-    ``sample_rate`` does.
-    """
-    spikes = [name for name, entry in entries.items() if entry[2] == 'spike']
-    if not spikes:
-        return
-    for name, (_, time, kind, params) in entries.items():
-        if not regular_clock(kind) or time is not None or (params or {}).get('sample_rate'):
-            continue
-        warnings.warn(
-            f"The spike times of {', '.join(spikes)} are in seconds. The {kind} signal {name!r} has no clock, so it "
-            f"counts samples. The windows of the signals may then cover different times and make the alignment "
-            f"meaningless. Give {name!r} timestamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...).",
-            UserWarning, stacklevel=user_stacklevel()
-        )

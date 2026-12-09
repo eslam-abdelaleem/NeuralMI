@@ -735,7 +735,7 @@ built.stream('direction').data                 # (n_windows, 1, width)
 built.n_windows_retained, built.window_retention
 ```
 
-`create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`shift_windows=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on.
+`create_dataset(x, y, window_size=...)` builds two signals named `x` and `y`. The result gives the windows of every stream as `stream(name).data` and those of the first two streams as `x_data` and `y_data`. `window_times` holds the start of each window. A call that shifts its windows (`shift_windows=True`, the default) keeps one step at the end of the recording for the shifts, so it can read one window less. `built.plan.build()` gives the dataset that the `Trainer` trains on, from the two signals named `x` and `y`.
 
 ### Generators with a known answer
 
@@ -853,7 +853,7 @@ $L$.
 
 ### Calling them
 
-Plain arrays passed on their own are series of shape `(T, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array beside a record is a continuous signal without a clock on that grid. This is the route for spike times and for signals on different clocks. It is the same for every quantity defined by time offsets, transfer entropy included:
+Plain arrays passed on their own are series of shape `(T, n_channels)` sampled on a regular grid. The offsets count the rows of this grid. Records of signals first go onto one shared grid with one time step per row. The offsets then count the rows of that grid. The step of a record is the `bin_size` of spikes and one sample of a continuous signal, so the rows cover time without gaps. When the records give different steps, the grid has the shortest one, so every recorded sample has a row. A plain array has no clock and counts samples. Beside a record with a clock it has no time on that grid, so the call stops and asks for a record with `timestamps` or a `sample_rate`. Beside records without a clock it is read as they are, one row for each sample. This is the route for spike times and for signals on different clocks. It is the same for every quantity defined by time offsets, transfer entropy included:
 
 ```python
 r = nmi.active_information_storage(nmi.Spikes(spike_times, bin_size=0.1, drop_empty_windows=False), history_window=3)

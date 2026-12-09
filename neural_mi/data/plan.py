@@ -31,6 +31,7 @@ spike window, a continuous window across a gap) keeps its unmoved windows in
 every stream for that epoch. Evaluation reads the unmoved rows.
 """
 import hashlib
+import numbers
 import warnings
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -112,18 +113,140 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     return Stream(data, time, processor, settings)
 
 
-def signal_entry(signal, window: Dict[str, Any]) -> Optional[tuple]:
+def _check_positive(value, name: str, where: str) -> None:
+    """Refuse a bin, a rate or a step of a record that is not a positive number."""
+    if value is not None and (isinstance(value, bool) or not isinstance(value, numbers.Real)
+                              or not np.isfinite(value) or value <= 0):
+        raise ValueError(f"{name} in {where} must be a positive number, got {value!r}.")
+
+
+def _ragged(data) -> bool:
+    """Whether ``data`` is a list of arrays of different lengths, as spike times are."""
+    return (isinstance(data, (list, tuple)) and len(data) > 1 and all(hasattr(a, '__len__') for a in data)
+            and len({len(a) for a in data}) > 1)
+
+
+def clock_of(record) -> Optional[np.ndarray]:
+    """The timestamps of a record as numbers, or None without them. A column of shape (samples, 1) gives one time
+    for each sample, as a vector does."""
+    timestamps = getattr(record, 'timestamps', None)
+    if timestamps is None:
+        return None
+    if isinstance(timestamps, torch.Tensor):
+        timestamps = timestamps.detach().cpu().numpy()
+    clock = np.asarray(timestamps, dtype=float)
+    return clock[:, 0] if clock.ndim == 2 and clock.shape[1] == 1 else clock
+
+
+def check_record(record, where: str) -> None:
+    """Refuse a record whose data, clock or step a call cannot read, with the reason. ``where`` names the record as
+    the call wrote it, as in "nmi.Continuous() of `x`". The other settings are checked where the call resolves them
+    (:func:`resolve_stream`)."""
+    data = record.data
+    if data is None:
+        raise ValueError(f"{where} holds no data.")
+    if record.kind == 'spike':
+        if not isinstance(data, (list, tuple)) or not data or not all(np.ndim(train) == 1 for train in data):
+            raise ValueError(f"The data of {where} must be a list with one 1-D array of spike times for each "
+                             f"neuron.")
+        _check_positive(record.bin_size, 'bin_size', where)
+        return
+    if _ragged(data):
+        raise ValueError(f"The data of {where} is a list of arrays of different lengths, so it has no samples. A "
+                         f"list with one array of spike times for each neuron is read by nmi.Spikes(...).")
+    if np.ndim(data) not in (1, 2):
+        raise ValueError(f"The data of {where} must be an array of shape (samples, channels), or of shape "
+                         f"(samples,) for one channel. It has the shape {tuple(np.shape(data))}.")
+    _check_positive(record.sample_rate, 'sample_rate', where)
+    clock = clock_of(record)
+    if clock is None:
+        return
+    n_samples = len(data)
+    if clock.ndim != 1:
+        raise ValueError(f"The timestamps of {where} must give one time for each sample. They have the shape "
+                         f"{clock.shape}.")
+    if len(clock) != n_samples:
+        raise ValueError(f"{where} has {n_samples} samples and {len(clock)} timestamps. Each sample needs one "
+                         f"timestamp.")
+    if not np.all(np.isfinite(clock)):
+        raise ValueError(f"The timestamps of {where} hold a value that is not a finite number.")
+    if n_samples > 1 and not np.all(np.diff(clock) > 0):
+        raise ValueError(f"The timestamps of {where} must increase from each sample to the next.")
+
+
+def _column(data):
+    """The data of one channel, of shape (samples,), as a column of shape (samples, 1)."""
+    return data.reshape(-1, 1) if hasattr(data, 'reshape') else np.asarray(data).reshape(-1, 1)
+
+
+def _warn_long_bin(bin_size, window_size, where: str, over_time: bool) -> None:
+    """Warn when the bin of a spike record is longer than the window that the call reads it with. The window then
+    holds one bin as wide as itself."""
+    if bin_size is None or window_size is None or isinstance(window_size, (list, tuple)) \
+            or bin_size <= window_size * (1 + 1e-9):
+        return
+    if over_time:
+        warnings.warn(f"bin_size={bin_size:g} in {where} is longer than {window_size:g}, the shortest time step of the "
+                      f"signals. A function over time reads every signal at that step, so it counts the spikes in bins "
+                      f"of {window_size:g}.", UserWarning, stacklevel=user_stacklevel())
+    else:
+        warnings.warn(f"bin_size={bin_size:g} in {where} is longer than window_size={window_size:g}, so each window "
+                      f"holds one bin of {window_size:g}. A window_size of at least the bin_size keeps the bins of the "
+                      f"record.", UserWarning, stacklevel=user_stacklevel())
+
+
+def signal_entry(signal, window: Dict[str, Any], where: Optional[str] = None,
+                 over_time: bool = False) -> Optional[tuple]:
     """The stream that a signal of a call describes, as ``(data, clock, processor, settings)``.
 
     A record of a signal (``nmi.Continuous``, ``nmi.Spikes``, ``nmi.Categorical``) gives its data, its clock, its
     kind and its settings, and the window ``window`` joins its settings. A plain array of one or two dimensions that
-    the window cuts is a continuous signal without a clock. None for a signal whose rows the call takes as given.
+    the window cuts is a continuous signal without a clock. The data of one channel become a column. None for a
+    signal whose rows the call takes as given.
+
+    A record is checked first (:func:`check_record`). ``where`` names it in a message. A spike record whose bin is
+    longer than the window warns. ``over_time`` says that the window is the shortest time step of the signals of a
+    function over time.
     """
     if isinstance(signal, tuple(SIGNALS.values())):
-        return (signal.data, getattr(signal, 'timestamps', None), signal.kind, {**signal.settings(), **window})
+        where = where or f"nmi.{type(signal).__name__}()"
+        check_record(signal, where)
+        data, clock = signal.data, getattr(signal, 'timestamps', None)
+        if signal.kind == 'spike':
+            data = [train if isinstance(train, np.ndarray) else np.asarray(train, dtype=float) for train in data]
+            _warn_long_bin(signal.bin_size, window.get('window_size'), where, over_time)
+        else:
+            if np.ndim(data) == 1:
+                data = _column(data)
+            if clock is not None and np.ndim(clock) == 2:
+                clock = clock[:, 0]
+        return (data, clock, signal.kind, {**signal.settings(), **window})
     if 'window_size' in window and getattr(signal, 'ndim', None) in (1, 2):
-        return (signal, None, 'continuous', dict(window))
+        return (_column(signal) if signal.ndim == 1 else signal, None, 'continuous', dict(window))
     return None
+
+
+def check_clocks(entries, label, over_time: bool = False) -> None:
+    """Compare the clocks of the signals of a call. A clock puts a signal in time, and a signal without one counts
+    its samples, so the two cannot share a grid in time. A function over time puts every signal on one such grid,
+    so it refuses the pair. A function that cuts windows warns, because its windows may then cover different
+    times. ``entries`` are the streams that the signals describe (:func:`signal_entry`), and ``label`` names a
+    signal in a message."""
+    clocked = [name for name, (_, clock, kind, settings) in entries.items()
+               if kind == 'spike' or clock is not None or (settings or {}).get('sample_rate') is not None]
+    plain = [name for name, (_, clock, kind, settings) in entries.items()
+             if kind is not None and kind != 'spike' and clock is None
+             and (settings or {}).get('sample_rate') is None]
+    if not clocked or not plain:
+        return
+    fix = "Give it timestamps or a sample_rate, as in nmi.Continuous(data, sample_rate=...)."
+    if over_time:
+        raise ValueError(f"A function over time puts every signal on one grid in time. The signal "
+                         f"{label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its samples "
+                         f"have no time on that grid. {fix}")
+    warnings.warn(f"The signal {label(clocked[0])} has a clock. The signal {label(plain[0])} has none, so its window "
+                  f"counts samples. The windows of the two signals may then cover different times, so their "
+                  f"alignment can be meaningless. {fix}", UserWarning, stacklevel=user_stacklevel())
 
 
 def refuse_spike_times(argument: str, data) -> None:
@@ -465,6 +588,12 @@ class RowPlan:
         """The dataset a term trains on: its roles' rows at offset 0, with a shifter attached when the
         plan shifts. Rows built at every step keep one in every ``phases``, with the shifter that moves
         the phase. The dataset carries the rows' identity and retention."""
+        needed = [*roles.x, roles.y]
+        if any(name not in self.streams for name in needed):
+            raise ValueError(f"A plan builds the dataset of a Trainer from its signals "
+                             f"{' and '.join(map(repr, needed))}. This plan has the signals "
+                             f"{', '.join(map(repr, self.streams))}. create_dataset(x, y, ...) names its two signals "
+                             f"'x' and 'y'.")
         rows = self.rows()
         x, y = pack(rows['windows'], roles)
         shifter = None
@@ -758,7 +887,8 @@ def _remedies(d: 'StreamDrop', built: int, unit: str) -> list:
         out.append(f"An interpolation fills the most frequent of them. {_settings_text(d.name, 'Continuous', settings)} "
                    f"keeps {'about ' if d.about else ''}{d.rescued} of the {built} {unit}.")
     if d.between:
-        out.append(f"A step of {d.period:g} gives every row a sample.")
+        out.append(f"A step of {d.period:g} gives every row a sample. When the faster signals are spike signals, "
+                   f"nmi.Spikes(data, bin_size={d.period:g}) gives each of them that step.")
         if d.linear_keeps is not None:
             out.append(f"{_settings_text(d.name, 'Continuous', {'interpolation_method': 'linear'})} reads a value "
                        f"for each row between its samples and keeps {d.linear_keeps} of the {built} {unit}.")

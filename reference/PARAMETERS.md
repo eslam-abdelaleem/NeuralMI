@@ -43,7 +43,7 @@ The arguments of `nmi.mi(x, y, ...)` beside its two signals and the groups of se
 
 ## The records of a signal
 
-A record says what a signal is and how to read it. `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` take the data first and the settings of their kind as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. A record keeps the data and the settings and checks nothing when it is built. The function that receives the record reads it and builds the rows. A setting that is left out has the default of the table.
+A record says what a signal is and how to read it. `nmi.Continuous`, `nmi.Spikes` and `nmi.Categorical` take the data first and the settings of their kind as keywords, as in `nmi.Spikes(spike_times, bin_size=0.01)`. A record keeps the data and the settings. When it is built it refuses a setting that its kind does not have. The function that receives the record checks the data, the clock and the values of the settings, reads the record and builds the rows. A setting that is left out has the default of the table.
 
 The window of a call is an argument of the functions that cut windows (`window_size`, `step_size` and `step_fraction` in the table of [`mi()`](#mi-and-the-other-functions)). It cuts every signal of the call. A plain array of one or two dimensions is then a continuous signal without a clock. Without a window a plain array holds the rows as given, of shape `(n_samples, n_channels)` or `(n_samples, n_channels, window_size)`. A function over time takes no window. It reads each record at its time step: one sample of a continuous signal and one bin of spikes.
 

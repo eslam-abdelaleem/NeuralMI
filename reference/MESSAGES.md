@@ -553,8 +553,11 @@ The first interval of the time vector differs from the median interval by more
 than the processor's `period_tolerance` of the median. The library uses the
 median period. Check the start of the recording.
 
-**`The spike times of ... are in seconds. The ... signal ... has no clock`**
-Spike times are in seconds, while a continuous or categorical signal without `timestamps` and without a `sample_rate` counts samples. The grid would therefore line up windows that cover different times. The message names the signal. Give it `timestamps` or a `sample_rate`.
+**`The signal ... has a clock. The signal ... has none, so its window counts samples`**
+A clock puts a signal in time. Spike times have one. A record with `timestamps` or a `sample_rate` has one too. A signal without a clock counts its samples, so the windows of the two signals may cover different times. The message names the two signals. Give the signal without a clock `timestamps` or a `sample_rate`. A function over time stops in this case, because it puts every signal on one grid in time.
+
+**`bin_size=... in ... is longer than ...`**
+A window shorter than the bin of a spike record holds one bin as wide as the window, so the spikes are counted in narrower bins than the record asks for. In a function over time the window is the shortest time step of the signals. A `window_size` of at least the `bin_size` keeps the bins of the record.
 
 **`Unrecognised augmentation key(s) ... are ignored`**
 Training looks normal, but it never applies an augmentation whose key is not in
