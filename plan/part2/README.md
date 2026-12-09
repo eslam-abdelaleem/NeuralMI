@@ -3180,7 +3180,7 @@ contain nothing.
 - [x] A-05 `history_window` and `future_window` name every window in time
 - [x] A-06 `sweep_grid` works with every analysis, and `mode='sweep'` goes
 - [x] A-07 A result names its quantity, lists its keys and shows what separates its best configurations
-- [ ] A-08 The public names of the package
+- [x] A-08 The public names of the package
 - [ ] A-09 The generators return one form
 - [ ] A-10 A Gaussian estimator gives the cheap linear answer
 - [ ] A-11 An encoder is chosen, loaded and frozen by three settings (runs after N-08)

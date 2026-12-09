@@ -299,6 +299,14 @@ def test_every_code_name_the_reference_pages_give_exists():
     assert not stale, f"names the package no longer has: {sorted(set(stale))}"
 
 
+def test_the_api_reference_lists_every_public_name():
+    """docs/source/api_reference.rst documents every name of neural_mi.__all__ by a directive of its own, and no
+    other name of the top level of the package (A-08)."""
+    page = (REFERENCE.parent / 'docs' / 'source' / 'api_reference.rst').read_text()
+    listed = set(re.findall(r'^\.\. auto(?:class|function|module|data):: neural_mi\.(\w+)\s*$', page, re.M))
+    assert listed == set(nmi.__all__), (sorted(set(nmi.__all__) - listed), sorted(listed - set(nmi.__all__)))
+
+
 def test_testing_md_lists_every_test_file():
     listed = set(re.findall(r'`(test_\w+\.py)`', (REFERENCE / 'TESTING.md').read_text()))
     present = {p.name for p in (ROOT / 'tests').glob('test_*.py')}

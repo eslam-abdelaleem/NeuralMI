@@ -463,6 +463,8 @@ export them. The pages reach `create_dataset` through `neural_mi.data.handler`.
 **Done when.** Every name of `neural_mi.__all__` appears in `docs/source/api_reference.rst`, and
 the new test passes.
 
+**As executed.** `results` and `validation` left `__all__`, and so did their imports in `neural_mi/__init__.py`. The modules stay importable. The pages already imported `create_dataset` from `neural_mi.data`, so item 2 changed one call of `build_offset_arrays` in `reference/USING.md`. The API page names each public name with a directive of its own. The functions of the quantities had come from `automodule:: neural_mi.quantities`, and the exceptions from `automodule:: neural_mi.exceptions`. Each of them now has its own directive, so the test reads every name from the page. The package exports the fourteen functions, the three classes of a signal, six groups and the two steps of item 5.
+
 ### A-09 The generators return one form
 
 **Decided.** The owner agreed on 4 Dec 2026, in the thirteenth answer, that this step is

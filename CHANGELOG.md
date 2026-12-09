@@ -1148,6 +1148,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the public names of the package
+
+`neural_mi.__all__` no longer lists the modules `results` and `validation`. `neural_mi.data` exports `build_offset_arrays` beside `create_dataset`, and `neural_mi.visualize` exports `plot_sweep_heatmap` and `plot_sweep_bar`, the two plots of `Results.plot` for a sweep. `docs/source/api_reference.rst` documents every public name by a directive of its own, with `Preprocessing`, the fourteen functions, the six exceptions and the modules `data`, `preprocessing`, `estimators` and `models`. `tests/test_docs_drift.py` compares the names of the page with `neural_mi.__all__`. `reference/USING.md` calls `neural_mi.data.build_offset_arrays`.
+
 ### Removed: the mode of a result
 
 A result records no mode. `Results.mode` is gone, and so is `params['mode']`. `params['function']` names the public function that the call called. The representation and the summary of a result name that function and the symbol of the quantity, as in `Results(transfer_entropy(), symbol='TE(source→target)', ...)`. A result built without a call names its quantity. `save` and `to_json` name their files after the function, as in `neuralmi_transfer_entropy_20261208_120000.pkl`. `to_dict` has no key `mode`. `compare()` takes results that draw the same overlay. The view of a result chooses its figure and its summary, as it did. `build_results` and `merge_results` take no mode. The snapshot stores no mode, and every case gives its numbers unchanged.

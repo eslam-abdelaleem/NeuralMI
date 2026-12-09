@@ -42,10 +42,8 @@ names
   offset_quantity (function)
   predictive_information (function)
   preprocessing (module)
-  results (module)
   set_verbosity (function)
   transfer_entropy (function)
-  validation (module)
   visualize (module)
 
 functions

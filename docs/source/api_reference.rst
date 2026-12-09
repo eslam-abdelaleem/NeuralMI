@@ -13,6 +13,7 @@ Shared configs:
 .. autoclass:: neural_mi.Split
 .. autoclass:: neural_mi.Estimator
 .. autoclass:: neural_mi.Output
+.. autoclass:: neural_mi.Preprocessing
 
 The records of a signal:
 
@@ -25,8 +26,8 @@ The steps:
 .. autoclass:: neural_mi.Rigorous
 .. autoclass:: neural_mi.Permutation
 
-Named quantities (``quantities``)
----------------------------------
+The functions
+-------------
 
 Functions for the standard information-theoretic quantities. Each names its quantity and returns a ``Results``. Every function takes the groups of settings and the arguments that :doc:`PARAMETERS` lists. None adds estimation logic of its own. All are importable from ``neural_mi``, as in ``from neural_mi import transfer_entropy``.
 
@@ -39,9 +40,20 @@ The conditional quantities are chain-rule differences of larger estimates and
 report an ``amplification_factor`` in ``result.dataframe``. :doc:`THEORY`
 explains how to read it before quoting a small value.
 
-.. automodule:: neural_mi.quantities
-   :members:
-   :undoc-members:
+.. autofunction:: neural_mi.mi
+.. autofunction:: neural_mi.conditional_mi
+.. autofunction:: neural_mi.interaction_information
+.. autofunction:: neural_mi.active_information_storage
+.. autofunction:: neural_mi.predictive_information
+.. autofunction:: neural_mi.cross_predictive_information
+.. autofunction:: neural_mi.transfer_entropy
+.. autofunction:: neural_mi.conditional_transfer_entropy
+.. autofunction:: neural_mi.mi_rate
+.. autofunction:: neural_mi.instantaneous_exchange
+.. autofunction:: neural_mi.directed_information_rate
+.. autofunction:: neural_mi.offset_quantity
+.. autofunction:: neural_mi.dimensionality
+.. autofunction:: neural_mi.coding_precision
 
 The ``Results`` object
 ----------------------
@@ -52,13 +64,21 @@ axis value, ``mi_estimate`` the headline when there is exactly one such row,
 ``details`` the structured diagnostics of each configuration, and ``params`` the
 full configuration of the call. :doc:`USING` describes each field.
 
-.. autoclass:: neural_mi.results.Results
+.. autoclass:: neural_mi.Results
    :members:
    :show-inheritance:
 
 Saved models are reloaded with ``extract_embeddings``.
 
 .. autofunction:: neural_mi.extract_embeddings
+
+Data (``data``)
+---------------
+
+The rows of signals on the row plan of an estimate, and the arrays of a spec of time offsets.
+
+.. automodule:: neural_mi.data
+   :members:
 
 Data generation (``generators``)
 --------------------------------
@@ -70,6 +90,20 @@ mutual information or a lag.
 .. automodule:: neural_mi.generators
    :members:
    :undoc-members:
+
+Preprocessing, estimators and models (``preprocessing``, ``estimators``, ``models``)
+-------------------------------------------------------------------------------------
+
+The transforms of a stream before rows are built from it, the estimators of MI and the networks.
+
+.. automodule:: neural_mi.preprocessing
+   :members:
+
+.. automodule:: neural_mi.estimators
+   :members:
+
+.. automodule:: neural_mi.models
+   :members:
 
 Visualisation (``visualize``)
 -----------------------------
@@ -86,8 +120,9 @@ Logging
 
 These functions set the library's logging level and group repeated warnings.
 
-.. autofunction:: neural_mi.messages.set_verbosity
-.. autofunction:: neural_mi.repeats.grouped_warnings
+.. autodata:: neural_mi.logger
+.. autofunction:: neural_mi.set_verbosity
+.. autofunction:: neural_mi.grouped_warnings
 
 Exceptions
 ----------
@@ -95,6 +130,9 @@ Exceptions
 The library's own exceptions, all derived from ``NeuralMIError``, and ``CombinationWarning``
 for the warnings about a quantity combined from several estimates.
 
-.. automodule:: neural_mi.exceptions
-   :members:
-   :undoc-members:
+.. autoclass:: neural_mi.NeuralMIError
+.. autoclass:: neural_mi.DataShapeError
+.. autoclass:: neural_mi.InsufficientDataError
+.. autoclass:: neural_mi.TrainingError
+.. autoclass:: neural_mi.TrainingFailedWarning
+.. autoclass:: neural_mi.CombinationWarning
