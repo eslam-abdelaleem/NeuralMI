@@ -1624,6 +1624,8 @@ the README figures store their outputs, and the API and some numbers have change
 `python plan/part2/established/forced_line_breaks.py` prints 0 for every page and for every
 tutorial.
 
+**As executed, item 6.** `plan/part2/established/join_line_breaks.py` joined the lines of the pages of `reference/`, of `README.md`, of `CONTRIBUTING.md` and of the Markdown cells of the five tutorials and of `docs/figures/readme_figures.ipynb`. markdown-it rendered every page and every cell before and after the join, with the plugins of the documentation for formulas and fences. The HTML was the same once runs of whitespace were made one space. `forced_line_breaks.py` then still counted 94 lines: 69 lines of display formulas between `$$` lines, 20 fences `:::` of admonitions and 5 lines of HTML in `README.md`. None of them is a paragraph, so the counter now leaves these three blocks out, as it leaves out a code block. It gives 0 for every page and every tutorial. The site builds with `-W` after the join, and `tests/test_docs_drift.py` passes. The other items of the step are open.
+
 ### P-14 Remove this folder
 
 **When.** Before the release branch is cut.

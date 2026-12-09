@@ -7,9 +7,7 @@
 
 # NeuralMI: information-theoretic analysis of neural data at scale
 
-[![Documentation Status](https://img.shields.io/badge/docs-latest-brightgreen)](https://eslam-abdelaleem.github.io/NeuralMI/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://github.com/eslam-abdelaleem/NeuralMI/actions/workflows/tests.yml/badge.svg)](https://github.com/eslam-abdelaleem/NeuralMI/actions/workflows/tests.yml)
+[![Documentation Status](https://img.shields.io/badge/docs-latest-brightgreen)](https://eslam-abdelaleem.github.io/NeuralMI/) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) [![Tests](https://github.com/eslam-abdelaleem/NeuralMI/actions/workflows/tests.yml/badge.svg)](https://github.com/eslam-abdelaleem/NeuralMI/actions/workflows/tests.yml)
 
 **NeuralMI brings information-theoretic analysis to the scale of modern neuroscience using neural-network-based information estimators.**
 
@@ -34,10 +32,7 @@ Giving each modality its own encoder also lets spike times, tracked trajectories
 ![Three streams on their own clocks, cut into aligned windows](docs/source/_static/alignment.png)
 
 
-Once estimation is possible at that scale, the whole family of information
-quantities can be estimated from a single primitive. Every quantity in the library is
-the same conditional mutual information $I(A;B \mid C)$ under a different choice
-of inputs and time offsets.
+Once estimation is possible at that scale, the whole family of information quantities can be estimated from a single primitive. Every quantity in the library is the same conditional mutual information $I(A;B \mid C)$ under a different choice of inputs and time offsets.
 
 ![Twelve quantities as offset patterns over one primitive](docs/source/_static/taxonomy.png)
 

@@ -24,32 +24,19 @@ pytest tests/test_run.py::test_run_estimate_mode_returns_results_with_float -v
 pytest --cov=neural_mi        # coverage report
 ```
 
-With `addopts = -n auto` in `pytest.ini`, pytest-xdist spreads the tests across
-cores by default. The suite is bound by training, so running in parallel cuts
-the wall time several-fold. Pass `-n0` to turn it off for `pdb`.
+With `addopts = -n auto` in `pytest.ini`, pytest-xdist spreads the tests across cores by default. The suite is bound by training, so running in parallel cuts the wall time several-fold. Pass `-n0` to turn it off for `pdb`.
 
-The long accuracy runs that need real convergence to assert a result are marked
-with `@pytest.mark.slow`. Under `-n auto`, the longest single test sets the
-shortest possible wall time. Deselecting the slow tests shortens a run
-substantially but still exercises every module. `pytest --collect-only -m slow`
-lists those tests. `--durations=20` ranks the slowest ones.
+The long accuracy runs that need real convergence to assert a result are marked with `@pytest.mark.slow`. Under `-n auto`, the longest single test sets the shortest possible wall time. Deselecting the slow tests shortens a run substantially but still exercises every module. `pytest --collect-only -m slow` lists those tests. `--durations=20` ranks the slowest ones.
 
-A test that checks an estimate against an exact value uses the default model and
-training (the configuration that the documentation describes). A test that
-checks plumbing (shapes, routing, refusals, messages) uses a small network and a
-few epochs for speed.
+A test that checks an estimate against an exact value uses the default model and training (the configuration that the documentation describes). A test that checks plumbing (shapes, routing, refusals, messages) uses a small network and a few epochs for speed.
 
-CI runs the suite with the latest release of every dependency on Python 3.11 and
-3.12. A second job pins every dependency at the lowest version stated in
-`pyproject.toml` and runs the suite on Python 3.11, so a change that needs a
-newer release fails there first.
+CI runs the suite with the latest release of every dependency on Python 3.11 and 3.12. A second job pins every dependency at the lowest version stated in `pyproject.toml` and runs the suite on Python 3.11, so a change that needs a newer release fails there first.
 
 ---
 
 ## Test map
 
-Each file covers one functional area. Run
-`pytest --collect-only -q` for the current totals.
+Each file covers one functional area. Run `pytest --collect-only -q` for the current totals.
 
 ### Numbers and structure that a change keeps
 
@@ -246,16 +233,10 @@ Each file covers one functional area. Run
 
 ## Principles
 
-Most tests train for 2 to 10 epochs on small batches. The accuracy runs that
-need real convergence are marked with `@pytest.mark.slow`.
+Most tests train for 2 to 10 epochs on small batches. The accuracy runs that need real convergence are marked with `@pytest.mark.slow`.
 
-Any test sensitive to initialisation seeds both numpy and torch explicitly.
-`test_reproducibility.py` checks that contract.
+Any test sensitive to initialisation seeds both numpy and torch explicitly. `test_reproducibility.py` checks that contract.
 
-Routing-only tests mock the training engine and check mode dispatch without
-paying for a fit.
+Routing-only tests mock the training engine and check mode dispatch without paying for a fit.
 
-Shared data fixtures are defined at module level or in `conftest.py`. The
-`gaussian_data` and `raw_gaussian_data` fixtures in `test_run.py` are reused
-widely. A test of `Results` or of a plot builds its result with
-`results_factory.py` and trains nothing.
+Shared data fixtures are defined at module level or in `conftest.py`. The `gaussian_data` and `raw_gaussian_data` fixtures in `test_run.py` are reused widely. A test of `Results` or of a plot builds its result with `results_factory.py` and trains nothing.

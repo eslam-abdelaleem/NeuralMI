@@ -2,8 +2,7 @@
 
 This page lists every setting of the functions of the package, with its default and what it does. The settings are grouped into config objects. A plain `dict` with the same keys stops the call with the object to write. A default of "X's" means that the setting falls back to the value given for X.
 
-[USING.md](USING.md) shows how the settings combine for each task.
-[THEORY.md](THEORY.md) explains the settings whose meaning is statistical.
+[USING.md](USING.md) shows how the settings combine for each task. [THEORY.md](THEORY.md) explains the settings whose meaning is statistical.
 
 ## Contents
 
@@ -100,15 +99,7 @@ Every signal of a call is cut on one grid. On this grid a window covers the same
 
 ## `Preprocessing`
 
-`Preprocessing` transforms each continuous stream before rows are built from
-it. It does so only when asked and records what it did in
-`result.settings['preprocessing']`. Each transform is fitted on X, Y and W
-separately, with the time transform first. Spike-time and categorical streams
-take neither transform, while arrays passed in as rows take only the channel
-transform. The transforms are in `nmi.transforms`.
-[USING.md](USING.md#preprocessing-the-streams) shows them in use. The settings
-after `time` belong to the data check. Every call runs this check on its streams
-after any transform, whether or not it asks for one.
+`Preprocessing` transforms each continuous stream before rows are built from it. It does so only when asked and records what it did in `result.settings['preprocessing']`. Each transform is fitted on X, Y and W separately, with the time transform first. Spike-time and categorical streams take neither transform, while arrays passed in as rows take only the channel transform. The transforms are in `nmi.transforms`. [USING.md](USING.md#preprocessing-the-streams) shows them in use. The settings after `time` belong to the data check. Every call runs this check on its streams after any transform, whether or not it asks for one.
 
 | Parameter | Default | Meaning |
 |--|--|----|

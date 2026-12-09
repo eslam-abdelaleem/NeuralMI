@@ -1,7 +1,6 @@
 # Internals
 
-This page describes how the library is put together and where to change it. You
-need none of it to use NeuralMI. [USING.md](USING.md) explains how to use it.
+This page describes how the library is put together and where to change it. You need none of it to use NeuralMI. [USING.md](USING.md) explains how to use it.
 
 ## Contents
 
@@ -13,11 +12,7 @@ need none of it to use NeuralMI. [USING.md](USING.md) explains how to use it.
 
 ## Codebase map
 
-`neural_mi.engine.run()` validates the settings of a call, prepares the streams and
-hands the prepared data to the mode's producer. The producer trains and combines
-the networks and returns result rows that the shared assembly layer turns into a
-`Results`. A permutation test reruns the same producer on data in which X is
-moved in time.
+`neural_mi.engine.run()` validates the settings of a call, prepares the streams and hands the prepared data to the mode's producer. The producer trains and combines the networks and returns result rows that the shared assembly layer turns into a `Results`. A permutation test reruns the same producer on data in which X is moved in time.
 
 | file | contents |
 |---|---|
@@ -59,14 +54,7 @@ moved in time.
 
 ### One entry point, one pipeline
 
-Every mode goes through `run()` and the same pipeline. The call is expanded into
-configurations, axis values, repeats and the networks of each repeat. Each
-network is trained and yields one record. The records of a repeat are combined:
-unchanged for a single network, as a signed sum for a difference quantity, or by
-a weighted extrapolation for a rigorous fit. The repeats are then aggregated
-into one `dataframe` row per configuration and axis value. In its producer, a
-mode declares only its networks and its combine step, so the shape of `Results`
-is the same for every mode.
+Every mode goes through `run()` and the same pipeline. The call is expanded into configurations, axis values, repeats and the networks of each repeat. Each network is trained and yields one record. The records of a repeat are combined: unchanged for a single network, as a signed sum for a difference quantity, or by a weighted extrapolation for a rigorous fit. The repeats are then aggregated into one `dataframe` row per configuration and axis value. In its producer, a mode declares only its networks and its combine step, so the shape of `Results` is the same for every mode.
 
 ### One place for a default
 
@@ -76,29 +64,13 @@ Every setting's default is written once, in `BASE_PARAMS_SCHEMA` (`neural_mi/def
 
 ### One unit conversion
 
-Every network trains and reports in nats. `assemble.convert_record` converts the
-information-valued entries once, after training and before anything is combined.
-Components, nulls, ceilings and fits therefore all appear in the result in the
-caller's units.
+Every network trains and reports in nats. `assemble.convert_record` converts the information-valued entries once, after training and before anything is combined. Components, nulls, ceilings and fits therefore all appear in the result in the caller's units.
 
 ### Values that cannot be negative
 
 The trainer sets a network's value to 0 when its held-out MI never rose above zero or its training value came out negative. The measured value stays in `train_mi_raw`. A combined value follows the same rule where it is formed, through `estimate._floor_at_zero`: in `_difference_rows` for conditional MI and transfer entropy, in `_fit_row` for an extrapolation, and in the precision rows. `estimate._floor_at_zero` keeps the measured value as `<key>_raw`. Wherever a repeat has a measured value, `assemble.aggregate` averages the measured values (`estimate_raw`, or `<col>_raw` for a column in `mean_cols`) and sets only the mean to 0 when it is negative. Elsewhere, it leaves the values reported as 0 out of `estimate_mean` and `estimate_std` and counts them in `n_zero_repeats`. The permutation test also summarises each trial with `aggregate`. A rung of the rigorous ladder of a difference takes its signed measured value (`quantity.rung`). `ladder._drop_rungs` leaves out only three kinds of rung: the rungs reported as 0 (their networks learned nothing), the NaN rungs (their term failed) and the rungs whose held-out curve did not resolve (`curve_diagnosis == 'not_resolved'`). For a difference, this curve is the curve of the joint term (`quantity.rung`). The function also leaves out every $\gamma$ that loses `max_failed_fraction` or more of its rungs for these reasons. Interaction information is signed and stays as measured.
 
-Every quantity combined from separately trained networks goes through
-`quantity.combine_terms`. Its callers are `quantity.combine_results` (every quantity that `estimate_terms` trains) and the `repeats` rows of `estimate._difference_rows`. The rungs of their rigorous ladders call the same functions on each chunk. `quantity.term_values` classifies
-each network as measured, as having learned nothing (it enters as 0) or as
-failed (its repeat is NaN). The line between the last two is
-`epochs.stands_above_zero`. The trainer uses the same test to word its warning
-about a negative training value, so the warning of a network and its place in a
-combination agree. Before it uses a value, `combine_terms` compares the rows
-that each term's task used (`data.rows.row_identity`). A plan's dataset carries
-this identity from `RowPlan.identity`. The task's result keeps it under
-`_row_identity`. The comparison covers the count of the rows and, wherever both
-tasks know them, the origin and step of the grid, a digest of the start times of
-the kept rows and Y's window (`data.rows.same_rows`). A repeat whose terms used
-different rows is refused. This is the check that every term used the rows of
-its plan.
+Every quantity combined from separately trained networks goes through `quantity.combine_terms`. Its callers are `quantity.combine_results` (every quantity that `estimate_terms` trains) and the `repeats` rows of `estimate._difference_rows`. The rungs of their rigorous ladders call the same functions on each chunk. `quantity.term_values` classifies each network as measured, as having learned nothing (it enters as 0) or as failed (its repeat is NaN). The line between the last two is `epochs.stands_above_zero`. The trainer uses the same test to word its warning about a negative training value, so the warning of a network and its place in a combination agree. Before it uses a value, `combine_terms` compares the rows that each term's task used (`data.rows.row_identity`). A plan's dataset carries this identity from `RowPlan.identity`. The task's result keeps it under `_row_identity`. The comparison covers the count of the rows and, wherever both tasks know them, the origin and step of the grid, a digest of the start times of the kept rows and Y's window (`data.rows.same_rows`). A repeat whose terms used different rows is refused. This is the check that every term used the rows of its plan.
 
 ### Settings that change the preparation of a call
 
@@ -108,53 +80,25 @@ A check or a message that runs once per call reads its settings from every confi
 
 ### The permutation null
 
-A null trial reruns the mode's producer, with X moved in time, through the same
-`produce()` call as the observed value. The null is therefore built from exactly
-the rows that the observed value was built from. Moving the source leaves Y and
-W in place, so Y's history in transfer entropy and the link between Y and W in
-the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
+A null trial reruns the mode's producer, with X moved in time, through the same `produce()` call as the observed value. The null is therefore built from exactly the rows that the observed value was built from. Moving the source leaves Y and W in place, so Y's history in transfer entropy and the link between Y and W in the conditional quantities are kept. The trials run through `run_tasks`, like every other list of independent work.
 
 ### Parallelism and seeds
 
 Every list of independent work runs through `run_tasks` of `analysis/runner.py`, whether it holds configurations, repeats, lags, pairs, rigorous chunks, splits, permutation trials or the values of a quantity's window. A list with more than one task runs in a `spawn` pool when `n_workers` is above 1. Only the outermost such list gets the workers. A list inside one of its tasks runs in sequence and shows no progress bar of its own (`workers_for`). Every pool opens through `parallel.worker_pool`. The runner wraps the task function in `parallel.CapturedTask` and collects the results through `parallel.released`. A worker then hands back the warnings and log messages of its task so that they are raised again in the calling process at the caller's line. `repeats.collect_repeats` wraps every `run()`, named quantity and `create_dataset()`. It shows each kind of message once per call and counts the rest. In IPython, every call of a cell shares the count. On import, `repeats._group_repeats_by_cell` registers `pre_run_cell` and `post_run_cell` hooks that open and close it. `grouped_warnings()` opens the same shared count over a block. The count of a repeated warning is raised as a warning of the same category. The count of a log message is logged at its level.
 
-A message that needs the user's attention (a result that may be off, a setting
-not used as given, data that the library changed) is a `warnings.warn` with a
-category and is documented in `reference/MESSAGES.md`. Logging is used only for
-errors and for what the library did, at the info or debug level.
-`test_docs_drift.py` checks that `logger.warning` is not used.
+A message that needs the user's attention (a result that may be off, a setting not used as given, data that the library changed) is a `warnings.warn` with a category and is documented in `reference/MESSAGES.md`. Logging is used only for errors and for what the library did, at the info or debug level. `test_docs_drift.py` checks that `logger.warning` is not used.
 
-When an outer loop runs in parallel, any loop inside one of its units runs
-with `n_workers=1` so that a pool never starts inside a pool.
+When an outer loop runs in parallel, any loop inside one of its units runs with `n_workers=1` so that a pool never starts inside a pool.
 
-Every seed comes from three things (`neural_mi/seeds.py`): the call's `seed`,
-the repeat, and the role of a network or a draw in its estimate. The repeat is
-the task's `repeat_id`. A call without one has the repeat 0. A role is a rung's
-gamma and chunk, a dimensionality fit's channel split and width, or one draw
-that a call makes outside its tasks: a channel split, the held-out rows of a
-dimensionality call, the noise of `coding_precision()` or a permutation trial's
-move of X. A plain network and the terms of a difference have no role. The
-repeat alone seeds the shifts of the windows at each epoch and the order in
-which the ladder deals its rows into chunks. A network's own seed sets its
-initialisation, batch order and dropout, its split and its evaluation rows.
-Nothing else enters a seed. A seed does not depend on a configuration's
-settings, a task's place in the grid, the worker that runs it or whether a grid
-runs as one preparation per value. Every configuration therefore runs a repeat
-from the same seeds, as it would if each setting ran on its own with the seeds 0
-to R-1. `tests/test_seeds.py` checks the rule.
+Every seed comes from three things (`neural_mi/seeds.py`): the call's `seed`, the repeat, and the role of a network or a draw in its estimate. The repeat is the task's `repeat_id`. A call without one has the repeat 0. A role is a rung's gamma and chunk, a dimensionality fit's channel split and width, or one draw that a call makes outside its tasks: a channel split, the held-out rows of a dimensionality call, the noise of `coding_precision()` or a permutation trial's move of X. A plain network and the terms of a difference have no role. The repeat alone seeds the shifts of the windows at each epoch and the order in which the ladder deals its rows into chunks. A network's own seed sets its initialisation, batch order and dropout, its split and its evaluation rows. Nothing else enters a seed. A seed does not depend on a configuration's settings, a task's place in the grid, the worker that runs it or whether a grid runs as one preparation per value. Every configuration therefore runs a repeat from the same seeds, as it would if each setting ran on its own with the seeds 0 to R-1. `tests/test_seeds.py` checks the rule.
 
 ### Tensors are three-dimensional
 
-Inside the library, every stream is `(n_samples, n_channels, window)`.
-Unwindowed 2-D input gains a trailing axis of 1. Image-like 4-D input passes
-through unchanged.
+Inside the library, every stream is `(n_samples, n_channels, window)`. Unwindowed 2-D input gains a trailing axis of 1. Image-like 4-D input passes through unchanged.
 
 ### Blocked splits
 
-The default split holds out `n_test_blocks` contiguous stretches spread over the
-recording. It excludes from training a gap of `gap_fraction` of a block on
-either side of each stretch, so correlated neighbouring windows cannot end up on
-both sides of the split. A random split suits only independent samples.
+The default split holds out `n_test_blocks` contiguous stretches spread over the recording. It excludes from training a gap of `gap_fraction` of a block on either side of each stretch, so correlated neighbouring windows cannot end up on both sides of the split. A random split suits only independent samples.
 
 ### Preprocessing and the data check
 
@@ -168,51 +112,19 @@ Everything that depends on the time order uses the record and nothing else. The 
 
 ### The row plan
 
-`run()` builds one `RowPlan` per call and processor configuration over every
-stream that the call uses (`data/plan.py`). Each stream carries its processor
-and every setting. `resolve_stream` resolves these settings once from the call's
-parameters and the schema. The grid has the window and step of `one_grid`. A
-plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular
-clock that start together and step together are windowed by sample number
-(`shifters.BundleShifter`). Each stream then steps by a whole number of
-its own samples, so two streams whose steps differ in time (0.5 s is 13 samples
-at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move
-more than half a sample apart. Any other plan puts every stream on one grid
-in time, from the latest start to the earliest end, through the processors' own
-datasets, and keeps a window only where every stream is valid. A plan of rows
-that were built already (`'rows'`) packs them as given.
+`run()` builds one `RowPlan` per call and processor configuration over every stream that the call uses (`data/plan.py`). Each stream carries its processor and every setting. `resolve_stream` resolves these settings once from the call's parameters and the schema. The grid has the window and step of `one_grid`. A plan cuts its rows in one of two ways (`RowPlan.route`). Streams on a regular clock that start together and step together are windowed by sample number (`shifters.BundleShifter`). Each stream then steps by a whole number of its own samples, so two streams whose steps differ in time (0.5 s is 13 samples at 25 Hz and 50 samples at 100 Hz) are not cut this way once they would move more than half a sample apart. Any other plan puts every stream on one grid in time, from the latest start to the earliest end, through the processors' own datasets, and keeps a window only where every stream is valid. A plan of rows that were built already (`'rows'`) packs them as given.
 
-`TermRows` pairs the plan with a term's `Roles`. The roles name the streams that
-make up the term's X (one stream, or a pair of the rest of X and the
-conditioning set) and those that make up its Y. Every term takes its rows from
-the plan through `TermRows`. Every term of a difference therefore takes the same
-rows, the same kept windows and the same per-stream fits. Every task reads a `TermRows`, and `task.py` builds its dataset from it. `run()` builds one plan of the streams of every mode but transfer entropy, and `estimate.pair_plan` builds the plan of a pair. A plan that does not shift is cut once in `run()` (`RowPlan.materialize`), so its rows reach the tasks already built. A
-plan that shifts reaches each task raw. Its dataset carries a shifter that draws
-one offset per epoch within one step and moves every stream by it. The shifter
-moves the streams either by sample number or, on the grid in time, by windowing
-every stream again at the starts of the rows plus the offset
-(`plan.GridShifter`). On the grid, a row that fails a stream's rule at that
-offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans
-of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and
-contains the rows at its indices. A permutation trial moves X inside the plan
-without moving its grid (`RowPlan.replace`).
+`TermRows` pairs the plan with a term's `Roles`. The roles name the streams that make up the term's X (one stream, or a pair of the rest of X and the conditioning set) and those that make up its Y. Every term takes its rows from the plan through `TermRows`. Every term of a difference therefore takes the same rows, the same kept windows and the same per-stream fits. Every task reads a `TermRows`, and `task.py` builds its dataset from it. `run()` builds one plan of the streams of every mode but transfer entropy, and `estimate.pair_plan` builds the plan of a pair. A plan that does not shift is cut once in `run()` (`RowPlan.materialize`), so its rows reach the tasks already built. A plan that shifts reaches each task raw. Its dataset carries a shifter that draws one offset per epoch within one step and moves every stream by it. The shifter moves the streams either by sample number or, on the grid in time, by windowing every stream again at the starts of the rows plus the offset (`plan.GridShifter`). On the grid, a row that fails a stream's rule at that offset keeps its unmoved windows. The rigorous ladder cuts a plan into the plans of its chunks (`RowPlan.cut`). A chunk is built by the route of its parent and contains the rows at its indices. A permutation trial moves X inside the plan without moving its grid (`RowPlan.replace`).
 
 The plan contains the rows but not what a task does with them. Each term's task draws the split, the rows that each epoch evaluates and the shifts from a split seed and a shift seed that every term of a repeat shares. These draws therefore match across the terms without the plan holding them. The quantities defined by time offsets build their rows from offsets (`offsets.build_rows`). With records of signals, they read their streams from the rows of the row plan with every window kept (`offsets.grid_rows`, through `data.create.prepared_rows`).
 
 ### Rigorous fits in $\gamma$
 
-The ladder trains on chunks of $N/\gamma$ samples. For fixed $N$, the bias
-$a/N_\text{chunk} = (a/N)\gamma$ is linear in $\gamma$. The fit and the
-extrapolation to $\gamma = 0$ therefore work in $\gamma$
-([THEORY.md](THEORY.md#correcting-it)). The dependent variable is the training
-value of each chunk, for the same quantity that every other mode reports.
+The ladder trains on chunks of $N/\gamma$ samples. For fixed $N$, the bias $a/N_\text{chunk} = (a/N)\gamma$ is linear in $\gamma$. The fit and the extrapolation to $\gamma = 0$ therefore work in $\gamma$ ([THEORY.md](THEORY.md#correcting-it)). The dependent variable is the training value of each chunk, for the same quantity that every other mode reports.
 
 ### Evaluation on clean, unshifted data
 
-Augmentations apply only inside the training batch loop. Evaluation uses a
-snapshot of the data taken before any window shift, so the reported values never
-depend on an augmentation or on the last shift drawn. Within a batch, the image
-augmentations run first, then the others and then the custom ones.
+Augmentations apply only inside the training batch loop. Evaluation uses a snapshot of the data taken before any window shift, so the reported values never depend on an augmentation or on the last shift drawn. Within a batch, the image augmentations run first, then the others and then the custom ones.
 
 ---
 
@@ -226,12 +138,8 @@ To add an encoder, subclass `BaseEncoder`. Declare in its `settings` the `Model`
 
 To add an analysis mode:
 
-1. Write the procedure in a module under `neural_mi/analysis/` when it is more
-   than a few lines.
+1. Write the procedure in a module under `neural_mi/analysis/` when it is more than a few lines.
 2. Add a producer to the module of the procedure that returns its repeat rows through `estimate._produced(...)` with the columns to aggregate.
-3. Add its config dataclass to `neural_mi/config.py`, export it from
-   `neural_mi/__init__.py`, and add a parameter of its name to `run()`.
+3. Add its config dataclass to `neural_mi/config.py`, export it from `neural_mi/__init__.py`, and add a parameter of its name to `run()`.
 4. Declare it in `MODES`: its producer, its config, its settings with their types and defaults, the axis that it adds and its analysis. A new analysis gets a row of `ANALYSES`. The row says what the analysis does with a quantity of several terms, a grid, repeats, `rigorous`, a permutation null, returned embeddings, a call without Y and custom split indices. Give the reason for each request that it refuses. `refuse` quotes it. Name the function that prepares its own settings for its producer from the call (`prepare`) and the checks of its settings (`check`). Name its figure, its summary and its overlay (`figure`, `summary`, `overlay`) by their keys in `FIGURES`, `SUMMARIES` and `OVERLAYS`, and add a new figure or summary to its table. `run()`, the checks, the producers and the results all use the declaration, but none of them names a mode. A result carries the names of its declaration in its `view` (`view_of`). The row of its analysis is shown in [USING.md](USING.md#what-each-analysis-accepts). `tests/test_mode_registry.py` checks the table there against `ANALYSES`. `tests/test_contract.py` runs the mode with every kind of grid against the shared `Results` shape.
-5. Document its config in [PARAMETERS.md](PARAMETERS.md) and the messages that
-   it prints in [MESSAGES.md](MESSAGES.md). `tests/test_docs_drift.py` checks
-   both.
+5. Document its config in [PARAMETERS.md](PARAMETERS.md) and the messages that it prints in [MESSAGES.md](MESSAGES.md). `tests/test_docs_drift.py` checks both.
