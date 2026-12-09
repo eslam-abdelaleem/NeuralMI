@@ -17,7 +17,7 @@ import multiprocessing
 import os
 import sys
 from contextlib import contextmanager as _contextmanager
-from typing import Optional, Union
+from typing import Dict, Optional, Union
 
 def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.Logger:
     """Sets up and configures a logger instance.
@@ -62,6 +62,31 @@ def setup_logger(name: str = 'neural_mi', level: int = logging.INFO) -> logging.
     logger.addHandler(handler)
 
     return logger
+
+
+# The words of the call for its streams, as in {'x': 'source', 'y': 'target', 'w': 'given'}. A message of the data
+# layer names a signal with them (signal_name). The engine sets them for each call (signal_words), and every worker
+# of the call starts with them (neural_mi.parallel.worker_pool).
+SIGNAL_WORDS: Dict[str, str] = {}
+
+
+@_contextmanager
+def signal_words(words: Dict[str, str]):
+    """Name the streams of one call with ``words`` in every message of the data layer."""
+    previous = dict(SIGNAL_WORDS)
+    SIGNAL_WORDS.clear()
+    SIGNAL_WORDS.update(words)
+    try:
+        yield
+    finally:
+        SIGNAL_WORDS.clear()
+        SIGNAL_WORDS.update(previous)
+
+
+def signal_name(stream: str) -> str:
+    """The name of the stream ``stream`` in a message: the argument of the call that took its signal."""
+    return f"`{SIGNAL_WORDS.get(stream, stream)}`"
+
 
 # The library's logger. It shows warnings and errors until nmi.set_verbosity() asks for more.
 logger = setup_logger(level=logging.WARNING)

@@ -38,7 +38,7 @@ def test_spikes_on_a_clock_warn_with_their_count_and_share():
     inside = spikes[0][(spikes[0] >= starts[0]) & (spikes[0] < starts[-1] + 10.0)]
     at_start = int(np.isin(inside, starts).sum())
     assert len(messages) == 1
-    assert messages[0].startswith(f"{at_start} of the {len(inside)} spikes of x ({at_start / len(inside):.1%})")
+    assert messages[0].startswith(f"{at_start} of the {len(inside)} spikes of the signal `x` ({at_start / len(inside):.1%})")
     assert 'warn_window_start_spike_fraction_above=0.01' in messages[0]
     assert not _built(spikes, start_pad_fraction=0.05)[1]
     assert not _built(spikes, padding_value=-1.0)[1]

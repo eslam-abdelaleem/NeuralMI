@@ -11,7 +11,8 @@ import numpy as np
 import torch
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple, Union
 import random
-from dataclasses import dataclass, fields, replace
+import inspect
+from dataclasses import dataclass, field, fields, replace
 
 from .analysis.runner import one_call
 from .analysis.task import _decoder_lambda
@@ -28,7 +29,7 @@ from .validation import (DataValidator, ParameterValidator, _PROCESSOR_KEYS, _ch
                          _warn_ineffective_settings)
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
-from neural_mi.messages import call_verbosity, logger, user_stacklevel
+from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
 from .models.factory import _encoders_scale, check_custom_critic, takes_width_list
@@ -324,6 +325,24 @@ def _call_quantity(x_data, y_data, quantity, sweep_grid: Optional[dict]):
 _READING_KEYS = {'x': ('processor_type_x', 'processor_params_x', 'x_time'),
                  'y': ('processor_type_y', 'processor_params_y', 'y_time'),
                  'w': ('w_processor_type', 'w_processor_params', 'w_time')}
+
+
+def _signals_record(data_of, resolved, kind) -> Dict[str, Dict[str, Any]]:
+    """What a result records of each signal of the call: under the argument that took it, the class of its record
+    (``'record'``) and every argument of that class with the value that the call read, defaults included. The data
+    are no setting, and the window is an argument of the call, so both are left out. A plain array has no record,
+    so its entry is ``{'record': None}``."""
+    out = {}
+    for name, signal in data_of.items():
+        word = _argument_of(name, kind)
+        if not isinstance(signal, tuple(SIGNALS.values())):
+            out[word] = {'record': None}
+            continue
+        params = resolved[name].params or {}
+        arguments = [a for a in inspect.signature(type(signal)).parameters if a != 'data']
+        out[word] = {'record': type(signal).__name__,
+                     **{a: params[a] if a in params else getattr(signal, a, None) for a in arguments}}
+    return out
 
 
 def _argument_of(name: str, kind) -> str:
@@ -752,7 +771,8 @@ def run(
             n_workers=n_workers, warn_networks_above=warn_networks_above, seed=seed, verbose=verbose,
             show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
             pairwise=pairwise)
-        result = _run(call)
+        with signal_words(dict(zip(('x', 'y', 'w'), call.quantity.signals))):
+            result = _run(call)
     save_path = call.settings.get('save_best_model_path')
     if save_path:
         _report_saved_networks(save_path, started)
@@ -822,6 +842,9 @@ class Call:
     # The pairs of one recording under a lag. Y is then a copy of X that the lag moves, and the pairs stay pairs of
     # the channels of one signal (analysis/pairwise.py).
     pairs_of_one_signal: bool = False
+    # What a result records of the signals of the call (_signals_record) and the window of the call.
+    signals: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    window: Dict[str, Any] = field(default_factory=dict)
 
     def data(self, name: str):
         """The data of the stream ``name``, or None when the call has no such stream."""
@@ -964,6 +987,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
 
     resolved = resolve_streams(entries, where=where)
     streams = OrderedDict((name, resolved[name]) for name in data_of)
+    signals = _signals_record(data_of, resolved, kind)
     x_name = 'x' if 'x' in resolved else next(iter(resolved))
     processor_x, processor_y = resolved[x_name].processor, resolved['y'].processor
     params_x = resolved[x_name].params if processor_x is not None else None
@@ -1009,7 +1033,8 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                 rigorous=fit if corrected else None, permutation=tested, grid=dict(grid or {}),
                 streams=streams, preprocessing=preprocessing, labels=labels, n_workers=n_workers, seed=seed,
                 verbose=verbose, show_progress=show_progress, device=device,
-                warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows), function=function)
+                warn_networks_above=warn_networks_above, equalize_rows=bool(equalize_rows), function=function,
+                signals=signals, window={k: v for k, v in window.items() if v is not None})
 
 
 def _run(call: Call) -> Results:
@@ -1235,18 +1260,22 @@ def _as_list(value):
     return list(value) if isinstance(value, (range, np.ndarray)) else value
 
 
+# The keys under which the engine hands the resolved streams to the tasks. A result records the signals of the call
+# in their place (_signals_record).
+_STREAM_KEYS = frozenset(key for keys in _READING_KEYS.values() for key in keys)
+
+
 def _params_of(call: Call) -> Dict[str, Any]:
-    """The params recorded on the result: the resolved record of the call, with every grid key holding its grid
-    in ``base_params``. A call with the correction records ``rigorous`` and the settings of the fit. A call that
+    """The settings recorded on the result: the signals of the call under the arguments that took them
+    (``signals``), the window of the call and the resolved settings, with every grid key holding its grid in
+    ``base_params``. A call with the correction records ``rigorous`` and the settings of the fit. A call that
     names its quantity, or a quantity defined by time offsets, records the quantity and the values of its
     parameters that the grid does not vary."""
     settings = call.settings
     params = {'function': call.function,
-              'processor_type_x': settings.get('processor_type_x'),
-              'processor_params_x': settings.get('processor_params_x'),
-              'processor_type_y': settings.get('processor_type_y'),
-              'processor_params_y': settings.get('processor_params_y'),
-              'base_params': {**settings, **call.grid},
+              'signals': call.signals,
+              **call.window,
+              'base_params': {k: v for k, v in {**settings, **call.grid}.items() if k not in _STREAM_KEYS},
               'sweep_grid': call.grid or None,
               'units': settings['units'],
               'estimator': settings['estimator'],
@@ -1255,7 +1284,6 @@ def _params_of(call: Call) -> Dict[str, Any]:
               **{name: _as_list(value) for name, value in call.mode_settings.items()}}
     if call.rigorous is not None:
         params.update({name: _as_list(value) for name, value in call.rigorous.items()}, rigorous=True)
-    params.update(call.labels)
     if call.preprocessing is not None:
         params['preprocessing'] = _describe_preprocessing(call.preprocessing)
     if call.quantity_named or call.quantity.offsets is not None:

@@ -250,3 +250,60 @@ def test_a_step_without_a_window_is_named():
 def test_the_data_check_names_the_signal_as_the_function_does():
     with pytest.raises(DataShapeError, match="^x holds the rows of the call as given"):
         nmi.mi(_C[:, 0], _C, **_GAUSSIAN)
+
+
+# ---------------------------------------------------------------------------
+# What a result records of its signals, and the words of the call in the messages of the data layer
+# ---------------------------------------------------------------------------
+
+def test_a_result_records_each_signal_under_the_argument_that_took_it():
+    """`settings['signals']` holds each signal under its argument, with the class of its record and every argument
+    of that class with the value that the call read. A plain array has no record. The window is recorded once."""
+    import inspect
+    rng = np.random.default_rng(0)
+    t = np.arange(2000) * 0.01
+    spikes = [np.sort(rng.uniform(0, 20, 300)) for _ in range(3)]
+    pos = np.sin(t)[:, None] + 0.1 * rng.standard_normal((2000, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        r = nmi.mi(nmi.Spikes(spikes, bin_size=0.1, channel_names=['a', 'b', 'c']), nmi.Continuous(pos, timestamps=t),
+                   window_size=0.5, estimator=nmi.Estimator('ksg'), show_progress=False)
+        plain = nmi.transfer_entropy(source=pos, target=pos[::-1].copy(), history_window=2,
+                                     estimator=nmi.Estimator('ksg'), show_progress=False)
+    x, y = r.settings['signals']['x'], r.settings['signals']['y']
+    assert set(x) == {'record'} | (set(inspect.signature(nmi.Spikes).parameters) - {'data'})
+    assert x['record'] == 'Spikes' and x['bin_size'] == 0.1 and x['channel_names'] == ['a', 'b', 'c']
+    assert y['record'] == 'Continuous' and y['gap_factor'] == 1.5 and 'window_size' not in y
+    assert r.settings['window_size'] == 0.5
+    assert not [k for k in r.settings if k.startswith(('processor_', 'channel_names_'))]
+    assert not [k for k in r.settings['base_params'] if k.startswith('processor_') or k.endswith('_time')]
+    assert plain.settings['signals'] == {'source': {'record': None}, 'target': {'record': None}}
+
+
+def test_the_data_layer_names_a_signal_with_the_word_of_the_call():
+    rng = np.random.default_rng(0)
+    source = rng.standard_normal((400, 2))
+    target = np.column_stack([np.roll(source[:, 0], 1), np.ones(400)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.transfer_entropy(source=source, target=target, history_window=2, estimator=nmi.Estimator('ksg'),
+                             show_progress=False)
+    assert any("The signal `target` has constant channel(s) [1]" in str(w.message) for w in caught)
+
+
+def test_a_worker_starts_with_the_words_of_the_call():
+    """The initializer of a worker of the pool sets the words. The test puts back what it changes in this process."""
+    from neural_mi import parallel
+    from neural_mi.messages import SIGNAL_WORDS, logger, signal_name
+    saved, threads = dict(SIGNAL_WORDS), torch.get_num_threads()
+    levels = [logger.level] + [h.level for h in logger.handlers]
+    try:
+        parallel._init_worker(logger.level, threads, {'x': 'source', 'y': 'target'})
+        assert signal_name('y') == '`target`'
+    finally:
+        SIGNAL_WORDS.clear()
+        SIGNAL_WORDS.update(saved)
+        torch.set_num_threads(threads)
+        logger.setLevel(levels[0])
+        for handler, level in zip(logger.handlers, levels[1:]):
+            handler.setLevel(level)

@@ -65,7 +65,7 @@ def test_a_call_that_drops_a_fifth_of_its_windows_writes_one_line_and_no_warning
     x, t_x, y, t_y = _pair(broken=(0,))
     result, dropped, lines = _run(x, t_x, y, t_y)
     assert not dropped and len(lines) == 1
-    assert re.search(r"Stream 'y' has a pause longer than 1.5 sample periods \(gap_factor\) inside \d+ of them",
+    assert re.search(r"The signal `y` has a pause longer than 1.5 sample periods \(gap_factor\) inside \d+ of them",
                      lines[0])
     assert result.repeats['retained_window_fraction'].iloc[0] == pytest.approx(0.8, abs=0.01)
 
@@ -101,7 +101,7 @@ def test_a_spike_stream_with_empty_windows_gets_the_remedy_drop_empty_windows():
         warnings.simplefilter('always')
         create_dataset(nmi.Spikes(spikes), window_size=0.2)
     message = next(str(w.message) for w in caught if 'were dropped' in str(w.message))
-    assert "Stream 'x' has no spike in" in message and "nmi.Spikes(x, drop_empty_windows=False)" in message
+    assert "The signal `x` has no spike in" in message and "nmi.Spikes(x, drop_empty_windows=False)" in message
 
 
 def test_a_window_that_reaches_outside_the_recording_is_counted_apart():
@@ -118,7 +118,7 @@ def test_a_window_that_reaches_outside_the_recording_is_counted_apart():
     drops = _drops(OrderedDict(x=dataset), valid, valid['x'])
     assert drops[0].outside == 2 and drops[0].hole == 0
     message = drop_message((4, 2, 0.5), drops)
-    assert "2 of them reach outside the recording of stream 'x'." in message and 'interpolation' not in message
+    assert "2 of them reach outside the recording of the signal `x`." in message and 'interpolation' not in message
 
 
 def test_a_recording_that_keeps_180_of_300_windows_hears_about_the_120_dropped_windows():

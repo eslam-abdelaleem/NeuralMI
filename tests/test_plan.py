@@ -268,7 +268,7 @@ class TestAWindowContainsEverySampleStampedInsideIt:
         _, _, plan = self._plan()
         with caplog.at_level('INFO', logger='neural_mi'):
             plan.rows()
-        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of stream 'x'. Each window "
+        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of the signal `x`. Each window "
                 "takes 13 samples. The windows step by 13 samples.") in caplog.text
 
     def test_the_grid_route_cuts_windows_of_13_samples_and_says_so(self, caplog):
@@ -279,9 +279,9 @@ class TestAWindowContainsEverySampleStampedInsideIt:
             windows = plan.rows()['windows']
         assert plan.route == 'grid'
         assert windows['x'].shape[-1] == 13 and windows['y'].shape[-1] == 50
-        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of stream 'x'. Each window "
+        assert ("A window of 0.5 and a step of 0.5 are 12.5 and 12.5 samples of the signal `x`. Each window "
                 "takes 13 samples. The windows start 0.5 apart in time.") in caplog.text
-        assert "of stream 'y'" not in caplog.text
+        assert "of the signal `y`" not in caplog.text
 
     @pytest.mark.parametrize('shift', [False, True])
     def test_a_chunk_of_k_rows_has_k_rows(self, shift):

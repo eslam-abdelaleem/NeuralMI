@@ -136,7 +136,7 @@ class TestRetentionReporting:
             create_dataset(nmi.Spikes(spikes), window_size=0.2)
         msgs = [str(w.message) for w in caught if 'windows were dropped' in str(w.message)]
         assert msgs, "low retention should warn"
-        assert "Stream 'x' has no spike in" in msgs[0], "the warning should name the stream and the cause"
+        assert "The signal `x` has no spike in" in msgs[0], "the warning should name the stream and the cause"
         assert 'drop_empty_windows' in msgs[0], "the warning should name the remedy"
 
     def _estimate(self, **training_kwargs):

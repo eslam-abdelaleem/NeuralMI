@@ -100,7 +100,7 @@ def test_the_storage_of_a_30_hz_stream_on_a_100_hz_grid_stops_the_call():
                'y': nmi.Continuous(rng.standard_normal((900, 1)), timestamps=t30)}
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        with pytest.raises(ValueError, match=r"No row of the quantity is left.*Stream 'y' has one sample every "
+        with pytest.raises(ValueError, match=r"No row of the quantity is left.*The signal `y` has one sample every "
                                              r"0\.0333333.*interpolation_method='linear'"):
             nmi.offset_quantity(signals, {'A': [('y', -1)], 'B': [('y', 0)]}, estimator=nmi.Estimator('ksg'),
                                 show_progress=False, verbose=False)
@@ -123,7 +123,7 @@ def test_a_source_half_as_fast_keeps_the_rows_whose_history_has_a_sample(caplog)
     assert retention[1] == n and drops[0].between == retention[0] - n and drops[0].hole == 0
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         report_dropped({'retention': retention, 'drop': drops}, unit='rows', over_time=True)
-    assert any("Stream 'x' has one sample every 0.02, where the grid steps by 0.01" in r.message
+    assert any("The signal `x` has one sample every 0.02, where the grid steps by 0.01" in r.message
                and "nmi.Continuous(x, interpolation_method='linear')" in r.message for r in caplog.records)
 
 

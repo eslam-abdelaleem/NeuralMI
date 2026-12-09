@@ -485,7 +485,7 @@ class TestIterableAndGridCompose:
         assert len(repeats.dataframe) == 1 and repeats.dataframe['n_repeats'].iloc[0] == 2
         assert len(repeats.repeats) == 2
         assert 'train_mi_ceiling' in repeats.repeats.columns
-        assert repeats.settings['processor_params_x']['window_size'] == 3
+        assert repeats.settings['window_size'] == 3
 
     def test_rigorous_runs_on_a_single_mi_quantity(self):
         x, _, _ = self._data()

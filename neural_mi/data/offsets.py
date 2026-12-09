@@ -22,6 +22,7 @@ import torch
 from neural_mi.data.create import prepared_rows
 from neural_mi.data.plan import RowPlan, Stream, StreamDrop
 from neural_mi.data.rows import RowGeometry, offset_rows
+from neural_mi.messages import signal_name
 
 
 @dataclasses.dataclass(frozen=True)
@@ -95,8 +96,8 @@ def _reached(kept: np.ndarray, reach: int) -> np.ndarray:
 
 
 def _named(names) -> str:
-    names = [f"'{name}'" for name in names]
-    return f"stream {names[0]}" if len(names) == 1 else f"streams {', '.join(names[:-1])} and {names[-1]}"
+    names = [signal_name(name) for name in names]
+    return f"the signal {names[0]}" if len(names) == 1 else f"the signals {', '.join(names[:-1])} and {names[-1]}"
 
 
 def _reads(groups) -> 'OrderedDict[str, set]':
@@ -199,12 +200,12 @@ def _kept_positions(groups, marks: Dict[str, np.ndarray], missing: 'MissingRows'
                   if name in read and name in marks and period > missing.step * (1 + 1e-6)}
         if slower:
             name, period = max(slower.items(), key=lambda item: item[1])
-            fix = (f"Stream '{name}' has one sample every {period:g}. The grid steps by {missing.step:g}, the "
+            fix = (f"The signal {signal_name(name)} has one sample every {period:g}. The grid steps by {missing.step:g}, the "
                    f"shortest time step of the signals, so only some of its rows have a sample of their own. When "
                    f"the faster signals are spike signals, nmi.Spikes(data, bin_size={period:g}) gives each of them "
-                   f"the step of stream '{name}'. Every row then has a sample. "
-                   f"nmi.Continuous({name}, interpolation_method='linear') reads a value for each row between the "
-                   f"samples of stream '{name}' instead.")
+                   f"the step of the signal {signal_name(name)}. Every row then has a sample. "
+                   f"nmi.Continuous(data, interpolation_method='linear') reads a value for each row between the "
+                   f"samples of the signal {signal_name(name)} instead.")
         else:
             fix = (f"A row of the quantity spans {span} rows of the grid. No stretch of {streams} between two "
                    f"holes is that long.")

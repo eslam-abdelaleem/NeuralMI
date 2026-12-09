@@ -117,7 +117,7 @@ def test_a_step_that_does_not_fit_a_stream_gives_one_line_of_the_log(caplog):
     x, y = np.arange(1000) / 25.0, np.arange(4000) / 100.0
     with caplog.at_level(logging.INFO, logger='neural_mi'):
         create_dataset({'x': nmi.Continuous(np.random.randn(1000, 1), timestamps=x), 'y': nmi.Continuous(np.random.randn(4000, 1), timestamps=y)}, window_size=0.5, step_size=0.25)
-    lines = [r.message for r in caplog.records if "samples of stream 'x'" in r.message]
+    lines = [r.message for r in caplog.records if "samples of the signal `x`" in r.message]
     assert len(lines) == 1
     assert 'A window starts up to' in lines[0] and 'a multiple of 0.04' in lines[0]
 
@@ -132,7 +132,7 @@ def test_a_larger_gap_multiple_keeps_a_window_across_one_missing_sample(caplog):
     crossing = [int(np.sum((w[:, 0] < 100) & (w[:, -1] >= 100))) for w in (windows[1.5], windows[2.5])]
     assert crossing[0] == 0 and crossing[1] > 0
     lines = [r.message for r in caplog.records if 'reach across a missing sample' in r.message]
-    assert len(lines) == 1 and f"{crossing[1]} kept windows of stream 'x' reach across a missing sample" in lines[0]
+    assert len(lines) == 1 and f"{crossing[1]} kept windows of the signal `x` reach across a missing sample" in lines[0]
 
 
 def test_a_hole_beside_a_sample_rate_sends_the_stream_to_the_grid():

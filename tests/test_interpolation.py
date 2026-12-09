@@ -116,7 +116,7 @@ def test_bridged_share_warns_about_windows_inside_a_pause_and_counts_the_windows
                                y=resolve_stream(stamps[:, None], stamps + 0.0, 'continuous',
                                                 {'window_size': 5.0, 'interpolation_method': 'linear',
                                                  'gap_factor': 12.0})))
-    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of stream 'y' have more than warn_bridged_fraction_above=0.3 "
+    with pytest.warns(UserWarning, match=r"of the \d+ kept windows of the signal `y` have more than warn_bridged_fraction_above=0.3 "
                                          r"of their values filled across a pause longer than 1.5 periods\. 2 kept "
                                          r"windows hold no recorded value"):
         plan.rows()
@@ -147,11 +147,11 @@ def test_the_log_counts_the_values_that_are_no_recorded_sample(caplog):
     values that 'linear' fills are the values of the three missing samples."""
     x = np.arange(400.0)[:, None]
     built, lines = _logged(caplog, x, x[:, 0], x, x[:, 0] + 0.6, interpolation_method='linear')
-    assert len(lines) == 1 and f"{4 * len(built)} values of the kept windows of stream 'y'" in lines[0]
+    assert len(lines) == 1 and f"{4 * len(built)} values of the kept windows of the signal `y`" in lines[0]
     stamps = np.delete(np.arange(400.0), [100, 200, 300])
     built, lines = _logged(caplog, x, x[:, 0], stamps[:, None], stamps, interpolation_method='linear',
                            gap_factor=2.5)
-    assert len(lines) == 1 and "3 values of the kept windows of stream 'y'" in lines[0]
+    assert len(lines) == 1 and "3 values of the kept windows of the signal `y`" in lines[0]
 
 
 def test_a_slower_stream_with_linear_gives_a_quantity_over_time_its_rows(caplog):

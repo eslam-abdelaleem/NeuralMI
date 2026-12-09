@@ -55,7 +55,7 @@ from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
 from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
                                      _prep_shift_side, stream_spec)
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
 
 
 @dataclass(frozen=True)
@@ -269,7 +269,7 @@ def resolve_streams(entries, where=None) -> 'OrderedDict[str, Stream]':
     streams = OrderedDict()
     for name, (data, time, processor, params) in OrderedDict(entries).items():
         streams[name] = resolve_stream(data, time, processor, params,
-                                       where(name) if where is not None else f"the settings of stream {name!r}")
+                                       where(name) if where is not None else f"the settings of the signal {signal_name(name)}")
     warned = []
     for stream in streams.values():
         record = PROCESSORS.get(stream.processor)
@@ -684,7 +684,7 @@ def _say_samples(name: str, window: float, step: float, period: float, step_samp
         if fit is not None:
             moves += f" A step that is a multiple of {fit:g} is a whole number of samples of every stream."
     logger.info(f"A window of {window:g} and a step of {step:g} are {in_window:g} and {in_step:g} samples of "
-                f"stream '{name}'. Each window takes {samples_in(window, period)} samples. {moves}")
+                f"the signal {signal_name(name)}. Each window takes {samples_in(window, period)} samples. {moves}")
 
 
 def _fitting_step(periods) -> Optional[float]:
@@ -781,7 +781,7 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
         bridged = int(np.sum(ds.filled_values[rows] > ds.warn_bridged_fraction_above * n)) if n_rows else 0
         if bridged:
             warnings.warn(
-                f"{bridged} of the {n_rows} kept windows of stream '{name}' have more than "
+                f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
                 f"warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g} of their values filled across a pause longer than 1.5 periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
@@ -911,30 +911,30 @@ def drop_details(retention, drops, unit: str = 'windows', over_time: bool = Fals
     for d in drops:
         remedies = _remedies(d, built, unit)
         if d.hole:
-            parts.append(f"Stream '{d.name}' has a pause longer than {d.gap_factor:g} sample periods "
+            parts.append(f"The signal {signal_name(d.name)} has a pause longer than {d.gap_factor:g} sample periods "
                          f"(gap_factor) inside {d.hole} of them.")
             if d.common is not None:
                 parts.append(f"Most such pauses are {d.common:g} periods long. The longest pause is "
                              f"{d.longest:.3g} periods.")
             fills = fills or d.rescued is not None
         if d.between:
-            parts.append(f"Stream '{d.name}' has one sample every {d.period:g}, where the grid steps by "
+            parts.append(f"The signal {signal_name(d.name)} has one sample every {d.period:g}, where the grid steps by "
                          f"{d.step:g}. {d.between} of them read a row of the grid between its samples. Such a row has "
                          f"no sample of its own.")
             fills = fills or d.linear_keeps is not None
         if d.empty:
-            parts.append(f"Stream '{d.name}' has no spike in {d.empty} of them.")
+            parts.append(f"The signal {signal_name(d.name)} has no spike in {d.empty} of them.")
         if d.labels:
-            parts.append(f"Stream '{d.name}' has labels in less than min_coverage_fraction={d.min_coverage:g} of "
+            parts.append(f"The signal {signal_name(d.name)} has labels in less than min_coverage_fraction={d.min_coverage:g} of "
                          f"{d.labels} of them.")
         parts.extend(remedies)
         if d.outside:
-            parts.append(f"{d.outside} of them reach outside the recording of stream '{d.name}'.")
+            parts.append(f"{d.outside} of them reach outside the recording of the signal {signal_name(d.name)}.")
         if d.slipped:
-            parts.append(f"{d.slipped} kept {unit} of stream '{d.name}' reach across a missing sample, because "
+            parts.append(f"{d.slipped} kept {unit} of the signal {signal_name(d.name)} reach across a missing sample, because "
                          f"gap_factor={d.gap_factor:g} lets them. Their later values are one slot early.")
         if d.created:
-            parts.append(f"{d.created} values of the kept {unit} of stream '{d.name}' are no recorded sample. "
+            parts.append(f"{d.created} values of the kept {unit} of the signal {signal_name(d.name)} are no recorded sample. "
                          f"interpolation_method={d.interpolation!r} reads them between samples.")
             fills = True
     if over_time and fills:
@@ -994,7 +994,7 @@ def warn_spikes_at_window_start(plan: 'RowPlan') -> None:
         share = empty / stored if stored else 0.0
         if share > threshold:
             warnings.warn(
-                f"{empty} of the {stored} spikes of {name} ({share:.1%}) are exactly at the start of their "
+                f"{empty} of the {stored} spikes of the signal {signal_name(name)} ({share:.1%}) are exactly at the start of their "
                 f"window, more than warn_window_start_spike_fraction_above={threshold:g} of them. A window "
                 f"stores such a spike as {padding:g}, the value of an empty slot, so the estimate reads it as "
                 f"no spike. nmi.Spikes({name}, start_pad_fraction=0.05) stores every spike 5% of a window "

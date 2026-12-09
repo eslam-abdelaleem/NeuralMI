@@ -18,7 +18,7 @@ import warnings as _warnings
 import torch
 import torch.multiprocessing as mp
 
-from neural_mi.messages import _PASS_THROUGH, _file, _worker_log_init, logger
+from neural_mi.messages import _PASS_THROUGH, SIGNAL_WORDS, _file, _worker_log_init, logger
 from neural_mi.repeats import _enter_worker
 
 
@@ -63,17 +63,18 @@ def threads_per_worker(n_processes: int) -> int:
     return max(1, (os.cpu_count() or 1) // n_processes)
 
 
-def _init_worker(level: int, n_threads: int) -> None:
+def _init_worker(level: int, n_threads: int, words: dict) -> None:
     _worker_log_init(level)
     torch.set_num_threads(n_threads)
+    SIGNAL_WORDS.update(words)
 
 
 def worker_pool(n_processes: int):
-    """A ``spawn`` pool of ``n_processes`` workers, each with the parent's logging level and
-    :func:`threads_per_worker` threads. Use it as a context manager."""
+    """A ``spawn`` pool of ``n_processes`` workers, each with the parent's logging level, the words of the call for
+    its streams and :func:`threads_per_worker` threads. Use it as a context manager."""
     _configure_multiprocessing()
     return mp.get_context('spawn').Pool(processes=n_processes, initializer=_init_worker,
-                                        initargs=(logger.level, threads_per_worker(n_processes)))
+                                        initargs=(logger.level, threads_per_worker(n_processes), dict(SIGNAL_WORDS)))
 
 
 # ---------------------------------------------------------------------------

@@ -186,7 +186,7 @@ class TestTheCheck:
         rng = np.random.default_rng(14)
         bad = np.c_[rng.standard_normal(200), np.full(200, 3.0)]
         _, messages = _caught(check_streams, {'x': bad}, {}, quantity='q', rate=False)
-        assert any('x has constant channel(s) [1]' in m for m in messages)
+        assert any('The signal `x` has constant channel(s) [1]' in m for m in messages)
         nan = rng.standard_normal((200, 2))
         nan[5, 1] = np.nan
         _, messages = _caught(check_streams, {'x': nan}, {}, quantity='q', rate=False)
@@ -346,7 +346,7 @@ class TestTheChecksOfInputScaling:
         x = np.random.default_rng(30).standard_normal((300, 2))
         with caplog.at_level(logging.INFO, logger='neural_mi'):
             check_streams({'x': x, 'y': x}, {}, quantity='q', rate=False, encoder_scales={'x': True, 'y': False})
-        assert 'x: 2 channels, scale' in caplog.text and 'centred and scaled channel by channel' in caplog.text
+        assert '`x`: 2 channels, scale' in caplog.text and 'centred and scaled channel by channel' in caplog.text
         assert caplog.text.count('by its encoder') == 1
         assert "Model(use_input_scaling=False) turns the encoders' scaling off." in caplog.text
 
@@ -373,14 +373,14 @@ class TestTheChecksOfInputScaling:
         x = np.random.default_rng(33).standard_normal((300, 2))
         x[:, 1] += 1e7
         messages = [m for m in self._messages(x) if 'single precision' in m]
-        assert messages and messages[0].startswith('Channel 1 of x') and 'Preprocessing(warn_offset_above=100000)' in messages[0]
+        assert messages and messages[0].startswith('Channel 1 of the signal `x`') and 'Preprocessing(warn_offset_above=100000)' in messages[0]
         assert not any('single precision' in m for m in self._messages(x, warn_offset_above=1e8))
 
     def test_mostly_one_value_warns_when_the_stream_is_scaled(self):
         x = np.random.default_rng(34).standard_normal((400, 2))
         x[:380, 0] = 0.0                                     # padded or sparse: 95% zeros
         messages = [m for m in self._messages(x) if 'one repeated value' in m]
-        assert messages and messages[0].startswith('In channel 0 of x') and 'warn_constant_fraction_above=0.9' in messages[0]
+        assert messages and messages[0].startswith('In channel 0 of the signal `x`') and 'warn_constant_fraction_above=0.9' in messages[0]
         assert not any('one repeated value' in m for m in self._messages(x, scaled=False))
         assert not any('one repeated value' in m for m in self._messages(x, warn_constant_fraction_above=0.99))
 

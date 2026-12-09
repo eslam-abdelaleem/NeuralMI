@@ -336,7 +336,7 @@ A trial trains its networks with their warnings off. A network of a trial that f
 
 ## Windowing and coverage
 
-**`... of the ... spikes of ... (...) are exactly at the start of their window`**
+**`... of the ... spikes of the signal ... (...) are exactly at the start of their window`**
 A window of spike times stores each spike as its time since the start of the window, so a spike exactly at the start is stored as 0.0. That is the value of an empty slot (`padding_value`), and the estimate reads such a spike as no spike. When spike times lie on a clock and a window is a whole number of ticks, about one spike in N lies at a start for a window of N ticks. The call counts these spikes on the rows on which the estimate is measured and warns when their share is above `warn_window_start_spike_fraction_above`. `nmi.Spikes(spikes, start_pad_fraction=0.05)` stores every spike 5% of a window later, so that no spike is stored as the value of an empty slot. `padding_value=-1.0` is the other way.
 
 **`use_random_window_offset=True has no effect here: the rows start one step apart`**
@@ -351,7 +351,7 @@ A conditional quantity built by time offsets was given an empty conditioning his
 **`interpolation_method='sinc' reads a stream whose time stamps lie up to ... periods off a regular clock`**
 The sinc kernel weighs the samples around a value as samples of a regular clock. Up to a tenth of a period off that clock it reads as on a regular clock. With stamps 0.25 periods off, the error of a value is up to 1.5 times that of a recorded sample. `interpolation_method='linear'` tolerates a clock with jitter ([USING.md](USING.md#interpolation-of-a-continuous-stream)).
 
-**`... of the ... kept windows of stream '...' have more than warn_bridged_fraction_above=... of their values filled across a pause longer than 1.5 periods`**
+**`... of the ... kept windows of the signal ... have more than warn_bridged_fraction_above=... of their values filled across a pause longer than 1.5 periods`**
 With `interpolation_method` and a `gap_factor` above 1.5, a kind fills the values that lie in a pause between two samples. `gap_factor` bounds the length of each pause and not the share of a window. A window of 5 values fits into one pause of 10 periods, so a kept window can consist of filled values alone. The warning gives the number of the kept windows with more than `warn_bridged_fraction_above` of their values filled and the number of the kept windows that hold no recorded value. A `gap_factor` that is shorter than a window keeps the windows that consist of filled values out.
 
 **`... were dropped (...). ... Change the threshold of this warning with Evaluation(warn_retained_window_fraction_below=...)`**
@@ -451,18 +451,18 @@ rows are built from it. Every call also checks its streams first
 warns about anything that needs attention. Its report is logged at the info level
 (`Data check for ...`, under [Informational messages](#informational-messages)).
 
-**`... has non-finite values (NaN or infinite) in channel(s) ...`**
+**`The signal ... has non-finite values (NaN or infinite) in channel(s) ...`**
 Every network that receives a NaN or an infinite value produces NaN, so the call
 fails or reports nothing. A stream that a continuous or categorical processor
 handles is refused before this point, so this message catches arrays passed in
 already processed. Remove or fill the values before the call.
 
-**`... has constant channel(s) ...`**
+**`The signal ... has constant channel(s) ...`**
 A constant channel carries no information. The transforms leave it unscaled. Drop
 it before the call, especially before `channel_transform='zca'`, because ZCA has no
 direction along which to sphere it.
 
-**`The channels of ... have a typical scale of ..., more than a factor of ... from unit scale`**, **`The channels of ... have a typical mean of ..., more than ... from zero`**
+**`The channels of the signal ... have a typical scale of ..., more than a factor of ... from unit scale`**, **`The channels of the signal ... have a typical mean of ..., more than ... from zero`**
 The encoders leave this stream as it is, as they do under
 `Model(use_input_scaling=False)` and under a custom critic that does not take the
 setting. The median standard deviation of its channels lies more than a factor of
@@ -492,7 +492,7 @@ that keeps the relative scales of the channels. Dividing the stream by one numbe
 before the call (such as its overall standard deviation) then brings it near unit
 scale.
 
-**`... of ... lie more than Preprocessing(warn_offset_above=...) of their standard deviations from zero`**
+**`... of the signal ... lie more than Preprocessing(warn_offset_above=...) of their standard deviations from zero`**
 The networks process their rows in single precision (about seven significant
 digits). For a channel whose mean is many standard deviations from zero, few of
 these digits are left for its variation, although the variation is where the
@@ -505,7 +505,7 @@ these digits.
 **`In ... of ..., more than Preprocessing(warn_constant_fraction_above=...) of the values are one repeated value`**
 Some channels of a stream that the encoder scales channel by channel consist mostly of one value. Padded or sparse rows look like this, for example spike rows built by hand, sparse counts or the padding of a window with few events. Scaling moves the repeated value away from 0, where an encoder may take it for an event. Scaling also raises a channel that is quiet because it carries little to the level of the others. The rows of a record of spikes (`nmi.Spikes`) are instead divided by one number for the whole stream, so the padding stays at 0 and quiet neurons stay quiet. `Model(use_input_scaling=False)` leaves the rows as they are.
 
-**`... of ... have heavy tails`**
+**`... of the signal ... have heavy tails`**
 In these channels, the standard deviation exceeds `Preprocessing(warn_heavy_tail_above=...)`
 interquartile ranges, as it does for lognormal values. The extreme values set the
 standard deviation, so dividing by it squeezes most values of such a channel
@@ -859,7 +859,7 @@ processors build their rows. A stream whose encoder centres and scales it channe
 by channel is marked as such. The line then ends by naming
 `Model(use_input_scaling=False)` as the setting that turns this off.
 
-**`A window of ... and a step of ... are ... and ... samples of stream '...'`**
+**`A window of ... and a step of ... are ... and ... samples of the signal ...`**
 A window contains every sample whose time stamp falls inside it. A window that is not a whole number of samples therefore takes the next whole number of samples. The line gives that number for the stream that it names. Streams that are cut by their sample numbers round the step up in the same way. Streams on one grid in time keep the step as a duration. The line then says how far apart the windows start. A window of a continuous stream on the grid starts with the sample nearest to its start. The line gives the largest distance between the start of a window and its first sample. It also gives the smallest step that is a whole number of samples of every stream.
 
 **`Dimensionality: the grid runs over embedding_dim 1 to ... because the reference fit has a participation ratio of ...`**, **`Dimensionality: the grid runs over ... values of embedding_dim from 1 to ... on a log scale`**

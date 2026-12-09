@@ -14,7 +14,7 @@ import torch
 
 from neural_mi.config import SIGNALS
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
-from neural_mi.messages import logger, user_stacklevel
+from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.data.processors import stream_kind_of
 from neural_mi.preprocessing import ARWhitening, constant_channels, describe
 
@@ -144,7 +144,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         # times passed without a processor count as a spike stream.
         processor = processors.get(name)
         if stream_kind_of(processor) != 'continuous' or isinstance(data, list):
-            parts.append(f"{name}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() builds")
+            parts.append(f"{signal_name(name)}: the rows that nmi.{SIGNALS[processor or 'spike'].__name__}() builds")
             continue
         series = np.ndim(data) <= 2
         marks = None if missing is None else missing.get(name)
@@ -156,20 +156,20 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         if not finite.all():
             bad = np.flatnonzero(~finite).tolist()
             warnings.warn(
-                f"{name} has non-finite values (NaN or infinite) in channel(s) {bad}. Every network that "
+                f"The signal {signal_name(name)} has non-finite values (NaN or infinite) in channel(s) {bad}. Every network that "
                 f"receives them produces NaN. Remove or fill them before the call.",
                 UserWarning, stacklevel=user_stacklevel())
-            parts.append(f"{name}: {len(finite)} channels, {len(bad)} with non-finite values")
+            parts.append(f"{signal_name(name)}: {len(finite)} channels, {len(bad)} with non-finite values")
             continue
         constant = np.flatnonzero(constant_channels(std)).tolist()
         if constant:
             warnings.warn(
-                f"{name} has constant channel(s) {constant}. They carry no information and, under "
+                f"The signal {signal_name(name)} has constant channel(s) {constant}. They carry no information and, under "
                 f"Preprocessing(channel_transform='zca'), no direction to sphere. Drop them before the call.",
                 UserWarning, stacklevel=user_stacklevel())
         live_index = np.setdiff1d(np.arange(len(std)), constant)
         live, live_mean = std[live_index], mean[live_index]
-        line = f"{name}: {len(std)} channels"
+        line = f"{signal_name(name)}: {len(std)} channels"
         if live.size:
             typical, typical_mean = float(np.median(live)), float(np.median(np.abs(live_mean)))
             line += f", scale {_fmt(live.min())} to {_fmt(live.max())}"
@@ -184,7 +184,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             far = live_index[np.abs(live_mean) > warn_offset_above * live].tolist()
             if far:
                 warnings.warn(
-                    f"{_channels(far).capitalize()} of {name} lie more than Preprocessing(warn_offset_above="
+                    f"{_channels(far).capitalize()} of the signal {signal_name(name)} lie more than Preprocessing(warn_offset_above="
                     f"{warn_offset_above:g}) of their standard deviations from zero. The networks receive the rows in "
                     f"single precision. Single precision resolves the variation of such a channel only coarsely, "
                     f"so no scaling inside a network can recover what is lost. Subtract each channel's mean before the call, "
@@ -195,7 +195,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             repeated = live_index[tied > warn_constant_fraction_above].tolist()
             if repeated and scaled:
                 warnings.warn(
-                    f"In {_channels(repeated)} of {name}, more than Preprocessing(warn_constant_fraction_above={warn_constant_fraction_above:g}) of the "
+                    f"In {_channels(repeated)} of the signal {signal_name(name)}, more than Preprocessing(warn_constant_fraction_above={warn_constant_fraction_above:g}) of the "
                     f"values are one repeated value, as in padded or sparse rows such as spike rows built by "
                     f"hand. The encoder scales each channel to unit scale. That moves the repeated value away from "
                     f"0 and raises a channel that is quiet because it carries little to the level of the others. "
@@ -206,7 +206,7 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
             heavy = live_index[(ratio > warn_heavy_tail_above) & np.isfinite(ratio) & (tied <= warn_constant_fraction_above)].tolist()
             if heavy:
                 warnings.warn(
-                    f"{_channels(heavy).capitalize()} of {name} have heavy tails. In each, the standard deviation "
+                    f"{_channels(heavy).capitalize()} of the signal {signal_name(name)} have heavy tails. In each, the standard deviation "
                     f"exceeds Preprocessing(warn_heavy_tail_above={warn_heavy_tail_above:g}) interquartile ranges. Scaling divides by the "
                     f"standard deviation, which the extreme values set, so most values of such a channel end up "
                     f"close together. Preprocessing(channel_transform='copula') maps each channel through its ranks to a "
@@ -234,14 +234,14 @@ def _warn_unit_scale(name: str, typical: float, typical_mean: float, warn_scale_
               "every quantity unchanged.")
     if not 1.0 / warn_scale_factor_above <= typical <= warn_scale_factor_above:
         warnings.warn(
-            f"The channels of {name} have a typical scale of {_fmt(typical)}, more than a factor of "
+            f"The channels of the signal {signal_name(name)} have a typical scale of {_fmt(typical)}, more than a factor of "
             f"Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale. The networks start from weights sized for "
             f"inputs near unit scale, so the estimate depends on the units. The same dependence can give an "
             f"estimate close to its value at unit scale and close to 0 far from it. {remedy}",
             UserWarning, stacklevel=user_stacklevel())
     elif typical_mean > warn_scale_factor_above:
         warnings.warn(
-            f"The channels of {name} have a typical mean of {_fmt(typical_mean)}, more than "
+            f"The channels of the signal {signal_name(name)} have a typical mean of {_fmt(typical_mean)}, more than "
             f"Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from zero. The networks start from weights sized for inputs "
             f"near zero, so an offset this large can hide the variation that carries the information. The "
             f"estimate can then come out far below the information. {remedy}",
@@ -269,5 +269,5 @@ def _warn_spread(name: str, spread: float, warn_scale_spread_above: float, scale
                 "Model(use_input_scaling=True), the default, scales each channel to unit scale inside the network "
                 f"and so gives every channel the same weight. {_SAME_WEIGHT}")
     warnings.warn(
-        f"The standard deviations of the channels of {name} span a factor of {_fmt(spread)}, more than "
+        f"The standard deviations of the channels of the signal {signal_name(name)} span a factor of {_fmt(spread)}, more than "
         f"Preprocessing(warn_scale_spread_above={warn_scale_spread_above:g}). {body}", UserWarning, stacklevel=user_stacklevel())
