@@ -84,6 +84,9 @@ class Mode:
     groups_by_axis: bool = False
     # Each value of its axis is a network of its own. Precision's tau is one network evaluated many times.
     axis_is_networks: bool = False
+    # It estimates pairs of channels. Without Y the pairs are channels of X, so a lag moves the first channel of each
+    # pair against the second through a copy of X (engine._run_preparation_grid).
+    pairs_of_channels: bool = False
 
 
 _TERMS_HOLD_NO_EMBEDDINGS = ("every repeat trains one network per term of the quantity, and no one "
@@ -106,7 +109,7 @@ MODES: Dict[str, Mode] = {
     'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('ch_x', 'ch_y'),
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
-                     axis_is_networks=True),
+                     axis_is_networks=True, pairs_of_channels=True),
     'dimensionality': Mode(_dimensionality, analysis='dimensionality', function='dimensionality',
                            axis=('split_id', 'embedding_dim'),
                            settings={

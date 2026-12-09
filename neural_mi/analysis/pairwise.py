@@ -48,7 +48,8 @@ def _n_channels_of(data) -> int:
 
 
 def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tuple[int, int]]] = None,
-               w: Optional[Stream] = None) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
+               w: Optional[Stream] = None, one_signal: bool = False
+               ) -> Tuple[List[Tuple[int, int, RowPlan]], Tuple[int, int], bool]:
     """The plan of every channel pair: one channel of X and one channel of Y, with the stream ``w`` whole.
 
     Without Y the pairs are channels of X, each unique pair ``(i, j)`` with ``i < j`` once. With Y they are every
@@ -56,6 +57,10 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
     of X and Y are raw ``(n_samples, n_channels)`` arrays, rows built already ``(n_samples, n_channels,
     window_size)`` or lists of spike-time arrays, one per neuron. Returns the plans of the pairs, the shape of
     the matrix and whether X and Y are two signals.
+
+    ``one_signal`` marks the pairs of one recording under a lag. Y is then the copy of X that the lag moved, and
+    the pairs are the channels of X. A lag makes the two orders of a pair differ, so each pair ``(i, j)`` with
+    ``i != j`` is estimated.
     """
     if not (isinstance(x_data, list) or (hasattr(x_data, 'ndim') and x_data.ndim in (2, 3))):
         raise ValueError(
@@ -64,7 +69,7 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
             f"Got {type(x_data).__name__}"
             + (f" with shape {tuple(x_data.shape)}." if hasattr(x_data, 'shape') else ".")
         )
-    cross = y_data is not None
+    cross = y_data is not None and not one_signal
     if cross:
         same_kind = (isinstance(x_data, list) and isinstance(y_data, list)) or (
             hasattr(x_data, 'ndim') and hasattr(y_data, 'ndim') and x_data.ndim == y_data.ndim)
@@ -84,10 +89,11 @@ def pair_plans(x_data, y_data, params: Dict[str, Any], pairs: Optional[List[Tupl
             raise ValueError(f"pairwise=True on one signal needs at least 2 channels. X has {n_channels}.")
         shape = (n_channels, n_channels)
         if pairs is None:
-            pairs = [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)]
+            pairs = ([(i, j) for i in range(n_channels) for j in range(n_channels) if i != j] if one_signal
+                     else [(i, j) for i in range(n_channels) for j in range(i + 1, n_channels)])
         logger.info(f"Pairwise MI (self): estimating {len(pairs)} channel pairs across {n_channels} channels...")
     # One plan of the whole pair. Each channel pair reads the plan of its two channels.
-    whole = pair_plan(x_data, y_data if cross else x_data, params)
+    whole = pair_plan(x_data, y_data if y_data is not None else x_data, params)
     plans = []
     for i, j in pairs:
         streams = OrderedDict(x=select_channels(whole.streams['x'], [i]))
@@ -111,7 +117,8 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
     # The plan holds each series as rows of one step, with a window axis of length 1.
     series = {name: (v[..., 0] if v.ndim == 3 and v.shape[-1] == 1 else v)
               for name, v in series_plan.rows()['windows'].items()}
-    cross = 'y' in series
+    # The pairs of one recording under a lag read their second channel from the copy of X that the lag moved.
+    cross = 'y' in series and not ctx.get('one_signal')
     n_x = series['x'].shape[1]
     shape = (n_x, series['y'].shape[1]) if cross else (n_x, n_x)
     pairs = ctx.get('pairs')
@@ -127,7 +134,7 @@ def _offset_pairs(series_plan: RowPlan, kind, params: Dict[str, Any], ctx: Dict[
                    else ". bidirectional=True would also estimate the other order of each pair."))
     plans = []
     for i, j in pairs:
-        pair = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if cross else series['x'])[:, [j]])
+        pair = OrderedDict(x=series['x'][:, [i]], y=(series['y'] if 'y' in series else series['x'])[:, [j]])
         if 'w' in series:
             pair['w'] = series['w']
         pair_kinds = {name: kinds.get('y' if name == 'y' and cross else ('x' if name == 'y' else name))
@@ -162,7 +169,8 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
     else:
         x_data, y_data = _streams_of(x, y)
         plans, shape, cross = pair_plans(x_data, y_data, base_params, ctx.get('pairs'),
-                                         w=x.streams.get('w') if isinstance(x, RowPlan) else None)
+                                         w=x.streams.get('w') if isinstance(x, RowPlan) else None,
+                                         one_signal=bool(ctx.get('one_signal')))
         reverses = {}
     parts = [Part(plan, with_model_labels(base_params, **{first: i, second: j}), {first: i, second: j},
                   reverses.get((i, j))) for i, j, plan in plans]
@@ -174,7 +182,8 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
             rows = [row for row in produced['rows'] if row['config_id'] == cid and row[first] == i and row[second] == j]
             values = [row['mi'] for row in rows if row['mi'] is not None]
             matrix[i, j] = float(np.mean(values)) if values else float('nan')
-            if not cross and kind.reverse is None:
+            # Under a lag the two orders of a pair of one recording are estimated each (pair_plans).
+            if not cross and kind.reverse is None and not ctx.get('one_signal'):
                 matrix[j, i] = matrix[i, j]
             elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
                 back = [row['te_yx'] for row in rows if row.get('te_yx') is not None]
@@ -195,6 +204,7 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
 
 
 def _prepare_pairwise(call) -> Dict[str, Any]:
-    return {'pairs': call.mode_settings.get('pairs'), 'channel_names_x': call.labels.get('channel_names_x'),
+    return {'pairs': call.mode_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
+            'channel_names_x': call.labels.get('channel_names_x'),
             'channel_names_y': call.labels.get('channel_names_y')}
 

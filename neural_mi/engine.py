@@ -96,12 +96,16 @@ def _n_channels(data) -> int:
 
 
 def _n_pairs(call: 'Call') -> int:
-    """The channel pairs of a pairwise call: the pairs it names, or every pair of its channels."""
+    """The channel pairs of a pairwise call: the pairs it names, or every pair of its channels. A lag gives a
+    quantity without a direction a value for each order of a pair of one recording (pairwise.pair_plans)."""
     if call.mode_settings.get('pairs') is not None:
         return len(call.mode_settings['pairs'])
     n_x = _n_channels(call.x_stream().data)
     y_data = call.data('y')
-    return n_x * _n_channels(y_data) if y_data is not None else n_x * (n_x - 1) // 2
+    if y_data is not None:
+        return n_x * _n_channels(y_data)
+    both_orders = 'lag' in (call.grid or {}) and call.quantity.reverse is None
+    return n_x * (n_x - 1) // (1 if both_orders else 2)
 
 
 def _announce_call(call: 'Call', networks: Tuple[int, bool]) -> None:
@@ -168,6 +172,11 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
     lagged = {}
+    if 'lag' in prep_grid and MODES[call.mode].pairs_of_channels and 'y' not in call.streams:
+        # The pairs of one recording: the lag moves the first channel of each pair against the second, as it moves
+        # X against Y in the pairs of two signals. Y is a copy of X that the lag moves.
+        call = replace(call, streams=OrderedDict([*call.streams.items(), ('y', call.streams['x'])]),
+                       pairs_of_one_signal=True)
     if 'lag' in prep_grid:
         # The data of the call are checked before the lags move them in time (DataValidator(lagged=...)).
         DataValidator(call.x_stream().data, call.data('y'), call.settings.get('processor_type_x'),
@@ -797,6 +806,9 @@ class Call:
     grid_part: Optional[Dict[str, Any]] = None
     # The public function that the call called, which a message names (analysis.modes.named).
     function: Optional[str] = None
+    # The pairs of one recording under a lag. Y is then a copy of X that the lag moves, and the pairs stay pairs of
+    # the channels of one signal (analysis/pairwise.py).
+    pairs_of_one_signal: bool = False
 
     def data(self, name: str):
         """The data of the stream ``name``, or None when the call has no such stream."""

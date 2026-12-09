@@ -177,7 +177,8 @@ class TestPairsOfAQuantityWithADirection:
 
 
 def test_a_lag_together_with_pairs():
-    """Every lag of a list runs every pair, and the result names the lag and the two channels of each row."""
+    """Every lag of a list runs every pair, and the result names the lag and the two channels of each row. A lag
+    makes the two orders of a pair of one recording differ, so each order is a row."""
     import warnings
     rng = np.random.default_rng(0)
     x = rng.standard_normal((400, 3)).astype(np.float32)
@@ -185,8 +186,36 @@ def test_a_lag_together_with_pairs():
         warnings.simplefilter('ignore')
         r = nmi.mi(x, pairwise=True, lag=[0, 1], model=Model(embedding_dim=4, hidden_dim=8),
                    training=Training(n_epochs=1, batch_size=64), seed=0, show_progress=False, verbose=False)
-    assert r.dataframe[['lag', 'ch_x', 'ch_y']].values.tolist() == [
-        [0, 0, 1], [0, 0, 2], [0, 1, 2], [1, 0, 1], [1, 0, 2], [1, 1, 2]]
+    orders = [[0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1]]
+    assert r.dataframe[['lag', 'ch_x', 'ch_y']].values.tolist() == [[lag, i, j] for lag in (0, 1) for i, j in orders]
+
+
+@pytest.mark.parametrize('function', ['mi', 'transfer_entropy'])
+def test_a_lag_moves_the_first_channel_of_each_pair_of_one_recording_against_the_second(function):
+    """A pair of one recording at a lag is the call on its two channels at that lag, as a pair of two signals is.
+    Channel 0 drives channel 1 one sample later. The pair (0, 1) of mi reads the dependence at lag 1, and the pair
+    of transfer entropy at lag 0, because the past of its source holds the sample before."""
+    import warnings
+    rng = np.random.default_rng(0)
+    x = rng.standard_normal((3000, 3))
+    x[1:, 1] += 2.0 * x[:-1, 0]
+    common = dict(estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False)
+    if function == 'transfer_entropy':
+        keys, extra = ['channel_source', 'channel_target'], {'history_window': 2}
+        single = lambda i, j, lag: nmi.transfer_entropy(source=x[:, [i]], target=x[:, [j]], lag=lag, **extra,
+                                                        **common).mi_estimate
+    else:
+        keys, extra = ['ch_x', 'ch_y'], {}
+        single = lambda i, j, lag: nmi.mi(x[:, [i]], x[:, [j]], lag=lag, **common).mi_estimate
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        r = getattr(nmi, function)(x, pairwise=True, lag=[0, 1], **extra, **common)
+        rows = r.dataframe[['lag'] + keys + ['mi_mean']].values.tolist()
+        for lag, i, j, value in rows:
+            assert value == pytest.approx(single(int(i), int(j), int(lag)), abs=1e-9)
+    by_pair = {(int(lag), int(i), int(j)): value for lag, i, j, value in rows}
+    strong = 1 if function == 'mi' else 0
+    assert by_pair[(strong, 0, 1)] > 1.0 and by_pair[(1 - strong, 0, 1)] < 0.05
 
 
 def test_one_signal_without_pairwise_is_refused():

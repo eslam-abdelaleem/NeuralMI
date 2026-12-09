@@ -378,7 +378,7 @@ result.plot()                                            # the matrix as a heatm
 
 Transfer entropy changes when the two channels change places. `transfer_entropy(x, history_window=5, pairwise=True)` takes one recording by position and estimates the transfer from channel `i` to channel `j` for every pair with `i < j`. The other half of the matrix stays 0 unless `bidirectional=True` also estimates the transfer from channel `j` to channel `i`. The columns of the pair are `channel_source` and `channel_target`. A list of pairs gives the direction of each pair, from its first channel to its second.
 
-With a list of lags, each lag is a configuration with a matrix of its own in `result.details[config_id]['mi_matrix']`.
+With a list of lags, each lag is a configuration with a matrix of its own in `result.details[config_id]['mi_matrix']`. A lag moves the first channel of each pair against the second, as it moves X against Y. For the pairs of one recording, a lag makes the two orders of a pair differ. `mi` and `conditional_mi` then estimate each order of each pair and fill both halves of the matrix.
 
 ### `dimensionality`
 
