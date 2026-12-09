@@ -3200,7 +3200,7 @@ contain nothing.
 - [x] N-08 Every warning names its setting with its group
 
 **P. Pages, packaging and release**
-- [ ] P-01 Keep the history in the changelog and write the notes of the first release
+- [x] P-01 Keep the history in the changelog and write the notes of the first release
 - [x] P-02 Keep the version in one place
 - [ ] P-03 Set the classifiers and test Python 3.13
 - [x] P-04 Check what the wheel and the source distribution contain

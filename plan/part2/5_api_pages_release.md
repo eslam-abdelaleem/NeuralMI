@@ -1405,6 +1405,8 @@ P-03, P-05 and P-14.
 **Done when.** The section `[1.0.0]` describes the library as a user meets it. Every step of the
 plan that changed the library has an entry in the development record.
 
+**As executed.** The owner answered on 9 Dec 2026 that the changelog of `main` starts fresh with the notes of the first release, and that `main` is not touched yet. Item 2 moved the 1135 lines of the section `[1.0.0]` of 30 Sep 2026 into the development record, below the entries of `[Unreleased]` and above `[2.1.0]`. Their heading is now "The notes written for 1.0.0 on 2026-09-30", with one paragraph that says why they are there. Item 3 wrote the section `[1.0.0]` again in 60 lines, from `README.md`, `reference/USING.md` and `reference/PARAMETERS.md`: the quantities and the two measurements, the signals, the estimators, encoders and critics, the steps around an estimate, the preparation of the data, the generators, the requirements and four known limits. Each limit is one that the pages state. The heading has no date. The date comes with the tag, together with item 3 of P-02. The older entries of the development record keep their line breaks, as the owner decided on 9 Dec 2026.
+
 ### P-02 Keep the version in one place
 
 **When.** At any time.

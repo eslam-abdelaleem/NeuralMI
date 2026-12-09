@@ -6,1140 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic
 Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-09-30
+## [1.0.0]
 
-### Added
+NeuralMI estimates mutual information and the quantities built from it in neural recordings with many channels. Its estimators train a neural network that maps each signal into a low-dimensional embedding and estimate the information in the embeddings. The number of samples that an estimate needs then depends on the latent structure of the data rather than on the number of channels. This is the first release of the library.
 
-- `estimator='ksg'`, the Kraskov-Stögbauer-Grassberger estimator, which trains
-  no network. Conditional MI, transfer entropy, interaction information and the
-  quantities built on them use its conditional form (Frenzel and Pompe) on the
-  same rows, so their result is one conditional estimate. Each column is first
-  mapped through its ranks to a standard normal (Holmes and Nemenman), and rows
-  closer in time than their autocorrelation time are never counted as
-  neighbours. It runs in every mode except `'dimensionality'` and
-  `'precision'`, and a call that sets `Model`, `Training` or `Split` settings
-  warns that they have no effect. `neural_mi.estimators.ksg_mi` and `ksg_cmi`
-  take arrays directly. Tutorial 01 and the README figures use it, and the
-  `tutorials` extra no longer installs `benchmark-mi`. In more than
-  `KD_TREE_MAX_DIM` dimensions it compares every pair of rows once and reads
-  the joint neighbour distance and every count from that one pass, instead of
-  one pass per space.
+### Quantities and measurements
 
-- `Training(train_subset_size='full')` evaluates the reported estimate on every
-  training row. A train-side evaluation larger than `max_eval_samples` (from
-  `train_subset_size` or `eval_train`) now runs in blocks of at most
-  `max_eval_samples` rows whose values are averaged, instead of on one random
-  subset of `max_eval_samples` rows, and logs that it did. `runs` reports the
-  number of blocks as `train_eval_blocks`, and the train-side ceiling is set by
-  the rows of one block.
-- A class that names `window_size` in its `__init__`, built in or custom, now
-  receives the window length, and a custom class that names `dropout` or
-  `use_spectral_norm` receives those settings. A custom class used to get only
-  its sizes.
-- `Training(test_subset_size=...)` sets how many held-out rows are evaluated at
-  every epoch: a count, `'full'` for all of them, or `None` (the default) for
-  `min(n_test, max_eval_samples)`. A set larger than `max_eval_samples` is
-  evaluated in blocks like the training side, the trainer logs it, and `runs`
-  reports `test_eval_blocks`.
-- Tests of the known answers the correctness fixes were found against
-  (`tests/test_known_answers.py`), each with a tolerance that fails on the
-  error its fix removed: the rate of a smooth process after whitening, an
-  estimate unchanged across units under channel preprocessing, a W that starts
-  late, a W window unlike X's placed by `offset_quantity`, and a step longer
-  than the window. The accuracy tests against the oracle now allow a fraction
-  of the exact value instead of half a bit. Writing them showed that KSG
-  misreads values that tie, such as spike windows, and `USING.md` now says to
-  use the trained estimators there. KSG also warns when it meets such values.
-- Every number by which the library judges a result or its data is now a
-  setting, with the value it had as its default, so no result changes. A
-  warning that uses one of these numbers names the setting and the value that
-  it used. `Training(...)` takes the thresholds by which the held-out curve is
-  read and diagnosed (`level_noise`, `start_noise`, `resolved_noise`,
-  `clear_se`, `approach_noise`, `fuzzy_se`, `fast_epochs`, `fall_noise`,
-  `rising_epochs` and `rising_noise`). It also takes the thresholds of the
-  ceiling and saturation warnings (`ceiling_fraction`, `saturation_fraction`
-  and `saturated_epoch_fraction`), `amplification_threshold` for a quantity
-  combined from several terms, `small_sample` and `nan_streak`. `Model(...)`
-  takes `large_first_layer`, the size above which a first embedding layer is
-  noted. `Preprocessing(...)` takes the data check's `scale_band`, `predicted_share`,
-  `check_rows` and `sample_rows`, which change no stream. `dimensionality()`
-  takes `confirm_steps` and the thresholds of its warnings,
-  `warn_restart_spread_above` and `warn_reference_held_out_shortfall_above`. The
-  six numbers that shape its default grid are constants of the function. A call
-  that gives `embedding_dims` and `reference_dim` chooses the sizes itself.
-  The rigorous fit takes `left_out_share`,
-  `run()` takes `permutation_min_shift` and `min_permutations`, and KSG takes
-  `max_tied_share`. The continuous processor takes `period_tolerance`,
-  `padded_share`, `gap_multiple` and `bridged_share`, the categorical processor
-  takes `max_encoding_width`, and the figure of a transfer entropy estimated
-  both ways takes `direction_band`. `PARAMETERS.md` gives each default. The
-  warnings about a scale far from unit scale no longer quote a measured example,
-  and the warning about a small dataset names the regularising settings without
-  suggesting values of its own.
-- A run warns when the held-out value of the network read is below
-  `Training(gap_share=...)` of a positive estimate, by more than `clear_se`
-  standard errors of their difference. The estimate is read on the training
-  rows, so it can exceed the information when the network fits those rows
-  beyond what holds for new ones. The warning says that the held-out rows do not
-  confirm the estimate. It is skipped for a curve that does not rise above its
-  noise and for an estimate near its training-side ceiling, because their
-  messages state both values.
-- `Model(input_scaling='auto')`, the default, has each encoder remove the units
-  and the offset of its input before its first layer. The statistics come from
-  the training rows, with one scale per unit. Each channel of a continuous
-  stream, or of rows passed in built already, is centred and divided by its own
-  standard deviation. Every neuron of a spike stream shares one unit. Spike
-  counts are therefore centred neuron by neuron and divided by the spread of the
-  whole stream. Spike times are divided by their root mean square over the
-  whole stream and are not centred, so their padding stays in place and a quiet
-  neuron stays quiet. Categorical streams are left as they are. An encoder
-  without biases is not centred, and DeepSets keeps its padding value. X, Y and
-  W are each scaled by statistics of their own, so an estimate does not depend
-  on the units of the data. `input_scaling='none'` scales nothing, as an unset
-  `input_scaling` did before. Each network records how it scales each input.
-- `Model(zero_start=True)`, the default, starts every score of a critic that the
-  library builds at exactly zero. The separable critic starts half of each
-  side's readout rows at zero, the first half of X's and the second half of Y's.
-  The hybrid and concat critics start the last layer of the network that scores
-  the pair at zero. The start then does not depend on the dimension of the data.
-  Every encoder gives the layer that produces its embedding as `readout`. A
-  shared encoder keeps its start, and a custom critic starts as its recipe
-  builds it.
-- `Model(linear_path=True)`, the default, gives an MLP encoder a linear map from
-  its flattened input to its embedding, with spectral normalisation, multiplied
-  by one trainable number that starts at zero. The path starts closed and opens
-  as training finds a use for it. It gives the encoder the linear part of the
-  dependence directly, which helps when the information is spread over many
-  weak directions and the rows are few. An MLP without hidden layers and the
-  MLP heads of the hybrid and concat critics have none, and a call that turns it
-  off for an encoder without one is told that the setting has no effect.
-- `result.best` ranks the configurations of a sweep by their held-out MI,
-  averaged over each configuration's repeats. Its first row is the configuration
-  with the highest held-out MI. The rows after it are those within
-  `Training(top_se=...)` standard errors of it, so the held-out rows cannot tell
-  them apart from the best one. `result.summary()` names them. The guidance to
-  prefer, among configurations close to the best, the one whose training and
-  held-out values agree best is gone.
-- `Model(activation='leaky_relu')`, the default, sets the nonlinearity of every
-  rectified hidden layer that the library builds: in the MLP, CNN, CNN2D, TCN
-  and DeepSets encoders, the feed-forward blocks of the transformer, the MLPs
-  around the encoders and the decoders. These layers were ReLUs. Only the MLP,
-  CNN and CNN2D classes took an activation before, but no call could set it. A
-  leaky ReLU keeps a small slope for a negative input, so a unit whose input is
-  negative on every row can still learn. `'relu'` and the other activations
-  remain options. The GRU and LSTM cells and the LRU block keep their own
-  nonlinearities.
+Each quantity has a function that returns a `Results` object. Every quantity is the conditional mutual information $I(A;B \mid C)$ under its own choice of inputs and time offsets ([THEORY.md](reference/THEORY.md)).
 
-### Changed
+- `active_information_storage` and `predictive_information` take one signal.
+- `mi`, `cross_predictive_information`, `mi_rate`, `instantaneous_exchange`, `directed_information_rate` and `transfer_entropy` take two.
+- `conditional_mi`, `conditional_transfer_entropy` and `interaction_information` take three.
+- `custom_quantity` estimates any other quantity that is defined by time offsets.
 
-- `Model(norm_layer=...)` now applies to every built-in encoder. The MLP and
-  convolutional encoders normalise each hidden layer before its activation, and
-  `'deepsets'` the hidden layer of its rho. The recurrent and attention encoders
-  normalise the features that their output layer maps to the embedding. Before,
-  only the MLP encoder and the MLP heads read it, so with any other encoder only
-  the head of a hybrid critic was normalised. Without `norm_layer`, every encoder
-  builds the same network as before. In `mode='dimensionality'` with the hybrid
-  critic, `'auto'` is layer normalisation, so it now normalises the other
-  encoders too.
+Two measurements have functions of their own. `dimensionality()` estimates the MI at a series of embedding sizes and reports the smallest size whose curve reaches 95% of its plateau. `coding_precision()` trains a network on clean data and evaluates it on data that it rounds or jitters at a series of levels. The coding precision is the smallest level at which the MI falls below a set fraction of its value on the clean data.
 
-- The warnings and the docstrings use the wording of the reference pages. The
-  network at the chosen epoch replaces "the network read", an estimate comes out
-  high or low rather than reading high or low, and the training curve replaces
-  "the training-side curve". Five warnings start differently, so their entries
-  in MESSAGES.md changed with them: `The chosen epoch may be unreliable`,
-  `At the chosen epoch, the held-out MI of the network ...`, `... because a term
-  came out negative on its training rows`, `step_size=... was taken as a
-  fraction of window_size=...` and `... lie more than Preprocessing(offset_band=...)`.
-  The held-out ceiling warning no longer says that SMILE's clip bounds its
-  estimate, and the advice for a small dataset no longer gives a number of
-  samples.
+### Signals
 
-- The messages about a curve that does not resolve and about a negative reading
-  suggest more epochs only when training ran to `n_epochs`. A run that stopped
-  earlier stopped because its curve had stopped improving, so more epochs would
-  not change it. They name data far from unit scale as a cause only for encoders
-  that do not scale their input. The docstring of
-  `generate_nonlinear_from_latent` no longer says that noise is added, since
-  none is.
-- `curve_diagnosis='flat top'` replaces `'fuzzy start'`, and
-  `Training(top_se=1.0, band_share=0.3)` replace `approach_noise` and
-  `fuzzy_se`. The band is every epoch whose smoothed held-out value lies within
-  `top_se` standard errors of the curve's maximum, so the held-out rows cannot
-  tell these epochs apart. The trainer reads the estimate at the band's first
-  and last epoch, on the rows that the estimate is read on. It diagnoses a flat
-  top when the two readings differ by more than `band_share` of the estimate.
-  The warning says that another configuration may do better or that the data may
-  not resolve the estimate more finely. `runs` gives `band_first_epoch`,
-  `band_last_epoch`, `band_low` and `band_high` in place of `approach_shift`.
-  The trainer keeps one more copy of the network, at the band's last epoch.
-  `epoch_rule='peak'` keeps the copies at earlier tops as `'plateau_start'`
-  does, since the band's first epoch is one of them.
-- Each side of a shared encoder is scaled by statistics of its own. The two sides used to share one set, fitted
-  on their rows stacked together. A channel counts as constant relative to the
-  largest spread in its stream, so data in very small units are scaled too, and
-  the statistics are fitted in double precision.
-- The data check says which streams the encoders scale. Its warning about a
-  scale far from unit scale fires only for a stream that the encoders leave as
-  it is, covers a mean far from zero as well, and names `input_scaling='auto'`,
-  the default. It also
-  warns when the channel scales of a stream spread widely
-  (`Preprocessing(spread_band=...)`), when a channel's mean is so far from zero
-  that single precision resolves its variation coarsely (`offset_band`), when a
-  channel has heavy tails, for which it suggests the copula (`tail_band`), and,
-  in a stream that the encoders scale channel by channel, when a channel is mostly one repeated
-  value, as padded or sparse rows are (`tie_share`).
-- Helpers written twice now have one definition each: the promotion of a 2-D
-  array to rows with a window axis (`utils.with_window_axis`, which replaces
-  both `_ensure_3d`s), the conversion to a float tensor (`utils.float_tensor`,
-  behind `run.py`'s and `embeddings_io.py`'s `_to_tensor`), `_batch_size_of`
-  (in `models/critics.py`) and the embedding batch size (in
-  `embeddings_io.py`).
+A signal is a plain array or one of three records: `nmi.Continuous` for continuous signals such as LFP, EEG or calcium, `nmi.Spikes` for spike trains and `nmi.Categorical` for discrete states. A record can carry its own clock. The window of the call (`window_size`) cuts every signal into rows on one grid in time, so signals with different clocks are analysed together.
 
-- Every term of a difference quantity (`mode='conditional'`, `'transfer'` and
-  `'interaction'`, with or without `rigorous=True`, their permutation trials,
-  and the named quantities built on them) encodes X with one branch per part of
-  X under one small MLP head (`BranchedEmbedding`). The joint term has a branch
-  for the conditioning set and one for the rest of X, and the other terms one
-  branch. Each branch is the call's X encoder, `embedding_model` or
-  `custom_embedding_cls`. The conditioning set then takes the same path in
-  every term, so the errors the terms make on it cancel in the difference. In
-  transfer entropy from 64 linear-Gaussian source neurons over 10 bins of
-  history, the estimate from time-shifted sources, where the transfer is zero,
-  fell from a clear positive value to near zero. In conditional MI on
-  independent rows the estimate with X shuffled fell to near zero, and the
-  unshuffled estimate came down from above the exact value to it. Results of
-  these quantities change. The conditioning term now trains first.
-  `shared_encoder=True` is refused for a term of a difference.
-- The joint term of every difference reads X as the pair (rest of X,
-  conditioning set), in `mode='conditional'` and `'interaction'`, transfer
-  entropy and every quantity built by offset alike. Its X used to arrive in one
-  of two forms: one tensor whose last channels were the conditioning set, or a
-  pair when the parts had different window lengths. Four stages refused the
-  pair (permutation tests, decoders, variational encoders and corruption), so
-  `mi_rate` could not be tested against a permutation null, and two more, the
-  augmentations and the concat critic, read one tensor and would have failed on
-  it. Every stage now takes the pair: the decoder reconstructs each part
-  (`PairDecoder`), the augmentations and corruptions act on each part, a
-  permutation null moves X's part, the concat critic joins the flattened parts,
-  and `extract_embeddings` takes the pair as a tuple. X and W no longer need a
-  common layout, so a spike X beside a continuous W runs, as do rows of W built
-  with a window length of their own. A custom critic receives the pair in the
-  joint term, with each size of X a pair, and a recipe that cannot build for
-  it is told so.
-- `curve_diagnosis='fuzzy start'` is measured instead of read from the shape
-  of the held-out curve. The trainer reads the training-side value also at the
-  start of the curve's approach to its top, the first epoch within 3 noise units
-  of it, on the same rows, and diagnoses a fuzzy start when the two readings
-  differ by more than `FUZZY_SE` of the estimate's standard errors: the spread of its
-  evaluation blocks over the root of their count, or $\sqrt{2I/N}$ for a single
-  block. The per-network records report the difference as `approach_shift`. The
-  shape rule fired on every slow approach, whether or not it moved the
-  estimate.
+### Estimators, encoders and critics
 
-- `SharedLatentGaussian` is replaced by `LatentGaussian`, the general
-  linear-Gaussian latent model: latent dynamics `Phi` that can couple
-  components, an innovation covariance `Q`, a readout matrix per process and
-  noise per channel. One group of latents can then drive another, so transfer
-  has a direction, and a process can carry memory of its own.
-  `LatentGaussian.shared(...)` takes the arguments `SharedLatentGaussian` took
-  and builds the same model: the same samples bit for bit and the same exact
-  values to floating-point precision. A spec can name channel indices in place
-  of a process. `storage_transfer(target, sources, k=None)` gives active
-  information storage and transfer entropy from `k` bins of history or, with
-  `k=None`, from the infinite past through the steady-state Kalman filter.
-  `mi_rate` integrates the spectral density of any `Phi`, and `phi` and `tau`
-  are the memory and correlation time of the slowest latent mode.
-- A message that needs the user's attention is a Python warning with a
-  category, and logging carries only what the library did. Fifty-six of the 75
-  `logger.warning` messages became warnings, so filters and tests can act on
-  them: unreliable rigorous fits, truncated or mismatched data, ignored
-  settings, leakage, NaN values and the ceiling among them. Messages that only
-  report what the library did as asked moved to the info level: blockwise
-  evaluation, the dimensionality grid, the decoder fallback, relabelled
-  categories, sorted spikes, excluded bursty neurons, the networks saved under
-  labels, the backbone's channel adapter, the cost of a permutation test over a
-  grid, and windows a `shift_time` epoch moved out of range. The count of a
-  repeated message comes through the channel of the message it counts, a
-  warning of the same category or a log line at the same level. The four
-  messages for unequal dimensionality halves are one, a warning when the user
-  set `shared_encoder` and info when the mode's default is turned off. `Split`
-  settings that custom `train_indices` and `test_indices` replace are named in
-  the warning about settings with no effect, which replaces a message that
-  fired with or without them. The amplification warning no longer tells every
-  caller to check the ceiling, and says that its factor assumes independent
-  errors in the components. `reference/MESSAGES.md` states the rule and lists
-  the informational messages in a section of their own.
-- A call that names no device trains on the CPU unless a GPU is clearly faster
-  for it (`neural_mi.device`). It used to take CUDA, then MPS, whenever one was
-  present. On the small networks typical of neural data an Apple GPU trained
-  several times more slowly than the CPU, and parallel workers all trained on
-  the one GPU and waited for each other. Before the trainings start, the
-  library times a few training steps of the first network on the CPU, with the
-  threads each worker will get. A call whose trainings would take less than
-  `GPU_WORTH_SECONDS` there stays on the CPU. Otherwise the steps are timed on
-  the GPU, which is used only if it beats the CPU workers together by the
-  factor `GPU_MARGIN`. A worker process trains on the CPU unless the call names a device.
-  The decision is logged at the info level, and each network's `device` is
-  recorded in `runs` or the trainings table. Datasets and loaded models
-  without a device also default to the CPU now.
-- The reported values are read at the earliest epoch at the top of the smoothed
-  held-out curve (`Training(epoch_rule='plateau_start')`, the default), within
-  half the curve's own noise of the top's level, not at its maximum. On a clean
-  peak the two agree. On a plateau the maximum landed wherever the noise was
-  highest, often many epochs into a stretch where the network only fitted its
-  training rows further, which raised the training-side value.
-  `epoch_rule='peak'` reads the maximum as before. `runs` gives the maximum as
-  `peak_epoch` and a diagnosis of the curve as `curve_diagnosis`, and a curve
-  that cannot support the choice warns: a top that does not stand clearly above
-  the noise, a curve still rising when training ends (this replaces the warning
-  for a best epoch at the final epoch), a top reached within the smoothing's
-  reach of the start, or an approach so slow that the start of the top is
-  uncertain. `peak_fraction` below 1 takes its fraction of the maximum and
-  reads that epoch when it is earlier than the epoch the rule reads.
-- The CNN encoder (`embedding_model='cnn'`) reads its convolutions at every
-  position of the window by default, so it keeps where in the window a pattern
-  occurs. It used to average them over the window, which discards the lag of a
-  history window. `Model(cnn_pooling='mean')` restores the average. Results of
-  CNN encoders change, and the CNN's last layers grow with the window length.
-- Training stops once the smoothed held-out curve has not improved for
-  `patience` epochs, 30 by default, and `n_epochs`, now 300, caps a curve that
-  keeps improving. Every network outside `mode='dimensionality'`, which keeps its
-  own budget, used to train for 50 epochs with stopping off. Shifted windows
-  give the network new windows every epoch, so its held-out curve keeps rising
-  for longer. On slowly varying data with known answers a run with shifted
-  windows was still rising at 50 epochs and reached its top only many epochs
-  later. Without shifting the curve tops within a few epochs and falls, and a
-  longer fixed budget made those runs read lower, because the epoch rule then
-  read an earlier epoch (see the curve's noise under Fixed). Stopping gives each
-  run the epochs it needs. Calls with shifted windows on slowly varying data
-  take longer than before.
-- The tutorials, the README quickstart, the examples in `USING.md` and the
-  tests that check an estimate against an exact value train the default model
-  with the default training. Each used to set a configuration of its own, and
-  none of them was the default, so what they showed was not what a call
-  without settings gives. Where one still sets something, it says why: the
-  tutorial 05 cap on the evaluation group that shows InfoNCE's ceiling, the
-  smaller batches of its smallest samples, the full training curve of tutorial
-  02, and ANATOMY's call that repeats the settings of its hand-written loop.
-- The README's sample-size figure showed ten shared dimensions in a thousand
-  channels per side, read by `mode='rigorous'` with a network of its own. KSG
-  climbed steadily with the samples there, as if more data would close the
-  gap. The figure now shows twenty shared dimensions in five thousand channels
-  per side, read by NeuralMI on its defaults without bias correction. Every
-  point averages both estimators over independent datasets. The figures
-  notebook estimates them at once in the library's worker pool, through a
-  function in `docs/figures/sample_sweep_draw.py` that the workers import.
-  NeuralMI climbs close to the true value with fewer samples than channels. KSG
-  stays far below it and barely moves. The README and the docs' landing page
-  describe it that way.
+Four estimators train a network: InfoNCE (the default), SMILE, TUBA and NWJ. Two estimators train nothing. KSG estimates from nearest neighbours. The Gaussian estimator gives the information of a linear Gaussian relation.
 
-### Removed
+Each side of a pair passes through an encoder. The encoders of the library are an MLP (the default), convolutional networks in one and two dimensions, a GRU, an LSTM, an LRU, a TCN, a transformer and a set encoder for spike times. Every classification network of torchvision is an encoder too and can load its pretrained weights. A class of your own can replace an encoder or the whole critic. The critic that scores the pairs of embeddings is separable (the default), hybrid or concat.
 
-- `Training(shift_time=...)`, folded into `shift_windows`: one offset per epoch
-  moves every stream, spike or regular. `Output(max_index_reduction=...)`,
-  which bounded the windows a time shift could drop, now that a shift drops
-  none. The conditional and interaction code that merged X and W before
-  windowing, the trim tolerances that reconciled their row counts, and the
-  window-shift builders behind them, all replaced by the row plan.
+### Steps around an estimate
 
-- `embedding_model='dual_branch'` and `Model(branch_model=...)`. A joint X whose
-  parts have different window lengths (`mi_rate`, `instantaneous_exchange`,
-  `directed_information_rate`) is branched like every other, with
-  `embedding_model` as each branch, and these quantities no longer require a
-  particular model. `DualBranchEmbedding` is now `BranchedEmbedding`.
+- `rigorous=True` corrects the finite-sample bias of an estimate. It splits the data into chunks of several sizes, estimates on each chunk and extrapolates the estimates to infinite data.
+- `permutation=True` tests every row of the result against a null distribution. Each null trial reruns the call with the source shifted in time.
+- `n_repeats` repeats an estimate.
+- `sweep_grid` runs a call over a grid of settings.
+- `n_workers` runs the independent tasks of a call in parallel. A seeded call returns the same numbers at any `n_workers`.
 
-- `Conditional(align=...)` and the `_condition` tag, now that every joint term
-  reads the pair. With them went the code that joined X and W along the
-  channels and split them again for the branches (`conditioning_parts`), the
-  channel layout and window broadcast that let a categorical W be joined to X,
-  and the refusals of a pair.
+### Preparing the data
 
-- `time_shift()` on the window datasets, the `time_offset` each kept, and the
-  `time_shift` path through `PairedTemporalDataset._build_windows` to the
-  subset views. Training moves windows through the row plan's shifter, and
-  nothing in the library called them. The handler's clamp of a shifted extent
-  went with them. So did `offset_rows(series=)`, which only a test passed, and
-  the two branches of `row_identity` that no task reaches: a shifter of several
-  streams without the plan's identity, and a dataset with a window manager.
+`nmi.Preprocessing` transforms each continuous stream before rows are built from it, with the transforms of `nmi.transforms`: `Standardize`, `ZCA`, `PCA`, `Copula` and `ARWhitening`. Nothing changes the data unless you ask for it. A check of the data reports how many rows reach the estimator.
 
-### Fixed
+### Data with a known answer
 
-- A grid over `Model(input_scaling=...)` or `Training(shift_windows=...)` now
-  runs every configuration as a separate call with its settings would. `run()`
-  worked out how the encoders scale each stream, and whether the rows are cut
-  once or by each task, from the base settings before the grid applied. Every
-  configuration of such a grid therefore used the base value without a warning.
-  In `mode='sweep'`, the conditional modes and `block_mi`, a grid over
-  `input_scaling` gave the result of `'auto'` for `'none'` too, although
-  separate calls differ. A grid over `shift_windows` from a base that does not
-  shift left the rows unshifted, in `run()` and in the named quantities that
-  thin their rows by a stride. Both settings now join the processor parameters
-  as settings that change the preparation of a call
-  (`defaults.PREPARATION_SETTINGS`), so a grid over one of them prepares the
-  data once per value. The checks and messages that run once per call read
-  every configuration of the grid: the count of held-out rows in the data
-  check, the advice for a small dataset, the check that a sequential encoder
-  has a time axis, a `hidden_dim` list that overrides `n_layers`, and the notes
-  on the loss of decoders and variational encoders.
-  `tests/test_grid_contract.py` checks, for every setting that a grid accepts,
-  that a configuration gives the same estimate, epoch and diagnosis in a grid
-  as alone.
+`nmi.generators` makes synthetic data with an exactly known MI or lag, so that you can check an analysis before you trust it on a recording. `LatentGaussian` gives the exact value of $I(A;B \mid C)$ for any choice of processes and time offsets, so every temporal quantity has a number to check against.
 
-- `estimator='smile'` is again the estimator of Song and Ermon (2020). Since
-  March 2026 the library had also clipped the scores of the paired samples and
-  had trained the Jensen-Shannon term on the clipped scores. The estimate could
-  then not exceed twice the clip (10 nats at the default clip of 5). It also fell
-  below the true value once many paired scores exceeded the clip. Now the clip
-  applies only to the scores of the unpaired samples in the normalising term,
-  while the Jensen-Shannon term trains on the raw scores.
-  `test_smile_clips_only_the_unpaired_scores` checks both. USING, PARAMETERS,
-  MESSAGES and THEORY describe this form.
+### Requirements
 
-- `mode='dimensionality'` has eight fixes that came from checking its docs
-  against the code. `tests/test_dimensionality.py` and `tests/test_best_epoch.py`
-  check each one.
-  - Each split now stops its grid once its own dimension is confirmed, and only
-    the splits whose curve stayed short of the threshold get the extension.
-    Before, every split kept fitting until the last split had confirmed, and the
-    extension refitted every split. Those fits could raise the plateau of a split
-    that had already confirmed its dimension and move that dimension. The fits of
-    a split are now those of a call with that split alone.
-  - `details['stopped_early']` is now set after the extension. It says whether
-    the grid of any split stopped before its last value.
-  - The call warns when the values that follow a reported dimension do not
-    confirm it. Either the best restart at one of the next `confirm_steps` − 1
-    values falls below the threshold again, or the grid ends first.
-  - The `held_out_gap` check compares the median held-out MI of the reference
-    networks with their median training MI. It compared the median held-out MI
-    with the plateau (a maximum), so it warned too readily.
-  - The ceiling check uses the log of the held-out rows in one evaluation block,
-    as the trainer does. With more held-out rows than `max_eval_samples`, it used
-    the log of all of them and warned too rarely.
-  - `split_method='random'` no longer draws the same division of the channels
-    twice. With few channels, the mode runs each possible division once and says
-    so.
-  - A refit can no longer make the reference smaller. The reference is fitted
-    again at 4 times its participation ratio when twice the ratio reaches 75% of
-    its size, so the new reference is at least 1.5 times as large.
-  - With `peak_fraction` below 1, the participation ratios come from the network
-    that gives the reported estimate rather than from the network at
-    `best_epoch`. This holds in every mode.
+NeuralMI needs Python 3.11 or later and torch 2.4 or later. The test suite runs on Python 3.11 and 3.12. One more run of the suite uses every dependency at its lowest allowed version. The extras `viz`, `vision`, `tutorials`, `docs` and `test` install optional packages ([README.md](README.md#installation)).
 
-- The ceiling warning now judges the value that the run reports, after the
-  trainer sets a negative reading to 0 and at the epoch that `peak_fraction`
-  reads, so it no longer quotes a value that the run does not report. Each side
-  has its own message. A held-out value near its ceiling may understate the
-  information. Its message says how to raise that ceiling, with a larger
-  `max_eval_samples` when the split holds more held-out rows than one evaluation
-  scores and with more held-out rows otherwise. An estimate near the training-side
-  ceiling while the held-out value is not may overstate the information,
-  because a network can read its training rows that close by memorising them.
-  That message no longer says that the true MI may be higher.
-  `train_saturation` is now the reported estimate over its ceiling. The warning
-  about a held-out curve that does not rise above its noise ends with the
-  estimate and the held-out value of the network read, and comes after the
-  estimate is set.
-- Nothing scaled or whitened data before the networks, and estimates depended
-  on units: a pair could read close to its true value at unit scale and close
-  to 0 far from it. On smooth, finely sampled
-  signals the conditioning term of `mi_rate` is several nats and the rate a
-  small residual of it. `Preprocessing(channel=..., time=...)`, opt-in and
-  recorded in `result.params`, transforms each continuous stream before rows
-  are built from it, fitted on X, Y and W apart. The channel transforms
-  (`'zscore'`, `'zca'`, `'pca'`, `'copula'`) are invertible and leave every
-  quantity unchanged, and `PCA(n_components=k)` below the channel count warns.
-  `time='ar'` filters each channel by its own autoregressive fit (order by AIC
-  up to 10 log10(T), length kept), which leaves the rate quantities unchanged
-  and warns for any other. Spike-time and categorical streams take neither and
-  say so, rows passed in take the channel transform only, and a transform of
-  your own (`nmi.preprocessing.Transform`) warns that it cannot be checked.
-  `preprocessing.prepare` is the one step every path takes, and
-  `utils._whiten` and `ksg.prepare` use the same transforms. Every call also
-  checks its streams first and changes nothing: it warns about non-finite or
-  constant channels and channels more than ten times from unit scale (unless
-  the encoders scale their own inputs), reports each stream's scales and, for a
-  rate quantity, how much of each channel's variance its own past predicts,
-  and reports how many rows reach the estimator, how many are held out and
-  their scale. It reads large streams in stretches of 100,000 rows.
+### Known limits
 
-- Binned spikes were divided by the bin width by default, so one spike became
-  100 in 10 ms bins and 1,000 in 1 ms bins, and on the library's spike
-  generator the estimate was 0 at both widths. `normalize_bins` now defaults
-  to False, so rates are opt-in like every other change to the data.
-  The encoders' input scaling (`Model(input_scaling='auto')`, the default)
-  removes the units of the rows they receive, with statistics the trainer fits
-  from the training rows before the first epoch. They are saved with the
-  network and applied by `extract_embeddings`. With it a pair reads the same
-  value at unit scale, ×1e3 and ×1e-3, where it read 0 at both ends.
-
-- `Model(custom_critic=obj)` trained the one object it was given in every task:
-  with `n_workers=1` each repeat continued the previous one's training, the
-  caller's object was trained in place, results depended on `n_workers`, and a
-  difference quantity failed with a shape error because every term shared a
-  critic sized for one of them. `custom_critic` now takes a class or function,
-  which `build_critic` calls in each task, under that task's seed, with the
-  input sizes and architecture settings it names, as `custom_embedding_cls`
-  works, so every repeat and every term trains a critic of its own. An object
-  is refused with a message showing the new form, and the recipe is saved with
-  the network.
-
-- `Trainer.train` declared defaults of its own (patience 10, `shift_time` and
-  `shift_windows` False, units nats, `verbose` True) against the schema's
-  (1000, True, True, bits, False), fallbacks named a kernel size of 7 and
-  dropout 0.3 that never applied, and the encoder and decoder classes declared
-  values of their own. The settings saved with a network for
-  `extract_embeddings` lacked `bias`, `cnn_pooling`, the Y-side settings, the
-  head sizes, the difference-term settings and the processor parameters, so
-  such a network could not be rebuilt as it was trained. Below the signatures
-  of `run()` and the named quantities, every default now comes from the schema
-  (`defaults.default_of`, `defaults.setting`), and a test fails on a default
-  written a second time. The settings `build_critic` reads and those
-  `save_network` saves are one list (`utils.ARCHITECTURE_KEYS`).
-
-- `shift_windows` reached `block_mi`, which windows through a processor, but
-  never the quantities built by time offsets on the same data, and a window
-  shift moved windows by up to a whole window even when they started one
-  sample apart. A shift now applies wherever rows thin a series, their starts
-  more than one sample apart, and moves them by less than one step: a window
-  shift is drawn within one step, so windows that start one sample apart never
-  move, and the rows a `stride` above one thins in the quantities built by time
-  offsets (the named ones, transfer entropy, `offset_quantity`) are built at
-  every step, of which each epoch keeps one in every `stride` from a phase
-  drawn afresh. The split's leak check counts the extra step a shifting row
-  reaches, which it did not count for a window shift, and an explicit
-  `shift_windows=True` on rows one step apart says why it has no effect.
-
-- `mi_rate` defaulted `half_width` to 20 samples, although both windows change
-  the answer: in the easy regime of the accuracy test `half_width=20` spread
-  several times wider around the exact value than `half_width=5`. Window
-  parameters were not validated as `stride` is: `mi_rate(h=-1)` ran as `h=0`,
-  `k=0` and `history_window=0` built arrays without columns, and other values
-  failed inside torch. `half_width` is now required, and every window parameter
-  (`k`, `future_k`, `h`, `half_width`, `history_window`, and
-  `mode='transfer'`'s `history_window` and `prediction_horizon`) must be a whole
-  number of steps, at least 1, or at least 0 for a conditioning history. At
-  `h=0` or `k=0` there is nothing to condition on, and the call warns and names
-  what it computes with one network: `instantaneous_mi` for
-  `instantaneous_exchange` and `directed_information_rate`, and I(X_{-L..L};
-  Y_0) for `mi_rate`, which is `instantaneous_mi` at `half_width=0`.
-
-- Six hand-written builders of the named quantities' rows did what
-  `build_offset_arrays` does, and `processing=` reached the named quantities
-  four ways. With overlapping windows (`window_size=10`, `step_size=2`)
-  `mi_rate` put 8 of the 10 samples of Y_0 into its own conditioning set. On 10
-  ms spike windows `instantaneous_exchange(k=0)` kept silent windows (5,992
-  rows) and `instantaneous_mi` dropped them (51 rows), although both compute
-  I(X_0; Y_0). At `k=0`, `instantaneous_exchange` and
-  `directed_information_rate` ignored `stride`. Every named quantity defined by
-  time offsets now builds its rows from its spec through `build_offset_arrays`,
-  which also gives the rows' geometry, and transfer entropy builds its
-  histories from its own spec. `processing=` reaches all of them through one
-  path that puts every stream on one grid of rows one step wide that tile
-  time, and a grid whose rows are wider or overlap is refused.
-  `instantaneous_mi` builds the same rows as the `k=0` forms, takes a
-  `stride`, and refuses rows already windowed, which go to `nmi.run()`.
-  `nmi.offset_quantity(data, spec)` runs a spec with no function of its own the
-  way the named quantities run, so its rows carry their geometry, which arrays
-  passed to `nmi.run()` by hand do not.
-
-- The hybrid critic's head, the concat critic's network and the pretrained
-  backbone's head were built with spectral normalisation on and ignored
-  `dropout`, `norm_layer` and `bias`. The branched head of a difference term
-  followed spectral normalisation and dropout only over MLP branches and never
-  `norm_layer`. TCN blocks used dropout 0.2 and the transformer PyTorch's 0.1,
-  which `Model(dropout=...)` never reached, and nothing warned. Each built-in
-  encoder now declares the Model settings it reads, `build_critic` passes it
-  exactly those, a custom encoder gets every setting its `__init__` names, and
-  every MLP built around the encoders reads `use_spectral_norm`, `dropout`,
-  `norm_layer` and `bias`. `dropout` reaches TCN, the transformer and stacked
-  GRU and LSTM layers. A setting that no network of the call reads warns,
-  including the encoder settings under `critic_type='concat'`, which builds no
-  encoder. `CNN1D` takes `cnn_pooling` under that name. The concat critic's
-  network is sized from the flattened inputs, which a channel-style
-  `embedding_model` broke. Spectral normalisation stays on by default.
-
-- The small-sample check counted rows in all and fired below 200. `block_mi`
-  with 20-sample windows on 20,000 samples built 1,000 windows with 99
-  held-out rows, read well under half the exact value, and warned only that
-  the curve was still rising. The held-out count is now computed in one place,
-  `trainer.held_out_rows`, which both splits use. The blocked split used to
-  round it down for round counts, holding out 29 of 300 rows at
-  `train_fraction=0.9`, while the random split held out 30. A call whose
-  held-out rows are fewer than one training batch now says so, in the data
-  check's line on the rows: the held-out curve chooses the epoch the estimate
-  is read at, its rows are each other's negatives, and on so few rows its noise
-  is large and its ceiling lies below that of a training batch. It counts the caller's own `test_indices` when
-  given, and does not apply to a nonparametric estimator. Every warning about
-  the held-out curve then names the count.
-
-- A held-out curve was `'not resolved'` only when its top stood less than 8
-  times its epoch-to-epoch noise above zero. Every epoch scores the same
-  held-out rows, so their sampling error moves the whole curve together and
-  never shows in that noise, and a network that learned nothing could sit flat
-  a little above zero and pass: a value just above zero on 14 held-out rows
-  was read as resolved, with a warning that blamed a top reached too fast. A top must now
-  also stand 3 standard errors of its held-out rows above zero
-  (`epochs.stands_above_zero`), the line that decides how the terms of a
-  combined quantity enter it, so the diagnosis, the trainer's warnings and the
-  combination read one line. The fuzzy-start check leaves out a training-side value at or below
-  zero, whose standard error from a single block is 0 and made any shift count.
-
-- Whether rows are in time order was decided in six places from different
-  signals, and rows built by offset (active information storage, predictive
-  and cross-predictive information, `mi_rate`, instantaneous exchange, the
-  directed information rate) triggered none of them. Their blocked split never
-  checked for shared samples, a random split of them did not warn, a block
-  shuffle moved them one row at a time, and `rigorous=True` cut them into
-  chunks in a random order, so each chunk's blocked split was random over rows
-  that share almost all their samples. Whatever builds rows now records their
-  geometry once (`neural_mi/data/rows.py`): `row_step`, the distance between
-  the starts of consecutive rows, and `row_span`, the stretch one row covers.
-  The processors record their windows, the named quantities the rows they
-  slice (built on the grid's own windows under `processing=`), and transfer
-  entropy its histories, whose span now includes the predicted step. The
-  blocked split's leak check, a new warning for a random split of rows that
-  share samples, the split `mode='dimensionality'` shares across its fits, the
-  rigorous chunks and the block shuffle's block length read that record. The
-  two rigorous paths cut their chunks with one chunker, and the scalar path
-  now warns about chunks too small to fill an evaluation batch as the other
-  did. `Rigorous(temporal_chunking=False)` on a recording each chunk windows for
-  itself, which cannot be permuted, now raises instead of cutting each chunk
-  as the range between two windows drawn at random. `runs` reports `row_step` and `row_span` in place of
-  `leak_check_step` and `leak_check_window_size`, and the schema no longer
-  lists a `temporal_chunking` for conditional MI, transfer entropy and
-  interaction information, which no config could set.
-
-- A quantity combined from separately trained networks (conditional MI,
-  transfer entropy and the quantities built on them, such as `mi_rate`, and
-  interaction information) read each term at its reported value, which is 0
-  when the network's training-side value came out negative. When the
-  conditioning term of `mi_rate` read negative on its training rows while its
-  held-out value stood clearly above zero, the result was the joint term
-  alone, many times the true value, with an amplification factor of 1 and no
-  warning about the combination. One helper, `sweep.combine_terms`, now combines the terms of
-  every such quantity, repeat by repeat, by one rule. A network whose
-  training-side value is negative while its held-out value stands clearly above
-  zero (by more than 3 standard errors, `epochs.stands_above_zero`) has two
-  readings that contradict each other, so its term has no value and neither has
-  its repeat: the repeat is NaN in `runs`, the new `failed_term` column names
-  the term, the new `n_failed` column of `dataframe` counts it, and one
-  `CombinationWarning` says which terms failed in how many repeats. A network
-  that learned nothing distinguishable from zero enters as 0, which is the value
-  of a term that is zero, and a second `CombinationWarning` names it, since a
-  term that its network missed reads the same and nothing else would show it.
-  The trainer draws the same line when it warns about a negative training-side
-  value, and a reading within noise of zero now says the network learned
-  nothing instead of blaming too few epochs. The warning quotes the held-out
-  value of the network read, where it quoted the maximum of the held-out curve
-  as though that were the value at the epoch read. A rung of a rigorous ladder whose
-  term failed is NaN and left out of the fit like one that produced nothing.
-  `result.summary()` now gives the number of repeats its spread uses.
-
-- The count that ends a notebook cell ("... was raised 3 times in this cell
-  and shown once") named IPython's own file in the environment's
-  site-packages, since no line of the cell is running when the cell ends. A
-  count now names the line the first warning of its kind named, in a cell, a
-  call or a `grouped_warnings()` block alike.
-- The held-out curve was smoothed with its ends mirrored, so the first epoch
-  took the median of the epochs after it. On a curve that rises within one or
-  two epochs and then falls, epoch 0 became the start of the top and its
-  undertrained network was read. In tutorial 03 this read the joint network
-  of conditional transfer entropy at epoch 0 and turned its repeats strongly
-  negative against a small positive exact value. The curve is now held at its
-  end values beyond its ends, and those repeats scatter around the exact value.
-- A repeat of a difference quantity (conditional MI, transfer entropy and the
-  reverse direction) or of a rigorous fit that came out negative was reported as
-  0 and then left out of `mi_mean` and `mi_std` as a repeat that produced
-  nothing. Averaging only the positive repeats of a small difference read high.
-  In tutorial 03, transfer entropy reported its one positive repeat with no
-  spread while the mean of its repeats was negative. Such a row now averages every repeat's measured value, reports
-  the mean as 0 when it is negative and keeps it as `mi_raw_mean`, and `mi_std`
-  is the spread of every repeat. The rungs of a difference's rigorous ladder
-  carry their signed measured value too, so the fit no longer drops the
-  negative ones. A single network's repeat reported as 0, which learned nothing
-  that generalises, is still left out and counted in `n_zero`. The permutation
-  test summarises each trial with the same function as the observed row.
-- `estimator='ksg'` in conditional MI and interaction information with
-  windowing through `Processing`: KSG used to look for the joint term's
-  conditioning set in data it does not see on that path. It now reads it as the
-  second part of the joint term's pair.
-- The documentation of the block-MI offset and of `mi_rate`'s two windows. The
-  offset $b$ of $I_w = \bar{I}w + b$ is $E_X + E_Y - E_{XY}$ in excess
-  entropies and takes either sign. The docs gave it as positive, so that
-  dividing a windowed value by its length would always read high. A narrow
-  window on X reads low in every case, and a short history on Y reads high or
-  low. The docs said the two windows bias in opposite directions, a short
-  history always high. THEORY.md derives both, with a case of each sign. The
-  advice to sweep one window past its knee and then the other stands.
-- tqdm's "IProgress not found" warning, which a notebook without ipywidgets
-  raises when the library is imported, is silenced as intended. The filter
-  named `UserWarning`, and tqdm raises its own `TqdmWarning`.
-- Worker processes (`n_workers` above 1) each get an equal share of the CPU
-  threads, `os.cpu_count() // n_workers` and at least one. Each worker used to
-  start PyTorch's full thread pool, so the workers together ran several threads
-  per core, and small networks trained more slowly than with one thread per
-  worker. A count set through `OMP_NUM_THREADS` is kept, and every worker sets
-  its count explicitly, since PyTorch's own reading of `OMP_NUM_THREADS`
-  differs between platforms. All
-  pools now open through one helper, `neural_mi.parallel.worker_pool`.
-- `Model(n_layers=0)` builds a linear MLP, the input mapped straight to the
-  embedding, as the parameter's minimum of 0 implies. It used to build one
-  hidden layer anyway. The other encoders, which cannot have zero layers,
-  refuse it with a message naming the encoder instead of crashing (CNN),
-  failing inside torch (GRU, LSTM) or building no layers (transformer).
-- The reported value comes from the network at `best_epoch`. The epoch was the
-  peak of the held-out curve smoothed after training, but the network evaluated
-  was the one saved during training at the last epoch where the running
-  smoothed curve, which cannot see later epochs, still improved. The two
-  differed by an epoch or more on most noisy curves, and on a curve that falls
-  after its peak the later network had already started to overfit. The trainer
-  now keeps copies of the network for the epochs that can still turn out to be
-  the peak and evaluates the one at `best_epoch`. `peak_fraction < 1` likewise
-  evaluates the first epoch whose smoothed held-out MI reaches that fraction of
-  the peak, and an epoch whose held-out value is NaN is never chosen.
-- Every epoch evaluates the same held-out rows. When the held-out set was larger
-  than `max_eval_samples`, each epoch drew a fresh random subset of it, so the
-  held-out curve that picks the epoch carried the noise of changing rows, and
-  settings that drew other random numbers first (such as `train_subset_size`)
-  changed which rows were drawn. The rows are now drawn once, right after the
-  split, from the run's own generator: one contiguous stretch per held-out block
-  for a blocked split, random rows for a random split.
-- Evaluation subsets on the training side (`train_subset_size`, `eval_train`)
-  follow the split like the held-out rows: one contiguous stretch per training
-  segment for a blocked split, random rows for a random split. Under a blocked
-  split of non-temporal data they used to be random rows.
-- The terms of a difference quantity (`mode='conditional'`, `'transfer'`,
-  `'interaction'`, `rigorous=True` on them, their permutation trials, and the
-  named quantities built on them) split and evaluate the same rows whether or
-  not a seed is passed. Without a seed, each term used to draw its own split
-  and evaluation rows, so the difference compared two different training sets.
-  A call without a seed now draws one from NumPy's global state and records it
-  in `Results.params['random_seed']`, and the trainer draws its split and
-  evaluation rows from a generator of its own seeded per task, so other random
-  draws cannot desynchronise the terms.
-
-- The terms of a difference built their rows each from the streams it read, and
-  read the same rows only where those streams agreed. With spike times in
-  `mode='conditional'` or `'interaction'`, each term started its grid at the
-  first spike of its own streams and dropped the windows where one of them was
-  silent. A W that started 40 s after X gave the joint term rows from 0 s and
-  the conditioning term rows from 40 s, and the default call read a clearly
-  positive conditional MI where the truth is 0. Under
-  `Conditional(align='dual_branch')` (since removed) with `shift_windows`, a W
-  with a window or step of its own was cut on a grid of its own and the
-  conditioning term cut Y on that grid: the call crashed where W gave fewer
-  rows than X and read far below the true value otherwise. Spike X and Y with a
-  continuous or categorical W crashed under the default `shift_time` with an
-  `UnboundLocalError`. With a step longer than the window, X and Y were
-  shifted by different amounts on some epochs. Inside a task Y could lose the settings it took from X, interaction
-  information read W with X's settings, and the bursty-neuron exclusion was
-  fitted per term, so the terms could exclude different neurons of W.
-  `run()` now builds one row plan per call and processor configuration
-  (`neural_mi.data.plan.RowPlan`) over every stream any term reads: the grid
-  from the latest start to the earliest end, one window and one step, each
-  stream's settings resolved once from the schema, the windows kept where every
-  stream is valid, and the fits made per stream. Every term selects its streams
-  from the plan and every task builds its rows from it, so the terms read the
-  same rows by construction. The rigorous ladder cuts the plan into the plans of
-  its chunks, and a permutation trial moves X inside the plan without moving its
-  grid. Each task also reports which rows it read
-  (`data.rows.row_identity`), and `sweep.combine_terms` refuses a repeat whose
-  terms read different rows. On the example above both terms read the same
-  rows from 40 s. A stream that asks for a
-  window or a step other than the grid's is refused, with a pointer to
-  `nmi.offset_quantity` for a stream placed at offsets of its own. A pair under
-  `rigorous=True` and shifting, which was refused, runs, each chunk a plan of
-  its own.
-
-- Window shifting is one mechanism. Each epoch draws one offset within one
-  step, and every stream's windows start that much later: the rows stay the
-  same rows, so the split, the evaluation rows and the shifts are the same in
-  every term. The grid leaves one step at its end for the shift. On a grid in
-  time (spike streams, irregular clocks, clocks that start apart) a row whose
-  moved window fails a stream's rule keeps its unmoved windows for that epoch,
-  so training never sees a silent window the estimate leaves out. Before,
-  spike streams were shifted by up to one window with the windows kept per
-  epoch, and regular streams within one step with a shift clamped per stream.
-  `shift_windows` now reaches every mode that windows raw streams.
-
-- The processor settings' defaults lived in `handler.py` and the dataset
-  classes. They are in the schema (`defaults.PROCESSOR_DEFAULTS`), which every
-  stream's settings are resolved from, and PARAMETERS.md is checked against it.
-  `drop_empty_windows=True` stays the default and is documented as the one
-  default that changes the data, since in spike times silence looks the same as
-  no recording. On the rows the quantities defined by time offsets build, which
-  keep every window, setting it warns that it has no effect.
-
-- A rigorous fit (`mode='rigorous'`, `rigorous=True`) used every rung that
-  produced a value, including rungs whose held-out curves never rose above their
-  own noise. Those rungs read noise, noise hides curvature, and none of the
-  checks behind `is_reliable` asked whether a rung had learned anything. In
-  tutorial 02 at its starved size the ladder's deep chunks were too small for
-  their networks, the extrapolated value sat far below both the single run and
-  the exact value, and `is_reliable` was `True`. A rung whose held-out curve does
-  not resolve is now left out of the fit like one that produced nothing, a
-  warning gives the count at each $\gamma$, and the new `unresolved_rungs`
-  column of `runs` counts them. A rung of a difference is left out when its
-  joint term does not resolve, since a smaller term can read nothing because it
-  is zero. A $\gamma$ that loses half or more of its rungs to either cause now
-  drops out of the fit with the rest of them, which would be the networks that
-  happened to learn. Kept, those rungs tilt the line: on a sample a little
-  larger than the starved one, a fit that kept them read below the exact value
-  by more than its interval and was called reliable. `min_gamma_points` then
-  decides whether enough values of $\gamma$ remain, and `result.summary()` gives
-  both counts when too few do. A ladder with no value of $\gamma$ left reports
-  an unreliable NaN, or an unreliable 0 when every rung produced nothing.
-
-- The warning for a random split of rows that share samples said that the
-  held-out curve follows the training rows and the value read is high, and
-  tutorial 04 measured that on windows one sample apart. That measurement came
-  from window shifting, which moved windows one sample apart by up to a whole
-  window each epoch until it moved them only within one step (the entry above
-  on `shift_windows` and `block_mi`), so that training windows landed on the
-  held-out ones.
-  On the same windows a random split now reads like a blocked one with the
-  default MLP, which takes a window one sample over for a different input. It
-  reads far above the exact value with a recurrent encoder or a CNN that
-  averages over positions, which take that window for a copy. The warning and
-  `MESSAGES.md` now say which encoders it concerns, and tutorial 04 section 7
-  measures both.
-
-- The warning that fewer rows are held out than one training batch fired on
-  every dataset smaller than ten batches at the defaults, whatever the held-out
-  curve then showed, including where the estimate landed near the exact value.
-  The data check's line on the rows now says so instead, and every warning
-  about the held-out curve still names the count when it is small.
-
-- The count of repeated warnings missed exact repeats. Python shows a warning
-  once per line and text unless a filter says otherwise, so a message that
-  repeated exactly never reached the count, and a notebook cell reported a few
-  raises where it had dozens. A call now lets every raise through to be
-  counted, by a filter of the lowest priority that the caller's own filters
-  still come before. Two messages whose first sentence is the same, such as a
-  curve warning with and without its note on the held-out rows, are one kind
-  with one count line, where the cell used to end with two lines quoting the
-  same words.
-
-- The tutorials printed many kinds of warning their text did not read. Each
-  one now says which warnings its runs print and why: tutorial 02's starved
-  points, tutorial 03's small differences, tutorial 04's random split and
-  bridged windows, and tutorial 05's small evaluation and smallest populations.
-  Tutorial 02's smallest samples train with a batch that shrinks with the
-  sample, as tutorial 05's do, so that an epoch is more than one step.
-  Tutorial 03 trains at a learning rate below the default. At the default its
-  networks reached their top within the first few epochs, too early for the
-  library to place it, and the library warned and advised a lower rate. At the
-  lower rate those warnings are gone and the estimates read as before.
-  Its window sweep in section 3 keeps the default rate. A wider window leaves
-  fewer rows and so fewer steps per epoch. At the lower rate the networks of
-  the widest windows were still learning when training ended.
-
-- The epoch rule measured a held-out curve's noise over the whole curve. Past
-  its top a curve falls as the network fits its training rows, and it grows
-  noisier as it falls. The longer training ran past the top, the larger the
-  noise, the lower the level the top had to reach and the earlier the epoch
-  read. With stopping off, runs without window shifting read lower at every
-  longer budget, and `mi_rate` on a smooth process read its first epoch, far
-  below the exact value, where a 50-epoch run read most of it. The noise is now
-  measured near the top: on the raw curve up to its smoothed top and the
-  epochs the smoothing reads past it, a span the smoothing settings set and no
-  constant of its own. A run reads the same epoch however long it trains past
-  its top. Runs that stop by patience read differently too, since the epochs
-  of their fall had entered the noise as well: on curves with known answers
-  they read closer to the exact value on average.
-
-- KSG breaks ties with noise drawn for each variable apart. On values that tie,
-  such as a spike window's empty slots or a count, a variable and an exact copy
-  of it then stop looking alike, and a conditional estimate given that copy
-  read away from zero where the truth was 0, with nothing to say so. A column
-  whose values mostly tie now warns, and the message names the variable and the
-  column. The estimator itself is unchanged: ties broken alike in every
-  variable would keep a copy a copy, but would make unrelated variables that
-  tie in the same rows look dependent.
-
-- The part of the data check that reads the rows ran only where `run()` cut
-  them itself. Under `shift_windows`, the default, the tasks of `estimate`,
-  `sweep`, `rigorous` and `lag` calls cut and move their own rows, so the check
-  never reported their scale, and spike-time or categorical rows far from unit
-  scale did not warn. It now reads the rows at offset 0 on that path too.
-
-- With `Model(custom_critic=...)` the warning about settings that have no
-  effect listed `use_variational` and `beta`, while the trainer applied both:
-  its loss is the KL term the critic returns minus `beta` times the MI term.
-  `use_decoder=True` built decoders at the library's embedding sizes and failed
-  on the critic's own, as it did with `critic_type='concat'`, which embeds
-  neither side. The warning now leaves the two variational settings out. A
-  decoder is now built at the size of the embeddings the critic gives: the
-  separable and hybrid critics through their encoders, a custom critic through a
-  `get_training_embeddings` of its own, which the library then reads wherever it
-  reads a critic's embeddings. A critic that gives none, concat included,
-  refuses `use_decoder` with one message. The data check also took
-  a set `input_scaling` to scale the rows when a recipe that does not name it
-  never received it, and stayed silent about rows far from unit scale.
-
-- The transformer decoder (`use_decoder=True` with
-  `embedding_model='transformer'`) built its layers with PyTorch's own dropout
-  of 0.1, whatever `Model(dropout)` said. It now reads the setting, as the
-  transformer encoder does.
-
-- The blocked split's leak check lets a training row reach one step further
-  when window shifting can move it. It decided that by comparing the rows' step
-  with 1 in the rows' own unit, so rows counted in seconds, with a
-  `sample_rate`, a clock or spike times, never got the margin, and a gap short
-  of a shifting row's reach did not warn. Each shifter now says whether it can
-  move its rows. On a grid in time it always can, since rows one sample apart
-  move there by part of a sample, and `USING.md` and `PARAMETERS.md` now say so.
-
-- `result.plot()` of a rigorous result drew its mean per $\gamma$ from every
-  rung that produced a value, including rungs whose held-out curves did not
-  resolve and values of $\gamma$ the fit dropped, so the line it drew was not
-  the one the fit read. It now averages the rungs the fit used, by the fit's
-  own rule, and still shows every rung as a point.
-
-- The count line of a repeated warning names the warning by its first
-  sentence. The InfoNCE ceiling warning and the spike processor's burst warning
-  wrote "vs.", whose period ended that sentence early, so their count lines
-  stopped at "vs". Both now say "against".
-
-- The rigorous ladder's warning about chunks too small to fill one evaluation
-  batch drew its line at `batch_size / (1 - train_fraction)`, which floating
-  point rounded up a row further, and a few rows above the line the call's own
-  held-out check draws (`trainer.held_out_rows`). It now draws that same line
-  (`trainer.rows_to_fill_a_batch`): at the defaults a chunk of 1,271 rows holds
-  out one full batch.
-
-- Text that still named what this release removed or changed: an info line of
-  `SubsetView` named `shift_time`, the examples in `run()`'s docstring cut
-  training at 50 epochs, `USING.md` said that a call with few held-out rows
-  warns, and the paper said the epoch is read at the curve's peak. `PARAMETERS.md`
-  now says that the named schedulers are sized on `n_epochs`, the cap, which a
-  run that stops by `patience` does not reach, and that
-  `pytorch_predefined=None` reads `'resnet18'`.
-
-- Y and W read with X's processor and parameters when they name none, as
-  `Processing` says, but the rule was written out in seven places and held in
-  only some of them. Under `shift_windows`, the default, every task gave a Y
-  without parameters of its own an empty dict, so it lost X's `sample_rate` and
-  any spike or categorical setting: a recording at 1,000 Hz given only
-  `x_params` trained on a handful of rows. The lag scan read Y's units the same
-  way, and a processor grid gave a W with a processor of its own the grid's
-  values without X's other parameters. One function,
-  `defaults.stream_processing`, now states the rule. `run()` applies it to Y and
-  W once for the whole call, and every other place that resolves a stream's
-  processor (`create_dataset`, the named quantities, the row plan, a task's grid
-  values, the lag scan) calls it.
-
-- Whether a critic gives an embedding of each side was decided by comparing
-  `critic_type` with `'concat'` in ten places, which reacted four ways. Under
-  the concat critic, Y's own encoder settings and `shared_encoder` were
-  refused while X's were ignored with a warning. Its returned embeddings were
-  its flattened inputs, its results carried participation ratios of those
-  inputs, and rotated embeddings warned only once training had ended. Each
-  critic now declares it (`embeds_each_side`), a custom critic is asked
-  whether it has a `get_training_embeddings` of its own, and every check asks
-  `models.critics.embeds_each_side`. A setting the concat critic does not read
-  is named in the one warning about settings that have no effect, before any
-  work. A request that reads the embeddings (`use_decoder`,
-  `return_embeddings`, `track_embeddings`, `track_spectral_history`) is refused
-  before the network trains, and the concat critic's results carry no
-  participation ratios. The trainer tested for `embedding_net_x` and so skipped
-  the rotation of a custom critic's tracked embeddings. It now asks the same
-  question.
-
-- A grid over a setting that nothing in the call reads met three reactions:
-  `mode='sweep'` refused a grid over `embedding_dim` under the concat critic,
-  `mode='rigorous'` dropped that grid from its ladder without a word, and
-  other such grids ran identical configurations under different labels. One
-  function now says which settings nothing reads (`run._unread_settings`). The
-  settings warning asks it about the settings the caller set, and the grid
-  check asks it about each key of the grid in every configuration of the grid.
-  A grid over a setting that no configuration reads is refused before any
-  work, in every mode. `mode='estimate'` and `mode='precision'`, which train
-  one network, refuse a grid instead of running once with a warning. A grid
-  over a key the mode sets itself (`lag` in `mode='lag'`, `embedding_dim` and
-  `run_id` in `mode='dimensionality'`) is refused with one message, where
-  `mode='lag'` used to warn and drop it.
-
-- The rigorous ladder applied a grid point to its tasks' settings by a merge of
-  its own, where every other mode calls `merge_grid_values`, which also puts a
-  processor setting where the processors read it. It now calls the same
-  function.
-
-- A stream given as rows built already met four rules. A 3-D W beside windowed
-  X and Y joined their rows one for one. A 3-D Y inherited X's processor, was
-  windowed as if it were a raw series, and failed in training with a message
-  that named neither Y nor its shape. Rows built already of different counts
-  were cut to the shorter with a warning by `run()` and `create_dataset`, and
-  refused by the row plan and the data check. A stream given as rows built
-  already now inherits no processor (`defaults.stream_processing`), whichever
-  stream it is. It cannot share a call with a windowed stream, since it has no
-  time axis to align windows against (`data.plan.refuse_mixed_streams`, called
-  by `run()`, `create_dataset` and the row plan). Rows built already whose
-  counts differ are refused everywhere with one message
-  (`data.plan.rows_line_up`). `create_dataset` builds the rows of every stream
-  on one grid when some of them need building. Transfer entropy refuses rows
-  built already on every route, as it did without `processing=`.
-
-- A grid over a processor setting (`window_size`, `step_size`, `bin_size`, ...)
-  ran two ways. `mode='sweep'` and `mode='lag'` windowed inside each task, and
-  a sweep's call then never ran the data check, so it never reported its rows
-  or warned that they were few. Every other mode ran one call per setting,
-  each with the whole check. Every mode now runs a processor grid one call per
-  setting (`run._run_processor_grid`), and each call checks its own rows. A
-  sweep without a grid is refused with the other grid checks, before any work.
-
-- Transfer entropy never ran the part of the data check that reads the rows,
-  on any route: `run(mode='transfer')` on series or with `processing=`, and
-  `nmi.transfer_entropy`. A call on too few rows said nothing about it. The
-  check now counts the histories every term trains on and reads the scale of
-  the series they are cut from.
-
-- What a mode accepts was spread over tables of mode names in `run.py`
-  (`_MODES`, `_MODE_CONFIG_CLASSES`, `_PERMUTABLE_MODES`, `_BRANCHED_MODES`,
-  `_ROWS_DIFFER`), the dispatch in `produce()`, the defaults
-  `mode='dimensionality'` set inside its own module, and 124 comparisons of
-  `mode` with a mode's name. Each mode is now declared once, in `MODES`
-  (`neural_mi/analysis/modes.py`): its producer, its config class, the axis it
-  adds, its row of USING.md's table of what each mode accepts, each request it
-  refuses with the reason, the streams it reads and the settings it sets
-  itself. It also holds the mode's settings with their types and defaults,
-  which `defaults.MODE_KWARGS_SCHEMA` held, and names the function that
-  prepares the mode's own settings for its producer, the checks of its settings,
-  the analysis its terms run, and its figure, summary lines and overlay in
-  `compare()`. `run()`, the checks, the producers and the results read the
-  declaration, and no comparison with a mode's name remains. The fit settings of
-  a rigorous ladder, which the schema wrote out four times and
-  `_scalar_rigorous_kwargs` repeated in part, are written once. A
-  request a mode cannot serve is refused before any work in every mode, where a
-  permutation null under `mode='dimensionality'`, or under `mode='pairwise'`
-  without `y_data`, used to warn once the call had run. The defaults of
-  `mode='dimensionality'` (the hybrid critic, layer normalisation for it, 500
-  epochs, a patience of 50, a shared encoder without Y and whitening by standard
-  deviation) are applied where every other setting is resolved. An unknown mode
-  is refused before anything else. `tests/test_mode_registry.py` checks
-  USING.md's table and `run()`'s signature against the declarations.
-
-- `norm_layer='auto'` was resolved by one line in each of two builders, and the
-  small-sample warning read it a third way that named `mode='dimensionality'`.
-  `defaults.norm_layer_of` now resolves it for all three, and the warning no
-  longer suggests layer normalisation where the mode already applies it.
-
-- A continuous or categorical stream reported its extent as ending at its last
-  sample, where that sample's period begins. `create_dataset` and the row
-  plan's grid route lay their windows on that extent, so they never cut a
-  window of one sample on the last sample: `processing=` gave transfer entropy
-  one history fewer than the raw series. They also kept windows that ran past
-  the last sample when `min_coverage_fraction` allowed it, and filled the
-  missing part from the last values, while the row plan's unfold route cut only
-  windows inside the samples. The same samples gave different rows depending on
-  the route. A stream sampled on a regular clock now covers its last sample's
-  period, and its windows lie within its samples on every route
-  (`temporal._SampledStream`). `min_coverage_fraction` judges gaps inside the
-  recording.
-
-- `Results.compare()` of results over a swept key (sweep, lag, or any mode over
-  a one-key grid) failed every time: `plot_sweep_curve` labelled its curve
-  'Mean MI' and passed the caller's label to matplotlib beside it. A curve now
-  carries the label it is given, and its band takes its colour.
-
-- Seeds followed four rules. A task of a sweep or of a ladder was seeded by its
-  place in the grid. A configuration then read another number when the grid
-  around it changed. A processor grid runs one call per setting, and its
-  settings shared seeds that the other configurations of a sweep did not. A
-  difference and a pairwise call counted their repeats from the first again in
-  every configuration. A difference with `rigorous=True` seeded every rung of a
-  repeat alike. Lag seeded each lag apart without `run_id` and all lags alike
-  with it. The shifts of the windows came from the call's seed. Every repeat
-  then saw the same shifts, and the spread across repeats left out their part
-  of the training noise. KSG broke the ties of every repeat alike, from the
-  call's seed. Draws made outside a task took the next numbers of the call's
-  stream: the ladder's order of rows, a dimensionality call's channel splits
-  and held-out rows, the noise of `mode='precision'`. Every seed now comes from
-  the call's seed, the repeat (`run_id`) and the role of a network or a draw in
-  its estimate (`neural_mi/seeds.py`). A configuration reads the same number
-  alone or in a grid, in any order, and whether a setting is passed in the call
-  or as a grid value. Every configuration runs a repeat from the same seeds.
-  Each repeat draws its own. The terms of a difference share theirs and the
-  rungs of a ladder draw apart. Every number a seeded call reports changes
-  once. `tests/test_seeds.py` checks the rule.
-
-- `run()` said a seeded call reads bit-identical results at any `n_workers`.
-  Every task draws the same seeds wherever it runs. On some platforms a worker
-  process still rounds the last digits of its arithmetic differently from the
-  calling process, and CI on Linux found a `mode='dimensionality'` fit that
-  did. `run()`'s `seed` now says results agree to within float rounding, and
-  `tests/test_reproducibility.py` compares serial and parallel results to
-  within it.
-
-First public release. NeuralMI estimates mutual information from neural
-recordings through a single `nmi.run()` entry point.
-
-### The API
-
-One function, `nmi.run()`, takes typed config objects (`Model`, `Training`,
-`Split`, `Processing`, and one per mode) and returns a `Results` object carrying
-the estimate, its metadata, and `plot()`.
-
-Ten analysis modes cover one number (`estimate`), a parallelised hyperparameter
-grid (`sweep`), finite-sample bias correction by extrapolation (`rigorous`),
-temporal offsets (`lag`), spike-timing precision (`precision`), conditional MI
-(`conditional`), transfer entropy (`transfer`), interaction information
-(`interaction`), all-to-all matrices (`pairwise`), and the smallest embedding
-dimension that carries the shared information (`dimensionality`).
-
-Eleven named quantities (`active_information_storage`, `predictive_information`,
-`cross_predictive_information`, `instantaneous_mi`, `block_mi`, `mi_rate`,
-`instantaneous_exchange`, `directed_information_rate`, `transfer_entropy`,
-`conditional_transfer_entropy` and `interaction_information`) are requested by
-name and each build the offset pattern they need.
-
-### Data
-
-Continuous, spike and categorical processors take LFP, EEG, calcium,
-kinematics, raw spike times and behavioural or stimulus labels onto one
-`(n_samples, n_channels, window_size)` grid. `create_dataset` accepts a pair or
-a mapping of any number of named streams and aligns them on real time, honouring
-per-stream sample rates and time vectors.
-
-Splitting is `blocked` by default and leaves a configurable gap between the
-blocks. Overlapping windows are near copies of one another. A random split that
-places copies on both sides inflates the estimate. `random` is there for
-independent samples.
-
-### Estimators and models
-
-The estimator is InfoNCE or SMILE, selectable per run. The library builds ten
-embedding architectures (`mlp`, `cnn`, `cnn2d`, `gru`, `lstm`, `tcn`,
-`transformer`, `lru`, `deepsets` and `pretrained_backbone`) and
-three critics (`separable`, `concat` and `hybrid`). Custom critics and embedding
-classes are supported. The two sides of a critic can carry different encoders
-through the `_y` settings.
-
-### Reading a number honestly
-
-Because the estimators are variational lower bounds, the library reports what
-bounds its own answer. Every estimate carries the ceiling of the partition it
-was evaluated on. Difference quantities carry an `amplification_factor` saying
-how much component error the answer inherits. `mode='rigorous'` reports
-`is_reliable` and `mi_error` alongside the corrected estimate. Optional
-permutation testing gives a null distribution where the mode supports one. A
-quantity that cannot be negative is never reported below zero and keeps its
-measured value beside the reported one. Averages over repeats and rigorous fits
-leave out the repeats and chunks that produced nothing. A setting that would
-have no effect is named in a warning. The call refuses settings it cannot
-honour: an estimator parameter the estimator does not take, or custom split
-indices on a mode that builds its own rows.
-
-Every message the library can emit is documented by its text in
-`reference/MESSAGES.md`.
-
-### Documentation
-
-Five tutorial notebooks meant to be read in order, a generated API reference,
-and seven reference documents covering usage, every parameter, theory,
-messages, the anatomy of an estimator, the internals, and the test suite.
-
----
+- InfoNCE cannot report more than the logarithm of the number of samples on which it is evaluated. SMILE has no such ceiling, but its variance is higher. The library warns when an estimate comes near its ceiling.
+- The number of samples that an estimate needs grows roughly as $N \sim d^2/I$. Here $d$ is the number of latent dimensions that carry the shared information and $I$ is the information itself (tutorial 02).
+- A difference quantity, such as conditional MI or transfer entropy, magnifies the relative error of its components. `result.dataframe` reports the factor as `error_amplification`.
+- KSG comes out too low at large MI and in many dimensions. The Gaussian estimator comes out too low for a nonlinear relation.
 
 # Development record
 
@@ -5902,6 +4819,1143 @@ Anywhere a config is accepted, a plain `dict` with the same field names also wor
 - **`trainer.py` variable name**: `is_first_valid_epoch` renamed to
   `has_valid_baseline` to reflect its actual semantics (True once a baseline MI
   has been established, not on the first valid epoch).
+
+## The notes written for 1.0.0 on 2026-09-30
+
+These notes were written for a release of version 1.0.0 on 30 Sep 2026 that was not published. They describe the library before the work that the entries above record. The section `[1.0.0]` at the top of this file replaced them.
+
+### Added
+
+- `estimator='ksg'`, the Kraskov-Stögbauer-Grassberger estimator, which trains
+  no network. Conditional MI, transfer entropy, interaction information and the
+  quantities built on them use its conditional form (Frenzel and Pompe) on the
+  same rows, so their result is one conditional estimate. Each column is first
+  mapped through its ranks to a standard normal (Holmes and Nemenman), and rows
+  closer in time than their autocorrelation time are never counted as
+  neighbours. It runs in every mode except `'dimensionality'` and
+  `'precision'`, and a call that sets `Model`, `Training` or `Split` settings
+  warns that they have no effect. `neural_mi.estimators.ksg_mi` and `ksg_cmi`
+  take arrays directly. Tutorial 01 and the README figures use it, and the
+  `tutorials` extra no longer installs `benchmark-mi`. In more than
+  `KD_TREE_MAX_DIM` dimensions it compares every pair of rows once and reads
+  the joint neighbour distance and every count from that one pass, instead of
+  one pass per space.
+
+- `Training(train_subset_size='full')` evaluates the reported estimate on every
+  training row. A train-side evaluation larger than `max_eval_samples` (from
+  `train_subset_size` or `eval_train`) now runs in blocks of at most
+  `max_eval_samples` rows whose values are averaged, instead of on one random
+  subset of `max_eval_samples` rows, and logs that it did. `runs` reports the
+  number of blocks as `train_eval_blocks`, and the train-side ceiling is set by
+  the rows of one block.
+- A class that names `window_size` in its `__init__`, built in or custom, now
+  receives the window length, and a custom class that names `dropout` or
+  `use_spectral_norm` receives those settings. A custom class used to get only
+  its sizes.
+- `Training(test_subset_size=...)` sets how many held-out rows are evaluated at
+  every epoch: a count, `'full'` for all of them, or `None` (the default) for
+  `min(n_test, max_eval_samples)`. A set larger than `max_eval_samples` is
+  evaluated in blocks like the training side, the trainer logs it, and `runs`
+  reports `test_eval_blocks`.
+- Tests of the known answers the correctness fixes were found against
+  (`tests/test_known_answers.py`), each with a tolerance that fails on the
+  error its fix removed: the rate of a smooth process after whitening, an
+  estimate unchanged across units under channel preprocessing, a W that starts
+  late, a W window unlike X's placed by `offset_quantity`, and a step longer
+  than the window. The accuracy tests against the oracle now allow a fraction
+  of the exact value instead of half a bit. Writing them showed that KSG
+  misreads values that tie, such as spike windows, and `USING.md` now says to
+  use the trained estimators there. KSG also warns when it meets such values.
+- Every number by which the library judges a result or its data is now a
+  setting, with the value it had as its default, so no result changes. A
+  warning that uses one of these numbers names the setting and the value that
+  it used. `Training(...)` takes the thresholds by which the held-out curve is
+  read and diagnosed (`level_noise`, `start_noise`, `resolved_noise`,
+  `clear_se`, `approach_noise`, `fuzzy_se`, `fast_epochs`, `fall_noise`,
+  `rising_epochs` and `rising_noise`). It also takes the thresholds of the
+  ceiling and saturation warnings (`ceiling_fraction`, `saturation_fraction`
+  and `saturated_epoch_fraction`), `amplification_threshold` for a quantity
+  combined from several terms, `small_sample` and `nan_streak`. `Model(...)`
+  takes `large_first_layer`, the size above which a first embedding layer is
+  noted. `Preprocessing(...)` takes the data check's `scale_band`, `predicted_share`,
+  `check_rows` and `sample_rows`, which change no stream. `dimensionality()`
+  takes `confirm_steps` and the thresholds of its warnings,
+  `warn_restart_spread_above` and `warn_reference_held_out_shortfall_above`. The
+  six numbers that shape its default grid are constants of the function. A call
+  that gives `embedding_dims` and `reference_dim` chooses the sizes itself.
+  The rigorous fit takes `left_out_share`,
+  `run()` takes `permutation_min_shift` and `min_permutations`, and KSG takes
+  `max_tied_share`. The continuous processor takes `period_tolerance`,
+  `padded_share`, `gap_multiple` and `bridged_share`, the categorical processor
+  takes `max_encoding_width`, and the figure of a transfer entropy estimated
+  both ways takes `direction_band`. `PARAMETERS.md` gives each default. The
+  warnings about a scale far from unit scale no longer quote a measured example,
+  and the warning about a small dataset names the regularising settings without
+  suggesting values of its own.
+- A run warns when the held-out value of the network read is below
+  `Training(gap_share=...)` of a positive estimate, by more than `clear_se`
+  standard errors of their difference. The estimate is read on the training
+  rows, so it can exceed the information when the network fits those rows
+  beyond what holds for new ones. The warning says that the held-out rows do not
+  confirm the estimate. It is skipped for a curve that does not rise above its
+  noise and for an estimate near its training-side ceiling, because their
+  messages state both values.
+- `Model(input_scaling='auto')`, the default, has each encoder remove the units
+  and the offset of its input before its first layer. The statistics come from
+  the training rows, with one scale per unit. Each channel of a continuous
+  stream, or of rows passed in built already, is centred and divided by its own
+  standard deviation. Every neuron of a spike stream shares one unit. Spike
+  counts are therefore centred neuron by neuron and divided by the spread of the
+  whole stream. Spike times are divided by their root mean square over the
+  whole stream and are not centred, so their padding stays in place and a quiet
+  neuron stays quiet. Categorical streams are left as they are. An encoder
+  without biases is not centred, and DeepSets keeps its padding value. X, Y and
+  W are each scaled by statistics of their own, so an estimate does not depend
+  on the units of the data. `input_scaling='none'` scales nothing, as an unset
+  `input_scaling` did before. Each network records how it scales each input.
+- `Model(zero_start=True)`, the default, starts every score of a critic that the
+  library builds at exactly zero. The separable critic starts half of each
+  side's readout rows at zero, the first half of X's and the second half of Y's.
+  The hybrid and concat critics start the last layer of the network that scores
+  the pair at zero. The start then does not depend on the dimension of the data.
+  Every encoder gives the layer that produces its embedding as `readout`. A
+  shared encoder keeps its start, and a custom critic starts as its recipe
+  builds it.
+- `Model(linear_path=True)`, the default, gives an MLP encoder a linear map from
+  its flattened input to its embedding, with spectral normalisation, multiplied
+  by one trainable number that starts at zero. The path starts closed and opens
+  as training finds a use for it. It gives the encoder the linear part of the
+  dependence directly, which helps when the information is spread over many
+  weak directions and the rows are few. An MLP without hidden layers and the
+  MLP heads of the hybrid and concat critics have none, and a call that turns it
+  off for an encoder without one is told that the setting has no effect.
+- `result.best` ranks the configurations of a sweep by their held-out MI,
+  averaged over each configuration's repeats. Its first row is the configuration
+  with the highest held-out MI. The rows after it are those within
+  `Training(top_se=...)` standard errors of it, so the held-out rows cannot tell
+  them apart from the best one. `result.summary()` names them. The guidance to
+  prefer, among configurations close to the best, the one whose training and
+  held-out values agree best is gone.
+- `Model(activation='leaky_relu')`, the default, sets the nonlinearity of every
+  rectified hidden layer that the library builds: in the MLP, CNN, CNN2D, TCN
+  and DeepSets encoders, the feed-forward blocks of the transformer, the MLPs
+  around the encoders and the decoders. These layers were ReLUs. Only the MLP,
+  CNN and CNN2D classes took an activation before, but no call could set it. A
+  leaky ReLU keeps a small slope for a negative input, so a unit whose input is
+  negative on every row can still learn. `'relu'` and the other activations
+  remain options. The GRU and LSTM cells and the LRU block keep their own
+  nonlinearities.
+
+### Changed
+
+- `Model(norm_layer=...)` now applies to every built-in encoder. The MLP and
+  convolutional encoders normalise each hidden layer before its activation, and
+  `'deepsets'` the hidden layer of its rho. The recurrent and attention encoders
+  normalise the features that their output layer maps to the embedding. Before,
+  only the MLP encoder and the MLP heads read it, so with any other encoder only
+  the head of a hybrid critic was normalised. Without `norm_layer`, every encoder
+  builds the same network as before. In `mode='dimensionality'` with the hybrid
+  critic, `'auto'` is layer normalisation, so it now normalises the other
+  encoders too.
+
+- The warnings and the docstrings use the wording of the reference pages. The
+  network at the chosen epoch replaces "the network read", an estimate comes out
+  high or low rather than reading high or low, and the training curve replaces
+  "the training-side curve". Five warnings start differently, so their entries
+  in MESSAGES.md changed with them: `The chosen epoch may be unreliable`,
+  `At the chosen epoch, the held-out MI of the network ...`, `... because a term
+  came out negative on its training rows`, `step_size=... was taken as a
+  fraction of window_size=...` and `... lie more than Preprocessing(offset_band=...)`.
+  The held-out ceiling warning no longer says that SMILE's clip bounds its
+  estimate, and the advice for a small dataset no longer gives a number of
+  samples.
+
+- The messages about a curve that does not resolve and about a negative reading
+  suggest more epochs only when training ran to `n_epochs`. A run that stopped
+  earlier stopped because its curve had stopped improving, so more epochs would
+  not change it. They name data far from unit scale as a cause only for encoders
+  that do not scale their input. The docstring of
+  `generate_nonlinear_from_latent` no longer says that noise is added, since
+  none is.
+- `curve_diagnosis='flat top'` replaces `'fuzzy start'`, and
+  `Training(top_se=1.0, band_share=0.3)` replace `approach_noise` and
+  `fuzzy_se`. The band is every epoch whose smoothed held-out value lies within
+  `top_se` standard errors of the curve's maximum, so the held-out rows cannot
+  tell these epochs apart. The trainer reads the estimate at the band's first
+  and last epoch, on the rows that the estimate is read on. It diagnoses a flat
+  top when the two readings differ by more than `band_share` of the estimate.
+  The warning says that another configuration may do better or that the data may
+  not resolve the estimate more finely. `runs` gives `band_first_epoch`,
+  `band_last_epoch`, `band_low` and `band_high` in place of `approach_shift`.
+  The trainer keeps one more copy of the network, at the band's last epoch.
+  `epoch_rule='peak'` keeps the copies at earlier tops as `'plateau_start'`
+  does, since the band's first epoch is one of them.
+- Each side of a shared encoder is scaled by statistics of its own. The two sides used to share one set, fitted
+  on their rows stacked together. A channel counts as constant relative to the
+  largest spread in its stream, so data in very small units are scaled too, and
+  the statistics are fitted in double precision.
+- The data check says which streams the encoders scale. Its warning about a
+  scale far from unit scale fires only for a stream that the encoders leave as
+  it is, covers a mean far from zero as well, and names `input_scaling='auto'`,
+  the default. It also
+  warns when the channel scales of a stream spread widely
+  (`Preprocessing(spread_band=...)`), when a channel's mean is so far from zero
+  that single precision resolves its variation coarsely (`offset_band`), when a
+  channel has heavy tails, for which it suggests the copula (`tail_band`), and,
+  in a stream that the encoders scale channel by channel, when a channel is mostly one repeated
+  value, as padded or sparse rows are (`tie_share`).
+- Helpers written twice now have one definition each: the promotion of a 2-D
+  array to rows with a window axis (`utils.with_window_axis`, which replaces
+  both `_ensure_3d`s), the conversion to a float tensor (`utils.float_tensor`,
+  behind `run.py`'s and `embeddings_io.py`'s `_to_tensor`), `_batch_size_of`
+  (in `models/critics.py`) and the embedding batch size (in
+  `embeddings_io.py`).
+
+- Every term of a difference quantity (`mode='conditional'`, `'transfer'` and
+  `'interaction'`, with or without `rigorous=True`, their permutation trials,
+  and the named quantities built on them) encodes X with one branch per part of
+  X under one small MLP head (`BranchedEmbedding`). The joint term has a branch
+  for the conditioning set and one for the rest of X, and the other terms one
+  branch. Each branch is the call's X encoder, `embedding_model` or
+  `custom_embedding_cls`. The conditioning set then takes the same path in
+  every term, so the errors the terms make on it cancel in the difference. In
+  transfer entropy from 64 linear-Gaussian source neurons over 10 bins of
+  history, the estimate from time-shifted sources, where the transfer is zero,
+  fell from a clear positive value to near zero. In conditional MI on
+  independent rows the estimate with X shuffled fell to near zero, and the
+  unshuffled estimate came down from above the exact value to it. Results of
+  these quantities change. The conditioning term now trains first.
+  `shared_encoder=True` is refused for a term of a difference.
+- The joint term of every difference reads X as the pair (rest of X,
+  conditioning set), in `mode='conditional'` and `'interaction'`, transfer
+  entropy and every quantity built by offset alike. Its X used to arrive in one
+  of two forms: one tensor whose last channels were the conditioning set, or a
+  pair when the parts had different window lengths. Four stages refused the
+  pair (permutation tests, decoders, variational encoders and corruption), so
+  `mi_rate` could not be tested against a permutation null, and two more, the
+  augmentations and the concat critic, read one tensor and would have failed on
+  it. Every stage now takes the pair: the decoder reconstructs each part
+  (`PairDecoder`), the augmentations and corruptions act on each part, a
+  permutation null moves X's part, the concat critic joins the flattened parts,
+  and `extract_embeddings` takes the pair as a tuple. X and W no longer need a
+  common layout, so a spike X beside a continuous W runs, as do rows of W built
+  with a window length of their own. A custom critic receives the pair in the
+  joint term, with each size of X a pair, and a recipe that cannot build for
+  it is told so.
+- `curve_diagnosis='fuzzy start'` is measured instead of read from the shape
+  of the held-out curve. The trainer reads the training-side value also at the
+  start of the curve's approach to its top, the first epoch within 3 noise units
+  of it, on the same rows, and diagnoses a fuzzy start when the two readings
+  differ by more than `FUZZY_SE` of the estimate's standard errors: the spread of its
+  evaluation blocks over the root of their count, or $\sqrt{2I/N}$ for a single
+  block. The per-network records report the difference as `approach_shift`. The
+  shape rule fired on every slow approach, whether or not it moved the
+  estimate.
+
+- `SharedLatentGaussian` is replaced by `LatentGaussian`, the general
+  linear-Gaussian latent model: latent dynamics `Phi` that can couple
+  components, an innovation covariance `Q`, a readout matrix per process and
+  noise per channel. One group of latents can then drive another, so transfer
+  has a direction, and a process can carry memory of its own.
+  `LatentGaussian.shared(...)` takes the arguments `SharedLatentGaussian` took
+  and builds the same model: the same samples bit for bit and the same exact
+  values to floating-point precision. A spec can name channel indices in place
+  of a process. `storage_transfer(target, sources, k=None)` gives active
+  information storage and transfer entropy from `k` bins of history or, with
+  `k=None`, from the infinite past through the steady-state Kalman filter.
+  `mi_rate` integrates the spectral density of any `Phi`, and `phi` and `tau`
+  are the memory and correlation time of the slowest latent mode.
+- A message that needs the user's attention is a Python warning with a
+  category, and logging carries only what the library did. Fifty-six of the 75
+  `logger.warning` messages became warnings, so filters and tests can act on
+  them: unreliable rigorous fits, truncated or mismatched data, ignored
+  settings, leakage, NaN values and the ceiling among them. Messages that only
+  report what the library did as asked moved to the info level: blockwise
+  evaluation, the dimensionality grid, the decoder fallback, relabelled
+  categories, sorted spikes, excluded bursty neurons, the networks saved under
+  labels, the backbone's channel adapter, the cost of a permutation test over a
+  grid, and windows a `shift_time` epoch moved out of range. The count of a
+  repeated message comes through the channel of the message it counts, a
+  warning of the same category or a log line at the same level. The four
+  messages for unequal dimensionality halves are one, a warning when the user
+  set `shared_encoder` and info when the mode's default is turned off. `Split`
+  settings that custom `train_indices` and `test_indices` replace are named in
+  the warning about settings with no effect, which replaces a message that
+  fired with or without them. The amplification warning no longer tells every
+  caller to check the ceiling, and says that its factor assumes independent
+  errors in the components. `reference/MESSAGES.md` states the rule and lists
+  the informational messages in a section of their own.
+- A call that names no device trains on the CPU unless a GPU is clearly faster
+  for it (`neural_mi.device`). It used to take CUDA, then MPS, whenever one was
+  present. On the small networks typical of neural data an Apple GPU trained
+  several times more slowly than the CPU, and parallel workers all trained on
+  the one GPU and waited for each other. Before the trainings start, the
+  library times a few training steps of the first network on the CPU, with the
+  threads each worker will get. A call whose trainings would take less than
+  `GPU_WORTH_SECONDS` there stays on the CPU. Otherwise the steps are timed on
+  the GPU, which is used only if it beats the CPU workers together by the
+  factor `GPU_MARGIN`. A worker process trains on the CPU unless the call names a device.
+  The decision is logged at the info level, and each network's `device` is
+  recorded in `runs` or the trainings table. Datasets and loaded models
+  without a device also default to the CPU now.
+- The reported values are read at the earliest epoch at the top of the smoothed
+  held-out curve (`Training(epoch_rule='plateau_start')`, the default), within
+  half the curve's own noise of the top's level, not at its maximum. On a clean
+  peak the two agree. On a plateau the maximum landed wherever the noise was
+  highest, often many epochs into a stretch where the network only fitted its
+  training rows further, which raised the training-side value.
+  `epoch_rule='peak'` reads the maximum as before. `runs` gives the maximum as
+  `peak_epoch` and a diagnosis of the curve as `curve_diagnosis`, and a curve
+  that cannot support the choice warns: a top that does not stand clearly above
+  the noise, a curve still rising when training ends (this replaces the warning
+  for a best epoch at the final epoch), a top reached within the smoothing's
+  reach of the start, or an approach so slow that the start of the top is
+  uncertain. `peak_fraction` below 1 takes its fraction of the maximum and
+  reads that epoch when it is earlier than the epoch the rule reads.
+- The CNN encoder (`embedding_model='cnn'`) reads its convolutions at every
+  position of the window by default, so it keeps where in the window a pattern
+  occurs. It used to average them over the window, which discards the lag of a
+  history window. `Model(cnn_pooling='mean')` restores the average. Results of
+  CNN encoders change, and the CNN's last layers grow with the window length.
+- Training stops once the smoothed held-out curve has not improved for
+  `patience` epochs, 30 by default, and `n_epochs`, now 300, caps a curve that
+  keeps improving. Every network outside `mode='dimensionality'`, which keeps its
+  own budget, used to train for 50 epochs with stopping off. Shifted windows
+  give the network new windows every epoch, so its held-out curve keeps rising
+  for longer. On slowly varying data with known answers a run with shifted
+  windows was still rising at 50 epochs and reached its top only many epochs
+  later. Without shifting the curve tops within a few epochs and falls, and a
+  longer fixed budget made those runs read lower, because the epoch rule then
+  read an earlier epoch (see the curve's noise under Fixed). Stopping gives each
+  run the epochs it needs. Calls with shifted windows on slowly varying data
+  take longer than before.
+- The tutorials, the README quickstart, the examples in `USING.md` and the
+  tests that check an estimate against an exact value train the default model
+  with the default training. Each used to set a configuration of its own, and
+  none of them was the default, so what they showed was not what a call
+  without settings gives. Where one still sets something, it says why: the
+  tutorial 05 cap on the evaluation group that shows InfoNCE's ceiling, the
+  smaller batches of its smallest samples, the full training curve of tutorial
+  02, and ANATOMY's call that repeats the settings of its hand-written loop.
+- The README's sample-size figure showed ten shared dimensions in a thousand
+  channels per side, read by `mode='rigorous'` with a network of its own. KSG
+  climbed steadily with the samples there, as if more data would close the
+  gap. The figure now shows twenty shared dimensions in five thousand channels
+  per side, read by NeuralMI on its defaults without bias correction. Every
+  point averages both estimators over independent datasets. The figures
+  notebook estimates them at once in the library's worker pool, through a
+  function in `docs/figures/sample_sweep_draw.py` that the workers import.
+  NeuralMI climbs close to the true value with fewer samples than channels. KSG
+  stays far below it and barely moves. The README and the docs' landing page
+  describe it that way.
+
+### Removed
+
+- `Training(shift_time=...)`, folded into `shift_windows`: one offset per epoch
+  moves every stream, spike or regular. `Output(max_index_reduction=...)`,
+  which bounded the windows a time shift could drop, now that a shift drops
+  none. The conditional and interaction code that merged X and W before
+  windowing, the trim tolerances that reconciled their row counts, and the
+  window-shift builders behind them, all replaced by the row plan.
+
+- `embedding_model='dual_branch'` and `Model(branch_model=...)`. A joint X whose
+  parts have different window lengths (`mi_rate`, `instantaneous_exchange`,
+  `directed_information_rate`) is branched like every other, with
+  `embedding_model` as each branch, and these quantities no longer require a
+  particular model. `DualBranchEmbedding` is now `BranchedEmbedding`.
+
+- `Conditional(align=...)` and the `_condition` tag, now that every joint term
+  reads the pair. With them went the code that joined X and W along the
+  channels and split them again for the branches (`conditioning_parts`), the
+  channel layout and window broadcast that let a categorical W be joined to X,
+  and the refusals of a pair.
+
+- `time_shift()` on the window datasets, the `time_offset` each kept, and the
+  `time_shift` path through `PairedTemporalDataset._build_windows` to the
+  subset views. Training moves windows through the row plan's shifter, and
+  nothing in the library called them. The handler's clamp of a shifted extent
+  went with them. So did `offset_rows(series=)`, which only a test passed, and
+  the two branches of `row_identity` that no task reaches: a shifter of several
+  streams without the plan's identity, and a dataset with a window manager.
+
+### Fixed
+
+- A grid over `Model(input_scaling=...)` or `Training(shift_windows=...)` now
+  runs every configuration as a separate call with its settings would. `run()`
+  worked out how the encoders scale each stream, and whether the rows are cut
+  once or by each task, from the base settings before the grid applied. Every
+  configuration of such a grid therefore used the base value without a warning.
+  In `mode='sweep'`, the conditional modes and `block_mi`, a grid over
+  `input_scaling` gave the result of `'auto'` for `'none'` too, although
+  separate calls differ. A grid over `shift_windows` from a base that does not
+  shift left the rows unshifted, in `run()` and in the named quantities that
+  thin their rows by a stride. Both settings now join the processor parameters
+  as settings that change the preparation of a call
+  (`defaults.PREPARATION_SETTINGS`), so a grid over one of them prepares the
+  data once per value. The checks and messages that run once per call read
+  every configuration of the grid: the count of held-out rows in the data
+  check, the advice for a small dataset, the check that a sequential encoder
+  has a time axis, a `hidden_dim` list that overrides `n_layers`, and the notes
+  on the loss of decoders and variational encoders.
+  `tests/test_grid_contract.py` checks, for every setting that a grid accepts,
+  that a configuration gives the same estimate, epoch and diagnosis in a grid
+  as alone.
+
+- `estimator='smile'` is again the estimator of Song and Ermon (2020). Since
+  March 2026 the library had also clipped the scores of the paired samples and
+  had trained the Jensen-Shannon term on the clipped scores. The estimate could
+  then not exceed twice the clip (10 nats at the default clip of 5). It also fell
+  below the true value once many paired scores exceeded the clip. Now the clip
+  applies only to the scores of the unpaired samples in the normalising term,
+  while the Jensen-Shannon term trains on the raw scores.
+  `test_smile_clips_only_the_unpaired_scores` checks both. USING, PARAMETERS,
+  MESSAGES and THEORY describe this form.
+
+- `mode='dimensionality'` has eight fixes that came from checking its docs
+  against the code. `tests/test_dimensionality.py` and `tests/test_best_epoch.py`
+  check each one.
+  - Each split now stops its grid once its own dimension is confirmed, and only
+    the splits whose curve stayed short of the threshold get the extension.
+    Before, every split kept fitting until the last split had confirmed, and the
+    extension refitted every split. Those fits could raise the plateau of a split
+    that had already confirmed its dimension and move that dimension. The fits of
+    a split are now those of a call with that split alone.
+  - `details['stopped_early']` is now set after the extension. It says whether
+    the grid of any split stopped before its last value.
+  - The call warns when the values that follow a reported dimension do not
+    confirm it. Either the best restart at one of the next `confirm_steps` − 1
+    values falls below the threshold again, or the grid ends first.
+  - The `held_out_gap` check compares the median held-out MI of the reference
+    networks with their median training MI. It compared the median held-out MI
+    with the plateau (a maximum), so it warned too readily.
+  - The ceiling check uses the log of the held-out rows in one evaluation block,
+    as the trainer does. With more held-out rows than `max_eval_samples`, it used
+    the log of all of them and warned too rarely.
+  - `split_method='random'` no longer draws the same division of the channels
+    twice. With few channels, the mode runs each possible division once and says
+    so.
+  - A refit can no longer make the reference smaller. The reference is fitted
+    again at 4 times its participation ratio when twice the ratio reaches 75% of
+    its size, so the new reference is at least 1.5 times as large.
+  - With `peak_fraction` below 1, the participation ratios come from the network
+    that gives the reported estimate rather than from the network at
+    `best_epoch`. This holds in every mode.
+
+- The ceiling warning now judges the value that the run reports, after the
+  trainer sets a negative reading to 0 and at the epoch that `peak_fraction`
+  reads, so it no longer quotes a value that the run does not report. Each side
+  has its own message. A held-out value near its ceiling may understate the
+  information. Its message says how to raise that ceiling, with a larger
+  `max_eval_samples` when the split holds more held-out rows than one evaluation
+  scores and with more held-out rows otherwise. An estimate near the training-side
+  ceiling while the held-out value is not may overstate the information,
+  because a network can read its training rows that close by memorising them.
+  That message no longer says that the true MI may be higher.
+  `train_saturation` is now the reported estimate over its ceiling. The warning
+  about a held-out curve that does not rise above its noise ends with the
+  estimate and the held-out value of the network read, and comes after the
+  estimate is set.
+- Nothing scaled or whitened data before the networks, and estimates depended
+  on units: a pair could read close to its true value at unit scale and close
+  to 0 far from it. On smooth, finely sampled
+  signals the conditioning term of `mi_rate` is several nats and the rate a
+  small residual of it. `Preprocessing(channel=..., time=...)`, opt-in and
+  recorded in `result.params`, transforms each continuous stream before rows
+  are built from it, fitted on X, Y and W apart. The channel transforms
+  (`'zscore'`, `'zca'`, `'pca'`, `'copula'`) are invertible and leave every
+  quantity unchanged, and `PCA(n_components=k)` below the channel count warns.
+  `time='ar'` filters each channel by its own autoregressive fit (order by AIC
+  up to 10 log10(T), length kept), which leaves the rate quantities unchanged
+  and warns for any other. Spike-time and categorical streams take neither and
+  say so, rows passed in take the channel transform only, and a transform of
+  your own (`nmi.preprocessing.Transform`) warns that it cannot be checked.
+  `preprocessing.prepare` is the one step every path takes, and
+  `utils._whiten` and `ksg.prepare` use the same transforms. Every call also
+  checks its streams first and changes nothing: it warns about non-finite or
+  constant channels and channels more than ten times from unit scale (unless
+  the encoders scale their own inputs), reports each stream's scales and, for a
+  rate quantity, how much of each channel's variance its own past predicts,
+  and reports how many rows reach the estimator, how many are held out and
+  their scale. It reads large streams in stretches of 100,000 rows.
+
+- Binned spikes were divided by the bin width by default, so one spike became
+  100 in 10 ms bins and 1,000 in 1 ms bins, and on the library's spike
+  generator the estimate was 0 at both widths. `normalize_bins` now defaults
+  to False, so rates are opt-in like every other change to the data.
+  The encoders' input scaling (`Model(input_scaling='auto')`, the default)
+  removes the units of the rows they receive, with statistics the trainer fits
+  from the training rows before the first epoch. They are saved with the
+  network and applied by `extract_embeddings`. With it a pair reads the same
+  value at unit scale, ×1e3 and ×1e-3, where it read 0 at both ends.
+
+- `Model(custom_critic=obj)` trained the one object it was given in every task:
+  with `n_workers=1` each repeat continued the previous one's training, the
+  caller's object was trained in place, results depended on `n_workers`, and a
+  difference quantity failed with a shape error because every term shared a
+  critic sized for one of them. `custom_critic` now takes a class or function,
+  which `build_critic` calls in each task, under that task's seed, with the
+  input sizes and architecture settings it names, as `custom_embedding_cls`
+  works, so every repeat and every term trains a critic of its own. An object
+  is refused with a message showing the new form, and the recipe is saved with
+  the network.
+
+- `Trainer.train` declared defaults of its own (patience 10, `shift_time` and
+  `shift_windows` False, units nats, `verbose` True) against the schema's
+  (1000, True, True, bits, False), fallbacks named a kernel size of 7 and
+  dropout 0.3 that never applied, and the encoder and decoder classes declared
+  values of their own. The settings saved with a network for
+  `extract_embeddings` lacked `bias`, `cnn_pooling`, the Y-side settings, the
+  head sizes, the difference-term settings and the processor parameters, so
+  such a network could not be rebuilt as it was trained. Below the signatures
+  of `run()` and the named quantities, every default now comes from the schema
+  (`defaults.default_of`, `defaults.setting`), and a test fails on a default
+  written a second time. The settings `build_critic` reads and those
+  `save_network` saves are one list (`utils.ARCHITECTURE_KEYS`).
+
+- `shift_windows` reached `block_mi`, which windows through a processor, but
+  never the quantities built by time offsets on the same data, and a window
+  shift moved windows by up to a whole window even when they started one
+  sample apart. A shift now applies wherever rows thin a series, their starts
+  more than one sample apart, and moves them by less than one step: a window
+  shift is drawn within one step, so windows that start one sample apart never
+  move, and the rows a `stride` above one thins in the quantities built by time
+  offsets (the named ones, transfer entropy, `offset_quantity`) are built at
+  every step, of which each epoch keeps one in every `stride` from a phase
+  drawn afresh. The split's leak check counts the extra step a shifting row
+  reaches, which it did not count for a window shift, and an explicit
+  `shift_windows=True` on rows one step apart says why it has no effect.
+
+- `mi_rate` defaulted `half_width` to 20 samples, although both windows change
+  the answer: in the easy regime of the accuracy test `half_width=20` spread
+  several times wider around the exact value than `half_width=5`. Window
+  parameters were not validated as `stride` is: `mi_rate(h=-1)` ran as `h=0`,
+  `k=0` and `history_window=0` built arrays without columns, and other values
+  failed inside torch. `half_width` is now required, and every window parameter
+  (`k`, `future_k`, `h`, `half_width`, `history_window`, and
+  `mode='transfer'`'s `history_window` and `prediction_horizon`) must be a whole
+  number of steps, at least 1, or at least 0 for a conditioning history. At
+  `h=0` or `k=0` there is nothing to condition on, and the call warns and names
+  what it computes with one network: `instantaneous_mi` for
+  `instantaneous_exchange` and `directed_information_rate`, and I(X_{-L..L};
+  Y_0) for `mi_rate`, which is `instantaneous_mi` at `half_width=0`.
+
+- Six hand-written builders of the named quantities' rows did what
+  `build_offset_arrays` does, and `processing=` reached the named quantities
+  four ways. With overlapping windows (`window_size=10`, `step_size=2`)
+  `mi_rate` put 8 of the 10 samples of Y_0 into its own conditioning set. On 10
+  ms spike windows `instantaneous_exchange(k=0)` kept silent windows (5,992
+  rows) and `instantaneous_mi` dropped them (51 rows), although both compute
+  I(X_0; Y_0). At `k=0`, `instantaneous_exchange` and
+  `directed_information_rate` ignored `stride`. Every named quantity defined by
+  time offsets now builds its rows from its spec through `build_offset_arrays`,
+  which also gives the rows' geometry, and transfer entropy builds its
+  histories from its own spec. `processing=` reaches all of them through one
+  path that puts every stream on one grid of rows one step wide that tile
+  time, and a grid whose rows are wider or overlap is refused.
+  `instantaneous_mi` builds the same rows as the `k=0` forms, takes a
+  `stride`, and refuses rows already windowed, which go to `nmi.run()`.
+  `nmi.offset_quantity(data, spec)` runs a spec with no function of its own the
+  way the named quantities run, so its rows carry their geometry, which arrays
+  passed to `nmi.run()` by hand do not.
+
+- The hybrid critic's head, the concat critic's network and the pretrained
+  backbone's head were built with spectral normalisation on and ignored
+  `dropout`, `norm_layer` and `bias`. The branched head of a difference term
+  followed spectral normalisation and dropout only over MLP branches and never
+  `norm_layer`. TCN blocks used dropout 0.2 and the transformer PyTorch's 0.1,
+  which `Model(dropout=...)` never reached, and nothing warned. Each built-in
+  encoder now declares the Model settings it reads, `build_critic` passes it
+  exactly those, a custom encoder gets every setting its `__init__` names, and
+  every MLP built around the encoders reads `use_spectral_norm`, `dropout`,
+  `norm_layer` and `bias`. `dropout` reaches TCN, the transformer and stacked
+  GRU and LSTM layers. A setting that no network of the call reads warns,
+  including the encoder settings under `critic_type='concat'`, which builds no
+  encoder. `CNN1D` takes `cnn_pooling` under that name. The concat critic's
+  network is sized from the flattened inputs, which a channel-style
+  `embedding_model` broke. Spectral normalisation stays on by default.
+
+- The small-sample check counted rows in all and fired below 200. `block_mi`
+  with 20-sample windows on 20,000 samples built 1,000 windows with 99
+  held-out rows, read well under half the exact value, and warned only that
+  the curve was still rising. The held-out count is now computed in one place,
+  `trainer.held_out_rows`, which both splits use. The blocked split used to
+  round it down for round counts, holding out 29 of 300 rows at
+  `train_fraction=0.9`, while the random split held out 30. A call whose
+  held-out rows are fewer than one training batch now says so, in the data
+  check's line on the rows: the held-out curve chooses the epoch the estimate
+  is read at, its rows are each other's negatives, and on so few rows its noise
+  is large and its ceiling lies below that of a training batch. It counts the caller's own `test_indices` when
+  given, and does not apply to a nonparametric estimator. Every warning about
+  the held-out curve then names the count.
+
+- A held-out curve was `'not resolved'` only when its top stood less than 8
+  times its epoch-to-epoch noise above zero. Every epoch scores the same
+  held-out rows, so their sampling error moves the whole curve together and
+  never shows in that noise, and a network that learned nothing could sit flat
+  a little above zero and pass: a value just above zero on 14 held-out rows
+  was read as resolved, with a warning that blamed a top reached too fast. A top must now
+  also stand 3 standard errors of its held-out rows above zero
+  (`epochs.stands_above_zero`), the line that decides how the terms of a
+  combined quantity enter it, so the diagnosis, the trainer's warnings and the
+  combination read one line. The fuzzy-start check leaves out a training-side value at or below
+  zero, whose standard error from a single block is 0 and made any shift count.
+
+- Whether rows are in time order was decided in six places from different
+  signals, and rows built by offset (active information storage, predictive
+  and cross-predictive information, `mi_rate`, instantaneous exchange, the
+  directed information rate) triggered none of them. Their blocked split never
+  checked for shared samples, a random split of them did not warn, a block
+  shuffle moved them one row at a time, and `rigorous=True` cut them into
+  chunks in a random order, so each chunk's blocked split was random over rows
+  that share almost all their samples. Whatever builds rows now records their
+  geometry once (`neural_mi/data/rows.py`): `row_step`, the distance between
+  the starts of consecutive rows, and `row_span`, the stretch one row covers.
+  The processors record their windows, the named quantities the rows they
+  slice (built on the grid's own windows under `processing=`), and transfer
+  entropy its histories, whose span now includes the predicted step. The
+  blocked split's leak check, a new warning for a random split of rows that
+  share samples, the split `mode='dimensionality'` shares across its fits, the
+  rigorous chunks and the block shuffle's block length read that record. The
+  two rigorous paths cut their chunks with one chunker, and the scalar path
+  now warns about chunks too small to fill an evaluation batch as the other
+  did. `Rigorous(temporal_chunking=False)` on a recording each chunk windows for
+  itself, which cannot be permuted, now raises instead of cutting each chunk
+  as the range between two windows drawn at random. `runs` reports `row_step` and `row_span` in place of
+  `leak_check_step` and `leak_check_window_size`, and the schema no longer
+  lists a `temporal_chunking` for conditional MI, transfer entropy and
+  interaction information, which no config could set.
+
+- A quantity combined from separately trained networks (conditional MI,
+  transfer entropy and the quantities built on them, such as `mi_rate`, and
+  interaction information) read each term at its reported value, which is 0
+  when the network's training-side value came out negative. When the
+  conditioning term of `mi_rate` read negative on its training rows while its
+  held-out value stood clearly above zero, the result was the joint term
+  alone, many times the true value, with an amplification factor of 1 and no
+  warning about the combination. One helper, `sweep.combine_terms`, now combines the terms of
+  every such quantity, repeat by repeat, by one rule. A network whose
+  training-side value is negative while its held-out value stands clearly above
+  zero (by more than 3 standard errors, `epochs.stands_above_zero`) has two
+  readings that contradict each other, so its term has no value and neither has
+  its repeat: the repeat is NaN in `runs`, the new `failed_term` column names
+  the term, the new `n_failed` column of `dataframe` counts it, and one
+  `CombinationWarning` says which terms failed in how many repeats. A network
+  that learned nothing distinguishable from zero enters as 0, which is the value
+  of a term that is zero, and a second `CombinationWarning` names it, since a
+  term that its network missed reads the same and nothing else would show it.
+  The trainer draws the same line when it warns about a negative training-side
+  value, and a reading within noise of zero now says the network learned
+  nothing instead of blaming too few epochs. The warning quotes the held-out
+  value of the network read, where it quoted the maximum of the held-out curve
+  as though that were the value at the epoch read. A rung of a rigorous ladder whose
+  term failed is NaN and left out of the fit like one that produced nothing.
+  `result.summary()` now gives the number of repeats its spread uses.
+
+- The count that ends a notebook cell ("... was raised 3 times in this cell
+  and shown once") named IPython's own file in the environment's
+  site-packages, since no line of the cell is running when the cell ends. A
+  count now names the line the first warning of its kind named, in a cell, a
+  call or a `grouped_warnings()` block alike.
+- The held-out curve was smoothed with its ends mirrored, so the first epoch
+  took the median of the epochs after it. On a curve that rises within one or
+  two epochs and then falls, epoch 0 became the start of the top and its
+  undertrained network was read. In tutorial 03 this read the joint network
+  of conditional transfer entropy at epoch 0 and turned its repeats strongly
+  negative against a small positive exact value. The curve is now held at its
+  end values beyond its ends, and those repeats scatter around the exact value.
+- A repeat of a difference quantity (conditional MI, transfer entropy and the
+  reverse direction) or of a rigorous fit that came out negative was reported as
+  0 and then left out of `mi_mean` and `mi_std` as a repeat that produced
+  nothing. Averaging only the positive repeats of a small difference read high.
+  In tutorial 03, transfer entropy reported its one positive repeat with no
+  spread while the mean of its repeats was negative. Such a row now averages every repeat's measured value, reports
+  the mean as 0 when it is negative and keeps it as `mi_raw_mean`, and `mi_std`
+  is the spread of every repeat. The rungs of a difference's rigorous ladder
+  carry their signed measured value too, so the fit no longer drops the
+  negative ones. A single network's repeat reported as 0, which learned nothing
+  that generalises, is still left out and counted in `n_zero`. The permutation
+  test summarises each trial with the same function as the observed row.
+- `estimator='ksg'` in conditional MI and interaction information with
+  windowing through `Processing`: KSG used to look for the joint term's
+  conditioning set in data it does not see on that path. It now reads it as the
+  second part of the joint term's pair.
+- The documentation of the block-MI offset and of `mi_rate`'s two windows. The
+  offset $b$ of $I_w = \bar{I}w + b$ is $E_X + E_Y - E_{XY}$ in excess
+  entropies and takes either sign. The docs gave it as positive, so that
+  dividing a windowed value by its length would always read high. A narrow
+  window on X reads low in every case, and a short history on Y reads high or
+  low. The docs said the two windows bias in opposite directions, a short
+  history always high. THEORY.md derives both, with a case of each sign. The
+  advice to sweep one window past its knee and then the other stands.
+- tqdm's "IProgress not found" warning, which a notebook without ipywidgets
+  raises when the library is imported, is silenced as intended. The filter
+  named `UserWarning`, and tqdm raises its own `TqdmWarning`.
+- Worker processes (`n_workers` above 1) each get an equal share of the CPU
+  threads, `os.cpu_count() // n_workers` and at least one. Each worker used to
+  start PyTorch's full thread pool, so the workers together ran several threads
+  per core, and small networks trained more slowly than with one thread per
+  worker. A count set through `OMP_NUM_THREADS` is kept, and every worker sets
+  its count explicitly, since PyTorch's own reading of `OMP_NUM_THREADS`
+  differs between platforms. All
+  pools now open through one helper, `neural_mi.parallel.worker_pool`.
+- `Model(n_layers=0)` builds a linear MLP, the input mapped straight to the
+  embedding, as the parameter's minimum of 0 implies. It used to build one
+  hidden layer anyway. The other encoders, which cannot have zero layers,
+  refuse it with a message naming the encoder instead of crashing (CNN),
+  failing inside torch (GRU, LSTM) or building no layers (transformer).
+- The reported value comes from the network at `best_epoch`. The epoch was the
+  peak of the held-out curve smoothed after training, but the network evaluated
+  was the one saved during training at the last epoch where the running
+  smoothed curve, which cannot see later epochs, still improved. The two
+  differed by an epoch or more on most noisy curves, and on a curve that falls
+  after its peak the later network had already started to overfit. The trainer
+  now keeps copies of the network for the epochs that can still turn out to be
+  the peak and evaluates the one at `best_epoch`. `peak_fraction < 1` likewise
+  evaluates the first epoch whose smoothed held-out MI reaches that fraction of
+  the peak, and an epoch whose held-out value is NaN is never chosen.
+- Every epoch evaluates the same held-out rows. When the held-out set was larger
+  than `max_eval_samples`, each epoch drew a fresh random subset of it, so the
+  held-out curve that picks the epoch carried the noise of changing rows, and
+  settings that drew other random numbers first (such as `train_subset_size`)
+  changed which rows were drawn. The rows are now drawn once, right after the
+  split, from the run's own generator: one contiguous stretch per held-out block
+  for a blocked split, random rows for a random split.
+- Evaluation subsets on the training side (`train_subset_size`, `eval_train`)
+  follow the split like the held-out rows: one contiguous stretch per training
+  segment for a blocked split, random rows for a random split. Under a blocked
+  split of non-temporal data they used to be random rows.
+- The terms of a difference quantity (`mode='conditional'`, `'transfer'`,
+  `'interaction'`, `rigorous=True` on them, their permutation trials, and the
+  named quantities built on them) split and evaluate the same rows whether or
+  not a seed is passed. Without a seed, each term used to draw its own split
+  and evaluation rows, so the difference compared two different training sets.
+  A call without a seed now draws one from NumPy's global state and records it
+  in `Results.params['random_seed']`, and the trainer draws its split and
+  evaluation rows from a generator of its own seeded per task, so other random
+  draws cannot desynchronise the terms.
+
+- The terms of a difference built their rows each from the streams it read, and
+  read the same rows only where those streams agreed. With spike times in
+  `mode='conditional'` or `'interaction'`, each term started its grid at the
+  first spike of its own streams and dropped the windows where one of them was
+  silent. A W that started 40 s after X gave the joint term rows from 0 s and
+  the conditioning term rows from 40 s, and the default call read a clearly
+  positive conditional MI where the truth is 0. Under
+  `Conditional(align='dual_branch')` (since removed) with `shift_windows`, a W
+  with a window or step of its own was cut on a grid of its own and the
+  conditioning term cut Y on that grid: the call crashed where W gave fewer
+  rows than X and read far below the true value otherwise. Spike X and Y with a
+  continuous or categorical W crashed under the default `shift_time` with an
+  `UnboundLocalError`. With a step longer than the window, X and Y were
+  shifted by different amounts on some epochs. Inside a task Y could lose the settings it took from X, interaction
+  information read W with X's settings, and the bursty-neuron exclusion was
+  fitted per term, so the terms could exclude different neurons of W.
+  `run()` now builds one row plan per call and processor configuration
+  (`neural_mi.data.plan.RowPlan`) over every stream any term reads: the grid
+  from the latest start to the earliest end, one window and one step, each
+  stream's settings resolved once from the schema, the windows kept where every
+  stream is valid, and the fits made per stream. Every term selects its streams
+  from the plan and every task builds its rows from it, so the terms read the
+  same rows by construction. The rigorous ladder cuts the plan into the plans of
+  its chunks, and a permutation trial moves X inside the plan without moving its
+  grid. Each task also reports which rows it read
+  (`data.rows.row_identity`), and `sweep.combine_terms` refuses a repeat whose
+  terms read different rows. On the example above both terms read the same
+  rows from 40 s. A stream that asks for a
+  window or a step other than the grid's is refused, with a pointer to
+  `nmi.offset_quantity` for a stream placed at offsets of its own. A pair under
+  `rigorous=True` and shifting, which was refused, runs, each chunk a plan of
+  its own.
+
+- Window shifting is one mechanism. Each epoch draws one offset within one
+  step, and every stream's windows start that much later: the rows stay the
+  same rows, so the split, the evaluation rows and the shifts are the same in
+  every term. The grid leaves one step at its end for the shift. On a grid in
+  time (spike streams, irregular clocks, clocks that start apart) a row whose
+  moved window fails a stream's rule keeps its unmoved windows for that epoch,
+  so training never sees a silent window the estimate leaves out. Before,
+  spike streams were shifted by up to one window with the windows kept per
+  epoch, and regular streams within one step with a shift clamped per stream.
+  `shift_windows` now reaches every mode that windows raw streams.
+
+- The processor settings' defaults lived in `handler.py` and the dataset
+  classes. They are in the schema (`defaults.PROCESSOR_DEFAULTS`), which every
+  stream's settings are resolved from, and PARAMETERS.md is checked against it.
+  `drop_empty_windows=True` stays the default and is documented as the one
+  default that changes the data, since in spike times silence looks the same as
+  no recording. On the rows the quantities defined by time offsets build, which
+  keep every window, setting it warns that it has no effect.
+
+- A rigorous fit (`mode='rigorous'`, `rigorous=True`) used every rung that
+  produced a value, including rungs whose held-out curves never rose above their
+  own noise. Those rungs read noise, noise hides curvature, and none of the
+  checks behind `is_reliable` asked whether a rung had learned anything. In
+  tutorial 02 at its starved size the ladder's deep chunks were too small for
+  their networks, the extrapolated value sat far below both the single run and
+  the exact value, and `is_reliable` was `True`. A rung whose held-out curve does
+  not resolve is now left out of the fit like one that produced nothing, a
+  warning gives the count at each $\gamma$, and the new `unresolved_rungs`
+  column of `runs` counts them. A rung of a difference is left out when its
+  joint term does not resolve, since a smaller term can read nothing because it
+  is zero. A $\gamma$ that loses half or more of its rungs to either cause now
+  drops out of the fit with the rest of them, which would be the networks that
+  happened to learn. Kept, those rungs tilt the line: on a sample a little
+  larger than the starved one, a fit that kept them read below the exact value
+  by more than its interval and was called reliable. `min_gamma_points` then
+  decides whether enough values of $\gamma$ remain, and `result.summary()` gives
+  both counts when too few do. A ladder with no value of $\gamma$ left reports
+  an unreliable NaN, or an unreliable 0 when every rung produced nothing.
+
+- The warning for a random split of rows that share samples said that the
+  held-out curve follows the training rows and the value read is high, and
+  tutorial 04 measured that on windows one sample apart. That measurement came
+  from window shifting, which moved windows one sample apart by up to a whole
+  window each epoch until it moved them only within one step (the entry above
+  on `shift_windows` and `block_mi`), so that training windows landed on the
+  held-out ones.
+  On the same windows a random split now reads like a blocked one with the
+  default MLP, which takes a window one sample over for a different input. It
+  reads far above the exact value with a recurrent encoder or a CNN that
+  averages over positions, which take that window for a copy. The warning and
+  `MESSAGES.md` now say which encoders it concerns, and tutorial 04 section 7
+  measures both.
+
+- The warning that fewer rows are held out than one training batch fired on
+  every dataset smaller than ten batches at the defaults, whatever the held-out
+  curve then showed, including where the estimate landed near the exact value.
+  The data check's line on the rows now says so instead, and every warning
+  about the held-out curve still names the count when it is small.
+
+- The count of repeated warnings missed exact repeats. Python shows a warning
+  once per line and text unless a filter says otherwise, so a message that
+  repeated exactly never reached the count, and a notebook cell reported a few
+  raises where it had dozens. A call now lets every raise through to be
+  counted, by a filter of the lowest priority that the caller's own filters
+  still come before. Two messages whose first sentence is the same, such as a
+  curve warning with and without its note on the held-out rows, are one kind
+  with one count line, where the cell used to end with two lines quoting the
+  same words.
+
+- The tutorials printed many kinds of warning their text did not read. Each
+  one now says which warnings its runs print and why: tutorial 02's starved
+  points, tutorial 03's small differences, tutorial 04's random split and
+  bridged windows, and tutorial 05's small evaluation and smallest populations.
+  Tutorial 02's smallest samples train with a batch that shrinks with the
+  sample, as tutorial 05's do, so that an epoch is more than one step.
+  Tutorial 03 trains at a learning rate below the default. At the default its
+  networks reached their top within the first few epochs, too early for the
+  library to place it, and the library warned and advised a lower rate. At the
+  lower rate those warnings are gone and the estimates read as before.
+  Its window sweep in section 3 keeps the default rate. A wider window leaves
+  fewer rows and so fewer steps per epoch. At the lower rate the networks of
+  the widest windows were still learning when training ended.
+
+- The epoch rule measured a held-out curve's noise over the whole curve. Past
+  its top a curve falls as the network fits its training rows, and it grows
+  noisier as it falls. The longer training ran past the top, the larger the
+  noise, the lower the level the top had to reach and the earlier the epoch
+  read. With stopping off, runs without window shifting read lower at every
+  longer budget, and `mi_rate` on a smooth process read its first epoch, far
+  below the exact value, where a 50-epoch run read most of it. The noise is now
+  measured near the top: on the raw curve up to its smoothed top and the
+  epochs the smoothing reads past it, a span the smoothing settings set and no
+  constant of its own. A run reads the same epoch however long it trains past
+  its top. Runs that stop by patience read differently too, since the epochs
+  of their fall had entered the noise as well: on curves with known answers
+  they read closer to the exact value on average.
+
+- KSG breaks ties with noise drawn for each variable apart. On values that tie,
+  such as a spike window's empty slots or a count, a variable and an exact copy
+  of it then stop looking alike, and a conditional estimate given that copy
+  read away from zero where the truth was 0, with nothing to say so. A column
+  whose values mostly tie now warns, and the message names the variable and the
+  column. The estimator itself is unchanged: ties broken alike in every
+  variable would keep a copy a copy, but would make unrelated variables that
+  tie in the same rows look dependent.
+
+- The part of the data check that reads the rows ran only where `run()` cut
+  them itself. Under `shift_windows`, the default, the tasks of `estimate`,
+  `sweep`, `rigorous` and `lag` calls cut and move their own rows, so the check
+  never reported their scale, and spike-time or categorical rows far from unit
+  scale did not warn. It now reads the rows at offset 0 on that path too.
+
+- With `Model(custom_critic=...)` the warning about settings that have no
+  effect listed `use_variational` and `beta`, while the trainer applied both:
+  its loss is the KL term the critic returns minus `beta` times the MI term.
+  `use_decoder=True` built decoders at the library's embedding sizes and failed
+  on the critic's own, as it did with `critic_type='concat'`, which embeds
+  neither side. The warning now leaves the two variational settings out. A
+  decoder is now built at the size of the embeddings the critic gives: the
+  separable and hybrid critics through their encoders, a custom critic through a
+  `get_training_embeddings` of its own, which the library then reads wherever it
+  reads a critic's embeddings. A critic that gives none, concat included,
+  refuses `use_decoder` with one message. The data check also took
+  a set `input_scaling` to scale the rows when a recipe that does not name it
+  never received it, and stayed silent about rows far from unit scale.
+
+- The transformer decoder (`use_decoder=True` with
+  `embedding_model='transformer'`) built its layers with PyTorch's own dropout
+  of 0.1, whatever `Model(dropout)` said. It now reads the setting, as the
+  transformer encoder does.
+
+- The blocked split's leak check lets a training row reach one step further
+  when window shifting can move it. It decided that by comparing the rows' step
+  with 1 in the rows' own unit, so rows counted in seconds, with a
+  `sample_rate`, a clock or spike times, never got the margin, and a gap short
+  of a shifting row's reach did not warn. Each shifter now says whether it can
+  move its rows. On a grid in time it always can, since rows one sample apart
+  move there by part of a sample, and `USING.md` and `PARAMETERS.md` now say so.
+
+- `result.plot()` of a rigorous result drew its mean per $\gamma$ from every
+  rung that produced a value, including rungs whose held-out curves did not
+  resolve and values of $\gamma$ the fit dropped, so the line it drew was not
+  the one the fit read. It now averages the rungs the fit used, by the fit's
+  own rule, and still shows every rung as a point.
+
+- The count line of a repeated warning names the warning by its first
+  sentence. The InfoNCE ceiling warning and the spike processor's burst warning
+  wrote "vs.", whose period ended that sentence early, so their count lines
+  stopped at "vs". Both now say "against".
+
+- The rigorous ladder's warning about chunks too small to fill one evaluation
+  batch drew its line at `batch_size / (1 - train_fraction)`, which floating
+  point rounded up a row further, and a few rows above the line the call's own
+  held-out check draws (`trainer.held_out_rows`). It now draws that same line
+  (`trainer.rows_to_fill_a_batch`): at the defaults a chunk of 1,271 rows holds
+  out one full batch.
+
+- Text that still named what this release removed or changed: an info line of
+  `SubsetView` named `shift_time`, the examples in `run()`'s docstring cut
+  training at 50 epochs, `USING.md` said that a call with few held-out rows
+  warns, and the paper said the epoch is read at the curve's peak. `PARAMETERS.md`
+  now says that the named schedulers are sized on `n_epochs`, the cap, which a
+  run that stops by `patience` does not reach, and that
+  `pytorch_predefined=None` reads `'resnet18'`.
+
+- Y and W read with X's processor and parameters when they name none, as
+  `Processing` says, but the rule was written out in seven places and held in
+  only some of them. Under `shift_windows`, the default, every task gave a Y
+  without parameters of its own an empty dict, so it lost X's `sample_rate` and
+  any spike or categorical setting: a recording at 1,000 Hz given only
+  `x_params` trained on a handful of rows. The lag scan read Y's units the same
+  way, and a processor grid gave a W with a processor of its own the grid's
+  values without X's other parameters. One function,
+  `defaults.stream_processing`, now states the rule. `run()` applies it to Y and
+  W once for the whole call, and every other place that resolves a stream's
+  processor (`create_dataset`, the named quantities, the row plan, a task's grid
+  values, the lag scan) calls it.
+
+- Whether a critic gives an embedding of each side was decided by comparing
+  `critic_type` with `'concat'` in ten places, which reacted four ways. Under
+  the concat critic, Y's own encoder settings and `shared_encoder` were
+  refused while X's were ignored with a warning. Its returned embeddings were
+  its flattened inputs, its results carried participation ratios of those
+  inputs, and rotated embeddings warned only once training had ended. Each
+  critic now declares it (`embeds_each_side`), a custom critic is asked
+  whether it has a `get_training_embeddings` of its own, and every check asks
+  `models.critics.embeds_each_side`. A setting the concat critic does not read
+  is named in the one warning about settings that have no effect, before any
+  work. A request that reads the embeddings (`use_decoder`,
+  `return_embeddings`, `track_embeddings`, `track_spectral_history`) is refused
+  before the network trains, and the concat critic's results carry no
+  participation ratios. The trainer tested for `embedding_net_x` and so skipped
+  the rotation of a custom critic's tracked embeddings. It now asks the same
+  question.
+
+- A grid over a setting that nothing in the call reads met three reactions:
+  `mode='sweep'` refused a grid over `embedding_dim` under the concat critic,
+  `mode='rigorous'` dropped that grid from its ladder without a word, and
+  other such grids ran identical configurations under different labels. One
+  function now says which settings nothing reads (`run._unread_settings`). The
+  settings warning asks it about the settings the caller set, and the grid
+  check asks it about each key of the grid in every configuration of the grid.
+  A grid over a setting that no configuration reads is refused before any
+  work, in every mode. `mode='estimate'` and `mode='precision'`, which train
+  one network, refuse a grid instead of running once with a warning. A grid
+  over a key the mode sets itself (`lag` in `mode='lag'`, `embedding_dim` and
+  `run_id` in `mode='dimensionality'`) is refused with one message, where
+  `mode='lag'` used to warn and drop it.
+
+- The rigorous ladder applied a grid point to its tasks' settings by a merge of
+  its own, where every other mode calls `merge_grid_values`, which also puts a
+  processor setting where the processors read it. It now calls the same
+  function.
+
+- A stream given as rows built already met four rules. A 3-D W beside windowed
+  X and Y joined their rows one for one. A 3-D Y inherited X's processor, was
+  windowed as if it were a raw series, and failed in training with a message
+  that named neither Y nor its shape. Rows built already of different counts
+  were cut to the shorter with a warning by `run()` and `create_dataset`, and
+  refused by the row plan and the data check. A stream given as rows built
+  already now inherits no processor (`defaults.stream_processing`), whichever
+  stream it is. It cannot share a call with a windowed stream, since it has no
+  time axis to align windows against (`data.plan.refuse_mixed_streams`, called
+  by `run()`, `create_dataset` and the row plan). Rows built already whose
+  counts differ are refused everywhere with one message
+  (`data.plan.rows_line_up`). `create_dataset` builds the rows of every stream
+  on one grid when some of them need building. Transfer entropy refuses rows
+  built already on every route, as it did without `processing=`.
+
+- A grid over a processor setting (`window_size`, `step_size`, `bin_size`, ...)
+  ran two ways. `mode='sweep'` and `mode='lag'` windowed inside each task, and
+  a sweep's call then never ran the data check, so it never reported its rows
+  or warned that they were few. Every other mode ran one call per setting,
+  each with the whole check. Every mode now runs a processor grid one call per
+  setting (`run._run_processor_grid`), and each call checks its own rows. A
+  sweep without a grid is refused with the other grid checks, before any work.
+
+- Transfer entropy never ran the part of the data check that reads the rows,
+  on any route: `run(mode='transfer')` on series or with `processing=`, and
+  `nmi.transfer_entropy`. A call on too few rows said nothing about it. The
+  check now counts the histories every term trains on and reads the scale of
+  the series they are cut from.
+
+- What a mode accepts was spread over tables of mode names in `run.py`
+  (`_MODES`, `_MODE_CONFIG_CLASSES`, `_PERMUTABLE_MODES`, `_BRANCHED_MODES`,
+  `_ROWS_DIFFER`), the dispatch in `produce()`, the defaults
+  `mode='dimensionality'` set inside its own module, and 124 comparisons of
+  `mode` with a mode's name. Each mode is now declared once, in `MODES`
+  (`neural_mi/analysis/modes.py`): its producer, its config class, the axis it
+  adds, its row of USING.md's table of what each mode accepts, each request it
+  refuses with the reason, the streams it reads and the settings it sets
+  itself. It also holds the mode's settings with their types and defaults,
+  which `defaults.MODE_KWARGS_SCHEMA` held, and names the function that
+  prepares the mode's own settings for its producer, the checks of its settings,
+  the analysis its terms run, and its figure, summary lines and overlay in
+  `compare()`. `run()`, the checks, the producers and the results read the
+  declaration, and no comparison with a mode's name remains. The fit settings of
+  a rigorous ladder, which the schema wrote out four times and
+  `_scalar_rigorous_kwargs` repeated in part, are written once. A
+  request a mode cannot serve is refused before any work in every mode, where a
+  permutation null under `mode='dimensionality'`, or under `mode='pairwise'`
+  without `y_data`, used to warn once the call had run. The defaults of
+  `mode='dimensionality'` (the hybrid critic, layer normalisation for it, 500
+  epochs, a patience of 50, a shared encoder without Y and whitening by standard
+  deviation) are applied where every other setting is resolved. An unknown mode
+  is refused before anything else. `tests/test_mode_registry.py` checks
+  USING.md's table and `run()`'s signature against the declarations.
+
+- `norm_layer='auto'` was resolved by one line in each of two builders, and the
+  small-sample warning read it a third way that named `mode='dimensionality'`.
+  `defaults.norm_layer_of` now resolves it for all three, and the warning no
+  longer suggests layer normalisation where the mode already applies it.
+
+- A continuous or categorical stream reported its extent as ending at its last
+  sample, where that sample's period begins. `create_dataset` and the row
+  plan's grid route lay their windows on that extent, so they never cut a
+  window of one sample on the last sample: `processing=` gave transfer entropy
+  one history fewer than the raw series. They also kept windows that ran past
+  the last sample when `min_coverage_fraction` allowed it, and filled the
+  missing part from the last values, while the row plan's unfold route cut only
+  windows inside the samples. The same samples gave different rows depending on
+  the route. A stream sampled on a regular clock now covers its last sample's
+  period, and its windows lie within its samples on every route
+  (`temporal._SampledStream`). `min_coverage_fraction` judges gaps inside the
+  recording.
+
+- `Results.compare()` of results over a swept key (sweep, lag, or any mode over
+  a one-key grid) failed every time: `plot_sweep_curve` labelled its curve
+  'Mean MI' and passed the caller's label to matplotlib beside it. A curve now
+  carries the label it is given, and its band takes its colour.
+
+- Seeds followed four rules. A task of a sweep or of a ladder was seeded by its
+  place in the grid. A configuration then read another number when the grid
+  around it changed. A processor grid runs one call per setting, and its
+  settings shared seeds that the other configurations of a sweep did not. A
+  difference and a pairwise call counted their repeats from the first again in
+  every configuration. A difference with `rigorous=True` seeded every rung of a
+  repeat alike. Lag seeded each lag apart without `run_id` and all lags alike
+  with it. The shifts of the windows came from the call's seed. Every repeat
+  then saw the same shifts, and the spread across repeats left out their part
+  of the training noise. KSG broke the ties of every repeat alike, from the
+  call's seed. Draws made outside a task took the next numbers of the call's
+  stream: the ladder's order of rows, a dimensionality call's channel splits
+  and held-out rows, the noise of `mode='precision'`. Every seed now comes from
+  the call's seed, the repeat (`run_id`) and the role of a network or a draw in
+  its estimate (`neural_mi/seeds.py`). A configuration reads the same number
+  alone or in a grid, in any order, and whether a setting is passed in the call
+  or as a grid value. Every configuration runs a repeat from the same seeds.
+  Each repeat draws its own. The terms of a difference share theirs and the
+  rungs of a ladder draw apart. Every number a seeded call reports changes
+  once. `tests/test_seeds.py` checks the rule.
+
+- `run()` said a seeded call reads bit-identical results at any `n_workers`.
+  Every task draws the same seeds wherever it runs. On some platforms a worker
+  process still rounds the last digits of its arithmetic differently from the
+  calling process, and CI on Linux found a `mode='dimensionality'` fit that
+  did. `run()`'s `seed` now says results agree to within float rounding, and
+  `tests/test_reproducibility.py` compares serial and parallel results to
+  within it.
+
+First public release. NeuralMI estimates mutual information from neural
+recordings through a single `nmi.run()` entry point.
+
+### The API
+
+One function, `nmi.run()`, takes typed config objects (`Model`, `Training`,
+`Split`, `Processing`, and one per mode) and returns a `Results` object carrying
+the estimate, its metadata, and `plot()`.
+
+Ten analysis modes cover one number (`estimate`), a parallelised hyperparameter
+grid (`sweep`), finite-sample bias correction by extrapolation (`rigorous`),
+temporal offsets (`lag`), spike-timing precision (`precision`), conditional MI
+(`conditional`), transfer entropy (`transfer`), interaction information
+(`interaction`), all-to-all matrices (`pairwise`), and the smallest embedding
+dimension that carries the shared information (`dimensionality`).
+
+Eleven named quantities (`active_information_storage`, `predictive_information`,
+`cross_predictive_information`, `instantaneous_mi`, `block_mi`, `mi_rate`,
+`instantaneous_exchange`, `directed_information_rate`, `transfer_entropy`,
+`conditional_transfer_entropy` and `interaction_information`) are requested by
+name and each build the offset pattern they need.
+
+### Data
+
+Continuous, spike and categorical processors take LFP, EEG, calcium,
+kinematics, raw spike times and behavioural or stimulus labels onto one
+`(n_samples, n_channels, window_size)` grid. `create_dataset` accepts a pair or
+a mapping of any number of named streams and aligns them on real time, honouring
+per-stream sample rates and time vectors.
+
+Splitting is `blocked` by default and leaves a configurable gap between the
+blocks. Overlapping windows are near copies of one another. A random split that
+places copies on both sides inflates the estimate. `random` is there for
+independent samples.
+
+### Estimators and models
+
+The estimator is InfoNCE or SMILE, selectable per run. The library builds ten
+embedding architectures (`mlp`, `cnn`, `cnn2d`, `gru`, `lstm`, `tcn`,
+`transformer`, `lru`, `deepsets` and `pretrained_backbone`) and
+three critics (`separable`, `concat` and `hybrid`). Custom critics and embedding
+classes are supported. The two sides of a critic can carry different encoders
+through the `_y` settings.
+
+### Reading a number honestly
+
+Because the estimators are variational lower bounds, the library reports what
+bounds its own answer. Every estimate carries the ceiling of the partition it
+was evaluated on. Difference quantities carry an `amplification_factor` saying
+how much component error the answer inherits. `mode='rigorous'` reports
+`is_reliable` and `mi_error` alongside the corrected estimate. Optional
+permutation testing gives a null distribution where the mode supports one. A
+quantity that cannot be negative is never reported below zero and keeps its
+measured value beside the reported one. Averages over repeats and rigorous fits
+leave out the repeats and chunks that produced nothing. A setting that would
+have no effect is named in a warning. The call refuses settings it cannot
+honour: an estimator parameter the estimator does not take, or custom split
+indices on a mode that builds its own rows.
+
+Every message the library can emit is documented by its text in
+`reference/MESSAGES.md`.
+
+### Documentation
+
+Five tutorial notebooks meant to be read in order, a generated API reference,
+and seven reference documents covering usage, every parameter, theory,
+messages, the anatomy of an estimator, the internals, and the test suite.
+
+---
 
 ## [2.1.0] - 2026-03-13
 
