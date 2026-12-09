@@ -19,12 +19,13 @@ of the repository:
 Result on 9 Dec 2026 (torch 2.15.0, torchvision 0.29.2). Both forms printed the same line:
 
     {"a": [2.0637918103537034e-06, [2.0637918103537034e-06], [2.0637918103537034e-06]], "b": [0.0, [0.0],
-    [-1.891809159490895e-05]], "c": [0.0007388374681066258, [0.0007388374681066258], [0.0011626027198325863]]}
+    [-1.891809159490895e-05]], "c": [0.0007388374681066258, [0.0007388374681066258], [0.001160194962720507]]}
 
 The estimates are small, because a head on random features learns little in a few epochs. They agree to every
-digit, so the two forms build and train the same network. In a process that ran only the cases b and c, the
-held-out value of c was 0.001160194962720507 with both forms. The cases that ran before in the same process
-change this value in its fourth digit, with the old package as with the new one.
+digit, so the two forms build and train the same network. The held-out value of case c was not the same in every
+run. It was 0.001160194962720507 in three runs and 0.0011626027198325863 in two runs, while another job of the
+session ran. The old and the new package gave the same value whenever they ran one after the other. The
+estimates and the training values did not change.
 """
 import json
 import sys

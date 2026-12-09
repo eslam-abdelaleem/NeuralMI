@@ -489,6 +489,14 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
         head_depth = 1
     else:
         head_depth = None
+    # A frozen encoder trains an MLP head on top of it at the depth of its side (FrozenEncoder), unless it names a
+    # frozen part of its own and trains the rest of itself. The X encoder of several terms is a BranchedEncoder,
+    # which names the frozen parts of its branches.
+    own_y = model.encoder_y is not None or model.custom_encoder_y is not None
+    frozen_sides = [(bool(model.freeze_encoder), x_cls, x_depth, several_terms),
+                    (bool(model.freeze_encoder_y if own_y else model.freeze_encoder), y_cls, y_depth, False)]
+    frozen_heads = [depth for frozen, cls, depth, branched in frozen_sides
+                    if sides and frozen and not branched and not hasattr(cls, 'frozen_part')]
 
     def reads(cls, name, n_layers):
         if cls is None:          # an unknown encoder, which the build refuses
@@ -498,7 +506,10 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
         return _names(cls, name) or (name == 'use_bias' and _accepts_kwarg(cls, 'use_bias'))
 
     def head_reads(name):
-        return head_depth is not None and name in MLP.head_settings and MLP.reads(name, head_depth)
+        if name not in MLP.head_settings:
+            return False
+        return ((head_depth is not None and MLP.reads(name, head_depth))
+                or any(MLP.reads(name, depth) for depth in frozen_heads))
 
     # The setting that makes an MLP of this call a single linear layer, for the text of the warning.
     of_x = 'hidden_dim=[]' if model.hidden_dim == [] else 'n_layers=0'
@@ -511,9 +522,10 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
 
     ignored = []
     for name in MODEL_SETTINGS:
-        # check_encoders stops a call whose encoder cannot load weights, so only a critic without encoders
-        # leaves use_pretrained_weights unread.
-        if name not in chosen or (name == 'use_pretrained_weights' and sides):
+        # check_encoders stops a call whose encoder of X has no weights to load, so the warning would come
+        # before that stop. A class that declares weights and does not take the switch leaves it unread.
+        if name not in chosen or (name == 'use_pretrained_weights' and sides
+                                  and not getattr(x_cls, 'has_pretrained_weights', False)):
             continue
         if any(reads(cls, name, n) for cls, n in sides) or head_reads(name):
             continue
@@ -522,8 +534,8 @@ def _unread_model_settings(mode: str, model: Model, chosen: set,
             where.append("'resnet18' and the other networks of torchvision")
         text = f"encoder {', '.join(where)}" if where else ""
         if name in MLP.head_settings:
-            text += (" and to the MLP heads of critic='hybrid' or 'concat' and of a difference "
-                     "quantity")
+            text += (" and to the MLP heads of critic='hybrid' or 'concat', of a difference quantity and of a "
+                     "frozen encoder")
         if linear and name in (MLP.head_settings if head_depth == 0 else MLP.settings):
             text += f"; an MLP without a hidden layer ({linear}) is one linear layer and reads only use_bias"
         if name == 'dropout' and any(cls in ENCODERS.values() and cls is not MLP
@@ -580,7 +592,8 @@ def check_encoders(params: Dict[str, Any], mode: str) -> None:
 
     An encoder that neither the library nor torchvision knows stops the call. So does
     ``use_pretrained_weights=True`` for an encoder without weights to load. A frozen encoder with random weights
-    warns. The encoder of X is ``custom_encoder`` or ``encoder``. A Y side with an encoder of its own
+    warns. The last two checks need a network: a ``custom_critic``, a critic without an encoder per side and an
+    estimator that trains no network skip them. The encoder of X is ``custom_encoder`` or ``encoder``. A Y side with an encoder of its own
     (``encoder_y`` or ``custom_encoder_y``) reads the switches of Y. Any other Y side is built like X, as
     ``models.factory.build_critic`` builds it, so the checks of X cover it.
     """
@@ -589,7 +602,8 @@ def check_encoders(params: Dict[str, Any], mode: str) -> None:
         if isinstance(name, str) and encoder_class(name) is None:
             raise unknown_encoder(name, key)
     critic = params.get('critic') or _default_critic(mode)
-    if params.get('custom_critic') is not None or not embeds_each_side(critic):
+    if (params.get('custom_critic') is not None or not embeds_each_side(critic)
+            or not trains_network(params.get('estimator') or default_of('estimator'))):
         return
     sides = [('', params.get('custom_encoder'), params.get('encoder') or default_of('encoder'))]
     if params.get('encoder_y') is not None or params.get('custom_encoder_y') is not None:
@@ -610,8 +624,10 @@ def check_encoders(params: Dict[str, Any], mode: str) -> None:
             how = (f"Model(use_pretrained_weights{suffix}=True) loads its trained weights." if has_weights else
                    f"Model(use_pretrained_weights{suffix}=True) loads the trained weights of a network of "
                    f"torchvision, such as encoder{suffix}='resnet18'.")
+            rest = ("Only its MLP head trains, with a channel adapter where the images need one."
+                    if encoder_class(name) is TorchvisionEncoder else "Only the head on top of it trains.")
             warnings.warn(
-                f"{shown} is frozen with random weights. Only the head on top of it trains. {how}",
+                f"{shown} is frozen with random weights. {rest} {how}",
                 UserWarning, stacklevel=user_stacklevel(),
             )
 

@@ -985,7 +985,8 @@ class CNN2D(BaseEncoder):
 class TorchvisionEncoder(BaseEncoder):
     """An encoder of images built from a network of ``torchvision.models``, with an MLP head.
 
-    ``Model(encoder='resnet18')`` selects it, as does every other name of ``torchvision.models.list_models()``.
+    ``Model(encoder='resnet18')`` selects it, as does the name of every other classification network of torchvision
+    (``torchvision.models.list_models(module=torchvision.models)``).
     Input shape: ``(N, C, H, W)``, as for ``CNN2D``. The classification head of the network is dropped. A global
     average pool turns its features into one vector for any size of image, and an MLP head maps the vector to the
     embedding, with ``hidden_dim``, ``n_layers`` and ``embedding_dim``. When the images have another number of
@@ -1030,20 +1031,14 @@ class TorchvisionEncoder(BaseEncoder):
         self.network = network
         full = _tv_models.get_model(network, weights='DEFAULT' if use_pretrained_weights else None)
 
-        # The classification head goes, and the feature extractor stays.
-        if hasattr(full, 'features'):
-            # VGG, AlexNet, EfficientNet, etc.
-            self.backbone = full.features
-        else:
-            # ResNet, DenseNet, etc.: the last child is the classification head.
-            self.backbone = nn.Sequential(*list(full.children())[:-1])
-
-        # A global pool turns (H, W) into (1, 1) for any size of image.
-        self.global_pool = nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten())
+        # The classification head goes, and the feature extractor stays. A network with a part `features` (VGG,
+        # AlexNet, EfficientNet and others) gives it. In the other networks (ResNet, RegNet and others) the last
+        # child is the classification head, and the children before it run in order.
+        self.backbone = full.features if hasattr(full, 'features') else nn.Sequential(*list(full.children())[:-1])
 
         # The number of channels that the network expects, from its first convolution.
         _backbone_in_ch = 3
-        for _m in self.backbone.modules():
+        for _m in full.modules():
             if isinstance(_m, nn.Conv2d):
                 _backbone_in_ch = _m.in_channels
                 break
@@ -1058,12 +1053,23 @@ class TorchvisionEncoder(BaseEncoder):
         else:
             self._channel_adapt = None
 
-        # The size of the features, from one input at the standard resolution of the network.
+        # The size of the features, from one input at the size of 224x224 pixels that the encoder reads. The
+        # children of some networks (GoogLeNet, Inception v3, MaxViT, ViT) do not run in order. Such a network
+        # runs its own forward with its classification head replaced (_without_classifier).
         _probe_size = 224
+        probe = torch.zeros(1, _backbone_in_ch, _probe_size, _probe_size)
         self.backbone.eval()
         with torch.no_grad():
-            feat = self.global_pool(self.backbone(torch.zeros(1, _backbone_in_ch, _probe_size, _probe_size)))
-            backbone_out_dim = feat.shape[1]
+            try:
+                feat = self.backbone(probe)
+            except (RuntimeError, NotImplementedError, AssertionError, ValueError, TypeError):
+                self.backbone = _without_classifier(full).eval()
+                feat = self.backbone(probe)
+        # A global pool turns the features of an image into one vector for any size of image. A network that
+        # already gives one vector, such as the class token of a ViT, needs none.
+        self.global_pool = (nn.Sequential(nn.AdaptiveAvgPool2d(1), nn.Flatten()) if feat.dim() == 4
+                            else nn.Identity())
+        backbone_out_dim = self.global_pool(feat).shape[1]
         self.backbone.train()
         self._expected_spatial = _probe_size
         self._upsample: Optional[nn.Module] = None  # set on the first forward if the size differs
@@ -1150,6 +1156,20 @@ class FrozenEncoder(BaseEncoder):
         return self
 
 
+def _without_classifier(full: nn.Module) -> nn.Module:
+    """``full`` with its last child, the classification head, replaced by an identity, so that its own forward
+    gives the features in front of the head. Its auxiliary heads are switched off, as torchvision does for a
+    GoogLeNet or an Inception v3 that is loaded without them."""
+    last = list(full.named_children())[-1][0]
+    setattr(full, last, nn.Identity())
+    if getattr(full, 'aux_logits', False):
+        full.aux_logits = False
+        for name in ('aux1', 'aux2', 'AuxLogits'):
+            if hasattr(full, name):
+                setattr(full, name, None)
+    return full
+
+
 def _torchvision_models(network: str):
     """``torchvision.models``, or the error that names the extra that installs it."""
     try:
@@ -1164,7 +1184,9 @@ def _torchvision_models(network: str):
 
 @functools.lru_cache(maxsize=None)
 def torchvision_names() -> Tuple[str, ...]:
-    """The names of the networks of ``torchvision.models``, or none without torchvision."""
+    """The names of the classification networks of torchvision, ``torchvision.models.list_models(module=
+    torchvision.models)``, or none without torchvision. The networks for detection, segmentation, video and optical
+    flow give no vector of features of an image, so they are no encoders."""
     try:
         import torchvision.models as models
     except ImportError:
@@ -1197,9 +1219,10 @@ def loads_pretrained_weights(name: Optional[str]) -> bool:
 
 def unknown_encoder(name: str, key: str = 'encoder') -> ValueError:
     """The error for an encoder that neither the library nor torchvision knows."""
-    vision = ("Every name of torchvision.models.list_models() is accepted as well." if torchvision_names()
-              else "Every name of torchvision.models.list_models() is accepted once torchvision is installed: "
-                   "pip install \"neural_mi[vision]\".")
+    names = "torchvision.models.list_models(module=torchvision.models) lists their names."
+    vision = (f"Every classification network of torchvision is accepted as well. {names}" if torchvision_names()
+              else f"Every classification network of torchvision is accepted once torchvision is installed with "
+                   f"pip install \"neural_mi[vision]\". {names}")
     return ValueError(f"{key}={name!r} is no encoder. The encoders of the library are "
                       f"{', '.join(repr(n) for n in ENCODERS)}. {vision} A class of your own goes in custom_encoder.")
 

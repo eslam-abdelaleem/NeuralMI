@@ -795,8 +795,8 @@ not affected.
 **`use_bias=False was requested and ... carries an input-independent additive term`**
 A positional encoding or the biases inside a network of torchvision keep an all-zero input from embedding to zero, even when the bias terms of the encoder are removed.
 
-**`... is frozen with random weights. Only the head on top of it trains`**
-An encoder frozen by `Model(freeze_encoder=True)` keeps the weights that it was built with. Only the head on top of it learns from the data. An encoder of the library starts from random weights, so the estimate measures what a head can read from random features of the signal. `Model(use_pretrained_weights=True)` loads trained weights for a network of torchvision, such as `encoder='resnet18'`. The message for Y names `freeze_encoder_y` and `use_pretrained_weights_y`. A frozen class of your own does not warn, because it can load its own weights when it is built.
+**`... is frozen with random weights`**
+An encoder frozen by `Model(freeze_encoder=True)` keeps the weights that it was built with. Only the head on top of it learns from the data. An encoder of the library starts from random weights, so the estimate measures what a head can read from random features of the signal. `Model(use_pretrained_weights=True)` loads trained weights for a network of torchvision, such as `encoder='resnet18'`. For a network of torchvision the message says that its MLP head trains, with a channel adapter where the images need one. The message for Y names `encoder_y` and `use_pretrained_weights_y`. A frozen class of your own does not warn, because it can load its own weights when it is built.
 
 **``use_bias=False applies to the embedding layers. ....__init__ does not accept a `use_bias` argument``**
 A custom encoder that cannot receive the setting keeps the bias terms in its

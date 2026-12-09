@@ -129,6 +129,24 @@ class TestTheNetworks:
         # Raised in forward, which torch calls, and still named at this line.
         assert caught[0].filename == __file__
 
+    @pytest.mark.parametrize('network', ['googlenet', 'inception_v3', 'maxvit_t', 'vit_b_32'])
+    def test_a_network_whose_layers_do_not_run_in_order_runs_its_own_forward(self, network):
+        """Their children cannot run one after another, so the encoder runs the network without its head."""
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            encoder = TorchvisionEncoder(1, 8, 4, 1, network=network)
+            out = encoder.train()(torch.randn(2, 1, 32, 32))
+        assert out.shape == (2, 4) and torch.isfinite(out).all()
+        frozen = FrozenEncoder(encoder, 4, 8, 1).train()
+        assert not any(m.training for m in frozen.encoder.backbone.modules())
+
+    def test_a_frozen_network_of_torchvision_says_which_parts_train(self):
+        from neural_mi.validation import check_encoders
+        with pytest.warns(UserWarning, match="encoder='resnet18' is frozen with random weights. Only its MLP head "
+                                             "trains, with a channel adapter where the images need one. "
+                                             r"Model\(use_pretrained_weights=True\) loads its trained weights."):
+            check_encoders({'encoder': 'resnet18', 'freeze_encoder': True, 'critic': 'separable'}, 'estimate')
+
     def test_images_of_224x224_are_not_resized(self):
         encoder = TorchvisionEncoder(3, 16, 8, 1, network='resnet18')
         with warnings.catch_warnings():
@@ -255,6 +273,39 @@ class TestMessages:
             self._call(custom_encoder=_UserEncoder, freeze_encoder=True)
         assert not [w for w in caught if 'random weights' in str(w.message)]
 
+    def test_an_estimator_without_a_network_skips_the_checks_of_the_switches(self):
+        """Nothing is built, so the switches are only unread and neither stop nor warn about random weights."""
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((200, 3))
+        for model in (Model(use_pretrained_weights=True), Model(freeze_encoder=True)):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter('always')
+                nmi.mi(x, x + rng.standard_normal((200, 3)), estimator=nmi.Estimator('ksg'), model=model,
+                       show_progress=False)
+            texts = [str(w.message) for w in caught]
+            assert not [t for t in texts if 'random weights' in t]
+            assert [t for t in texts if "estimator='ksg' trains no network" in t]
+
+    def test_the_head_of_a_frozen_encoder_reads_the_settings_of_an_mlp(self):
+        """A GRU reads no activation, and the MLP head on top of a frozen GRU does."""
+        rng = np.random.default_rng(0)
+        x = rng.standard_normal((600, 2)).cumsum(0)
+        y = np.roll(x, 1, axis=0) + rng.standard_normal((600, 2))
+        model = Model(encoder='gru', freeze_encoder=True, n_layers=1, hidden_dim=8, embedding_dim=4)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            nmi.mi(x, y, window_size=5, model=Model(**{**vars(model), 'activation': 'gelu', 'dropout': 0.2}),
+                   training=Training(max_epochs=1), seed=0, show_progress=False)
+            nmi.mi(x, y, window_size=5, model=model, sweep_grid={'activation': ['relu', 'gelu']},
+                   training=Training(max_epochs=1), seed=0, show_progress=False)
+        assert not [w for w in caught if 'no effect' in str(w.message)]
+
+    def test_a_class_that_declares_weights_and_takes_no_switch_leaves_it_unread(self):
+        class Declared(_UserEncoder):
+            has_pretrained_weights = True
+        with pytest.warns(UserWarning, match=r"use_pretrained_weights \(applies to"):
+            self._call(custom_encoder=Declared, use_pretrained_weights=True)
+
     def test_the_switches_of_y_without_an_encoder_of_y_are_unread(self):
         with pytest.warns(UserWarning, match=r"freeze_encoder_y \(applies to a Y side with an encoder of its own, "
                                              r"set by encoder_y or custom_encoder_y\)"):
@@ -262,10 +313,12 @@ class TestMessages:
 
     def test_an_unknown_encoder_names_the_encoders_of_the_library_and_torchvision(self):
         with pytest.raises(ValueError, match=r"encoder='no_such_encoder' is no encoder. The encoders of the library "
-                                             r"are 'mlp', .*torchvision.models.list_models\(\)"):
+                                             r"are 'mlp', .*Every classification network of torchvision is accepted "
+                                             r"as well. torchvision.models.list_models\(module=torchvision.models\)"):
             self._call(encoder='no_such_encoder')
 
     def test_a_name_of_torchvision_without_torchvision_names_the_extra(self, monkeypatch):
         monkeypatch.setattr(embeddings, 'torchvision_names', lambda: ())
-        with pytest.raises(ValueError, match=r"once torchvision is installed: pip install \"neural_mi\[vision\]\""):
+        with pytest.raises(ValueError, match=r"accepted once torchvision is installed with pip install "
+                                             r"\"neural_mi\[vision\]\""):
             self._call(encoder='resnet18')
