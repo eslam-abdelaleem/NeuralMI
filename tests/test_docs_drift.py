@@ -326,3 +326,43 @@ def test_testing_md_lists_every_test_file():
     present = {p.name for p in (ROOT / 'tests').glob('test_*.py')}
     assert present - listed == set(), f"test files TESTING.md does not list: {sorted(present - listed)}"
     assert listed - present == set(), f"TESTING.md lists test files that do not exist: {sorted(listed - present)}"
+
+
+# ---------------------------------------------------------------------------
+# The table of what each function accepts (reference/USING.md, "What each function accepts")
+# ---------------------------------------------------------------------------
+
+TABLE_START, TABLE_END = '<!-- functions-table-start -->', '<!-- functions-table-end -->'
+
+
+def functions_table() -> str:
+    """The table of the signals and of the own arguments of each public function, built from the signatures. The
+    shared arguments of every function (quantities.SHARED) are listed once beside the table, so the table leaves
+    them out."""
+    from neural_mi.quantities import SHARED, SIGNALS
+    shared = {p.name for p in SHARED}
+    rows = ['| function | signals | its own arguments |', '|---|---|---|']
+    for name in places.FUNCTIONS:
+        parameters = inspect.signature(getattr(nmi, name)).parameters
+        signals = [p for p in parameters if p in SIGNALS]
+        own = [p for p in parameters if p not in SIGNALS and p not in shared]
+        rows.append(f"| `{name}` | {', '.join(f'`{s}`' for s in signals)} | "
+                    f"{', '.join(f'`{o}`' for o in own) or 'none'} |")
+    return '\n'.join(rows)
+
+
+def test_the_table_of_the_functions_is_built_from_their_signatures():
+    """USING.md lists what each function accepts in a table that `functions_table` builds from the signatures, so
+    the table cannot drift from the code. `python -m tests.test_docs_drift` writes it again (P-13)."""
+    text = (REFERENCE / 'USING.md').read_text()
+    assert text.count(TABLE_START) == 1 and text.count(TABLE_END) == 1
+    table = text.split(TABLE_START)[1].split(TABLE_END)[0].strip()
+    assert table == functions_table(), "the table differs from the signatures. Write it again: python -m tests.test_docs_drift"
+
+
+if __name__ == '__main__':
+    path = REFERENCE / 'USING.md'
+    text = path.read_text()
+    head, rest = text.split(TABLE_START)
+    path.write_text(head + TABLE_START + '\n' + functions_table() + '\n' + TABLE_END + rest.split(TABLE_END)[1])
+    print(f"wrote the table of the functions into {path}")

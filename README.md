@@ -49,7 +49,7 @@ pip install .
 
 # Optional extras (combine them as in ".[viz,tutorials]"):
 #   pip install ".[viz]"        # PCA, t-SNE and UMAP plots of the embeddings
-#   pip install ".[vision]"     # pretrained image networks as encoders
+#   pip install ".[vision]"     # the networks of torchvision as encoders
 #   pip install ".[tutorials]"  # JupyterLab, to run the tutorials
 #   pip install ".[docs]"       # the docs toolchain (building also needs pandoc)
 #   pip install ".[test]"       # the test suite

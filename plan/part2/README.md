@@ -3212,5 +3212,5 @@ contain nothing.
 - [x] P-10 Limit the CI runs
 - [ ] P-11 Cite the software
 - [x] P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
-- [ ] P-13 Rewrite USING.md around the functions, and run the tutorials again
+- [x] P-13 Rewrite USING.md around the functions, and run the tutorials again
 - [ ] P-14 Remove this folder
