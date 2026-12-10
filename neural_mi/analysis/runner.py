@@ -202,7 +202,7 @@ def choose_device(tasks: List[Task], n_workers: int) -> str:
     cpu_took = f"a training step of the first network took {cpu_step * 1e3:.1f} ms on the CPU" + (
         f", with {threads} thread(s) in each of {n_parallel} workers" if n_parallel > 1 else "")
     if cpu_total < GPU_WORTH_SECONDS:
-        logger.info(f"Training on the CPU: {cpu_took}, so the call needs at most {cpu_total:.0f} s of training there. "
+        logger.info(f"Training on the CPU: {cpu_took}, so the call needs at most {cpu_total:.1f} s of training there. "
                     f"NeuralMI times {gpu} only when the training would take {GPU_WORTH_SECONDS:.0f} s or more on the "
                     f"CPU. Name a device to choose it yourself.")
         return 'cpu'

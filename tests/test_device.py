@@ -75,7 +75,7 @@ def test_a_small_gain_is_not_worth_the_gpu(timings):
 @pytest.mark.parametrize('case, device, logged', [
     ('no gpu', 'cpu', 'Training on the CPU: torch finds no GPU on this machine.'),
     ('short', 'cpu', 'Training on the CPU: a training step of the first network took 1.0 ms on the CPU, so the call '
-                     'needs at most 10 s of training there.'),
+                     'needs at most 10.0 s of training there.'),
     ('timed', 'mps', 'Training on mps: a training step of the first network took 10.0 ms on the CPU, and 2.0 ms on mps.'),
 ])
 def test_the_main_process_logs_the_device_that_it_chose(timings, monkeypatch, caplog, case, device, logged):
