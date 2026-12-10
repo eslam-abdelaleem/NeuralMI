@@ -22,7 +22,8 @@ all these trainings together would take less than ``GPU_WORTH_SECONDS`` on the C
 to be worth timing, and the CPU is used. Otherwise the same steps are timed on the GPU. The GPU is used if it is
 at least ``GPU_MARGIN`` times faster than the CPU workers together. The choice holds for the rest of the call
 (:func:`one_call`). A worker process never times anything. It trains on the CPU unless its call named a device,
-so that workers do not time a GPU that they all share or choose different devices.
+so that workers do not time a GPU that they all share or choose different devices. The device that the main
+process chooses is logged at the info level, together with the reason for the choice.
 """
 import multiprocessing as mp
 import warnings
@@ -186,24 +187,30 @@ def accelerator() -> Optional[str]:
 
 
 def choose_device(tasks: List[Task], n_workers: int) -> str:
-    """The device for these training tasks, run ``n_workers`` at a time."""
+    """The device for these training tasks, run ``n_workers`` at a time. The main process logs the device that it
+    chooses, with the reason, at the info level."""
+    if mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator')):
+        return 'cpu'                    # a worker, or an estimator that trains nothing
     gpu = accelerator()
-    if gpu is None or mp.parent_process() is not None or not trains_network(tasks[0].settings.get('estimator')):
-        return 'cpu'                    # no GPU, a worker, or an estimator that trains nothing
+    if gpu is None:
+        logger.info("Training on the CPU: torch finds no GPU on this machine.")
+        return 'cpu'
     n_parallel = max(1, min(n_workers, len(tasks)))
     threads = threads_per_worker(n_parallel) if n_parallel > 1 else None
     cpu_step, steps_per_epoch = _time(tasks[0], 'cpu', threads)
     cpu_total = cpu_step * steps_per_epoch * tasks[0].settings['max_epochs'] * len(tasks) / n_parallel
+    cpu_took = f"a training step of the first network took {cpu_step * 1e3:.1f} ms on the CPU" + (
+        f", with {threads} thread(s) in each of {n_parallel} workers" if n_parallel > 1 else "")
     if cpu_total < GPU_WORTH_SECONDS:
-        logger.debug(f"Training on the CPU: at most {cpu_total:.0f} s of training, too little for {gpu} to save.")
+        logger.info(f"Training on the CPU: {cpu_took}, so the call needs at most {cpu_total:.0f} s of training there. "
+                    f"NeuralMI times {gpu} only when the training would take {GPU_WORTH_SECONDS:.0f} s or more on the "
+                    f"CPU. Name a device to choose it yourself.")
         return 'cpu'
     gpu_step, _ = _time(tasks[0], gpu, None)
     device = gpu if cpu_step >= GPU_MARGIN * n_parallel * gpu_step else 'cpu'
-    cpu_note = f", with {threads} thread(s) in each of {n_parallel} workers" if n_parallel > 1 else ""
     gpu_note = ", which the workers would share" if n_parallel > 1 else ""
-    logger.info(f"Training on {'the CPU' if device == 'cpu' else device}: a training step of the first network "
-                f"took {cpu_step * 1e3:.1f} ms on the CPU{cpu_note}, and {gpu_step * 1e3:.1f} ms on {gpu}{gpu_note}. "
-                f"Name a device to choose it yourself.")
+    logger.info(f"Training on {'the CPU' if device == 'cpu' else device}: {cpu_took}, and {gpu_step * 1e3:.1f} ms "
+                f"on {gpu}{gpu_note}. Name a device to choose it yourself.")
     return device
 
 

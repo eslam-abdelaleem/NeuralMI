@@ -44,9 +44,11 @@ def test_without_a_gpu_nothing_is_timed(timings, monkeypatch):
     assert dev.choose_device(_tasks(1), 1) == 'cpu'
 
 
-def test_a_worker_never_times(timings, monkeypatch):
+def test_a_worker_never_times(timings, monkeypatch, caplog):
     monkeypatch.setattr(dev.mp, 'parent_process', lambda: object())
-    assert dev.choose_device(_tasks(1), 1) == 'cpu'
+    with caplog.at_level('INFO', logger='neural_mi'):
+        assert dev.choose_device(_tasks(1), 1) == 'cpu'
+    assert 'Training on' not in caplog.text         # the main process reports the device of the call
 
 
 def test_a_short_call_does_not_time_the_gpu(timings):
@@ -68,6 +70,21 @@ def test_parallel_workers_need_the_gpu_to_beat_them_together(timings):
 def test_a_small_gain_is_not_worth_the_gpu(timings):
     timings.update(cpu=(1e-2, 1000), mps=(1e-2 / 1.2, 1000))
     assert dev.choose_device(_tasks(1), 1) == 'cpu'
+
+
+@pytest.mark.parametrize('case, device, logged', [
+    ('no gpu', 'cpu', 'Training on the CPU: torch finds no GPU on this machine.'),
+    ('short', 'cpu', 'Training on the CPU: a training step of the first network took 1.0 ms on the CPU, so the call '
+                     'needs at most 10 s of training there.'),
+    ('timed', 'mps', 'Training on mps: a training step of the first network took 10.0 ms on the CPU, and 2.0 ms on mps.'),
+])
+def test_the_main_process_logs_the_device_that_it_chose(timings, monkeypatch, caplog, case, device, logged):
+    if case == 'no gpu':
+        monkeypatch.setattr(dev, 'accelerator', lambda: None)
+    timings.update(cpu=(1e-3, 100) if case == 'short' else (1e-2, 1000), mps=(2e-3, 1000))
+    with caplog.at_level('INFO', logger='neural_mi'):
+        assert dev.choose_device(_tasks(1), 1) == device
+    assert logged in caplog.text
 
 
 def test_timing_a_task_does_not_train_it():

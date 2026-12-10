@@ -355,6 +355,8 @@ These messages report what the library did. They are logged at the info level an
 
 **`Excluding ... bursty neuron(s)`** The exclusion is active and leaves the listed neurons out of the estimate.
 
+**`Training on ...`** The call named no device, so NeuralMI chose the device for its trainings as [USING.md](USING.md#speed-memory-and-logging) describes. The line names the device and the reason for the choice. Pass `device` to choose the device yourself.
+
 **`Held-out MI evaluated on all ... rows in ... blocks of at most ... rows at every epoch, averaged`** The held-out subset (`test_eval_rows`) is larger than `max_eval_rows`, the largest number of rows that one evaluation may use. At every epoch, each block is evaluated on its own and the values are averaged, weighted by block size. The precision is then that of all the rows, while the InfoNCE ceiling is that of one block. Every epoch costs one evaluation per block. Raising `max_eval_rows` evaluates in fewer, larger blocks, at a memory cost that grows with the square of the block size.
 
 **`Train-side MI evaluated on all ... rows in ... blocks of at most ... rows, averaged`** The training subset behind the reported estimate (`train_eval_rows`, or the per-epoch set of `track_train_mi`) is larger than `max_eval_rows`, the largest number of rows that one evaluation may use. Each block is evaluated on its own and the values are averaged, weighted by block size. The precision is then that of all the rows, while the InfoNCE ceiling is that of one block. Raising `max_eval_rows` evaluates in fewer, larger blocks, at a memory cost that grows with the square of the block size.

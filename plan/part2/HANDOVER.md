@@ -549,3 +549,10 @@ The owner answered the second report on 9 Dec 2026.
 4. The owner asked for a quick look at the variation of a held-out value. The cause is the automatic choice of the device. A call that names no device times a few training steps on the CPU. When the training would take more than `GPU_WORTH_SECONDS` on the CPU, it times MPS as well and may train there. Under load from other processes the CPU steps took long enough for the call to train on MPS. Four processes that multiply matrices with torch reproduced it: one call trained on MPS and gave the deviating held-out value, and the next call stayed on the CPU. On an idle machine the call never timed MPS. The comparison script of A-11 now names the CPU. The report asks whether `USING.md` should say that a seeded call repeats its numbers on the same device, or whether the choice of the device should not depend on the load.
 5. The fifth recipe of `INTERNALS.md`, for a measurement, stays.
 6. The branch is pushed after these points.
+
+### 10 Dec 2026: the code of conduct and the log of the device
+
+The owner answered the third report on 10 Dec 2026.
+
+1. Reports of conduct go to eslam.abdelaleem@gatech.edu. `CODE_OF_CONDUCT.md` adopts the Contributor Covenant, version 2.1, through a link to its text and names this address. `CONTRIBUTING.md` points to the code of conduct and to `SECURITY.md`. P-11 waits for the DOI of Zenodo at the release.
+2. The automatic choice of the device stays. The owner asked that a call log the device that it used, and that `USING.md` or `INTERNALS.md` say in one sentence what can happen. The main process now logs the device and the reason at the info level in every case, where a call that stayed on the CPU logged at the debug level before. `USING.md` says that the timing depends on the load of the machine, so that the same call can train on the GPU on a busy machine and on the CPU on an idle one, with slightly different estimates.
