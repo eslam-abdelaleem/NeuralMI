@@ -1581,7 +1581,7 @@ a paper, and a repository that is connected to Zenodo gets a DOI for every relea
 
 **Done when.** GitHub's "Cite this repository" gives the software with its DOI.
 
-**As executed, in part.** The owner chose on 9 Dec 2026 that security reports go through the private vulnerability reporting of GitHub. `SECURITY.md` asks for a report through the button "Report a vulnerability" on the tab "Security" of the repository. The owner switches the reporting on in the settings of the repository. On 10 Dec 2026 the owner named eslam.abdelaleem@gatech.edu as the address that receives reports of conduct. `CODE_OF_CONDUCT.md` adopts the Contributor Covenant, version 2.1, through a link to its text and names this address. `CONTRIBUTING.md` points to the code of conduct and to `SECURITY.md`. The DOI of Zenodo comes with the release.
+**As executed, in part.** The owner chose on 9 Dec 2026 that security reports go through the private vulnerability reporting of GitHub. `SECURITY.md` asks for a report through the button "Report a vulnerability" on the tab "Security" of the repository. The owner switches the reporting on in the settings of the repository. On 10 Dec 2026 the owner named eslam.abdelaleem@gatech.edu as the address that receives reports of conduct. `CODE_OF_CONDUCT.md` adopts the Contributor Covenant, version 2.1, through a link to its text and names this address. The owner chose the link over a copy of the text. `CONTRIBUTING.md` points to the code of conduct and to `SECURITY.md`. The DOI of Zenodo comes with the release.
 
 ### P-12 Rewrite INTERNALS.md and TESTING.md for the new layout
 
