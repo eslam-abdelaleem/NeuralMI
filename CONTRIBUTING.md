@@ -4,7 +4,7 @@ Bug reports, feature requests and pull requests are all welcome. The [code of co
 
 ## Reporting a problem
 
-Open an issue on the [issue tracker](https://github.com/eslam-abdelaleem/NeuralMI/issues). In the bug form, give the mode, the call, the data shapes, and `result.summary()` with `result.runs`. Report a security problem privately, as [`SECURITY.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/SECURITY.md) explains.
+Open an issue on the [issue tracker](https://github.com/eslam-abdelaleem/NeuralMI/issues). In the bug form, give the function, the call, the data shapes, and `result.summary()` with `result.repeats`. Report a security problem privately, as [`SECURITY.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/SECURITY.md) explains.
 
 ## Development setup
 
@@ -37,6 +37,6 @@ Follow PEP 8, use descriptive names, comment the parts that are genuinely subtle
 
 ## Notes
 
-A change to a setting, a default or a warning also needs a change to the reference pages. [`PARAMETERS.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/PARAMETERS.md) lists every setting. [`MESSAGES.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/MESSAGES.md) lists every warning. `tests/test_docs_drift.py` fails until both match the code. [`INTERNALS.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/INTERNALS.md) has the codebase map and the steps for adding an estimator, a processor, an encoder or an analysis mode.
+A change to a setting, a default or a warning also needs a change to the reference pages. [`PARAMETERS.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/PARAMETERS.md) lists every setting. [`MESSAGES.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/MESSAGES.md) lists every warning. `tests/test_docs_drift.py` fails until both match the code. [`INTERNALS.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/reference/INTERNALS.md) has the map of the code and the steps for adding a quantity, an estimator, an encoder, a processor or a measurement.
 
 The docs site has no text of its own for the reference pages or the README's install steps and quickstart. Edit the originals that the stubs in `docs/source/` include. The figures in the README and on the site come from `docs/figures/readme_figures.ipynb`. The notebook also runs the README quickstart and the code in `reference/ANATOMY.md` and fails when either has drifted. Rerun it after a change that could move a figure or a printed number.

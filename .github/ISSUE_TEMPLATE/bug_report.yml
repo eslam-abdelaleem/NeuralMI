@@ -16,17 +16,19 @@ body:
     validations:
       required: true
   - type: dropdown
-    id: mode
+    id: function
     attributes:
-      label: Mode
-      options: [estimate, sweep, rigorous, lag, precision, conditional, transfer, interaction, pairwise, dimensionality, "not sure"]
+      label: Function
+      options: [mi, conditional_mi, active_information_storage, predictive_information, cross_predictive_information,
+                transfer_entropy, conditional_transfer_entropy, interaction_information, mi_rate, instantaneous_exchange,
+                directed_information_rate, custom_quantity, dimensionality, coding_precision, "another part of the library"]
     validations:
       required: true
   - type: textarea
     id: call
     attributes:
       label: The call
-      description: The `nmi.run()` call, including the config objects you passed.
+      description: The whole call, with every group of settings that you passed, such as `nmi.Training(...)`.
       render: python
     validations:
       required: true
@@ -35,11 +37,12 @@ body:
     attributes:
       label: Data shapes and types
       description: |
-        Shape and dtype of each array, and the processor type for each side.
-        For spike data, say whether you passed times or an already-binned tensor.
+        The shape and dtype of each array, and the record of each signal: `nmi.Continuous`,
+        `nmi.Spikes`, `nmi.Categorical` or a plain array. For spike trains, give `bin_size`
+        if you set it.
       placeholder: |
-        x_data: (12000, 32) float32, processor_type='continuous'
-        y_data: list of 40 arrays of spike times, processor_type='spike'
+        x: nmi.Continuous, (12000, 32) float32
+        y: nmi.Spikes, a list of 40 arrays of spike times
     validations:
       required: true
   - type: textarea
@@ -47,9 +50,9 @@ body:
     attributes:
       label: Result
       description: |
-        `result.summary()` and `print(result.runs)` if the run completed. The
-        saturation columns, `best_epoch` and `amplification_factor` usually
-        decide whether a number can be read.
+        `result.summary()` and `print(result.repeats)` if the call completed. The
+        columns `curve_diagnosis`, `best_epoch` and the two ceiling fractions
+        usually decide whether a number can be read.
       render: text
   - type: input
     id: version

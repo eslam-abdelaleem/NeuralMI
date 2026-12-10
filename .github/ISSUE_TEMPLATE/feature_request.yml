@@ -1,5 +1,5 @@
 name: Feature request
-description: A quantity, mode, architecture or diagnostic that is missing
+description: A quantity, architecture or diagnostic that is missing
 labels: [enhancement]
 body:
   - type: textarea
@@ -7,9 +7,9 @@ body:
     attributes:
       label: The question you are trying to answer
       description: |
-        What you want to measure, rather than the API you imagine for it. A
-        quantity is often already reachable through an offset pattern that
-        `reference/USING.md` documents.
+        What you want to measure, rather than the API you imagine for it.
+        `custom_quantity` runs a spec for a quantity that has no function of its
+        own (`reference/USING.md`, "Quantities without a named function").
     validations:
       required: true
   - type: textarea
@@ -21,4 +21,4 @@ body:
     id: alternatives
     attributes:
       label: What you tried
-      description: Which existing mode or quantity came closest, and where it fell short.
+      description: Which function came closest, and where it fell short.
