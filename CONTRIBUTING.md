@@ -1,10 +1,10 @@
 # Contributing to NeuralMI
 
-Bug reports, feature requests and pull requests are all welcome.
+Bug reports, feature requests and pull requests are all welcome. The [code of conduct](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/CODE_OF_CONDUCT.md) applies to everyone who takes part.
 
 ## Reporting a problem
 
-Open an issue on the [issue tracker](https://github.com/eslam-abdelaleem/NeuralMI/issues). In the bug form, give the mode, the call, the data shapes, and `result.summary()` with `result.runs`.
+Open an issue on the [issue tracker](https://github.com/eslam-abdelaleem/NeuralMI/issues). In the bug form, give the mode, the call, the data shapes, and `result.summary()` with `result.runs`. Report a security problem privately, as [`SECURITY.md`](https://github.com/eslam-abdelaleem/NeuralMI/blob/main/SECURITY.md) explains.
 
 ## Development setup
 
