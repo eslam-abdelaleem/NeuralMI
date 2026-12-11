@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 import torch
 
+from neural_mi.data.grid import _PAUSE_TOLERANCE
 from neural_mi.data.processors.base import TemporalWindowDataset
 from neural_mi.messages import logger, user_stacklevel
 
@@ -39,26 +40,30 @@ def max_events_in_window(event_times: np.ndarray, window_size: float) -> int:
     return max(1, max_count)
 
 
-def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None):
+def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None,
+                      tolerance: float = 0.0):
     """The spikes of one neuron in each window ``[start, start + window_size)``, as three flat arrays: the
     window of each spike, its place among the spikes of its window and its time since the start of the
     window. Windows may overlap, so a spike can fall in more than one window. With ``cap`` a window keeps
-    its first ``cap`` spikes. ``spikes`` and ``starts`` are sorted."""
+    its first ``cap`` spikes. ``spikes`` and ``starts`` are sorted. A spike less than ``tolerance`` seconds
+    before an edge of a window lies on the edge, so that the rounding of a time does not decide. It belongs
+    to the window that starts there, and its time since the start is 0."""
     none = (np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp), np.zeros(0, dtype=float))
     if len(spikes) == 0 or len(starts) == 0:
         return none
-    spikes = spikes[(spikes >= starts[0]) & (spikes < starts[-1] + window_size)]
+    spikes = spikes[(spikes >= starts[0] - tolerance) & (spikes < starts[-1] + window_size - tolerance)]
     if len(spikes) == 0:
         return none
-    # A spike belongs to window w when starts[w] <= spike < starts[w] + window_size. Both bounds are sorted,
-    # so two searches give the first spike and the end of the spikes of every window.
-    first = np.searchsorted(spikes, starts, side='left')
-    counts = np.searchsorted(spikes, starts + window_size, side='left') - first
+    # A spike belongs to window w when starts[w] - tolerance <= spike < starts[w] + window_size - tolerance. Both
+    # bounds are sorted, so two searches give the first spike and the end of the spikes of every window.
+    first = np.searchsorted(spikes, starts - tolerance, side='left')
+    counts = np.searchsorted(spikes, starts + window_size - tolerance, side='left') - first
     if cap is not None:
         counts = np.minimum(counts, cap)
     window = np.repeat(np.arange(len(starts)), counts)
     place = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-    return window, place, spikes[np.repeat(first, counts) + place] - starts[window]
+    since_start = spikes[np.repeat(first, counts) + place] - starts[window]
+    return window, place, np.maximum(since_start, 0.0)
 
 
 class SpikeWindowDataset(TemporalWindowDataset):
@@ -206,7 +211,8 @@ class SpikeWindowDataset(TemporalWindowDataset):
         pad = self.start_pad_fraction * ws
 
         for i, spikes in enumerate(self.data_orig):
-            window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window)
+            window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window,
+                                                           tolerance=_PAUSE_TOLERANCE * ws)
             stored = (since_start + pad).astype(np.float32)
             data[window, i, place] = stored
             np.add.at(self._stored_per_window, window, 1)

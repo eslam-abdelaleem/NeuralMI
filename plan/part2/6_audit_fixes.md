@@ -1393,6 +1393,8 @@ The audit expects spikes on the edges of bins in recorded data, where the spike 
 
 **Done when.** Every line of part 2 of the script says "right".
 
+**As executed.** The fault reproduced before the change. Part 2 of the script of the rows printed its recorded lines. The new test found 308 of 500 rows of 2 bins with another count than one spike in each bin. After the change every line of parts 1 and 2 says "right", 240 of 240 cases. Parts 3 and 4 and `audit_reproductions.py` print what they printed after F-32. No case of the snapshot has spikes on the edges of its bins, so the snapshot does not change. The tolerance is the share of a period that the grid uses (`_PAUSE_TOLERANCE` in `data/grid.py`), taken of a bin for a binned window and of the window for a window of spike times. A spike within it before the start of a window of spike times is stored with the time 0, so the rule of W-11 for a spike on the start applies to it (`tests/test_window_start_spikes.py`).
+
 ---
 
 ### F-34 A call with several workers in a script without the `__main__` guard never returns
@@ -1545,7 +1547,7 @@ No step waits for the owner. F-36 is optional.
 - [ ] F-30 What the implementing session decided alone
 - [ ] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
 - [x] F-32 A categorical signal on a grid in time gets the labels of other samples
-- [ ] F-33 A spike on the edge of a bin is counted on either side
+- [x] F-33 A spike on the edge of a bin is counted on either side
 - [ ] F-34 A call with several workers in a script without the `__main__` guard never returns
 - [ ] F-35 The offset of the windows does not keep two signals paired, and a call does not say that it moves its windows (after F-32)
 

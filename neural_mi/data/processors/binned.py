@@ -3,7 +3,7 @@
 import numpy as np
 import torch
 
-from neural_mi.data.grid import samples_in
+from neural_mi.data.grid import _PAUSE_TOLERANCE, samples_in
 from neural_mi.data.processors.base import TemporalWindowDataset
 from neural_mi.data.processors.spikes import spikes_in_windows
 
@@ -71,10 +71,11 @@ class BinnedSpikeDataset(TemporalWindowDataset):
         actual_bin_width = ws / n_bins
 
         for i, spikes in enumerate(self.data_orig):
-            # Every spike of a window counts, so no cap.
-            window, _, since_start = spikes_in_windows(spikes, wt, ws)
+            # Every spike of a window counts, so no cap. A spike within a millionth of a bin before an edge of a
+            # window or of a bin lies on the edge and counts in the bin that starts there.
+            window, _, since_start = spikes_in_windows(spikes, wt, ws, tolerance=_PAUSE_TOLERANCE * actual_bin_width)
             if len(window):
-                bins = np.clip(np.floor(since_start / ws * n_bins).astype(np.int32), 0, n_bins - 1)
+                bins = np.clip(np.floor(since_start / ws * n_bins + _PAUSE_TOLERANCE).astype(np.int32), 0, n_bins - 1)
                 # np.add.at (not plain assignment) since multiple spikes can
                 # land in the same (window, bin) pair and must accumulate.
                 np.add.at(data[:, i, :], (window, bins), 1.0)

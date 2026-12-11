@@ -822,3 +822,15 @@ class TestTrajectoryPlacesALabelAtItsTime:
         # and goes into the later slot, so the window takes the samples stamped 0 s to 0.9 s, as a continuous window
         # that starts midway reads the earlier sample.
         assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
+
+
+@pytest.mark.parametrize('window, step', [(0.02, None), (0.06, None), (0.06, 0.02)])
+def test_a_spike_on_the_first_edge_of_every_bin_is_counted_once_in_that_bin(window, step):
+    """One spike lies on the first edge of each bin of 0.01 s, beside a signal on the same clock. The starts of the
+    windows lie on the edges up to rounding. A spike within the tolerance of the grid of an edge belongs to the bin
+    and the window that start there, so every bin of every row holds one spike."""
+    t = np.arange(1000) * 0.01
+    rows = create_dataset(nmi.Spikes([t.copy()], bin_size=0.01), nmi.Continuous(np.arange(1000.0)[:, None], timestamps=t),
+                          window_size=window, **({'step_size': step} if step else {}))
+    counts = np.asarray(rows.stream('x').data)[:, 0, :]
+    assert np.all(counts == 1), f"{int((counts != 1).any(1).sum())} of {len(counts)} rows hold another count"

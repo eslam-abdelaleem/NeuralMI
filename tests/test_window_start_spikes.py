@@ -76,3 +76,12 @@ def test_the_corruption_of_padded_windows_is_the_corruption_without_the_pad(meth
     expected = corrupt(without, 0.3, method, 0.0, generator=torch.Generator().manual_seed(0))
     held = without != 0.0
     assert torch.allclose(got[held], expected[held] + pad, atol=1e-5)
+
+
+def test_a_spike_a_rounding_error_before_the_start_of_a_window_lies_on_the_start():
+    """A spike within the tolerance of the grid before an edge of a window belongs to the window that starts there.
+    Its time since the start is 0, so the rule for a spike exactly at the start applies to it."""
+    from neural_mi.data.processors.spikes import spikes_in_windows
+    window, _, since = spikes_in_windows(np.array([0.03 - 1e-15]), np.array([0.0, 0.01, 0.02, 0.03]), 0.01,
+                                         tolerance=1e-8)
+    assert (window.tolist(), since.tolist()) == ([3], [0.0])
