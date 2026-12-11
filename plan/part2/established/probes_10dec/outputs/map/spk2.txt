@@ -1,0 +1,19 @@
+# spk2.py: exit 0, 4 s
+cont(10Hz,30s) vs cont(10Hz)                  w=1.0 s=1.0 built=30 ret=30 nrows=30 warns=[]
+spikes bin.1 dur30 vs cont                    w=1.0 s=1.0 built=29 ret=29 nrows=29 warns=[]
+spikes times dur30 vs cont                    w=1.0 s=1.0 built=29 ret=29 nrows=29 warns=[]
+spikes bin.1 (no duration) vs cont            w=1.0 s=1.0 built=29 ret=29 nrows=29 warns=[]
+spikes vs spikes dur30                        w=1.0 s=1.0 built=30 ret=30 nrows=30 warns=[]
+cont(10Hz,30s) vs cont(10Hz)                  w=2.0 s=1.0 built=29 ret=29 nrows=29 warns=[]
+spikes bin.1 dur30 vs cont                    w=2.0 s=1.0 built=28 ret=28 nrows=28 warns=[]
+spikes times dur30 vs cont                    w=2.0 s=1.0 built=28 ret=28 nrows=28 warns=[]
+spikes bin.1 (no duration) vs cont            w=2.0 s=1.0 built=28 ret=28 nrows=28 warns=[]
+spikes vs spikes dur30                        w=2.0 s=1.0 built=30 ret=30 nrows=30 warns=[]
+cont(10Hz,30s) vs cont(10Hz)                  w=0.5 s=0.5 built=60 ret=60 nrows=60 warns=[]
+spikes bin.1 dur30 vs cont                    w=0.5 s=0.5 built=59 ret=59 nrows=59 warns=[]
+spikes times dur30 vs cont                    w=0.5 s=0.5 built=59 ret=59 nrows=59 warns=[]
+spikes bin.1 (no duration) vs cont            w=0.5 s=0.5 built=59 ret=59 nrows=59 warns=[]
+spikes vs spikes dur30                        w=0.5 s=0.5 built=60 ret=60 nrows=60 warns=[]
+
+# stderr tail
+

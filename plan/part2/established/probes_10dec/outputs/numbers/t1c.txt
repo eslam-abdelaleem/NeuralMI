@@ -1,0 +1,8 @@
+# t1c.py: exit 0, 4 s
+exact 4.4217935649972375
+ksg 6x6 direct 3.1481945896787615
+ksg 6x6 direct gaussianize False 3.1540686828685383
+['ksg', 'ksg_cmi', 'ksg_mi']
+
+# stderr tail
+

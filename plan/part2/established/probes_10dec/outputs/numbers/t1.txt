@@ -1,0 +1,38 @@
+# t1.py: exit 0, 8 s
+1 0.5 1 ksg exact 0.208 est 0.202
+1 0.5 1 gau exact 0.208 est 0.210
+1 0.5 2 ksg exact 0.208 est 0.215
+1 0.5 2 gau exact 0.208 est 0.196
+1 0.5 3 ksg exact 0.208 est 0.220
+1 0.5 3 gau exact 0.208 est 0.209
+1 0.9 1 ksg exact 1.198 est 1.217
+1 0.9 1 gau exact 1.198 est 1.208
+1 0.9 2 ksg exact 1.198 est 1.190
+1 0.9 2 gau exact 1.198 est 1.174
+1 0.9 3 ksg exact 1.198 est 1.199
+1 0.9 3 gau exact 1.198 est 1.204
+3 0.5 1 ksg exact 0.623 est 0.601
+3 0.5 1 gau exact 0.623 est 0.638
+3 0.5 2 ksg exact 0.623 est 0.600
+3 0.5 2 gau exact 0.623 est 0.639
+3 0.5 3 ksg exact 0.623 est 0.572
+3 0.5 3 gau exact 0.623 est 0.619
+3 0.9 1 ksg exact 3.594 est 3.413
+3 0.9 1 gau exact 3.594 est 3.620
+3 0.9 2 ksg exact 3.594 est 3.406
+3 0.9 2 gau exact 3.594 est 3.605
+3 0.9 3 ksg exact 3.594 est 3.377
+3 0.9 3 gau exact 3.594 est 3.582
+['config_id', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats']
+                         0
+config_id         0.000000
+estimate_mean     0.736225
+estimate_std           NaN
+n_repeats         1.000000
+n_zero_repeats    0.000000
+n_failed_repeats  0.000000
+bits 0.7362248722083705 nats 0.5103121944293381 ratio 1.4426950408889634 exact bits 0.7369655941662062
+{'function': 'mi', 'signals': {'x': {'record': None}, 'y': {'record': None}}, 'base_params': {'estimator': 'gaussian', 'show_progress': False, 'device': 'cpu', 'random_seed': 0, 'max_epochs': 300, 'learning_rate': 0.0005, 'batch_size': 128, 'patience': 30, 'units': 'bits', 'verbose': False, 'warn_networks_above': 100, 'split_method': 'blocked', 'use_random_window_offset': True, 'curve_smoothing_sigma': 1.0, 'curve_median_window': 5, 'min_improvement_fraction': 0.001, 'max_eval_rows': 5000, 'train_eval_rows': None, 'test_eval_rows': None, 'split_gap_fraction': 0.5, 'track_embedding_spectrum': False, 'return_embeddings': False, 'embedding_whitening_method': 'std', 'use_spectral_norm': True, 'use_input_scaling': True, 'use_zero_start': True, 'use_linear_path': True, 'activation': 'leaky_relu', 'warn_first_layer_parameters_above': 500000, 'use_decoder': False, 'reconstruction_weight': 0.001, 'reconstruction_weight_x': None, 'reconstruction_weight_y': None, 'decoder_output_activation_x': 'linear', 'decoder_output_activation_y': 'linear', 'max_gradient_norm': None, 'save_best_model_path': None, 'clip': 5.0, 'n_neighbors': 4, 'gaussianize': True, 'exclusion_window': 'auto', 'warn_tied_fraction_above': 0.5, 'ridge_fraction': 1e-06, 'warn_rows_per_dimension_below': 10.0, 'augmentation_params': {}, 'augmentation_params_x': None, 'augmentation_params_y': None, 'use_variational': False, 'mi_weight': 1024.0, 'train_fraction': 0.9, 'n_test_blocks': 5, 'optimizer': 'adam', 'optimizer_params': {}, 'learning_rate_factor_head': None, 'scheduler': None, 'scheduler_params': {}, 'track_train_mi': False, 'track_embeddings': False, 'return_rotated_embeddings': False, 'rotate_each_epoch': False, 'return_rotation_matrices': False, 'use_shared_encoder': False, 'embedding_dim': 64, 'hidden_dim': 64, 'n_layers': 2, 'n_layers_head': None, 'hidden_dim_head': None, 'critic': 'separable', 'encoder': 'mlp', 'kernel_size': 3, 'pooling_method': 'flatten', 'use_bidirectional': False, 'n_heads': 4, 'max_rows_at_once': 512, 'dropout': 0.0, 'norm_layer': 'auto', 'use_bias': True, 'use_pretrained_weights': False, 'freeze_encoder': False, 'use_pretrained_weights_y': None, 'freeze_encoder_y': None, 'peak_fraction': 1.0, 'epoch_selection_method': 'plateau_start', 'top_within_noise': 2.0, 'plateau_start_within_noise': 0.5, 'resolved_above_noise': 8.0, 'too_fast_fall_epochs': 8, 'too_fast_fall_noise': 3.0, 'band_within_se': 1.0, 'flat_top_change_fraction': 0.3, 'above_zero_se': 3.0, 'still_rising_epochs': 20, 'still_rising_noise': 3.0, 'warn_ceiling_fraction_above': 0.85, 'saturated_above_ceiling_fraction': 0.9, 'warn_saturated_epoch_fraction_above': 0.5, 'warn_held_out_shortfall_above': 0.5, 'warn_error_amplification_above': 10.0, 'warn_scale_factor_above': 10.0, 'warn_predictable_fraction_above': 0.9, 'check_rows_at_once': 100000, 'check_first_rows': 10000, 'warn_scale_spread_above': 10.0, 'warn_offset_above': 100000.0, 'warn_heavy_tail_above': 1.5, 'warn_constant_fraction_above': 0.9, 'warn_rows_below': 200, 'warn_retained_window_fraction_below': 0.5, 'max_nan_epochs': 3, 'use_mixed_precision': 'auto', 'dataset_device': 'cpu', '_scaled_streams': {'x': 'channel', 'w': 'channel', 'y': 'channel'}}, 'sweep_grid': None, 'units': 'bits', 'estimator': 'gaussian', 'random_seed': 0, 'n_workers': 1, 'quantity': 'mi', 'config_keys': [], 'axis_keys': []}
+
+# stderr tail
+

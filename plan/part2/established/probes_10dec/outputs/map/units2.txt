@@ -1,0 +1,84 @@
+# units2.py: exit 0, 4 s
+bits
+                                   0
+config_id                          0
+repeat_id                          0
+estimate                    0.768558
+estimate_error              0.100943
+estimate_prediction_error    0.12065
+slope                        0.01886
+is_reliable                    False
+is_linear                       True
+has_enough_fit_points          False
+curvature_coefficient       0.021213
+curvature_se                0.055775
+curvature_t                 0.380336
+curvature_slope            -0.071779
+has_large_residual             False
+has_high_leverage              False
+r_squared                     0.0498
+max_residual                2.171557
+leverage                    0.106187
+n_chunks_used              [1, 2, 3]
+chunk_method                  random
+n_tasks                            6
+saturated_gammas                  []
+n_zero_chunks                      0
+n_unresolved_chunks                0
+estimate_raw                0.768558
+retained_window_fraction         1.0
+n_windows_built                 None
+n_windows_retained              None
+                           0
+config_id           0.000000
+estimate_mean       0.768558
+estimate_raw_mean   0.768558
+estimate_std             NaN
+n_repeats           1.000000
+n_zero_repeats      0.000000
+n_failed_repeats    0.000000
+estimate_error      0.100943
+n_reliable_repeats  0.000000
+nats
+                                   0
+config_id                          0
+repeat_id                          0
+estimate                    0.532724
+estimate_error              0.069968
+estimate_prediction_error   0.083628
+slope                       0.013073
+is_reliable                    False
+is_linear                       True
+has_enough_fit_points          False
+curvature_coefficient       0.021213
+curvature_se                0.055775
+curvature_t                 0.380336
+curvature_slope            -0.071779
+has_large_residual             False
+has_high_leverage              False
+r_squared                     0.0498
+max_residual                2.171557
+leverage                    0.106187
+n_chunks_used              [1, 2, 3]
+chunk_method                  random
+n_tasks                            6
+saturated_gammas                  []
+n_zero_chunks                      0
+n_unresolved_chunks                0
+estimate_raw                0.532724
+retained_window_fraction         1.0
+n_windows_built                 None
+n_windows_retained              None
+                           0
+config_id           0.000000
+estimate_mean       0.532724
+estimate_raw_mean   0.532724
+estimate_std             NaN
+n_repeats           1.000000
+n_zero_repeats      0.000000
+n_failed_repeats    0.000000
+estimate_error      0.069968
+n_reliable_repeats  0.000000
+
+# stderr tail
+

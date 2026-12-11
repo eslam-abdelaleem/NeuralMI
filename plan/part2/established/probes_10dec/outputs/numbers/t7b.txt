@@ -1,0 +1,38 @@
+# t7b.py: exit 0, 4 s
+   channel_x  channel_y  estimate_mean  estimate_std
+0          0          1       0.000046           NaN
+1          0          2       0.758803           NaN
+2          1          2       0.000270           NaN
+TE pairwise both_directions False
+[[0.    0.    0.427]
+ [0.    0.    0.   ]
+ [0.    0.    0.   ]]
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std
+0               0               1       0.000230           0.000230           NaN
+1               0               2       0.426685           0.426685           NaN
+2               1               2       0.000065           0.000065           NaN
+TE pairwise both_directions True
+[[0.    0.    0.427]
+ [0.    0.    0.   ]
+ [0.    0.    0.   ]]
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std  estimate_reverse_mean
+0               0               1       0.000230           0.000230           NaN               0.000073
+1               0               2       0.426685           0.426685           NaN               0.000120
+2               1               2       0.000065           0.000065           NaN               0.000161
+exact TE 0->2 0.40260393043627907 TE 2->0 -2.7755575615628914e-17 TE 0->1 5.551115123125783e-17
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std  estimate_reverse_mean
+0               0               1       0.000230           0.000230           NaN               0.000073
+1               0               2       0.426685           0.426685           NaN               0.000120
+2               1               2       0.000065           0.000065           NaN               0.000161
+[[0.    0.    0.427]
+ [0.    0.    0.   ]
+ [0.    0.    0.   ]]
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std
+0               2               0       0.000120           0.000120           NaN
+1               0               2       0.426685           0.426685           NaN
+[[0.    0.    0.427]
+ [0.    0.    0.   ]
+ [0.    0.    0.   ]]
+
+# stderr tail
+

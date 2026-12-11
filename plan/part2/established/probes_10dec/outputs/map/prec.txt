@@ -1,0 +1,9 @@
+# prec.py: exit 0, 4 s
+cat vs cat identical N=3000 1.7 expect 2.0; warnings: ["KSG assumes continuous values, and 100% of X's values in column 0 tie with another row's. ", "KSG assumes continuous values, and 100% of Y's values in column 0 tie with another row's. "]
+noise ERR coding_precision() reads the embeddings of a trained critic, and estimator='ksg' trains none. Use a critic estimator ('infonce' or 'smile').
+rounding ERR coding_precision() reads the embeddings of a trained critic, and estimator='ksg' trains none. Use a critic estimator ('infonce' or 'smile').
+exact for noise std=level (bits): [np.float64(0.737), np.float64(0.518), np.float64(0.278), np.float64(0.099)]
+exact if level = variance: [np.float64(0.737), np.float64(0.401), np.float64(0.278), np.float64(0.173)]
+
+# stderr tail
+

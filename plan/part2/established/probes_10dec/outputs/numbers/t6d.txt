@@ -1,0 +1,12 @@
+# t6d.py: exit 0, 4 s
+TE x->y, y_t=.5y_{t-1}+.9x_{t-3}, k=1 {2: np.float64(1.053)}
+   reverse TE y->x nonzero {-4: np.float64(0.807)}
+TE x->y, y_t=.5y_{t-1}+.9x_{t-3}, k=3 {0: np.float64(1.053), 1: np.float64(1.053), 2: np.float64(1.054)}
+   reverse TE y->x nonzero {-4: np.float64(1.054)}
+TE x->y, y_t=.5y_{t-1}+.9x_{t-1}, k=1 {0: np.float64(1.026)}
+   reverse TE y->x nonzero {-4: np.float64(0.032), -3: np.float64(0.111), -2: np.float64(0.792)}
+TE x->y, y_t=.5y_{t-1}+.9x_{t-1}, k=3 {-2: np.float64(1.026), -1: np.float64(1.026), 0: np.float64(1.026)}
+   reverse TE y->x nonzero {-4: np.float64(0.87), -3: np.float64(1.026), -2: np.float64(1.026)}
+
+# stderr tail
+

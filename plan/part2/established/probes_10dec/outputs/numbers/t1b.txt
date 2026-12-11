@@ -1,0 +1,28 @@
+# t1b.py: exit 0, 5 s
+d 1 w 1 step None gau exact 0.737 est 0.757
+d 1 w 1 step None ksg exact 0.737 est 0.762
+d 1 w 1 step 1 gau exact 0.737 est 0.757
+d 1 w 1 step 1 ksg exact 0.737 est 0.762
+d 1 w 1 step 2 gau exact 0.737 est 0.770
+d 1 w 1 step 2 ksg exact 0.737 est 0.800
+d 1 w 3 step None gau exact 2.211 est 2.275
+d 1 w 3 step None ksg exact 2.211 est 2.087
+d 1 w 3 step 1 gau exact 2.211 est 2.272
+d 1 w 3 step 1 ksg exact 2.211 est 2.196
+d 1 w 3 step 2 gau exact 2.211 est 2.285
+d 1 w 3 step 2 ksg exact 2.211 est 2.165
+d 2 w 1 step None gau exact 1.474 est 1.468
+d 2 w 1 step None ksg exact 1.474 est 1.487
+d 2 w 1 step 1 gau exact 1.474 est 1.468
+d 2 w 1 step 1 ksg exact 1.474 est 1.487
+d 2 w 1 step 2 gau exact 1.474 est 1.459
+d 2 w 1 step 2 ksg exact 1.474 est 1.459
+d 2 w 3 step None gau exact 4.422 est 4.412
+d 2 w 3 step None ksg exact 4.422 est 2.835
+d 2 w 3 step 1 gau exact 4.422 est 4.406
+d 2 w 3 step 1 ksg exact 4.422 est 3.173
+d 2 w 3 step 2 gau exact 4.422 est 4.401
+d 2 w 3 step 2 ksg exact 4.422 est 2.945
+
+# stderr tail
+

@@ -1,0 +1,5 @@
+# s5e.py: exit 0, 6 s
+trials not a roll of the observed rows` samples: 0 offsets [170, 240, 440, 520, 700, 770, 850, 860, 930, 1200, 1270, 1310] n 1490 allowed (149.0, 1341.0)
+
+# stderr tail
+

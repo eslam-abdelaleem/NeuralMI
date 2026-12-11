@@ -1,0 +1,20 @@
+# pair.py: exit 0, 4 s
+['config_id', 'channel_x', 'channel_y', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats', 'test_eval_rows']
+   channel_x  channel_y  estimate_mean
+0          0          0          0.031
+1          0          1          1.202
+2          1          0         -0.002
+3          1          1         -0.008
+4          2          0         -0.019
+5          2          1         -0.028
+expected: (x0,y1)=1.161 bits (0.805 nats), all others 0
+TE hw 1 x->y [1.08637529] reverse [ 0.     0.    17.964] ['config_id', 'estimate_mean', 'estimate_raw_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats', 'n_failed_repeats_reverse', 'mi_both_pasts_target_future_mean', 'mi_target_past_target_future_mean', 'mi_both_pasts_source_future_mean', 'mi_source_past_source_future_mean', 'estimate_reverse_mean', 'directionality_index_mean', 'error_amplification', 'error_amplification_reverse']
+TE hw 2 x->y [1.03034867] reverse [0.0000e+00 3.0000e-03 1.5788e+01] ['config_id', 'estimate_mean', 'estimate_raw_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats', 'n_failed_repeats_reverse', 'mi_both_pasts_target_future_mean', 'mi_target_past_target_future_mean', 'mi_both_pasts_source_future_mean', 'mi_source_past_source_future_mean', 'estimate_reverse_mean', 'directionality_index_mean', 'error_amplification', 'error_amplification_reverse']
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std  n_repeats  n_zero_repeats  n_failed_repeats  n_failed_repeats_reverse  mi_both_pasts_target_future_mean  mi_target_past_target_future_mean  mi_both_pasts_source_future_mean  mi_source_past_source_future_mean  estimate_reverse_mean  directionality_index_mean  error_amplification  error_amplification_reverse
+0               0               1          1.010              1.010           NaN          1               0                 0                         0                             1.006                             -0.004                            -0.014                             -0.007                    0.0                        1.0                  1.0                        3.024
+1               0               2          0.012              0.012           NaN          1               0                 0                         0                             0.004                             -0.008                            -0.016                             -0.007                    0.0                        1.0                  1.0                        2.713
+2               1               2          0.012              0.012           NaN          1               0                 0                         0                             0.004                             -0.008                            -0.020                             -0.004                    0.0                        1.0                  1.0                        1.553
+expected TE(0->1)=0.5*ln(1+.81/.25)=0.722 nats
+
+# stderr tail
+

@@ -1,0 +1,19 @@
+# rows1.py: exit 0, 4 s
+plain arrays                             w=1 s=1 n_built=300 n_ret=300 shape=(300, 3, 1) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=299.0
+Continuous sample_rate=100               w=0.01 s=0.01 n_built=300 n_ret=300 shape=(300, 3, 1) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=299.0
+Continuous timestamps                    w=0.01 s=0.01 n_built=300 n_ret=300 shape=(300, 3, 1) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=299.0
+plain arrays                             w=5 s=5 n_built=60 n_ret=60 shape=(60, 3, 5) ori=nCT rows_ok=True starts=[np.float32(5.0)] first=[np.float32(0.0), np.float32(5.0), np.float32(10.0)] last=295.0
+Continuous sample_rate=100               w=0.05 s=0.05 n_built=60 n_ret=60 shape=(60, 3, 5) ori=nCT rows_ok=True starts=[np.float32(5.0)] first=[np.float32(0.0), np.float32(5.0), np.float32(10.0)] last=295.0
+Continuous timestamps                    w=0.05 s=0.05 n_built=60 n_ret=60 shape=(60, 3, 5) ori=nCT rows_ok=True starts=[np.float32(5.0)] first=[np.float32(0.0), np.float32(5.0), np.float32(10.0)] last=295.0
+plain arrays                             w=5 s=1 n_built=296 n_ret=296 shape=(296, 3, 5) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=295.0
+Continuous sample_rate=100               w=0.05 s=0.01 n_built=296 n_ret=296 shape=(296, 3, 5) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=295.0
+Continuous timestamps                    w=0.05 s=0.01 n_built=296 n_ret=296 shape=(296, 3, 5) ori=nCT rows_ok=True starts=[np.float32(1.0)] first=[np.float32(0.0), np.float32(1.0), np.float32(2.0)] last=295.0
+plain arrays                             w=10 s=3 n_built=97 n_ret=97 shape=(97, 3, 10) ori=nCT rows_ok=True starts=[np.float32(3.0)] first=[np.float32(0.0), np.float32(3.0), np.float32(6.0)] last=288.0
+Continuous sample_rate=100               w=0.1 s=0.03 n_built=97 n_ret=97 shape=(97, 3, 10) ori=nCT rows_ok=True starts=[np.float32(3.0)] first=[np.float32(0.0), np.float32(3.0), np.float32(6.0)] last=288.0
+Continuous timestamps                    w=0.1 s=0.03 n_built=97 n_ret=97 shape=(97, 3, 10) ori=nCT rows_ok=True starts=[np.float32(3.0)] first=[np.float32(0.0), np.float32(3.0), np.float32(6.0)] last=288.0
+plain arrays                             w=7 s=7 n_built=42 n_ret=42 shape=(42, 3, 7) ori=nCT rows_ok=True starts=[np.float32(7.0)] first=[np.float32(0.0), np.float32(7.0), np.float32(14.0)] last=287.0
+Continuous sample_rate=100               w=0.07 s=0.07 n_built=42 n_ret=42 shape=(42, 3, 7) ori=nCT rows_ok=True starts=[np.float32(7.0)] first=[np.float32(0.0), np.float32(7.0), np.float32(14.0)] last=287.0
+Continuous timestamps                    w=0.07 s=0.07 n_built=42 n_ret=42 shape=(42, 3, 7) ori=nCT rows_ok=True starts=[np.float32(7.0)] first=[np.float32(0.0), np.float32(7.0), np.float32(14.0)] last=287.0
+
+# stderr tail
+

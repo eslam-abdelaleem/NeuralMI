@@ -1,0 +1,56 @@
+# t7.py: exit 0, 4 s
+exact at pair (0,2) 0.7369655941662062
+gau x only
+[[0.    0.    0.759]
+ [0.    0.    0.   ]
+ [0.759 0.    0.   ]]
+   config_id  channel_x  ...  n_failed_repeats  test_eval_rows
+0          0          0  ...                 0            6000
+1          0          0  ...                 0            6000
+2          0          1  ...                 0            6000
+
+[3 rows x 9 columns]
+ksg x only
+[[ 0.    -0.001  0.767]
+ [-0.001  0.     0.01 ]
+ [ 0.767  0.01   0.   ]]
+   config_id  channel_x  ...  n_failed_repeats  test_eval_rows
+0          0          0  ...                 0            6000
+1          0          0  ...                 0            6000
+2          0          1  ...                 0            6000
+
+[3 rows x 9 columns]
+   config_id  channel_x  ...  n_failed_repeats  test_eval_rows
+0          0          0  ...                 0            6000
+1          0          0  ...                 0            6000
+2          0          1  ...                 0            6000
+
+[3 rows x 9 columns]
+[[0.    0.    0.759]
+ [0.    0.    0.   ]
+ [0.759 0.    0.   ]]
+x(3) vs y(2): high should be at row 1 (x ch1) col 1 (y ch1)
+[[0.    0.   ]
+ [0.    0.727]
+ [0.    0.   ]] (3, 2)
+   config_id  channel_x  ...  n_failed_repeats  test_eval_rows
+0          0          0  ...                 0            6000
+1          0          0  ...                 0            6000
+2          0          1  ...                 0            6000
+3          0          1  ...                 0            6000
+4          0          2  ...                 0            6000
+5          0          2  ...                 0            6000
+
+[6 rows x 9 columns]
+list
+[[0.    0.    0.759]
+ [0.    0.    0.   ]
+ [0.759 0.    0.   ]]
+   config_id  channel_x  ...  n_failed_repeats  test_eval_rows
+0          0          0  ...                 0            6000
+1          0          1  ...                 0            6000
+
+[2 rows x 9 columns]
+
+# stderr tail
+

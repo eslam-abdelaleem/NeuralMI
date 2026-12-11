@@ -1,0 +1,34 @@
+# s4_ladder.py: exit 0, 15 s
+   gamma=2: ranges=[(0, 74), (75, 148)] total rows covered=149 of 149  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 49), (50, 99), (100, 148)] total rows covered=149 of 149  row-overlap=False adjacent-chunk shared samples=[0, 0]
+unfold w 10 s 10 shift True chunk_method None problems [] rows n_per_chunk [149, 75, 74, 50, 50, 49] aligned 0.0
+   gamma=2: ranges=[(0, 248), (249, 496)] total rows covered=497 of 497  row-overlap=False adjacent-chunk shared samples=[7]
+   gamma=3: ranges=[(0, 165), (166, 331), (332, 496)] total rows covered=497 of 497  row-overlap=False adjacent-chunk shared samples=[7, 7]
+unfold w 10 s 3 shift True chunk_method None problems [] rows n_per_chunk [497, 249, 248, 166, 166, 165] aligned 0.0
+   gamma=2: ranges=[(0, 29), (30, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 19), (20, 39), (40, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0, 0]
+unfold w 10 s 25 shift True chunk_method None problems [] rows n_per_chunk [59, 30, 29, 20, 20, 19] aligned 0.0
+   gamma=2: ranges=[(0, 73), (74, 147)] total rows covered=148 of 148  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 49), (50, 98), (99, 147)] total rows covered=148 of 148  row-overlap=False adjacent-chunk shared samples=[0, 0]
+grid_start w 10 s 10 shift True chunk_method None problems [] rows n_per_chunk [148, 74, 74, 50, 49, 49] aligned 0.0
+   gamma=2: ranges=[(0, 246), (247, 493)] total rows covered=494 of 494  row-overlap=False adjacent-chunk shared samples=[7]
+   gamma=3: ranges=[(0, 164), (165, 329), (330, 493)] total rows covered=494 of 494  row-overlap=False adjacent-chunk shared samples=[7, 7]
+grid_start w 10 s 3 shift True chunk_method None problems [] rows n_per_chunk [494, 247, 247, 165, 165, 164] aligned 0.0
+   gamma=2: ranges=[(0, 29), (30, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 19), (20, 39), (40, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0, 0]
+grid_start w 10 s 25 shift True chunk_method None problems [] rows n_per_chunk [59, 30, 29, 20, 20, 19] aligned 0.0
+   gamma=2: ranges=[(0, 74), (75, 148)] total rows covered=149 of 149  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 49), (50, 99), (100, 148)] total rows covered=149 of 149  row-overlap=False adjacent-chunk shared samples=[0, 0]
+grid_rate w 10 s 10 shift True chunk_method None problems [] rows n_per_chunk [149, 75, 74, 50, 50, 49] aligned 0.0
+   gamma=2: ranges=[(0, 247), (248, 495)] total rows covered=496 of 496  row-overlap=False adjacent-chunk shared samples=[7]
+   gamma=3: ranges=[(0, 165), (166, 330), (331, 495)] total rows covered=496 of 496  row-overlap=False adjacent-chunk shared samples=[7, 7]
+grid_rate w 10 s 3 shift True chunk_method None problems [] rows n_per_chunk [496, 248, 248, 166, 165, 165] aligned 10.0
+   gamma=2: ranges=[(0, 29), (30, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 19), (20, 39), (40, 58)] total rows covered=59 of 59  row-overlap=False adjacent-chunk shared samples=[0, 0]
+grid_rate w 10 s 25 shift True chunk_method None problems [] rows n_per_chunk [59, 30, 29, 20, 20, 19] aligned 10.0
+   gamma=2: ranges=[(0, 74), (75, 149)] total rows covered=150 of 150  row-overlap=False adjacent-chunk shared samples=[0]
+   gamma=3: ranges=[(0, 49), (50, 99), (100, 149)] total rows covered=150 of 150  row-overlap=False adjacent-chunk shared samples=[0, 0]
+unfold w 10 s 10 shift False chunk_method None problems [] rows n_per_chunk [150, 75, 75, 50, 50, 50] aligned 0.0
+
+# stderr tail
+

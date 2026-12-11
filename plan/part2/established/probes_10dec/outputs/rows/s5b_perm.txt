@@ -1,0 +1,13 @@
+# s5b_perm.py: exit 0, 6 s
+grid_start circular: trials not matching a roll of the x samples (or Y changed): 10 of 10
+circular spikes: count ok True circular ISIs equal True shared offset True delta 53.91
+circular spikes: count ok True circular ISIs equal True shared offset True delta 43.36
+circular spikes: count ok True circular ISIs equal True shared offset True delta 44.88
+circular spikes: count ok True circular ISIs equal True shared offset True delta 54.06
+circular spikes: count ok True circular ISIs equal True shared offset True delta 87.36
+block spikes: counts preserved [(300, 300), (300, 300), (300, 300)] within [0,100] True
+block spikes: counts preserved [(300, 300), (300, 300), (300, 300)] within [0,100] True
+block spikes: counts preserved [(300, 300), (300, 300), (300, 300)] within [0,100] True
+
+# stderr tail
+

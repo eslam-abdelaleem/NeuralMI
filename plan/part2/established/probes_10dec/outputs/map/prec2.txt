@@ -1,0 +1,10 @@
+# prec2.py: exit 0, 7 s
+2.5614547729492188
+   config_id  corruption_level  estimate_mean  estimate_raw_mean  estimate_std  n_repeats  n_zero_repeats  n_failed_repeats
+0          0               0.0          0.752              0.752           NaN          1               0                 0
+1          0               1.0          0.655              0.655         0.008          3               0                 0
+2          0               3.0          0.000             -0.140         0.018          3               0                 0
+exact bits for noise std = level: [np.float64(0.737), np.float64(0.278), np.float64(0.048)] | level as variance: [np.float64(0.737), np.float64(0.278), np.float64(0.126)]
+
+# stderr tail
+

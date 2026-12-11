@@ -1,0 +1,28 @@
+# t6c.py: exit 0, 4 s
+d=3 sample_rate=100 window 0.01
+                  0     1    2     3      4     5
+lag           -0.03 -0.02  0.0  0.02  0.030  0.04
+estimate_mean  0.00  0.00  0.0  0.00  1.157  0.00
+d=3 sample_rate=100 window 0.03
+                   0      1      2      3      4      5
+lag           -0.030 -0.020  0.000  0.020  0.030  0.040
+estimate_mean  0.002  0.002  0.003  2.294  3.474  2.342
+d=3 timestamps window 0.01 (lag in samples per doc)
+                 0    1    2      3    4
+lag           -3.0  0.0  2.0  3.000  4.0
+estimate_mean  0.0  0.0  0.0  1.157  0.0
+d=-3 sample_rate=100 window 0.01
+                   0     1    2     3     4     5
+lag           -0.030 -0.02  0.0  0.02  0.03  0.04
+estimate_mean  1.172  0.00  0.0  0.00  0.00  0.00
+d=-3 sample_rate=100 window 0.03
+                   0      1      2      3      4      5
+lag           -0.030 -0.020  0.000  0.020  0.030  0.040
+estimate_mean  3.515  2.319  0.003  0.002  0.002  0.003
+d=-3 timestamps window 0.01 (lag in samples per doc)
+                   0    1    2    3    4
+lag           -3.000  0.0  2.0  3.0  4.0
+estimate_mean  1.172  0.0  0.0  0.0  0.0
+
+# stderr tail
+

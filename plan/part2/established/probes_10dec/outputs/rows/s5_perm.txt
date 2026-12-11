@@ -1,0 +1,28 @@
+# s5_perm.py: exit 0, 34 s
+unfold w=10 s=10 circular: records=13 (1 observed + 12 trials expected) rows=150
+   trials with unchanged X (pairing of observed call): 0; trials whose Y differs: 0; trials with X = same sample set: 12/12; circular offsets (samples, n=1500)=[170, 240, 440, 520, 700, 770, 850, 860, 930, 1200, 1270, 1310]
+unfold w=10 s=10 block: records=13 (1 observed + 12 trials expected) rows=150
+   trials with unchanged X (pairing of observed call): 0; trials whose Y differs: 0; trials with X = same sample set: 12/12; circular offsets (samples, n=1500)=[]
+grid_start w=10 s=10 circular: records=13 (1 observed + 12 trials expected) rows=149
+   not a circular roll 923
+   not a circular roll 433
+   not a circular roll 1303
+   not a circular roll 513
+   not a circular roll 853
+   not a circular roll 1263
+   not a circular roll 163
+   not a circular roll 1193
+   not a circular roll 763
+   not a circular roll 233
+   not a circular roll 693
+   not a circular roll 843
+   trials with unchanged X (pairing of observed call): 0; trials whose Y differs: 0; trials with X = same sample set: 12/12; circular offsets (samples, n=1490)=[163, 233, 433, 513, 693, 763, 843, 853, 923, 1193, 1263, 1303]
+grid_start w=10 s=10 block: records=13 (1 observed + 12 trials expected) rows=149
+   trials with unchanged X (pairing of observed call): 0; trials whose Y differs: 0; trials with X = same sample set: 12/12; circular offsets (samples, n=1490)=[]
+unfold w=10 s=10 block: records=61 (1 observed + 60 trials expected) rows=6
+   trials with unchanged X (pairing of observed call): 0; trials whose Y differs: 0; trials with X = same sample set: 60/60; circular offsets (samples, n=60)=[]
+unfold w=10 s=10 block: records=61 (1 observed + 60 trials expected) rows=3
+   trials with unchanged X (pairing of observed call): 10; trials whose Y differs: 0; trials with X = same sample set: 60/60; circular offsets (samples, n=30)=[]
+
+# stderr tail
+

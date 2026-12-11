@@ -1,0 +1,24 @@
+# t5.py: exit 0, 5 s
+ais     gau custom 0.33321 named 0.33321 
+ais     ksg custom 0.31855 named 0.31855 
+pi      gau custom 0.33378 named 0.33378 
+pi      ksg custom 0.33801 named 0.33801 
+cpi     gau custom 1.20049 named 1.20049 
+cpi     ksg custom 1.20682 named 1.20682 
+te      gau custom 0.46071 named 0.46071 
+te      ksg custom 0.45788 named 0.45788 
+te_f2   gau custom 0.90746 named 0.90746 
+te_f2   ksg custom 0.86429 named 0.86429 
+cte     gau custom 0.45499 named 0.45499 
+cte     ksg custom 0.39451 named 0.39451 
+mirate  gau custom 0.65187 named 0.65187 
+mirate  ksg custom 0.40534 named 0.40534 
+ie      gau custom 0.18939 named 0.18939 
+ie      ksg custom 0.16166 named 0.16166 
+dir     gau custom 0.65010 named 0.65010 
+dir     ksg custom 0.59153 named 0.59153 
+mi_w1   gau custom 0.21112 named 0.21112 
+mi_w1   ksg custom 0.22422 named 0.22422 
+
+# stderr tail
+

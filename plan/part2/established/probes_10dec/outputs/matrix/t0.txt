@@ -1,0 +1,13 @@
+# t0.py: exit 0, 4 s
+ok mi/plain/base 1 [] [] []
+ok mi/plain/win 1 [] [] []
+
+# stderr tail
+<repo>/neural_mi/results.py:588: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+<repo>/neural_mi/results.py:588: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+<repo>/neural_mi/results.py:588: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()
+<repo>/neural_mi/results.py:588: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()

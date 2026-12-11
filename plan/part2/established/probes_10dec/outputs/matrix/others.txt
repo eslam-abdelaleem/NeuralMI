@@ -1,0 +1,8 @@
+# others.py: exit 1, 4 s
+
+# stderr tail
+Traceback (most recent call last):
+  File "<scratch>/blind/matrix/others.py", line 6, in <module>
+    kind = sys.argv[1]; funcs = sys.argv[2:]
+           ~~~~~~~~^^^
+IndexError: list index out of range

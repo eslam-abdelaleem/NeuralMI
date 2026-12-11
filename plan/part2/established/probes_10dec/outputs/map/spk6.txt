@@ -1,0 +1,8 @@
+# spk6.py: exit 0, 3 s
+spk+spk dur=30 w=10.0 s=5.0: rows=6, rows with all bins inside recording=5, last row spike count=49 of 100 possible, rows expected if every window must lie in [0,30]: 5
+spk+spk dur=30 w=10.0 s=1.0: rows=30, rows with all bins inside recording=21, last row spike count=9 of 100 possible, rows expected if every window must lie in [0,30]: 21
+spk+spk dur=30 w=5.0 s=1.0: rows=30, rows with all bins inside recording=25, last row spike count=9 of 50 possible, rows expected if every window must lie in [0,30]: 26
+spk+spk dur=30 w=2.0 s=1.0: rows=30, rows with all bins inside recording=28, last row spike count=9 of 20 possible, rows expected if every window must lie in [0,30]: 29
+
+# stderr tail
+

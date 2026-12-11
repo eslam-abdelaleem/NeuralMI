@@ -1,0 +1,28 @@
+# t2.py: exit 0, 5 s
+chain1 gau cond_mi exact 0.000 est 0.000 | II exact -0.646 est -0.660
+chain1 ksg cond_mi exact 0.000 est 0.002 | II exact -0.646 est -0.661
+cc1 gau cond_mi exact -0.000 est 0.000 | II exact -0.380 est -0.362
+cc1 ksg cond_mi exact -0.000 est 0.000 | II exact -0.380 est -0.390
+sum1 gau cond_mi exact 0.802 est 0.816 | II exact 0.432 est 0.447
+sum1 ksg cond_mi exact 0.802 est 0.814 | II exact 0.432 est 0.470
+chain2 gau cond_mi exact 0.000 est 0.000 | II exact -0.646 est -0.635
+chain2 ksg cond_mi exact 0.000 est 0.009 | II exact -0.646 est -0.618
+cc2 gau cond_mi exact -0.000 est 0.000 | II exact -0.380 est -0.379
+cc2 ksg cond_mi exact -0.000 est 0.007 | II exact -0.380 est -0.392
+sum2 gau cond_mi exact 0.802 est 0.804 | II exact 0.432 est 0.426
+sum2 ksg cond_mi exact 0.802 est 0.822 | II exact 0.432 est 0.443
+xor II est 0.839374122424232 cmi 0.848266914037253 mi -0.003621086190467278 expected II ~ +1, cmi ~1, mi ~0
+                            0
+config_id            0.000000
+estimate_mean        0.839374
+estimate_std              NaN
+n_repeats            1.000000
+n_zero_repeats       0.000000
+n_failed_repeats     0.000000
+mi_xw_y_mean         0.834768
+mi_x_y_mean         -0.003621
+mi_w_y_mean         -0.000985
+error_amplification  1.000000
+
+# stderr tail
+

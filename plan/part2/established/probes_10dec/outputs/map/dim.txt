@@ -1,0 +1,16 @@
+# dim.py: exit 0, 176 s
+true dim 1 time 89.7
+    config_id  channel_split_id  embedding_dim  estimate_mean  estimate_std  n_repeats  n_zero_repeats  n_failed_repeats  test_mi_mean  participation_ratio_eig_mean  participation_ratio_singular_mean  best_restart_mi  mi_running_max
+0           0                 0              1          2.876         0.155          2               0                 0         2.773                         1.000                              1.000            2.986           2.986
+1           0                 0              2          3.119         0.008          2               0                 0         3.049                         1.000                              1.014            3.124           3.124
+2           0                 0              3          3.187         0.022          2               0                 0         3.127                         1.001                              1.051  
+None None
+true dim 3 time 82.4
+    config_id  channel_split_id  embedding_dim  estimate_mean  estimate_std  n_repeats  n_zero_repeats  n_failed_repeats  test_mi_mean  participation_ratio_eig_mean  participation_ratio_singular_mean  best_restart_mi  mi_running_max
+0           0                 0              1          2.206         0.857          2               0                 0         2.188                         1.000                              1.000            2.813           2.813
+1           0                 0              2          4.514         1.095          2               0                 0         4.428                         1.693                              1.905            5.288           5.288
+2           0                 0              3          5.850         0.028          2               0                 0         5.598                         1.724                              2.041  
+None None
+
+# stderr tail
+

@@ -1,0 +1,6 @@
+# t4d.py: exit 0, 4 s
+dir k=2 ref-KSG on same rows (no rank transform): 0.5744179026467445 lib 0.5848523698750733 exact 0.6512808473260229
+ie   0.10919154681418552 lib 0.11371959467183561 exact 0.17493316366905143
+
+# stderr tail
+

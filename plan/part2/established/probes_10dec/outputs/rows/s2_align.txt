@@ -1,0 +1,16 @@
+# s2_align.py: exit 0, 7 s
+x 100Hz y 50Hz w=0.1 s=0.1 ts=False yoff=0.0: n=119 max|xstart-ystart| @0=0.0ms over shifts=10.0ms  max|xend-yend|@0=10.0 (periods 10.0,20.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 50Hz w=0.1 s=0.05 ts=False yoff=0.0: n=238 max|xstart-ystart| @0=10.0ms over shifts=10.0ms  max|xend-yend|@0=20.0 (periods 10.0,20.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 30Hz w=0.1 s=0.1 ts=False yoff=0.0: n=119 max|xstart-ystart| @0=0.0ms over shifts=16.7ms  max|xend-yend|@0=23.3 (periods 10.0,33.3 ms) x-start-vs-ideal=0.0
+x 100Hz y 30Hz w=0.1 s=0.05 ts=False yoff=0.0: n=238 max|xstart-ystart| @0=16.7ms over shifts=16.7ms  max|xend-yend|@0=40.0 (periods 10.0,33.3 ms) x-start-vs-ideal=0.0
+x 100Hz y 25Hz w=0.2 s=0.2 ts=False yoff=0.0: n=59 max|xstart-ystart| @0=0.0ms over shifts=10.0ms  max|xend-yend|@0=30.0 (periods 10.0,40.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 25Hz w=0.2 s=0.07 ts=False yoff=0.0: n=168 max|xstart-ystart| @0=20.0ms over shifts=20.0ms  max|xend-yend|@0=50.0 (periods 10.0,40.0 ms) x-start-vs-ideal=0.0
+x 250Hz y 100Hz w=0.1 s=0.03 ts=False yoff=0.0: n=396 max|xstart-ystart| @0=2.0ms over shifts=6.0ms  max|xend-yend|@0=6.0 (periods 4.0,10.0 ms) x-start-vs-ideal=2.0
+x 100Hz y 100Hz w=0.1 s=0.1 ts=True yoff=0.0: n=119 max|xstart-ystart| @0=0.0ms over shifts=0.0ms  max|xend-yend|@0=0.0 (periods 10.0,10.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 100Hz w=0.1 s=0.1 ts=False yoff=0.003: n=119 max|xstart-ystart| @0=3.0ms over shifts=3.0ms  max|xend-yend|@0=3.0 (periods 10.0,10.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 50Hz w=0.1 s=0.1 ts=True yoff=0.0: n=119 max|xstart-ystart| @0=0.0ms over shifts=10.0ms  max|xend-yend|@0=10.0 (periods 10.0,20.0 ms) x-start-vs-ideal=0.0
+x 100Hz y 50Hz w=0.04 s=0.02 ts=False yoff=0.0: n=598 max|xstart-ystart| @0=0.0ms over shifts=10.0ms  max|xend-yend|@0=10.0 (periods 10.0,20.0 ms) x-start-vs-ideal=0.0
+x 120Hz y 100Hz w=0.1 s=0.1 ts=False yoff=0.0: n=119 max|xstart-ystart| @0=0.0ms over shifts=5.0ms  max|xend-yend|@0=1.7 (periods 8.3,10.0 ms) x-start-vs-ideal=0.0
+
+# stderr tail
+

@@ -1,0 +1,10 @@
+# perm.py: exit 0, 8 s
+circular null p-values (20 independent AR(.9) pairs): mean 0.62 frac<=.05: 0.00 [0.3  0.35 0.4  0.45 0.45 0.45 0.45 0.45 0.45 0.5  0.6  0.65 0.7  0.75
+ 0.8  0.85 0.9  0.9  1.   1.  ]
+block null p-values (20 independent AR(.9) pairs): mean 0.62 frac<=.05: 0.05 [0.05 0.3  0.35 0.4  0.5  0.5  0.5  0.55 0.55 0.55 0.6  0.6  0.75 0.75
+ 0.8  0.9  0.9  0.95 0.95 1.  ]
+dependent p 0.05 expected 0.05 = 1/20
+['config_id', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats', 'p_value'] ['null_distribution', 'null_distribution_raw']
+
+# stderr tail
+

@@ -1,0 +1,14 @@
+# spk3.py: exit 0, 4 s
+spk-spk w=2: n rows 30 last row counts per bin [1. 1. 1. 1. 1. 1. 1. 1. 1. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0. 0.]  (bins 20; recording ends at bin 10)
+dur 29.9 spk+cont built 29
+dur 29.9 spk+spk built 30
+dur 30.0 spk+cont built 29
+dur 30.0 spk+spk built 30
+dur 30.1 spk+cont built 29
+dur 30.1 spk+spk built 31
+cont10 vs cont5 built 30
+cont10 vs cont10 built 30
+plain w10 30
+
+# stderr tail
+

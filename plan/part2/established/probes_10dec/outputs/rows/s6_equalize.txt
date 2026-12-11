@@ -1,0 +1,28 @@
+# s6_equalize.py: exit 0, 8 s
+unfold window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 300 first x start=       0 last x start=   14950 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows= 150 first x start=       0 last x start=   14900 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+unfold window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  75 first x start=       0 last x start=    3700 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=    7400 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_start window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 298 first x start=      70 last x start=   14920 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows= 149 first x start=      70 last x start=   14870 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=   14670 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_start window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  74 first x start=      70 last x start=    3720 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=    7370 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=   14670 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_rate window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 299 first x start=       0 last x start=   14900 step(ms)=    50 y-x start (ms) min/max=-10/0
+   n_rows= 150 first x start=       0 last x start=   14900 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_rate window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  75 first x start=       0 last x start=    3700 step(ms)=    50 y-x start (ms) min/max=-10/0
+   n_rows=  75 first x start=       0 last x start=    7400 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+
+# stderr tail
+

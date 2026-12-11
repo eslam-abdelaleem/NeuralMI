@@ -1,0 +1,14 @@
+# spk4.py: exit 0, 3 s
+bins spk+spk dur30                 w=1.0 s=1.0 rows=30 sum_ch0=300.0 sum_ch1=59.0 warns=[]
+bins spk+cont dur30                w=1.0 s=1.0 rows=29 sum_ch0=290.0 sum_ch1=58.0 warns=[]
+cont+cont ch0 = sample sum         w=1.0 s=1.0 rows=30 sum_ch0=300.0 sum_ch1=300.0 warns=[]
+bins spk+spk dur30                 w=2.0 s=2.0 rows=15 sum_ch0=300.0 sum_ch1=59.0 warns=[]
+bins spk+cont dur30                w=2.0 s=2.0 rows=14 sum_ch0=280.0 sum_ch1=56.0 warns=[]
+cont+cont ch0 = sample sum         w=2.0 s=2.0 rows=15 sum_ch0=300.0 sum_ch1=300.0 warns=[]
+bins spk+spk dur30                 w=5.0 s=5.0 rows=6 sum_ch0=300.0 sum_ch1=59.0 warns=[]
+bins spk+cont dur30                w=5.0 s=5.0 rows=5 sum_ch0=250.0 sum_ch1=50.0 warns=[]
+cont+cont ch0 = sample sum         w=5.0 s=5.0 rows=6 sum_ch0=300.0 sum_ch1=300.0 warns=[]
+expected sum_ch0=300 (neuron 0 spikes), sum_ch1=60
+
+# stderr tail
+

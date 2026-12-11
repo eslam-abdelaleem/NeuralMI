@@ -1,0 +1,7 @@
+# t2b.py: exit 0, 4 s
+ref ksg I(XW;Y) 0.9958008026384089
+ref ksg I(X;Y) -0.0018844242922605747 I(W;Y) -0.0033026904497623546
+ref ksg cmi-ish:  1.0009879173804317
+
+# stderr tail
+

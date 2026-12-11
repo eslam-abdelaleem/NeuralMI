@@ -1,0 +1,9 @@
+# spk5.py: exit 0, 3 s
+ch1 per-row sums [2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2. 2.
+ 2. 2. 2. 2. 2. 1.]
+first row ch1 bins [0. 0. 0. 0. 1. 0. 0. 0. 0. 1.] last row ch1 [0. 0. 0. 0. 1. 0. 0. 0. 0. 0.]
+times rows (30, 1, 3) [0.47 0.97 0.  ] [0.47 0.   0.  ]
+n spikes in times rows 59 (0.02 is >0 so ok)
+
+# stderr tail
+

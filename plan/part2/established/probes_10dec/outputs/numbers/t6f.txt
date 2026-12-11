@@ -1,0 +1,16 @@
+# t6f.py: exit 0, 5 s
+k=1 lag=-1 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=1 lag=0 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=1 lag=1 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=1 lag=2 TE exact 1.008 est 1.004 | CTE exact 1.008 est 1.004 
+k=1 lag=3 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=1 lag=4 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=2 lag=-1 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=2 lag=0 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=2 lag=1 TE exact 1.008 est 1.004 | CTE exact 1.008 est 1.004 
+k=2 lag=2 TE exact 1.008 est 1.004 | CTE exact 1.008 est 1.004 
+k=2 lag=3 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+k=2 lag=4 TE exact 0.000 est 0.000 | CTE exact 0.000 est 0.000 
+
+# stderr tail
+

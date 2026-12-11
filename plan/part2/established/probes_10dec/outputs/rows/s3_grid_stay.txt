@@ -1,0 +1,14 @@
+# s3_grid_stay.py: exit 0, 4 s
+rows 112 X shape (112, 1, 10) Y shape (112, 1, 10)
+offset0: first 3 row starts (y) [ 40. 140. 240.] x spike bin [9 9 9]
+  shift: y moved rows=0/112 median shift_y=0ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=112/112 median shift_y=50ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=111/112 median shift_y=80ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=111/112 median shift_y=80ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=112/112 median shift_y=10ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=0/112 median shift_y=0ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 112; moved in y not in x: 0
+  shift: y moved rows=112/112 median shift_y=10ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+  shift: y moved rows=112/112 median shift_y=10ms; rows with empty spike window=0; x/y shift mismatch>1bin: 0; rows unmoved in y but moved in x: 0; moved in y not in x: 0
+
+# stderr tail
+

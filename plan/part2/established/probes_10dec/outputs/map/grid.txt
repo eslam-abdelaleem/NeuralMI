@@ -1,0 +1,20 @@
+# grid.py: exit 0, 3 s
+grid row w 1.0 k 2 est 1.2143 single 1.2143 True
+grid row w 1.0 k 20 est 0.9895 single 0.9895 True
+grid row w 3.0 k 2 est 1.5998 single 1.5998 True
+grid row w 3.0 k 20 est 0.8725 single 0.8725 True
+grid row w 8.0 k 2 est 1.282 single 1.282 True
+grid row w 8.0 k 20 est 0.5544 single 0.5544 True
+columns ['config_id', 'window_size', 'n_neighbors', 'estimate_mean', 'estimate_std', 'n_repeats', 'n_zero_repeats', 'n_failed_repeats']
+   window_size  n_windows_built  n_windows_retained
+0            1              149                 149
+1           10              149                 149
+step_fraction .5 vs step 5 1.148371163444788 1.148371163444788 [298] [298]
+step_fraction 0.3 windows [497]
+step_fraction 0.25 windows [497]
+step_fraction 1.0 windows [149]
+step_fraction 1.5 windows [99]
+step_fraction 2.0 windows [74]
+
+# stderr tail
+

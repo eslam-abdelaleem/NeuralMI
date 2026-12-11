@@ -1,0 +1,31 @@
+# names.py: exit 0, 5 s
+mi pair xy {'variable_names_x': ['p', 'q', 'r'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['p', 'q', 'r'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['−0.2', '−0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5', '0.6'])]
+mi pair x  {'variable_names_x': ['a', 'b', 'c'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['a', 'b', 'c'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['−0.10', '−0.05', '0.00', '0.05', '0.10', '0.15'])]
+mi pair list {'variable_names_x': ['p', 'q', 'r'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['p', 'q', 'r'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['−0.10', '−0.08', '−0.06', '−0.04', '−0.02', '0.00', '0.02', '0.04'])]
+cmi pair xy {'variable_names_x': ['p', 'q', 'r'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['p', 'q', 'r'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['0.00', '0.05', '0.10', '0.15', '0.20', '0.25', '0.30'])]
+te pair x {'variable_names_x': ['a', 'b', 'c'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_source', 'channel_target'] names in df: []
+   plot [('Channel Y', 'Channel X', ['a', 'b', 'c'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['−0.10', '−0.05', '0.00', '0.05', '0.10'])]
+te pair st {'variable_names_x': ['p', 'q', 'r'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_source', 'channel_target'] names in df: []
+   plot [('Channel Y', 'Channel X', ['p', 'q', 'r'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['−0.10', '−0.05', '0.00', '0.05', '0.10'])]
+te pair x both {'variable_names_x': ['a', 'b', 'c'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_source', 'channel_target'] names in df: []
+   plot [('Channel Y', 'Channel X', ['a', 'b', 'c'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['0.000', '0.005', '0.010', '0.015', '0.020', '0.025'])]
+cte pair st {'variable_names_x': ['p', 'q', 'r'], 'variable_names_y': ['a', 'b', 'c']} cols ['channel_source', 'channel_target'] names in df: []
+   plot [('Channel Y', 'Channel X', ['p', 'q', 'r'], ['a', 'b', 'c']), ('', 'MI (bits)', [], ['0.000', '0.005', '0.010', '0.015', '0.020', '0.025'])]
+spk mi pair xy {'variable_names_x': ['m1', 'm2', 'm3'], 'variable_names_y': ['n1', 'n2', 'n3']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['m1', 'm2', 'm3'], ['n1', 'n2', 'n3']), ('', 'MI (bits)', [], ['−0.1', '0.0', '0.1', '0.2', '0.3', '0.4', '0.5'])]
+spk mi pair x {'variable_names_x': ['n1', 'n2', 'n3'], 'variable_names_y': ['n1', 'n2', 'n3']} cols ['channel_x', 'channel_y'] names in df: []
+   plot [('Channel Y', 'Channel X', ['n1', 'n2', 'n3'], ['n1', 'n2', 'n3']), ('', 'MI (bits)', [], ['−0.20', '−0.15', '−0.10', '−0.05', '0.00', '0.05', '0.10', '0.15', '0.20'])]
+
+# stderr tail
+hare is above nmi.Estimator('ksg', warn_tied_fraction_above=0.5). KSG breaks ties with noise that it draws separately for each variable, so a variable and an exact copy of it no longer look alike. An estimate conditioned on that copy then comes out different from zero where the true value is 0. Use the trained estimators on spike windows, counts and other values that tie.
+  r = f(**BASE, estimator=KSG(), **kw)
+<scratch>/blind/matrix/names.py:15: UserWarning: 'KSG assumes continuous values, and 100% of X's values in column 2 tie with another row's' was raised 3 times in this call and shown once.
+  r = f(**BASE, estimator=KSG(), **kw)
+<scratch>/blind/matrix/names.py:15: UserWarning: 'KSG assumes continuous values, and 100% of Y's values in column 0 tie with another row's' was raised 3 times in this call and shown once.
+  r = f(**BASE, estimator=KSG(), **kw)
+<repo>/neural_mi/results.py:588: UserWarning: FigureCanvasAgg is non-interactive, and thus cannot be shown
+  plt.show()

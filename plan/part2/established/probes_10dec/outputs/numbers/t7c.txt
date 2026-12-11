@@ -1,0 +1,35 @@
+# t7c.py: exit 0, 4 s
+exact TE matrix [source i, target j]
+[[ 0.     0.138  0.403]
+ [ 0.     0.     0.   ]
+ [-0.     0.349  0.   ]]
+library matrix (both_directions=True)
+[[0.    0.145 0.411]
+ [0.    0.    0.   ]
+ [0.    0.327 0.   ]]
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std  estimate_reverse_mean
+0               0               1       0.144575           0.144575           NaN               0.000026
+1               0               2       0.410874           0.410874           NaN               0.000139
+2               1               2       0.000345           0.000345           NaN               0.327186
+library matrix (default)
+[[0.    0.145 0.411]
+ [0.    0.    0.   ]
+ [0.    0.    0.   ]]
+pair list (2,1),(1,2),(0,2)
+[[0.    0.    0.411]
+ [0.    0.    0.   ]
+ [0.    0.327 0.   ]]
+   channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std
+0               2               1       0.327186           0.327186           NaN
+1               1               2       0.000345           0.000345           NaN
+2               0               2       0.410874           0.410874           NaN
+source z (3ch) vs target 1 ch pairwise
+[[0.145]
+ [0.   ]
+ [0.327]]    channel_source  channel_target  estimate_mean  estimate_raw_mean  estimate_std
+0               0               0   1.445750e-01       1.445750e-01           NaN
+1               1               0   4.575968e-07       4.575968e-07           NaN
+2               2               0   3.271856e-01       3.271856e-01           NaN
+
+# stderr tail
+

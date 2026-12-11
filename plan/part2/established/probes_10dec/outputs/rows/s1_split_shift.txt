@@ -1,0 +1,76 @@
+# s1_split_shift.py: exit 0, 21 s
+=== route unfold
+unfold w=10 s=10 blocked gap=0.5                 n= 149 train= 114 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=10 blocked gap=0.0                 n= 149 train= 134 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=35 Y=35 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=10 blocked gap=1.0                 n= 149 train= 106 test=  15 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=10 random gap=0.5                  n= 149 train= 134 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=84 Y=84 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=5 blocked gap=0.5                  n= 298 train= 243 test=  30 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=5 blocked gap=0.0                  n= 298 train= 268 test=  30 min_row_dist=1 shared(unmoved)=45/45Y shared(moved train vs test) X=45 Y=45 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=5 blocked gap=1.0                  n= 298 train= 222 test=  30 min_row_dist=7 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=5 random gap=0.5                   n= 298 train= 268 test=  30 min_row_dist=1 shared(unmoved)=250/250Y shared(moved train vs test) X=250 Y=250 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=2 blocked gap=0.5                  n= 745 train= 599 test=  75 min_row_dist=9 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=2 blocked gap=0.0                  n= 745 train= 670 test=  75 min_row_dist=1 shared(unmoved)=80/80Y shared(moved train vs test) X=80 Y=80 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=2 blocked gap=1.0                  n= 745 train= 543 test=  75 min_row_dist=16 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=2 random gap=0.5                   n= 745 train= 670 test=  75 min_row_dist=1 shared(unmoved)=602/602Y shared(moved train vs test) X=602 Y=602 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=20 s=4 blocked gap=0.5                  n= 370 train= 293 test=  37 min_row_dist=5 shared(unmoved)=0/0Y shared(moved train vs test) X=15 Y=15 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=20 s=4 blocked gap=0.0                  n= 370 train= 333 test=  37 min_row_dist=1 shared(unmoved)=160/160Y shared(moved train vs test) X=160 Y=160 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=20 s=4 blocked gap=1.0                  n= 370 train= 263 test=  37 min_row_dist=8 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=20 s=4 random gap=0.5                   n= 370 train= 333 test=  37 min_row_dist=1 shared(unmoved)=596/596Y shared(moved train vs test) X=596 Y=596 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=15 blocked gap=0.5                 n=  99 train=  79 test=  10 min_row_dist=2 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=15 blocked gap=0.0                 n=  99 train=  89 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=25 Y=25 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=15 blocked gap=1.0                 n=  99 train=  69 test=  10 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold w=10 s=15 random gap=0.5                  n=  99 train=  89 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=35 Y=35 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+-- default call
+unfold default w=10 s=10                         n= 149 train= 114 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+unfold default w=10 s=3                          n= 497 train= 397 test=  50 min_row_dist=6 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+=== route grid_start
+grid_start w=10 s=10 blocked gap=0.5             n= 148 train= 113 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=10 blocked gap=0.0             n= 148 train= 133 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=40 Y=40 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=10 blocked gap=1.0             n= 148 train= 104 test=  15 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=10 random gap=0.5              n= 148 train= 133 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=96 Y=96 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=5 blocked gap=0.5              n= 296 train= 238 test=  30 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=5 blocked gap=0.0              n= 296 train= 266 test=  30 min_row_dist=1 shared(unmoved)=50/50Y shared(moved train vs test) X=50 Y=50 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=5 blocked gap=1.0              n= 296 train= 218 test=  30 min_row_dist=7 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=5 random gap=0.5               n= 296 train= 266 test=  30 min_row_dist=1 shared(unmoved)=250/250Y shared(moved train vs test) X=250 Y=250 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=2 blocked gap=0.5              n= 741 train= 586 test=  75 min_row_dist=9 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=2 blocked gap=0.0              n= 741 train= 666 test=  75 min_row_dist=1 shared(unmoved)=80/80Y shared(moved train vs test) X=80 Y=80 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=2 blocked gap=1.0              n= 741 train= 516 test=  75 min_row_dist=16 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=2 random gap=0.5               n= 741 train= 666 test=  75 min_row_dist=1 shared(unmoved)=584/584Y shared(moved train vs test) X=584 Y=584 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=20 s=4 blocked gap=0.5              n= 368 train= 291 test=  37 min_row_dist=5 shared(unmoved)=0/0Y shared(moved train vs test) X=15 Y=15 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=20 s=4 blocked gap=0.0              n= 368 train= 331 test=  37 min_row_dist=1 shared(unmoved)=160/160Y shared(moved train vs test) X=160 Y=160 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=20 s=4 blocked gap=1.0              n= 368 train= 261 test=  37 min_row_dist=8 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=20 s=4 random gap=0.5               n= 368 train= 331 test=  37 min_row_dist=1 shared(unmoved)=596/596Y shared(moved train vs test) X=596 Y=596 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=15 blocked gap=0.5             n=  98 train=  78 test=  10 min_row_dist=2 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=15 blocked gap=0.0             n=  98 train=  88 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=35 Y=35 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=15 blocked gap=1.0             n=  98 train=  68 test=  10 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+grid_start w=10 s=15 random gap=0.5              n=  98 train=  88 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=49 Y=49 shifts_moved=4/4 |x-y|start(max over shifts)=0 at0=0
+-- default call
+grid_start default w=10 s=10                     n= 148 train= 113 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+grid_start default w=10 s=3                      n= 494 train= 394 test=  50 min_row_dist=6 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=0 at0=0
+=== route grid_rate
+grid_rate w=10 s=10 blocked gap=0.5              n= 149 train= 114 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=10 blocked gap=0.0              n= 149 train= 134 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=35 Y=20 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=10 blocked gap=1.0              n= 149 train= 106 test=  15 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=10 random gap=0.5               n= 149 train= 134 test=  15 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=84 Y=48 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=5 blocked gap=0.5               n= 298 train= 243 test=  30 min_row_dist=4 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=5 blocked gap=0.0               n= 298 train= 268 test=  30 min_row_dist=1 shared(unmoved)=45/20Y shared(moved train vs test) X=45 Y=22 shifts_moved=3/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=5 blocked gap=1.0               n= 298 train= 222 test=  30 min_row_dist=7 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=5 random gap=0.5                n= 298 train= 268 test=  30 min_row_dist=1 shared(unmoved)=250/128Y shared(moved train vs test) X=250 Y=128 shifts_moved=3/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=2 blocked gap=0.5               n= 745 train= 599 test=  75 min_row_dist=9 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=2 blocked gap=0.0               n= 745 train= 670 test=  75 min_row_dist=1 shared(unmoved)=80/40Y shared(moved train vs test) X=80 Y=40 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=2 blocked gap=1.0               n= 745 train= 543 test=  75 min_row_dist=16 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=2 random gap=0.5                n= 745 train= 670 test=  75 min_row_dist=1 shared(unmoved)=602/301Y shared(moved train vs test) X=602 Y=301 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=20 s=4 blocked gap=0.5               n= 370 train= 293 test=  37 min_row_dist=5 shared(unmoved)=0/0Y shared(moved train vs test) X=15 Y=5 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=20 s=4 blocked gap=0.0               n= 370 train= 333 test=  37 min_row_dist=1 shared(unmoved)=160/80Y shared(moved train vs test) X=160 Y=80 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=20 s=4 blocked gap=1.0               n= 370 train= 263 test=  37 min_row_dist=8 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=20 s=4 random gap=0.5                n= 370 train= 333 test=  37 min_row_dist=1 shared(unmoved)=596/298Y shared(moved train vs test) X=596 Y=298 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate w=10 s=15 blocked gap=0.5              n=  99 train=  79 test=  10 min_row_dist=2 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=15 blocked gap=0.0              n=  99 train=  89 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=35 Y=20 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=15 blocked gap=1.0              n=  99 train=  69 test=  10 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=10
+grid_rate w=10 s=15 random gap=0.5               n=  99 train=  89 test=  10 min_row_dist=1 shared(unmoved)=0/0Y shared(moved train vs test) X=49 Y=28 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=10
+-- default call
+grid_rate default w=10 s=10                      n= 149 train= 114 test=  15 min_row_dist=3 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=4/4 |x-y|start(max over shifts)=10 at0=0
+grid_rate default w=10 s=3                       n= 496 train= 396 test=  50 min_row_dist=6 shared(unmoved)=0/0Y shared(moved train vs test) X=0 Y=0 shifts_moved=3/4 |x-y|start(max over shifts)=10 at0=10
+
+# stderr tail
+

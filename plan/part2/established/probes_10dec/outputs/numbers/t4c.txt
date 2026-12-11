@@ -1,0 +1,17 @@
+# t4c.py: exit 0, 5 s
+KSG ais     k=1 L=None exact 0.3219 est 0.318 0.327
+KSG ais     k=3 L=None exact 0.3219 est 0.312 0.340
+KSG te_xy   k=1 L=None exact 0.0736 est 0.078 0.064
+KSG te_xy   k=2 L=None exact 0.4763 est 0.492 0.444
+KSG te_yx   k=2 L=None exact -0.0000 est 0.000 0.012
+KSG cte     k=2 L=None exact 0.4673 est 0.441 0.391
+KSG dir     k=2 L=None exact 0.6513 est 0.585 0.564
+KSG ie      k=2 L=None exact 0.1749 est 0.114 0.134
+KSG mirate  k=2 L=2 exact 0.6513 est 0.496 0.475
+KSG cpi     k=2 L=None exact 1.2281 est 1.298 1.201
+2ch k=1 TE xy exact 0.3773 est 0.3730 | TE yx exact 0.0000 est 0.0004 | AIS exact 0.3445 est 0.3463
+2ch k=2 TE xy exact 0.3772 est 0.3733 | TE yx exact -0.0000 est 0.0010 | AIS exact 0.3445 est 0.3467
+2ch k=3 TE xy exact 0.3772 est 0.3736 | TE yx exact -0.0000 est 0.0016 | AIS exact 0.3445 est 0.3469
+
+# stderr tail
+

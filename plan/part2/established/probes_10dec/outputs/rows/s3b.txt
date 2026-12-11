@@ -1,0 +1,14 @@
+# s3b.py: exit 0, 4 s
+draws (ms) [4.27, 53.06, 83.66, 76.61, 10.48, 5.21, 11.44, 11.57]
+row0 start y [ 40. 140. 240.] spike pos [9 9 9]
+draw   4.27ms: y start row0=40 (ideal start 44.27); spike bin row0=9  (expected bin 9)
+draw  53.06ms: y start row0=90 (ideal start 93.06); spike bin row0=4  (expected bin 4)
+draw  83.66ms: y start row0=120 (ideal start 123.66); spike bin row0=1  (expected bin 1)
+draw  76.61ms: y start row0=120 (ideal start 116.61); spike bin row0=1  (expected bin 1)
+draw  10.48ms: y start row0=50 (ideal start 50.48); spike bin row0=8  (expected bin 8)
+draw   5.21ms: y start row0=40 (ideal start 45.21); spike bin row0=8  (expected bin 8)
+draw  11.44ms: y start row0=50 (ideal start 51.44); spike bin row0=8  (expected bin 8)
+draw  11.57ms: y start row0=50 (ideal start 51.57); spike bin row0=8  (expected bin 8)
+
+# stderr tail
+

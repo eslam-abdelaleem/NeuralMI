@@ -1,0 +1,35 @@
+# t6b.py: exit 1, 6 s
+mi d=3 gau peak lag 3  values at peak 1.161, others max 0.000 OK
+mi d=3 ksg peak lag 3  values at peak 1.137, others max 0.029 OK
+mi d=-3 gau peak lag -3  values at peak 1.153, others max 0.000 OK
+mi d=-3 ksg peak lag -3  values at peak 1.162, others max 0.035 OK
+mi d=0 gau peak lag 0  values at peak 1.175, others max 0.000 OK
+mi d=0 ksg peak lag 0  values at peak 1.178, others max 0.017 OK
+mi d=1 gau peak lag 1  values at peak 1.165, others max 0.000 OK
+mi d=1 ksg peak lag 1  values at peak 1.157, others max 0.021 OK
+mi d=-1 gau peak lag -1  values at peak 1.188, others max 0.000 OK
+mi d=-1 ksg peak lag -1  values at peak 1.181, others max 0.019 OK
+generator lag30 exact 0.9690535769838964
+   lag  estimate_mean
+0  -30       0.001969
+1    0       0.040699
+2   29       0.792266
+3   30       0.963374
+4   31       0.788235
+
+# stderr tail
+size=step_size,
+               step_fraction=step_fraction, lag=lag, pairwise=pairwise, **call)
+  File "<repo>/neural_mi/engine.py", line 763, in run
+    call = resolve_call(
+        x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
+    ...<7 lines>...
+        show_progress=show_progress, device=device, permutation=test, lag=lag, equalize_rows=equalize_rows,
+        pairwise=pairwise)
+  File "<repo>/neural_mi/engine.py", line 962, in resolve_call
+    described, labels = _described_signals(data_of, window, kind, grid)
+                        ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/neural_mi/engine.py", line 444, in _described_signals
+    raise ValueError(f"The rows of the signal `{_argument_of(name, kind)}`, {record!r}, are cut by the window "
+                     f"of the call, and the call has no window_size. Pass window_size=... to the function.")
+ValueError: The rows of the signal `x`, nmi.Continuous(6000 samples × 1 channels, sample_rate=100), are cut by the window of the call, and the call has no window_size. Pass window_size=... to the function.

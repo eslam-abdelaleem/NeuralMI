@@ -1,0 +1,13 @@
+# s4b.py: exit 0, 6 s
+gamma=1: the smallest data subset has 497 samples. Below about 1271 the held-out partition of a chunk cannot fill one evaluation batch (batch_size=128, train_fr
+The held-out MI curve does not rise clearly above its own noise. Its top lies less than Evaluation(resolved_above_noise=8) times its epoch-to-epoch noise above 
+Blocked split may leak raw samples between train and test. A gap of 2 rows, whose starts are 3 apart, buys 6 of separation against the 13 one row covers, so a t
+Fit for this call: 6 of 6 rungs of the gamma ladder did not resolve and are left out of the fit (gamma 1: 1 of 1, gamma 2: 2 of 2, gamma 3: 3 of 3). A rung does
+Fit for this call: at gamma=[1, 2, 3] the rungs left out make up max_failed_fraction=0.5 or more of the rungs, so the fit leaves out those values of gamma as we
+Fit for this call: no value of gamma is left once the rungs that produced nothing or did not resolve are left out. The networks resolved no dependence on enough
+'gamma=1: the smallest data subset has 497 samples' was raised 3 times in this call and shown once.
+'The held-out MI curve does not rise clearly above its own noise' was raised 6 times in this call and shown once.
+'Blocked split may leak raw samples between train and test' was raised 5 times in this call and shown once.
+
+# stderr tail
+

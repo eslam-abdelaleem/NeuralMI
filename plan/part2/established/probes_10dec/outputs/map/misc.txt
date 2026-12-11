@@ -1,0 +1,18 @@
+# misc.py: exit 0, 3 s
+repeats [1.6862 1.6862 1.6862 1.6862] mean 1.68617 df mean 1.68617 std ddof1 0.0 ddof0 0.0 df std 0.0
+categorical None 1.574 expect ~2
+categorical one_hot ERR Unknown encoding_method 'one_hot'. Expected 'majority_vote', 'probability' or 'full_trajectory'.
+categorical ordinal ERR Unknown encoding_method 'ordinal'. Expected 'majority_vote', 'probability' or 'full_trajectory'.
+categorical embedding ERR Unknown encoding_method 'embedding'. Expected 'majority_vote', 'probability' or 'full_trajectory'.
+cat vs cat identical 1.595 expect 2
+gaussian estimator 0.768 exact 0.737
+ksg plain 0.733 rigorous 0.733 exact 0.737 err 0.023
+channel_transform std 0.963 base 0.963
+channel_transform zca 0.956 base 0.963
+channel_transform pca 0.941 base 0.963
+channel_transform copula 0.963 base 0.963
+x*1000+5 0.963
+x*1e-6 0.963
+
+# stderr tail
+

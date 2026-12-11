@@ -1,0 +1,18 @@
+# cmi.py: exit 0, 4 s
+II redundancy -0.145 expected (formula I(X,W;Y)-I(X;Y)-I(W;Y), sample cov)  -0.125
+CMI x;y|w 0.077 expected 0.087
+II(w,y,x) -0.148
+II(x,w,y) (y as target role swapped) -0.145 (II is symmetric in all three by the McGill identity -> same)
+II synergy 0.171 expected 0.193
+   lag  channel_x  channel_y  estimate_mean
+0    0          0          0          -0.01
+1    0          0          1           0.01
+2    0          1          0           0.00
+3    0          1          1          -0.00
+4    3          0          0          -0.02
+5    3          0          1           1.81
+6    3          1          0          -0.04
+7    3          1          1          -0.01
+
+# stderr tail
+

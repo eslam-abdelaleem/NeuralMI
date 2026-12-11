@@ -1,0 +1,16 @@
+# s1b_warn.py: exit 1, 6 s
+w=20 s=4 default: moved-train/test shared=15; warnings=['Blocked split may leak raw samples between train and test. A gap of 4 rows, whose starts a']
+w=10 s=5 default: moved-train/test shared=0; warnings=[]
+w=30 s=10 default: moved-train/test shared=28; warnings=['Blocked split may leak raw samples between train and test. A gap of 2 rows, whose starts a']
+w=8 s=8 default: moved-train/test shared=0; warnings=[]
+w=10 s=1 default: moved-train/test shared=0; warnings=[]
+w=10 s=3 default: moved-train/test shared=0; warnings=[]
+
+# stderr tail
+Traceback (most recent call last):
+  File "<scratch>/blind/rows/s1b_warn.py", line 17, in <module>
+    run(20,4, training=nmi.Training(max_epochs=4, patience=1000, use_random_window_offset=False))
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<scratch>/blind/rows/s1b_warn.py", line 14, in run
+    worst=max(len(U(Xs,tr)&U(X0,te)) for Xs,_ in r['shifts'])
+ValueError: max() iterable argument is empty

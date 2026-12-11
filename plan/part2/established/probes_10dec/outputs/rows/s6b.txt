@@ -1,0 +1,43 @@
+# s6b.py: exit 1, 8 s
+unfold window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 300 first x start=       0 last x start=   14950 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows= 150 first x start=       0 last x start=   14900 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+unfold window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  75 first x start=       0 last x start=    3700 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=    7400 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_start window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 298 first x start=      70 last x start=   14920 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows= 149 first x start=      70 last x start=   14870 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=   14670 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_start window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  74 first x start=      70 last x start=    3720 step(ms)=    50 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=    7370 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  74 first x start=      70 last x start=   14670 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_rate window grid [5,10,20] equalize_rows=False (retained n_windows_retained=[])
+   n_rows= 299 first x start=       0 last x start=   14900 step(ms)=    50 y-x start (ms) min/max=-10/0
+   n_rows= 150 first x start=       0 last x start=   14900 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+grid_rate window grid [5,10,20] equalize_rows=True (retained n_windows_retained=[])
+   n_rows=  75 first x start=       0 last x start=    3700 step(ms)=    50 y-x start (ms) min/max=-10/0
+   n_rows=  75 first x start=       0 last x start=    7400 step(ms)=   100 y-x start (ms) min/max=0/0
+   n_rows=  75 first x start=       0 last x start=   14800 step(ms)=   200 y-x start (ms) min/max=0/0
+
+# stderr tail
+(s))
+                           for name, s in self.streams.items())
+  File "<repo>/neural_mi/data/plan.py", line 490, in <genexpr>
+    datasets = OrderedDict((name, create_single_dataset(s))
+                                  ~~~~~~~~~~~~~~~~~~~~~^^^
+  File "<repo>/neural_mi/data/processors/__init__.py", line 206, in create_single_dataset
+    return PROCESSORS[stream.processor].form(stream.params).build(stream, device=device, data_device=data_device)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/neural_mi/data/processors/__init__.py", line 51, in build
+    return self.dataset(stream, device=device, data_device=data_device)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/neural_mi/data/processors/continuous.py", line 165, in __init__
+    raise ValueError(
+    ...<2 lines>...
+    )
+ValueError: time_vector length (1500) must match the number of data time points (1495).

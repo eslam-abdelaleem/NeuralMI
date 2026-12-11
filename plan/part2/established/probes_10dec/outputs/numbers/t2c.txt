@@ -1,0 +1,9 @@
+# t2c.py: exit 0, 5 s
+gaussianize True excl auto I(XW;Y) 0.8464528922478828
+gaussianize True excl 0 I(XW;Y) 0.8464528922478828
+gaussianize False excl auto I(XW;Y) 0.9961769082350123
+gaussianize False excl 0 I(XW;Y) 0.9961769082350123
+ref on rank-gaussianized 0.8467186503534501
+
+# stderr tail
+

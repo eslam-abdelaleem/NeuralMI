@@ -1,0 +1,16 @@
+# s1c_sweep.py: exit 0, 18 s
+  (warned, no leak measured) unfold 4 4 0.0 5 False
+  (warned, no leak measured) unfold 25 25 0.25 2 False
+  (warned, no leak measured) grid_start 15 15 0.5 8 False
+  (warned, no leak measured) grid_start 10 6 0.25 5 False
+  (warned, no leak measured) grid_start 4 8 0.25 8 False
+  (warned, no leak measured) grid_start 10 10 0.25 8 False
+  (warned, no leak measured) grid_start 25 4 0.25 1 False
+  (warned, no leak measured) grid_rate 25 25 1.0 5 True
+  (warned, no leak measured) grid_rate 6 6 0.25 5 True
+  (warned, no leak measured) grid_rate 25 4 0.25 1 False
+  (warned, no leak measured) grid_rate 6 10 0.25 2 True
+cases 66 with measured leak 26 leak without warning []
+
+# stderr tail
+
