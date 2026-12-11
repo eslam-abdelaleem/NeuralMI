@@ -229,6 +229,38 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     return owned
 
 
+def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int,
+                    period: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The sample in each slot of each window, as three arrays ``(window, slot, sample)``, one entry for each slot
+    that a sample fills.
+
+    A window that starts at ``s`` has ``n_slots`` slots, which start at ``s``, ``s + period`` and so on. A sample
+    goes into the slot whose start is nearest to its time on the clock of its stretch, and into the later slot at a
+    tie, as a sample of a grid in time belongs to the time nearest to it (:func:`owned_samples`). The clock of a
+    stretch is the line fitted to its stamps (:func:`_fitted_clock`), so the jitter of a stamp does not move a sample
+    into another slot. A pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a
+    continuous stream. Distances within a millionth of a period count as equal, so that the rounding of a stamp does
+    not decide. A sample belongs to every window that has such a slot. When two samples fall into one slot, the later
+    one stays. ``stamps`` are in time order. The entries come window by window, and slot by slot within a window.
+    """
+    stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
+    clock = _fitted_clock(stamps, stretches(stamps, period, 1.5), period)
+    # The stamps of the candidates reach half a period beyond the slots on either side, more than the jitter that
+    # the clock removes.
+    low = np.searchsorted(stamps, starts - period, side='left')
+    high = np.searchsorted(stamps, starts + n_slots * period, side='left')
+    counts = np.maximum(high - low, 0)
+    window = np.repeat(np.arange(len(starts)), counts)
+    sample = np.repeat(low, counts) + np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
+    slot = np.floor((clock[sample] - starts[window]) / period + 0.5 + _PAUSE_TOLERANCE).astype(np.int64)
+    inside = (slot >= 0) & (slot < n_slots)
+    window, slot, sample = window[inside], slot[inside], sample[inside]
+    # The stamps are in order, so the last sample of a slot is the one before the slot changes.
+    last = np.append((window[1:] != window[:-1]) | (slot[1:] != slot[:-1]), True) if len(window) else \
+        np.zeros(0, dtype=bool)
+    return window[last], slot[last], sample[last]
+
+
 def stream_period(proc_params, time_vector):
     """Seconds per sample for one stream, or ``None`` if the reslice route
     cannot serve it.

@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import sample_clock, samples_in
+from neural_mi.data.grid import sample_clock, samples_in, slotted_samples
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -174,39 +174,25 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                                       self.encoding).to(self.data_device)
 
     def _window_labels(self, by_slot: bool):
-        """The labels of every window, with -1 where a window has no sample, and the number of samples in
-        each window. A window holds the samples whose stamps fall in ``[start, start + window_size)``, so a
-        sample belongs to every window that covers it. With ``by_slot`` a window has one slot for each
-        period and a sample goes into the slot that its stamp falls in. A period without a sample leaves
-        its slot empty, so a sample after a gap keeps its place in time. When two stamps fall into one slot,
-        the later sample stays. Without ``by_slot`` a window lists its samples in time order."""
-        wt = self.window_manager.window_times
-        ws = self.window_manager.window_size
+        """The labels of every window, with -1 where a window has no label, and the number of filled slots of
+        each window. A window has one slot for each period of the stream, and a label goes into the slot whose
+        start is nearest to its stamp, the later slot at a tie (:func:`neural_mi.data.grid.slotted_samples`). A
+        sample therefore belongs to every window that has such a slot. A period without a sample leaves its slot
+        empty, so a sample after a gap keeps its place in time. When two samples fall into one slot, the later
+        one stays. With ``by_slot`` each label stays in its slot. Without it a window lists its labels in time
+        order."""
         n_windows, n_channels = self.window_manager.n_windows, self.data_orig.shape[1]
-        mask = (self.time_vector >= self.window_manager.t_start) & \
-            (self.time_vector < self.window_manager.t_end + ws)
-        times_in, data_in = self.time_vector[mask], self.data_orig[mask]
-        first = np.searchsorted(times_in, wt, side='left')
-        counts = np.searchsorted(times_in, wt + ws, side='left') - first
-        window = np.repeat(np.arange(n_windows), counts)
-        place = np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-        sample = np.repeat(first, counts) + place
+        n_slots = self.max_samples_per_window
+        window, slot, sample = slotted_samples(self.time_vector, self.window_manager.window_times, n_slots,
+                                               self.period)
+        counts = np.bincount(window, minlength=n_windows)
         if by_slot:
-            width = self.max_samples_per_window
-            # The slot of each sample, from its stamp. The small term keeps a sample stamped on a slot's
-            # edge, up to rounding, in the slot that it starts.
-            place = np.floor((times_in[sample] - wt[window]) / self.period + 1e-6).astype(int)
-            # A sample stamped within rounding of the window's end belongs to the next window's first slot.
-            inside = place < width
-            window, place, sample = window[inside], place[inside], sample[inside]
-            # The stamps are in order, so the last sample of a slot is the one before the slot changes.
-            last = np.append((window[1:] != window[:-1]) | (place[1:] != place[:-1]), True) if len(window) else \
-                np.zeros(0, dtype=bool)
-            window, place, sample = window[last], place[last], sample[last]
+            place, width = slot, n_slots
         else:
+            place = np.arange(len(window)) - (np.cumsum(counts) - counts)[window]
             width = int(counts.max()) if n_windows else 0
         labels = np.full((n_windows, n_channels, width), -1, dtype=np.int64)
-        labels[window, :, place] = data_in[sample]
+        labels[window, :, place] = self.data_orig[sample]
         return labels, counts
 
     def validate_window_coverage(self):

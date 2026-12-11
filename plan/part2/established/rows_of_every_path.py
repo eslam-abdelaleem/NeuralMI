@@ -8,7 +8,8 @@ written rule of its kind of signal:
 
 - a continuous window starts with the sample nearest to its start, the earlier one within a twentieth of a period
   of the middle, and holds samples that follow each other inside one stretch (W-13, item 3);
-- a categorical window holds in each slot the label that is stamped inside that slot (item 11 of the rule);
+- a categorical window holds in each slot the label whose stamp is nearest to the start of the slot, and the later
+  slot takes a label at a tie (G-31);
 - a window of binned spikes holds in each bin the number of the spikes inside that bin;
 - a window of spike times holds the time of each spike since its start. A spike on the start is left out on both
   sides, because W-11 covers it.
@@ -21,7 +22,9 @@ the continuous signal beside it, when both have the same time stamps. Part 4 rep
 encoding on a slow label at 30 Hz.
 
 Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The lines
-below are its output of 10 Dec 2026 on commit f2a49a2.
+below are its output of 10 Dec 2026 on commit f2a49a2. That output used the earlier rule for a categorical window,
+the slot that a stamp falls in. F-32 changed the rule of the script to G-31 on 11 Dec 2026. Its paragraph
+**As executed** in `6_audit_fixes.md` gives the output after the change.
 
 Part 1 | two signals on a clock
 continuous beside continuous | the same stamps | right in 3 of 3 windows
@@ -194,9 +197,8 @@ class Signal:
         if self.kind == 'categorical':
             out = np.full(n_slots, -1)
             for slot in range(n_slots):
-                inside = np.flatnonzero((self.stamps >= start + slot * self.period - TOL * self.period)
-                                        & (self.stamps < start + (slot + 1) * self.period - TOL * self.period)
-                                        & (self.stamps < start + width - TOL * self.period))
+                inside = np.flatnonzero((self.stamps >= start + (slot - 0.5) * self.period - TOL * self.period)
+                                        & (self.stamps < start + (slot + 0.5) * self.period - TOL * self.period))
                 if len(inside):
                     out[slot] = self.number[inside[-1]] % K
             return out if (out >= 0).sum() >= max(1, int(np.ceil(0.2 * n_slots))) else None

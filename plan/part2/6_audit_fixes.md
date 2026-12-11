@@ -1366,6 +1366,11 @@ The reader of a categorical window has two causes of the fault (data/processors/
 
 **Done when.** Every line of parts 1 and 2 of the script with a categorical signal says "right", after the rule of the script for a categorical window follows G-31. Part 3 shows 400 of 400 rows up to a jitter of 5 %. The lines of `established/audit_reproductions.py` that start with F-32 show the label of the same sample in every row.
 
+**As executed.** The fault reproduced before the change. The script of the rows printed its recorded output. The lines of `audit_reproductions.py` that start with F-32 showed 2865 rows with the label of the next sample and an estimate of -0.02. After the change these lines show the label of the same sample in every row, 2997 of 2997 and 3000 of 3000 with the pause. The estimate is 0.91. The rule of the script for a categorical window follows G-31, and the docstring of the script says so beside its output of 10 Dec 2026. Parts 1 and 2 then give 216 of 240 cases that follow their rule. Before the change they gave 164. Every line of part 1 is right. The four lines of part 2 with a categorical signal that are not right fail in the rows of the spikes, with the counts of the same lines beside a continuous signal. F-33 has them. Part 3 gives 400 of 400 rows up to a jitter of 5 %, 2000 of 2000 with a window of one sample, and 399 of 399 for labels on a second clock 0.3 periods late. No line of part 4 has a row with another label. No case of the snapshot reads a categorical signal on a grid in time, so the snapshot does not change. The step went another way than its text in two points.
+
+1. A label is placed by its time on the clock of its stretch and not by its raw stamp. The clock of a stretch is the line that `_fitted_clock` fits to its stamps. G-31 names `owned_samples` as its model, and `owned_samples` measures on this clock. Placed by the raw stamps, the labels on a second clock 0.3 periods late with a jitter of 5 % in both gave 395 of 399 right rows. The code before the change gave 399. With a jitter of 20 % they gave 308 of 342. The clock gives 399 of 399 and 340 of 342. A pause longer than 1.5 periods starts a new stretch, because a categorical signal has no `gap_factor`.
+2. Two tests of `tests/test_data_processors.py` held the earlier rule, the slot that a stamp falls in. A window that starts midway between two samples now takes the samples from 0 s to 0.9 s, as a continuous window that starts midway reads the earlier sample. A label stamped 0.06 s early on a clock of 10 Hz keeps the slot of its clock, so no slot holds two labels. The tests of the step are in `tests/test_recorded_samples.py`. Nine of the thirteen tests of the slots failed before the change.
+
 ---
 
 ### F-33 A spike on the edge of a bin is counted on either side
@@ -1539,7 +1544,7 @@ No step waits for the owner. F-36 is optional.
 - [ ] F-29 More messages that say what is not so
 - [ ] F-30 What the implementing session decided alone
 - [ ] F-31 The smoothing function of the user is a setting of `nmi.Evaluation`
-- [ ] F-32 A categorical signal on a grid in time gets the labels of other samples
+- [x] F-32 A categorical signal on a grid in time gets the labels of other samples
 - [ ] F-33 A spike on the edge of a bin is counted on either side
 - [ ] F-34 A call with several workers in a script without the `__main__` guard never returns
 - [ ] F-35 The offset of the windows does not keep two signals paired, and a call does not say that it moves its windows (after F-32)

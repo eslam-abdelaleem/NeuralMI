@@ -774,7 +774,8 @@ def test_spikes_take_no_timestamps():
 
 class TestTrajectoryPlacesALabelAtItsTime:
     """``encoding_method='full_trajectory'`` gives every sample period of a window a slot. A label goes into the
-    slot that its timestamp falls in, so a label after a gap keeps its place in time."""
+    slot whose start is nearest to its time on the clock of its stretch, and into the later slot at a tie, so a label
+    after a gap keeps its place in time."""
 
     @staticmethod
     def _labels_by_slot(row, n_slots=10, n_categories=3):
@@ -805,16 +806,19 @@ class TestTrajectoryPlacesALabelAtItsTime:
         row = self._first_window(labels[recorded], times[recorded])
         assert self._labels_by_slot(row) == [0, 1, 2, None, None, None, None, 1, 2, 0]
 
-    def test_two_labels_in_one_slot_leave_the_later_one(self):
+    def test_a_label_stamped_early_keeps_the_slot_of_its_clock(self):
         labels, times = self._recording()
         times = times.copy()
-        times[4] = 0.39                                      # stamped early, in the slot of the sample at 0.3 s
+        times[4] = 0.34                                      # stamped 0.06 s early, nearer to the slot at 0.3 s
         row = self._first_window(labels, times)
-        assert self._labels_by_slot(row) == [0, 1, 2, 1, None, 2, 0, 1, 2, 0]
+        # The clock fitted to the stretch takes the early stamp for jitter, so no slot holds two labels.
+        assert self._labels_by_slot(row) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]
 
     def test_a_window_that_starts_between_two_samples(self):
         labels, times = self._recording()
         manager = WindowManager(window_size=1.0, t_start=0.05, t_end=5.0)
         dataset = CategoricalWindowDataset(_stream(labels, times, 'categorical', encoding_method='full_trajectory'), window_manager=manager)
-        # The window from 0.05 s to 1.05 s takes the samples stamped 0.1 s to 1.0 s.
-        assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [1, 2, 0, 1, 2, 0, 1, 2, 0, 1]
+        # The window starts at 0.05 s, midway between two samples. Each label lies midway between two slot starts
+        # and goes into the later slot, so the window takes the samples stamped 0 s to 0.9 s, as a continuous window
+        # that starts midway reads the earlier sample.
+        assert self._labels_by_slot(dataset.data[0, 0].numpy()) == [0, 1, 2, 0, 1, 2, 0, 1, 2, 0]

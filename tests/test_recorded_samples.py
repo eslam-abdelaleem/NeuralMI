@@ -223,3 +223,63 @@ def test_a_chunk_reads_the_rows_of_the_whole_when_windows_reach_across_missing_s
     for lo in range(0, len(whole) - 30, 10):
         np.testing.assert_array_equal(plan.cut(np.arange(lo, lo + 30)).rows()['windows']['y'].numpy(),
                                       whole[lo:lo + 30])
+
+
+class TestTheSlotOfALabel:
+    """A label of a categorical signal goes into the slot of a window whose start is nearest to its stamp, and into
+    the later slot at a tie. The value of a continuous sample is its sample number, and the label of a categorical
+    sample is its sample number modulo 50, so a row shows which samples it holds."""
+
+    @staticmethod
+    def _rows(x_stamps, label_stamps, window, numbers=None):
+        numbers = np.arange(len(label_stamps)) if numbers is None else numbers
+        rows = create_dataset(nmi.Continuous(np.arange(len(x_stamps), dtype=float)[:, None], timestamps=x_stamps),
+                              nmi.Categorical(numbers % 50, timestamps=label_stamps, encoding_method='full_trajectory'),
+                              window_size=window)
+        samples = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
+        slots = np.asarray(rows.stream('y').data)[:, 0, :].reshape(len(samples), -1, 50)
+        return rows, samples, np.where(slots.sum(2) > 0, slots.argmax(2), -1)
+
+    def test_labels_that_start_three_samples_later_keep_every_window_and_their_own_samples(self):
+        # The starts of the windows lie a rounding error after most of the stamps that they stand for.
+        t = np.arange(3000) * 0.01
+        rows, samples, labels = self._rows(t, t[3:], 0.01, numbers=np.arange(3, 3000))
+        assert rows.n_windows_retained == 2997
+        assert np.all(labels[:, 0] == samples[:, 0] % 50)
+
+    @pytest.mark.parametrize('share', [0.0, 0.001, 0.01, 0.05])
+    def test_a_jitter_of_up_to_five_percent_of_a_period_changes_no_row(self, share):
+        t = np.arange(2000) * 0.01
+        stamps = t + np.random.default_rng(0).normal(0, share * 0.01, len(t)) if share else t
+        rows, samples, labels = self._rows(stamps, stamps, 0.05)
+        assert rows.n_windows_retained == 400 and np.all(labels == samples % 50)
+
+    def test_labels_on_a_clock_three_tenths_of_a_period_late_keep_their_samples(self):
+        t = np.arange(2000) * 0.01
+        jitter = np.random.default_rng(1).normal(0, 0.0005, (2, len(t)))
+        rows, samples, labels = self._rows(t + jitter[0], t + 0.003 + jitter[1], 0.05)
+        assert np.all(labels == samples % 50)
+
+    def test_a_sample_midway_between_two_slot_starts_goes_into_the_later_slot(self):
+        from neural_mi.data.grid import slotted_samples
+        window, slot, sample = slotted_samples(np.array([0.995, 1.005, 1.015]), np.array([1.0]), 2, 0.01)
+        assert (window.tolist(), slot.tolist(), sample.tolist()) == ([0, 0], [0, 1], [0, 1])
+
+    def test_neither_rounding_nor_the_jitter_of_a_stamp_moves_a_sample_into_another_slot(self):
+        from neural_mi.data.grid import slotted_samples
+        first = np.arange(0, 1990, 5)                              # the first sample of each window of 5 slots
+        on_slots = 1.0 + np.arange(2000) * 0.01                    # each stamp a rounding error from a slot start
+        # 0.4 periods late with a jitter of 5 % of a period: about one stamp in fifty crosses the middle between two
+        # slot starts, and the clock fitted to the stamps does not.
+        late = on_slots + 0.004 + np.random.default_rng(0).normal(0, 0.0005, 2000)
+        for stamps in (on_slots, late):
+            window, slot, sample = slotted_samples(stamps, 1.0 + first * 0.01, 5, 0.01)
+            assert len(sample) == 5 * len(first) and np.all(sample == first[window] + slot)
+
+    def test_on_stamps_that_fit_no_clock_the_later_of_two_samples_in_one_slot_stays(self):
+        from neural_mi.data.grid import slotted_samples
+        # The first two stamps lie 2 ms apart on a clock of 10 ms. The line fitted to the four stamps puts both into
+        # the first slot of the first window.
+        stamps = np.array([0.999, 1.001, 1.01, 1.02])
+        window, slot, sample = slotted_samples(stamps, np.array([1.0, 1.01]), 2, 0.01)
+        assert list(zip(window.tolist(), slot.tolist(), sample.tolist())) == [(0, 0, 1), (0, 1, 2), (1, 0, 2), (1, 1, 3)]
