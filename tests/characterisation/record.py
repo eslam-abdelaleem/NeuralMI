@@ -13,8 +13,8 @@ machines, so `tests/test_characterisation.py` compares numbers only on a machine
 Every case runs with one thread in torch, and a pool of workers gives each worker one thread. The number of
 threads can change the order of a sum, so the test runs every case in the same way.
 
-Write the snapshot again only in a step that changes a number on purpose, a step with a field **Numbers**
-in the plan. That step lists the cases whose numbers changed in its commit message.
+Write the snapshot again only in a change that changes a number on purpose. The commit message of that
+change lists the cases whose numbers changed.
 """
 import contextlib
 import json
@@ -33,7 +33,7 @@ from tests.characterisation.cases import CASES
 
 SNAPSHOT = Path(__file__).with_name('snapshot.json')
 
-# A value is equal to the snapshot when it lies within this relative tolerance (step S-02 of the plan). The
+# A value is equal to the snapshot when it lies within this relative tolerance. The
 # absolute tolerance lets a value of zero match a value that differs from zero by rounding only.
 RELATIVE_TOLERANCE = 1e-6
 ABSOLUTE_TOLERANCE = 1e-12

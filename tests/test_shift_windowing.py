@@ -29,7 +29,7 @@ def test_samples_in():
     (1.0, 0.03333333333333144, 30), (3600.0, 0.03333333333330302, 108000),
 ])
 def test_a_window_takes_every_sample_stamped_inside_it(value, period, expected):
-    """The first four rows are the four columns of the table of W-01. The last two are measured periods of a
+    """The first four rows are four examples of the rule. The last two are measured periods of a
     30 Hz time vector, of 300 s and of 3700 s."""
     assert samples_in(value, period) == expected
 

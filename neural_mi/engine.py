@@ -381,7 +381,7 @@ def _rows_are_the_samples(described, data_of) -> bool:
 
 def _grid_with_window(window: Dict[str, Any], grid: Optional[dict]) -> Tuple[Dict[str, Any], Optional[dict]]:
     """The window of a call with a list in place of a value: the values of the list are a key of the grid, before
-    the keys that the grid gives, as the values of a list of lags are (E-10). The window keeps the first value, so
+    the keys that the grid gives, as the values of a list of lags are. The window keeps the first value, so
     that every signal that it cuts has a window before the grid sets one. A key that the call writes as an argument
     and in sweep_grid is refused, because the call asks for it twice."""
     fixed, swept = {}, {}

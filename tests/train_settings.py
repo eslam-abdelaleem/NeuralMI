@@ -1,4 +1,4 @@
-"""The settings of a training run, for the tests that drive the Trainer itself (plan T-02)."""
+"""The settings of a training run, for the tests that drive the Trainer itself."""
 from neural_mi.defaults import base_settings
 
 

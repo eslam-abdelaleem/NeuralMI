@@ -429,7 +429,7 @@ def test_a_baseline_that_fails_to_train_leaves_its_configuration_without_a_curve
 def test_every_tau_scores_the_rows_behind_the_reported_estimate():
     """With more training rows than max_eval_rows, every tau scores the training rows behind the reported
     estimate, in the blocks of the baseline. A corruption that changes no value then gives the baseline at every
-    tau. The owner chose these rows on 8 Dec 2026 (plan/part2/established/precision_subsets.py)."""
+    tau."""
     import neural_mi as nmi
     rng = np.random.default_rng(0)
     x = rng.standard_normal((600, 2))

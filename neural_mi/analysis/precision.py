@@ -148,7 +148,7 @@ def run_precision_analysis(
 
     # 3. The Precision Sweep (Inference Only)
     # Every tau scores the training rows behind the reported estimate (train_eval_rows), as the baseline
-    # does, so the value at tau = 0 is the reported estimate. The owner chose these rows on 8 Dec 2026.
+    # does, so the value at tau = 0 is the reported estimate.
     logger.info(f"Starting precision sweep using '{corruption_method}' on target '{corrupted_signal}'...")
     trainer.model.eval()
     # The rows that the network was scored on (TrainingRun): after a shift the

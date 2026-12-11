@@ -11,6 +11,7 @@ import dataclasses
 import inspect
 import pathlib
 import re
+import subprocess
 
 import pytest
 
@@ -308,7 +309,7 @@ def test_every_code_name_the_reference_pages_give_exists():
 
 def test_the_api_reference_lists_every_public_name():
     """docs/source/api_reference.rst documents every name of neural_mi.__all__ by a directive of its own, and no
-    other name of the top level of the package (A-08)."""
+    other name of the top level of the package."""
     page = (REFERENCE.parent / 'docs' / 'source' / 'api_reference.rst').read_text()
     listed = set(re.findall(r'^\.\. auto(?:class|function|module|data):: neural_mi\.(\w+)\s*$', page, re.M))
     assert listed == set(nmi.__all__), (sorted(set(nmi.__all__) - listed), sorted(listed - set(nmi.__all__)))
@@ -316,7 +317,7 @@ def test_the_api_reference_lists_every_public_name():
 
 def test_the_citation_gives_the_version_of_the_package():
     """The version is written once, as neural_mi.__version__, and pyproject.toml reads it from there. CITATION.cff
-    gives it again, because GitHub reads the file on its own (P-02)."""
+    gives it again, because GitHub reads the file on its own."""
     cited = re.search(r'^version: *"?([^"\s]+)"?\s*$', (ROOT / 'CITATION.cff').read_text(), re.M)
     assert cited and cited.group(1) == nmi.__version__, (cited and cited.group(1), nmi.__version__)
 
@@ -353,11 +354,72 @@ def functions_table() -> str:
 
 def test_the_table_of_the_functions_is_built_from_their_signatures():
     """USING.md lists what each function accepts in a table that `functions_table` builds from the signatures, so
-    the table cannot drift from the code. `python -m tests.test_docs_drift` writes it again (P-13)."""
+    the table cannot drift from the code. `python -m tests.test_docs_drift` writes it again."""
     text = (REFERENCE / 'USING.md').read_text()
     assert text.count(TABLE_START) == 1 and text.count(TABLE_END) == 1
     table = text.split(TABLE_START)[1].split(TABLE_END)[0].strip()
     assert table == functions_table(), "the table differs from the signatures. Write it again: python -m tests.test_docs_drift"
+
+
+# ---------------------------------------------------------------------------
+# The files that a user receives
+# ---------------------------------------------------------------------------
+
+# The folder of the notes of the development, and the files that stay on the development branch with it. The
+# changelog reaches a user without its development record.
+_NOTES_FOLDER = re.compile(r'pla[n]/')
+_STAYS_ON_THE_DEVELOPMENT_BRANCH = re.compile(_NOTES_FOLDER.pattern + r'|IDEAS\.md$|CLAUDE\.md$|paper\.md$|paper\.bib$')
+_DEVELOPMENT_RECORD = '\n# Development record'
+# The words that point into the notes: a step (a capital letter and two digits), the folder of the notes, a review
+# of a phase and a choice made during the development. Each pattern is written so that it does not find itself in
+# this file, as `pla[n]/` does.
+_DEVELOPMENT_WORDS = (r'\b[SXLREWTANPBCVFG]-[0-9]{2}\b|pla[n]/|of the pla[n],|step of the pla[n]|[Tt]he owner'
+                      r'|the review of phas[e]|Part [12]\b')
+# The check of the archives names the folder of the notes, because the archives leave it out.
+_NAMED_ON_PURPOSE = {'.github/workflows/tests.yml': 'left_out = ('}
+
+
+def _tracked_files():
+    """The files that git tracks in the repository. A tree that is no checkout of git skips the test."""
+    try:
+        listed = subprocess.run(['git', 'ls-files', '-z'], cwd=ROOT, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("the tracked files are read from git, and this tree is no checkout of git")
+    return [name for name in listed.stdout.split('\0') if name]
+
+
+def _named_on_purpose(name, line):
+    start = _NAMED_ON_PURPOSE.get(name)
+    return start is not None and line.strip().startswith(start)
+
+
+def test_no_file_that_a_user_receives_names_the_notes_of_the_development():
+    """A user receives every tracked file except the notes of the development branch, and the changelog without
+    its development record. These files name no step, no file of the notes, no review of a phase and no choice
+    made during the development, because a user cannot open what such a name points to. The names of the files of
+    the notes are read from their folder, so a file added there is checked as well. A name that a file outside the
+    folder has too, such as README.md, is left out."""
+    tracked = _tracked_files()
+    in_notes = {pathlib.PurePosixPath(name).name for name in tracked if _NOTES_FOLDER.match(name)}
+    elsewhere = {pathlib.PurePosixPath(name).name for name in tracked if not _NOTES_FOLDER.match(name)}
+    only_in_notes = sorted(in_notes - elsewhere)
+    words = _DEVELOPMENT_WORDS
+    if only_in_notes:
+        words += r'|(?<![\w.])(?:' + '|'.join(map(re.escape, only_in_notes)) + r')\b'
+    pattern = re.compile(words)
+    found = []
+    for name in tracked:
+        if _STAYS_ON_THE_DEVELOPMENT_BRANCH.match(name):
+            continue
+        try:
+            text = (ROOT / name).read_text(encoding='utf-8')
+        except (FileNotFoundError, UnicodeDecodeError):
+            continue                                # removed from this tree, or an image or an archive of data
+        if name == 'CHANGELOG.md':
+            text = text.split(_DEVELOPMENT_RECORD)[0]
+        found += [f"{name}:{number}: {line.strip()[:120]}" for number, line in enumerate(text.splitlines(), 1)
+                  if pattern.search(line) and not _named_on_purpose(name, line)]
+    assert not found, "files that a user receives name the notes of the development:\n" + "\n".join(found)
 
 
 if __name__ == '__main__':

@@ -351,6 +351,12 @@ OUT=$(mktemp -d) && git archive HEAD | tar -x -C "$OUT" && cd "$OUT" && rm -rf p
 git ls-files | grep -v -E '^(plan/|CHANGELOG\.md|IDEAS\.md|CLAUDE\.md|paper\.)|snapshot\.json$|\.(ipynb|png|ico|npz)$' | tr '\n' '\0' | xargs -0 grep -n -E "\b[SXLREWTANPBCVF]-[0-9]{2}\b|plan/|names\.md|signals\.md|call_forms\.py|of the plan,|step of the plan|[Tt]he owner|the review of phase|Part [12]\b"
 ```
 
+**As executed.** Both checks of the step reproduced before the change. The copy gave 1 failed, 3170 passed and 2 skipped, with the failure that **Why** names. The search printed 58 lines. After the change, a copy of the changed tree passes its fast suite (3171 passed, 3 skipped). The new test is the third skip, because the copy is no checkout of git. In the repository the fast suite passes (3172 passed, 2 skipped). The documentation site builds without a warning. `audit_reproductions.py` prints the same 117 lines with the package before and after the change. The step went another way than its text in three points.
+
+1. The test reads more than the field **Tests** names. It uses the words of the search of **Done when** and the letter G of the rulings, because the words of **Tests** found 47 of the 58 lines. It also reads the name of every file that exists only in `plan/` from `git ls-files`, so it finds a script that a line names without `plan/`. Two such lines were in no list of the step: `tests/test_interpolation.py:34` with `interpolation_kinds_exact.py` and `tests/test_recorded_rows.py:25` with `reading_rules_library.py`. The test reads the release notes at the top of `CHANGELOG.md` as well, because they reach `main`. It skips in a tree that is no checkout of git. On the code before the change it found 59 lines.
+2. Three more lines named a step in other words and changed as well. They are `tests/test_call_forms.py:4` ("A later step that renames a name") and `tests/test_signals.py:86` and `:134` ("before this step removed it").
+3. The search of **Done when** prints `reference/TESTING.md:85` beside line 113 of `tests.yml`. The first cell of that row names the test file `test_call_forms.py`. The pattern `call_forms\.py` of the search matches inside this name. F-17, item 3, renames the file. The search then prints only line 113.
+
 ---
 
 ## The bugs
@@ -1471,7 +1477,7 @@ The moved windows are still not paired in every call. The period of a signal is 
 No step waits for the owner. F-36 is optional.
 
 **The release**
-- [ ] F-01 No file outside `plan/` names the plan
+- [x] F-01 No file outside `plan/` names the plan
 
 **The bugs**
 - [ ] F-02 The figures of the pairs read the names of the pair columns from the result

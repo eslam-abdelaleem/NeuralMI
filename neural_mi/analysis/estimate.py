@@ -225,8 +225,8 @@ def _produced(rows, details, config_keys, *, mean_cols=('test_mi',),
                 row_scalars=row_scalars or {}, counted=dict(counted or {}))
 
 
-# The count of the repeats whose reverse direction of transfer entropy has no value (names.md: a count names its
-# things, and `reverse` marks the direction that both_directions=True adds).
+# The count of the repeats whose reverse direction of transfer entropy has no value. The name of a count names the
+# things that it counts. `reverse` marks the direction that both_directions=True adds.
 _REVERSE_COUNT = {'estimate_reverse': 'n_failed_repeats_reverse'}
 
 

@@ -1,5 +1,5 @@
 # tests/test_interpolation.py
-"""A user can ask for an interpolation (plan W-15). ``interpolation_method`` of a continuous stream reads each value
+"""A user can ask for an interpolation. ``interpolation_method`` of a continuous stream reads each value
 of a window at the time of its slot, between two samples of one stretch: on the line (``'linear'``), the last
 sample before it (``'previous'``), a sinc kernel (``'sinc'``) or a function of the user's own."""
 import logging
@@ -31,7 +31,7 @@ def _read(stamps, values, starts, window, **settings):
 
 
 def _reference_sinc(timestamps, values, target_times, half_window_x=16):
-    """The sinc kind of established/interpolation_kinds_exact.py."""
+    """The sinc interpolation, written apart from the library, that the kind ``'sinc'`` must reproduce."""
     period = np.median(np.diff(timestamps))
     first = np.searchsorted(timestamps, target_times, side='right') - half_window_x
     total, weight_sum = 0.0, 0.0
@@ -184,8 +184,6 @@ def test_a_call_with_linear_runs():
         result = nmi.mi(nmi.Continuous(x, timestamps=t), nmi.Continuous(x, timestamps=t + 0.004, interpolation_method='linear'), window_size=0.05, estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
     assert np.isfinite(result.dataframe['estimate_mean'].iloc[0])
 
-
-# The review of phase W (W-15 h2) --------------------------------------------------------------------------------
 
 @pytest.mark.parametrize('offset', [0.0, 0.3])
 def test_a_stream_with_a_kind_takes_the_grid_route_also_when_the_clocks_start_together(offset):

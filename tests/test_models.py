@@ -346,7 +346,7 @@ def test_critic_chunking_equivalency(critic_type):
 
 def test_a_critic_in_training_embeds_the_whole_batch_at_once():
     """In training an encoder embeds the whole batch at once, whatever max_rows_at_once says. Chunks would normalise
-    each chunk of a batch-norm layer by its own statistics (plan/part2/established/chunking_in_training.py)."""
+    each chunk of a batch-norm layer by its own statistics."""
     from neural_mi.models.factory import build_critic
     params = dict(encoder='mlp', hidden_dim=16, n_layers=2, embedding_dim=4, norm_layer='batch',
                   input_dim_x=6, input_dim_y=6, n_channels_x=6, n_channels_y=6, use_variational=False,

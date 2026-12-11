@@ -7,9 +7,9 @@ both at the top of a module and inside a function. Two rules hold.
 2. No module of the package is imported inside a function. An import inside a function hides a cycle that the
    layers should remove.
 
-Today the package breaks both rules in a known set of places. `UPWARD` and `INSIDE_FUNCTIONS` list each place
-with the step of the refactoring that removes it. An entry that no import matches fails the test, so the two lists
-can only shrink. An import of torchvision, scikit-learn or umap inside a function keeps an optional package
+`UPWARD` and `INSIDE_FUNCTIONS` list the places where an import may break a rule. Both lists are empty, so every
+import of the package keeps both rules. An entry that no import matches fails the test, so the two lists can only
+shrink. An import of torchvision, scikit-learn or umap inside a function keeps an optional package
 optional. These are no modules of the package, so they need no entry.
 """
 import ast
@@ -22,10 +22,8 @@ import neural_mi
 
 PACKAGE = Path(neural_mi.__file__).resolve().parent
 
-# LAYERS gives the layers from the bottom up, with today's names of the modules. A module whose code moves sits in
-# the layer of the place that it moves to. `sweep`, `conditional`, `interaction`, `transfer` and `rigorous` become
-# the modules of estimation of phase E. The package itself holds the public names
-# and sits above every layer.
+# LAYERS gives the layers from the bottom up, with the names of the modules. The package itself holds the public
+# names and sits above every layer.
 LAYERS = {
     0: ('exceptions', 'messages', 'repeats', 'seeds', 'units', 'devices', 'defaults', 'places', 'config', 'parallel'),
     1: ('transforms', 'data', 'data.arrays', 'data.check', 'data.corruption', 'data.create', 'data.dataset',
@@ -46,15 +44,13 @@ LAYERS = {
 }
 LAYER_OF = {module: layer for layer, modules in LAYERS.items() for module in modules}
 
-# UPWARD lists each import that points to a higher layer as (module, function, imported module), with the step
-# that removes it. The function is '' for an import at the top of a module. E-14 empties both lists, so it also
-# takes the entries that no earlier step names.
+# UPWARD lists each import that points to a higher layer as (module, function, imported module), with the change
+# that removes it. The function is '' for an import at the top of a module.
 UPWARD = {
 }
 
-# INSIDE_FUNCTIONS lists each import of a module of the package inside a function, with the step that removes
-# it. L-13 moves every import that avoids no cycle to the top of its module, once phase L has moved the code.
-# W-09 does the same for `data/`.
+# INSIDE_FUNCTIONS lists each import of a module of the package inside a function, with the change that
+# removes it.
 INSIDE_FUNCTIONS = {
 }
 

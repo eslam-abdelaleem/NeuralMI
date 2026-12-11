@@ -73,7 +73,7 @@ class TestEstimator:
 
     def test_the_trees_answer_every_search_outside_a_worker(self, monkeypatch):
         """Outside a worker of the library the trees run on every core and answer every search. In a worker the
-        search over all pairs answers above KD_TREE_MAX_DIM dimensions (ksg_tree_threads.py of the plan)."""
+        search over all pairs answers above KD_TREE_MAX_DIM dimensions."""
         from neural_mi import parallel
         assert K._trees_answer(10000)
         monkeypatch.setattr(parallel, '_IN_WORKER', True)
@@ -202,7 +202,7 @@ class TestThroughRun:
 
 def test_too_few_rows_for_the_neighbours_are_refused_with_the_reason():
     """Each row needs k neighbours more than exclude rows away in time. Fewer rows stop the estimate with a
-    message, where the search failed with an IndexError (found by the review of phase W)."""
+    message, where the search failed with an IndexError."""
     x = np.random.default_rng(0).standard_normal((4, 1))
     with pytest.raises(ValueError, match=r"KSG needs n_neighbors=4 neighbours for each row .* 4 rows leave as few as 3"):
         ksg_mi(x, x, n_neighbors=4, exclusion_window=0)

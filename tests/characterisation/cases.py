@@ -5,10 +5,9 @@ epochs. It returns the result. `record.py` stores the numbers of every case in `
 `tests/test_characterisation.py` runs every case again and compares its numbers with that file. A step
 that only moves or merges code must leave the numbers of every case as they are.
 
-The cases cover the paths that the plan of Part 2 touches: the ten modes, the twelve named functions,
-the three estimators, every form of data, the shift of windows, a grid, the rigorous correction, the
-permutation test, the decoder, the returned embeddings and a pool of two workers. The first 49 cases are
-the calls that guarded the steps of Part 1 (`plan/part2/numbers_guard.py`).
+The cases cover the ten modes, the twelve named functions, the three estimators, every form of data, the
+shift of windows, a grid, the rigorous correction, the permutation test, the decoder, the returned
+embeddings and a pool of two workers.
 
 Every case draws its data again from its own generator, so its numbers do not depend on the cases that
 ran before it in the same process.

@@ -357,9 +357,9 @@ RIGOROUS_SETTINGS = {
 }
 
 
-# The settings of the permutation test (config.Permutation, analysis/permutation.py). The owner chose the two
-# defaults on 4 Dec 2026: 25 permutations, and a warning below 20, from which on the smallest p-value that the test
-# can report, 1/(n_permutations + 1), lies below 0.05.
+# The settings of the permutation test (config.Permutation, analysis/permutation.py). The defaults are 25
+# permutations and a warning below 20. From 20 permutations on, the smallest p-value that the test can report,
+# 1/(n_permutations + 1), lies below 0.05.
 PERMUTATION_SETTINGS = {
     # The null trials. Each reruns the whole call.
     'n_permutations': {'type': int, 'min': 1, 'default': 25},

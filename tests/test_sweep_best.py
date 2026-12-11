@@ -52,7 +52,7 @@ def test_the_summary_names_the_best_and_those_within_top_se(capsys):
 
 
 def test_any_analysis_with_held_out_values_has_a_best():
-    """best ranks the configurations of every analysis whose rows record a held-out MI (A-07)."""
+    """best ranks the configurations of every analysis whose rows record a held-out MI."""
     sweep = _sweep([0.5, 1.0, 0.9, 0.85])
     pairs = Results(settings=sweep.settings, dataframe=sweep.dataframe, repeats=sweep.repeats,
                     view=view_of('pairwise'))

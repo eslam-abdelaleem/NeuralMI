@@ -851,7 +851,7 @@ class TestWindowParameters:
     ('transfer_entropy', lambda x, y, **kw: nmi.transfer_entropy(source=x, target=y, history_window=2, **kw), True),
 ])
 def test_a_named_function_is_a_call_of_run_with_its_quantity(name, call, with_y):
-    """Each named function builds a Quantity and calls run(), which builds the rows by offset (step E-09)."""
+    """Each named function builds a Quantity and calls run(), which builds the rows by offset."""
     from neural_mi.analysis.quantity import Quantity
     parameters = {'active_information_storage': {'history_window': 2},
                   'mi_rate': {'history_window': 1, 'half_window_x': 1},

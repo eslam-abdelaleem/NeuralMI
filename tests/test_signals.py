@@ -1,5 +1,5 @@
 # tests/test_signals.py
-"""The signals of a call carry their description (step A-15 of the plan).
+"""The signals of a call carry their description.
 
 A signal is a plain array or a record of its kind: ``nmi.Continuous``, ``nmi.Spikes`` or ``nmi.Categorical``. A record
 keeps the data and the settings and checks nothing when it is built. The function that receives it reads it. The
@@ -83,7 +83,7 @@ class TestARecord:
 
 class TestTheWindowOfACall:
     def test_spikes_beside_a_position_give_the_rows_of_today(self):
-        """The form of the call with processing= built 598 windows of these signals before this step removed it."""
+        """The form of the call with processing= built 598 windows of these signals."""
         spike_times = _spikes()
         t = np.arange(0, 60, 0.02)
         position = np.sin(t)[:, None]
@@ -92,9 +92,8 @@ class TestTheWindowOfACall:
         assert result.repeats['n_windows_built'].tolist() == [598]
 
     def test_one_record_gives_other_rows_in_another_call(self):
-        """One description of spike times cannot know its rows, because the window of a call cuts them
-        (plan/part2/established/rows_of_a_record.py). The plan printed 595 rows for the window of 0.1 s at its
-        commit of 7 Dec 2026. The form of processing= gives 594 since then, and so does the record."""
+        """One description of spike times cannot know its rows, because the window of a call cuts them. The
+        form of the call with processing= gave 594 rows for the window of 0.1 s. The record gives the same."""
         rng = np.random.default_rng(0)
         spike_times = [np.sort(rng.uniform(0, 60, size=600)) for _ in range(5)]
         t = np.arange(0, 60, 0.01)
@@ -131,7 +130,7 @@ class TestTheWindowOfACall:
 class TestAFunctionOverTime:
     """A function over time reads each signal at its time step. Its rows are the windows of one step of each signal.
     The form of the call with processing= wrote that step as the window_size of each stream, and it gave the same
-    estimates as the records before this step removed it."""
+    estimates as the records."""
 
     @staticmethod
     def _assert_rows_of_one_step(monkeypatch, source, target, step):
@@ -164,8 +163,6 @@ class TestAFunctionOverTime:
             nmi.transfer_entropy(source=nmi.Continuous(_pair(600)[0]), target=nmi.Categorical(labels),
                                  history_window=2, **FAST)
 
-
-# The review of phase A ---------------------------------------------------------------------------------------------
 
 _RNG = np.random.default_rng(0)
 _SPIKES = [np.sort(_RNG.uniform(0, 60, 600)) for _ in range(2)]

@@ -1,7 +1,7 @@
 # tests/test_window_start_spikes.py
 """A spike exactly at the start of its window is stored as the padding value, so the estimate reads it as no
 spike. The call warns when more than warn_window_start_spike_fraction_above of the spikes of a stream are
-stored so, and start_pad_fraction stores every spike a part of the window later (plan W-11)."""
+stored so, and start_pad_fraction stores every spike a part of the window later."""
 import warnings
 import neural_mi as nmi
 

@@ -1,9 +1,8 @@
-"""The calls of the decided form (plan/part2/call_forms.py) that the package makes possible, on small data.
+"""Example calls of the public functions, and wrong calls with their messages, on small data.
 
-Each example call runs. Each wrong call stops with the message that `call_forms.py` prints, written with the names
-that the package has today. A later step that renames a name or makes a call possible changes this file. The rule
-on a name that a place does not have is tested on the tables of the package: every name of the package is written
-in every place that does not have it, and the message names every place that has the name.
+Each example call runs. Each wrong call stops with its message. The rule on a name that a place does not have is
+tested on the tables of the package: every name of the package is written in every place that does not have it,
+and the message names every place that has the name.
 """
 import inspect
 import re
@@ -24,7 +23,7 @@ FAST = dict(model=nmi.Model(embedding_dim=2, hidden_dim=8), training=nmi.Trainin
             seed=0, verbose=False, show_progress=False, device='cpu')
 KSG = dict(estimator=nmi.Estimator('ksg'), seed=0, verbose=False, show_progress=False)
 
-# The examples of call_forms.py that the package makes possible, with the names of today.
+# The example calls. Each one runs.
 EXAMPLES = {
     'mi': lambda: nmi.mi(x, y, **FAST),
     'conditional_mi': lambda: nmi.conditional_mi(x, y, given=w, **FAST),
@@ -72,7 +71,7 @@ def test_an_example_runs(name):
         assert result.details and all('estimate_matrix' in entry for entry in result.details.values())
 
 
-# The wrong calls of call_forms.py that the package can make, with the names of today, and their messages.
+# The wrong calls and their messages.
 REFUSED = [
     # a name in a place that does not have it: one rule writes every one of these messages
     (lambda: nmi.mi(x, y, given=w),
@@ -219,7 +218,7 @@ def test_one_rule():
 
 def test_a_setting_of_evaluation_written_in_training_names_its_group():
     """Training keeps the settings of the optimisation, and Evaluation takes those that read and check a training
-    run (step N-01 of the plan). A setting in the wrong group stops the call with the message of the one rule."""
+    run. A setting in the wrong group stops the call with the message of the one rule."""
     with pytest.raises(TypeError, match=re.escape(
             "nmi.Training() has no setting `warn_ceiling_fraction_above`. It is a setting of nmi.Evaluation(), as in "
             "evaluation=nmi.Evaluation(warn_ceiling_fraction_above=...).")):

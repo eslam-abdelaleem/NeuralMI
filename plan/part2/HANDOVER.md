@@ -559,3 +559,10 @@ The owner answered the third report on 10 Dec 2026.
 3. The issue forms of `.github/ISSUE_TEMPLATE/` and `CONTRIBUTING.md` named `nmi.run()`, the modes of the old API, `processor_type`, `result.runs` and `amplification_factor`. The library has none of these. The bug form now asks for the function from a list of the fourteen, for the record of each signal and for `result.repeats`. The feature form points to `custom_quantity`. `CONTRIBUTING.md` names the function and the five recipes of `INTERNALS.md`. No step of the plan covered these files.
 
 The owner agreed to the three suggestions of the fourth report on the same day. `CODE_OF_CONDUCT.md` keeps the link to the Covenant and does not copy its text. The owner switches on private vulnerability reporting in the settings of the repository. The commits after `6c5010c` are pushed. The open steps of phase P wait a little.
+
+### 11 Dec 2026: the fixes of the audit, batch `release`
+
+A second session audited the branch at `f2a49a2` on 10 and 11 Dec 2026 and wrote `6_audit_fixes.md`, with 36 steps in eleven batches. The owner asked on 11 Dec 2026 that this session makes the fixes one batch at a time. It verifies each problem before it changes anything and makes the case where it disagrees. It stops after each batch, so that the audit can check the batch. The audit's files are committed unchanged (`da39d55`).
+
+1. The batch `release` is F-01, in one commit. Its two checks reproduced before the change. Its paragraph **As executed** gives the three points where the step went another way than its text.
+2. The commits of the batch are local. The audit reads them in this folder and pushes nothing.

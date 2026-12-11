@@ -1,5 +1,5 @@
 # tests/test_recorded_rows.py
-"""A quantity over time reads recorded samples (plan W-14). A row of the grid holds the sample of each stream that
+"""A quantity over time reads recorded samples. A row of the grid holds the sample of each stream that
 is nearest to its time. Each sample belongs to one row, and a row without a sample of its own is missing. A row of
 the quantity that reads a missing row is dropped."""
 import logging
@@ -21,8 +21,7 @@ def _continuous(data, time, window):
 
 
 def _ten_holes(n, share, count=10):
-    """Which of ``n`` samples were recorded when ``count`` holes of one width remove ``share`` of them
-    (established/reading_rules_library.py)."""
+    """Which of ``n`` samples were recorded when ``count`` holes of one width remove ``share`` of them."""
     keep = np.ones(n, dtype=bool)
     width = int(round(share * n / count))
     for i in range(count):
@@ -65,8 +64,8 @@ def test_the_rows_of_a_hole_are_missing_and_no_row_of_the_quantity_reads_them():
 
 
 def test_the_storage_of_white_noise_with_ten_holes_is_near_zero():
-    """10 % of 20000 samples are missing in ten holes. The plan of W-14 gives -0.007 bits with KSG on the rows
-    that touch no hole (17967 of 19997), where the line across a hole gave 0.65."""
+    """10 % of 20000 samples are missing in ten holes. KSG gives -0.007 bits on the rows that touch no hole (17967
+    of 19997). On rows that read a line across each hole it gave 0.65 bits."""
     n, rate = 20000, 100.0
     white = np.random.default_rng(2).standard_normal((n, 1))
     keep = _ten_holes(n, 0.10)

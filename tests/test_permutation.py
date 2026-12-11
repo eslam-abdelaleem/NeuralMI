@@ -127,7 +127,7 @@ class TestNPermutationsDefault:
                    show_progress=False)
 
     def test_the_defaults_are_25_permutations_and_a_warning_below_20(self):
-        """The owner chose both on 4 Dec 2026. From 20 permutations on, the smallest p-value that the test can
+        """From 20 permutations on, the smallest p-value that the test can
         report, 1/(n_permutations + 1), lies below 0.05."""
         assert PERMUTATION_SETTINGS['n_permutations']['default'] == 25
         assert PERMUTATION_SETTINGS['warn_permutations_below']['default'] == 20

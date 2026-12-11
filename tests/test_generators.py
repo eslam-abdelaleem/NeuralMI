@@ -274,7 +274,7 @@ class TestWindowedGenerators:
 
 
 # ---------------------------------------------------------------------------
-# One form for every generator (step A-09 of the plan)
+# One form for every generator
 # ---------------------------------------------------------------------------
 
 _PAIRS = {

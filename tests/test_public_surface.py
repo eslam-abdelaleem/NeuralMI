@@ -104,7 +104,7 @@ def test_the_public_surface_is_the_recorded_one():
 
 
 def test_the_package_exports_the_fourteen_functions_and_no_run():
-    """Each quantity and each measurement is a function of its own (A-13). The engine that they call is no part of
+    """Each quantity and each measurement is a function of its own. The engine that they call is no part of
     the surface."""
     from neural_mi.places import FUNCTIONS
     assert len(FUNCTIONS) == 14 and all(name in neural_mi.__all__ for name in FUNCTIONS)

@@ -72,7 +72,7 @@ jobs:
         run: pytest
 
   package:
-    # The wheel and the source distribution as PyPI would receive them (P-04 of the plan).
+    # The wheel and the source distribution as PyPI would receive them.
     name: Build, check and install the archives
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,5 +1,5 @@
 # tests/test_gaussian_estimator.py
-"""The Gaussian estimator (step A-10 of the plan): the information between Gaussian variables that have the
+"""The Gaussian estimator: the information between Gaussian variables that have the
 covariance of the rows. It trains nothing, so it gives the cheap linear answer beside a trained estimate."""
 import warnings
 
@@ -13,8 +13,8 @@ from neural_mi.generators.oracle import LatentGaussian
 
 GAUSSIAN = dict(estimator=nmi.Estimator('gaussian'), seed=0, show_progress=False, verbose=False)
 ORACLE = LatentGaussian.shared(dims={'x': 2, 'y': 2, 'w': 1}, d=1, phi=0.9, coupling=1.0, seed=0)
-# At 100000 samples the estimate of the oracle spreads by about 0.001 bits over seeds (a script of A-10 measured
-# 0.0007 bits at 200000 and 0.0046 bits at 20000), so 0.005 bits is several times that spread.
+# At 100000 samples the estimate of the oracle spreads by about 0.001 bits over seeds (its spread was
+# 0.0007 bits at 200000 samples and 0.0046 bits at 20000), so 0.005 bits is several times that spread.
 TOLERANCE = 0.005
 
 
@@ -98,8 +98,8 @@ def test_padded_spike_times_warn():
 
 
 def test_behind_the_copula_transform_it_reads_a_heavy_tail():
-    """The Gaussian-copula estimate: a monotone map with a heavy tail hides a Gaussian dependence of 0.750 bits
-    (plan/part2/established/thirteenth_answer_facts.py, part 2)."""
+    """The Gaussian-copula estimate: a monotone map with a heavy tail hides a Gaussian dependence of 0.750 bits,
+    the value that the correlation of the samples gives."""
     rng = np.random.default_rng(1)
     z = rng.standard_normal(4000)
     x = z + 0.5 * rng.standard_normal(4000)
@@ -112,8 +112,6 @@ def test_behind_the_copula_transform_it_reads_a_heavy_tail():
     assert copula.estimate == pytest.approx(exact, abs=0.03)
     assert raw.estimate < exact - 0.2
 
-
-# The review of phase A ---------------------------------------------------------------------------------------------
 
 def test_a_copy_of_a_channel_leaves_the_value_unchanged_at_any_scale():
     """Every log-determinant reads a block of one ridged correlation matrix, so the ridge of the direction without

@@ -211,7 +211,7 @@ class TestProcedure:
 
 class TestTheNextSmallerValue:
     """A grid on a log scale skips values below the reading. The last line of the log and the summary then name the
-    next smaller value that was fitted (A-12, item 5)."""
+    next smaller value that was fitted."""
 
     def test_a_log_grid_names_the_next_smaller_value(self, monkeypatch, xy, caplog):
         fake = FakeFits(saturating_at(11), pr=15.0)
@@ -597,8 +597,6 @@ def test_a_split_whose_networks_all_fail_has_no_dimension_and_says_so(monkeypatc
     assert not any('share no information' in m for m in messages)
     assert not result.get('has_stopped_early') and math.isnan(result.get('plateau_mi')[0])
 
-
-# The review of phase A ---------------------------------------------------------------------------------------------
 
 def test_dimensionality_of_one_record_splits_its_channels_on_its_clock():
     """The second half of the channels of X reads with the clock of X, and a list of spike trains splits into lists

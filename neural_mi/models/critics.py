@@ -200,7 +200,7 @@ class BaseCritic(nn.Module):
         In evaluation an encoder embeds at most ``max_rows_at_once`` rows at once, which bounds the memory of an
         evaluation of many rows. In training it embeds the whole batch at once. Chunks would split the statistics
         of a batch-norm layer, and autograd would keep the activations of every chunk for the backward pass, so
-        chunks save no memory there (plan/part2/established/chunking_in_training.py).
+        chunks save no memory there.
 
         ``VariationalWrapper.forward`` already returns a per-sample-mean KL (raw KL
         summed over the embedding dimensions and batch, then divided by batch size).

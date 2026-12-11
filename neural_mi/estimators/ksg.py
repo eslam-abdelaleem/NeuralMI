@@ -137,10 +137,10 @@ def _count_within(points: np.ndarray, radius: np.ndarray, exclude: int) -> np.nd
 
 def _trees_answer(n_dims: int) -> bool:
     """Whether k-d trees answer a search over ``n_dims`` joint dimensions. In a process that is no worker of the
-    library the trees run on every core. There they took less time than comparing every pair on the threads of
-    torch from 100 to 10000 dimensions, and at most 1.45 times as long below 100 (ksg_tree_threads.py of the plan,
-    parts 3 and 4). In a worker both run on the worker's share of the cores, and the trees are faster only up to
-    ``KD_TREE_MAX_DIM`` dimensions."""
+    library the trees run on every core. On a machine with 12 cores they took less time there than comparing every
+    pair on the threads of torch from 100 to 10000 dimensions, and at most 1.45 times as long below 100. In a
+    worker both run on the worker's share of the cores, and the trees are faster only up to ``KD_TREE_MAX_DIM``
+    dimensions."""
     return not in_worker() or n_dims <= KD_TREE_MAX_DIM
 
 

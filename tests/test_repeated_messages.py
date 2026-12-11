@@ -300,8 +300,7 @@ def test_create_dataset_groups_its_repeats_like_run(monkeypatch):
 @pytest.mark.parametrize('n_workers', [1, 2])
 def test_a_warning_about_a_setting_comes_once_with_any_number_of_workers(n_workers):
     """A call resolves its streams once, in its own process, so the warning about a spike setting that the
-    binned form does not read comes once and with no count of repeats, with one worker or two
-    (plan/part2/established/warn_once_workers.py)."""
+    binned form does not read comes once and with no count of repeats, with one worker or two."""
     import numpy as np
     rng = np.random.default_rng(0)
     x = [np.sort(rng.uniform(0, 20, 100)) for _ in range(3)]

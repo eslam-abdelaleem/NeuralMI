@@ -1,5 +1,5 @@
 # tests/test_dropped_windows.py
-"""One message about the windows that a call dropped (plan W-16). The call counts the dropped windows once, where it
+"""One message about the windows that a call dropped. The call counts the dropped windows once, where it
 plans its rows, with the cause for each stream. It says so in one line of the log, and in a warning when the share
 of the kept windows is below ``warn_retained_window_fraction_below``. The warning names the setting that brings the
 windows back."""
@@ -167,8 +167,6 @@ def test_a_ksg_result_reports_the_share_of_the_kept_windows():
     result, _, _ = _run(x, t_x, y, t_y)
     assert {'retained_window_fraction', 'n_windows_built', 'n_windows_retained'} <= set(result.repeats.columns)
 
-
-# The review of phase W (W-16 h2) --------------------------------------------------------------------------------
 
 def _logged_message(call, needle):
     """The first line of the log or warning of ``call`` that contains ``needle``."""

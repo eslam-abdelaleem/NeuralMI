@@ -1,8 +1,8 @@
-"""The modifiers apply wherever they have a meaning (step E-08 of the plan).
+"""The modifiers apply wherever they have a meaning.
 
 Every analysis makes its estimates through one function (``estimate.estimates``). The rigorous correction, the
 grid and a quantity of several terms therefore reach the lag and the pairs as they reach a single estimate.
-A lag moves X against Y and W, and a pair keeps W whole (plan/part2/established/e08_lag_and_pairs_of_a_difference.py).
+A lag moves X against Y and W, and a pair keeps W whole.
 """
 import warnings
 from collections import OrderedDict
@@ -85,8 +85,8 @@ def test_every_lag_has_its_own_ladder(streams):
 
 
 def test_the_number_of_networks_multiplies_every_part_of_a_call():
-    """The examples of row i of the plan: 55 networks for one corrected estimate, 110 for conditional MI and 1155
-    for 21 corrected lags. The runs of a permutation test count, and the grid of dimensionality that the reference
+    """One corrected estimate trains 55 networks, a corrected conditional MI trains 110 and 21 corrected lags
+    train 1155. The runs of a permutation test count, and the grid of dimensionality that the reference
     fit chooses makes its number a lower bound."""
     from neural_mi.analysis.modes import networks_of
     assert networks_of('estimate', None, {'rigorous': True}) == (55, True)

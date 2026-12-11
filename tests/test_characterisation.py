@@ -49,7 +49,7 @@ def _readable(result):
 
 @pytest.mark.parametrize('name', list(CASES))
 def test_a_case_gives_the_numbers_of_the_snapshot(name):
-    """Each case also checks that result.keys() lists exactly the keys that result.get reads (A-07)."""
+    """Each case also checks that result.keys() lists exactly the keys that result.get reads."""
     snapshot = _snapshot()
     result = run_result(name)
     assert set(result.keys()) == _readable(result), name

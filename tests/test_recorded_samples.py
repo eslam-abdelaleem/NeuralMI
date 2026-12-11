@@ -1,5 +1,5 @@
 # tests/test_recorded_samples.py
-"""A window of a continuous stream contains recorded samples (plan W-13). A window of n values holds n samples of
+"""A window of a continuous stream contains recorded samples. A window of n values holds n samples of
 one stretch that follow each other, from the sample nearest to its start. A window that its stretch cannot fill
 is dropped, and so is a window whose start lies in a hole or outside the recording."""
 import logging
@@ -153,8 +153,6 @@ def test_rows_one_sample_apart_move_to_the_next_sample_above_half_a_period():
     unmoved = rows['windows']['x'][:, 0, :].numpy()
     np.testing.assert_array_equal(moved[:-1], unmoved[1:])
 
-
-# The review of phase W (W-13 h2) --------------------------------------------------------------------------------
 
 def test_a_start_on_a_sample_reads_it_when_samples_are_missing_inside_a_stretch():
     """gap_factor=2.5 keeps single missing samples inside a stretch. The clock of the stretch counts them, so a

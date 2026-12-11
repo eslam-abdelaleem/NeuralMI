@@ -149,9 +149,9 @@ RULES = {
 # objects of the groups.
 NOT_SETTINGS = {'x', 'y', 'w', 'data', 'spec', 'preprocessing', 'model', 'training', 'evaluation', 'split',
                 'estimator', 'output'}
-# A setting that a later step of the plan removes, with the step. The step deletes its line.
+# A setting that a coming change removes, with that change. The change deletes its line.
 LEAVING = {}
-# A setting that a later step of the plan adds. The step deletes its name here.
+# A setting that a coming change adds. The change deletes its name here.
 COMING = set()
 
 
