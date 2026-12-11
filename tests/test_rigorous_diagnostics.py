@@ -708,20 +708,59 @@ def test_a_rung_of_a_difference_resolves_with_its_joint_term():
     assert rung(saved, terms, joint='raw_xw_y')['model_path'] == ('joint.pt',)
 
 
-def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
-    """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...), which every rung's row carries."""
+def test_a_rung_of_a_difference_reports_the_ceiling_and_the_saturation_of_its_joint_term():
+    """Every term of a rung reads the same rows, so the terms share one ceiling. The joint term has the largest value,
+    so it comes nearest to that ceiling, and its saturation is the saturation of the rung."""
+    from neural_mi.analysis.quantity import rung
+    raw = {'mi_xw_y': 0.9, 'mi_w_y': 0.1,
+           'raw_xw_y': [{'curve_diagnosis': 'ok', 'train_mi_ceiling': 5.0, 'train_ceiling_fraction': 0.9}],
+           'raw_w_y': [{'curve_diagnosis': 'ok', 'train_mi_ceiling': 5.0, 'train_ceiling_fraction': 0.1}]}
+    out = rung(raw, (('mi_xw_y', 1), ('mi_w_y', -1)), joint='raw_xw_y')
+    assert (out['train_mi_ceiling'], out['train_ceiling_fraction']) == (5.0, 0.9)
+
+
+def test_a_rigorous_difference_reports_the_ceiling_of_each_gamma_and_warns_when_saturated():
+    """A rigorous conditional MI reports the ceiling of each gamma, the mean ceiling of its rungs. The fit reads the
+    threshold of a saturated rung from Evaluation(warn_ceiling_fraction_above=...) of the call. On these data every
+    gamma resolves, so the fit keeps all three."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(4000, 2))
+    x, y, w = z + 0.6 * rng.normal(size=z.shape), z + 0.6 * rng.normal(size=z.shape), rng.normal(size=z.shape)
+    common = dict(rigorous=Rigorous(n_chunks=[1, 2, 3]), training=nmi.Training(max_epochs=20, patience=20),
+                  model=nmi.Model(embedding_dim=4, hidden_dim=32), seed=0, device='cpu', show_progress=False,
+                  verbose=False)
+
+    def call(**more):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = nmi.conditional_mi(x, y, given=w, **common, **more)
+        return result, [str(w.message) for w in caught if 'Rigorous fit uses the saturated gamma' in str(w.message)]
+
+    result, saturated = call()
+    trainings = result.details[0]['trainings']
+    ceilings = result.details[0]['per_gamma_ceiling_mi'][0]
+    assert sorted(ceilings) == [1, 2, 3] and not saturated
+    for gamma, ceiling in ceilings.items():
+        assert ceiling == pytest.approx(trainings[trainings['n_chunks'] == gamma]['train_mi_ceiling'].mean())
+    _, saturated = call(evaluation=nmi.Evaluation(warn_ceiling_fraction_above=0.01))
+    assert saturated and 'Evaluation(warn_ceiling_fraction_above=0.01)' in saturated[0]
+
+
+def test_the_saturation_warning_reads_the_ceiling_fraction_of_the_call():
+    """A rung is saturated above Evaluation(warn_ceiling_fraction_above=...), which the fit takes as a setting."""
     from neural_mi.analysis.ladder import _compute_per_gamma_diagnostics
     ladder = pd.DataFrame({'gamma': [1, 2, 2], 'train_mi': [1.0, 0.9, 0.95],
                            'train_mi_ceiling': [2.0, 1.5, 1.5], 'train_ceiling_fraction': [0.5, 0.6, 0.63]})
 
-    def saturated(frame):
+    def saturated(fraction):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter('always')
-            _compute_per_gamma_diagnostics(frame, [1, 2])
+            _compute_per_gamma_diagnostics(ladder, [1, 2], fraction)
         return [str(w.message) for w in caught if 'train_ceiling_fraction above' in str(w.message)]
 
-    assert not saturated(ladder)                               # below the default fraction
-    messages = saturated(ladder.assign(warn_ceiling_fraction_above=0.55))
+    assert not saturated(0.85)                                 # the default fraction
+    messages = saturated(0.55)
     assert messages and 'gamma=[2]' in messages[0] and 'Evaluation(warn_ceiling_fraction_above=0.55)' in messages[0]
 
 

@@ -342,7 +342,8 @@ def _ladder_estimates(parts, by_part, kind, grid, settings, to_bits) -> Dict[str
     rows, details = [], {cid: {} for cid in range(len(configs))}
     trainings = {cid: [] for cid in range(len(configs))}
     for part, read, found in zip(parts, by_part, tables):
-        fits = [fit_ladders(ladders, direction_tables, settings, direction=' (Y to X)' if at else '', axis=part.axis)
+        fits = [fit_ladders(ladders, direction_tables, settings, part.params, direction=' (Y to X)' if at else '',
+                            axis=part.axis)
                 for at, ((_, _, ladders), direction_tables) in enumerate(zip(read, found))]
         for i, fit in enumerate(fits[0]):
             cid, rid = find(fit), fit.get('repeat_id', 0)

@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: a rigorous difference reports the ceiling and the saturation of each gamma (F-04)
+
+A rigorous call of a quantity of several terms reported no ceiling and no saturation for its values of gamma. The warning "Rigorous fit uses the saturated gamma" therefore could not arise for conditional MI, transfer entropy and interaction information. The rung of such a quantity held only its value, its curve diagnosis and the paths of its saved networks (`rung` in `analysis/quantity.py`). It now reports the ceiling of its rows and the saturation of its joint term. Every term of a rung reads the same rows, so the terms share one ceiling. The joint term has the largest value, so it comes nearest to that ceiling. The fit also read its threshold `warn_ceiling_fraction_above` from a column of the table of the rungs. `fit_ladder` now takes the threshold as an argument, and `fit_ladders` reads it from the settings of the configuration of each ladder. `details` gains values for the difference quantities, and a call can gain a warning. No estimate changes.
+
 ### Fixed: the ceiling of each gamma of a rigorous result is converted once (F-03)
 
 `details[config_id]['per_gamma_ceiling_mi']` of a rigorous result in bits was 1.4427 times too large. A network reports its ceiling in the units of the call, and `_per_gamma` in `analysis/estimate.py` converted the ceiling of each gamma from nats to bits once more. It now converts only the spread of the training values, because these arrive in nats. On the call of `audit_reproductions.py` the ceiling at gamma 1 was 14.7657 bits. It is now 10.2348 bits, the ceiling of its network. No estimate changes, and no case of the snapshot changes.

@@ -432,6 +432,13 @@ The trainer reports a ceiling in the units of the call. The comment at `neural_m
 
 **Done when.** The line of the script that starts with F-04 shows three ceilings.
 
+**As executed.** The line of F-04 in the script showed `{0: {}}` before the change. It now shows the ceiling and the saturation of gamma 1, 10.2348 bits and 0.047. Every other line of the script is unchanged. The step went another way than its text in two points.
+
+1. The line shows one ceiling and not three. On the data of the script the fit keeps only gamma 1, because the rungs of gamma 2 and 3 do not resolve, as for F-03. The test uses data on which all three values of gamma resolve. There a rigorous `conditional_mi` reports three ceilings, each the mean ceiling of its rungs. With `Evaluation(warn_ceiling_fraction_above=0.01)` the same call gives the warning about saturated values of gamma. A second test checks `rung` on its own. Both tests failed before the change.
+2. `fit_ladder` takes the threshold as a keyword argument named like the setting. When the argument is None, the fit takes the default of the setting, because several tests call `fit_ladder` with the settings of the correction alone. `fit_ladders` reads the threshold of each ladder from the settings of its configuration, so a configuration of a grid that sets its own threshold is fitted with it. `MESSAGES.md` says that a rung of a quantity of several terms counts as saturated when its joint term is.
+
+The snapshot gains the columns `train_mi_ceiling` and `train_ceiling_fraction` of `details[0]['trainings']` in the cases `conditional_rigorous`, `transfer_rigorous` and `named_transfer_entropy_rigorous`. These were the only differences of the three cases. The file keeps every other value and the order of its keys.
+
 ---
 
 ## The streams
@@ -1490,7 +1497,7 @@ No step waits for the owner. F-36 is optional.
 **The bugs**
 - [x] F-02 The figures of the pairs read the names of the pair columns from the result
 - [x] F-03 The ceiling of each gamma is converted once
-- [ ] F-04 A rigorous difference reports the ceiling of each gamma
+- [x] F-04 A rigorous difference reports the ceiling of each gamma
 
 **The streams**
 - [ ] F-05 The keys of the earlier group of the streams leave the engine

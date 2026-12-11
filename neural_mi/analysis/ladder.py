@@ -390,7 +390,8 @@ def _compute_fit_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
     }
 
 
-def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]) -> Dict[str, Any]:
+def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int],
+                                   warn_ceiling_fraction_above: float) -> Dict[str, Any]:
     """Per-gamma diagnostics the extrapolation currently has no visibility into.
 
     Both are blind spots for the same underlying reason: ``_find_linear_region``
@@ -412,9 +413,8 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
         Warns by name when the gammas actually used in the fit are, on
         average, saturated.
     """
-    # A rung counts as saturated above the ceiling fraction its tasks ran with (Evaluation(warn_ceiling_fraction_above=...)).
-    column = group['warn_ceiling_fraction_above'].dropna() if 'warn_ceiling_fraction_above' in group else []
-    fraction = float(column.iloc[0]) if len(column) else default_of('warn_ceiling_fraction_above')
+    # A rung counts as saturated above the ceiling fraction of the call (Evaluation(warn_ceiling_fraction_above=...)).
+    fraction = float(warn_ceiling_fraction_above)
     out: Dict[str, Any] = {
         'per_gamma_train_mi_spread': {},
         'per_gamma_ceiling_mi': {},
@@ -451,7 +451,8 @@ def _compute_per_gamma_diagnostics(group: pd.DataFrame, n_chunks_used: List[int]
     return out
 
 
-def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> Dict[str, Any]:
+def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str,
+               warn_ceiling_fraction_above: Optional[float] = None) -> Dict[str, Any]:
     """Fit the rungs of one configuration and repeat, and return the fit with its diagnostics.
 
     ``rungs`` holds one row for each rung: ``gamma``, ``chunk`` and ``train_mi``, with the diagnostics of its
@@ -463,15 +464,18 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
     fewer than two values of gamma left cannot be extrapolated (:func:`_unfittable_ladder`). Otherwise the fit
     finds the linear region of the ladder and extrapolates it to infinite data. When pruning leaves too few
     rungs for the line, the fit uses every value of gamma and is unreliable. The diagnostics of the fit and of
-    each value of gamma come in every case.
+    each value of gamma come in every case. A value of gamma is saturated when the mean saturation of its rungs is
+    above ``warn_ceiling_fraction_above``, the setting of ``nmi.Evaluation`` (its default when None).
     """
+    if warn_ceiling_fraction_above is None:
+        warn_ceiling_fraction_above = default_of('warn_ceiling_fraction_above')
     n_rungs = len(rungs)
     kept, n_zero_chunks, n_unresolved_chunks = _drop_rungs(rungs, where, settings['max_failed_fraction'],
                                                      settings['min_fit_points'])
     counts = {'n_zero_chunks': n_zero_chunks, 'n_unresolved_chunks': n_unresolved_chunks}
     unfittable = _unfittable_ladder(kept, where, n_zero_chunks == n_rungs)
     if unfittable is not None:
-        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [])}
+        return {**unfittable, **counts, **_compute_per_gamma_diagnostics(kept, [], warn_ceiling_fraction_above)}
     min_fit_points = settings['min_fit_points']
     n_chunks_used, is_linear, curvature_stats = _find_linear_region(
         kept, settings['max_fit_curvature_t'], min_fit_points)
@@ -489,7 +493,7 @@ def fit_ladder(rungs: pd.DataFrame, settings: Mapping[str, Any], where: str) -> 
         mi_corrected, estimate_error, estimate_prediction_error, slope = _extrapolate_mi(kept, n_chunks_used, settings['confidence_level'])
     diagnostics = _compute_fit_diagnostics(kept, n_chunks_used, settings['warn_residual_above'],
                                            settings['warn_leverage_above'])
-    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used)
+    per_gamma = _compute_per_gamma_diagnostics(kept, n_chunks_used, warn_ceiling_fraction_above)
 
     has_enough_fit_points = len(n_chunks_used) >= min_fit_points
     is_reliable = has_enough_fit_points and is_linear
@@ -644,12 +648,15 @@ def refuse_valueless(tables: List[pd.DataFrame]) -> None:
 
 
 def fit_ladders(ladders: List[tuple], tables: List[pd.DataFrame], settings: Mapping[str, Any],
-                direction: str = '', axis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                params: Mapping[str, Any], direction: str = '',
+                axis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """One fit (:func:`fit_ladder`) for each ladder of :func:`ladder_tasks`, with the values of its grid,
     ``chunk_method``, ``n_tasks`` (the number of its rungs) and ``rungs`` (the table that the fit
-    read). The messages of a fit name the values of its grid and of ``axis``, such as its lag. ``direction``
-    names the reverse direction of transfer entropy."""
-    return [{**values, **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction)),
+    read). ``params`` are the settings that the tasks of the ladders were made from. Each fit reads
+    ``warn_ceiling_fraction_above`` of its configuration from them. The messages of a fit name the values of its
+    grid and of ``axis``, such as its lag. ``direction`` names the reverse direction of transfer entropy."""
+    return [{**values, **fit_ladder(table, settings, _fit_label({**(axis or {}), **values}, direction),
+                                    setting(merge_grid_values(params, values), 'warn_ceiling_fraction_above')),
              'chunk_method': mode, 'n_tasks': len(rungs), 'rungs': table}
             for (values, mode, rungs), table in zip(ladders, tables)]
 
@@ -679,7 +686,7 @@ def ladder(plan: RowPlan, quantity, params: Dict[str, Any], grid: Optional[Dict[
     results = run_tasks(tasks, n_workers=n_workers, desc="Gamma ladder", show_progress=setting(params, 'show_progress'))
     tables = ladder_tables(kind, results, ladders)
     refuse_valueless(tables)
-    return fit_ladders(ladders, tables, settings)
+    return fit_ladders(ladders, tables, settings, params)
 
 
 def _warn_if_chunks_small(gamma: int, chunks: List[np.ndarray], params: Dict[str, Any],

@@ -474,11 +474,20 @@ def rung(raw: Dict[str, Any], terms, joint: str) -> Dict[str, Any]:
     leaves it out. The joint term holds every variable the others hold. On a chunk too small for it, its
     networks do not resolve and the difference says nothing, so the rung is ``'not_resolved'`` when any of
     them is, and the fit leaves it out too. A smaller term can read nothing because there is nothing there
-    (W independent of Y), so its own curve does not decide."""
+    (W independent of Y), so its own curve does not decide.
+
+    The rung reports the ceiling of its rows under ``'train_mi_ceiling'`` and the saturation of its joint term under
+    ``'train_ceiling_fraction'``. Every term of a rung reads the same rows, so the terms share one ceiling. The joint
+    term has the largest value, so it comes nearest to that ceiling."""
     value = float(sum(sign * raw[key] for key, sign in terms))
-    diagnoses = [r.get('curve_diagnosis') for r in raw.get(joint) or [] if isinstance(r, dict)]
+    networks = [r for r in raw.get(joint) or [] if isinstance(r, dict)]
+    diagnoses = [r.get('curve_diagnosis') for r in networks]
     out = {'train_mi': value, 'curve_diagnosis': 'not_resolved' if 'not_resolved' in diagnoses else
            next((d for d in diagnoses if d), None)}
+    for key in ('train_mi_ceiling', 'train_ceiling_fraction'):
+        values = [r[key] for r in networks if r.get(key) is not None]
+        if values:
+            out[key] = float(np.mean(values))
     paths = saved_paths(raw)
     if paths:
         out['model_path'] = tuple(paths)

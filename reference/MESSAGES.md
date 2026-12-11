@@ -33,7 +33,7 @@ The estimators are lower bounds with a ceiling at the logarithm of the number of
 
 **`The chosen epoch may be unreliable`** More than `Evaluation(warn_saturated_epoch_fraction_above=...)` of the epochs of the smoothed held-out curve lie above `Evaluation(saturated_above_ceiling_fraction=...)` of its ceiling. With so much of the curve near its ceiling, the epoch that `Evaluation(epoch_selection_method=...)` chooses and the value reported there are close to arbitrary. The top of the curve may then be the ceiling rather than the information. Raise `max_eval_rows` so that the curve has room to separate, or set `peak_fraction` below 1 to take the value at an earlier epoch, before the curve reaches its top.
 
-**`Rigorous fit uses the saturated gamma=...`** The deep rungs of the ladder have the smallest chunks and the lowest ceilings. When they are saturated, the fitted slope and the extrapolated intercept reflect the ceiling as much as the bias. Raise `max_eval_rows`, or narrow `n_chunks` to leave out the deep end while keeping at least `min_fit_points` values.
+**`Rigorous fit uses the saturated gamma=...`** The deep rungs of the ladder have the smallest chunks and the lowest ceilings. When they are saturated, the fitted slope and the extrapolated intercept reflect the ceiling as much as the bias. A rung of a quantity of several terms counts as saturated when its joint term is, because the joint term has the largest value of the terms. Raise `max_eval_rows`, or narrow `n_chunks` to leave out the deep end while keeping at least `min_fit_points` values.
 
 **`...the fit is unreliable: gamma=... used in the fit are ceiling-saturated`** The fit reports the same condition afterwards and sets `is_reliable` to `False`.
 
