@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Fixed: the ceiling of each gamma of a rigorous result is converted once (F-03)
+
+`details[config_id]['per_gamma_ceiling_mi']` of a rigorous result in bits was 1.4427 times too large. A network reports its ceiling in the units of the call, and `_per_gamma` in `analysis/estimate.py` converted the ceiling of each gamma from nats to bits once more. It now converts only the spread of the training values, because these arrive in nats. On the call of `audit_reproductions.py` the ceiling at gamma 1 was 14.7657 bits. It is now 10.2348 bits, the ceiling of its network. No estimate changes, and no case of the snapshot changes.
+
 ### Fixed: the figure and the animation of the pairs read the names of the pair columns from the result (F-02)
 
 `pair_keys` names the two channels of a pair `channel_x` and `channel_y`, or `channel_source` and `channel_target` for a function whose signals are `source` and `target`. The matrix of the fit errors of a rigorous result read `channel_x` and `channel_y` by hand, so the figure of `transfer_entropy(x, history_window=2, pairwise=True, rigorous=...)` stopped with `KeyError: 'channel_x'`. The axes of the matrix were labelled "Channel Y" and "Channel X" for every result. `animate_training` took `channel_x`, `channel_y`, `channel_split_id` and `embedding_dim` as parameters of its own and put any other name into `**kwargs`. Nothing read `**kwargs` apart from `figsize`. The figure now reads the two columns from `result.view['axis']` and labels its axes with their words, such as "Source channel" and "Target channel". `animate_training` takes the values of the axis under the names of the view and refuses any other name. It takes `figsize` as a parameter of its own. The mode of the pairs declares no axis, and `view_of` takes the names from `pair_keys`. `reference/USING.md` says how a function with a direction names the keys of the embeddings of a pair. No number changes.

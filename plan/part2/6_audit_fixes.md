@@ -414,6 +414,8 @@ The trainer reports a ceiling in the units of the call. The comment at `neural_m
 
 **Done when.** The two lines of the script that start with F-03 give the ratio 1.0000.
 
+**As executed.** Both lines of F-03 in the script give the ratio 1.0000, and every other line is unchanged. The ladder computes the diagnostics of each gamma on the rungs that it keeps. It leaves out a rung that did not resolve. On the data of the script only gamma 1 resolves, so `per_gamma_ceiling_mi` has one value there. The test uses 4000 rows with a noise of 0.6 and 20 epochs instead. On these data all three values of gamma resolve, so the test also checks the mean over the chunks of gamma 2 and 3. It failed in bits before the change (16.81 against 11.65) and passed in nats.
+
 ### F-04 A rigorous difference reports the ceiling of each gamma
 
 **Why.** A rigorous call of a quantity of several terms has no ceiling and no saturation for its values of gamma. In the script, `nmi.mi(x, y, rigorous=...)` reports three ceilings and `nmi.conditional_mi(x, y, given=w, rigorous=...)` on the same data reports `{0: {}}` for `per_gamma_ceiling_mi` and for `per_gamma_saturation`.
@@ -1487,7 +1489,7 @@ No step waits for the owner. F-36 is optional.
 
 **The bugs**
 - [x] F-02 The figures of the pairs read the names of the pair columns from the result
-- [ ] F-03 The ceiling of each gamma is converted once
+- [x] F-03 The ceiling of each gamma is converted once
 - [ ] F-04 A rigorous difference reports the ceiling of each gamma
 
 **The streams**

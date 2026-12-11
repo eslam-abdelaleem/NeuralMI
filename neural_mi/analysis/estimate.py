@@ -379,9 +379,11 @@ _PER_GAMMA_KEYS = ('per_gamma_train_mi_spread', 'per_gamma_ceiling_mi', 'per_gam
 
 
 def _per_gamma(fit: Dict[str, Any], to_bits: bool) -> Dict[str, Dict[int, float]]:
-    """The diagnostics of each value of gamma of one fit, by key and value of gamma."""
+    """The diagnostics of each value of gamma of one fit, by key and value of gamma. The spread of the training
+    values arrives in nats and is converted. The ceiling arrives in the units of the call, as every ceiling of a
+    network does, and the saturation has no unit."""
     scale = NATS_TO_BITS if to_bits else 1.0
-    return {key: {int(g): float(v) * (1.0 if key == 'per_gamma_saturation' else scale)
+    return {key: {int(g): float(v) * (scale if key == 'per_gamma_train_mi_spread' else 1.0)
                   for g, v in (fit.get(key) or {}).items()}
             for key in _PER_GAMMA_KEYS}
 

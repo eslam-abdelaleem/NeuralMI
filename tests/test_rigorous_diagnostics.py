@@ -723,3 +723,23 @@ def test_the_saturation_warning_reads_the_ceiling_fraction_its_rungs_ran_with():
     assert not saturated(ladder)                               # below the default fraction
     messages = saturated(ladder.assign(warn_ceiling_fraction_above=0.55))
     assert messages and 'gamma=[2]' in messages[0] and 'Evaluation(warn_ceiling_fraction_above=0.55)' in messages[0]
+
+
+@pytest.mark.parametrize('units', ['bits', 'nats'])
+def test_the_ceiling_of_each_gamma_is_the_mean_ceiling_of_its_networks(units):
+    """A network reports its ceiling in the units of the call. The ceiling of each gamma is the mean of the ceilings
+    of its networks, in bits and in nats alike. On these data every gamma resolves, so the fit keeps all three."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(4000, 2))
+    x, y = z + 0.6 * rng.normal(size=z.shape), z + 0.6 * rng.normal(size=z.shape)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = nmi.mi(x, y, rigorous=Rigorous(n_chunks=[1, 2, 3]), output=nmi.Output(units=units),
+                        training=nmi.Training(max_epochs=20, patience=20), model=nmi.Model(embedding_dim=4, hidden_dim=32),
+                        seed=0, device='cpu', show_progress=False, verbose=False)
+    trainings = result.details[0]['trainings']
+    ceilings = result.details[0]['per_gamma_ceiling_mi'][0]
+    assert sorted(ceilings) == [1, 2, 3]
+    for gamma, ceiling in ceilings.items():
+        assert ceiling == pytest.approx(trainings[trainings['n_chunks'] == gamma]['train_mi_ceiling'].mean())
