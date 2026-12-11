@@ -566,3 +566,15 @@ A second session audited the branch at `f2a49a2` on 10 and 11 Dec 2026 and wrote
 
 1. The batch `release` is F-01, in one commit. Its two checks reproduced before the change. Its paragraph **As executed** gives the three points where the step went another way than its text.
 2. The commits of the batch are local. The audit reads them in this folder and pushes nothing.
+
+### 11 Dec 2026: the fixes of the audit, batch `bugs`
+
+The audit checked the batch `release` on 11 Dec 2026. The owner then asked for the batch `bugs`. Each of its five steps reproduced before the change, and each is one commit. The paragraph **As executed** of each step says where it went another way than its text.
+
+1. F-02 (`c33abe8`). The matrix of the pairs and `animate_training` read the names of the pair columns from the view of the result. The figure of a rigorous `transfer_entropy` over pairs no longer stops with `KeyError`.
+2. F-03 (`ac8c8a8`). The ceiling of each gamma of a rigorous result in bits is converted once.
+3. F-04 (`5a4b1a2`). A rung of a quantity of several terms reports the ceiling of its rows and the saturation of its joint term. The fit takes `warn_ceiling_fraction_above` from the settings of each configuration. The snapshot gains two columns of `details[0]['trainings']` in three cases.
+4. F-32 (`4c21158`). A label of a categorical signal goes into the slot of a window whose start is nearest to its time on the clock of its stretch, and into the later slot at a tie (`grid.slotted_samples`).
+5. F-33 (`2e8dd83`). A spike within a millionth of a bin before an edge counts in the bin and the window that start there.
+
+At the end of the batch the whole suite passes (3214 passed, 2 skipped). The documentation site builds without a warning. `rows_of_every_path.py` gives 240 of 240 cases that follow their rule. At `f2a49a2` it gave 164. The commits are local. The audit reads them in this folder.
