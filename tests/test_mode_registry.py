@@ -17,6 +17,8 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.analysis.modes import ANALYSES, MODES, Mode, refusal
+from neural_mi.analysis.pairwise import pair_keys
+from neural_mi.analysis.quantity import QUANTITIES
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -162,7 +164,8 @@ def test_every_name_of_a_figure_a_summary_and_an_overlay_has_its_function():
         assert mode.overlay is None or mode.overlay in OVERLAYS, name
         view = view_of(name)
         assert (view['figure'], view['summary'], view['overlay']) == (mode.figure, mode.summary, mode.overlay)
-        assert view['axis'] == list(mode.axis), name
+        expected = pair_keys(QUANTITIES['mi']) if mode.pairs_of_channels else mode.axis
+        assert view['axis'] == list(expected), name
     assert view_of('estimate', rigorous=True)['figure'] == 'extrapolation'
     assert view_of('pairwise', rigorous=True)['figure'] == 'matrix'
 

@@ -17,7 +17,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi import Model, Training, Split
-from neural_mi.analysis.modes import MODES as DECLARED
+from neural_mi.analysis.modes import MODES as DECLARED, view_of
 
 N = 360
 _MODEL = Model(embedding_dim=4, hidden_dim=8, n_layers=1)
@@ -88,8 +88,8 @@ REFUSED = {
 }
 # precision trains one baseline network for each configuration, and its noise samples are its repeats.
 REFUSED.update({('precision', grid): "one baseline network for each configuration" for grid in ('repeats', 'both')})
-# Each mode's axis, as the registry declares it: the producers must return the same.
-AXIS = {name: list(spec.axis) for name, spec in DECLARED.items() if spec.axis}
+# Each mode's axis, as the view of its result names it: the producers must return the same.
+AXIS = {name: view_of(name)['axis'] for name in DECLARED if view_of(name)['axis']}
 
 
 def _expected_shape(mode, grid_name):

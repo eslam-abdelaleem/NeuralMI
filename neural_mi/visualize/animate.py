@@ -41,11 +41,8 @@ def animate_training(
     embedding_labels: Optional[Union[np.ndarray, Dict[str, np.ndarray]]] = None,
     config_id: Optional[int] = None,
     repeat_id=None,
-    channel_x=None,
-    channel_y=None,
-    channel_split_id=None,
-    embedding_dim=None,
-    **kwargs,
+    figsize: Optional[tuple] = None,
+    **axis,
 ) -> manim.FuncAnimation:
     """Animate one network's training history as a GIF or MP4.
 
@@ -103,13 +100,14 @@ def animate_training(
     config_id, repeat_id : optional
         The configuration and repeat of the network to animate, needed only
         when the result holds more than one.
-    channel_x, channel_y, channel_split_id, embedding_dim : optional
-        The axis values that pick the network of a pair of channels (``channel_x``
-        and ``channel_y``) and of ``dimensionality()`` (``channel_split_id`` and
-        ``embedding_dim``). A call that matches more than one network is
-        refused and names the keys to pass.
-    **kwargs
-        ``figsize`` : tuple, forwarded to ``plt.figure``.
+    figsize : tuple, optional
+        The size of the figure, forwarded to ``plt.figure``.
+    **axis : optional
+        The values of the axis that pick the network, under the names that
+        ``result.view['axis']`` gives: the two channels of a pair, or
+        ``channel_split_id`` and ``embedding_dim`` of ``dimensionality()``.
+        A name that picks no network of the result is refused. A call that
+        matches more than one network is refused and names the keys to pass.
 
     Returns
     -------
@@ -131,9 +129,8 @@ def animate_training(
     ...     reduction='umap',
     ... )
     """
-    axis = {k: v for k, v in dict(channel_x=channel_x, channel_y=channel_y, channel_split_id=channel_split_id,
-                                   embedding_dim=embedding_dim).items() if v is not None}
-    # The result names the axes that pick a network in its view (Results._one_network).
+    # The result names the axes that pick a network in its view, and it refuses any other name
+    # (Results._one_network).
     details = result._one_network(config_id, repeat_id, what="animate()", **axis)
 
     # ---- collect history arrays ----
@@ -197,7 +194,7 @@ def animate_training(
 
     ncols = len(col_spec)
     units = setting(result.settings, 'units')
-    figsize = kwargs.pop('figsize', (max(5 * ncols, 6), 4))
+    figsize = figsize or (max(5 * ncols, 6), 4)
 
     # ---- build figure with per-column projections ----
     fig = plt.figure(figsize=figsize)

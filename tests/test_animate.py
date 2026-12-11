@@ -368,8 +368,8 @@ from unittest.mock import MagicMock  # noqa: E402 (already imported via top-leve
 # Picking one network
 # ---------------------------------------------------------------------------
 
-def _axis_result(mode, axis):
-    """A result whose networks differ along ``axis`` and in ``repeat_id``."""
+def _axis_result(mode, axis, kind=None):
+    """A result whose networks differ along ``axis`` and in ``repeat_id``. ``kind`` is the quantity of its view."""
     import itertools
     import pandas as pd
     from neural_mi.analysis.modes import view_of
@@ -384,7 +384,7 @@ def _axis_result(mode, axis):
                                      'embedding_history_y': [np.zeros((4, 2))],
                                      'tag': (*point, rid)}
     return Results(settings={'axis_keys': names}, repeats=pd.DataFrame(rows),
-                   details={0: {'embeddings': embeddings}}, view=view_of(mode))
+                   details={0: {'embeddings': embeddings}}, view=view_of(mode, kind))
 
 
 class TestPickOneNetwork:
@@ -418,4 +418,17 @@ class TestPickOneNetwork:
             animate_training(result, show=False)
         anim = animate_training(result, channel_x=0, channel_y=2, repeat_id=1, panels=['mi'], show=False)
         assert isinstance(anim, manim.FuncAnimation)
+        plt.close('all')
+
+    def test_animate_takes_the_axis_values_under_the_names_of_the_view(self):
+        """A function whose signals are a source and a target names the channels of a pair channel_source and
+        channel_target. animate() picks a network by these names and refuses the names of the pairs of mi()."""
+        from neural_mi.analysis.quantity import QUANTITIES
+        result = _axis_result('pairwise', {'channel_source': (0,), 'channel_target': (1, 2)},
+                              kind=QUANTITIES['transfer_entropy'])
+        anim = animate_training(result, channel_source=0, channel_target=2, repeat_id=1, panels=['mi'], show=False)
+        assert isinstance(anim, manim.FuncAnimation)
+        with pytest.raises(ValueError, match="channel_x, channel_y does not pick a network of this result. Its "
+                                             "networks are picked by channel_source, channel_target, repeat_id"):
+            animate_training(result, channel_x=0, channel_y=2, repeat_id=1, panels=['mi'], show=False)
         plt.close('all')

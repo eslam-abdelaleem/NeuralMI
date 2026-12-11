@@ -643,11 +643,11 @@ class Results:
         """Animate one network's training history as a GIF or MP4.
 
         A thin wrapper around :func:`neural_mi.visualize.animate_training`.
-        ``config_id``, ``repeat_id`` and the axis values of the analysis (``channel_x``
-        and ``channel_y`` of the pairs of channels, ``channel_split_id`` and
-        ``embedding_dim`` of :func:`neural_mi.dimensionality`) pick the network
-        when the result holds more than one. Every other keyword
-        argument is forwarded unchanged.
+        ``config_id``, ``repeat_id`` and the values of the axis, under the names
+        that ``view['axis']`` gives, pick the network when the result holds more
+        than one. These are the two channels of a pair, or ``channel_split_id``
+        and ``embedding_dim`` of :func:`neural_mi.dimensionality`. Every other
+        keyword argument is forwarded unchanged.
         """
         return animate_training(self, config_id=config_id, repeat_id=repeat_id, **kwargs)
 

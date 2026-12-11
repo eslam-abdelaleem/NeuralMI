@@ -46,7 +46,8 @@ class Mode:
     produce: Callable[..., Dict[str, Any]]
     # The settings its config gives run(), each with its type, bounds and default.
     settings: Mapping[str, Dict[str, Any]] = field(default_factory=lambda: dict(_WORKERS))
-    # The axis its producer adds within each configuration (result.settings['axis_keys']).
+    # The axis its producer adds within each configuration (result.settings['axis_keys']). The pairs of channels
+    # take the names of their axis from the quantity (pair_keys), so their mode declares none.
     axis: Tuple[str, ...] = ()
     # Its analysis, whose row of ANALYSES says what it accepts.
     analysis: str = 'estimate'
@@ -106,7 +107,7 @@ MODES: Dict[str, Mode] = {
                                 'threshold_fraction': {'type': (float, list, tuple), 'default': 0.9}},
                       reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
                       figure='precision', summary='precision', draws_per_config=True),
-    'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise', axis=('channel_x', 'channel_y'),
+    'pairwise': Mode(produce_pairwise, analysis='pairwise', argument='pairwise',
                      settings={**_WORKERS, 'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
@@ -174,18 +175,19 @@ def view_of(mode: str, kind: Optional[QuantityKind] = None, rigorous: Optional[b
     """
     spec = MODES[mode]
     kind = kind or QUANTITIES['mi']
+    axis = list(pair_keys(kind)) if spec.pairs_of_channels else list(spec.axis)
     extrapolates = bool(rigorous)
-    terms = spec.analysis == 'estimate' and not spec.axis and len(kind.terms) > 1
+    terms = spec.analysis == 'estimate' and not axis and len(kind.terms) > 1
     figure, summary = (kind.figure, kind.summary) if terms else (spec.figure, spec.summary)
     overlay = None if terms else spec.overlay
     return {
-        'figure': 'extrapolation' if extrapolates and not spec.axis else figure,
+        'figure': 'extrapolation' if extrapolates and not axis else figure,
         'summary': summary,
         # Extrapolated estimates overlay their fits in place of their training curves.
         'overlay': 'extrapolations' if extrapolates and overlay == 'training' else overlay,
         'quantity': {'name': kind.name, 'symbol': kind.symbol, 'title': kind.title},
         'terms': [[key, label] for key, label in kind.components],
-        'axis': list(pair_keys(kind)) if spec.analysis == 'pairwise' else list(spec.axis),
+        'axis': axis,
         'signed': kind.signed,
         'extrapolates': extrapolates,
         'own_figure': spec.own_figure,

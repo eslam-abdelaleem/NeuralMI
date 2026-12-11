@@ -389,6 +389,12 @@ The columns `channel_source` and `channel_target` came with A-03 and N-06, and t
 
 **Done when.** The first line of the script that starts with F-02 ends with "drawn".
 
+**As executed.** The first line of F-02 in the script ended with `KeyError: 'channel_x'` before the change and ends with "drawn" after it. Every other line of the script is unchanged. The step went another way than its text in three points.
+
+1. The second test builds its result from the view of `transfer_entropy`, as the neighbouring tests of `tests/test_animate.py` do, and not from a call. Only `mi`, `conditional_mi`, `transfer_entropy` and `conditional_transfer_entropy` take `pairwise`. The two with a direction are differences of two terms, so the row of a pair has no training curve. A pair of `transfer_entropy` is now picked by `channel_source` and `channel_target`, and `animate()` then stops with "This network holds no 'test_mi_history' and has nothing to animate. The history is recorded for every trained network." The pair is two networks, so the message does not fit it. This step leaves the message as it is.
+2. `animate_training` refuses a keyword that is no value of the axis, through `Results._one_network`. Before the change such a keyword went into `**kwargs`, and nothing read it apart from `figsize`.
+3. The mode of the pairs declares no axis. `view_of` takes the names from `pair_keys` by the flag `pairs_of_channels`. `tests/test_contract.py` and `tests/test_mode_registry.py` compared the axis of each mode with the view. They now take the names of the pairs from `pair_keys` as well.
+
 ### F-03 The ceiling of each gamma is converted once
 
 **Why.** With `units='bits'`, the default, `details[config_id]['per_gamma_ceiling_mi']` of a rigorous result is 1.4427 times too large. The script measures it on `nmi.mi(x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]))` with 1500 rows.
@@ -1480,7 +1486,7 @@ No step waits for the owner. F-36 is optional.
 - [x] F-01 No file outside `plan/` names the plan
 
 **The bugs**
-- [ ] F-02 The figures of the pairs read the names of the pair columns from the result
+- [x] F-02 The figures of the pairs read the names of the pair columns from the result
 - [ ] F-03 The ceiling of each gamma is converted once
 - [ ] F-04 A rigorous difference reports the ceiling of each gamma
 

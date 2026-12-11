@@ -598,6 +598,28 @@ class TestPairwisePlotFigsize:
         plt.close('all')
 
 
+class TestTheMatrixOfAFunctionWithADirection:
+    """The matrix of the pairs reads the names of its two columns from the view of the result. A function whose
+    signals are a source and a target names them channel_source and channel_target."""
+
+    def test_a_rigorous_transfer_entropy_draws_its_fit_errors_and_names_its_axes(self):
+        import neural_mi as nmi
+        rng = np.random.default_rng(0)
+        x = rng.normal(size=(600, 3))
+        x[1:, 1] += 0.8 * x[:-1, 0]
+        result = nmi.transfer_entropy(x, history_window=2, pairwise=True, rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]),
+                                      estimator=nmi.Estimator('ksg'), seed=0, show_progress=False, verbose=False)
+        ax = result.plot(show=False)
+        assert (ax.get_ylabel(), ax.get_xlabel()) == ('Source channel', 'Target channel')
+        assert any('±' in text.get_text() for text in ax.texts)
+        plt.close('all')
+
+    def test_the_matrix_of_mi_keeps_the_names_x_and_y(self):
+        ax = rf.pairwise(np.array([[0.0, 0.5], [0.5, 0.0]])).plot(show=False)
+        assert (ax.get_ylabel(), ax.get_xlabel()) == ('Channel X', 'Channel Y')
+        plt.close('all')
+
+
 # ---------------------------------------------------------------------------
 # Multi-parameter sweep plotting: heatmap (2 params) / bar (3+ params)
 # ---------------------------------------------------------------------------

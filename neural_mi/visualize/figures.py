@@ -272,21 +272,31 @@ def _draw_matrix(result: 'Results', ax, panel):
         np.fill_diagonal(mask, True)
     names_x = entry.get('variable_names_x') or [str(i) for i in range(n_cols)]
     names_y = entry.get('variable_names_y') or [str(i) for i in range(n_rows)]
+    # The first channel of a pair is a row of the matrix and the second a column, under the names that the view of
+    # the result gives (pair_keys).
+    first, second = result.view['axis']
     # With the rigorous correction each cell also gives the half-width of the fit of its pair.
     errors = None
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
     if frame is not None and _fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         for _, row in frame.iterrows():
-            errors[int(row['channel_x']), int(row['channel_y'])] = row['estimate_error']
+            errors[int(row[first]), int(row[second])] = row['estimate_error']
             if symmetric:
-                errors[int(row['channel_y']), int(row['channel_x'])] = row['estimate_error']
+                errors[int(row[second]), int(row[first])] = row['estimate_error']
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_x, yticklabels=names_y,
              cbar_label=f'MI ({units})', errors=errors, **kwargs)
     ax.set_title(title, fontsize=13)
-    ax.set_xlabel('Channel Y', fontsize=11)
-    ax.set_ylabel('Channel X', fontsize=11)
+    ax.set_xlabel(_label_of_channel(second), fontsize=11)
+    ax.set_ylabel(_label_of_channel(first), fontsize=11)
     return ax, False
+
+
+def _label_of_channel(key: str) -> str:
+    """The label of an axis of the matrix of the pairs: 'Channel X' for channel_x, 'Source channel' for
+    channel_source."""
+    word = key.split('_', 1)[1]
+    return f"Channel {word.upper()}" if len(word) == 1 else f"{word.capitalize()} channel"
 
 
 def _draw_dimensionality(result: 'Results', ax, panel):
