@@ -1561,6 +1561,8 @@ The audit checked the batch `bugs` on 11 Dec 2026 (the part "The reviews of the 
 
 **Done when.** Every line of part 1 of `established/labels_beside_their_samples.py` shows "next 0" and no row with an empty slot. The two counts of kept windows of each line agree. Every line of part 2 shows 799 rows. `established/rows_of_every_path.py` gives 240 of 240 with the rule of the ruling. The paragraph **As executed** records the lines of part 4.
 
+**As executed.** The faults reproduced before the change. Part 1 of `established/labels_beside_their_samples.py` printed its recorded lines, with "next 1000" at 100.02 Hz and 18397 of 19995 windows for intervals with a noise of 2 %. Part 2 printed 0 rows for d of 0.46, 0.48 and 0.499. `slotted_samples` stays and calls `nearest_samples`. Each window first fills its slots from the sample that its start reads. Only a window whose start reads no sample, or whose stretch ends inside it, reads the starts of its other slots. A categorical signal ends a stretch at a pause of 1.5 periods, as before, because it has no `gap_factor`. After the change every line of part 1 shows "next 0" and no row with an empty slot. The two counts of kept windows agree in every line. Every line of part 2 shows the labels of the samples of W in 799 of 799 rows. The four lines of part 4 give 0.99 bits and keep every window (20000 of 20000, 19995 of 19995, 19998 of 19998 and 19995 of 19995). Part 3 changed as well. Labels 0.44 periods late now hold other rows than the whole plan in 35 of 113 chunks, as the continuous signal does. Labels 0.48 periods late hold other rows in no chunk. F-38 has these lines. `established/rows_of_every_path.py` gives 240 of 240 with the rule of the ruling. Its part 3 gives every kept row the labels of the samples of X up to a jitter of 20 % of a period. No line of its part 4 has a row with another label. Its docstring has the new output. `established/audit_reproductions.py` prints the same 117 lines before and after the change. Eleven new or changed tests of `tests/test_recorded_samples.py` fail on the code before the step. Four tests that F-32 changed keep their rows under the amended ruling. Only their names or comments changed. No case of the snapshot reads a categorical signal on a grid in time.
+
 ---
 
 ### F-38 A chunk reads the rows of the whole plan
@@ -1648,5 +1650,5 @@ No step waits for the owner. F-36 is optional.
 - [ ] F-36 A long function is divided where that is easy (optional, last)
 
 **After the review of the batch `bugs`**
-- [ ] F-37 A categorical window reads the samples that a continuous window reads (before F-24 and F-35)
+- [x] F-37 A categorical window reads the samples that a continuous window reads (before F-24 and F-35)
 - [ ] F-38 A chunk reads the rows of the whole plan

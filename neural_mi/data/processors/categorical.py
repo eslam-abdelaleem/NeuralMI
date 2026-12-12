@@ -175,12 +175,10 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
 
     def _window_labels(self, by_slot: bool):
         """The labels of every window, with -1 where a window has no label, and the number of filled slots of
-        each window. A window has one slot for each period of the stream, and a label goes into the slot whose
-        start is nearest to its stamp, the later slot at a tie (:func:`neural_mi.data.grid.slotted_samples`). A
-        sample therefore belongs to every window that has such a slot. A period without a sample leaves its slot
-        empty, so a sample after a gap keeps its place in time. When two samples fall into one slot, the later
-        one stays. With ``by_slot`` each label stays in its slot. Without it a window lists its labels in time
-        order."""
+        each window. A window has one slot for each period of the stream. It holds the labels of the samples that
+        a continuous window with the same start holds (:func:`neural_mi.data.grid.slotted_samples`). A slot
+        without a sample stays empty, so a sample after a gap keeps its place in time. With ``by_slot`` each label
+        stays in its slot. Without it a window lists its labels in time order."""
         n_windows, n_channels = self.window_manager.n_windows, self.data_orig.shape[1]
         n_slots = self.max_samples_per_window
         window, slot, sample = slotted_samples(self.time_vector, self.window_manager.window_times, n_slots,

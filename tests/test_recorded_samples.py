@@ -11,8 +11,8 @@ import pytest
 import torch
 
 from neural_mi.data import create_dataset
-from neural_mi.data.grid import (WindowManager, _fitted_clock, nearest_samples, samples_in, stream_period,
-                                 stretches)
+from neural_mi.data.grid import (WindowManager, _fitted_clock, nearest_samples, samples_in, slotted_samples,
+                                 stream_period, stretches)
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, create_single_dataset
 
@@ -225,10 +225,11 @@ def test_a_chunk_reads_the_rows_of_the_whole_when_windows_reach_across_missing_s
                                       whole[lo:lo + 30])
 
 
-class TestTheSlotOfALabel:
-    """A label of a categorical signal goes into the slot of a window whose start is nearest to its stamp, and into
-    the later slot at a tie. The value of a continuous sample is its sample number, and the label of a categorical
-    sample is its sample number modulo 50, so a row shows which samples it holds."""
+class TestALabelWindowHoldsTheSamplesOfAContinuousWindow:
+    """A categorical window holds the labels of the samples that a continuous window with the same start holds. Its
+    first slot holds the label of the sample that its start reads. The next slots hold the labels of the samples that
+    follow it in its stretch. The value of a continuous sample is its sample number. The label of a categorical sample
+    is its sample number modulo 50, so a row shows which samples it holds."""
 
     @staticmethod
     def _rows(x_stamps, label_stamps, window, numbers=None):
@@ -239,6 +240,50 @@ class TestTheSlotOfALabel:
         samples = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
         slots = np.asarray(rows.stream('y').data)[:, 0, :].reshape(len(samples), -1, 50)
         return rows, samples, np.where(slots.sum(2) > 0, slots.argmax(2), -1)
+
+    @staticmethod
+    def _stamps(kind, n=20000):
+        rng = np.random.default_rng(5)
+        k = np.arange(n)
+        if kind == 'a regular clock':
+            return k * 0.01
+        if kind == 'a jitter of 5 % of a period':
+            return k * 0.01 + rng.normal(0, 0.0005, n)
+        if kind == '100.02 Hz with a jitter of 1 % of a period':
+            return k / 100.02 + rng.normal(0, 0.01 / 100.02, n)
+        if kind == 'intervals of 10 ms with a noise of 2 %':
+            return np.concatenate([[0.0], np.cumsum(0.01 * (1 + rng.normal(0, 0.02, n - 1)))])
+        return 0.01 * k * (1 + 1e-3 * k / n)                     # a rate that falls by 0.2 % over the recording
+
+    @pytest.mark.parametrize('window', [0.01, 0.05])
+    @pytest.mark.parametrize('kind', ['a regular clock', 'a jitter of 5 % of a period',
+                                      '100.02 Hz with a jitter of 1 % of a period',
+                                      'intervals of 10 ms with a noise of 2 %',
+                                      'a rate that falls by 0.2 % over the recording'])
+    def test_labels_on_the_stamps_of_a_continuous_signal_hold_the_labels_of_its_samples(self, kind, window):
+        # At 100.02 Hz the starts of the windows move through every place between two samples. Stamps whose
+        # intervals have a noise, or whose rate falls, lie more than half a period off the line fitted to them.
+        stamps = self._stamps(kind)
+        rows, samples, labels = self._rows(stamps, stamps, window)
+        values = nmi.Continuous(np.arange(len(stamps), dtype=float)[:, None], timestamps=stamps)
+        assert rows.n_windows_retained == create_dataset(values, values, window_size=window).n_windows_retained
+        assert np.all(labels == samples % 50)
+
+    @pytest.mark.parametrize('late', [0.3, 0.44, 0.46, 0.48, 0.499, 0.52, 0.7])
+    def test_labels_on_a_second_clock_hold_the_labels_of_the_samples_of_a_continuous_signal_on_that_clock(self, late):
+        # The labels and the continuous signal share a clock that lies `late` periods after the clock of X, with a
+        # jitter of 1 % of a period. A start that lies up to 0.55 periods after a sample reads that sample.
+        n = 4000
+        t = np.arange(n) * 0.01
+        stamps = t + late * 0.01 + np.random.default_rng(7).normal(0, 0.0001, n)
+        x = nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=t)
+        labels = create_dataset(x, nmi.Categorical(np.arange(n) % 50, timestamps=stamps, encoding_method='full_trajectory'),
+                                window_size=0.05)
+        values = create_dataset(x, nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=stamps), window_size=0.05)
+        assert np.array_equal(labels.window_times, values.window_times)
+        slots = np.asarray(labels.stream('y').data)[:, 0, :].reshape(len(labels.window_times), -1, 50)
+        held = np.where(slots.sum(2) > 0, slots.argmax(2), -1)
+        assert np.all(held == np.rint(np.asarray(values.stream('y').data)[:, 0, :]).astype(int) % 50)
 
     def test_labels_that_start_three_samples_later_keep_every_window_and_their_own_samples(self):
         # The starts of the windows lie a rounding error after most of the stamps that they stand for.
@@ -260,26 +305,34 @@ class TestTheSlotOfALabel:
         rows, samples, labels = self._rows(t + jitter[0], t + 0.003 + jitter[1], 0.05)
         assert np.all(labels == samples % 50)
 
-    def test_a_sample_midway_between_two_slot_starts_goes_into_the_later_slot(self):
-        from neural_mi.data.grid import slotted_samples
+    def test_a_start_midway_between_two_samples_reads_the_earlier_one_first(self):
         window, slot, sample = slotted_samples(np.array([0.995, 1.005, 1.015]), np.array([1.0]), 2, 0.01)
         assert (window.tolist(), slot.tolist(), sample.tolist()) == ([0, 0], [0, 1], [0, 1])
 
     def test_neither_rounding_nor_the_jitter_of_a_stamp_moves_a_sample_into_another_slot(self):
-        from neural_mi.data.grid import slotted_samples
         first = np.arange(0, 1990, 5)                              # the first sample of each window of 5 slots
         on_slots = 1.0 + np.arange(2000) * 0.01                    # each stamp a rounding error from a slot start
-        # 0.4 periods late with a jitter of 5 % of a period: about one stamp in fifty crosses the middle between two
-        # slot starts, and the clock fitted to the stamps does not.
+        # The stamps lie 0.4 periods late with a jitter of 5 % of a period. About one stamp in fifty lies more than half
+        # a period after the start of its slot. The clock fitted to the stamps does not.
         late = on_slots + 0.004 + np.random.default_rng(0).normal(0, 0.0005, 2000)
         for stamps in (on_slots, late):
             window, slot, sample = slotted_samples(stamps, 1.0 + first * 0.01, 5, 0.01)
             assert len(sample) == 5 * len(first) and np.all(sample == first[window] + slot)
 
-    def test_on_stamps_that_fit_no_clock_the_later_of_two_samples_in_one_slot_stays(self):
-        from neural_mi.data.grid import slotted_samples
-        # The first two stamps lie 2 ms apart on a clock of 10 ms. The line fitted to the four stamps puts both into
-        # the first slot of the first window.
+    def test_on_stamps_that_fit_no_clock_a_window_holds_the_samples_of_a_continuous_window(self):
+        # The first two stamps lie 2 ms apart on a clock of 10 ms. The start of the first window reads the first
+        # sample. Its second slot holds the sample that follows it.
         stamps = np.array([0.999, 1.001, 1.01, 1.02])
         window, slot, sample = slotted_samples(stamps, np.array([1.0, 1.01]), 2, 0.01)
-        assert list(zip(window.tolist(), slot.tolist(), sample.tolist())) == [(0, 0, 1), (0, 1, 2), (1, 0, 2), (1, 1, 3)]
+        assert list(zip(window.tolist(), slot.tolist(), sample.tolist())) == [(0, 0, 0), (0, 1, 1), (1, 0, 2), (1, 1, 3)]
+        first, found = nearest_samples(stamps, np.array([1.0, 1.01]), 0.01, stretches(stamps, 0.01, 1.5))
+        assert found.all() and first.tolist() == [0, 2]
+
+    def test_a_label_after_a_hole_goes_into_the_first_slot_whose_start_reads_it(self):
+        # The samples at 3 s and 4 s are missing. The samples after the hole lie 0.47 periods late. The start of the
+        # slot at 5 s lies 0.47 periods before the sample at 5.47 s. It reads no sample, because a start reads the
+        # first sample of a stretch only from 0.45 periods before it. The start at 6 s lies 0.53 periods after that
+        # sample and reads it, as a continuous window that starts at 6 s does.
+        stamps = np.array([0.0, 1.0, 2.0, 5.47, 6.47, 7.47])
+        window, slot, sample = slotted_samples(stamps, np.array([0.0]), 8, 1.0)
+        assert slot.tolist() == [0, 1, 2, 6, 7] and sample.tolist() == [0, 1, 2, 3, 4]

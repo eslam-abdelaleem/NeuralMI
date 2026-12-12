@@ -8,8 +8,9 @@ written rule of its kind of signal:
 
 - a continuous window starts with the sample nearest to its start, the earlier one within a twentieth of a period
   of the middle, and holds samples that follow each other inside one stretch (W-13, item 3);
-- a categorical window holds in each slot the label whose stamp is nearest to the start of the slot, and the later
-  slot takes a label at a tie (G-31);
+- a categorical window holds the labels of the samples that a continuous window with the same start holds: the
+  label of the sample that its start reads, then the labels of the samples that follow it in its stretch, and after
+  the end of a stretch the labels from the next slot whose start reads a later sample (G-31);
 - a window of binned spikes holds in each bin the number of the spikes inside that bin;
 - a window of spike times holds the time of each spike since its start. A spike on the start is left out on both
   sides, because W-11 covers it.
@@ -22,9 +23,9 @@ the continuous signal beside it, when both have the same time stamps. Part 4 rep
 encoding on a slow label at 30 Hz.
 
 Run it with `python plan/part2/established/rows_of_every_path.py 2>/dev/null`. It takes about a minute. The lines
-below are its output of 10 Dec 2026 on commit f2a49a2. That output used the earlier rule for a categorical window,
-the slot that a stamp falls in. F-32 changed the rule of the script to G-31 on 11 Dec 2026. Its paragraph
-**As executed** in `6_audit_fixes.md` gives the output after the change.
+below are its output of 11 Dec 2026 after F-37, with the rule of a categorical window of the amended G-31. The output
+of 10 Dec 2026 on commit f2a49a2 used the slot that a stamp falls in. The paragraphs **As executed** of F-32 and F-37
+in `6_audit_fixes.md` give the counts of the code in between.
 
 Part 1 | two signals on a clock
 continuous beside continuous | the same stamps | right in 3 of 3 windows
@@ -39,49 +40,49 @@ continuous beside continuous | a sample_rate in place of stamps | right in 3 of 
 continuous beside continuous | stamps that start at 1.7e9 | right in 3 of 3 windows
 continuous beside continuous | both start 3 samples late (stamps from 0.03) | right in 3 of 3 windows
 continuous beside categorical | the same stamps | right in 3 of 3 windows
-continuous beside categorical | the second starts 3 samples later | WRONG in 3 of 3 windows | 1 sample: 1859 of 1997 windows kept, 1746 rows break the rule, 137 windows dropped with their samples present ; 5 samples: 399 of 399 windows kept, 93 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1993 of 1993 windows kept, 1880 rows break the rule, 0 windows dropped with their samples present
+continuous beside categorical | the second starts 3 samples later | right in 3 of 3 windows
 continuous beside categorical | the second is 0.3 periods late | right in 3 of 3 windows
 continuous beside categorical | the second is 0.7 periods late | right in 3 of 3 windows
-continuous beside categorical | the second has half the rate | WRONG in 3 of 3 windows | 1 sample: 1098 of 2000 windows kept, 98 rows break the rule, 0 windows dropped with their samples present ; 5 samples: 400 of 400 windows kept, 95 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 220 rows break the rule, 0 windows dropped with their samples present
-continuous beside categorical | one pause of 30 s in both | WRONG in 3 of 3 windows | 1 sample: 1864 of 5000 windows kept, 0 rows break the rule, 136 windows dropped with their samples present ; 5 samples: 400 of 1000 windows kept, 102 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1992 of 4996 windows kept, 136 rows break the rule, 0 windows dropped with their samples present
-continuous beside categorical | the second misses 50 samples | WRONG in 2 of 3 windows | 5 samples: 391 of 400 windows kept, 65 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1951 of 1996 windows kept, 1 rows break the rule, 0 windows dropped with their samples present
+continuous beside categorical | the second has half the rate | right in 3 of 3 windows
+continuous beside categorical | one pause of 30 s in both | right in 3 of 3 windows
+continuous beside categorical | the second misses 50 samples | right in 3 of 3 windows
 continuous beside categorical | jitter of 5% of a period in both | right in 3 of 3 windows
 continuous beside categorical | a sample_rate in place of stamps | right in 3 of 3 windows
-continuous beside categorical | stamps that start at 1.7e9 | WRONG in 2 of 3 windows | 5 samples: 400 of 400 windows kept, 3 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 11 rows break the rule, 0 windows dropped with their samples present
+continuous beside categorical | stamps that start at 1.7e9 | right in 3 of 3 windows
 continuous beside categorical | both start 3 samples late (stamps from 0.03) | right in 3 of 3 windows
 categorical beside continuous | the same stamps | right in 3 of 3 windows
-categorical beside continuous | the second starts 3 samples later | WRONG in 3 of 3 windows | 1 sample: 1859 of 1997 windows kept, 1746 rows break the rule, 137 windows dropped with their samples present ; 5 samples: 399 of 399 windows kept, 93 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1993 of 1993 windows kept, 1880 rows break the rule, 0 windows dropped with their samples present
+categorical beside continuous | the second starts 3 samples later | right in 3 of 3 windows
 categorical beside continuous | the second is 0.3 periods late | right in 3 of 3 windows
-categorical beside continuous | the second is 0.7 periods late | WRONG in 1 of 3 windows | 5 samples: 399 of 399 windows kept, 101 rows break the rule, 0 windows dropped with their samples present
-categorical beside continuous | the second has half the rate | WRONG in 1 of 3 windows | 5 samples: 400 of 400 windows kept, 66 rows break the rule, 0 windows dropped with their samples present
-categorical beside continuous | one pause of 30 s in both | WRONG in 3 of 3 windows | 1 sample: 1864 of 5000 windows kept, 0 rows break the rule, 136 windows dropped with their samples present ; 5 samples: 400 of 1000 windows kept, 102 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1992 of 4996 windows kept, 136 rows break the rule, 0 windows dropped with their samples present
-categorical beside continuous | the second misses 50 samples | WRONG in 1 of 3 windows | 5 samples: 390 of 400 windows kept, 64 rows break the rule, 0 windows dropped with their samples present
+categorical beside continuous | the second is 0.7 periods late | right in 3 of 3 windows
+categorical beside continuous | the second has half the rate | right in 3 of 3 windows
+categorical beside continuous | one pause of 30 s in both | right in 3 of 3 windows
+categorical beside continuous | the second misses 50 samples | right in 3 of 3 windows
 categorical beside continuous | jitter of 5% of a period in both | right in 3 of 3 windows
 categorical beside continuous | a sample_rate in place of stamps | right in 3 of 3 windows
-categorical beside continuous | stamps that start at 1.7e9 | WRONG in 2 of 3 windows | 5 samples: 400 of 400 windows kept, 3 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 11 rows break the rule, 0 windows dropped with their samples present
+categorical beside continuous | stamps that start at 1.7e9 | right in 3 of 3 windows
 categorical beside continuous | both start 3 samples late (stamps from 0.03) | right in 3 of 3 windows
 categorical beside categorical | the same stamps | right in 3 of 3 windows
-categorical beside categorical | the second starts 3 samples later | WRONG in 3 of 3 windows | 1 sample: 1859 of 1997 windows kept, 3492 rows break the rule, 137 windows dropped with their samples present ; 5 samples: 399 of 399 windows kept, 186 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1993 of 1993 windows kept, 3760 rows break the rule, 0 windows dropped with their samples present
+categorical beside categorical | the second starts 3 samples later | right in 3 of 3 windows
 categorical beside categorical | the second is 0.3 periods late | right in 3 of 3 windows
-categorical beside categorical | the second is 0.7 periods late | WRONG in 1 of 3 windows | 5 samples: 399 of 399 windows kept, 101 rows break the rule, 0 windows dropped with their samples present
-categorical beside categorical | the second has half the rate | WRONG in 3 of 3 windows | 1 sample: 1098 of 2000 windows kept, 98 rows break the rule, 0 windows dropped with their samples present ; 5 samples: 400 of 400 windows kept, 161 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 220 rows break the rule, 0 windows dropped with their samples present
-categorical beside categorical | one pause of 30 s in both | WRONG in 3 of 3 windows | 1 sample: 1864 of 5000 windows kept, 0 rows break the rule, 136 windows dropped with their samples present ; 5 samples: 400 of 1000 windows kept, 204 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 2000 of 4996 windows kept, 272 rows break the rule, 0 windows dropped with their samples present
-categorical beside categorical | the second misses 50 samples | WRONG in 2 of 3 windows | 5 samples: 391 of 400 windows kept, 129 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1951 of 1996 windows kept, 1 rows break the rule, 0 windows dropped with their samples present
-categorical beside categorical | jitter of 5% of a period in both | WRONG in 2 of 3 windows | 5 samples: 400 of 400 windows kept, 3 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 11 rows break the rule, 0 windows dropped with their samples present
+categorical beside categorical | the second is 0.7 periods late | right in 3 of 3 windows
+categorical beside categorical | the second has half the rate | right in 3 of 3 windows
+categorical beside categorical | one pause of 30 s in both | right in 3 of 3 windows
+categorical beside categorical | the second misses 50 samples | right in 3 of 3 windows
+categorical beside categorical | jitter of 5% of a period in both | right in 3 of 3 windows
 categorical beside categorical | a sample_rate in place of stamps | right in 3 of 3 windows
-categorical beside categorical | stamps that start at 1.7e9 | WRONG in 2 of 3 windows | 5 samples: 400 of 400 windows kept, 6 rows break the rule, 0 windows dropped with their samples present ; 5 samples that step by 1: 1996 of 1996 windows kept, 22 rows break the rule, 0 windows dropped with their samples present
+categorical beside categorical | stamps that start at 1.7e9 | right in 3 of 3 windows
 categorical beside categorical | both start 3 samples late (stamps from 0.03) | right in 3 of 3 windows
 Part 2 | spikes beside a signal on a clock
 spikes beside continuous | bins of 0.01 s, the same clock | right in 3 of 3 windows
 continuous beside spikes | bins of 0.01 s, the same clock | right in 3 of 3 windows
 spikes beside continuous | bins of 0.01 s, the second starts 3 samples later | right in 3 of 3 windows
 continuous beside spikes | bins of 0.01 s, the second starts 3 samples later | right in 3 of 3 windows
-spikes beside continuous | bins of 0.01 s, the second is 0.3 periods late | WRONG in 3 of 3 windows | 2 samples: 999 of 999 windows kept, 16 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 1 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 36 rows break the rule, 0 windows dropped with their samples present
-continuous beside spikes | bins of 0.01 s, the second is 0.3 periods late | WRONG in 3 of 3 windows | 2 samples: 999 of 999 windows kept, 16 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 1 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 36 rows break the rule, 0 windows dropped with their samples present
+spikes beside continuous | bins of 0.01 s, the second is 0.3 periods late | right in 3 of 3 windows
+continuous beside spikes | bins of 0.01 s, the second is 0.3 periods late | right in 3 of 3 windows
 spikes beside continuous | bins of 0.02 s | right in 3 of 3 windows
 continuous beside spikes | bins of 0.02 s | right in 3 of 3 windows
-spikes beside continuous | bins of 0.01 s, one spike on the edge of each bin | WRONG in 3 of 3 windows | 2 samples: 1000 of 1000 windows kept, 660 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 143 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 998 of 998 windows kept, 785 rows break the rule, 0 windows dropped with their samples present
-continuous beside spikes | bins of 0.01 s, one spike on the edge of each bin | WRONG in 3 of 3 windows | 2 samples: 1000 of 1000 windows kept, 660 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 143 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 998 of 998 windows kept, 785 rows break the rule, 0 windows dropped with their samples present
+spikes beside continuous | bins of 0.01 s, one spike on the edge of each bin | right in 3 of 3 windows
+continuous beside spikes | bins of 0.01 s, one spike on the edge of each bin | right in 3 of 3 windows
 spikes beside continuous | bins of 0.01 s, one pause of 30 s in both | right in 3 of 3 windows
 continuous beside spikes | bins of 0.01 s, one pause of 30 s in both | right in 3 of 3 windows
 spikes beside continuous | bins of 0.01 s, times that start at 1.7e9 | right in 3 of 3 windows
@@ -92,41 +93,41 @@ spikes beside continuous | spike times without bins, the second is 0.3 periods l
 continuous beside spikes | spike times without bins, the second is 0.3 periods late | right in 3 of 3 windows
 spikes beside categorical | bins of 0.01 s, the same clock | right in 3 of 3 windows
 categorical beside spikes | bins of 0.01 s, the same clock | right in 3 of 3 windows
-spikes beside categorical | bins of 0.01 s, the second starts 3 samples later | WRONG in 2 of 3 windows | 2 samples: 998 of 998 windows kept, 941 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 996 of 996 windows kept, 939 rows break the rule, 0 windows dropped with their samples present
-categorical beside spikes | bins of 0.01 s, the second starts 3 samples later | WRONG in 2 of 3 windows | 2 samples: 998 of 998 windows kept, 941 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 996 of 996 windows kept, 939 rows break the rule, 0 windows dropped with their samples present
-spikes beside categorical | bins of 0.01 s, the second is 0.3 periods late | WRONG in 3 of 3 windows | 2 samples: 999 of 999 windows kept, 16 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 1 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 36 rows break the rule, 0 windows dropped with their samples present
-categorical beside spikes | bins of 0.01 s, the second is 0.3 periods late | WRONG in 3 of 3 windows | 2 samples: 999 of 999 windows kept, 16 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 1 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 36 rows break the rule, 0 windows dropped with their samples present
+spikes beside categorical | bins of 0.01 s, the second starts 3 samples later | right in 3 of 3 windows
+categorical beside spikes | bins of 0.01 s, the second starts 3 samples later | right in 3 of 3 windows
+spikes beside categorical | bins of 0.01 s, the second is 0.3 periods late | right in 3 of 3 windows
+categorical beside spikes | bins of 0.01 s, the second is 0.3 periods late | right in 3 of 3 windows
 spikes beside categorical | bins of 0.02 s | right in 3 of 3 windows
 categorical beside spikes | bins of 0.02 s | right in 3 of 3 windows
-spikes beside categorical | bins of 0.01 s, one spike on the edge of each bin | WRONG in 3 of 3 windows | 2 samples: 1000 of 1000 windows kept, 660 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 143 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 998 of 998 windows kept, 785 rows break the rule, 0 windows dropped with their samples present
-categorical beside spikes | bins of 0.01 s, one spike on the edge of each bin | WRONG in 3 of 3 windows | 2 samples: 1000 of 1000 windows kept, 660 rows break the rule, 0 windows dropped with their samples present ; 6 samples: 333 of 333 windows kept, 143 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 998 of 998 windows kept, 785 rows break the rule, 0 windows dropped with their samples present
-spikes beside categorical | bins of 0.01 s, one pause of 30 s in both | WRONG in 2 of 3 windows | 2 samples: 999 of 2499 windows kept, 68 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 999 of 2497 windows kept, 68 rows break the rule, 0 windows dropped with their samples present
-categorical beside spikes | bins of 0.01 s, one pause of 30 s in both | WRONG in 2 of 3 windows | 2 samples: 999 of 2499 windows kept, 68 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 999 of 2497 windows kept, 68 rows break the rule, 0 windows dropped with their samples present
-spikes beside categorical | bins of 0.01 s, times that start at 1.7e9 | WRONG in 2 of 3 windows | 6 samples: 333 of 333 windows kept, 2 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 5 rows break the rule, 0 windows dropped with their samples present
-categorical beside spikes | bins of 0.01 s, times that start at 1.7e9 | WRONG in 2 of 3 windows | 6 samples: 333 of 333 windows kept, 2 rows break the rule, 0 windows dropped with their samples present ; 6 samples that step by 2: 997 of 997 windows kept, 5 rows break the rule, 0 windows dropped with their samples present
+spikes beside categorical | bins of 0.01 s, one spike on the edge of each bin | right in 3 of 3 windows
+categorical beside spikes | bins of 0.01 s, one spike on the edge of each bin | right in 3 of 3 windows
+spikes beside categorical | bins of 0.01 s, one pause of 30 s in both | right in 3 of 3 windows
+categorical beside spikes | bins of 0.01 s, one pause of 30 s in both | right in 3 of 3 windows
+spikes beside categorical | bins of 0.01 s, times that start at 1.7e9 | right in 3 of 3 windows
+categorical beside spikes | bins of 0.01 s, times that start at 1.7e9 | right in 3 of 3 windows
 spikes beside categorical | spike times without bins, the same clock | right in 3 of 3 windows
 categorical beside spikes | spike times without bins, the same clock | right in 3 of 3 windows
 spikes beside categorical | spike times without bins, the second is 0.3 periods late | right in 3 of 3 windows
 categorical beside spikes | spike times without bins, the second is 0.3 periods late | right in 3 of 3 windows
-Parts 1 and 2 | 240 cases, 164 follow the rule of their kind of signal, 76 do not
+Parts 1 and 2 | 240 cases, 240 follow the rule of their kind of signal, 0 do not
 Part 3 | a categorical signal that shares its time stamps with a continuous signal
 jitter of 0.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
-jitter of 0.1% of a period, a window of 5 samples | 400 of 400 windows kept, 0 rows hold the labels of the samples of X, 292 rows have an empty slot
-jitter of 1.0% of a period, a window of 5 samples | 400 of 400 windows kept, 2 rows hold the labels of the samples of X, 353 rows have an empty slot
-jitter of 5.0% of a period, a window of 5 samples | 400 of 400 windows kept, 1 rows hold the labels of the samples of X, 346 rows have an empty slot
-jitter of 20.0% of a period, a window of 5 samples | 342 of 400 windows kept, 0 rows hold the labels of the samples of X, 262 rows have an empty slot
-jitter of 5.0% of a period, a window of 1 sample | 1664 of 2000 windows kept, 1226 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 0.1% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 1.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 5.0% of a period, a window of 5 samples | 400 of 400 windows kept, 400 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 20.0% of a period, a window of 5 samples | 342 of 400 windows kept, 342 rows hold the labels of the samples of X, 0 rows have an empty slot
+jitter of 5.0% of a period, a window of 1 sample | 2000 of 2000 windows kept, 2000 rows hold the labels of the samples of X, 0 rows have an empty slot
 labels on a second clock that is 0.3 periods late, jitter of 5.0% in both, a window of 5 samples | 399 of 399 windows kept, 399 rows hold the labels of the samples of X, 0 rows have an empty slot
 Part 4 | the default encoding on a slow label at 30 Hz, with the same time stamps for both signals
 jitter of 0.0% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
 jitter of 0.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
 jitter of 0.0% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
-jitter of 0.1% of a period, a window of 15 frames | 600 of 600 windows kept, 3 rows hold another label than most of their frames
-jitter of 0.1% of a period, a window of 3 frames | 3000 of 3000 windows kept, 27 rows hold another label than most of their frames
-jitter of 0.1% of a period, a window of 1 frame | 8113 of 9000 windows kept, 60 rows hold another label than most of their frames
-jitter of 1.0% of a period, a window of 15 frames | 600 of 600 windows kept, 10 rows hold another label than most of their frames
-jitter of 1.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 122 rows hold another label than most of their frames
-jitter of 1.0% of a period, a window of 1 frame | 6799 of 9000 windows kept, 348 rows hold another label than most of their frames
+jitter of 0.1% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.1% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
+jitter of 0.1% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
+jitter of 1.0% of a period, a window of 15 frames | 600 of 600 windows kept, 0 rows hold another label than most of their frames
+jitter of 1.0% of a period, a window of 3 frames | 3000 of 3000 windows kept, 0 rows hold another label than most of their frames
+jitter of 1.0% of a period, a window of 1 frame | 9000 of 9000 windows kept, 0 rows hold another label than most of their frames
 """
 import itertools
 import sys
@@ -177,30 +178,41 @@ class Signal:
         pauses = np.diff(self.stamps) > 1.5 * self.period * (1 + TOL)
         return int(pauses[:index].sum())
 
+    def reads(self, start):
+        """The sample that a window that starts at `start` starts with, or None (W-13, item 3)."""
+        s = self.stamps
+        right = int(np.searchsorted(s, start, side='right'))
+        left = right - 1
+        if left < 0:
+            return 0 if s[0] - start < 0.45 * self.period else None
+        if right >= len(s):
+            return left if start - s[left] <= 0.55 * self.period * (1 + TOL) else None
+        if self.stretch_of(left) != self.stretch_of(right):
+            return left if start - s[left] <= 0.55 * self.period else (right if s[right] - start < 0.45 * self.period else None)
+        share = (start - s[left]) / (s[right] - s[left])
+        return left if share <= 0.55 + TOL else right
+
     def expected(self, start, width, n_slots):
         if self.kind == 'continuous':
-            s = self.stamps
-            right = int(np.searchsorted(s, start, side='right'))
-            left = right - 1
-            if left < 0:
-                first = 0 if s[0] - start < 0.45 * self.period else None
-            elif right >= len(s):
-                first = left if start - s[left] <= 0.55 * self.period * (1 + TOL) else None
-            elif self.stretch_of(left) != self.stretch_of(right):
-                first = left if start - s[left] <= 0.55 * self.period else (right if s[right] - start < 0.45 * self.period else None)
-            else:
-                share = (start - s[left]) / (s[right] - s[left])
-                first = left if share <= 0.55 + TOL else right
-            if first is None or first + n_slots > len(s) or self.stretch_of(first) != self.stretch_of(first + n_slots - 1):
+            first = self.reads(start)
+            if first is None or first + n_slots > len(self.stamps) or self.stretch_of(first) != self.stretch_of(first + n_slots - 1):
                 return None
             return self.number[first:first + n_slots]
         if self.kind == 'categorical':
+            # A run of slots starts with the sample that the start of its first slot reads. The next slots of the run
+            # hold the samples that follow it in its stretch. After the end of a stretch, the next slot whose start
+            # reads a later sample starts a new run (G-31).
             out = np.full(n_slots, -1)
-            for slot in range(n_slots):
-                inside = np.flatnonzero((self.stamps >= start + (slot - 0.5) * self.period - TOL * self.period)
-                                        & (self.stamps < start + (slot + 0.5) * self.period - TOL * self.period))
-                if len(inside):
-                    out[slot] = self.number[inside[-1]] % K
+            last, slot = -1, 0
+            while slot < n_slots:
+                head = self.reads(start + slot * self.period)
+                if head is None or head <= last:
+                    slot += 1
+                    continue
+                sample = head
+                while slot < n_slots and sample < len(self.stamps) and self.stretch_of(sample) == self.stretch_of(head):
+                    out[slot] = self.number[sample] % K
+                    last, slot, sample = sample, slot + 1, sample + 1
             return out if (out >= 0).sum() >= max(1, int(np.ceil(0.2 * n_slots))) else None
         if self.bin_size:
             edges = start + np.arange(n_slots + 1) * self.bin_size - TOL * self.bin_size
@@ -356,9 +368,8 @@ for kind_b, make_b in KINDS.items():
         report(f"{kind_b} beside spikes", label, [(w_label, b, a, window, step) for window, step, w_label in SPIKE_WINDOWS])
 print(f"Parts 1 and 2 | {TOTAL['cases']} cases, {TOTAL['right']} follow the rule of their kind of signal, {TOTAL['cases'] - TOTAL['right']} do not")
 
-# Part 3: the labels of a signal that shares its time stamps with a continuous signal. The rule of a categorical
-# window reads a label by its stamp, so this part counts the rows whose labels are the labels of the samples that the
-# continuous window holds.
+# Part 3: the labels of a signal that shares its time stamps with a continuous signal. This part counts the rows whose
+# labels are the labels of the samples that the continuous window holds.
 print("Part 3 | a categorical signal that shares its time stamps with a continuous signal")
 
 

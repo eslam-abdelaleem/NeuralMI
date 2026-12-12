@@ -176,7 +176,9 @@ def _fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.
 
 def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
                     stretch: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
-    """The sample of a stream that each of ``times`` reads, and whether the time lies on the recording.
+    """The sample of a stream that each of ``times`` reads, and whether the time lies on the recording. A
+    continuous window and a categorical window (:func:`slotted_samples`) both start with the sample that their
+    start reads.
 
     A time between two samples of one stretch reads the sample whose time on the clock of the stretch is
     nearest, the earlier one within a twentieth of a period of the middle. The clock of a stretch is the
@@ -229,36 +231,57 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     return owned
 
 
-def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int,
-                    period: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The sample in each slot of each window, as three arrays ``(window, slot, sample)``, one entry for each slot
-    that a sample fills.
+def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period: float,
+                    stretch: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The sample in each slot of each window of a categorical stream, as three arrays ``(window, slot, sample)``,
+    one entry for each slot that a sample fills.
 
-    A window that starts at ``s`` has ``n_slots`` slots, which start at ``s``, ``s + period`` and so on. A sample
-    goes into the slot whose start is nearest to its time on the clock of its stretch, and into the later slot at a
-    tie, as a sample of a grid in time belongs to the time nearest to it (:func:`owned_samples`). The clock of a
-    stretch is the line fitted to its stamps (:func:`_fitted_clock`), so the jitter of a stamp does not move a sample
-    into another slot. A pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a
-    continuous stream. Distances within a millionth of a period count as equal, so that the rounding of a stamp does
-    not decide. A sample belongs to every window that has such a slot. When two samples fall into one slot, the later
-    one stays. ``stamps`` are in time order. The entries come window by window, and slot by slot within a window.
+    A window that starts at ``s`` has ``n_slots`` slots. Slot k starts at ``s + k * period``. A window holds the
+    samples that a continuous window with the same start holds. Its first slot holds the sample that its start reads
+    (:func:`nearest_samples`). The next slots hold the samples that follow that sample in its stretch. Where the
+    stretch ends inside the window, the next slot whose start reads a later sample holds that sample. The slots after
+    it hold the samples that follow it in its own stretch. A slot without a sample stays empty, so a sample after a
+    hole keeps its place in time. ``stretch`` gives the stretch of each sample (:func:`stretches`). Without
+    it a pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a continuous stream.
+    ``stamps`` are in time order. The entries come window by window, and slot by slot within a window.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
-    clock = _fitted_clock(stamps, stretches(stamps, period, 1.5), period)
-    # The stamps of the candidates reach half a period beyond the slots on either side, more than the jitter that
-    # the clock removes.
-    low = np.searchsorted(stamps, starts - period, side='left')
-    high = np.searchsorted(stamps, starts + n_slots * period, side='left')
-    counts = np.maximum(high - low, 0)
-    window = np.repeat(np.arange(len(starts)), counts)
-    sample = np.repeat(low, counts) + np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-    slot = np.floor((clock[sample] - starts[window]) / period + 0.5 + _PAUSE_TOLERANCE).astype(np.int64)
-    inside = (slot >= 0) & (slot < n_slots)
-    window, slot, sample = window[inside], slot[inside], sample[inside]
-    # The stamps are in order, so the last sample of a slot is the one before the slot changes.
-    last = np.append((window[1:] != window[:-1]) | (slot[1:] != slot[:-1]), True) if len(window) else \
-        np.zeros(0, dtype=bool)
-    return window[last], slot[last], sample[last]
+    none = (np.zeros(0, dtype=np.int64),) * 3
+    if not len(stamps) or not len(starts):
+        return none
+    stretch = stretches(stamps, period, 1.5) if stretch is None else np.asarray(stretch)
+    stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
+    slots = np.arange(n_slots)
+    sample = np.full((len(starts), n_slots), -1, dtype=np.int64)
+    last = np.full(len(starts), -1, dtype=np.int64)                       # the last sample that a window holds so far
+    free = np.zeros(len(starts), dtype=np.int64)                          # its first slot after that sample
+
+    def fill(windows, at, head):
+        """Put ``head`` into the slot ``at`` of each of ``windows`` and the samples that follow it in its stretch
+        into the slots after it."""
+        length = np.minimum(stretch_end[head] - head + 1, n_slots - at)
+        follows = slots[None, :] - at[:, None]
+        sample[windows] = np.where((follows >= 0) & (follows < length[:, None]), head[:, None] + follows,
+                                   sample[windows])
+        last[windows], free[windows] = head + length - 1, at + length
+
+    head, found = nearest_samples(stamps, starts, period, stretch)
+    fill(np.flatnonzero(found), np.zeros(int(found.sum()), dtype=np.int64), head[found])
+    # A window whose start reads no sample, or whose stretch ends inside it, reads the starts of its other slots.
+    windows = np.flatnonzero(free < n_slots)
+    if len(windows):
+        times = starts[windows, None] + slots[None, :] * period
+        read, hit = nearest_samples(stamps, times.ravel(), period, stretch)
+        read, hit = read.reshape(times.shape), hit.reshape(times.shape)
+        open_ = np.ones(len(windows), dtype=bool)
+        while open_.any():
+            fresh = hit & (read > last[windows, None]) & (slots[None, :] >= free[windows, None]) & open_[:, None]
+            open_ &= fresh.any(axis=1)
+            at = fresh.argmax(axis=1)
+            fill(windows[open_], at[open_], read[open_, at[open_]])
+            open_ &= free[windows] < n_slots
+    window, slot = np.nonzero(sample >= 0)
+    return window, slot, sample[window, slot]
 
 
 def stream_period(proc_params, time_vector):
