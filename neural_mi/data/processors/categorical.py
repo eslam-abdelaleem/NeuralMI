@@ -6,7 +6,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import sample_clock, samples_in, slotted_samples
+from neural_mi.data.grid import _LABEL_GAP, sample_clock, samples_in, slotted_samples
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
@@ -138,6 +138,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
                 f"time_vector must be same length as data. "
                 f"Received {len(self.time_vector)} time points and {self.data_orig.shape[0]} data points"
             )
+        self._set_clock(stream, _LABEL_GAP)
         
         # Total one-hot encoded dimensions. How wide encoding_method='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
@@ -182,7 +183,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
         n_windows, n_channels = self.window_manager.n_windows, self.data_orig.shape[1]
         n_slots = self.max_samples_per_window
         window, slot, sample = slotted_samples(self.time_vector, self.window_manager.window_times, n_slots,
-                                               self.period)
+                                               self.period, self._stretch, self.clock)
         counts = np.bincount(window, minlength=n_windows)
         if by_slot:
             place, width = slot, n_slots

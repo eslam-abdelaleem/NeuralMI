@@ -34,7 +34,7 @@ import hashlib
 import numbers
 import warnings
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
@@ -46,8 +46,8 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.places import class_place, refuse
 from neural_mi.data.arrays import float_tensor, placed, storage_device, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (WindowManager, one_grid, refuse_mixed_streams, rows_line_up, sample_clock,
-                                 samples_in, stream_period)
+from neural_mi.data.grid import (_PAUSE_TOLERANCE, WindowManager, one_grid, refuse_mixed_streams, rows_line_up,
+                                 sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
@@ -60,14 +60,19 @@ from neural_mi.messages import logger, signal_name, user_stacklevel
 
 @dataclass(frozen=True)
 class Stream:
-    """One stream of a plan: its data, its clock and its processor with every setting resolved.
+    """One stream of a plan: its data, its time stamps and its processor with every setting resolved.
 
-    A stream without a processor holds rows already built, ``(N, C, W)`` or ``(N, C)``.
+    A stream without a processor holds rows already built, ``(N, C, W)`` or ``(N, C)``. ``clock`` is set for a
+    stream of samples cut from a longer one on the grid in time (:meth:`RowPlan.cut`). It holds the period of the
+    longer stream and the time of each sample on the clock fitted to its stretch in the longer stream
+    (:func:`neural_mi.data.grid.nearest_samples`). The cut reads its samples on that clock, so a window of the cut
+    holds the samples that the same window of the longer stream holds.
     """
     data: Any
     time: Any = None
     processor: Optional[str] = None
     params: Dict[str, Any] = field(default_factory=dict)
+    clock: Optional[Tuple[float, np.ndarray]] = None
 
 
 def select_channels(stream: Stream, indices) -> Stream:
@@ -80,7 +85,7 @@ def select_channels(stream: Stream, indices) -> Stream:
         selected = data[:, list(indices)]
     else:
         selected = data[:, list(indices), ...]
-    return Stream(selected, stream.time, stream.processor, stream.params)
+    return replace(stream, data=selected)
 
 
 # The settings of a stream that are positive numbers, with what the message adds about each.
@@ -565,7 +570,10 @@ class RowPlan:
             kept = getattr(datasets[name], 'linear_reading', lambda: None)()
             if kept is not None:
                 linear[name] = kept
-        return {'windows': windows, 'times': times, 'origin': origin,
+        # The clock that each stream of samples is read on. A chunk of this plan reads its samples on it (cut).
+        clocks = OrderedDict((name, (ds.period, ds.clock)) for name, ds in datasets.items()
+                             if getattr(ds, 'clock', None) is not None)
+        return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks,
                 'spans': {name: float(self.window) for name in datasets},
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
                 'missing': missing, 'created': created,
@@ -621,7 +629,9 @@ class RowPlan:
         """The plan of the rows at indices ``rows``: a chunk of a rigorous ladder. Rows built already
         are taken as indexed. The rows of raw streams form one contiguous stretch, and the streams are
         cut to the stretch those rows and their shifts cover. The chunk is built by the route of this
-        plan, so its rows are these rows."""
+        plan, so its rows are these rows. On the grid in time a stream of samples keeps the clock that
+        this plan reads it on (:class:`Stream`), and a spike stream keeps every spike that its readers
+        count in a window of the chunk (:func:`_cut_in_time`)."""
         rows = np.asarray(rows, dtype=int)
         if self.route == 'rows':
             windows = self.rows()['windows']
@@ -650,15 +660,15 @@ class RowPlan:
                 time = None if s.time is None else np.asarray(s.time)[a:b]
                 streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
             return RowPlan(streams, shift=self.shift, periods=periods)
-        streams = OrderedDict((name, Stream(_cut_in_time(s, start, end, self.window),
-                                            _cut_time(s, start, end, self.window), s.processor, s.params))
+        clocks = self.rows().get('clocks') or {}
+        streams = OrderedDict((name, _cut_in_time(s, start, end, self.window, clocks.get(name)))
                               for name, s in self.streams.items())
         return RowPlan(streams, shift=self.shift, times=times)
 
     def replace(self, name: str, data) -> 'RowPlan':
         """The plan with one stream's data replaced and the grid kept: a permutation trial's moved X."""
         streams = OrderedDict(self.streams)
-        streams[name] = Stream(data, streams[name].time, streams[name].processor, streams[name].params)
+        streams[name] = replace(streams[name], data=data)
         if self.route == 'grid':
             return RowPlan(streams, shift=self.shift, times=self.rows()['times'])
         return RowPlan(streams, shift=self.shift, periods=self._periods, row_geometry=self.row_geometry,
@@ -723,26 +733,24 @@ def _take_rows(data, rows):
     return data[rows]
 
 
-def _cut_in_time(stream: Stream, start: float, end: float, window: Optional[float] = None):
-    """A raw stream's data in ``[start, end)``, in its own time. A sampled stream keeps the samples
-    around it as well (:func:`_samples_around` and :func:`_margin`)."""
-    if stream.processor == 'spike':
-        out = []
-        for neuron in stream.data:
-            neuron = np.asarray(neuron)
-            out.append(neuron[np.searchsorted(neuron, start, side='left'):
-                              np.searchsorted(neuron, end, side='left')])
-        return out
-    a, b = _samples_around(_clock(stream), start, end, _margin(stream, window))
-    return stream.data[a:b]
+def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=None) -> Stream:
+    """The part of a raw stream that the windows between ``start`` and ``end`` read, in its own time.
 
-
-def _cut_time(stream: Stream, start: float, end: float, window: Optional[float] = None):
+    A spike stream keeps its spikes in ``[start, end)`` and the spikes up to a millionth of a window before
+    ``start``. Its readers count a spike that close to the start of a window in that window
+    (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). A stream of samples keeps its samples in
+    ``[start, end)`` and the samples around them (:func:`_samples_around` and :func:`_margin`). ``clock`` is the
+    clock that the plan reads the stream on (:class:`Stream`). The part keeps the times of its own samples on that
+    clock."""
     if stream.processor == 'spike':
-        return stream.time
-    time = _clock(stream)
-    a, b = _samples_around(time, start, end, _margin(stream, window))
-    return time[a:b]
+        first = start - _PAUSE_TOLERANCE * window
+        neurons = [np.asarray(neuron) for neuron in stream.data]
+        return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
+                                            np.searchsorted(neuron, end, side='left')] for neuron in neurons])
+    stamps = _stamps(stream)
+    a, b = _samples_around(stamps, start, end, _margin(stream, window))
+    return replace(stream, data=stream.data[a:b], time=stamps[a:b],
+                   clock=None if clock is None else (clock[0], np.asarray(clock[1])[a:b]))
 
 
 def _margin(stream: Stream, window: Optional[float] = None) -> int:
@@ -978,7 +986,7 @@ def report_dropped(rows, threshold: Optional[float] = None, unit: str = 'windows
         logger.info(f"{drop_message(retention, drops, unit, over_time)}")
 
 
-def _clock(stream: Stream) -> np.ndarray:
+def _stamps(stream: Stream) -> np.ndarray:
     """A regular stream's time vector, as its processor reads it."""
     return sample_clock(len(stream.data), stream.time, stream.params.get('sample_rate'))[0]
 

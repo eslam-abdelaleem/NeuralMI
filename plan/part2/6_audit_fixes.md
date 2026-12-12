@@ -1587,6 +1587,8 @@ The audit did not measure what the three cases do to a rigorous estimate. Case 1
 
 **Done when.** Part 1 of `established/spikes_on_edges_after_the_fix.py` and part 3 of `established/labels_beside_their_samples.py` show 0 chunks in every line.
 
+**As executed.** Both faults reproduced before the change. Part 1 of `established/spikes_on_edges_after_the_fix.py` printed its recorded lines, 40 of 40 and 15 of 15 chunks. After F-37, part 3 of `established/labels_beside_their_samples.py` showed other rows in 35 of 113 chunks for labels and for a continuous signal 0.44 periods late with a window of one sample. Every other line of part 3 showed 0 chunks. `_cut_in_time` keeps the spikes up to a millionth of a window before the first start. That is the tolerance of a window of spike times. It covers the millionth of a bin of a binned window, because a bin is no longer than its window. A chunk reads its samples on the clock of the whole plan in four parts. The whole plan records the period and the fitted clock of each stream of samples in its rows (`rows()['clocks']`). `cut` gives each stream of a chunk the part of that clock that belongs to its samples, in the new field `clock` of `Stream`. The two datasets of samples take the period and the clock from it (`_SampledStream._set_clock`). `nearest_samples`, `owned_samples` and `slotted_samples` take the clock as an argument. A chunk of a chunk takes the part of the clock of its parent. The engine cuts a plan in that way when a call keeps fewer rows than the plan holds (`equalize_rows`), before the ladder cuts its chunks. A part of a longer stream gives no warning about its first interval. Its first interval is no edge of the recording. The part uses the period of the longer stream. `_cut_in_time` and `_cut_time` of `data/plan.py` became one function that returns the stream of the chunk. `_clock` of the same module became `_stamps`, because `clock` now names the fitted clock. After the change every line of part 1 and of part 3 shows 0 chunks. Part 2 of the spike script prints what it printed before (F-23, item 10). Every other line of the label script prints what it printed after F-37. Two more tests check a chunk of a plan cut before and the moved rows of a chunk. On the code before the step they found other rows in 22 of 74 chunks and in 29 of 113 chunks. Ten of the twenty new tests fail on the code before the step. No case of the snapshot cuts a plan on the grid in time, so the snapshot does not change.
+
 ---
 
 ## Index of steps
@@ -1651,4 +1653,4 @@ No step waits for the owner. F-36 is optional.
 
 **After the review of the batch `bugs`**
 - [x] F-37 A categorical window reads the samples that a continuous window reads (before F-24 and F-35)
-- [ ] F-38 A chunk reads the rows of the whole plan
+- [x] F-38 A chunk reads the rows of the whole plan

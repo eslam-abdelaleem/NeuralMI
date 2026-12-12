@@ -3,9 +3,11 @@
 sampled on a regular clock."""
 from abc import ABC, abstractmethod
 
+import numpy as np
 from torch.utils.data import Dataset
 
 from neural_mi.data.arrays import storage_device
+from neural_mi.data.grid import _fitted_clock, stretches
 from neural_mi.devices import get_device
 
 
@@ -92,6 +94,17 @@ class _SampledStream:
     (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from
     the same samples. A hole inside the stretch drops a window of a continuous stream, and
     min_coverage_fraction judges it for a categorical stream."""
+
+    def _set_clock(self, stream, gap_factor: float) -> None:
+        """Set the stretch of each sample (:func:`neural_mi.data.grid.stretches`, with holes longer than
+        ``gap_factor`` periods) and the time of each sample on the clock fitted to its stretch. A part of a
+        longer stream (``stream.clock``, :class:`neural_mi.data.plan.Stream`) takes the period and the clock of
+        the longer stream, so its windows hold the samples that the same windows of the longer stream hold."""
+        if stream.clock is not None:
+            self.period = float(stream.clock[0])
+        self._stretch = stretches(self.time_vector, self.period, gap_factor)
+        self.clock = (np.asarray(stream.clock[1], dtype=float) if stream.clock is not None
+                      else _fitted_clock(self.time_vector, self._stretch, self.period))
 
     def get_temporal_extent(self):
         """From the first sample to the end of the last one's period, where a window that starts on the

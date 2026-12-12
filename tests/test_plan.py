@@ -466,3 +466,63 @@ class TestAChunkContainsTheRowsOfItsParent:
             moved, moved_whole = rows['shifter'].windows_at(largest), whole['shifter'].windows_at(largest)
             for name, built in moved.items():
                 np.testing.assert_allclose(built.numpy(), moved_whole[name][lo:hi].numpy(), atol=1e-6)
+
+    @staticmethod
+    def _chunks_hold_the_rows_of_the_whole(plan, name, size, every):
+        """Every chunk of ``size`` rows, one every ``every`` rows, holds the rows of the whole plan."""
+        whole = plan.rows()['windows'][name].numpy()
+        for lo in range(0, len(whole) - size, every):
+            np.testing.assert_array_equal(plan.cut(np.arange(lo, lo + size)).rows()['windows'][name].numpy(),
+                                          whole[lo:lo + size])
+
+    @pytest.mark.parametrize('binned', [True, False])
+    @pytest.mark.parametrize('window', [0.02, 0.05])
+    def test_a_chunk_keeps_a_spike_a_rounding_error_before_its_first_window(self, binned, window):
+        # One spike lies one float number before the start of every window. It lies on the start up to rounding, so
+        # the window that starts there counts it. Another spike lies 4 ms after every sample of the clock.
+        t = np.arange(3000) * 0.01
+        clock = nmi.Continuous(np.arange(3000, dtype=float)[:, None], timestamps=t)
+        spikes = (lambda times: nmi.Spikes([times], bin_size=0.01)) if binned else (lambda times: nmi.Spikes([times]))
+        starts = np.asarray(nmi.data.create_dataset(spikes(t + 0.004), clock, window_size=window).plan.rows()['times'])
+        times = np.sort(np.concatenate([np.nextafter(starts[1:], -np.inf), t + 0.004]))
+        self._chunks_hold_the_rows_of_the_whole(nmi.data.create_dataset(spikes(times), clock, window_size=window).plan,
+                                                'x', 50, 37)
+
+    @staticmethod
+    def _late(kind, late, window, n=6000):
+        """The plan of X beside a second signal ``late`` periods after it. Both clocks jitter by 5 % of a period. At
+        0.44 periods late a start lies just over 0.55 periods after the sample before it. A start that far from that
+        sample stops reading it. A line fitted to the stamps of a chunk differs from the line of the whole recording,
+        so it would move some starts across."""
+        t = np.arange(n) * 0.01
+        rng = np.random.default_rng(2)
+        x_stamps, y_stamps = t + rng.normal(0, 0.0005, n), t + late * 0.01 + rng.normal(0, 0.0005, n)
+        x = nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=x_stamps)
+        # Seven labels, so that every chunk holds every label and has the width of the whole plan.
+        y = (nmi.Categorical(np.arange(n) % 7, timestamps=y_stamps, encoding_method='full_trajectory')
+             if kind == 'labels' else nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=y_stamps))
+        return nmi.data.create_dataset(x, y, window_size=window).plan
+
+    @pytest.mark.parametrize('window', [0.01, 0.05])
+    @pytest.mark.parametrize('late', [0.3, 0.44, 0.48])
+    @pytest.mark.parametrize('kind', ['labels', 'continuous'])
+    def test_a_chunk_reads_its_samples_on_the_clock_of_the_whole_plan(self, kind, late, window):
+        self._chunks_hold_the_rows_of_the_whole(self._late(kind, late, window), 'y', 40, 53)
+
+    @pytest.mark.parametrize('kind', ['labels', 'continuous'])
+    def test_a_chunk_of_a_plan_cut_before_reads_its_samples_on_the_clock_of_the_whole_plan(self, kind):
+        # A call that keeps fewer rows than its plan holds (equalize_rows) cuts the plan before the ladder cuts it.
+        plan = self._late(kind, 0.44, 0.01)
+        whole, first = plan.rows()['windows']['y'].numpy(), plan.cut(np.arange(4000))
+        for lo in range(0, 3900, 53):
+            np.testing.assert_array_equal(first.cut(np.arange(lo, lo + 40)).rows()['windows']['y'].numpy(),
+                                          whole[lo:lo + 40])
+
+    @pytest.mark.parametrize('kind', ['labels', 'continuous'])
+    def test_the_moved_rows_of_a_chunk_are_the_moved_rows_of_the_whole_plan(self, kind):
+        moving = RowPlan(self._late(kind, 0.44, 0.01).streams, shift=True)
+        for offset in (0.0, 0.004):
+            moved = moving.rows()['shifter'].windows_at(offset)['y'].numpy()
+            for lo in range(0, len(moved) - 40, 53):
+                chunk = moving.cut(np.arange(lo, lo + 40)).rows()['shifter'].windows_at(offset)['y'].numpy()
+                np.testing.assert_array_equal(chunk, moved[lo:lo + 40])

@@ -6,8 +6,7 @@ import warnings
 import numpy as np
 import torch
 
-from neural_mi.data.grid import (_PAUSE_TOLERANCE, _fitted_clock, nearest_samples, owned_samples, sample_clock,
-                                 samples_in, stretches)
+from neural_mi.data.grid import _PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock, samples_in, stretches
 from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
 from neural_mi.messages import user_stacklevel
 
@@ -149,7 +148,9 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.warn_period_deviation_above = warn_period_deviation_above
         self.gap_factor, self.warn_bridged_fraction_above = settings['gap_factor'], settings['warn_bridged_fraction_above']
         diffs = np.diff(self.time_vector)
-        if len(diffs) > 1:
+        # A part of a longer stream reads the period of the longer stream, so its first interval is no edge of the
+        # recording.
+        if len(diffs) > 1 and stream.clock is None:
             median = float(np.median(diffs))
             first_two = float(diffs[0])
             if not np.isclose(first_two, median, rtol=warn_period_deviation_above):
@@ -169,7 +170,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self.interpolation_method = settings['interpolation_method']
         check_interpolation(self.interpolation_method, self.gap_factor)
         self._kind = interpolation_kind(self.interpolation_method)
-        self._stretch = stretches(self.time_vector, self.period, self.gap_factor)
+        self._set_clock(stream, self.gap_factor)
         pauses = np.diff(self.time_vector) / self.period
         holes = pauses[pauses > self.gap_factor + _PAUSE_TOLERANCE]
         self.common_hole = self.longest_pause = None
@@ -177,8 +178,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             lengths, counts = np.unique(np.round(holes), return_counts=True)
             self.common_hole, self.longest_pause = float(lengths[np.argmax(counts)]), float(pauses.max())
         if self.interpolation_method == 'sinc' and len(self.time_vector) > 1:
-            off = float(np.max(np.abs(self.time_vector - _fitted_clock(self.time_vector, self._stretch,
-                                                                         self.period)))) / self.period
+            off = float(np.max(np.abs(self.time_vector - self.clock))) / self.period
             if off > 0.1:
                 warnings.warn(
                     f"interpolation_method='sinc' reads a stream whose time stamps lie up to {off:.2g} periods off a "
@@ -229,7 +229,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             self._move_with_kind(starts)
             return
         n, size = self.max_samples_per_window, len(self.time_vector)
-        first, found = nearest_samples(self.time_vector, starts, self.period, self._stretch)
+        first, found = nearest_samples(self.time_vector, starts, self.period, self._stretch, self.clock)
         last = first + n - 1
         inside = found & (first >= 0) & (last < size)
         first_at = np.clip(first, 0, size - 1)
@@ -243,7 +243,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         if getattr(self.window_manager, 'keep_every_window', False):
             # A window whose first sample belongs to another window lies between the samples of a stream that is
             # slower than the grid (unowned). Such a window lies in no hole.
-            owned = owned_samples(self.time_vector, starts, self.period, self._stretch, first_at, found)
+            owned = owned_samples(self.time_vector, starts, self.period, self._stretch, first_at, found, self.clock)
             self.unowned = valid & ~owned
             valid &= owned
             data[~valid] = np.nan

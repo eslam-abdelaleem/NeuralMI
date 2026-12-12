@@ -141,6 +141,10 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
 # so that the rounding of a stamp does not decide.
 _PAUSE_TOLERANCE = 1e-6
 
+# A categorical stream has no gap_factor. A pause longer than this many periods, the default gap_factor of a
+# continuous stream, ends a stretch of its labels.
+_LABEL_GAP = 1.5
+
 
 def stretches(stamps: np.ndarray, period: float, gap_factor: float) -> np.ndarray:
     """The stretch of each sample of a stream: a number that rises by one after every hole. A hole is a pause
@@ -174,8 +178,8 @@ def _fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.
     return first[stretch] + (mean_t[stretch] + slope[stretch] * dk)
 
 
-def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
-                    stretch: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
+def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: Optional[np.ndarray] = None,
+                    clock: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray]:
     """The sample of a stream that each of ``times`` reads, and whether the time lies on the recording. A
     continuous window and a categorical window (:func:`slotted_samples`) both start with the sample that their
     start reads.
@@ -183,7 +187,8 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
     A time between two samples of one stretch reads the sample whose time on the clock of the stretch is
     nearest, the earlier one within a twentieth of a period of the middle. The clock of a stretch is the
     least-squares line of its stamps against their slots (``stretch`` gives the stretch of each sample,
-    :func:`stretches`, and :func:`_fitted_clock` the line). A stream half a period off the times therefore keeps
+    :func:`stretches`, and :func:`_fitted_clock` the line). ``clock`` gives the time of each sample on that line
+    when it is known already, as for a part of a longer stream. A stream half a period off the times therefore keeps
     one alignment, also when its stamps jitter, and the reading of a part of the times does not depend on where
     the part starts. The ends of a stretch follow the same rule. A time after the last sample of a stretch reads
     it up to 0.55 periods after it, and a time before the first sample reads it from 0.45 periods before it. A
@@ -196,7 +201,7 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
     right = left + 1
     left_at, right_at = np.clip(left, 0, last), np.clip(right, 0, last)
     within = (left >= 0) & (right <= last) & (stretch[left_at] == stretch[right_at])
-    clock = _fitted_clock(stamps, stretch, period)
+    clock = _fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
     span = np.where(within, clock[right_at] - clock[left_at], 1.0)
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
     after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + _PAUSE_TOLERANCE) * period)
@@ -206,9 +211,10 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float,
 
 
 def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch: np.ndarray,
-                  first: np.ndarray, found: np.ndarray) -> np.ndarray:
+                  first: np.ndarray, found: np.ndarray, clock: Optional[np.ndarray] = None) -> np.ndarray:
     """Whether each of ``times`` owns the sample ``first`` that it reads (:func:`nearest_samples`, whose
-    ``found`` says which times lie on the recording).
+    ``found`` says which times lie on the recording). ``clock`` is the clock of the stretches, as for
+    :func:`nearest_samples`.
 
     A sample belongs to one time only, the time nearest to it on the clock of its stretch. A sample midway
     between two times belongs to the later one, as a time midway between two samples reads the earlier one.
@@ -221,7 +227,8 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     owned = np.zeros(len(times), dtype=bool)
     if not len(candidates):
         return owned
-    clock = _fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period)
+    clock = (_fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period) if clock is None
+             else np.asarray(clock, dtype=float))
     sample = first[candidates]
     distance = np.round(np.abs(times[candidates] - clock[sample]) / (1e-6 * period))
     order = np.lexsort((-candidates, distance, sample))
@@ -232,7 +239,8 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
 
 
 def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period: float,
-                    stretch: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+                    stretch: Optional[np.ndarray] = None,
+                    clock: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The sample in each slot of each window of a categorical stream, as three arrays ``(window, slot, sample)``,
     one entry for each slot that a sample fills.
 
@@ -241,15 +249,17 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     (:func:`nearest_samples`). The next slots hold the samples that follow that sample in its stretch. Where the
     stretch ends inside the window, the next slot whose start reads a later sample holds that sample. The slots after
     it hold the samples that follow it in its own stretch. A slot without a sample stays empty, so a sample after a
-    hole keeps its place in time. ``stretch`` gives the stretch of each sample (:func:`stretches`). Without
-    it a pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a continuous stream.
-    ``stamps`` are in time order. The entries come window by window, and slot by slot within a window.
+    hole keeps its place in time. ``stretch`` gives the stretch of each sample (:func:`stretches`). Without it a
+    pause longer than 1.5 periods starts a new stretch, as at the default ``gap_factor`` of a continuous stream.
+    ``clock`` is the clock of the stretches, as for :func:`nearest_samples`. ``stamps`` are in time order. The
+    entries come window by window, and slot by slot within a window.
     """
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     none = (np.zeros(0, dtype=np.int64),) * 3
     if not len(stamps) or not len(starts):
         return none
-    stretch = stretches(stamps, period, 1.5) if stretch is None else np.asarray(stretch)
+    stretch = stretches(stamps, period, _LABEL_GAP) if stretch is None else np.asarray(stretch)
+    clock = _fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
     slots = np.arange(n_slots)
     sample = np.full((len(starts), n_slots), -1, dtype=np.int64)
@@ -265,13 +275,13 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
                                    sample[windows])
         last[windows], free[windows] = head + length - 1, at + length
 
-    head, found = nearest_samples(stamps, starts, period, stretch)
+    head, found = nearest_samples(stamps, starts, period, stretch, clock)
     fill(np.flatnonzero(found), np.zeros(int(found.sum()), dtype=np.int64), head[found])
     # A window whose start reads no sample, or whose stretch ends inside it, reads the starts of its other slots.
     windows = np.flatnonzero(free < n_slots)
     if len(windows):
         times = starts[windows, None] + slots[None, :] * period
-        read, hit = nearest_samples(stamps, times.ravel(), period, stretch)
+        read, hit = nearest_samples(stamps, times.ravel(), period, stretch, clock)
         read, hit = read.reshape(times.shape), hit.reshape(times.shape)
         open_ = np.ones(len(windows), dtype=bool)
         while open_.any():
