@@ -578,3 +578,12 @@ The audit checked the batch `release` on 11 Dec 2026. The owner then asked for t
 5. F-33 (`2e8dd83`). A spike within a millionth of a bin before an edge counts in the bin and the window that start there.
 
 At the end of the batch the whole suite passes (3214 passed, 2 skipped). The documentation site builds without a warning. `rows_of_every_path.py` gives 240 of 240 cases that follow their rule. At `f2a49a2` it gave 164. The commits are local. The audit reads them in this folder.
+
+### 11 Dec 2026: the fixes of the audit, batch `bugs`, second round
+
+The audit checked the batch `bugs` on 11 Dec 2026. Its probes found two faults that no step named. The audit also amended ruling G-31. The owner decided that the steps F-37 and F-38 run now, before `streams`. The commit `460bf88` holds the files of the audit unchanged. Each step reproduced before the change. Each is one commit. The paragraph **As executed** of each step says where it went another way than its text.
+
+1. F-37 (`b6cd0a9`). A categorical window holds the labels of the samples that a continuous window with the same start holds. `slotted_samples` calls `nearest_samples`, so one function says which sample a start reads for both kinds of signal. The implementing session agreed with the amended ruling. Its first form was a rule of the audit. The amended form reads a label as the owner's decision W-13, item 3, reads a continuous sample.
+2. F-38 (`8b52f02`). A chunk keeps the spikes that its readers count in its first window. A stream of samples of a chunk carries the period and the fitted clock of the whole stream (`Stream.clock`). A chunk of a chunk and the moved rows of a chunk read the same clock.
+
+At the end of the round the whole suite passes (3252 passed, 2 skipped). The documentation site builds without a warning. Every line of part 1 of `labels_beside_their_samples.py` shows "next 0". Every line of its part 2 shows 799 of 799 rows. Its part 3 and part 1 of `spikes_on_edges_after_the_fix.py` show 0 chunks in every line. `rows_of_every_path.py` gives 240 of 240 cases with the rule of the amended G-31. The commits are local. The audit reads them in this folder.
