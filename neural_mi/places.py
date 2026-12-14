@@ -64,8 +64,8 @@ WINDOW_KEYS = ('window_size', 'step_size', 'step_fraction')
 
 
 # The settings of the schema that are arguments of every function of a call. A grid does not vary them, and the rule
-# on names answers each as it answers n_workers. random_seed is the setting of the argument seed.
-_ARGUMENTS_OF_THE_CALL = ('verbose', 'show_progress', 'device', 'warn_networks_above', 'random_seed')
+# on names answers each as it answers n_workers.
+_ARGUMENTS_OF_THE_CALL = ('verbose', 'show_progress', 'device', 'warn_networks_above', 'seed')
 
 
 def grid_keys(function: str) -> Tuple[str, ...]:

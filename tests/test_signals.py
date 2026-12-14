@@ -155,7 +155,7 @@ class TestAFunctionOverTime:
     def _assert_rows_of_one_step(monkeypatch, source, target, step):
         read = _rows_read(monkeypatch, lambda: nmi.transfer_entropy(source=source, target=target, history_window=2,
                                                                     **FAST))
-        windows = create_dataset(source, target, window_size=step, validate_windows=False)
+        windows = create_dataset(source, target, window_size=step, keep_every_window=True)
         assert read['x'].shape == windows.x_data.shape and read['y'].shape == windows.y_data.shape
         assert torch.equal(read['x'], windows.x_data)
         assert torch.allclose(read['y'], windows.y_data, equal_nan=True)

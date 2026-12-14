@@ -46,9 +46,9 @@ class PreparedRows:
     ``plan.build()`` gives the dataset that the ``Trainer`` trains on.
     """
 
-    def __init__(self, plan: RowPlan, device=None, data_device='cpu'):
+    def __init__(self, plan: RowPlan, device=None, dataset_device=None):
         rows = plan.rows()
-        target = storage_device(device, data_device)
+        target = storage_device(device, dataset_device)
         self.plan = plan
         self._streams = OrderedDict((name, Stream(placed(window, target), None, None, {}))
                                     for name, window in rows['windows'].items())
@@ -93,7 +93,7 @@ class PreparedRows:
 
 @groups_repeats
 def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction=None,
-                   device=None, data_device='cpu', validate_windows=True) -> 'PreparedRows':
+                   device=None, dataset_device=None, keep_every_window=False) -> 'PreparedRows':
     """Build the rows of one, two or any number of signals on the row plan that an estimate trains on.
 
     The function takes the signals and the window as an estimate takes them. A signal is a record of its kind
@@ -126,12 +126,13 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
         The signals, or a mapping from a name to a signal in place of ``x``.
     window_size, step_size, step_fraction : number, optional
         The window of the call, as for :func:`neural_mi.mi`.
-    validate_windows : bool, optional
-        Keep only the windows every signal is valid on. ``False`` keeps every window of the grid, so that the grid
-        stays evenly spaced, as the quantities defined by time offsets need. A window of a continuous signal without
-        a sample of its own is then NaN, and ``plan.rows()['missing']`` marks it.
-    device, data_device
-        ``data_device='auto'`` stores the rows on the compute device ``device``. The default keeps them on the CPU.
+    keep_every_window : bool, optional
+        ``True`` keeps every window of the grid, so that the grid stays evenly spaced, as the quantities defined by
+        time offsets need. A window of a continuous signal without a sample of its own is then NaN, and
+        ``plan.rows()['missing']`` marks it. The default keeps only the windows that every signal is valid on.
+    device, dataset_device
+        ``dataset_device='auto'`` stores the rows on the compute device ``device``. The default keeps them on the
+        CPU.
 
     Returns
     -------
@@ -143,7 +144,7 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
                                             ('step_fraction', step_fraction)) if value is not None}
     check_window(window, place=lambda key: f"create_dataset({key}=...)")
     check_device("create_dataset(device=...)", device)
-    check_device("create_dataset(data_device=...)", data_device, ('auto',))
+    check_device("create_dataset(dataset_device=...)", dataset_device, ('auto',))
     if isinstance(x, Mapping):
         if y is not None:
             raise ValueError("create_dataset received a mapping of signals and a second signal `y`. Put every signal "
@@ -170,13 +171,14 @@ def create_dataset(x, y=None, *, window_size=None, step_size=None, step_fraction
         raise window_without_signal()
     # The rows of a call with the default of every group. A windowed estimate moves its windows by default. The
     # grid of a quantity over time keeps every window and moves none.
-    return _prepared_rows(entries, validate_windows=validate_windows, device=device, data_device=data_device,
+    return _prepared_rows(entries, keep_every_window=keep_every_window, device=device,
+                          dataset_device=dataset_device,
                           where=lambda name: (f"nmi.{type(signals[name]).__name__}() of {name!r}"
                                               if hasattr(signals[name], 'kind') else f"the window of {name!r}"),
-                          shift=validate_windows and bool(default_of('use_random_window_offset')))
+                          shift=not keep_every_window and bool(default_of('use_random_window_offset')))
 
 
-def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='cpu', where=None,
+def _prepared_rows(entries, *, keep_every_window=False, device=None, dataset_device=None, where=None,
                    shift: bool = False) -> 'PreparedRows':
     """The rows of the streams ``entries``, each ``(data, clock, processor, settings)``, on one row plan: what
     create_dataset does once it has read the signals. The rows of a quantity over time are built the same way
@@ -189,8 +191,8 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
     streams = (OrderedDict(entries) if records
                else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
     refuse_values_that_are_not_finite(streams)
-    plan = RowPlan(streams, shift=shift, keep_every_window=not validate_windows)
-    prepared = PreparedRows(plan, device=device, data_device=data_device)
+    plan = RowPlan(streams, shift=shift, keep_every_window=keep_every_window)
+    prepared = PreparedRows(plan, device=device, dataset_device=dataset_device)
     report_dropped(plan.rows())
     warn_spikes_at_window_start(plan)
     warn_spikes_beyond_the_cap(plan)

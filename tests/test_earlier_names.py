@@ -59,6 +59,7 @@ EARLIER = {
     'top_se': 'band_within_se', 'track_spectral_history': 'track_embedding_spectrum',
     'train_subset_size': 'train_eval_rows', 'use_amp': 'use_mixed_precision', 'w_time': 'timestamps',
     'x_time': 'timestamps', 'y_time': 'timestamps', 'zero_start': 'use_zero_start',
+    'random_seed': 'seed', 'data_device': 'dataset_device', 'validate_windows': 'keep_every_window',
 }
 # The functions, the arguments and the keys that went, with what stands in their place.
 EARLIER.update({

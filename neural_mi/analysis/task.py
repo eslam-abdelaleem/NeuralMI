@@ -96,7 +96,7 @@ def _reported(settings: Dict[str, Any]) -> Dict[str, Any]:
 
 def _seeds(task: Task):
     """The seed of the task's network and the seed of its repeat."""
-    seed = setting(task.settings, 'random_seed')
+    seed = setting(task.settings, 'seed')
     return network_seed(seed, task.repeat_id, task.role), repeat_seed(seed, task.repeat_id)
 
 
@@ -182,7 +182,7 @@ def _dataset(task: Task, device):
     once they are all trained (quantity.combine_terms).
     """
     settings = task.settings
-    dataset = task.rows.dataset(data_device=setting(settings, 'dataset_device'), device=device)
+    dataset = task.rows.dataset(dataset_device=setting(settings, 'dataset_device'), device=device)
     if task.rows.plan.geometry() is not None:
         record_rows(settings, task.rows.plan.geometry())
     return dataset, row_identity(dataset, settings)

@@ -174,7 +174,7 @@ def run_precision_analysis(
     noise = corruption_method == 'noise'
     # The noise comes from the call's seed (neural_mi/seeds.py), not from
     # whatever state the baseline's training left behind.
-    noise_seed = network_seed(setting(settings, 'random_seed'), settings.get('repeat_id', 0), 'corruption')
+    noise_seed = network_seed(setting(settings, 'seed'), settings.get('repeat_id', 0), 'corruption')
     draws = torch.Generator().manual_seed(noise_seed) if noise_seed is not None else None
 
     with torch.no_grad():

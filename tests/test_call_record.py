@@ -47,7 +47,7 @@ def test_shared_configs_route_to_engine(capture_engine):
     assert settings['split_gap_fraction'] == 0.0
     assert settings['estimator'] == 'smile'
     assert settings['units'] == 'nats'
-    assert call.seed == 7 and settings['random_seed'] == 7
+    assert call.seed == 7 and settings['seed'] == 7
     assert call.n_workers == 3
     assert call.analysis == 'estimate'
 

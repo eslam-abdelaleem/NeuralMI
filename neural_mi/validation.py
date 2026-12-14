@@ -961,7 +961,7 @@ def check_values(*, settings: Optional[Dict[str, Any]] = None, grid: Optional[Di
         if name in ARGUMENTS:
             check_value(f"{name}=...", ARGUMENTS[name], value)
         else:
-            _check_setting('random_seed' if name == 'seed' else name, value, f"{name}=...", trains=trains)
+            _check_setting(name, value, f"{name}=...", trains=trains)
     check_window(window)
     for value in (lag if isinstance(lag, (list, tuple, range, np.ndarray)) else [lag]):
         if value is not None:

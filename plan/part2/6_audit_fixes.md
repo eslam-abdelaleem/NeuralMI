@@ -1613,6 +1613,10 @@ The lines of `established/audit_reproductions.py` that start with F-26 show the 
 
 **Done when.** `grep -rn "random_seed\|data_device\|validate_windows" neural_mi tests reference` prints nothing.
 
+**As executed.** The three pairs of names reproduced on `855cd49`. The line of F-27 of `established/audit_reproductions.py` showed the argument `seed` beside the key `random_seed` of `result.settings`. Each setting takes the name that the field **Done when** keeps: `seed` (item 1), `dataset_device` (item 2) and `keep_every_window` (item 3). `names.md` keeps `seed` as well. The entry of the schema, the record of a result, the line of the log, the check of the value and every reader of the seed say `seed`. The check of the arguments of a call reads the entry of the argument by its own name (`validation.check_values`). A grid over `seed` stops as before, because `seed` is an argument of every function (`places._ARGUMENTS_OF_THE_CALL`). A grid over `random_seed` stops with the message of a name that no place has. `create_dataset`, `PreparedRows`, `RowPlan.build`, `TermRows.dataset` and `devices.storage_device` take `dataset_device`, the name of the setting of `nmi.Training`. `create_dataset` takes `keep_every_window=False` where it took `validate_windows=True`, because `RowPlan` has that name. No renamed setting keeps an alias (decision 3 of `CLAUDE.md`). A parameter with the name of a setting of the schema defaults to `None` (`tests/test_schema_defaults.py`). The parameters `dataset_device` of six functions and `seed` of the four functions of the estimators `'ksg'` and `'gaussian'` therefore default to `None`. `devices.storage_device` read `None` as the CPU already. The estimator `'ksg'` reads a seed of `None` as the seed 0 of its noise, so a direct call without a seed reads the noise that it read before. The estimator `'gaussian'` reads no seed. The search of **Done when** prints nothing.
+
+The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 20 failures, all of F-48. In `established/audit_reproductions.py` the line of F-27 shows the key `seed` of `result.settings`. The other lines of the six scripts print what they printed before, apart from a temporary path and the tag that the unpacked old code cannot see. The snapshot does not change. The tests followed the names in 8 files. `tests/test_earlier_names.py` lists the three earlier names, so no page, docstring, message or notebook can name them again. It fails on the code before the step, because the pages, the docstrings and the messages named `random_seed` there. `python -m pytest -m "not slow"` gives 3590 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-28 More settings that a call accepts and does not read
@@ -2515,7 +2519,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-24 The lag follows the time settings of its call (after F-32 and F-37)
 - [x] F-25 A count of samples and a duration follow one rule each
 - [x] F-26 The call says which rows it leaves out
-- [ ] F-27 Three more settings have two names
+- [x] F-27 Three more settings have two names
 - [ ] F-28 More settings that a call accepts and does not read
 - [ ] F-29 More messages that say what is not so
 - [ ] F-30 What the implementing session decided alone

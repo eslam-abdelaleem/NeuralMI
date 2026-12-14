@@ -11,10 +11,11 @@ inside the estimate.
 
 Distances use the max norm. Before the search every column is scaled to unit
 variance and given tie-breaking noise of ``NOISE`` standard deviations, drawn
-from a seeded generator so a seeded call is reproducible. With
-``gaussianize=True`` each column is then mapped through its ranks to a standard
-normal (Holmes and Nemenman, 2019): the information is unchanged, and KSG's
-bias falls on skewed and heavy-tailed data.
+from a seeded generator so a seeded call is reproducible. A call without a
+seed draws the noise from the seed 0. With ``gaussianize=True`` each column is
+then mapped through its ranks to a standard normal (Holmes and Nemenman, 2019):
+the information is unchanged, and KSG's bias falls on skewed and heavy-tailed
+data.
 
 KSG assumes continuous values. On values that tie, such as a spike window's
 empty slots or a count, the noise breaks each variable's ties in an order of its
@@ -47,6 +48,8 @@ from neural_mi.places import check_value
 from neural_mi.transforms import Copula, Standardize
 
 NOISE = 1e-8              # tie-breaking noise, in standard deviations of each column
+# The seed of the tie-breaking noise of a call that gives none, so that every such call reads the same noise.
+_NOISE_SEED = 0
 KD_TREE_MAX_DIM = 20      # in a worker, above this many dimensions comparing every pair is as fast as k-d trees
 _CHUNK = 256              # rows compared with every row at once on the brute-force path
 
@@ -205,7 +208,7 @@ def _check_options(function: str, **options) -> None:
 
 
 def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
-           exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = 0,
+           exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = None,
            warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
     """KSG estimate of ``I(X; Y)`` in nats, one row per observation.
 
@@ -216,7 +219,7 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
     """
     _check_options('ksg_mi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                    warn_tied_fraction_above=warn_tied_fraction_above)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y))
     _check_rows(len(x), n_neighbors, w)
     x, y = prepare(x, gaussianize, rng, 'X', warn_tied_fraction_above), prepare(y, gaussianize, rng, 'Y', warn_tied_fraction_above)
@@ -226,7 +229,7 @@ def ksg_mi(x, y, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool
 
 
 def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: bool = default_of('gaussianize'),
-            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = 0,
+            exclusion_window: Union[int, str] = default_of('exclusion_window'), seed: Optional[int] = None,
             warn_tied_fraction_above: float = default_of('warn_tied_fraction_above')) -> float:
     """Frenzel-Pompe estimate of ``I(X; Y | Z)`` in nats, one row per observation.
 
@@ -236,7 +239,7 @@ def ksg_cmi(x, y, z, n_neighbors: int = default_of('n_neighbors'), gaussianize: 
     """
     _check_options('ksg_cmi', n_neighbors=n_neighbors, gaussianize=gaussianize, exclusion_window=exclusion_window,
                    warn_tied_fraction_above=warn_tied_fraction_above)
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(_NOISE_SEED if seed is None else seed)
     w = _resolve_exclude(exclusion_window, (x, y, z))
     _check_rows(len(x), n_neighbors, w)
     x, y, z = (prepare(a, gaussianize, rng, name, warn_tied_fraction_above) for a, name in ((x, 'X'), (y, 'Y'), (z, 'Z')))

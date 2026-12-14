@@ -847,11 +847,11 @@ class RowPlan:
     # What a task does with it
     # ------------------------------------------------------------------
 
-    def build(self, roles: Roles = PAIR, data_device: str = 'cpu', device=None):
+    def build(self, roles: Roles = PAIR, dataset_device: Optional[str] = None, device=None):
         """The dataset a term trains on: its roles' rows at offset 0, with a shifter attached when the
         plan shifts. Rows built at every step keep one in every ``phases``, with the shifter that moves
         the phase. The dataset carries the rows' identity and retention. The rows lie on the device that
-        :func:`neural_mi.devices.storage_device` gives for ``data_device`` and the compute device ``device``."""
+        :func:`neural_mi.devices.storage_device` gives for ``dataset_device`` and the compute device ``device``."""
         needed = [*roles.x, roles.y]
         if any(name not in self.streams for name in needed):
             raise ValueError(f"The rows of a training read the signals "
@@ -866,7 +866,7 @@ class RowPlan:
             x, y = shifter.windows_at(0)
         elif rows['shifter'] is not None:
             shifter = RoleShifter(rows['shifter'], roles)
-        stored = storage_device(device, data_device)
+        stored = storage_device(device, dataset_device)
         return RowsDataset(placed(x, stored), placed(y, stored), shifter=shifter, identity=self.identity(),
                            retention=rows['retention'])
 
@@ -1086,8 +1086,8 @@ class TermRows:
     plan: RowPlan
     roles: Roles = PAIR
 
-    def dataset(self, data_device: str = 'cpu', device=None):
-        return self.plan.build(self.roles, data_device, device)
+    def dataset(self, dataset_device: Optional[str] = None, device=None):
+        return self.plan.build(self.roles, dataset_device, device)
 
 
 # ---------------------------------------------------------------------------

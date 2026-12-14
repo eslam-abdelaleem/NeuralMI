@@ -97,7 +97,7 @@ NOT_SWEPT = {'input_dim_x', 'input_dim_y', 'n_channels_x', 'n_channels_y', 'cust
              'custom_encoder', 'custom_encoder_y', 'train_indices', 'test_indices', 'lag',
              'verbose', 'show_progress', 'device', 'save_best_model_path', 'use_pretrained_weights',
              'use_pretrained_weights_y',
-             'random_seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
+             'seed', 'units', 'warn_chunk_rows_below', 'warn_rows_below', 'warn_networks_above',
              'warn_retained_window_fraction_below',
              *CHECK_SETTINGS, *NONPARAMETRIC_OPTIONS}
 

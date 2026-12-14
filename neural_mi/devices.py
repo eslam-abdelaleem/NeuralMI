@@ -59,14 +59,14 @@ def accelerator() -> Optional[str]:
     return None
 
 
-def storage_device(device=None, data_device='cpu') -> torch.device:
+def storage_device(device=None, dataset_device=None) -> torch.device:
     """The device that holds the rows of a dataset: the compute device ``device`` with
-    ``data_device='auto'``, the CPU by default, or ``data_device`` itself."""
-    if data_device == 'auto':
+    ``dataset_device='auto'``, the CPU by default (``None``), or ``dataset_device`` itself."""
+    if dataset_device == 'auto':
         return get_device(device)
-    if data_device is None or str(data_device) == 'cpu':
+    if dataset_device is None or str(dataset_device) == 'cpu':
         return torch.device('cpu')
-    return torch.device(str(data_device))
+    return torch.device(str(dataset_device))
 
 
 def synchronize(device: torch.device) -> None:

@@ -141,7 +141,7 @@ _SETTINGS_DOC = """    preprocessing, model, training, evaluation, split, estima
     warn_networks_above : int, default=100
         The call warns when it trains more networks than this, the runs of a permutation test included.
     seed : int, optional
-        The random seed. Without one, the call draws a seed and records it in ``Results.settings['random_seed']``.
+        The random seed. Without one, the call draws a seed and records it in ``Results.settings['seed']``.
     device : str, optional
         The compute device, ``'cpu'``, ``'cuda'`` or ``'mps'``. None detects it.
     verbose : bool, optional

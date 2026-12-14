@@ -350,16 +350,16 @@ def test_static_x_with_windowed_y_raises_clear_error():
 class TestDatasetDevice:
     """Verify the dataset_device parameter correctly controls tensor placement."""
 
-    @pytest.mark.parametrize('data_device', ['cpu', 'auto'])
-    def test_the_dataset_of_a_task_stores_its_rows_on_the_data_device(self, data_device):
+    @pytest.mark.parametrize('dataset_device', ['cpu', 'auto'])
+    def test_the_dataset_of_a_task_stores_its_rows_on_the_dataset_device(self, dataset_device):
         """A task builds its dataset from the plan on the CPU by default, and on the compute device with
-        data_device='auto'."""
+        dataset_device='auto'."""
         from collections import OrderedDict
         from neural_mi.data.plan import RowPlan, Stream
         from neural_mi.devices import get_device
         plan = RowPlan(OrderedDict(x=Stream(np.random.randn(50, 4)), y=Stream(np.random.randn(50, 4))))
-        dataset = plan.build(data_device=data_device)
-        expected = get_device().type if data_device == 'auto' else 'cpu'
+        dataset = plan.build(dataset_device=dataset_device)
+        expected = get_device().type if dataset_device == 'auto' else 'cpu'
         assert dataset.x_data.device.type == expected and dataset.y_data.device.type == expected
 
     def test_create_dataset_cpu_default(self):
@@ -371,20 +371,20 @@ class TestDatasetDevice:
         assert dataset.y_data.device.type == 'cpu'
 
     def test_create_dataset_explicit_cpu(self):
-        """Explicit data_device='cpu' in create_dataset keeps data on CPU."""
+        """Explicit dataset_device='cpu' in create_dataset keeps data on CPU."""
         x = np.random.randn(60, 3)
         y = np.random.randn(60, 3)
-        dataset = create_dataset(x, y, data_device='cpu')
+        dataset = create_dataset(x, y, dataset_device='cpu')
         assert dataset.x_data.device.type == 'cpu'
         assert dataset.y_data.device.type == 'cpu'
 
     def test_create_dataset_auto(self):
-        """data_device='auto' in create_dataset uses the compute device."""
+        """dataset_device='auto' in create_dataset uses the compute device."""
         from neural_mi.devices import get_device
         compute_dev = get_device()
         x = np.random.randn(60, 3)
         y = np.random.randn(60, 3)
-        dataset = create_dataset(x, y, data_device='auto')
+        dataset = create_dataset(x, y, dataset_device='auto')
         assert dataset.x_data.device.type == compute_dev.type
         assert dataset.y_data.device.type == compute_dev.type
 

@@ -143,7 +143,7 @@ class TestThroughRun:
                                  estimator=nmi.Estimator('ksg'), seed=0, **QUIET)
         past = lambda v: np.stack([v[k - j - 1:len(v) - j - 1, 0] for j in range(k)], 1)
         # KSG breaks its ties from the network's seed (neural_mi/seeds.py).
-        direct = ksg_cmi(past(s['x']), s['y'][k:], past(s['y']), seed=network_seed(r.settings['random_seed'])) / LN2
+        direct = ksg_cmi(past(s['x']), s['y'][k:], past(s['y']), seed=network_seed(r.settings['seed'])) / LN2
         assert r.estimate == pytest.approx(direct, abs=1e-12)
         exact = g.exact([('x', -j) for j in range(1, k + 1)], [('y', 0)], [('y', -j) for j in range(1, k + 1)])
         assert r.estimate == pytest.approx(exact, abs=0.03)

@@ -114,7 +114,7 @@ def _get_or_create_shared_split(analysis_params: Dict[str, Any], n_samples: int,
     The split follows the rule of the trainer (:func:`neural_mi.training.split.split_rows`), with the
     ``shifter`` of rows that move each epoch, and draws from the call's seed (neural_mi/seeds.py).
     """
-    rng = np.random.RandomState(network_seed(setting(analysis_params, 'random_seed'), 0, 'held-out rows'))
+    rng = np.random.RandomState(network_seed(setting(analysis_params, 'seed'), 0, 'held-out rows'))
     return split_rows(n_samples, analysis_params, rows=row_geometry(analysis_params), shifter=shifter, rng=rng)
 
 
@@ -240,7 +240,7 @@ def _data_halves(x_data: torch.Tensor, params: Dict[str, Any], channel_split_met
         if n_channels < 2:
             raise ValueError(f"{by} needs at least 2 channels. {signal_name('x')} has {_described(x_data)}.")
         half = n_channels // 2
-        orders = (_distinct_orders(n_channels, n_channel_splits, setting(params, 'random_seed'), splits_chosen)
+        orders = (_distinct_orders(n_channels, n_channel_splits, setting(params, 'seed'), splits_chosen)
                   if channel_split_method == 'random' else [np.arange(n_channels)])
         out = []
         for order in orders:

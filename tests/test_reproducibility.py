@@ -1,5 +1,5 @@
 # tests/test_reproducibility.py
-"""Tests that random_seed reproduces results across separate calls, at any n_workers, as the docstring of
+"""Tests that seed reproduces results across separate calls, at any n_workers, as the docstring of
 ``engine.run`` says.
 
 Found via a broad correctness audit: the grid handling of a sweep (now estimate.grid_tasks)
@@ -7,7 +7,7 @@ and the tasks of the gamma ladder (now analysis/ladder.py) built each task's rep
 with a fresh `str(uuid.uuid4())` prefix on every call. task.py then derived
 the per-task training seed by hashing that repeat_id -- so the effective seed
 differed on every call regardless of an explicit
-random_seed, even with n_workers=1. Every task now seeds itself from the
+seed, even with n_workers=1. Every task now seeds itself from the
 call's seed, its repeat and its role (neural_mi/seeds.py), never from the
 display-only repeat_id. tests/test_seeds.py checks the rule itself.
 """
@@ -40,7 +40,7 @@ class TestEstimateModeReproducibility:
         assert run_once() == run_once() == run_once()
 
     def test_different_seeds_need_not_reproduce(self):
-        """The fixture exercises real randomness, so a random_seed that is
+        """The fixture exercises real randomness, so a seed that is
                 ignored entirely cannot pass the test above vacuously.
         """
         x, y = _make_data()

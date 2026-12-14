@@ -578,7 +578,7 @@ class _Chunker:
         in_time = raw or plan.geometry() is not None or rows_in_time(params)
         self.contiguous = in_time if chunk_method is None else chunk_method == 'blocked'
         self.mode = 'blocked' if self.contiguous else 'random'
-        self.seed = setting(params, 'random_seed')
+        self.seed = setting(params, 'seed')
         self.reorder(params.get('repeat_id', 0))
 
     def reorder(self, repeat_id: Any = 0) -> None:

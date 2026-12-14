@@ -83,7 +83,7 @@ def test_repeats_differ_and_pair_term_by_term(rows):
 def test_unseeded_call_records_a_seed_that_reproduces_it():
     x, y, w = _data()
     first = nmi.transfer_entropy(source=x, target=y, history_window=2, **_FAST)
-    seed = first.settings['random_seed']
+    seed = first.settings['seed']
     assert isinstance(seed, int)
     again = nmi.transfer_entropy(source=x, target=y, history_window=2, seed=seed, **_FAST)
     for column in ('mi_both_pasts_target_future_mean', 'mi_target_past_target_future_mean'):

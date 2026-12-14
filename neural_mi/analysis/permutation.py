@@ -275,7 +275,7 @@ def permutation_nulls(produce: Callable[..., Dict[str, Any]], analysis: str, pla
     # Each trial moves X by draws from a seed of its own (neural_mi/seeds.py). Its
     # networks keep the seeds the observed call's networks had, so a trial
     # differs from the observed call only in the moved X.
-    seeds = [network_seed(settings.get('random_seed'), 0, f"permutation{trial}")
+    seeds = [network_seed(settings.get('seed'), 0, f"permutation{trial}")
              for trial in range(n_permutations)]
     # A null trial's networks are never saved: they would overwrite the
     # observed networks' files with networks trained on moved data.

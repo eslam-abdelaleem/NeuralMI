@@ -183,7 +183,7 @@ BASE_PARAMS_SCHEMA = {
     # A lag of a grid (lag=[...] or sweep_grid={'lag': [...]}): samples, or seconds for a signal with a clock.
     'lag': {'type': (int, float)},
     # Reproducibility, used by engine.run and by the tasks
-    'random_seed': {'type': (int, type(None)), 'min': 0, 'max': 2 ** 32 - 1, 'default': None},
+    'seed': {'type': (int, type(None)), 'min': 0, 'max': 2 ** 32 - 1, 'default': None},
 
     # Conservative epoch selection:
     # 1.0 (default) → use the epoch where smoothed test MI is maximised.
@@ -285,7 +285,7 @@ BASE_PARAMS_SCHEMA = {
 }
 
 # The arguments of every call that no group, step or record holds, with their entries. The signature of each public
-# function gives their defaults (neural_mi/quantities.py). The schema holds the others: seed is random_seed there.
+# function gives their defaults (neural_mi/quantities.py). The schema holds the others, such as seed.
 ARGUMENTS = {
     'n_workers': {'type': int, 'min': 1},
     'n_repeats': {'type': int, 'min': 1},

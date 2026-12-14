@@ -503,7 +503,7 @@ def grid_rows(specs):
         reads beyond a window, in the grid's unit (``RowPlan.reach``).
     """
     specs = OrderedDict((n, s) for n, s in specs.items() if s.data is not None)
-    built = prepared_rows(specs, validate_windows=False)
+    built = prepared_rows(specs, keep_every_window=True)
     rows = OrderedDict((name, built.stream(name).data) for name in built.stream_names)
     plan_rows = built.plan.rows()
     marks, created = plan_rows.get('missing') or {}, plan_rows.get('created') or {}

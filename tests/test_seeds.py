@@ -142,7 +142,7 @@ def test_ksg_draws_its_tie_breaking_from_each_repeat(monkeypatch):
 
 def test_the_ladder_deals_its_rows_by_repeat_whatever_else_drew_first():
     rows = np.zeros((60, 1), dtype=np.float32)
-    chunker = _Chunker(plan_of(rows, rows), {'random_seed': 3}, chunk_method='random')
+    chunker = _Chunker(plan_of(rows, rows), {'seed': 3}, chunk_method='random')
     first = chunker.order.copy()
     np.random.seed(0)
     np.random.permutation(10)
@@ -156,7 +156,7 @@ def test_dimensionality_splits_its_channels_by_split_whatever_else_drew_first():
     x = torch.randn(50, 8)
 
     def orders():
-        halves = _data_halves(x, {'random_seed': 3}, 'random', 3)
+        halves = _data_halves(x, {'seed': 3}, 'random', 3)
         return [a[0].tolist() for a, _, _ in halves]
 
     np.random.seed(0)

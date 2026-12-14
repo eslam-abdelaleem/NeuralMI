@@ -638,7 +638,7 @@ def run(
         ``n_workers`` agree to within float rounding. On some platforms a worker
         process rounds the last digits of its arithmetic differently from the
         calling process. Without a seed one is drawn and
-        recorded in ``Results.settings['random_seed']``: the terms of a difference
+        recorded in ``Results.settings['seed']``: the terms of a difference
         quantity share their split and evaluation rows through it.
     verbose : bool, optional
         True shows the library's informational log lines for this call. False hides them and
@@ -821,7 +821,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     grid = {key: [read_as(entry_of(key)[0], value) for value in values] for key, values in grid.items()} if grid else grid
     window = {key: plain(value.tolist() if isinstance(value, np.ndarray) else value)
               for key, value in (window or {}).items()}
-    lag, seed, equalize_rows = plain(lag), read_as(entry_of('random_seed')[0], seed), plain(equalize_rows)
+    lag, seed, equalize_rows = plain(lag), read_as(entry_of('seed')[0], seed), plain(equalize_rows)
     n_workers, n_repeats = read_as(ARGUMENTS['n_workers'], n_workers), read_as(ARGUMENTS['n_repeats'], n_repeats)
     warn_networks_above = read_as(entry_of('warn_networks_above')[0], warn_networks_above)
     verbose, show_progress = plain(verbose), plain(show_progress)
@@ -872,7 +872,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     # (np.random.seed) still reproduces its calls.
     if seed is None:
         seed = int(np.random.randint(2 ** 31))
-        logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['random_seed'].")
+        logger.info(f"No seed was given: using seed={seed}, recorded in Results.settings['seed'].")
     # The settings of the permutation test, resolved, or None without a test.
     tested = resolved_settings(PERMUTATION_SETTINGS, {key: read_as(PERMUTATION_SETTINGS.get(key), value) for key, value
                                                       in permutation.settings().items()}) \
@@ -936,7 +936,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     set_by_caller = frozenset(settings) | frozenset(own) | frozenset(fit) | frozenset(grid or {})
     # The tasks read the run's own settings from the settings, and every stream from the plan of its rows.
     for key, value in (('verbose', verbose), ('show_progress', show_progress), ('device', device),
-                       ('random_seed', seed)):
+                       ('seed', seed)):
         if value is not None:
             settings[key] = value
     # A directory becomes one file stem, named after the function of the call. Only a call whose estimator trains
@@ -1220,7 +1220,7 @@ def _params_of(call: Call) -> Dict[str, Any]:
               **settings,
               **call.window,
               'sweep_grid': call.grid or None,
-              'random_seed': call.seed,
+              'seed': call.seed,
               'n_workers': call.n_workers,
               'n_repeats': len(call.grid.get('repeat_id') or [0]),
               'equalize_rows': call.equalize_rows,

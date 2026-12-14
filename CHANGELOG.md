@@ -65,6 +65,13 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: three settings have one name each (F-27)
+
+- The seed is `seed` everywhere: the argument of every function, the entry of the schema, the record of a result (`result.settings['seed']`), the line of the log and the docstrings. `random_seed` is gone.
+- The device that holds the rows of a dataset is `dataset_device` everywhere: `nmi.Training(dataset_device=...)`, `create_dataset(dataset_device=...)`, `RowPlan.build`, `TermRows.dataset` and `devices.storage_device`. `data_device` is gone.
+- The switch that keeps every window of the grid is `keep_every_window` everywhere. `create_dataset(keep_every_window=True)` keeps every window, where `create_dataset(validate_windows=False)` did. `validate_windows` is gone.
+- No renamed setting keeps an alias. No number changes.
+
 ### Changed: a value written twice is a configuration of its own (F-26, item 8)
 
 - A key of the grid, a list of lags, a list of windows and a list of `history_window` that hold one value twice run it twice, as two configurations with a `config_id` each. The call warns and names the value. Before, two equal values of a key of the grid merged into one configuration with two repeats, and two equal lags, windows or values of `history_window` gave two rows with one `config_id`.
