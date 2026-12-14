@@ -111,10 +111,21 @@ def test_a_network_without_held_out_rows_fails_with_the_reason(max_epochs, stop)
     assert 'The split holds out 0 rows, fewer than the 2 that a held-out MI needs.' in failed[0]
 
 
-def test_rows_that_are_not_finite_are_the_reason_of_a_failed_network():
+def test_rows_that_are_not_finite_stop_the_call_with_the_reason():
+    """A signal with values that are not finite is refused before any work, with the count and the channels."""
     rng = np.random.default_rng(0)
     x = rng.normal(size=(300, 2))
     x[::3] = np.nan
+    with pytest.raises(ValueError, match="`x` holds 200 values that are NaN or infinite, in channels \\[0, 1\\]"):
+        nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)
+
+
+def test_values_too_large_for_the_rows_are_the_reason_of_a_failed_network():
+    """A value of 1e300 is finite, so the call takes it. The rows hold numbers of 32 bits, where the value is
+    infinite, so the network fails, and the message names the rows as the reason."""
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(300, 2))
+    x[::3] = 1e300
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always')
         nmi.mi(x, rng.normal(size=(300, 2)), training=Training(max_epochs=3), seed=0, show_progress=False)

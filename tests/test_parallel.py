@@ -78,3 +78,18 @@ def test_a_worker_knows_that_it_is_one_and_uses_its_share_of_the_cores():
     assert not parallel.in_worker()
     assert parallel.process_threads() == parallel.threads_per_worker(1)
 
+
+def test_a_pool_leaves_the_start_method_and_the_temporary_folder_of_the_process():
+    """A pool opens its own spawn context. It sets no start method for the process and no TMPDIR. The pool opens in
+    a fresh process, so that no earlier pool of the tests can hide such a change."""
+    import subprocess
+    import sys
+    code = ("import multiprocessing, os\n"
+            "from neural_mi.parallel import worker_pool\n"
+            "before = (multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR'))\n"
+            "if __name__ == '__main__':\n"
+            "    with worker_pool(1) as pool:\n"
+            "        assert pool.map(abs, [-1]) == [1]\n"
+            "    print((multiprocessing.get_start_method(allow_none=True), os.environ.get('TMPDIR')) == before)\n")
+    done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True, timeout=120)
+    assert done.stdout.strip().splitlines()[-1] == 'True', done.stdout + done.stderr

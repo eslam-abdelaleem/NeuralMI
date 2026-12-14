@@ -253,3 +253,20 @@ class TestTheMatrixHoldsTheValuesOfTheDataframe:
         assert (result.repeats['estimate'] == 0).any()
         for entry, value in self._entries(result) + self._entries(result, reverse=True):
             assert entry == pytest.approx(value, abs=1e-12)
+
+
+def test_the_cell_of_a_reverse_direction_shows_the_error_of_its_fit():
+    """A rigorous transfer entropy in both directions has the half-width of the fit of each direction, and the
+    matrix writes each under its cell."""
+    import matplotlib
+    matplotlib.use('Agg')
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(1500, 2))
+    x[1:, 1] += 0.8 * x[:-1, 0]
+    result = nmi.transfer_entropy(x, history_window=2, pairwise=True, both_directions=True,
+                                  rigorous=nmi.Rigorous(n_chunks=[1, 2, 3]), estimator=nmi.Estimator('ksg'),
+                                  show_progress=False, seed=0)
+    assert np.isfinite(result.dataframe['estimate_reverse_error']).all()
+    ax = result.plot(show=False)
+    ax = ax[0] if isinstance(ax, (list, tuple)) else ax
+    assert sum('±' in text.get_text() for text in ax.texts) == 2

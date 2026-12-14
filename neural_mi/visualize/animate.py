@@ -18,6 +18,7 @@ Typical usage::
 A result of several networks, such as one of ``dimensionality()``, picks its network with ``config_id``,
 ``repeat_id`` and the values of its axis.
 """
+import inspect
 import warnings
 from typing import Optional, Union, Dict, List
 
@@ -27,6 +28,7 @@ import matplotlib.animation as manim
 
 from neural_mi.defaults import setting
 from neural_mi.messages import logger, user_stacklevel
+from neural_mi.places import listed_as
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +136,7 @@ def animate_training(
     """
     # The result names the axes that pick a network in its view. It refuses any other name
     # (Results._one_network).
-    details = result._one_network(config_id, repeat_id, what="animate()", **axis)
+    details = result._one_network(config_id, repeat_id, what="animate()", takes=_ARGUMENTS, **axis)
 
     # ---- collect history arrays ----
     test_history = list(details.get('test_mi_history', []))
@@ -145,10 +147,8 @@ def animate_training(
 
     n_frames = len(test_history)
     if n_frames == 0:
-        raise ValueError(
-            "This network holds no 'test_mi_history' and has nothing to "
-            "animate. The history is recorded for every trained network."
-        )
+        entry = result.details.get(result._one_config(config_id, "animate()"), {})
+        raise ValueError(_no_curve(entry.get('trainings')))
 
     # ---- resolve panels ----
     if panels is None:
@@ -400,6 +400,27 @@ def animate_training(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _no_curve(trainings) -> str:
+    """Why a result has no one training curve to animate. ``trainings`` is the table of the networks of its
+    configuration, or None. A quantity of several terms and the rigorous correction combine several networks, each
+    with its own curve in that table. An estimator such as KSG trains no network."""
+    if trainings is not None and len(trainings) > 1:
+        terms = list(dict.fromkeys(trainings['term'])) if 'term' in trainings else []
+        what = (f"the networks of {len(terms)} terms, {listed_as(terms)}" if len(terms) > 1 else
+                f"{len(trainings)} networks, one for each chunk of the rigorous correction" if 'chunk_id' in trainings
+                else f"{len(trainings)} networks")
+        return (f"This result combines {what}. Each network has its own training curve, in the column "
+                f"test_mi_history of result.details[config_id]['trainings']. animate() draws the training of one "
+                f"network, so it has no curve to draw for this result.")
+    return ("This result holds no training curve, so animate() has nothing to draw. A call records the curve of each "
+            "network that it trains.")
+
+
+# The named arguments of animate_training() besides the result. A keyword that is none of them and no key of the
+# axis of the result is refused (Results._one_network).
+_ARGUMENTS = tuple(name for name in inspect.signature(animate_training).parameters if name not in ('result', 'axis'))
 
 def _auto_panels(details: dict) -> List[str]:
     """Infer which panels to include from result.details keys."""

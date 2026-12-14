@@ -357,3 +357,43 @@ def test_plot_embeddings_without_color_raises_no_colormap_warning(dim):
         warnings.filterwarnings('error', message="No data for colormapping")
         plot_embeddings(z, method='pca', dim=dim, show=False)
     plt.close('all')
+
+
+def test_a_path_that_cannot_be_written_is_refused_before_any_training(simple_data, tmp_path, monkeypatch):
+    from neural_mi.training.trainer import Trainer
+    x, y = simple_data
+    blocker = tmp_path / 'a_file'
+    blocker.write_text('')
+    monkeypatch.setattr(Trainer, 'train', lambda *args, **kwargs: pytest.fail('the call trained a network'))
+    with pytest.raises(ValueError, match="is a file and not a folder"):
+        nmi.mi(x, y, output=Output(save_best_model_path=str(blocker / 'net.pt')), show_progress=False)
+
+
+def test_rows_of_another_form_are_refused_with_the_form_of_the_training(simple_data, tmp_path):
+    """extract_embeddings() cuts no window. Rows of another form than the rows of the training stop the call with
+    the form of both."""
+    x, y = simple_data
+    path = str(tmp_path / 'net.pt')
+    nmi.mi(x, y, window_size=3, training=Training(max_epochs=1), model=Model(hidden_dim=8, embedding_dim=4),
+           output=Output(save_best_model_path=path), show_progress=False, seed=0)
+    with pytest.raises(ValueError, match="It was trained on rows of X with 5 channels of 3 values"):
+        nmi.extract_embeddings(path, x, y)
+
+
+def test_a_network_of_a_joint_term_names_the_two_parts_of_its_rows(tmp_path):
+    """The X of the joint term of a conditional MI is a tuple of two parts. A tuple of another length, or one
+    array, is refused with the form of the rows of the training."""
+    rng = np.random.default_rng(0)
+    x, y, w = rng.normal(size=(400, 3)), rng.normal(size=(400, 2)), rng.normal(size=(400, 2))
+    nmi.conditional_mi(x, y, given=w, window_size=4, training=Training(max_epochs=1),
+                       model=Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                       output=Output(save_best_model_path=str(tmp_path / 'cmi.pt')), show_progress=False, seed=0)
+    joint = str(tmp_path / 'cmi_term-mi_xw_y.pt')
+    rows_x, rows_w, rows_y = torch.randn(10, 3, 4), torch.randn(10, 2, 4), torch.randn(10, 2, 4)
+    form = "rows of X as a tuple of two parts, one of 3 channels of 4 values and one of 2 channels of 4 values"
+    with pytest.raises(ValueError, match=form + r"\. `x` is a tuple of 3 parts"):
+        nmi.extract_embeddings(joint, (rows_x, rows_w, rows_w), rows_y)
+    with pytest.raises(ValueError, match=form + r"\. `x` is one array"):
+        nmi.extract_embeddings(joint, rows_x, rows_y)
+    zx, _ = nmi.extract_embeddings(joint, (rows_x, rows_w), rows_y)
+    assert zx.shape == (10, 4)

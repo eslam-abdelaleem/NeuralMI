@@ -455,3 +455,25 @@ def test_every_tau_scores_the_rows_behind_the_reported_estimate():
                                   show_progress=False, seed=0, evaluation=nmi.Evaluation(max_eval_rows=100))
     baseline = result.details[0]['baseline_mi']
     assert result.dataframe['estimate_mean'].to_numpy() == pytest.approx([baseline] * 3, rel=1e-12)
+
+
+def test_the_configurations_are_one_list_of_the_runner(monkeypatch):
+    """The configurations of a grid are one list of run_tasks, so a call with workers runs them in a pool. The
+    spy runs the list in this process and records what the call asked for."""
+    seen = []
+    real = precision_module.run_tasks
+
+    def spy(tasks, worker=None, **kwargs):
+        tasks = list(tasks)
+        seen.append((len(tasks), worker is not None, kwargs.get('n_workers')))
+        return real(tasks, worker, **{**kwargs, 'n_workers': 1})
+
+    monkeypatch.setattr(precision_module, 'run_tasks', spy)
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(400, 2))
+    import neural_mi as nmi
+    nmi.coding_precision(x, x + rng.normal(size=(400, 2)), corruption_levels=[0.0, 0.5],
+                         sweep_grid={'learning_rate': [1e-3, 1e-2]}, n_workers=2, show_progress=False, seed=0,
+                         model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                         training=nmi.Training(max_epochs=1))
+    assert seen[0] == (2, True, 2)

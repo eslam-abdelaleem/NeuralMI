@@ -165,8 +165,6 @@ Every message of a fit begins with the configuration and repeat that the fit is 
 
 `Preprocessing(channel_transform=..., time_transform=...)` transforms each continuous signal before rows are built from it. Every call also checks its signals first ([USING.md](USING.md#preprocessing-the-signals)). The check changes nothing and warns about anything that needs attention. Its report is logged at the info level (`Data check for ...`, under [Informational messages](#informational-messages)).
 
-**`The signal ... has non-finite values (NaN or infinite) in channel(s) ...`** Every network that receives a NaN or an infinite value produces NaN, so the call fails or reports nothing. A signal that a continuous or categorical processor handles is refused before this point, so this message catches arrays passed in already processed. Remove or fill the values before the call.
-
 **`The signal ... has constant channel(s) ...`** A constant channel carries no information. The transforms leave it unscaled. Drop it before the call, especially before `channel_transform='zca'`, because ZCA has no direction along which to sphere it.
 
 **`The channels of the signal ... have a typical scale of ..., more than a factor of ... from unit scale`**, **`The channels of the signal ... have a typical mean of ..., more than ... from zero`** The encoders leave this signal as it is, as they do under `Model(use_input_scaling=False)` and under a custom critic that does not take the setting. The median standard deviation of its channels lies more than a factor of `Preprocessing(warn_scale_factor_above=...)` from 1 in either direction, or their median mean lies further than that from zero. The networks start from weights sized for inputs near zero and of unit scale, so their estimate depends on units. The same dependence can give a value close to its true value at unit scale and close to 0 far from it. The default `Model(use_input_scaling=True)` centres and scales each channel of a continuous signal inside the network. `Preprocessing(channel_transform='std')` does the same before the rows are built. Neither changes any quantity. The check does not fire when a channel transform is set.
@@ -267,10 +265,10 @@ None of these messages reports an error. Each means that a setting had no effect
 - With `custom_critic`, the recipe builds the critic and takes only the architecture settings that it names. The other architecture settings are ignored. `use_variational` and `mi_weight` still apply, because the loss of the trainer is the KL term that the critic returns minus `mi_weight` times the MI term. `use_decoder=True` uses the embeddings that the recipe gives through `get_embeddings`.
 - Of the `Output` settings, `return_rotated_embeddings` needs `return_embeddings` or `track_embeddings`, `rotate_each_epoch` needs both `track_embeddings` and `return_rotated_embeddings`, and `return_rotation_matrices` needs `return_rotated_embeddings`.
 - `dimensionality()` sets `embedding_dim` itself.
-- With `estimator='ksg'` nothing is trained, so every `Model`, `Training` and `Split` setting is listed.
+- With `estimator='ksg'` nothing is trained, so every `Model`, `Training`, `Evaluation` and `Split` setting is listed. So is every `Output` setting but `units`.
 - With `train_indices` and `test_indices`, the `Split` settings `split_method`, `train_fraction`, `n_test_blocks` and `split_gap_fraction` have no effect.
 
-A setting given explicitly at its default value does not count. A `sweep_grid` over a setting that has no effect is refused before any work, because every configuration would train the same networks.
+A setting given explicitly at its default value does not count. A `sweep_grid` over a setting that has no effect is refused before any work, because every configuration would give the same result.
 
 **`Training(use_random_window_offset=True) has no effect here, because no window cuts the signals`** The rows of the call cannot move, because no window cuts the signals (the rows were passed in already built). Shifting moves the rows that a window cuts from raw signals, in every call except one of transfer entropy ([USING.md](USING.md#window-shifting)).
 

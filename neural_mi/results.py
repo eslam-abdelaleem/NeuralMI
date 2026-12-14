@@ -21,6 +21,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
+from neural_mi.places import Place, name_error
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
 from neural_mi.visualize.animate import animate_training
@@ -387,23 +388,26 @@ class Results:
         )
 
     def _one_network(self, config_id: Optional[int] = None, repeat_id: Any = None,
-                     what: str = "This figure", **axis: Any) -> Dict[str, Any]:
+                     what: str = "This figure", takes: tuple = (), **axis: Any) -> Dict[str, Any]:
         """Everything recorded about one network, flattened into one dict.
 
         Merges that network's row of ``repeats``, its configuration's ``details``
         and its embeddings. ``repeat_id`` and, in an analysis whose axis runs over
         separate networks, the axis values that ``view`` names pick the
         network. A call that matches more than one network is refused with the
-        keys to pass.
+        keys to pass. ``what`` is the method that asks, as ``animate()``. ``takes`` are its other arguments.
+        A keyword that is neither is refused with the message of a name that a place does not have
+        (:func:`neural_mi.places.name_error`).
         """
         cid = self._one_config(config_id, what)
         network_axes = tuple(self.view.get('axis') or ()) if self.view.get('axis_is_networks') else ()
         unknown = sorted(set(axis) - set(network_axes))
         if unknown:
-            raise ValueError(
-                f"{', '.join(unknown)} does not pick a network of this result. Its "
-                f"networks are picked by {', '.join(network_axes + ('repeat_id',))}."
-            )
+            listed_by = "result.view['axis'] names the keys that pick a network of this result."
+            if what.endswith('()'):
+                listed_by = f"help(nmi.Results.{what[:-2]}) lists the arguments of {what}. {listed_by}"
+            raise name_error(Place(f"{what} takes no `{{name}}`.", (*takes, *network_axes, 'config_id', 'repeat_id'),
+                                   listed_by), unknown[0])
         record: Dict[str, Any] = {}
         entry = self.details.get(cid, {})
         record.update({k: v for k, v in entry.items() if k not in ('embeddings', 'trainings')})

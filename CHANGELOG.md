@@ -65,6 +65,21 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: smaller points of the older behaviour (F-23)
+
+- A call refuses a signal that holds NaN or an infinite value before any work, on every path and in every kind of signal. So does `create_dataset`. The message gives the argument, the count and the channels. Data of objects is read as numbers, so `None` counts as NaN. `nmi.Spikes(padding_value=...)` must be a finite number. A value that a transform makes, or that a function of the user for `interpolation_method` returns, is refused where it arises.
+- An estimator that trains no network warns about the settings of `nmi.Output` that it cannot give.
+- `coding_precision` runs its configurations as one list of the runner, in a pool when the call has workers.
+- A call that trains a network refuses, before any training, a path of `Output(save_best_model_path=...)` that it cannot write, also an existing file that the process may not write to.
+- `animate()` gives the reason when a result combines several networks, of several terms or of the rigorous correction, and when it holds none. A keyword that it does not take gets the message of a wrong name.
+- The pool of workers sets no start method and no `TMPDIR` for the process.
+- `extract_embeddings` refuses rows of another form than the rows of the training with the form of both, also a tuple of another number of parts.
+- The transformer encodes a window of any length.
+- A spike on the edge of a bin counts in that bin with time stamps in Unix time. The starts of a grid do not drift there. Each window takes the tolerance of its own start, so a chunk reads a window as its whole plan does.
+- A rigorous transfer entropy in both directions has `estimate_reverse_error`. The matrix writes it under the cell of the reverse direction.
+- A chunk of the rigorous correction has the width of the rows of the whole plan. So do the rows that `equalize_rows` keeps.
+- The pairs of one recording name the recording `x` in the messages of the call. A grid over a setting that nothing in the call reads is refused because every configuration would give the same result.
+
 ### Changed: the lines of the defaults are debug lines (F-22)
 
 A call logs the default of each setting that it leaves unset at the debug level, whatever `verbose` says. `nmi.set_verbosity('debug')` shows these lines. A plain call of `mi` with `verbose=True` logs 3 lines, where it logged 109.

@@ -29,6 +29,7 @@ from typing import Dict, Any, Optional, Tuple
 from neural_mi.config import Model, check_form
 from neural_mi.defaults import setting
 from neural_mi.messages import logger
+from neural_mi.places import setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor
 from neural_mi.devices import get_device
 from neural_mi.models.factory import build_critic
@@ -37,18 +38,42 @@ from neural_mi.models.factory import build_critic
 MODEL_EXTENSION = '.pt'
 
 
+def _refuse_unwritable(folder: str, given: str, file: Optional[str] = None) -> None:
+    """Refuse, before any work, a path of ``Output(save_best_model_path=...)`` that the call could not write to:
+    an existing ``file`` that this process may not write, or a ``folder`` whose nearest existing part is no folder
+    or one that this process may not write to. The call creates the parts of the folder that do not exist."""
+    place, what = setting_place('save_best_model_path'), "a path that this process can write to"
+    if file is not None and os.path.exists(file) and not (os.path.isfile(file) and os.access(file, os.W_OK)):
+        raise ValueError(f"{wrong_value(place, given, what)} The file exists and this process may not write to it.")
+    existing = os.path.abspath(folder)
+    while not os.path.exists(existing):
+        existing = os.path.dirname(existing)
+    if not os.path.isdir(existing):
+        raise ValueError(f"{wrong_value(place, given, what)} The part {existing} of the path is a file and not a "
+                         f"folder.")
+    if not os.access(existing, os.W_OK):
+        raise ValueError(f"{wrong_value(place, given, what)} The nearest folder of the path that exists, "
+                         f"{existing}, does not let this process write to it.")
+
+
 def resolve_model_path(path: Optional[str], name: str) -> Optional[str]:
     """The file stem a call saves its networks under.
 
     A directory (an existing one, or a path ending in a separator) becomes
     ``<dir>/neuralmi_<name>_<timestamp>.pt``, numbered when that stem is taken.
     ``name`` is the name of the function of the call. A file name is used as given, with ``.pt`` added when it
-    has no extension.
+    has no extension. A path whose folder the call could not write to is refused here, before any work.
     """
     if not path:
         return None
     path = os.fspath(path)
-    if os.path.isdir(path) or path.endswith(('/', os.sep)):
+    folder = path.endswith(('/', os.sep)) or os.path.isdir(path)
+    if folder:
+        _refuse_unwritable(path, path)
+    else:
+        root, ext = os.path.splitext(path)
+        _refuse_unwritable(os.path.dirname(os.path.abspath(path)), path, path if ext else root + MODEL_EXTENSION)
+    if folder:
         os.makedirs(path, exist_ok=True)
         stem = f"neuralmi_{name}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}"
         taken = {f.split('.')[0] for f in os.listdir(path)}
@@ -145,6 +170,25 @@ def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys,
 EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 
+def _channels_of(channels: int, values: int) -> str:
+    """One part of a row as a message names it: its channels and the values of each channel in a window, from
+    ``n_channels`` and ``input_dim`` (the channels times the values of a channel). A value is a sample, a bin or
+    the slot of a spike, as the signal gives it."""
+    each = values // channels
+    return f"{channels} channel{'' if channels == 1 else 's'} of {each} value{'' if each == 1 else 's'}"
+
+
+def _trained_rows(build_params: Dict[str, Any], side: str) -> str:
+    """The rows of ``side`` that a saved network was trained on, as a message names them. The X of the joint term
+    of a difference is a pair of rows, the rest of X and the conditioning signal, and the message says so."""
+    channels, values = build_params.get(f'n_channels_{side}'), build_params.get(f'input_dim_{side}')
+    name = side.upper()
+    if isinstance(channels, tuple) and isinstance(values, tuple) and len(channels) == len(values) == 2:
+        first, second = (_channels_of(c, v) for c, v in zip(channels, values))
+        return f"rows of {name} as a tuple of two parts, one of {first} and one of {second}"
+    return f"rows of {name} with {_channels_of(channels, values)}"
+
+
 def extract_embeddings(
     model_path: str,
     x,
@@ -162,6 +206,9 @@ def extract_embeddings(
     ``Output(save_best_model_path=...)`` writes it. ``build_params`` holds every
     architecture hyperparameter, so the critic is reconstructed automatically. A
     file without these keys, such as a bare state dict, raises ``ValueError``.
+    Rows of another form than the rows of the training raise ``ValueError`` with
+    the form of both. A saved network is a pickle. Loading a pickle can run code
+    that the file holds, so load only files from a source that you trust.
 
     Parameters
     ----------
@@ -223,6 +270,13 @@ def extract_embeddings(
 
     # --- Prepare tensors ---
     pair = isinstance(x, tuple)
+    takes_pair = isinstance(bp.get('n_channels_x'), tuple)
+    if pair != takes_pair or (pair and len(x) != 2):
+        given = f"a tuple of {len(x)} parts" if pair else "one array"
+        raise ValueError(
+            f"The network of '{model_path}' was trained on {_trained_rows(bp, 'x')}. `x` is {given}. "
+            f"extract_embeddings() cuts no window, so the rows must have the form of the rows of the training, as "
+            f"nmi.data.create_dataset(x, y, window_size=...) builds them.")
     x_t = tuple(float_tensor(part) for part in x) if pair else float_tensor(x)
     y_t = float_tensor(y)
 
@@ -230,6 +284,21 @@ def extract_embeddings(
         if part.shape[0] != y_t.shape[0]:
             raise ValueError(f"`x` and `y` must have the same number of rows. They have {part.shape[0]} and "
                              f"{y_t.shape[0]}.")
+
+    # Rows of another form than the rows of the training stop in torch. The first row shows it, so the call
+    # stops here with the form of both.
+    try:
+        with torch.no_grad():
+            critic.get_embeddings(tuple(part[:1].to(_device) for part in x_t) if pair else x_t[:1].to(_device),
+                                  y_t[:1].to(_device))
+    except RuntimeError as error:
+        shapes = (tuple(tuple(part.shape) for part in x_t) if pair else tuple(x_t.shape), tuple(y_t.shape))
+        raise ValueError(
+            f"The network of '{model_path}' cannot read rows of the shapes {shapes[0]} and {shapes[1]}. It was "
+            f"trained on {_trained_rows(bp, 'x')} and {_trained_rows(bp, 'y')}. extract_embeddings() cuts no "
+            f"window, so the rows must have the form of the rows of the training, as "
+            f"nmi.data.create_dataset(x, y, window_size=...) builds them."
+        ) from error
 
     # --- Extract embeddings in mini-batches, preserving sample order ---
     n = y_t.shape[0]

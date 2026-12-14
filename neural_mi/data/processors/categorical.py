@@ -1,7 +1,7 @@
 # neural_mi/data/processors/categorical.py
 """The processor of a categorical stream: windows of labels, encoded as one-hot vectors or as shares."""
 import warnings
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import numpy as np
 import torch
@@ -12,7 +12,7 @@ from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.places import listed_as, setting_place, wrong_value
 
-def relabel_categorical_data(data) -> np.ndarray:
+def relabel_categorical_data(data, labels=None) -> np.ndarray:
     """Coerce ``data`` to non-negative, consecutive integer category codes.
 
     Shared by :class:`CategoricalWindowDataset` and the unfold route of
@@ -34,7 +34,10 @@ def relabel_categorical_data(data) -> np.ndarray:
     arr = np.array(data)
     if arr.ndim == 1:
         arr = np.expand_dims(arr, 1)  # (n_timepoints, 1), mirrors ContinuousWindowDataset
-    if not np.issubdtype(arr.dtype, np.integer):
+    if not np.issubdtype(arr.dtype, np.integer) and labels is not None:
+        # A stream cut from a longer one takes the codes of the longer stream (RowPlan.cut).
+        arr = np.searchsorted(labels, arr)
+    elif not np.issubdtype(arr.dtype, np.integer):
         # return_inverse always returns a flattened array regardless of
         # input shape (both NumPy <2.0 and current behavior) -- reshape
         # back or multi-channel labels get silently collapsed to 1-D.
@@ -59,6 +62,19 @@ def relabel_categorical_data(data) -> np.ndarray:
             f"automatically. Remap category codes to the range from 0 to the number of categories first."
         )
     return np.asarray(arr, dtype=np.int32)
+
+
+def category_width(data, codes, width=None) -> Dict[str, Any]:
+    """What fixes the width of the rows of categorical ``data`` with the codes ``codes``: the distinct values
+    that the codes stand for and the number of categories. Integer labels are their own codes, so their
+    distinct values are None.
+    A stream cut from a longer one (``width`` given, :meth:`neural_mi.data.plan.RowPlan.cut`) keeps the width of
+    the longer stream, so that a row of the cut is as wide as a row of the longer stream."""
+    if width is not None:
+        return width
+    values = np.asarray(data)
+    labels = None if np.issubdtype(values.dtype, np.integer) else np.unique(values)
+    return {'labels': labels, 'n_categories': int(codes.max()) + 1 if np.size(codes) else 1}
 
 
 def warn_if_encoding_is_wide(n_categories: int, samples: int, warn_encoding_width_above: int) -> None:
@@ -137,7 +153,9 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         """
         super().__init__()
         data, settings = stream.data, stream.params
-        self.data_orig = relabel_categorical_data(data)
+        given = getattr(stream, 'width', None)
+        self.data_orig = relabel_categorical_data(data, None if given is None else given['labels'])
+        self._width = category_width(data, self.data_orig, given)
 
         self.timestamps, self.period = sample_clock(self.data_orig.shape[0], stream.time, settings['sample_rate'])
 
@@ -159,9 +177,13 @@ class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
         # Total one-hot encoded dimensions. How wide encoding_method='full_trajectory' makes a window's input is
         # known once a window manager sets the window, so move_data_to_windows checks it.
         self.encoding_method = settings['encoding_method']
-        self.n_categories = self.data_orig.max() + 1
+        self.n_categories = self._width['n_categories']
         self.warn_encoding_width_above = settings['warn_encoding_width_above']
         self.min_coverage_fraction = settings['min_coverage_fraction']
+
+    def width(self) -> Dict[str, Any]:
+        """What fixes the width of the rows of this stream (:func:`category_width`)."""
+        return self._width
 
     def move_data_to_windows(self):
         """The windows of the stream, encoded by ``encoding`` (:func:`encode_categories`): one-hot vectors

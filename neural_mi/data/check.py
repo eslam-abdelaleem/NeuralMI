@@ -14,6 +14,7 @@ import numpy as np
 import torch
 
 from neural_mi.config import SIGNALS
+from neural_mi.data.arrays import not_finite, not_finite_text
 from neural_mi.defaults import BASE_PARAMS_SCHEMA, CHECK_SETTINGS, setting
 from neural_mi.messages import logger, signal_name, user_stacklevel
 from neural_mi.data.processors import builds_its_rows
@@ -94,21 +95,36 @@ def _count_of_channels(n: int) -> str:
     return f"{n} channel" if n == 1 else f"{n} channels"
 
 
+def refuse_values_that_are_not_finite(streams) -> None:
+    """Refuse, before any work, a stream of a call or of ``create_dataset`` that holds a value that is NaN or
+    infinite: an array of samples or of rows, the labels of a categorical signal or the spike times of a spike
+    signal. The message gives the argument, the count and the channels (:func:`neural_mi.data.arrays.not_finite`).
+    ``streams`` maps the name of each stream to its :class:`neural_mi.data.plan.Stream`."""
+    for name, stream in streams.items():
+        spike_times = stream.processor == 'spike'
+        count, channels = not_finite(stream.data, spike_times)
+        if count:
+            what = 'spike time' if spike_times else 'value'
+            raise ValueError(f"{signal_name(name)} holds {not_finite_text(count, channels, spike_times)}. Remove "
+                             f"{'' if spike_times else 'or fill '}each such {what} before the call.")
+
+
 def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]], *, quantity: str,
                   rate: bool, preprocessing=None, encoder_scales: Optional[Dict[str, bool]] = None,
                   missing=None) -> None:
-    """Report what the streams of a call look like before any network sees them, and change nothing.
+    """Report what the streams of a call look like before any network sees them. The check changes no stream.
 
     For each regularly sampled stream or array of rows: its channels, their
     scales, whether its encoder scales it and, for a rate quantity on a series,
     how much of each channel's variance its own past predicts linearly. The
-    report is logged at the info level. It warns about non-finite and constant
-    channels; about channels far from unit scale or zero when the encoder leaves
-    them as they are; about channel scales that spread widely, means so far
-    from zero that single precision resolves the variation coarsely, and heavy
-    tails; and, when the encoder scales the stream, about channels that are
-    mostly one repeated value, as padded or sparse rows are. Each warning names
-    the option that addresses it.
+    report is logged at the info level. A value that is NaN or infinite stops
+    the call, because the signals hold none and a transform made it. The check
+    warns about constant channels, about channels far from unit scale or zero
+    when the encoder leaves them as they are, about channel scales that spread
+    widely, about means so far from zero that single precision resolves the
+    variation coarsely and about heavy tails. When the encoder scales the
+    stream, it also warns about channels that are mostly one repeated value, as
+    padded or sparse rows are. Each warning names the option that addresses it.
 
     ``encoder_scales`` says whether the encoders scale their own inputs
     (``Model(use_input_scaling=...)``): a stream's name to its answer. A stream
@@ -141,14 +157,12 @@ def check_streams(streams: Dict[str, Any], processors: Dict[str, Optional[str]],
         scaled = bool((encoder_scales or {}).get(name, False))
         finite, mean, std = _channel_moments(data, rows)
         if not finite.all():
-            bad = np.flatnonzero(~finite).tolist()
-            warnings.warn(
-                f"The signal {signal_name(name)} has non-finite values (NaN or infinite) in channel(s) {bad}. Every network that "
-                f"receives them produces NaN. Remove or fill them before the call.",
-                UserWarning, stacklevel=user_stacklevel())
-            parts.append(f"{signal_name(name)}: {_count_of_channels(len(finite))}, {len(bad)} with non-finite "
-                         f"values")
-            continue
+            # The call refused such values in the signals themselves (validation.refuse_values_that_are_not_finite),
+            # so a transform of the preprocessing made these.
+            count, where = not_finite(data)
+            raise ValueError(f"After its preprocessing, {signal_name(name)} holds {not_finite_text(count, where)}. "
+                             f"The signal itself holds none, so a transform of Preprocessing(...) made "
+                             f"{'it' if count == 1 else 'them'}. A transform must give finite values.")
         constant = np.flatnonzero(constant_channels(std)).tolist()
         if constant:
             warnings.warn(

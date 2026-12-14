@@ -551,3 +551,66 @@ class TestAChunkContainsTheRowsOfItsParent:
             for lo in range(0, len(starts) - 40, 53):
                 chunk = moving.cut(np.arange(lo, lo + 40)).rows()['shifter'].windows_at(offset)['y'].numpy()
                 np.testing.assert_array_equal(chunk[:, 0, :].reshape(40, -1, 3), moved[lo:lo + 40])
+
+
+@pytest.mark.parametrize('kind', ['integer labels', 'float labels', 'spike times'])
+def test_a_chunk_has_the_width_of_the_whole_plan(kind):
+    """A chunk reads its rows with the width of the rows of the whole plan: the categories of a categorical signal
+    and the slots of a spike signal. The first chunks hold one label, or few spikes, and keep that width."""
+    rng = np.random.default_rng(0)
+    n = 3000
+    if kind == 'spike times':
+        x = nmi.Spikes([np.sort(np.r_[rng.uniform(0, 30, 600), rng.uniform(20, 21, 300)]),
+                        np.sort(rng.uniform(0, 30, 900))], duration=30.0)
+        y, window, every = nmi.Continuous(rng.normal(size=(n, 1)), sample_rate=100.0), 0.2, 18
+    else:
+        labels = rng.integers(0, 3, size=n)
+        labels[:600] = 0
+        x = nmi.Categorical(labels[:, None] * (0.5 if kind == 'float labels' else 1))
+        y, window, every = nmi.Continuous(rng.normal(size=(n, 1))), 5, 74
+    plan = nmi.data.create_dataset(x, y, window_size=window).plan
+    TestAChunkContainsTheRowsOfItsParent._chunks_hold_the_rows_of_the_whole(plan, 'x', 50, every)
+
+
+@pytest.mark.parametrize('bin_size', [0.01, 0.001])
+def test_a_spike_on_the_edge_of_a_bin_counts_there_in_unix_time(bin_size):
+    """One spike on the first edge of every bin, beside a continuous signal on the same clock, with time stamps
+    that start at 1.7e9 s. Two float numbers lie 2.4e-7 s apart there, more than a millionth of a bin, so a spike
+    is compared with a few such steps as well (data.grid.edge_tolerance)."""
+    n, origin = 3000, 1.7e9
+    stamps = origin + np.arange(n) * 0.01
+    spikes = origin + np.arange(int(round(n * 0.01 / bin_size))) * bin_size
+    for n_bins in (2, 6):
+        rows = nmi.data.create_dataset(nmi.Spikes([spikes], bin_size=bin_size),
+                                       nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=stamps),
+                                       window_size=n_bins * bin_size)
+        counts = np.rint(np.asarray(rows.stream('x').data)[:, 0, :]).astype(int)
+        assert (counts == 1).all()
+
+
+def test_the_starts_of_a_grid_do_not_drift_in_unix_time():
+    """Each start of the grid is origin + i * step, rounded once. A grid that adds a step rounded at 1.7e9 s
+    drifts by 4.2e-8 s per window of 0.006 s."""
+    n, origin = 3000, 1.7e9
+    stamps = origin + np.arange(n) * 0.01
+    plan = nmi.data.create_dataset(nmi.Spikes([origin + np.arange(30000) * 0.001], bin_size=0.001),
+                                   nmi.Continuous(np.arange(n, dtype=float)[:, None], timestamps=stamps),
+                                   window_size=0.006).plan
+    times = np.asarray(plan.rows()['times'])
+    index = np.rint((times - origin) / plan.step)
+    np.testing.assert_array_equal(times, origin + index * plan.step)
+
+
+@pytest.mark.parametrize('binned', [False, True])
+def test_a_chunk_reads_a_spike_on_an_edge_as_its_whole_plan_across_a_power_of_two(binned):
+    """The tolerance of an edge depends on the time of the edge. Time stamps that cross 2**30 s change the step
+    between two float numbers, so a chunk below the power reads with the tolerance of the whole plan as well."""
+    origin = 2.0 ** 30 - 5.0
+    t = origin + np.arange(1000) / 100.0
+    clock = nmi.Continuous(np.arange(1000, dtype=float)[:, None], timestamps=t)
+    starts = np.asarray(nmi.data.create_dataset(nmi.Spikes([t + 0.004]), clock, window_size=0.02,
+                                                step_size=0.01).plan.rows()['times'])
+    spikes = np.sort(np.r_[starts[1:] - 7e-7, t + 0.004])
+    x = nmi.Spikes([spikes], bin_size=0.01) if binned else nmi.Spikes([spikes])
+    plan = nmi.data.create_dataset(x, clock, window_size=0.02, step_size=0.01).plan
+    TestAChunkContainsTheRowsOfItsParent._chunks_hold_the_rows_of_the_whole(plan, 'x', 50, 10)

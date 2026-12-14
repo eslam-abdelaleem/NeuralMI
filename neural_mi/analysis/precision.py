@@ -14,13 +14,13 @@ import pandas as pd
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from neural_mi.defaults import processor_setting, setting
-from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
+from neural_mi.analysis.task import TRAINED_KEY, make_task
 from neural_mi.analysis.assemble import convert_record
 from neural_mi.analysis.estimate import floor_at_zero, produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import mi_report_units, units_of
-from neural_mi.analysis.runner import with_device
+from neural_mi.analysis.runner import run_tasks
 from neural_mi.data.plan import RowPlan, TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.corruption import corrupt, METHODS
@@ -133,10 +133,9 @@ def run_precision_analysis(
     # The rows of the plan are built here when they do not shift. Rows that shift stay unbuilt, and the
     # record of the training run keeps the rows at offset 0 for the corruption below (TrainingRun.x).
     plan = plan if plan.shift else plan.materialize()
-    [task] = with_device([make_task(TermRows(plan, PAIR), params, keep_trained=True)], 1)
-    baseline_results = run_training_task(task)
+    [baseline_results] = run_tasks([make_task(TermRows(plan, PAIR), params, keep_trained=True)])
     if TRAINED_KEY not in baseline_results:
-        # The baseline network failed to train, and run_training_task warned with the cause. The configuration
+        # The baseline network failed to train. The training task warned with the cause. The configuration
         # has no curve, so its values are NaN, as for any network that failed, and the call goes on.
         return _without_baseline(corruption_levels, threshold_fraction, corruption_method, corrupted_signal,
                                  baseline_results.get('training_error'))
@@ -323,16 +322,27 @@ def check_precision_settings(call) -> None:
 # ---------------------------------------------------------------------------
 
 def produce_precision(plan, settings, grid, *, ctx, to_bits, n_workers):
-    """One baseline network for each configuration of the grid, evaluated at every tau."""
+    """One baseline network for each configuration of the grid, evaluated at every tau. The configurations are
+    one list of the runner (:func:`neural_mi.analysis.runner.run_tasks`), so a call with workers runs them in a
+    pool."""
     configs, _ = split_grid(grid)
     config_keys = [k for k in (grid or {}) if k != 'repeat_id']
+    kwargs = ctx.get('precision_kwargs') or {}
+    tasks = [(plan, with_model_labels(merge_grid_values(settings, cfg), **cfg), kwargs) for cfg in configs]
+    outs = run_tasks(tasks, _precision_of_configuration, n_workers=n_workers, desc="Coding precision",
+                     show_progress=setting(settings, 'show_progress'))
     rows, details = [], {}
-    for cid, cfg in enumerate(configs):
-        params = with_model_labels(merge_grid_values(settings, cfg), **cfg)
-        out = run_precision_analysis(plan, params, **(ctx.get('precision_kwargs') or {}))
+    for cid, (cfg, out) in enumerate(zip(configs, outs)):
         rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
         details[cid] = _precision_details(out, to_bits)
     return produced(rows, details, config_keys, mean_cols=())
+
+
+def _precision_of_configuration(task) -> Dict[str, Any]:
+    """:func:`run_precision_analysis` for one configuration, as a task of the runner: the plan, the settings of
+    the configuration and the settings of the analysis."""
+    plan, params, kwargs = task
+    return run_precision_analysis(plan, params, **kwargs)
 
 
 def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:

@@ -36,7 +36,7 @@ import numpy as np
 import torch
 
 from neural_mi.data.grid import samples_in
-from neural_mi.data.processors.categorical import encode_categories, relabel_categorical_data
+from neural_mi.data.processors.categorical import category_width, encode_categories, relabel_categorical_data
 from neural_mi.data.rows import PHASES_KEY, Roles, kept_rows, pack
 from neural_mi.defaults import processor_setting
 
@@ -228,13 +228,15 @@ class BundleShifter:
         return self.shifters[self.reference].moves
 
 
-def prep_shift_side(data, proc_type, proc_params):
+def prep_shift_side(data, proc_type, proc_params, width=None):
     """One raw stream as ``(raw_tensor, encoder_or_None)`` for a :class:`WindowShifter`: a
     categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
-    with the encoder of its encoding, and a continuous one as floats."""
+    with the encoder of its encoding, and a continuous one as floats. ``width`` is the width of a longer
+    stream that a categorical stream is cut from (:func:`neural_mi.data.processors.categorical.category_width`)."""
     if proc_type == 'categorical':
-        raw = torch.as_tensor(relabel_categorical_data(data), dtype=torch.long)
-        n_categories = int(raw.max().item()) + 1 if raw.numel() > 0 else 1
+        codes = relabel_categorical_data(data, None if width is None else width['labels'])
+        raw = torch.as_tensor(codes, dtype=torch.long)
+        n_categories = category_width(data, codes, width)['n_categories']
         return raw, partial(encode_categories, n_categories=n_categories,
                             encoding=processor_setting('categorical', proc_params, 'encoding_method'))
     raw = data if torch.is_tensor(data) else torch.as_tensor(np.asarray(data), dtype=torch.float32)

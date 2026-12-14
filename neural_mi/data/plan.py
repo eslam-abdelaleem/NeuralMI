@@ -52,13 +52,13 @@ from neural_mi.defaults import default_of
 from neural_mi.devices import storage_device
 from neural_mi.exceptions import DataShapeError
 
-from neural_mi.places import class_place, name_error
+from neural_mi.places import class_place, name_error, setting_place, wrong_value
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager, one_grid,
+from neural_mi.data.grid import (ONE_MISSING, WHOLE_TOLERANCE, WindowManager, edge_tolerance, one_grid,
                                  refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
-from neural_mi.data.processors.categorical import check_reading, warn_if_encoding_is_wide
+from neural_mi.data.processors.categorical import category_width, check_reading, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
@@ -76,13 +76,16 @@ class Stream:
     longer stream and the time of each sample on the clock fitted to its stretch in the longer stream
     (:func:`neural_mi.data.grid.nearest_samples`). The cut reads its samples on that clock, so a window of the cut
     holds the samples that the same window of the longer stream holds. A categorical stream that is read at its time
-    stamps has no fitted clock, so its ``clock`` holds the period and ``None``.
+    stamps has no fitted clock, so its ``clock`` holds the period and ``None``. ``width`` is set for a spike or
+    categorical stream cut from a longer one. It holds what fixes the width of a row of the longer stream (the
+    ``width()`` of its reader), so that a row of the cut is as wide as a row of the longer stream.
     """
     data: Any
     time: Any = None
     processor: Optional[str] = None
     params: Dict[str, Any] = field(default_factory=dict)
     clock: Optional[Tuple[float, np.ndarray]] = None
+    width: Optional[Dict[str, Any]] = None
 
 
 def select_channels(stream: Stream, indices) -> Stream:
@@ -121,11 +124,20 @@ def resolve_stream(data, time=None, processor=None, params=None, where: str = 't
     settings = record.resolve(params)
     for key, meaning in _POSITIVE:
         _check_positive(settings.get(key), key, where, meaning)
+    if processor == 'spike' and not _finite_number(settings['padding_value']):
+        # The value of an empty slot reaches the rows, so it is checked as the values of a signal are
+        # (data.check.refuse_values_that_are_not_finite).
+        raise ValueError(wrong_value(setting_place('padding_value'), settings['padding_value'], "a finite number"))
     if processor == 'continuous':
         check_interpolation(settings['interpolation_method'], settings['gap_factor'])
     if processor == 'categorical':
         check_reading(settings['reading_method'])
     return Stream(data, time, processor, settings)
+
+
+def _finite_number(value) -> bool:
+    """Whether ``value`` is a number that is neither NaN nor infinite. A bool is no number here."""
+    return isinstance(value, numbers.Real) and not isinstance(value, bool) and bool(np.isfinite(value))
 
 
 def _check_positive(value, name: str, where: str, meaning: str = '') -> None:
@@ -529,15 +541,17 @@ class RowPlan:
                 'retention': self._retention, 'drop': self._drop, 'shifter': None}
 
     def _rows_unfold(self) -> Dict[str, Any]:
-        specs = OrderedDict()
+        specs, widths = OrderedDict(), OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
-            raw, encoder = prep_shift_side(s.data, s.processor, s.params)
+            raw, encoder = prep_shift_side(s.data, s.processor, s.params, s.width)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             _say_samples(name, self.window, self.step, period, step)
-            if s.processor == 'categorical' and s.params.get('encoding_method') == 'full_trajectory':
-                warn_if_encoding_is_wide(int(raw.max().item()) + 1 if raw.numel() else 1, window,
-                                         s.params['warn_encoding_width_above'])
+            if s.processor == 'categorical':
+                widths[name] = category_width(s.data, raw.numpy(), s.width)
+                if s.params.get('encoding_method') == 'full_trajectory':
+                    warn_if_encoding_is_wide(widths[name]['n_categories'], window,
+                                             s.params['warn_encoding_width_above'])
             specs[name] = stream_spec(raw, window, step, encoder, period)
         shifter = BundleShifter(specs, shift=self.shift)
         if shifter.n_windows <= 0:
@@ -551,7 +565,7 @@ class RowPlan:
         return {'windows': shifter.windows_at(0), 'times': origin + np.arange(n) * step,
                 'origin': origin, 'spans': {name: spec['window_size'] * spec['period']
                                             for name, spec in specs.items()},
-                'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None}
+                'retention': (n, n, 1.0), 'shifter': shifter if self.shift else None, 'widths': widths}
 
     def _rows_grid(self) -> Dict[str, Any]:
         datasets = OrderedDict((name, create_single_dataset(s))
@@ -579,7 +593,10 @@ class RowPlan:
             # bound (processors.base.SampledStream), with one step left at the end
             # for the shifts.
             starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
-            times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
+            # Each start is origin + i * step, rounded once. np.arange(origin, ..., step) adds a step that is
+            # rounded at the origin, so its starts drift: by 4.2e-8 s per window of 0.006 s at 1.7e9 s.
+            last = starts_end - (self.step if self.shift else 0.0)
+            times = origin + np.arange(max(0, int(np.ceil((last - origin) / self.step)))) * self.step
             if not len(times):
                 raise ValueError(
                     f"The signals hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
@@ -639,7 +656,9 @@ class RowPlan:
         # samples with them (cut). A categorical stream that is read at its time stamps has no clock.
         clocks = OrderedDict((name, (ds.period, ds.clock)) for name, ds in datasets.items()
                              if hasattr(ds, 'timestamps'))
-        return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks,
+        # What fixes the width of a row of each spike and categorical stream. A chunk keeps it (cut).
+        widths = OrderedDict((name, ds.width()) for name, ds in datasets.items() if hasattr(ds, 'width'))
+        return {'windows': windows, 'times': times, 'origin': origin, 'clocks': clocks, 'widths': widths,
                 'spans': {name: float(self.window) for name in datasets},
                 'retention': retention, 'drop': drop, 'at_start': at_start, 'shifter': shifter,
                 'missing': missing, 'created': created,
@@ -698,7 +717,8 @@ class RowPlan:
         cut to the stretch those rows and their shifts cover. The chunk is built by the route of this
         plan, so its rows are these rows. On the grid in time a stream of samples keeps the clock that
         this plan reads it on (:class:`Stream`), and a spike stream keeps every spike that its readers
-        count in a window of the chunk (:func:`_cut_in_time`)."""
+        count in a window of the chunk (:func:`_cut_in_time`). A spike or categorical stream keeps the width
+        of a row of this plan (``Stream.width``)."""
         rows = np.asarray(rows, dtype=int)
         if self.route == 'rows':
             windows = self.rows()['windows']
@@ -709,6 +729,7 @@ class RowPlan:
         if hi - lo != len(rows) or np.any(np.diff(rows) != 1):
             raise ValueError("A chunk of a plan of raw signals is one contiguous stretch of its rows.")
         times = self.rows()['times'][lo:hi]
+        widths = self.rows().get('widths') or {}
         start, end = float(times[0]), float(times[-1]) + self.window + (self.step if self.shift else 0.0)
         if self.route == 'unfold':
             # Row i of a stream starts at its sample i * step. A stream needs the samples that its
@@ -725,10 +746,12 @@ class RowPlan:
                 a, need = needs[name]
                 b = a + max(need, samples_in(longest, periods[name]))
                 time = None if s.time is None else np.asarray(s.time)[a:b]
-                streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params)
+                streams[name] = Stream(_take_rows(s.data, slice(a, b)), time, s.processor, s.params,
+                                       width=widths.get(name))
             return RowPlan(streams, shift=self.shift, periods=periods)
         clocks = self.rows().get('clocks') or {}
-        streams = OrderedDict((name, _cut_in_time(s, start, end, self.window, clocks.get(name)))
+        streams = OrderedDict((name, replace(_cut_in_time(s, start, end, self.window, clocks.get(name)),
+                                             width=widths.get(name)))
                               for name, s in self.streams.items())
         return RowPlan(streams, shift=self.shift, times=times)
 
@@ -803,14 +826,14 @@ def _take_rows(data, rows):
 def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=None) -> Stream:
     """The part of a raw stream that the windows between ``start`` and ``end`` read, in its own time.
 
-    A spike stream keeps its spikes in ``[start, end)`` and the spikes up to a millionth of a window before
-    ``start``. Its readers count a spike that close to the start of a window in that window
-    (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). A stream of samples keeps its samples in
+    A spike stream keeps its spikes in ``[start, end)`` and the spikes up to the tolerance of an edge of a window
+    before ``start`` (:func:`neural_mi.data.grid.edge_tolerance`). Its readers count a spike that close to the start
+    of a window in that window (:func:`neural_mi.data.processors.spikes.spikes_in_windows`). A stream of samples keeps its samples in
     ``[start, end)`` and the samples around them (:func:`_samples_around` and :func:`_margin`). ``clock`` is the
     clock that the plan reads the stream on (:class:`Stream`). The part keeps the times of its own samples on that
     clock."""
     if stream.processor == 'spike':
-        first = start - PAUSE_TOLERANCE * window
+        first = start - float(edge_tolerance(window, start))
         neurons = [np.asarray(neuron) for neuron in stream.data]
         return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
                                             np.searchsorted(neuron, end, side='left')] for neuron in neurons])

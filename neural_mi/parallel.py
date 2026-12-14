@@ -8,43 +8,14 @@ logging level, and with its share of the CPU threads.
 """
 import importlib
 import logging
-import multiprocessing
 import os
-import platform
 import sys
-import tempfile
 import warnings as _warnings
 
 import torch
 import torch.multiprocessing as mp
 
 from neural_mi.messages import PASS_THROUGH, SIGNAL_WORDS, file, worker_log_init, enter_worker, in_worker, logger
-
-
-_mp_configured = False
-
-def _configure_multiprocessing() -> None:
-    """Lazily configure multiprocessing for parallel pool creation.
-
-    Called once, lazily, just before any Pool is created. Guarded by
-    _mp_configured so it is idempotent even if several pools are opened
-    in the same process (``parallel.worker_pool`` calls it before each one).
-    """
-    global _mp_configured
-    if _mp_configured:
-        return
-    try:
-        multiprocessing.set_start_method("spawn", force=True)
-    except RuntimeError:
-        # Already set, e.g. user called set_start_method themselves; respect it.
-        logger.debug("Multiprocessing start method already set; skipping.")
-    if platform.system() == "Darwin":
-        # macOS spawn workers inherit the parent's TMPDIR which may point to an
-        # app sandbox directory not accessible to child processes.
-        custom_temp = tempfile.mkdtemp()
-        os.environ["TMPDIR"] = custom_temp
-        logger.debug(f"macOS: set TMPDIR={custom_temp} for spawn workers.")
-    _mp_configured = True
 
 
 def threads_per_worker(n_processes: int) -> int:
@@ -78,7 +49,6 @@ def _init_worker(level: int, n_threads: int, words: dict) -> None:
 def worker_pool(n_processes: int):
     """A ``spawn`` pool of ``n_processes`` workers, each with the parent's logging level, the words of the call for
     its streams and :func:`threads_per_worker` threads. Use it as a context manager."""
-    _configure_multiprocessing()
     return mp.get_context('spawn').Pool(processes=n_processes, initializer=_init_worker,
                                         initargs=(logger.level, threads_per_worker(n_processes), dict(SIGNAL_WORDS)))
 

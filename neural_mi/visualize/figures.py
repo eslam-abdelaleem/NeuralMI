@@ -275,7 +275,8 @@ def _draw_matrix(result: 'Results', ax, panel):
     first, second = result.view['axis']
     names_of_rows = entry.get(channel_names_key(first)) or [str(i) for i in range(n_rows)]
     names_of_columns = entry.get(channel_names_key(second)) or [str(i) for i in range(n_cols)]
-    # With the rigorous correction each cell also gives the half-width of the fit of its pair.
+    # With the rigorous correction each cell also gives the half-width of the fit of its pair. The cell of a
+    # reverse direction gives the half-width of the fit of that direction.
     errors = None
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
     if frame is not None and fit_errors(result, frame):
@@ -284,6 +285,8 @@ def _draw_matrix(result: 'Results', ax, panel):
             errors[int(row[first]), int(row[second])] = row['estimate_error']
             if symmetric:
                 errors[int(row[second]), int(row[first])] = row['estimate_error']
+            elif finite(row.get('estimate_reverse_error')):
+                errors[int(row[second]), int(row[first])] = row['estimate_reverse_error']
     _plot._heatmap(ax, matrix, mask=mask, fmt=fmt, cmap=cmap, xticklabels=names_of_columns,
                    yticklabels=names_of_rows,
              cbar_label=f'MI ({units})', errors=errors, **kwargs)

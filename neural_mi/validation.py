@@ -186,7 +186,9 @@ class DataValidator:
                     raise TypeError(f"{name}[{i}] must be a 1D np.ndarray.")
 
     def _validate_values(self, data: Any, name: str, proc_type: Optional[str]):
-        """Validates the content of the data (e.g., for NaNs, sorting)."""
+        """Refuses a spike time below 0 and logs a line when the spike times of a neuron are not sorted. Every
+        signal was checked for values that are not finite before
+        (:func:`neural_mi.data.check.refuse_values_that_are_not_finite`)."""
         if proc_type == 'spike':
             for i, spikes in enumerate(data):
                 if len(spikes) > 0 and not self.lagged and np.any(spikes < 0):
@@ -196,11 +198,6 @@ class DataValidator:
                         f"{name}[{i}] spike times are not sorted. "
                         "The dataset sorts them."
                     )
-        elif proc_type in ['continuous', 'categorical']:
-            if isinstance(data, (np.ndarray, torch.Tensor)):
-                d_np = data.numpy() if isinstance(data, torch.Tensor) else data
-                if np.any(np.isnan(d_np)): raise ValueError(f"{name} contains NaN values.")
-                if np.any(np.isinf(d_np)): raise ValueError(f"{name} contains Inf values.")
 
     def _validate_compatibility(self):
         """Validates that the two data streams are compatible."""
@@ -422,7 +419,7 @@ def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model]
         if key not in read:
             raise ValueError(
                 f"sweep_grid varies '{key}', but nothing in this call reads {why[key]}. Every "
-                f"configuration would train the same networks. Remove '{key}' from the grid."
+                f"configuration would give the same result. Remove '{key}' from the grid."
             )
 
 
@@ -782,9 +779,11 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
 
     groups = []
     if estimator is not None and not trains_network(estimator.name):
-        # Nothing is trained: every Model, Training, Evaluation and Split setting goes unread.
-        unread = sorted(f.name for cfg in (model, training, evaluation, split) if cfg is not None
-                        for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS)
+        # Nothing is trained, so every Model, Training, Evaluation and Split setting goes unread. So does every
+        # Output setting but the units of the result.
+        unread = sorted(f.name for cfg in (model, training, evaluation, split, output) if cfg is not None
+                        for f in fields(cfg) if set_away(cfg, f.name) and f.name not in _CALL_LEVEL_CHECKS
+                        and f.name != 'units')
         if unread:
             groups.append((unread, f"{named_settings(unread)} (Estimator('{estimator.name}') trains no network "
                                    f"and estimates on every row)"))

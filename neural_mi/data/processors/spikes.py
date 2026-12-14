@@ -6,7 +6,7 @@ from typing import Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.grid import PAUSE_TOLERANCE
+from neural_mi.data.grid import edge_tolerance
 from neural_mi.data.processors.base import TemporalWindowDataset
 from neural_mi.messages import logger, user_stacklevel
 
@@ -53,17 +53,19 @@ def spike_population_extent(spikes, duration: Optional[float] = None) -> Tuple[f
 
 
 def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float, cap=None,
-                      tolerance: float = 0.0):
+                      tolerance=0.0):
     """The spikes of one neuron in each window ``[start, start + window_size)``, as three flat arrays: the
     window of each spike, its place among the spikes of its window and its time since the start of the
     window. Windows may overlap, so a spike can fall in more than one window. With ``cap`` a window keeps
     its first ``cap`` spikes. ``spikes`` and ``starts`` are sorted. A spike less than ``tolerance`` seconds
     before an edge of a window lies on the edge, so that the rounding of a time does not decide. It belongs
-    to the window that starts there. Its time since the start is 0."""
+    to the window that starts there. Its time since the start is 0. ``tolerance`` is one number or one for each
+    window, which then holds for both edges of that window."""
     none = (np.zeros(0, dtype=np.intp), np.zeros(0, dtype=np.intp), np.zeros(0, dtype=float))
     if len(spikes) == 0 or len(starts) == 0:
         return none
-    spikes = spikes[(spikes >= starts[0] - tolerance) & (spikes < starts[-1] + window_size - tolerance)]
+    tolerance = np.broadcast_to(np.asarray(tolerance, dtype=float), np.shape(starts))
+    spikes = spikes[(spikes >= starts[0] - tolerance[0]) & (spikes < starts[-1] + window_size - tolerance[-1])]
     if len(spikes) == 0:
         return none
     # A spike belongs to window w when starts[w] - tolerance <= spike < starts[w] + window_size - tolerance. Both
@@ -131,9 +133,24 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
         self._max_spikes_cap = settings['max_spikes_per_window']
         self.duration = settings['duration']
         self.start_pad_fraction = settings['start_pad_fraction']
+        # A stream cut from a longer one keeps the width of the rows of the longer stream (RowPlan.cut).
+        self._given_width = getattr(stream, 'width', None)
 
-    
+    def width(self) -> dict:
+        """What fixes the width of the rows of this stream: the slots of a neuron in a window and the neurons
+        that ``drop_bursty_neurons`` leaves out, by their place in the data of the call."""
+        return {'slots': self.max_samples_per_window, 'left_out': list(self._excluded_neurons)}
+
     def _compute_max_samples_per_window(self):
+        if self._given_width is not None:
+            # A cut of a longer stream keeps its slots and leaves out the neurons that the longer stream left
+            # out, so that a row of the cut is as wide as a row of the longer stream. The longer stream gave the
+            # messages about them.
+            left_out = set(self._given_width['left_out'])
+            self._excluded_neurons = sorted(left_out)
+            self.data_orig = [st for i, st in enumerate(self.data_orig) if i not in left_out]
+            self.max_samples_per_window = self._given_width['slots']
+            return
         per_neuron_max = np.array([
             max_events_in_window(x, self.window_manager.window_size)
             for x in self.data_orig
@@ -210,7 +227,7 @@ class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
 
         for i, spikes in enumerate(self.data_orig):
             window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window,
-                                                           tolerance=PAUSE_TOLERANCE * ws)
+                                                           tolerance=edge_tolerance(ws, wt))
             stored = (since_start + pad).astype(np.float32)
             data[window, i, place] = stored
             np.add.at(self._stored_per_window, window, 1)

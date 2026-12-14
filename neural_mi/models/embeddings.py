@@ -758,21 +758,26 @@ class Transformer(BaseEncoder):
     hidden_dim_list = False
 
     class PositionalEncoding(nn.Module):
-        def __init__(self, d_model, max_len=5000):
+        """The sinusoidal encoding of the positions of a window, added to its samples. The table of positions
+        is built for the longest window that the encoder has received, so a window of any length is encoded.
+        The table is no part of the saved state, because it follows from ``d_model`` alone."""
+        def __init__(self, d_model):
             super().__init__()
-            position = torch.arange(max_len).unsqueeze(1)
-            div_term = torch.exp(torch.arange(0, d_model, 2) * (-math.log(10000.0) / d_model))
-            pe = torch.zeros(max_len, 1, d_model)
+            self.d_model = d_model
+            self.register_buffer('pe', self._table(0), persistent=False)
+
+        def _table(self, length):
+            position = torch.arange(length).unsqueeze(1)
+            div_term = torch.exp(torch.arange(0, self.d_model, 2) * (-math.log(10000.0) / self.d_model))
+            pe = torch.zeros(length, 1, self.d_model)
             pe[:, 0, 0::2] = torch.sin(position * div_term)
             pe[:, 0, 1::2] = torch.cos(position * div_term)
-            self.register_buffer('pe', pe)
+            return pe
+
         def forward(self, x):
             seq_len = x.size(0)
             if seq_len > self.pe.size(0):
-                raise ValueError(
-                    f"A window of {seq_len} samples is longer than the {self.pe.size(0)} positions that "
-                    f"Model(encoder='transformer') encodes. Use a shorter window_size."
-                )
+                self.pe = self._table(seq_len).to(self.pe.device)
             return x + self.pe[:seq_len]
 
     def __init__(self, input_dim: int, hidden_dim: int, embedding_dim: int, n_layers: int,

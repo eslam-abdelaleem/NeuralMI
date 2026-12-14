@@ -7,6 +7,7 @@ from typing import Optional
 import numpy as np
 import torch
 
+from neural_mi.data.arrays import not_finite, not_finite_text
 from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
                                  samples_in, stretches)
 from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
@@ -337,6 +338,12 @@ class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
                     f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) returned an array of shape "
                     f"{values.shape}. The call needs an array of shape {(len(targets), channels)}, with one row for "
                     f"each target time and one column for each channel.")
+            count, where = not_finite(values)
+            if count:
+                raise ValueError(
+                    f"nmi.Continuous(interpolation_method={self.interpolation_method!r}) returned "
+                    f"{not_finite_text(count, where)}. The call needs a finite value for each target time and each "
+                    f"channel.")
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
         pause = stamps[right_at] - stamps[left_at]
         self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)

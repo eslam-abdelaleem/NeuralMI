@@ -4,6 +4,8 @@ A stream arrives as a numpy array, a tensor or a list of spike times. These help
 library works with: a float32 tensor, on the CPU when it crosses to a worker process, with a trailing window
 axis of 1 when it has none.
 """
+from typing import List, Tuple
+
 import numpy as np
 import torch
 
@@ -33,6 +35,46 @@ def is_spike_input(data) -> bool:
         len(data) > 0 and all(np.ndim(np.asarray(d, dtype=object)) <= 1 for d in data)
         and not np.isscalar(data[0])
     )
+
+
+def not_finite(data, spike_times: bool = False) -> Tuple[int, List[int]]:
+    """The count of the values of ``data`` that are NaN or infinite, and the channels that hold them.
+
+    ``data`` is an array whose second axis holds the channels, of samples ``(n, channels)`` or of rows
+    ``(n, channels, window)``, or, with ``spike_times``, a list with one array of spike times for each channel.
+    A one-dimensional array is one channel. Data of objects is read as numbers, so None counts as NaN. Data that
+    are no numbers have no such values here, because the check of their type refuses them.
+    """
+    if spike_times:
+        counts = [int(np.size(times)) - int(np.isfinite(np.asarray(times, dtype=float)).sum()) for times in data]
+    else:
+        try:
+            values = data.detach().cpu().numpy() if torch.is_tensor(data) else np.asarray(data)
+        except (ValueError, TypeError):
+            # Parts that form no single array, such as the two parts of the rows of a joint term, are read one by
+            # one. Their channels are given by their place in each part.
+            parts = [not_finite(part) for part in data]
+            return sum(count for count, _ in parts), sorted({c for _, channels in parts for c in channels})
+        if values.dtype == object:
+            # Data of objects, such as a list that holds None, is read as numbers. None is then NaN.
+            try:
+                values = values.astype(float)
+            except (TypeError, ValueError):
+                return 0, []
+        if not np.issubdtype(values.dtype, np.inexact):
+            return 0, []
+        bad = ~np.isfinite(values)
+        counts = [int(bad.sum())] if bad.ndim < 2 else bad.sum(axis=tuple(a for a in range(bad.ndim) if a != 1)).tolist()
+    return int(sum(counts)), [channel for channel, count in enumerate(counts) if count]
+
+
+def not_finite_text(count: int, channels: List[int], spike_times: bool = False) -> str:
+    """The values of :func:`not_finite` as a message names them, as in '3 values that are NaN or infinite, in
+    channels [0, 2]'."""
+    kind = 'spike time' if spike_times else 'value'
+    many = f"1 {kind} that is" if count == 1 else f"{count} {kind}s that are"
+    where = f"channel {channels[0]}" if len(channels) == 1 else f"channels {channels}"
+    return f"{many} NaN or infinite, in {where}"
 
 
 def float_tensor(data) -> torch.Tensor:

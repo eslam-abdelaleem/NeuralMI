@@ -15,6 +15,7 @@ from neural_mi.data.plan import (RowPlan, Stream, check_clocks, record_without_w
                                  report_dropped, resolve_streams, signal_entry, warn_spikes_at_window_start,
                                  window_without_signal)
 from neural_mi.data.arrays import placed
+from neural_mi.data.check import refuse_values_that_are_not_finite
 from neural_mi.devices import storage_device
 from neural_mi.repeats import groups_repeats
 
@@ -177,6 +178,7 @@ def _prepared_rows(entries, *, validate_windows=True, device=None, data_device='
                      if records else entries, repr)
     streams = (OrderedDict(entries) if records
                else resolve_streams(entries, where=where or (lambda name: f"the settings of {name!r}")))
+    refuse_values_that_are_not_finite(streams)
     plan = RowPlan(streams, keep_every_window=not validate_windows)
     prepared = PreparedRows(plan, device=device, data_device=data_device)
     report_dropped(plan.rows())

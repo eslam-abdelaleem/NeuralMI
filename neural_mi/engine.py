@@ -31,7 +31,7 @@ from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.runner import one_call
 from neural_mi.config import (SIGNALS, Estimator, Evaluation, Model, Output, Permutation, Preprocessing, Rigorous,
                               Split, Training)
-from neural_mi.data.check import check_settings as _check_settings
+from neural_mi.data.check import check_settings as _check_settings, refuse_values_that_are_not_finite
 from neural_mi.data.grid import refuse_mixed_streams
 from neural_mi.data.plan import (Stream, check_clocks, check_record, clock_of, drop_note, record_without_window,
                                  refuse_spike_times, report_dropped, resolve_streams, signal_entry,
@@ -653,8 +653,12 @@ def run(
     started = time.time()
     correction = Rigorous() if rigorous is True else (rigorous or None)
     test = Permutation() if permutation is True else (permutation or None)
-    # Every message of the call names a signal by the argument that took it, from its first check on.
-    with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(_words_of(_quantity)):
+    # Every message of the call names a signal by the argument that took it, from its first check on. One
+    # recording that holds the pairs of its channels is the argument x of every function.
+    words = _words_of(_quantity)
+    if y_data is None and pairwise:
+        words = {**words, 'x': 'x'}
+    with call_verbosity(verbose), collect_repeats(), one_call(), signal_words(words):
         call = resolve_call(
             x_data, y_data, quantity=_quantity, function=_function, preprocessing=preprocessing,
             model=model, training=training, evaluation=evaluation, split=split, estimator=estimator, output=output,
@@ -904,9 +908,12 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
                        ('random_seed', seed)):
         if value is not None:
             settings[key] = value
-    # A directory becomes one file stem, named after the function of the call.
-    save_path = resolve_model_path(settings.get('save_best_model_path'),
-                                   function or (request.name if request is not None else analysis))
+    # A directory becomes one file stem, named after the function of the call. Only a call whose estimator trains
+    # a network writes one, so only such a call resolves and checks the path.
+    estimators = [getattr(name, 'name', name) for name in (grid or {}).get('estimator') or [settings.get('estimator')]]
+    save_path = (resolve_model_path(settings.get('save_best_model_path'),
+                                    function or (request.name if request is not None else analysis))
+                 if any(trains_network(name) for name in estimators) else None)
     if save_path:
         settings['save_best_model_path'] = save_path
     return Call(analysis=analysis, quantity=kind, quantity_parameters=parameters, quantity_named=request is not None,
@@ -927,6 +934,8 @@ def _run(call: Call) -> Results:
     the call's seed, its repeat and its role (neural_mi/seeds.py), so which worker runs a task, and when, does not
     change what it draws.
     """
+    if call.grid_part is None:
+        refuse_values_that_are_not_finite(call.streams)
     previous_cudnn = (torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark)
     try:
         random.seed(call.seed)

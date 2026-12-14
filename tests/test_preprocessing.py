@@ -198,10 +198,12 @@ class TestTheCheck:
         bad = np.c_[rng.standard_normal(200), np.full(200, 3.0)]
         _, messages = _caught(check_streams, {'x': bad}, {}, quantity='q', rate=False)
         assert any('The signal `x` has constant channel(s) [1]' in m for m in messages)
+        # A value that is not finite stops the call. A call refuses it in a signal before any work, so the check
+        # meets one only when a transform made it.
         nan = rng.standard_normal((200, 2))
         nan[5, 1] = np.nan
-        _, messages = _caught(check_streams, {'x': nan}, {}, quantity='q', rate=False)
-        assert any('non-finite values (NaN or infinite) in channel(s) [1]' in m for m in messages)
+        with pytest.raises(ValueError, match="holds 1 value that is NaN or infinite, in channel 1"):
+            check_streams({'x': nan}, {}, quantity='q', rate=False)
 
     def test_it_warns_about_units_unless_a_channel_transform_is_set(self):
         x = np.random.default_rng(15).standard_normal((200, 2)) * 1e3
@@ -286,8 +288,8 @@ class TestTheCheckOnLargeStreams:
                               preprocessing=nmi.Preprocessing(check_rows_at_once=40))
         assert not any('constant channel' in m for m in messages)
         x[90, 0] = np.inf                     # in the last stretch
-        _, messages = _caught(check_streams, {'x': x}, {}, quantity='q', rate=False)
-        assert any('non-finite values (NaN or infinite) in channel(s) [0]' in m for m in messages)
+        with pytest.raises(ValueError, match="holds 1 value that is NaN or infinite, in channel 0"):
+            check_streams({'x': x}, {}, quantity='q', rate=False)
 
 
 class TestTheCheckSettings:

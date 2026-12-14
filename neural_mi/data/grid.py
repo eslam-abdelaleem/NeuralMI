@@ -141,6 +141,21 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
 # and on which side of the edge of a bin a spike lies. The rounding of a time stamp then does not decide.
 PAUSE_TOLERANCE = 1e-6
 
+# Two float numbers near a time t lie np.spacing(t) apart, 2.4e-7 s at 1.7e9 s (Unix time). A time stamp and a
+# time that the library computes for the same instant, such as the start of a window, can differ by a few such
+# steps. A spike on the edge of a bin is compared with at least this many of them (edge_tolerance).
+ROUNDING_STEPS = 4
+
+
+def edge_tolerance(scale: float, times) -> np.ndarray:
+    """How far before an edge a spike may lie and still lie on it, in seconds, for the edge at each time of
+    ``times``: a millionth of ``scale``, the bin or the window whose edge it is, and at least ``ROUNDING_STEPS``
+    steps between two float numbers at that time. A millionth of a bin of 0.01 s is 1e-8 s, less than the
+    rounding of a time stamp in Unix time, so without the second part the rounding would decide in which bin such
+    a spike lies. The tolerance of an edge depends on its own time, so a chunk of a plan reads each window with
+    the tolerance of the whole plan."""
+    return np.maximum(PAUSE_TOLERANCE * scale, ROUNDING_STEPS * np.spacing(np.abs(np.asarray(times, dtype=float))))
+
 # One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
 # A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
 ONE_MISSING = 1.5

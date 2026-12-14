@@ -417,7 +417,8 @@ def _floor_fit(row: Dict[str, Any], key: str, error_key: str, kind: QuantityKind
 
 def _rigorous_produced(rows, details, config_keys, axis_keys=()):
     """Per-configuration scalars of a rigorous result: the fit's half-width when there is one repeat, and how
-    many repeats' fits are reliable. With an axis, each value of the axis of a configuration has its own."""
+    many repeats' fits are reliable. A transfer entropy in both directions has the half-width of the fit of its
+    reverse direction as well. With an axis, each value of the axis of a configuration has its own."""
     by_group: Dict[Any, List[Dict[str, Any]]] = {}
     for row in rows:
         key = (*(row[k] for k in axis_keys), row['config_id']) if axis_keys else row['config_id']
@@ -428,6 +429,9 @@ def _rigorous_produced(rows, details, config_keys, axis_keys=()):
             'estimate_error': reps[0].get('estimate_error') if len(reps) == 1 else math.nan,
             'n_reliable_repeats': int(sum(bool(r.get('is_reliable')) for r in reps)),
         }
+        if any('estimate_reverse_error' in r for r in reps):
+            scalars[key]['estimate_reverse_error'] = (reps[0].get('estimate_reverse_error') if len(reps) == 1
+                                                      else math.nan)
     return produced(rows, details, config_keys, mean_cols=(), row_scalars=scalars)
 
 

@@ -773,3 +773,14 @@ def test_a_built_in_encoder_refuses_a_mistyped_setting(name):
     unnoticed."""
     with pytest.raises(TypeError, match='hiden_dim'):
         ENCODERS[name](2, 8, 4, 1, hiden_dim=16)
+
+
+def test_the_transformer_encodes_a_window_of_any_length():
+    """The encoder builds its table of positions for the window that it receives, 6000 samples here. The table
+    follows from the width of the model, so it is no part of the saved state."""
+    torch.manual_seed(0)
+    encoder = Transformer(input_dim=2, hidden_dim=16, embedding_dim=8, n_layers=1, n_heads=4)
+    out = encoder(torch.randn(2, 2, 6000))
+    assert out.shape == (2, 8) and torch.isfinite(out).all()
+    assert encoder(torch.randn(2, 2, 8)).shape == (2, 8)
+    assert not [key for key in encoder.state_dict() if key.endswith('.pe')]

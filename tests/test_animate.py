@@ -213,7 +213,7 @@ class TestAnimateTraining:
     def test_missing_test_mi_history_raises(self):
         from tests import results_factory as rf
         result = rf.estimate(history=None, train_mi_history=[0.5, 0.6])
-        with pytest.raises(ValueError, match="test_mi_history"):
+        with pytest.raises(ValueError, match="This result holds no training curve"):
             animate_training(result, show=False)
 
     def test_no_panels_raises(self):
@@ -409,7 +409,9 @@ class TestPickOneNetwork:
             _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_y=5, repeat_id=0)
 
     def test_an_axis_of_another_analysis_is_refused(self):
-        with pytest.raises(ValueError, match="channel_split_id does not pick a network of this result"):
+        """A keyword that picks no network of this result gets the message of a name that a place does not
+        have (neural_mi.places.name_error)."""
+        with pytest.raises(TypeError, match="This figure takes no `channel_split_id`"):
             _axis_result('pairwise', {'channel_y': (0, 2)})._one_network(channel_split_id=0)
 
     def test_animate_forwards_the_axis_values(self):
@@ -428,7 +430,47 @@ class TestPickOneNetwork:
                               kind=QUANTITIES['transfer_entropy'])
         anim = animate_training(result, channel_source=0, channel_target=2, repeat_id=1, panels=['mi'], show=False)
         assert isinstance(anim, manim.FuncAnimation)
-        with pytest.raises(ValueError, match="channel_x, channel_y does not pick a network of this result. Its "
-                                             "networks are picked by channel_source, channel_target, repeat_id"):
+        with pytest.raises(TypeError, match=r"animate\(\) takes no `channel_x`"):
             animate_training(result, channel_x=0, channel_y=2, repeat_id=1, panels=['mi'], show=False)
         plt.close('all')
+
+
+def test_animate_names_the_terms_of_a_result_of_several_networks():
+    """A conditional MI combines a network for each of its terms. Each network has its own curve, so animate()
+    has no one network to draw, and the message says where the curves are."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x, y, w = rng.normal(size=(400, 2)), rng.normal(size=(400, 1)), rng.normal(size=(400, 1))
+    result = nmi.conditional_mi(x, y, given=w, model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                                training=nmi.Training(max_epochs=2), show_progress=False, seed=0)
+    with pytest.raises(ValueError, match="combines the networks of 2 terms, mi_xw_y and mi_w_y. Each network has its "
+                                         "own training curve"):
+        result.animate(show=False)
+
+
+def test_animate_refuses_a_keyword_that_it_does_not_take():
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(400, 2))
+    result = nmi.mi(x, x + rng.normal(size=(400, 2)), model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                    training=nmi.Training(max_epochs=2), show_progress=False, seed=0)
+    with pytest.raises(TypeError, match=r"animate\(\) takes no `dpi`"):
+        result.animate(show=False, dpi=100)
+    with pytest.raises(TypeError, match=r"animate\(\) takes no `figsze`. Did you mean `figsize`\?"):
+        result.animate(show=False, figsze=(3, 3))
+
+
+def test_animate_gives_the_reason_for_a_rigorous_result_and_for_an_estimator_without_a_network():
+    """A rigorous result holds one network for each chunk of the ladder, each with its own curve. KSG trains no
+    network, so its result holds no curve."""
+    import neural_mi as nmi
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(600, 2))
+    y = x + rng.normal(size=(600, 2))
+    rigorous = nmi.mi(x, y, rigorous=nmi.Rigorous(n_chunks=[1, 2]),
+                      model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1),
+                      training=nmi.Training(max_epochs=2), show_progress=False, seed=0)
+    with pytest.raises(ValueError, match="combines 3 networks, one for each chunk of the rigorous correction"):
+        rigorous.animate(show=False)
+    with pytest.raises(ValueError, match="This result holds no training curve"):
+        nmi.mi(x, y, estimator=nmi.Estimator('ksg'), show_progress=False).animate(show=False)

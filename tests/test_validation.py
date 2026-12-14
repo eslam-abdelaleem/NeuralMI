@@ -19,11 +19,14 @@ def test_data_validator_wrong_shape():
     with pytest.raises(DataShapeError):
         DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
 
-def test_data_validator_contains_nan():
+def test_a_stream_with_a_value_that_is_not_finite_is_refused():
+    from neural_mi.data.plan import Stream
+    from neural_mi.data.check import refuse_values_that_are_not_finite
     x = np.random.randn(5, 100)
     x[2, 5] = np.nan
-    with pytest.raises(ValueError, match="contains NaN"):
-        DataValidator(x, x, processor_x='continuous', processor_y='continuous').validate()
+    x[3, 7] = np.inf
+    with pytest.raises(ValueError, match=r"`x` holds 2 values that are NaN or infinite, in channels \[5, 7\]"):
+        refuse_values_that_are_not_finite({'x': Stream(x, processor='continuous')})
 
 def test_param_validator_invalid_types():
     with pytest.raises(TypeError):
@@ -221,3 +224,129 @@ def test_the_defaults_of_the_analysis_and_of_the_correction_are_filled():
     ParameterValidator(call).apply_defaults()
     assert call.analysis_settings == {'pairs': None}
     assert call.rigorous == rigorous_settings({'min_fit_points': 3})
+
+
+# The settings that an estimator without a network cannot read, and the one check of values that are not finite.
+
+def test_an_estimator_without_a_network_warns_about_the_settings_of_output():
+    """KSG trains no network, so it returns no embeddings and saves no network. The units of the result are read."""
+    import warnings
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(300, 2))
+    y = x + rng.normal(size=(300, 2))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        nmi.mi(x, y, estimator=Estimator('ksg'), output=nmi.Output(return_embeddings=True, units='nats'),
+               show_progress=False)
+    unread = [str(w.message) for w in caught if 'have no effect in this call' in str(w.message)]
+    assert unread and 'Output(return_embeddings=...)' in unread[0] and 'units' not in unread[0]
+
+
+def _with_one_value_that_is_not_finite(shape, channel, value=np.nan, seed=0):
+    data = np.random.default_rng(seed).normal(size=shape)
+    data[5, channel] = value
+    return data
+
+
+_NET = dict(model=nmi.Model(hidden_dim=8, embedding_dim=4, n_layers=1), training=Training(max_epochs=1),
+            show_progress=False, seed=0)
+_X, _Y = np.random.default_rng(1).normal(size=(400, 2)), np.random.default_rng(2).normal(size=(400, 1))
+_SPIKES = [np.sort(np.random.default_rng(3).uniform(0, 4, 60)) for _ in range(2)]
+_PATHS = {
+    'rows as given': (lambda: nmi.mi(_with_one_value_that_is_not_finite((400, 2), 1), _Y, **_NET), '`x`', 1, 'value'),
+    'a window': (lambda: nmi.mi(_with_one_value_that_is_not_finite((400, 2), 0, np.inf), _Y, window_size=1, **_NET),
+                 '`x`', 0, 'value'),
+    'KSG': (lambda: nmi.mi(_with_one_value_that_is_not_finite((400, 2), 1), _Y, estimator=Estimator('ksg'),
+                           show_progress=False), '`x`', 1, 'value'),
+    'the conditioning signal': (lambda: nmi.conditional_mi(_X, _Y, given=_with_one_value_that_is_not_finite((400, 1), 0),
+                                                           **_NET), '`given`', 0, 'value'),
+    'a source': (lambda: nmi.transfer_entropy(source=_with_one_value_that_is_not_finite((400, 2), 1), target=_Y,
+                                              history_window=2, **_NET), '`source`', 1, 'value'),
+    'a named stream': (lambda: nmi.custom_quantity({'A': _X, 'B': _Y, 'C': _with_one_value_that_is_not_finite((400, 1), 0)},
+                                                   {'A': [('A', -1)], 'B': [('B', 0)], 'C': [('C', -1)]}, **_NET),
+                       '`C`', 0, 'value'),
+    'spike times': (lambda: nmi.mi(nmi.Spikes([_SPIKES[0], np.r_[_SPIKES[1][:4], np.nan, _SPIKES[1][5:]]]),
+                                   nmi.Spikes(_SPIKES), window_size=0.2, **_NET), '`x`', 1, 'spike time'),
+    'labels': (lambda: nmi.mi(nmi.Categorical(_with_one_value_that_is_not_finite((400, 1), 0)), _Y, window_size=1,
+                              **_NET), '`x`', 0, 'value'),
+    'the rows of create_dataset': (lambda: nmi.data.create_dataset(_with_one_value_that_is_not_finite((400, 2), 1), _Y,
+                                                                   window_size=1), '`x`', 1, 'value'),
+    'data of objects': (lambda: nmi.mi(_with_one_value_that_is_not_finite((400, 2), 1).astype(object), _Y,
+                                       estimator=Estimator('ksg'), show_progress=False), '`x`', 1, 'value'),
+    'the pairs of one recording': (lambda: nmi.transfer_entropy(_with_one_value_that_is_not_finite((400, 2), 1),
+                                                                history_window=2, pairwise=True,
+                                                                estimator=Estimator('ksg'), show_progress=False),
+                                   '`x`', 1, 'value'),
+}
+
+
+@pytest.mark.parametrize('path', sorted(_PATHS))
+def test_a_value_that_is_not_finite_is_refused_on_every_path(path):
+    """One check before any work refuses NaN and infinity in every kind of signal and on every path, with the
+    argument, the count and the channel."""
+    call, name, channel, kind = _PATHS[path]
+    with pytest.raises(ValueError, match=f"{name} holds 1 {kind} that is NaN or infinite, in channel {channel}"):
+        call()
+
+
+def test_a_value_that_an_interpolation_or_a_transform_makes_is_refused():
+    """The values that a function of the user for interpolation_method returns, and those that a transform of
+    the preprocessing makes, are refused where they arise."""
+    def interpolation_with_a_nan(stamps, values, targets):
+        out = np.interp(targets, stamps, values[:, 0])[:, None].repeat(values.shape[1], 1)
+        out[0, 0] = np.nan
+        return out
+
+    class TransformWithANan(nmi.transforms.Transform):
+        domain = 'channel'
+
+        def fit(self, x):
+            return self
+
+        def transform(self, x):
+            x = np.array(x, dtype=float)
+            x[0, 0] = np.nan
+            return x
+
+    with pytest.raises(ValueError, match="interpolation_method=.*returned 1 value that is NaN or infinite"):
+        nmi.mi(nmi.Continuous(_X, interpolation_method=interpolation_with_a_nan), nmi.Continuous(_Y), window_size=2,
+               **_NET)
+    with pytest.raises(ValueError, match="After its preprocessing, `x` holds 1 value that is NaN or infinite"):
+        nmi.mi(_X, _Y, preprocessing=nmi.Preprocessing(channel_transform=TransformWithANan()), **_NET)
+
+
+def test_the_count_reads_parts_that_form_no_single_array():
+    """The two parts of the rows of a joint term have different shapes. Each part is counted on its own."""
+    import torch
+    from neural_mi.data.arrays import not_finite
+    first, second = torch.zeros(5, 2, 3), torch.zeros(5, 1, 3)
+    second[1, 0, 2] = float('inf')
+    assert not_finite((first, second)) == (1, [0])
+
+
+def test_a_padding_value_that_is_not_finite_is_refused():
+    """The value of an empty slot of a spike window reaches the rows, so it is checked as a value of a signal."""
+    spikes = [np.sort(np.random.default_rng(4).uniform(0, 4, 60)) for _ in range(2)]
+    for value in (float('nan'), float('inf')):
+        with pytest.raises(ValueError, match=r"nmi\.Spikes\(padding_value=\.\.\.\) must be a finite number"):
+            nmi.mi(nmi.Spikes(spikes, padding_value=value), nmi.Spikes(spikes), window_size=0.2, **_NET)
+
+
+def test_the_path_of_a_saved_network_is_checked_only_where_a_network_trains(tmp_path):
+    """KSG trains no network and writes none, so it does not check the path. A file that exists and that the
+    process may not write to is refused before any training."""
+    import os
+    import stat
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        nmi.mi(_X, _Y, estimator=Estimator('ksg'), output=nmi.Output(save_best_model_path='/nonexistent_dir/x.pt'),
+               show_progress=False)
+    read_only = tmp_path / 'net.pt'
+    read_only.write_text('')
+    os.chmod(read_only, stat.S_IREAD)
+    try:
+        with pytest.raises(ValueError, match="The file exists and this process may not write to it"):
+            nmi.mi(_X, _Y, output=nmi.Output(save_best_model_path=str(read_only)), **_NET)
+    finally:
+        os.chmod(read_only, stat.S_IREAD | stat.S_IWRITE)
