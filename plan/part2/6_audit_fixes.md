@@ -1158,6 +1158,8 @@ F-29 lists eighteen more messages of the same kind, from the second audit.
 grep -l "mi_estimate\|SPLIT_MODES\|dispatch_tasks\|the modes that" tutorials/*.ipynb docs/figures/*.ipynb docs/figures/*.py
 ```
 
+**As executed.** The cells of the items 1 to 3 name `estimate` and `split_method`. Cell 26 of tutorial 05 names the analyses. Commit `d7dd516` holds these edits. The sweep of item 4 calls `nmi.mi` with the estimator KSG and with the network for each dataset (`docs/figures/sample_sweep_draw.py`). Cell 6 runs the datasets in a pool of processes that gives each worker an equal share of the threads. The stored sweep was deleted. The cell then computed it again. The values of KSG are those of the stored file. At each sample count the mean of the ten neural estimates moved by at most 0.10 bits, less than the standard deviation of the ten estimates. The figure `docs/source/_static/sample_sweep.png` was drawn again from the new file. The six notebooks ran again on the code of commit `d7dd516`, with the tests of F-17 beside it. Their runs took 2968 s in all (36, 812, 363, 528, 454 and 775 s). No stored output is an error. The search of **Done when** prints nothing.
+
 ### F-16 Public names that keep words of the earlier form
 
 **Why.** The owner decided the names of the functions, the settings, the values and the keys of a result (`names.md`). The names below were in no record of the plan. Each is public.
@@ -2409,7 +2411,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-12 The pages say what the library does
 - [x] F-13 The docstrings and the comments say what the code is
 - [x] F-14 The messages use the names of the finished library
-- [ ] F-15 The tutorials and the figure notebook
+- [x] F-15 The tutorials and the figure notebook
 - [x] F-16 Public names that keep words of the earlier form (G-19 on the attributes of create_dataset, G-20 and G-21 on T and use_torch wait, point 7)
 
 **The tests and the guards**

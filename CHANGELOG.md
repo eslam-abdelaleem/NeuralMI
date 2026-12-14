@@ -65,6 +65,10 @@ It is not part of the release notes.
 
 ## [Unreleased]
 
+### Changed: the tutorials and the figure notebook run on the library of today (F-15)
+
+The tutorials print and name `estimate` and `split_method`. The figure notebook computes its sample sweep with `nmi.mi` in a pool of processes, so its cell runs when the stored sweep is deleted. The cell computed the sweep again. The values of KSG are the same. The mean of the neural estimates at each sample count moved by at most 0.10 bits. The six notebooks ran again on the library of today. No stored output is an error.
+
 ### Changed: the tests name what they test and guard what they missed (F-17, F-18)
 
 Ten test files and 40 test functions carried names of an earlier form of the library. They are named after what they test now, and `test_utils.py` is split by the module that it tests. The tests that compared a call with itself compare two routes or are gone. The words of the tests name the call of today. Three new guards read the texts that a user reads. No page, docstring, message or cell of a notebook names an earlier setting. Every cross-reference of a docstring resolves. Every import of a notebook resolves. The layer test counts the packages that an import runs. The drift test reads the files of the repository from git. A job of the workflow runs the guards of the files on the tree of `main`. Two docstrings named a function that is gone or that lives in another module. They name what exists. No number changes.
