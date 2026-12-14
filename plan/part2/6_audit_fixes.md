@@ -2052,6 +2052,8 @@ F-26, item 9, follows this step. Its check stops a setting that stands in a reco
 
 **Done when.** The two lines of the script that start with F-44 show that the matrix differs from the dataframe in 0 of 3 pairs. `python -m pytest` passes.
 
+**As executed.** The fault reproduced on `9f9c18f`. The two lines of `established/separate_audit_reproductions.py` that start with F-44 printed their recorded form. `pairwise.produce_pairwise` now computes the value of each pair with `assemble.aggregate`, the function that computes the dataframe. It passes the columns that the result averages (`mean_cols`) and the counts of the result (`counted`), so the reverse direction of transfer entropy has `estimate_reverse_mean` as well. Each entry of the matrix is `estimate_mean` of its pair, and the other order of a pair is `estimate_reverse_mean`. A pair without a row stays NaN, as before. The items of **Done when** hold. The two lines that start with F-44 show that the matrix differs from the dataframe in 0 of 3 pairs. The record of `established/rules_as_checks.py` is the same before and after the step in all 638 calls. The checks give 129 failures before and after. The other lines of `established/separate_audit_reproductions.py` and the 117 lines of `established/audit_reproductions.py` print what they printed before. `tests/test_pairwise.py` has 2 new tests, for `mi` and for transfer entropy with `both_directions=True`. Each call has a repeat that is reported as 0, and each entry of its matrix equals the value of its pair in the dataframe. Both fail on the code before the step. `python -m pytest -m "not slow"` gives 3343 passed and 2 skipped. The documentation site builds without a warning.
+
 ---
 
 ### F-45 A plain estimate of KSG below zero is reported as 0
@@ -2414,7 +2416,7 @@ F-39 and F-40 are done. F-51 to F-53 come first in the fourth round of `bugs`. N
 - [x] F-41 `equalize_rows` cuts rows for spike signals and for the pairs of a function over time
 - [x] F-42 A function over time reads a setting of a record from the grid (before F-26, item 9)
 - [x] F-43 A value of a grid gets the refusal of a fixed setting
-- [ ] F-44 The matrix of the pairs holds the values of the dataframe
+- [x] F-44 The matrix of the pairs holds the values of the dataframe
 - [ ] F-45 A plain estimate of KSG below zero is reported as 0 (decided on 13 Dec 2026)
 - [ ] F-46 A circular shift without room stops the call
 - [ ] F-47 The record of a result holds what the call ran (with F-16, item 2)

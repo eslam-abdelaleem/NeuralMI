@@ -222,3 +222,34 @@ def test_one_signal_without_pairwise_is_refused():
     with pytest.raises(TypeError, match=r"mi\(\) needs a second signal `y`\. With one signal, pairwise=True "
                                         r"estimates every pair of its channels\."):
         nmi.mi(np.zeros((50, 3)))
+
+
+class TestTheMatrixHoldsTheValuesOfTheDataframe:
+    """``details[config_id]['estimate_matrix']`` arranges the values of the dataframe as a matrix. The mean over the
+    repeats has one home, so a pair with a repeat that is reported as 0 has one value in both places."""
+
+    @staticmethod
+    def _entries(result, reverse=False):
+        """The entry of the matrix and the value of the dataframe of each pair."""
+        matrix, table = np.asarray(result.details[0]['estimate_matrix']), result.dataframe
+        first, second = [c for c in table.columns if c.startswith('channel_')][:2]
+        column = 'estimate_reverse_mean' if reverse else 'estimate_mean'
+        return [(matrix[int(j), int(i)] if reverse else matrix[int(i), int(j)], value)
+                for i, j, value in zip(table[first], table[second], table[column])]
+
+    def test_mi_with_a_repeat_reported_as_0(self):
+        x = np.random.default_rng(6).standard_normal((600, 3))
+        result = nmi.mi(x, pairwise=True, n_repeats=3, training=Training(max_epochs=6, patience=6), seed=0,
+                        show_progress=False, verbose=False)
+        assert (result.repeats['estimate'] == 0).any()
+        for entry, value in self._entries(result):
+            assert entry == pytest.approx(value, abs=1e-12)
+
+    def test_transfer_entropy_in_both_directions_with_a_repeat_reported_as_0(self):
+        x = np.random.default_rng(6).standard_normal((600, 3))
+        result = nmi.transfer_entropy(x, history_window=1, pairwise=True, both_directions=True, n_repeats=3,
+                                      training=Training(max_epochs=6, patience=6), seed=0, show_progress=False,
+                                      verbose=False)
+        assert (result.repeats['estimate'] == 0).any()
+        for entry, value in self._entries(result) + self._entries(result, reverse=True):
+            assert entry == pytest.approx(value, abs=1e-12)

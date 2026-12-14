@@ -27,7 +27,9 @@ from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
+import pandas as pd
 
+from neural_mi.analysis.assemble import aggregate
 from neural_mi.analysis.estimate import Part, _streams_of, estimates, offsets_plan, pair_plan
 from neural_mi.analysis.quantity import QUANTITIES
 from neural_mi.models.io import with_model_labels
@@ -190,18 +192,21 @@ def produce_pairwise(mode, x, y, w, base_params, grid, *, ctx, to_bits, n_worker
                   reverses.get((i, j))) for i, j, plan in plans]
     produced = estimates(parts, kind, grid, ctx, to_bits=to_bits, n_workers=n_workers)
     names_x, names_y = ctx.get('channel_names_x'), ctx.get('channel_names_y')
+    # Each entry of the matrix is the value of its pair in the dataframe: the mean over the repeats has one home
+    # (assemble.aggregate), with the columns that the result averages.
+    means = aggregate(pd.DataFrame(produced['rows']), ['config_id', first, second],
+                      mean_cols=produced.get('mean_cols') or (), counted=produced.get('counted'))
     for cid, entry in produced['details'].items():
         matrix = np.zeros(shape)
         for i, j, _ in plans:
-            rows = [row for row in produced['rows'] if row['config_id'] == cid and row[first] == i and row[second] == j]
-            values = [row['estimate'] for row in rows if row['estimate'] is not None]
-            matrix[i, j] = float(np.mean(values)) if values else float('nan')
+            pair = means[(means['config_id'] == cid) & (means[first] == i) & (means[second] == j)]
+            matrix[i, j] = float(pair['estimate_mean'].iloc[0]) if len(pair) else float('nan')
             # Under a lag the two orders of a pair of one recording are estimated each (pair_plans).
             if not cross and kind.reverse is None and not ctx.get('one_signal'):
                 matrix[j, i] = matrix[i, j]
             elif not cross and (i, j) in reverses and reverses[(i, j)] is not None:
-                back = [row['estimate_reverse'] for row in rows if row.get('estimate_reverse') is not None]
-                matrix[j, i] = float(np.mean(back)) if back else float('nan')
+                matrix[j, i] = (float(pair['estimate_reverse_mean'].iloc[0])
+                                if len(pair) and 'estimate_reverse_mean' in pair.columns else float('nan'))
         entry.update(estimate_matrix=matrix, n_channels=shape if cross else shape[0])
         if cross:
             if names_x is not None:
