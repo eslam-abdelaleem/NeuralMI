@@ -44,7 +44,7 @@ OWN_VERBS = ('gaussianize', 'rotate_', 'convert_', 'freeze_', 'equalize_')
 SIDES = ('_x', '_y', '_w', '_head')
 # The last word before the side says what kind of value it is.
 UNITS = ('_fraction', '_factor', '_size', '_dim', '_dims', '_window', '_rate', '_weight', '_level', '_levels',
-         '_method', '_transform', '_params', '_path', '_device', '_indices', '_names', '_channels', '_value',
+         '_method', '_transform', '_params', '_path', '_device', '_indices', 'names', '_channels', '_value',
          '_epochs', '_rows', '_points', '_steps', '_noise', '_se', '_t', '_lag', '_norm', '_activation',
          '_grid', '_sigma', '_at_once', '_per_window', '_above', '_below')
 # A name without a role and without a unit: the value is the thing itself, a part chosen by its name or a term

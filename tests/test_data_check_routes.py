@@ -1,7 +1,7 @@
 # tests/test_data_check_routes.py
 """Every route through run() runs the data check on the rows that reach the estimator.
 
-The report on the rows (analysis.estimate._warn_small_sample) says how many rows reach
+The report on the rows (analysis.report.warn_small_sample) says how many rows reach
 the estimator and warns when they are few. It used to skip a processor grid in a sweep, which windowed
 inside each task, and transfer entropy on every route. Each route now reaches
 it, and a processor grid reaches it once per setting, with that setting's rows.
@@ -14,7 +14,7 @@ import pytest
 import neural_mi as nmi
 
 # The module of the report on the rows, whose function every route calls.
-import neural_mi.analysis.estimate as check_module
+import neural_mi.analysis.report as check_module
 
 RNG = np.random.default_rng(0)
 X = (np.cumsum(RNG.standard_normal((1200, 2)), axis=0) * 0.1).astype(np.float32)
@@ -27,13 +27,13 @@ QUICK = dict(training=nmi.Training(max_epochs=1), show_progress=False, seed=0, n
 def checked(monkeypatch):
     """The (count, unit) of every data check the call runs."""
     seen = []
-    original = check_module._warn_small_sample
+    original = check_module.warn_small_sample
 
     def spy(n_samples, unit, *args, **kwargs):
         seen.append((n_samples, unit))
         return original(n_samples, unit, *args, **kwargs)
 
-    monkeypatch.setattr(check_module, '_warn_small_sample', spy)
+    monkeypatch.setattr(check_module, 'warn_small_sample', spy)
     return seen
 
 

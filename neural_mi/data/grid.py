@@ -5,6 +5,10 @@ A window contains every sample whose time stamp falls inside it. A window of 0.5
 sample of 25 Hz data holds the samples at 0 s, 0.04 s and so on up to 0.48 s. These are 13 samples.
 Every conversion of a window, a step or a span of rows into samples calls `samples_in`, so the two
 routes of a row plan, the processors and the permutation test cut the same windows.
+
+The module also holds the two refusals of streams that cannot share a call: rows built already beside a signal
+that a window cuts (`refuse_mixed_streams`), and streams of rows whose counts differ (`rows_line_up`). The
+dataset of rows reads `rows_line_up`. The plan imports that dataset, so this refusal cannot sit in the plan.
 """
 import math
 from typing import Dict, Optional, Tuple
@@ -15,7 +19,7 @@ from neural_mi.defaults import PROCESSOR_DEFAULTS
 from neural_mi.exceptions import DataShapeError
 
 # A duration within this share of a period of a whole number of periods counts as that number of periods.
-_WHOLE_TOLERANCE = 1e-2
+WHOLE_TOLERANCE = 1e-2
 
 
 def samples_in(duration: float, period: float) -> int:
@@ -31,7 +35,7 @@ def samples_in(duration: float, period: float) -> int:
     """
     ratio = duration / period
     nearest = round(ratio)
-    if nearest >= 1 and abs(ratio - nearest) <= max(_WHOLE_TOLERANCE, 1e-9 * nearest):
+    if nearest >= 1 and abs(ratio - nearest) <= max(WHOLE_TOLERANCE, 1e-9 * nearest):
         return int(nearest)
     return max(1, math.ceil(ratio))
 
@@ -59,7 +63,7 @@ def sample_clock(n_samples: int, time=None, sample_rate: Optional[float] = None)
     if not len(intervals):
         return stamps, 1.0
     median = float(np.median(intervals))
-    one = intervals[(intervals > 0.5 * median) & (intervals <= (_ONE_MISSING + _PAUSE_TOLERANCE) * median)]
+    one = intervals[(intervals > 0.5 * median) & (intervals <= (ONE_MISSING + PAUSE_TOLERANCE) * median)]
     return stamps, float(one.mean()) if len(one) else median
 
 
@@ -72,7 +76,7 @@ class WindowManager:
         # A plan that keeps every window of its grid (RowPlan(keep_every_window=True)) asks its windowers to keep
         # every window. A continuous windower marks a window without a sample of its own as missing.
         self.keep_every_window = keep_every_window
-        # The plan attaches its grid of window starts (data.shifters._attach).
+        # The plan attaches its grid of window starts (data.shifters.attach).
         self.t_start = None
         self.t_end = None
         self.window_times = None
@@ -132,26 +136,26 @@ def resolve_step_size(window_size: float, step_size: Optional[float] = None,
 
 # A pause counts as a hole only when it is longer than gap_factor periods by more than this share of a period,
 # so that the rounding of a stamp does not decide.
-_PAUSE_TOLERANCE = 1e-6
+PAUSE_TOLERANCE = 1e-6
 
 # One missing sample makes a pause of two periods. A pause longer than this many periods holds a missing sample.
 # A window that gap_factor lets reach across such a pause takes a later sample in place of the missing one.
-_ONE_MISSING = 1.5
+ONE_MISSING = 1.5
 
 # A categorical stream has no gap_factor. A pause longer than this many periods, the default gap_factor of a
 # continuous stream, ends a stretch of its labels.
-_LABEL_GAP = PROCESSOR_DEFAULTS['continuous']['gap_factor']
+LABEL_GAP = PROCESSOR_DEFAULTS['continuous']['gap_factor']
 
 
 def stretches(stamps: np.ndarray, period: float, gap_factor: float) -> np.ndarray:
     """The stretch of each sample of a stream: a number that rises by one after every hole. A hole is a pause
     between two samples that follow each other longer than ``gap_factor`` periods."""
     pauses = np.diff(np.asarray(stamps, dtype=float))
-    holes = pauses > (gap_factor + _PAUSE_TOLERANCE) * period
+    holes = pauses > (gap_factor + PAUSE_TOLERANCE) * period
     return np.concatenate([[0], np.cumsum(holes)]).astype(np.int64)
 
 
-def _fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.ndarray:
+def fitted_clock(stamps: np.ndarray, stretch: np.ndarray, period: float) -> np.ndarray:
     """The time of each sample on the clock fitted to its stretch: the least-squares line of the stamps of the
     stretch against their slots. The line removes the jitter of the stamps without the drift that a clock
     extrapolated from one sample would collect. The slot of a sample counts the periods since the first sample
@@ -184,7 +188,7 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     A time between two samples of one stretch reads the sample whose time on the clock of the stretch is
     nearest, the earlier one within a twentieth of a period of the middle. The clock of a stretch is the
     least-squares line of its stamps against their slots (``stretch`` gives the stretch of each sample,
-    :func:`stretches`, and :func:`_fitted_clock` the line). ``clock`` gives the time of each sample on that line
+    :func:`stretches`, and :func:`fitted_clock` the line). ``clock`` gives the time of each sample on that line
     when it is known already, as for a part of a longer stream. A stream half a period off the times therefore keeps
     one alignment, also when its stamps jitter, and the reading of a part of the times does not depend on where
     the part starts. The ends of a stretch follow the same rule. A time after the last sample of a stretch reads
@@ -198,10 +202,10 @@ def nearest_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretc
     right = left + 1
     left_at, right_at = np.clip(left, 0, last), np.clip(right, 0, last)
     within = (left >= 0) & (right <= last) & (stretch[left_at] == stretch[right_at])
-    clock = _fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
+    clock = fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
     span = np.where(within, clock[right_at] - clock[left_at], 1.0)
     share = np.where(within, (times - clock[left_at]) / np.where(span > 0, span, 1.0), 0.0)
-    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + _PAUSE_TOLERANCE) * period)
+    after_left = ~within & (left >= 0) & (times - clock[left_at] <= (0.55 + PAUSE_TOLERANCE) * period)
     before_right = ~within & (right <= last) & (clock[right_at] - times < 0.45 * period)
     on_left = np.where(within, share <= 0.55, after_left)
     return np.where(on_left, left, right), within | after_left | before_right
@@ -224,7 +228,7 @@ def owned_samples(stamps: np.ndarray, times: np.ndarray, period: float, stretch:
     owned = np.zeros(len(times), dtype=bool)
     if not len(candidates):
         return owned
-    clock = (_fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period) if clock is None
+    clock = (fitted_clock(np.asarray(stamps, dtype=float), np.asarray(stretch), period) if clock is None
              else np.asarray(clock, dtype=float))
     sample = first[candidates]
     distance = np.round(np.abs(times[candidates] - clock[sample]) / (1e-6 * period))
@@ -264,17 +268,17 @@ def slotted_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     none = (np.zeros(0, dtype=np.int64),) * 3
     if not len(stamps) or not len(starts):
         return none
-    stretch = stretches(stamps, period, _LABEL_GAP) if stretch is None else np.asarray(stretch)
-    clock = _fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
-    shorter = window_size < (1.0 - _WHOLE_TOLERANCE) * period
+    stretch = stretches(stamps, period, LABEL_GAP) if stretch is None else np.asarray(stretch)
+    clock = fitted_clock(stamps, stretch, period) if clock is None else np.asarray(clock, dtype=float)
+    shorter = window_size < (1.0 - WHOLE_TOLERANCE) * period
 
     def read(times):
         """The sample that each of ``times`` reads, and whether the slot that starts there holds it."""
         at, hit = nearest_samples(stamps, times, period, stretch, clock)
         if shorter:
             since = clock[np.clip(at, 0, len(stamps) - 1)] - times
-            hit = hit & (since >= -(0.55 + _PAUSE_TOLERANCE) * window_size) \
-                & (since < (0.45 - _PAUSE_TOLERANCE) * window_size)
+            hit = hit & (since >= -(0.55 + PAUSE_TOLERANCE) * window_size) \
+                & (since < (0.45 - PAUSE_TOLERANCE) * window_size)
         return at, hit
 
     stretch_end = np.searchsorted(stretch, stretch, side='right') - 1     # the last sample of the stretch of each sample
@@ -326,12 +330,12 @@ def stamped_samples(stamps: np.ndarray, starts: np.ndarray, n_slots: int, period
     stamps, starts = np.asarray(stamps, dtype=float), np.asarray(starts, dtype=float)
     if not len(stamps) or not len(starts):
         return (np.zeros(0, dtype=np.int64),) * 3
-    tolerance = _PAUSE_TOLERANCE * window_size
+    tolerance = PAUSE_TOLERANCE * window_size
     first = np.searchsorted(stamps, starts - tolerance, side='left')
     counts = np.searchsorted(stamps, starts + window_size - tolerance, side='left') - first
     window = np.repeat(np.arange(len(starts), dtype=np.int64), counts)
     sample = np.repeat(first, counts) + np.arange(int(counts.sum())) - np.repeat(np.cumsum(counts) - counts, counts)
-    slot = np.floor((stamps[sample] - starts[window]) / period + _PAUSE_TOLERANCE)
+    slot = np.floor((stamps[sample] - starts[window]) / period + PAUSE_TOLERANCE)
     return window, np.clip(slot, 0, n_slots - 1).astype(np.int64), sample.astype(np.int64)
 
 
@@ -357,7 +361,7 @@ def stream_period(proc_params, time_vector):
     if rate:
         # The stamps of a stream with a rate decide its route too. A missing sample sends it to the grid in time,
         # whatever gap_factor allows, because only the grid counts the windows that reach across one.
-        return None if np.any(steps > (_ONE_MISSING + _PAUSE_TOLERANCE) * period) else period
+        return None if np.any(steps > (ONE_MISSING + PAUSE_TOLERANCE) * period) else period
     if period <= 0 or not np.all(np.abs(steps - period) <= 1e-6 * period):
         return None
     return period

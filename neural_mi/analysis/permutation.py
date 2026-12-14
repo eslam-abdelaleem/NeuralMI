@@ -33,14 +33,14 @@ import torch
 
 from neural_mi.defaults import PERMUTATION_SETTINGS, SHUFFLE_METHODS, setting
 from neural_mi.analysis.assemble import aggregate
-from neural_mi.analysis.grid import _hashable
+from neural_mi.analysis.grid import hashable
 from neural_mi.data.processors.spikes import spike_population_extent
 from neural_mi.data.rows import PHASES_KEY, RowGeometry, row_geometry
 from neural_mi.data.grid import samples_in
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.analysis.runner import run_tasks
 from neural_mi.seeds import network_seed
-from neural_mi.data.arrays import _is_spike_input
+from neural_mi.data.arrays import is_spike_input
 from neural_mi.data.plan import RowPlan
 from neural_mi.models.io import MODEL_LABELS
 
@@ -62,7 +62,7 @@ def check_circular_room(plan: RowPlan, min_shift: float) -> None:
     trial would then run the observed call again. A spike population moves by a time. A time always lies between
     the bounds, so a spike population has room. ``plan`` is the plan of the call."""
     data = plan.streams['x'].data
-    if _is_spike_input(data):
+    if is_spike_input(data):
         return
     n = data.shape[0] if hasattr(data, 'shape') else len(data)
     lo, hi = circular_room(n, min_shift)
@@ -205,7 +205,7 @@ def _move_stream(data: Any, settings: Dict[str, Any], shuffle_method: str, min_s
     """The data of one stream moved: a spike population in time, anything else along its first (time or
     sample) axis. ``settings`` are the settings of the record of the stream, as its processor reads them, or empty
     for a stream without one. ``block_rows`` gives the rows of one block of a block shuffle."""
-    if _is_spike_input(data):
+    if is_spike_input(data):
         t_start, t_end = spike_population_extent(data, settings.get('duration'))
         if shuffle_method == 'block':
             block = settings.get('window_size') or (t_end - t_start) / 10.0
@@ -232,7 +232,7 @@ def row_values(produced: Dict[str, Any]) -> Dict[tuple, Tuple[float, float]]:
     keys = ['config_id', *produced['axis_keys']]
     runs = pd.DataFrame(produced['rows'])
     frame = aggregate(runs, [k for k in keys if k in runs.columns], mean_cols=['train_mi_raw'])
-    return {tuple(_hashable(row.get(k)) for k in keys):
+    return {tuple(hashable(row.get(k)) for k in keys):
             (row['estimate_mean'], row.get('estimate_raw_mean', row.get('train_mi_raw_mean', row['estimate_mean'])))
             for row in frame.to_dict(orient='records')}
 
@@ -330,7 +330,7 @@ def attach_nulls(result, trials, axis_keys) -> None:
     p_values, without = [], set()
     for _, row in frame.iterrows():
         cid = int(row['config_id'])
-        axis = tuple(_hashable(row[k]) for k in axis_keys)
+        axis = tuple(hashable(row[k]) for k in axis_keys)
         key = (cid, *axis)
         null = [t[key][0] for t in trials if t is not None and key in t]
         null_raw = [t[key][1] for t in trials if t is not None and key in t]

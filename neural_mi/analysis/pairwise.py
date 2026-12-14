@@ -242,7 +242,7 @@ def produce_pairwise(plan, base_params, grid, *, ctx, to_bits, n_workers):
     return produced
 
 
-def _prepare_pairwise(call) -> Dict[str, Any]:
+def prepare_pairwise(call) -> Dict[str, Any]:
     return {'pairs': call.analysis_settings.get('pairs'), 'one_signal': call.pairs_of_one_signal,
             'channel_names_x': call.labels.get('channel_names_x'),
             'channel_names_y': call.labels.get('channel_names_y')}

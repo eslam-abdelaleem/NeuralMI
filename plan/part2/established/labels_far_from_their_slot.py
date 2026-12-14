@@ -169,7 +169,7 @@ import warnings
 import numpy as np
 
 import neural_mi as nmi
-from neural_mi.data.grid import _fitted_clock, nearest_samples, sample_clock, samples_in, slotted_samples, stretches
+from neural_mi.data.grid import fitted_clock, nearest_samples, sample_clock, samples_in, slotted_samples, stretches
 
 RATE, P, N, K = 100.0, 0.01, 20000, 50
 BEFORE, AFTER = 0.8, 0.7                     # the two bounds of the count of F-40, in slots
@@ -179,7 +179,7 @@ def clock_of(stamps):
     """The period of a signal, the stretch of each sample and the time of each sample on the clock of its stretch."""
     period = sample_clock(len(stamps), stamps)[1]
     stretch = stretches(stamps, period, 1.5)
-    return period, stretch, _fitted_clock(stamps, stretch, period)
+    return period, stretch, fitted_clock(stamps, stretch, period)
 
 
 def warned(caught):

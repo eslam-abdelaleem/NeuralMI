@@ -15,27 +15,27 @@ import inspect
 from dataclasses import dataclass, field, fields, replace
 
 from .analysis.runner import one_call
-from .analysis.task import _decoder_lambda
 from .analysis.assemble import build_results
 from .analysis.grid import grid_settings, split_grid, split_preparation
 from collections import OrderedDict
 from collections.abc import Mapping
 
 from .data.rows import ROWS_AT_MOST_KEY, kept_rows, record_rows
-from neural_mi.analysis.lag import _shift_streams
+from neural_mi.analysis.lag import shift_streams
 from .results import Results
-from .validation import (DataValidator, ENCODER_CHOICES, ParameterValidator, _PROCESSOR_KEYS, _check_custom_split,
-                         _check_estimator_options, _check_grid, _check_requests, _normalise_grid, _stream_processors,
-                         _warn_ineffective_settings, check_encoders)
+from .validation import (DataValidator, ENCODER_CHOICES, ParameterValidator, PROCESSOR_KEYS, check_custom_split,
+                         check_estimator_options, check_grid, check_requests, normalise_grid, stream_processors,
+                         warn_ineffective_settings, check_encoders, LOSS_SETTINGS, announce_loss,
+                         warn_depths_beside_a_list)
 from .data.check import check_settings as _check_settings
 from .data.streams import prepare as _prepare_streams
 from neural_mi.messages import call_verbosity, logger, signal_words, user_stacklevel
 from neural_mi.repeats import collect_repeats
 from .models.embeddings import ENCODERS
-from .models.factory import scaled_inputs, check_custom_critic, takes_width_list
+from .models.factory import check_custom_critic
 from .models.io import MODEL_LABELS, announce_saving_several, resolve_model_path
 from .data.processors import scaled_streams, stream_kind_of
-from .defaults import (BASE_PARAMS_SCHEMA, default_of, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
+from .defaults import (BASE_PARAMS_SCHEMA, PERMUTATION_SETTINGS, PROCESSOR_PARAMS_SCHEMA, processor_setting,
                        resolved as resolved_settings, RIGOROUS_SETTINGS, setting)
 from .analysis.modes import MODES
 from .config import (
@@ -44,7 +44,8 @@ from .config import (
 )
 from neural_mi.analysis.assemble import merge_results
 from neural_mi.analysis.modes import networks_of, produce, view_of, named
-from neural_mi.analysis import estimate
+from neural_mi.analysis import estimate, report
+from neural_mi.analysis.report import scaled_inputs
 from neural_mi.analysis.estimate import prepare_offsets, stream_plan
 from neural_mi.analysis.pairwise import channel_pairs, n_channels, pair_rows
 from neural_mi.analysis.estimate import offsets_of
@@ -56,8 +57,7 @@ from neural_mi.data.plan import (Stream, resolve_streams, report_dropped, drop_n
                                  refuse_spike_times, signal_entry, check_record, check_clocks, clock_of,
                                  record_without_window, warn_spikes_at_window_start, window_without_signal)
 from neural_mi.estimators import ESTIMATORS, trains_network
-from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.places import _listed_as
+from neural_mi.places import listed_as
 from neural_mi.transforms import describe as _describe_preprocessing, resolve as _resolve_preprocessing
 
 
@@ -73,7 +73,7 @@ def _preparation_grid(analysis: str, sweep_grid: Optional[dict], streams: dict, 
     """
     if not sweep_grid:
         return {}
-    keys = [k for k in sweep_grid if k in _PROCESSOR_KEYS]
+    keys = [k for k in sweep_grid if k in PROCESSOR_KEYS]
     for key in keys:
         if not any(key in PROCESSOR_PARAMS_SCHEMA.get(proc, ()) for proc in streams.values()):
             records = [f"nmi.{cls.__name__}" for cls in SIGNALS.values() if key in {f.name for f in fields(cls)}]
@@ -160,7 +160,7 @@ def _run_preparation_grid(call: 'Call', prep_grid: dict, processors: dict) -> Re
     The data are prepared once per combination of these values, and each preparation runs the rest of the grid,
     so that every configuration computes what a separate call with its settings computes. Each part is a copy of
     the record with the values of the part. The parts merge into one result whose configurations follow the full
-    grid. ``processors`` maps the name of each stream to its processor (validation._stream_processors).
+    grid. ``processors`` maps the name of each stream to its processor (validation.stream_processors).
     """
     full_grid = dict(call.grid)
     inner = {k: v for k, v in full_grid.items() if k not in prep_grid}
@@ -465,7 +465,7 @@ def _rows_are_the_input(kind, parameters) -> bool:
 
 def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, Any]]:
     """The data of the streams of a call with X moved against the other streams by each lag
-    (analysis.lag._shift_streams), by lag and name. With ``equalize`` each stream of samples keeps, at every lag,
+    (analysis.lag.shift_streams), by lag and name. With ``equalize`` each stream of samples keeps, at every lag,
     as many first samples as it has at the lag with the fewest. A stream at another rate than X is measured in its
     own samples. The items of a spike signal are its neurons, so a spike signal keeps every neuron.
     :func:`_equalized` then gives the rows of every lag one number."""
@@ -483,7 +483,7 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
         logger.info("Lag units: seconds (the lags of a spike stream are in seconds).")
     else:
         logger.info("Lag units: samples (no sample_rate provided).")
-    shifted = {lag: _shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
+    shifted = {lag: shift_streams(named, kinds, lag, sample_rate=sample_rate) for lag in lags}
     if equalize:
         for name in named:
             if kinds[name] == 'spike':
@@ -496,121 +496,6 @@ def _lagged_streams(call: 'Call', lags, equalize: bool) -> Dict[Any, Dict[str, A
 def _accepted(values: dict, processor: Optional[str]) -> dict:
     accepted = PROCESSOR_PARAMS_SCHEMA.get(processor, ())
     return {k: v for k, v in values.items() if k in accepted}
-
-
-# The settings that say which network takes a list of widths and which depth stands beside the list.
-_WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
-                             'n_layers_head', 'critic', 'encoder', 'encoder_y')
-
-
-def _warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
-    """Warn about each depth that the caller set beside a list of widths, in every configuration of a grid.
-
-    A network that takes a list of widths has one hidden layer for each width, so it does not read its
-    depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
-    ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
-    models.factory.build_critic builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
-    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic='hybrid'`` only.
-    A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
-    custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
-    when it is built, so none of them is judged. Each warning says how to ask for that many layers of
-    one width.
-    """
-    found = OrderedDict()
-    for params in grid_settings(base_params, sweep_grid, _WIDTH_AND_DEPTH_SETTINGS):
-        if params.get('custom_critic') is not None:
-            continue
-        critic = setting(params, 'critic')
-        each_side = embeds_each_side(critic)
-        widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
-        widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
-        depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
-        model_x = str(setting(params, 'encoder'))
-        custom_x = params.get('custom_encoder')
-        custom_y = params.get('custom_encoder_y') or (None if params.get('encoder_y') else custom_x)
-        takes_x = custom_x is None and takes_width_list(model_x)
-        takes_y = custom_y is None and takes_width_list(params.get('encoder_y') or model_x)
-
-        pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
-        if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
-            # Y reads the depth of X only where it has neither a list nor a depth of its own.
-            sides = ['X'] * takes_x + ['Y'] * (takes_y and own_y is None and depth_y is None)
-            who = ("the network of critic='concat' has" if not each_side
-                   else f"the encoder of {sides[0]} has" if len(sides) == 1
-                   else "the encoders of X and Y have" if sides else None)
-            pairs.append((widths_x, 'hidden_dim', who, 'hidden_dim', 'n_layers', depth_x))
-        if each_side and takes_y and isinstance(widths_y, list) and depth_y not in (None, len(widths_y)):
-            pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
-                          'hidden_dim_y', 'n_layers_y', depth_y))
-        # An empty list for the head is refused when the head is built.
-        head = CRITICS.get(critic)
-        if (head is not None and head.has_mlp_head and head.embeds_each_side and isinstance(widths_head, list)
-                and widths_head
-                and depth_head not in (None, len(widths_head))):
-            pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
-                          'hidden_dim_head', 'n_layers_head', depth_head))
-        for widths, name, who, own, depth_name, depth in pairs:
-            if who is None:
-                continue
-            width = widths[0] if widths else default_of('hidden_dim')
-            remedy = (f"For no hidden layer, pass the empty list {own}=[]." if depth == 0 else
-                      f"For {depth} hidden layer{'' if depth == 1 else 's'} of width {width}, pass "
-                      f"{own}={width} and {depth_name}={depth}.")
-            found[(name, str(widths), who, depth_name, depth, remedy)] = None
-    for name, widths, who, depth_name, depth, remedy in found:
-        reads = 'do' if who.endswith('have') else 'does'
-        warnings.warn(
-            f"{name}={widths} is a list, so {who} one hidden layer for each of its widths and {reads} not "
-            f"read {depth_name}={depth}. {remedy}",
-            UserWarning, stacklevel=user_stacklevel(),
-        )
-
-
-# The settings that the loss of a network with decoders or a variational encoder reads.
-_LOSS_SETTINGS = ('use_decoder', 'use_variational', 'mi_weight', 'reconstruction_weight', 'reconstruction_weight_x',
-                  'reconstruction_weight_y')
-
-
-def _announce_loss(params: dict) -> None:
-    """Say what mi_weight and the lambdas of one configuration mean whenever the bottleneck terms are in play,
-    and warn about a lambda that outweighs the MI term."""
-    variational = bool(setting(params, 'use_variational'))
-    if setting(params, 'use_decoder'):
-        mi_weight = float(setting(params, 'mi_weight'))
-        lam_x = _decoder_lambda(params, 'x')
-        lam_y = _decoder_lambda(params, 'y')
-        if variational:
-            logger.info(
-                f"With decoders and a variational encoder the loss is "
-                f"KL - mi_weight * (MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda "
-                f"is measured against the MI term. The effective weight on "
-                f"reconstruction is mi_weight * lambda ({mi_weight * float(lam_x):.4g} for X and "
-                f"{mi_weight * float(lam_y):.4g} for Y at mi_weight={mi_weight:g}). Lower the lambdas "
-                f"to hold reconstruction further back."
-            )
-        else:
-            logger.info(
-                f"With decoders the loss is "
-                f"-(MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda is measured "
-                f"against the MI term and carries its full weight here "
-                f"({float(lam_x):.4g} for X and {float(lam_y):.4g} for Y). mi_weight "
-                f"applies only once a variational encoder supplies a KL term."
-            )
-        for name, value in (('reconstruction_weight_x', lam_x), ('reconstruction_weight_y', lam_y)):
-            if float(value) >= 1.0:
-                warnings.warn(
-                    f"{name}={float(value):g} weighs reconstruction at least as "
-                    f"heavily as the mutual information it is there to regularise. "
-                    f"The lambdas are relative to the MI term. Values well below 1 are "
-                    f"the usual choice.",
-                    UserWarning, stacklevel=user_stacklevel(),
-                )
-    elif variational:
-        logger.info(
-            f"With a variational encoder the loss is KL - mi_weight * MI. "
-            f"mi_weight={float(setting(params, 'mi_weight')):g} sets how far the MI term "
-            f"outweighs the KL penalty on the embedding."
-        )
 
 
 def run(
@@ -889,7 +774,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         check_custom_critic(model.custom_critic)
     if preprocessing is not None:
         _resolve_preprocessing(preprocessing)       # a name or transform it cannot use raises here
-    grid = _normalise_grid(sweep_grid)
+    grid = normalise_grid(sweep_grid)
     if isinstance(n_repeats, bool) or not isinstance(n_repeats, (int, np.integer)) or n_repeats < 1:
         raise ValueError(f"n_repeats is how many times each configuration runs, a whole number of at least 1. "
                          f"Got {n_repeats!r}.")
@@ -899,9 +784,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     grid = _grid_with_lags(lag, grid)
     window, grid = _grid_with_window(window or {}, grid)
     x_data, y_data, w_data, named_streams, request, grid, several = _call_quantity(x_data, y_data, quantity, grid)
-    _warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
+    warn_ineffective_settings(analysis, model, training, output, split, estimator, several_terms=several,
                                evaluation=evaluation)
-    _check_estimator_options(estimator, grid)
+    check_estimator_options(estimator, grid)
     # The estimator of the group and every estimator of a grid: each configuration computes what a separate call
     # with its settings computes, and such a call refuses an estimator that trains no network.
     estimators = ([estimator.name] if estimator is not None else []) + [
@@ -911,7 +796,7 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
         raise ValueError(
             f"{named(analysis, function)} reads the embeddings of a trained critic, and estimator='{untrained}' "
             f"trains none. Use a critic estimator "
-            f"({_listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
+            f"({listed_as([repr(name) for name in ESTIMATORS if trains_network(name)], 'or')})."
         )
     spec = MODES[analysis]
 
@@ -932,10 +817,10 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     corrected = correction is not None
     fit = correction.settings() if corrected else {}
     kind, parameters = resolve_quantity(request) if request is not None else (QUANTITIES['mi'], {})
-    _check_grid(analysis, grid, model, training, output, split, estimator,
+    check_grid(analysis, grid, model, training, output, split, estimator,
                 quantity_keys=tuple(kind.parameters) if request is not None else (), several_terms=several,
                 function=function, evaluation=evaluation)
-    _check_requests(analysis, model, output, grid, y_data is not None or kind.offsets is not None,
+    check_requests(analysis, model, output, grid, y_data is not None or kind.offsets is not None,
                     permutation is not None, corrected, several_terms=len(kind.terms) > 1, function=function)
 
     # The terms of a difference quantity (conditional MI, transfer entropy, interaction information and the named
@@ -996,9 +881,9 @@ def resolve_call(x_data, y_data, *, quantity, preprocessing, model, training, ev
     x_name = 'x' if 'x' in resolved else next(iter(resolved))
     processor_x, processor_y = resolved[x_name].processor, resolved['y'].processor
     processor_w = resolved['w'].processor if 'w' in resolved else None
-    # The custom split indices address the rows that the caller passed (validation._check_custom_split).
+    # The custom split indices address the rows that the caller passed (validation.check_custom_split).
     if settings.get('train_indices') is not None or settings.get('test_indices') is not None:
-        _check_custom_split(analysis, settings.get('train_indices'), settings.get('test_indices'),
+        check_custom_split(analysis, settings.get('train_indices'), settings.get('test_indices'),
                             processed=(any(p is not None for p in (processor_x, processor_y, processor_w))
                                        and not _rows_are_the_samples(described, data_of)),
                             rigorous=corrected,
@@ -1046,7 +931,7 @@ def _run(call: Call) -> Results:
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
         if call.grid_part is None:
-            processors = _stream_processors('w' in call.quantity.streams_read(), call.x_stream().processor,
+            processors = stream_processors('w' in call.quantity.streams_read(), call.x_stream().processor,
                                             call.streams['y'].processor if 'y' in call.streams else None,
                                             call.streams['w'].processor if 'w' in call.streams else None,
                                             call.data('w'))
@@ -1088,14 +973,14 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
     if spec.overrides is not None:
         settings.update(spec.overrides(settings, call.set_by_caller, y_data is not None))
     # A depth beside a list of widths is not read by the network that takes the list.
-    _warn_depths_beside_a_list(settings, grid, call.set_by_caller)
+    warn_depths_beside_a_list(settings, grid, call.set_by_caller)
     # The encoders of every configuration of a grid, and how each is loaded and trained.
     for params in grid_settings(settings, grid, ENCODER_CHOICES):
         check_encoders(params, call.analysis)
     # Announce what mi_weight and the lambdas mean whenever the bottleneck terms are in play. Each configuration of a
     # grid that differs in them is announced.
-    for params in grid_settings(settings, grid, _LOSS_SETTINGS):
-        _announce_loss(params)
+    for params in grid_settings(settings, grid, LOSS_SETTINGS):
+        announce_loss(params)
 
     DataValidator(x_data, y_data, processor_of['x'], processor_of['y'],
                   lagged=bool(call.grid_part and 'lag' in call.grid_part), names=kind.signals[:2]).validate()
@@ -1195,10 +1080,10 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
         built = plan.rows()
         if plan.geometry() is not None:
             record_rows(settings, plan.geometry())
-        estimate._warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings,
+        report.warn_small_sample(n_rows, 'windows' if windowed else 'samples', settings,
                                       rows=dict(built['windows']), streams=streams, sweep_grid=grid,
                                       encoder_scales=scaled_inputs(settings), dropped=dropped)
-    estimate._warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
+    report.warn_if_shift_windows_dead(settings, shifts or (offsets and int(parameters.get('stride') or 1) > 1),
                                 user_set_keys=call.set_by_caller, offsets=offsets)
 
     record = _params_of(call)
@@ -1240,7 +1125,7 @@ def _estimate(call: Call, rows_only: bool = False) -> Union[Results, int]:
                            view=view_of(call.analysis, ctx['quantity'], call.rigorous is not None),
                            counted=produced.get('counted'))
     if call.permutation is not None:
-        # resolve_call refused a null that the analysis cannot give (_check_requests).
+        # resolve_call refused a null that the analysis cannot give (check_requests).
         trials = permutation_nulls(
             produce, call.analysis, plan, settings, grid, ctx=ctx, to_bits=to_bits,
             n_permutations=call.permutation['n_permutations'], n_workers=call.n_workers,

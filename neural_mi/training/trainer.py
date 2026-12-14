@@ -22,7 +22,7 @@ from neural_mi.data import RowsDataset
 from neural_mi.data.rows import row_geometry
 from neural_mi.defaults import default_of, setting
 from neural_mi.devices import synchronize
-from neural_mi.models.critics import _batch_size_of
+from neural_mi.models.critics import batch_size_of
 from neural_mi.messages import logger, user_stacklevel
 from neural_mi.exceptions import TrainingError
 from neural_mi.units import mi_report_units
@@ -35,7 +35,7 @@ from neural_mi.training.split import blocks_of, evaluated_rows, split_rows, subs
 from neural_mi.models.critics import embeds_each_side, fit_input_scaling, has_input_scaling
 from neural_mi.estimators import ESTIMATORS
 
-def _to_device(x, device):
+def to_device(x, device):
     """``.to(device)``, mapped over each element if x is a tuple."""
     if isinstance(x, tuple):
         return tuple(t.to(device) for t in x)
@@ -225,7 +225,7 @@ class _EmbeddingTracker:
         zx, zy = [], []
         for start in range(0, self.n_rows, self.batch_size):
             rows = self.rows[start:start + self.batch_size]
-            xb = _to_device(_index_batch(x_source, rows), device)
+            xb = to_device(_index_batch(x_source, rows), device)
             yb = y_source[rows, ...].to(device)
             zx_b, zy_b = model.get_embeddings(xb, yb)
             zx.append(zx_b.cpu().numpy())
@@ -685,7 +685,7 @@ class Trainer:
     def _reconstruction_loss(self, x, y: torch.Tensor) -> float:
         """The reconstruction loss of the decoders on the rows ``x`` and ``y``, weighted as in training."""
         with torch.no_grad():
-            x, y = _to_device(x, self.device), y.to(self.device)
+            x, y = to_device(x, self.device), y.to(self.device)
             zx, zy = self.model.get_embeddings(x, y)
             weight = self.mi_weight if self.use_variational else 1.0
             loss = 0.0
@@ -717,7 +717,7 @@ class Trainer:
         """One optimisation step on the rows ``batch_idx``, with :meth:`_amp_scaler`'s scaler."""
         self.optimizer.zero_grad()
         x_batch, y_batch = dataset[batch_idx]
-        x_batch, y_batch = _to_device(x_batch, self.device), y_batch.to(self.device)
+        x_batch, y_batch = to_device(x_batch, self.device), y_batch.to(self.device)
         if self.aug_params_x:
             x_batch = apply_augmentations(x_batch, self.aug_params_x)
         if self.aug_params_y:
@@ -837,7 +837,7 @@ class Trainer:
         max_rows : int
             The most rows a single evaluation uses, which bounds its memory.
         """
-        n_samples = _batch_size_of(x)
+        n_samples = batch_size_of(x)
         if n_samples < 2:
             return float('nan')
         values, sizes = self._eval_blocks(x, y, max_rows)
@@ -855,7 +855,7 @@ class Trainer:
     def _eval_blocks(self, x: torch.Tensor, y: torch.Tensor, max_samples: int) -> Tuple[np.ndarray, np.ndarray]:
         """The MI of every row in blocks of at most max_samples rows, and the blocks' sizes. Row r goes to
         block r % n_blocks, so every block spans the whole set."""
-        n_samples = _batch_size_of(x)
+        n_samples = batch_size_of(x)
         n_blocks = -(-n_samples // max_samples)
         blocks = [torch.arange(b, n_samples, n_blocks) for b in range(n_blocks)]
         return (np.array([self._eval_mi(_index_batch(x, idx), y[idx]) for idx in blocks]),
@@ -867,7 +867,7 @@ class Trainer:
         return float(np.average(values, weights=sizes)), standard_error(values, int(sizes.sum()))
 
     def _eval_mi(self, x: torch.Tensor, y: torch.Tensor) -> float:
-        scores, _ = self.model(_to_device(x, self.device), y.to(self.device))
+        scores, _ = self.model(to_device(x, self.device), y.to(self.device))
         if torch.isnan(scores).any():
             warnings.warn(
                 "Score matrix contains NaN values during evaluation. "
@@ -897,7 +897,7 @@ class Trainer:
         """
         self.model.eval()
         with torch.no_grad():
-            zx, zy = self.model.get_embeddings(_to_device(x, self.device), y.to(self.device))
+            zx, zy = self.model.get_embeddings(to_device(x, self.device), y.to(self.device))
 
         spectrum = compute_cross_covariance_spectrum(zx, zy, whitening=self.whitening)
         metrics = compute_spectral_metrics(spectrum)

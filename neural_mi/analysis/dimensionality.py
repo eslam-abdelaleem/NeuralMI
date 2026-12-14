@@ -23,7 +23,7 @@ import numpy as np
 import torch
 
 from neural_mi.analysis.assemble import convert_record, embedding_values, network_estimate, network_values
-from neural_mi.analysis.estimate import _produced, grid_tasks, pair_plan, stream_records
+from neural_mi.analysis.estimate import produced, grid_tasks, pair_plan, stream_records
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.units import units_of
 from neural_mi.defaults import setting
@@ -35,7 +35,7 @@ from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ENCODERS
 from neural_mi.training.epochs import held_out_falls_short
 from neural_mi.units import mi_report_units
-from neural_mi.data.arrays import _ensure_cpu
+from neural_mi.data.arrays import ensure_cpu
 from neural_mi.data.plan import TermRows
 from neural_mi.data.rows import PAIR
 from neural_mi.data.rows import row_geometry
@@ -579,7 +579,7 @@ def run_dimensionality_analysis(
     first = pair_plan(first_a, first_b if y_data is not None else None, params)
     train_idx, test_idx = _get_or_create_shared_split(params, len(first),
                                                       first.rows().get('shifter') if first.shift else None)
-    views = [(i, replace(a, data=_ensure_cpu(a.data)), replace(b, data=_ensure_cpu(b.data)),
+    views = [(i, replace(a, data=ensure_cpu(a.data)), replace(b, data=ensure_cpu(b.data)),
               {**p, 'train_indices': train_idx, 'test_indices': test_idx})
              for i, (a, b, p) in enumerate(pairs)]
     split_ids = [v[0] for v in views]
@@ -870,7 +870,7 @@ def produce_dimensionality(plan, base_params, grid, *, ctx, to_bits, n_workers):
             entry['embeddings_at_reported_dim'] = at_bound
         details[cid] = entry
     rows.sort(key=lambda row: (row['config_id'], row['channel_split_id'], row['embedding_dim'], row['repeat_id']))
-    return _produced(rows, details, config_keys,
+    return produced(rows, details, config_keys,
                      mean_cols=('test_mi', 'participation_ratio_eig', 'participation_ratio_singular'),
                      first_cols=('best_restart_mi', 'mi_running_max'))
 
@@ -887,6 +887,6 @@ def networks_per_estimate(settings: Mapping[str, Any]) -> Tuple[int, bool]:
     return count, dims is not None
 
 
-def _prepare_dimensionality(call) -> Dict[str, Any]:
+def prepare_dimensionality(call) -> Dict[str, Any]:
     return {'dim_kwargs': dict(call.analysis_settings), 'user_set_keys': call.set_by_caller}
 

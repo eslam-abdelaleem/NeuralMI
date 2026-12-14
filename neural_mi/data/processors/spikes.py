@@ -6,7 +6,7 @@ from typing import Optional, Tuple
 import numpy as np
 import torch
 
-from neural_mi.data.grid import _PAUSE_TOLERANCE
+from neural_mi.data.grid import PAUSE_TOLERANCE
 from neural_mi.data.processors.base import TemporalWindowDataset
 from neural_mi.messages import logger, user_stacklevel
 
@@ -78,7 +78,7 @@ def spikes_in_windows(spikes: np.ndarray, starts: np.ndarray, window_size: float
     return window, place, np.maximum(since_start, 0.0)
 
 
-class _SpikeTrains:
+class SpikeTrains:
     """What the two datasets of spike times share (:class:`SpikeWindowDataset`, and ``BinnedSpikeDataset`` of
     binned.py): the sorted trains, the extent of the population and the windows that hold a spike."""
 
@@ -105,7 +105,7 @@ class _SpikeTrains:
         return self._windows_with_spikes()
 
 
-class SpikeWindowDataset(_SpikeTrains, TemporalWindowDataset):
+class SpikeWindowDataset(SpikeTrains, TemporalWindowDataset):
     """Dataset for spike train data."""
     
     def __init__(self, stream):
@@ -210,7 +210,7 @@ class SpikeWindowDataset(_SpikeTrains, TemporalWindowDataset):
 
         for i, spikes in enumerate(self.data_orig):
             window, place, since_start = spikes_in_windows(spikes, wt, ws, cap=self.max_samples_per_window,
-                                                           tolerance=_PAUSE_TOLERANCE * ws)
+                                                           tolerance=PAUSE_TOLERANCE * ws)
             stored = (since_start + pad).astype(np.float32)
             data[window, i, place] = stored
             np.add.at(self._stored_per_window, window, 1)

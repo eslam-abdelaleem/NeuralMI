@@ -141,7 +141,7 @@ def save_network(model: torch.nn.Module, params: Dict[str, Any], build_keys,
     return os.path.abspath(path)
 
 
-_EMBEDDING_BATCH = 512  # internal batch size; no effect on results
+EMBEDDING_BATCH = 512  # internal batch size; no effect on results
 
 
 def extract_embeddings(
@@ -239,8 +239,8 @@ def extract_embeddings(
     n = y_t.shape[0]
     zx_parts, zy_parts = [], []
     with torch.no_grad():
-        for start in range(0, n, _EMBEDDING_BATCH):
-            end = min(start + _EMBEDDING_BATCH, n)
+        for start in range(0, n, EMBEDDING_BATCH):
+            end = min(start + EMBEDDING_BATCH, n)
             bx = (tuple(part[start:end].to(_device) for part in x_t) if pair
                   else x_t[start:end].to(_device))
             bzx, bzy = critic.get_embeddings(bx, y_t[start:end].to(_device))

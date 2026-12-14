@@ -7,7 +7,7 @@ from neural_mi.devices import get_device
 from neural_mi.training.optim import build_optimizer_and_scheduler
 from neural_mi.training.spectrum import compute_cross_covariance_spectrum, compute_spectral_metrics
 from neural_mi.models.factory import build_critic
-from neural_mi.analysis.lag import _shift_streams
+from neural_mi.analysis.lag import shift_streams
 from neural_mi.models.critics import SeparableCritic, ConcatCritic, HybridCritic
 
 # A list of all device types we want to test
@@ -287,8 +287,8 @@ def test_spectral_metrics_uniform_dimensions():
 # --- the shift of a lag: mixed-modality lag (spike paired with non-spike) ---
 
 def _shifted(x, y, lag, kind_x, kind_y):
-    """X and Y with X moved against Y by ``lag``, as a call moves them (lag._shift_streams)."""
-    shifted = _shift_streams({'x': x, 'y': y}, {'x': kind_x, 'y': kind_y}, lag)
+    """X and Y with X moved against Y by ``lag``, as a call moves them (lag.shift_streams)."""
+    shifted = shift_streams({'x': x, 'y': y}, {'x': kind_x, 'y': kind_y}, lag)
     return shifted['x'], shifted['y']
 
 

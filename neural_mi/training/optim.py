@@ -9,7 +9,7 @@ import torch.optim.lr_scheduler as _lr_sched
 from neural_mi.defaults import setting
 
 
-_OPTIMIZERS = {
+OPTIMIZERS = {
     'adam': optim.Adam,
     'adamw': optim.AdamW,
     'sgd': optim.SGD,
@@ -52,7 +52,7 @@ def _cosine_warmup(optimizer, max_epochs: int, params: Dict[str, Any]):
 
 # The schedulers by name, each a builder (optimizer, max_epochs, scheduler_params) -> scheduler.
 _SCHEDULERS = {'cosine': _cosine, 'step': _step, 'plateau': _plateau, 'cosine_warmup': _cosine_warmup}
-_SCHEDULER_NAMES = tuple(_SCHEDULERS)
+SCHEDULER_NAMES = tuple(_SCHEDULERS)
 
 
 def build_optimizer_and_scheduler(
@@ -92,11 +92,11 @@ def build_optimizer_and_scheduler(
     if isinstance(_opt_val, type):
         OptCls = _opt_val
     else:
-        OptCls = _OPTIMIZERS.get(str(_opt_val).lower())
+        OptCls = OPTIMIZERS.get(str(_opt_val).lower())
         if OptCls is None:
             raise ValueError(
                 f"Unknown optimizer '{_opt_val}'. "
-                f"Supported names: {list(_OPTIMIZERS.keys())}. "
+                f"Supported names: {list(OPTIMIZERS.keys())}. "
                 f"You can also pass a torch.optim.Optimizer subclass directly."
             )
 

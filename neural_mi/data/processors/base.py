@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 import numpy as np
 from torch.utils.data import Dataset
 
-from neural_mi.data.grid import _fitted_clock, samples_in, stretches
+from neural_mi.data.grid import fitted_clock, samples_in, stretches
 
 
 class TemporalWindowDataset(Dataset, ABC):
@@ -69,11 +69,11 @@ class TemporalWindowDataset(Dataset, ABC):
     def window_starts_end(self, window_size: float) -> float:
         """Before what time this stream's windows start: before the end of its extent. A stream sampled
         on a regular clock narrows it so that its windows also end within its samples
-        (:class:`_SampledStream`)."""
+        (:class:`SampledStream`)."""
         return self.get_temporal_extent()[1]
 
 
-class _SampledStream:
+class SampledStream:
     """A stream sampled on a regular clock (continuous, categorical): its samples cover a stretch of
     time, one period each, and a window of it lies within that stretch. The row plan's unfold route
     (data.shifters.safe_n_windows) cuts the same windows, so every route cuts the same rows from
@@ -89,7 +89,7 @@ class _SampledStream:
             self.period = float(stream.clock[0])
         self._stretch = stretches(self.time_vector, self.period, gap_factor)
         self.clock = (np.asarray(stream.clock[1], dtype=float) if stream.clock is not None
-                      else _fitted_clock(self.time_vector, self._stretch, self.period))
+                      else fitted_clock(self.time_vector, self._stretch, self.period))
 
     def _compute_max_samples_per_window(self):
         """How many samples a window of ``window_size`` holds: every sample stamped inside it

@@ -7,9 +7,9 @@ from typing import Optional
 import numpy as np
 import torch
 
-from neural_mi.data.grid import (_ONE_MISSING, _PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
+from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, nearest_samples, owned_samples, sample_clock,
                                  samples_in, stretches)
-from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
+from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import user_stacklevel
 
 # The sinc kernel reaches this many periods to each side of a value.
@@ -83,7 +83,7 @@ def interpolation_reach(method, period: float) -> float:
     return REACH.get(method, 0.0) * period if isinstance(method, str) else 0.0
 
 
-class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
+class ContinuousWindowDataset(SampledStream, TemporalWindowDataset):
     """Windows of the recorded samples of a continuous stream.
 
     The period of the stream is the median interval of its time stamps, or ``1 / sample_rate``. A pause longer
@@ -164,7 +164,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         self._kind = interpolation_kind(self.interpolation_method)
         self._set_clock(stream, self.gap_factor)
         pauses = np.diff(self.time_vector) / self.period
-        holes = pauses[pauses > self.gap_factor + _PAUSE_TOLERANCE]
+        holes = pauses[pauses > self.gap_factor + PAUSE_TOLERANCE]
         self.common_hole = self.longest_pause = None
         if len(holes):
             lengths, counts = np.unique(np.round(holes), return_counts=True)
@@ -217,7 +217,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         first_at = np.clip(first, 0, size - 1)
         last_at = np.clip(last, 0, size - 1)
         valid = inside & (self._stretch[last_at] == self._stretch[first_at])
-        reach = (0.5 + _PAUSE_TOLERANCE) * self.period
+        reach = (0.5 + PAUSE_TOLERANCE) * self.period
         self.outside = ~valid & ((starts < self.time_vector[0] - reach) | (last > size - 1)
                                  | (starts > self.time_vector[-1] + reach))
         self._first_sample = np.clip(first, 0, max(size - n, 0))
@@ -238,8 +238,8 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         # a missing sample because gap_factor lets them (their later values are one slot early).
         self.start_distance = float(np.max(np.abs(self.time_vector[first_at] - starts)[valid])) if valid.any() \
             else 0.0
-        if self.gap_factor > _ONE_MISSING:
-            skipped = np.diff(self.time_vector) > (_ONE_MISSING + _PAUSE_TOLERANCE) * self.period
+        if self.gap_factor > ONE_MISSING:
+            skipped = np.diff(self.time_vector) > (ONE_MISSING + PAUSE_TOLERANCE) * self.period
             count = np.concatenate([[0], np.cumsum(skipped)])
             self.slipped = valid & (count[last_at] > count[first_at])
         else:
@@ -263,7 +263,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
         stamps, period, n = self.time_vector, self.period, self.max_samples_per_window
         last = len(stamps) - 1
         slots = (starts[:, None] + np.arange(n)[None, :] * period).ravel()
-        tolerance = _PAUSE_TOLERANCE * period
+        tolerance = PAUSE_TOLERANCE * period
         left = np.searchsorted(stamps, slots + tolerance, side='right') - 1
         left_at, right_at = np.clip(left, 0, last), np.clip(left + 1, 0, last)
         on_sample = (left >= 0) & (np.abs(slots - stamps[left_at]) <= tolerance)
@@ -338,7 +338,7 @@ class ContinuousWindowDataset(_SampledStream, TemporalWindowDataset):
             data[rows] = values.reshape(len(rows), n, channels).transpose(0, 2, 1)
         pause = stamps[right_at] - stamps[left_at]
         self.created_values = (~on_sample).reshape(n_windows, n).sum(axis=1)
-        self.filled_values = (~on_sample & (pause > (_ONE_MISSING + _PAUSE_TOLERANCE) * period)).reshape(
+        self.filled_values = (~on_sample & (pause > (ONE_MISSING + PAUSE_TOLERANCE) * period)).reshape(
             n_windows, n).sum(axis=1)
         if getattr(self.window_manager, 'keep_every_window', False):
             self.missing, self._valid = ~valid, np.ones(n_windows, dtype=bool)

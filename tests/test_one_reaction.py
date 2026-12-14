@@ -14,7 +14,7 @@ import pytest
 
 import neural_mi as nmi
 from neural_mi.models.critics import CRITICS, embeds_each_side
-from neural_mi.validation import _warn_ineffective_settings
+from neural_mi.validation import warn_ineffective_settings
 
 RNG = np.random.default_rng(0)
 X = RNG.standard_normal((400, 2)).astype(np.float32)
@@ -68,7 +68,7 @@ def test_a_grid_over_a_setting_nothing_reads_is_refused_in_every_analysis(mode):
     which would train the same networks in every configuration, is refused the same way in every mode."""
     analysis = 'estimate' if mode in ('rigorous', 'lag') else mode
     with pytest.warns(UserWarning, match=r"mi_weight \(use_variational=True only\)"):
-        _warn_ineffective_settings(analysis, nmi.Model(mi_weight=0.5), None)
+        warn_ineffective_settings(analysis, nmi.Model(mi_weight=0.5), None)
     with pytest.raises(ValueError, match="sweep_grid varies 'mi_weight', which nothing in this call reads"):
         nmi.mi(X, None if mode == 'pairwise' else Y, sweep_grid={'mi_weight': [0.5, 1.0]}, **MODE_CONFIGS[mode],
                **QUICK)

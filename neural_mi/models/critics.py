@@ -14,7 +14,7 @@ from neural_mi.defaults import default_of
 from neural_mi.models.embeddings import ChannelScaling, InputScaling
 
 
-def _batch_size_of(x) -> int:
+def batch_size_of(x) -> int:
     """Batch size of x, whether x is a plain tensor or a tuple/list of
     tensors sharing a leading (sample) dimension, BranchedEncoder's
     compound ``(a_batch, c_batch)`` input, in particular."""
@@ -247,7 +247,7 @@ class BaseCritic(nn.Module):
         additional division by the full batch size is applied, as that would
         double-count the normalization already performed inside the wrapper.
         """
-        batch_size = _batch_size_of(x)
+        batch_size = batch_size_of(x)
         n_chunks = 0
 
         # One pass in training and for few rows. The wrapper already gives per-sample mean KL.
@@ -379,8 +379,8 @@ class HybridCritic(BaseCritic):
 
     def forward(self, x: torch.Tensor, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         # x may be a plain tensor or a tuple (BranchedEncoder's compound
-        # (a_batch, c_batch) input) -- _batch_size_of handles both.
-        batch_size = _batch_size_of(x)
+        # (a_batch, c_batch) input) -- batch_size_of handles both.
+        batch_size = batch_size_of(x)
 
         # 1. Embed inputs (chunked over samples to bound encoder memory).
         x_embedded, y_embedded, total_kl_loss = self._compute_embeddings_chunked(
@@ -437,7 +437,7 @@ class ConcatCritic(BaseCritic):
     def forward(self, x, y: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
         if self.scaling is not None:
             x, y = self.scaling[0](x), self.scaling[1](y)
-        batch_size = _batch_size_of(x)
+        batch_size = batch_size_of(x)
         x_flat, y_flat = _flat(x), _flat(y)
         if not self.use_variational and _is_plain_mlp(self.embedding_net):
             return (_score_pairs(self.embedding_net, x_flat, y_flat),

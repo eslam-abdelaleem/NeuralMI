@@ -17,7 +17,10 @@ A transform of your own subclasses :class:`Transform`: it declares its
 ``domain``, learns from a stream in ``fit`` and applies in ``transform``. The
 library cannot check that it preserves information and says so.
 
-The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`.
+The check of the streams, which changes nothing, is in :mod:`neural_mi.data.check`. Two names of the module
+serve other parts as well. :func:`constant_channels` says which channels are constant for the transforms, for the
+scaling of the input of an encoder and for the data check. :data:`RATE_QUANTITIES` lists the quantities that a time
+transform leaves unchanged.
 """
 import copy
 import math

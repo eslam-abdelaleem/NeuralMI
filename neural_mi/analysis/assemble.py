@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from neural_mi.analysis.quantity import QUANTITIES
-from neural_mi.analysis.grid import _hashable, config_lookup, split_grid
+from neural_mi.analysis.grid import hashable, config_lookup, split_grid
 from neural_mi.messages import user_stacklevel
 from neural_mi.units import NATS_TO_BITS
 from neural_mi.results import Results
@@ -162,7 +162,7 @@ def aggregate(runs: pd.DataFrame, group_cols: Sequence[str],
     keyed = {}
     for col in group_cols:
         key = f'__key_{col}'
-        work[key] = work[col].map(_hashable)
+        work[key] = work[col].map(hashable)
         keyed[col] = key
     key_cols = [keyed[c] for c in group_cols]
 

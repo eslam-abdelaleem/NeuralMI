@@ -18,7 +18,7 @@ import warnings as _warnings
 import torch
 import torch.multiprocessing as mp
 
-from neural_mi.messages import _PASS_THROUGH, SIGNAL_WORDS, _file, _worker_log_init, enter_worker, in_worker, logger
+from neural_mi.messages import PASS_THROUGH, SIGNAL_WORDS, file, worker_log_init, enter_worker, in_worker, logger
 
 
 _mp_configured = False
@@ -70,7 +70,7 @@ def process_threads() -> int:
 
 def _init_worker(level: int, n_threads: int, words: dict) -> None:
     enter_worker()
-    _worker_log_init(level)
+    worker_log_init(level)
     torch.set_num_threads(n_threads)
     SIGNAL_WORDS.update(words)
 
@@ -150,7 +150,7 @@ _TQDM_DIR = os.path.abspath(importlib.util.find_spec('tqdm').submodule_search_lo
 def _caller_location():
     """File, line and module of the first frame outside neural_mi, torch and tqdm."""
     frame = sys._getframe(1)
-    while frame is not None and _file(frame).startswith(_PASS_THROUGH + (_TQDM_DIR,)):
+    while frame is not None and file(frame).startswith(PASS_THROUGH + (_TQDM_DIR,)):
         frame = frame.f_back
     if frame is None:
         return __file__, 1, __name__

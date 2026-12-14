@@ -11,6 +11,9 @@ missing (:class:`MissingRows`), and a row of a quantity that reads a missing row
 is dropped. The rows a spec builds carry their geometry
 (:func:`spec_geometry`), which :func:`neural_mi.engine.run` records for everything
 that depends on the rows' time order (:mod:`neural_mi.data.rows`).
+
+The module also checks the two counts of such a quantity, its stride (:func:`validate_stride`) and its windows
+(:func:`validate_window`), for the builder and for the functions of the quantities.
 """
 import dataclasses
 from collections import OrderedDict

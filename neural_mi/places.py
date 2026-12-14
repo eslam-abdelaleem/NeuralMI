@@ -103,7 +103,7 @@ def belongs(name: str) -> Dict[str, Tuple[str, ...]]:
             'grid': (name,) if name in grid_only() else ()}
 
 
-def _listed_as(items: Sequence[str], word: str = 'and') -> str:
+def listed_as(items: Sequence[str], word: str = 'and') -> str:
     """``items`` as a sentence lists them: 'a, b and c', or 'a, b or c' with ``word='or'``."""
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
 
@@ -122,9 +122,9 @@ def where(name: str, function: Optional[str] = None) -> str:
         if not without:
             parts.append(f"It is an argument of {every}.")
         elif len(takers) > len(others) / 2:
-            parts.append(f"It is an argument of {every} but {_listed_as(without)}.")
+            parts.append(f"It is an argument of {every} but {listed_as(without)}.")
         else:
-            parts.append(f"It is an argument of {_listed_as([f'{f}()' for f in takers])}.")
+            parts.append(f"It is an argument of {listed_as([f'{f}()' for f in takers])}.")
     if found['classes']:
         first = found['classes'][0]
         classes = ' and of '.join(f"nmi.{cls}()" for cls in found['classes'])
@@ -134,7 +134,7 @@ def where(name: str, function: Optional[str] = None) -> str:
         parts.append(f"It is a setting of {classes}, as in {form}.")
     if found['estimators']:
         first = found['estimators'][0]
-        estimators = _listed_as([repr(e) for e in found['estimators']])
+        estimators = listed_as([repr(e) for e in found['estimators']])
         parts.append(f"It is an option of the estimator {estimators}, as in "
                      f"estimator=nmi.Estimator({first!r}, {name}=...).")
     if found['grid']:

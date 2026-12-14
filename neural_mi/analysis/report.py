@@ -1,0 +1,177 @@
+# neural_mi/analysis/report.py
+"""The report on the rows of a call: how many reach the estimator, how many each configuration holds out, and the
+warnings when they are few. It reads the grid, the split and the estimator of the call.
+
+:func:`warn_small_sample` gives the line of the log and the warning about a small dataset. :func:`report_rows` is the
+part of the data check that needs the rows. :func:`scaled_inputs` says which streams the encoders scale, for that
+report and for the data check of the streams. :func:`warn_if_shift_windows_dead` warns when a call asks for moved
+windows and its rows cannot move.
+"""
+import warnings
+from typing import Dict, Optional
+
+import numpy as np
+import torch
+
+from neural_mi.analysis.grid import grid_settings
+from neural_mi.data.rows import PHASES_KEY, row_geometry
+from neural_mi.defaults import norm_layer_of, setting
+from neural_mi.estimators import trains_network
+from neural_mi.messages import logger, user_stacklevel
+from neural_mi.models.factory import encoders_scale
+from neural_mi.places import listed_as
+from neural_mi.training.split import held_out_rows, too_few_held_out
+
+
+def scaled_inputs(base_params: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
+    """Whether the encoders this call builds scale the input from each stream: as ``scaled`` says for the stream, by
+    default the decision of the call (``_scaled_streams``), when the setting reaches the encoders
+    (:func:`neural_mi.models.factory.encoders_scale`)."""
+    reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
+    decided = base_params['_scaled_streams'] if scaled is None else scaled
+    return {name: reaches and mode is not None for name, mode in decided.items()}
+
+
+def listed(values) -> str:
+    """The distinct values, in order, as a phrase: '64', '16 and 64', '16, 32 and 64' (:func:`listed_as`)."""
+    return listed_as(list(dict.fromkeys(str(v) for v in values)))
+
+
+def held_out_count(n_rows: int, base_params: dict) -> int:
+    """The held-out rows of ``n_rows``: the caller's own test indices when given, otherwise what
+    ``train_fraction`` leaves (``split.held_out_rows``, the count the split itself takes)."""
+    test_indices = base_params.get('test_indices')
+    if test_indices is not None:
+        return len(test_indices)
+    return held_out_rows(n_rows, setting(base_params, 'train_fraction'))
+
+
+def report_rows(n_samples: int, unit: str, base_params: dict, rows: Optional[dict],
+                streams: Optional[dict], sweep_grid: Optional[dict] = None,
+                encoder_scales: Optional[Dict[str, bool]] = None) -> None:
+    """The part of the data check that needs the rows: how many reach the estimator, how many are held out,
+    and their scale. The held-out rows are counted for every configuration of `sweep_grid`. Rows a spike
+    processor built far from unit scale warn when the encoders leave them as they are; a continuous
+    stream's scale was checked before its rows were built (neural_mi/transforms.py). A categorical
+    processor's rows are one-hot vectors, probabilities or the number of the labels of each category in each slot,
+    with no unit to remove. `encoder_scales` says for each stream
+    whether the encoders scale its input (:func:`scaled_inputs`)."""
+    warn_scale_factor_above, check_first_rows = setting(base_params, 'warn_scale_factor_above'), setting(base_params, 'check_first_rows')
+    trained = [p for p in grid_settings(base_params, sweep_grid, ('estimator', 'train_fraction',
+                                                                   'batch_size'))
+               if trains_network(p.get('estimator'))]
+    counts = sorted({held_out_count(n_samples, p) for p in trained})
+    if not trained:
+        held = "a nonparametric estimate holds none out"
+    elif len(counts) == 1:
+        held = f"{counts[0]} of them held out"
+    else:
+        held = f"{counts[0]} to {counts[-1]} of them held out, as train_fraction varies"
+    short = sorted((held_out_count(n_samples, p), setting(p, 'batch_size')) for p in trained
+                   if too_few_held_out(held_out_count(n_samples, p), setting(p, 'batch_size')))
+    if short:
+        # Not a warning: the curve warnings name the count when it matters.
+        n_held_out, batch = short[0]
+        held += (f", fewer than one training batch (batch_size={batch})"
+                 + (" in some configurations of the grid" if len(short) < len(trained) else "")
+                 + f", so the held-out curve's noise is large and its ceiling of log({n_held_out}) low")
+    scales = []
+    for name, data in (rows or {}).items():
+        if not (torch.is_tensor(data) or isinstance(data, np.ndarray)) or len(data) == 0:
+            continue
+        # The first rows tell the scale; reading every row would copy a large dataset.
+        sample = data[:check_first_rows]
+        scale = float(np.std(sample.detach().cpu().numpy() if torch.is_tensor(sample) else sample))
+        scales.append(f"{name} {scale:.3g}")
+        stream = (streams or {}).get(name)
+        kind = stream.processor if stream is not None else None
+        if (kind == 'spike' and not 1.0 / warn_scale_factor_above <= scale <= warn_scale_factor_above
+                and not (encoder_scales or {}).get(name, False)):
+            side = stream.params or {}
+            if side.get('bin_size') is not None:
+                held_in = ("They hold spike counts per bin, divided by the bin width when convert_counts_to_rates is "
+                           "set, which makes them rates. convert_counts_to_rates=False keeps the counts.")
+            else:
+                held_in = "They hold spike times within each window, in the stream's time unit."
+            warnings.warn(
+                f"The rows of the spike signal {name} have a typical scale of {scale:.3g}, more than "
+                f"a factor of Preprocessing(warn_scale_factor_above={warn_scale_factor_above:g}) from unit scale, where the networks start. "
+                f"{held_in} Model(use_input_scaling=True), the default, divides them by one number for the whole "
+                f"stream. That removes the unit and keeps the neurons' relative scales.",
+                UserWarning, stacklevel=user_stacklevel(),
+            )
+    logger.info(f"Data check: {n_samples} {unit} reach the estimator, {held}"
+                + (f"; their scale is {', '.join(scales)}" if scales else "") + ".")
+
+
+def warn_small_sample(n_samples: int, unit: str, base_params: dict, rows: Optional[dict] = None,
+                      streams: Optional[dict] = None, sweep_grid: Optional[dict] = None,
+                      encoder_scales: Optional[Dict[str, bool]] = None, dropped: Optional[str] = None) -> None:
+    """The warning for a small dataset, whether the caller passed arrays or the
+    library windowed the data (``unit`` is 'samples' or 'windows'): too few rows
+    in all. The rows' part of the data check (:func:`report_rows`) is reported
+    here, where their count is known. It says when fewer rows are held out than
+    one training batch, which is not a warning of its own: it costs the curve
+    only where the curve then cannot be read, and every warning about the curve
+    names the count (:func:`neural_mi.training.epochs.warn_about_curve`). The
+    advice reads the settings of every configuration of `sweep_grid`. The warning
+    adds ``dropped``, the sentence about the windows that the call dropped
+    (:func:`neural_mi.data.plan.drop_note`)."""
+    report_rows(n_samples, unit, base_params, rows, streams, sweep_grid, encoder_scales)
+    warn_rows_below = setting(base_params, 'warn_rows_below')
+    if not 0 < n_samples < warn_rows_below:
+        return
+    configs = grid_settings(base_params, sweep_grid, ('dropout', 'norm_layer', 'hidden_dim', 'embedding_dim',
+                                                       'optimizer', 'optimizer_params'))
+    tips = []
+    if any(setting(p, 'dropout') == 0.0 for p in configs):
+        tips.append("a dropout above 0")
+    if any(norm_layer_of(p) is None for p in configs):
+        tips.append("norm_layer='layer'")
+    hidden = listed(setting(p, 'hidden_dim') for p in configs)
+    embed = listed(setting(p, 'embedding_dim') for p in configs)
+    tips.append(f"a smaller hidden_dim (now {hidden}) and embedding_dim (now {embed})")
+    if any(not (setting(p, 'optimizer_params') or {}).get('weight_decay') for p in configs):
+        tips.append("optimizer='adamw' with a weight_decay in optimizer_params")
+    warnings.warn(
+        f"Only {n_samples} {unit} reach the estimator, which is fewer than Evaluation(warn_rows_below="
+        f"{warn_rows_below}). "
+        f"The samples an estimate needs grow "
+        f"roughly as N ~ d^2/I (tutorial 02, section 2). Here d is the number of latent "
+        f"dimensions that carry the shared information and I is the information itself. "
+        f"Neither is known before estimating. A few latent dimensions that carry several bits need "
+        f"few samples. Many dimensions or little information need far more. "
+        f"rigorous=True tests whether the estimate still moves with the sample size. At "
+        f"this size regularisation also helps: {'; '.join(tips)}." + (f" {dropped}" if dropped else ""),
+        UserWarning, stacklevel=user_stacklevel(),
+    )
+
+
+def warn_if_shift_windows_dead(base_params: dict, shifts: bool, user_set_keys: set, offsets: bool = False) -> None:
+    """Warn when an explicit use_random_window_offset=True cannot take effect on this call.
+
+    Rows a processor cuts from raw streams move in every call but one of transfer
+    entropy, and rows built by offset move when a stride above one thins them.
+    ``shifts`` says whether this call's rows move. Only an explicit setting
+    warns (a key in `user_set_keys`, the keys present before defaults were
+    applied); the schema default stays silent.
+    """
+    if 'use_random_window_offset' not in user_set_keys:
+        return
+    if base_params.get('use_random_window_offset') is not True or shifts or base_params.get(PHASES_KEY):
+        return
+    if row_geometry(base_params) is not None or offsets:
+        # Rows built by offset at every step of their series (stride=1).
+        warnings.warn(
+            "use_random_window_offset=True has no effect here: the rows start one step apart, so a shift "
+            "would only relabel them. The rows of a quantity built by time offsets shift when a "
+            "stride above one thins them. Set Training(use_random_window_offset=False) to silence this warning.",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+        return
+    warnings.warn(
+        "use_random_window_offset=True has no effect here: no window cuts the signals, so "
+        "there are no windows to move. "
+        "Set Training(use_random_window_offset=False) to silence this warning.",
+        UserWarning, stacklevel=user_stacklevel(),
+    )

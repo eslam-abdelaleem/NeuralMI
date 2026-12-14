@@ -24,8 +24,8 @@ from neural_mi.messages import logger
 from neural_mi.training.epochs import band_floor
 from neural_mi.units import LN2
 from neural_mi.visualize.animate import animate_training
-from neural_mi.visualize.figures import (FIGURES, OVERLAYS, _finite, _fit_errors, _scalar,
-                                         _unreliable_reasons)
+from neural_mi.visualize.figures import (FIGURES, OVERLAYS, finite, fit_errors, scalar,
+                                         unreliable_reasons)
 from neural_mi.visualize.plot import plot_sweep_bar, plot_sweep_curve, plot_sweep_heatmap
 
 
@@ -43,18 +43,18 @@ def _repeats_used(row) -> int:
 def _fit_lines(fit: Dict[str, Any], units: str) -> List[str]:
     """The summary lines of one extrapolation fit: its intervals and reliability."""
     lines = []
-    if _finite(fit.get('estimate_error')):
+    if finite(fit.get('estimate_error')):
         lines.append(f"  CI half-width : {fit['estimate_error']:.4f} {units}  [confidence interval on the fitted mean]")
-    if _finite(fit.get('estimate_prediction_error')):
+    if finite(fit.get('estimate_prediction_error')):
         lines.append(f"  PI half-width : {fit['estimate_prediction_error']:.4f} {units}  [prediction interval, more conservative]")
     r_squared = fit.get('r_squared')
     if fit.get('is_reliable') is False:
         lines.append("  ⚠  is_reliable = False: the extrapolation is unreliable.")
-        reasons = _unreliable_reasons(fit)
+        reasons = unreliable_reasons(fit)
         if reasons:
             lines.append(f"     Reason(s): {'; '.join(reasons)}")
     elif fit.get('is_reliable') is True:
-        lines.append("  ✓  is_reliable = True" + (f", R² = {r_squared:.3f}" if _finite(r_squared) else ""))
+        lines.append("  ✓  is_reliable = True" + (f", R² = {r_squared:.3f}" if finite(r_squared) else ""))
     return lines
 
 
@@ -136,11 +136,11 @@ def _summary_matrix(result: 'Results', units: str, n_cfg: int) -> List[str]:
     matrix = result.get('estimate_matrix') if n_cfg == 1 else None
     if matrix is None:
         return []
-    finite = matrix[np.isfinite(matrix)]
-    if not len(finite):
+    values = matrix[np.isfinite(matrix)]
+    if not len(values):
         return []
     return [f"  MI matrix   : {matrix.shape[0]} × {matrix.shape[1]}, range "
-            f"{finite.min():.4f} to {finite.max():.4f} {units}"]
+            f"{values.min():.4f} to {values.max():.4f} {units}"]
 
 
 def _summary_directions(result: 'Results', units: str, n_cfg: int) -> List[str]:
@@ -265,7 +265,7 @@ class Results:
         df = self.dataframe
         if df is not None and key in df.columns:
             if len(df) == 1:
-                return _scalar(df[key].iloc[0])
+                return scalar(df[key].iloc[0])
             raise ValueError(
                 f"'{key}' has {len(df)} values, one per row of result.dataframe. "
                 f"Read result.dataframe['{key}'] instead."
@@ -294,7 +294,7 @@ class Results:
         runs = self.repeats
         if runs is not None and key in runs.columns:
             if len(runs) == 1:
-                return _scalar(runs[key].iloc[0])
+                return scalar(runs[key].iloc[0])
             raise ValueError(
                 f"'{key}' has {len(runs)} values, one per repeat. Read "
                 f"result.repeats['{key}'] instead."
@@ -423,7 +423,7 @@ class Results:
             names = [k for k in network_axes + ('repeat_id',) if k in rows.columns]
             if names and len(rows[names].drop_duplicates()) > 1:
                 open_keys = [k for k in names if rows[k].nunique() > 1]
-                values = '; '.join(f"{k} in {sorted(_scalar(v) for v in rows[k].unique())}"
+                values = '; '.join(f"{k} in {sorted(scalar(v) for v in rows[k].unique())}"
                                    for k in open_keys)
                 raise ValueError(
                     f"{what} shows one network and {len(rows[names].drop_duplicates())} of "
@@ -431,11 +431,11 @@ class Results:
                     f"{', '.join(f'{k}=...' for k in open_keys)} ({values})."
                 )
             row = rows.iloc[0]
-            record.update({k: _scalar(row[k]) for k in rows.columns})
-            rid = _scalar(row['repeat_id']) if 'repeat_id' in rows.columns else repeat_id
+            record.update({k: scalar(row[k]) for k in rows.columns})
+            rid = scalar(row['repeat_id']) if 'repeat_id' in rows.columns else repeat_id
             # An analysis with an axis keeps embeddings per axis value and repeat.
             axis_keys = [k for k in (self.settings.get('axis_keys') or []) if k in rows.columns]
-            key = (*(_scalar(row[k]) for k in axis_keys), rid) if axis_keys else rid
+            key = (*(scalar(row[k]) for k in axis_keys), rid) if axis_keys else rid
         embeddings = entry.get('embeddings') or {}
         chosen = embeddings.get(key)
         if chosen is None and len(embeddings) == 1:
@@ -476,7 +476,7 @@ class Results:
             if 'error_amplification' in df.columns and not pd.isna(row['error_amplification']):
                 print(f"  Amplification factor : {row['error_amplification']:.1f}x")
             if self._is_rigorous() and self.repeats is not None and len(self.repeats) == 1:
-                fit = {k: _scalar(v) for k, v in self.repeats.iloc[0].items()}
+                fit = {k: scalar(v) for k, v in self.repeats.iloc[0].items()}
                 for line in _fit_lines(fit, units):
                     print(line)
             elif 'n_reliable_repeats' in df.columns:
@@ -550,7 +550,7 @@ class Results:
                 kind = 'line' if len(grouped) <= 1 else ('heatmap' if len(grouped) == 2 else 'bar')
             if kind == 'line':
                 # With the rigorous correction the error bars are the half-widths of the fits.
-                errors = {'std_col': 'estimate_error'} if _fit_errors(self, self.dataframe) else {}
+                errors = {'std_col': 'estimate_error'} if fit_errors(self, self.dataframe) else {}
                 plot_sweep_curve(self.dataframe, param_col=grouped[0], units=units,
                                  ax=ax, show=show, **errors, **kwargs)
             elif kind == 'heatmap':

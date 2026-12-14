@@ -83,7 +83,7 @@ def _norm_or_identity(kind: Optional[str], dim: int, bias: bool) -> nn.Module:
     return nn.Identity() if norm is None else norm
 
 
-def _resolve_activation(name: str) -> type:
+def resolve_activation(name: str) -> type:
     """Look up an activation module class by name.
 
     Raises a clean ``ValueError`` naming the supported options on a
@@ -205,7 +205,7 @@ class BaseEncoder(nn.Module):
         """
         raise NotImplementedError
 
-def _xavier(module: nn.Module, kinds: Optional[Tuple[type, ...]] = None) -> None:
+def xavier(module: nn.Module, kinds: Optional[Tuple[type, ...]] = None) -> None:
     """Draw the initial weights of ``module`` from the Xavier uniform distribution.
 
     With ``kinds`` the weight of every layer of one of these kinds is drawn and its bias is set to zero. Without
@@ -307,7 +307,7 @@ class MLP(BaseEncoder):
             branched encoder's, a pretrained backbone's) is built with False.
         """
         super().__init__()
-        act_fn = _resolve_activation(activation)
+        act_fn = resolve_activation(activation)
         _wrap = _spectral_norm if use_spectral_norm else (lambda x: x)
 
         def _make_hidden_block(in_dim: int, out_dim: int) -> list:
@@ -328,7 +328,7 @@ class MLP(BaseEncoder):
         use_linear_path = use_linear_path and len(widths) > 1
         self.path = _spectral_norm(nn.Linear(input_dim, embedding_dim, bias=False)) if use_linear_path else None
         self.path_scale = nn.Parameter(torch.zeros(1)) if use_linear_path else None
-        _xavier(self, (nn.Linear,))
+        xavier(self, (nn.Linear,))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Flattens the input and passes it through the MLP, adding the linear path when it has one."""
@@ -348,8 +348,8 @@ class _Convolutional(BaseEncoder):
         the convolutions and of the final layers."""
         self.embedding_dim = embedding_dim
         self.hidden_dim = widths[-1]
-        _xavier(self.conv_layers, (self.conv,))
-        _xavier(self.final_layers, (nn.Linear,))
+        xavier(self.conv_layers, (self.conv,))
+        xavier(self.final_layers, (nn.Linear,))
 
     @property
     def readout(self) -> Optional[nn.Module]:
@@ -429,7 +429,7 @@ class CNN1D(_Convolutional):
             )
         _check_odd_kernel(kernel_size)
 
-        activation_fn = _resolve_activation(activation)
+        activation_fn = resolve_activation(activation)
         ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []
@@ -736,7 +736,7 @@ class TCN(BaseEncoder):
             out_channels = num_channels[i]
             layers.append(TCN.TemporalBlock(in_channels, out_channels, kernel_size, stride=1, dilation=dilation_size,
                                             padding=(kernel_size-1) * dilation_size, dropout=dropout,
-                                            activation_fn=_resolve_activation(activation), use_bias=use_bias,
+                                            activation_fn=resolve_activation(activation), use_bias=use_bias,
                                             norm_layer=norm_layer))
         self.network = nn.Sequential(*layers)
         self.output_layer = nn.Linear(num_channels[-1], embedding_dim, bias=use_bias)
@@ -806,7 +806,7 @@ class Transformer(BaseEncoder):
         self.pos_encoder = Transformer.PositionalEncoding(hidden_dim)
         self.input_proj = nn.Linear(input_dim, hidden_dim, bias=use_bias)
         encoder_layers = nn.TransformerEncoderLayer(d_model=hidden_dim, nhead=n_heads, dropout=dropout,
-                                                    activation=_resolve_activation(activation)(),
+                                                    activation=resolve_activation(activation)(),
                                                     batch_first=True, bias=use_bias)
         # The nested-tensor fast path needs biased attention and a ReLU or GELU
         # feed-forward block. Without them torch warns on every construction, so
@@ -815,7 +815,7 @@ class Transformer(BaseEncoder):
             encoder_layers, num_layers=n_layers, enable_nested_tensor=use_bias and activation in ('relu', 'gelu'))
         self.norm = _norm_or_identity(norm_layer, hidden_dim, use_bias)
         self.output_layer = nn.Linear(hidden_dim, embedding_dim, bias=use_bias)
-        _xavier(self)
+        xavier(self)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = x.permute(0, 2, 1) # (batch, seq, features)
@@ -895,7 +895,7 @@ class DeepSets(BaseEncoder):
                 f"DeepSets takes one hidden width, and hidden_dim is the list {list(hidden_dim)}. Pass an int."
             )
         width = hidden_dim
-        act = _resolve_activation(activation)
+        act = resolve_activation(activation)
         phi = [nn.Linear(1, width, bias=use_bias), act()]
         for _ in range(max(0, n_layers - 1)):
             phi += [nn.Linear(width, width, bias=use_bias), act()]
@@ -974,7 +974,7 @@ class CNN2D(_Convolutional):
         super().__init__()
         _check_odd_kernel(kernel_size)
         padding = kernel_size // 2
-        activation_fn = _resolve_activation(activation)
+        activation_fn = resolve_activation(activation)
         ch = hidden_widths(hidden_dim, n_layers)
 
         layers = []

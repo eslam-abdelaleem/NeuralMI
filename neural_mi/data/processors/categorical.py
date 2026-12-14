@@ -7,8 +7,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from neural_mi.data.grid import _LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
-from neural_mi.data.processors.base import TemporalWindowDataset, _SampledStream
+from neural_mi.data.grid import LABEL_GAP, sample_clock, samples_in, slotted_samples, stamped_samples
+from neural_mi.data.processors.base import TemporalWindowDataset, SampledStream
 from neural_mi.messages import logger, user_stacklevel
 
 def relabel_categorical_data(data) -> np.ndarray:
@@ -122,7 +122,7 @@ def encode_categories(labels: torch.Tensor, n_categories: int, encoding: str) ->
     return winner * (total > 0)
 
 
-class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
+class CategoricalWindowDataset(SampledStream, TemporalWindowDataset):
     """Dataset of a categorical stream. Its rows are one-hot vectors, shares, or the number of the labels of each
     category in each slot (:func:`encode_categories`)."""
 
@@ -151,7 +151,7 @@ class CategoricalWindowDataset(_SampledStream, TemporalWindowDataset):
             )
         self.reading_method = settings['reading_method']
         if self.reading_method == 'clock':
-            self._set_clock(stream, _LABEL_GAP)
+            self._set_clock(stream, LABEL_GAP)
         else:
             # No clock is fitted for a stream that is read at its time stamps. A part of a longer stream takes
             # the period of the longer stream, so that its slots are the slots of the longer stream.

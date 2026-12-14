@@ -38,7 +38,7 @@ from typing import Optional, Tuple
 
 from neural_mi.defaults import default_of
 from neural_mi.messages import user_stacklevel
-from neural_mi.models.embeddings import _resolve_activation, _xavier, check_heads
+from neural_mi.models.embeddings import resolve_activation, xavier, check_heads
 from neural_mi.models.embeddings import LRUBlock
 
 
@@ -86,7 +86,7 @@ class BaseDecoder(nn.Module):
         raise NotImplementedError
 
     def _init_weights(self):
-        _xavier(self, (nn.Linear, nn.Conv1d, nn.ConvTranspose1d, nn.Conv2d))
+        xavier(self, (nn.Linear, nn.Conv1d, nn.ConvTranspose1d, nn.Conv2d))
 
 
 def _base_size(size: int, n_layers: int, least: int) -> int:
@@ -173,7 +173,7 @@ class MLPDecoder(BaseDecoder):
     ):
         super().__init__(n_channels, window_size, output_activation)
         output_dim = n_channels * window_size
-        act = _resolve_activation(activation)
+        act = resolve_activation(activation)
 
         layers = [nn.Linear(embedding_dim, hidden_dim), act()]
         for _ in range(max(0, n_layers - 1)):
@@ -208,7 +208,7 @@ class CNN1DDecoder(BaseDecoder):
         activation: str = default_of('activation'),
     ):
         super().__init__(n_channels, window_size, output_activation)
-        act = _resolve_activation(activation)
+        act = resolve_activation(activation)
         # Start from a small spatial dimension; expand in two stages.
         self._base_len = _base_size(window_size, n_layers, 4)
         self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_len, act)
@@ -324,7 +324,7 @@ class TCNDecoder(BaseDecoder):
         activation: str = default_of('activation'),
     ):
         super().__init__(n_channels, window_size, output_activation)
-        act = _resolve_activation(activation)
+        act = resolve_activation(activation)
 
         self._base_len = _base_size(window_size, n_layers, 4)
         self.expand_linear = _expansion(embedding_dim, hidden_dim, self._base_len, act)
@@ -399,7 +399,7 @@ class TransformerDecoder(BaseDecoder):
         # Model(dropout), as the transformer encoder reads it. PyTorch's own
         # default of 0.1 applied whatever the call set.
         decoder_layer = nn.TransformerDecoderLayer(
-            d_model=hidden_dim, nhead=n_heads, dropout=dropout, activation=_resolve_activation(activation)(),
+            d_model=hidden_dim, nhead=n_heads, dropout=dropout, activation=resolve_activation(activation)(),
             batch_first=True
         )
         self.transformer_decoder = nn.TransformerDecoder(decoder_layer, num_layers=max(1, n_layers))
@@ -407,7 +407,7 @@ class TransformerDecoder(BaseDecoder):
         self._init_weights()
 
     def _init_weights(self):
-        _xavier(self)
+        xavier(self)
 
     def forward(self, z: torch.Tensor) -> torch.Tensor:
         B = z.shape[0]
@@ -442,7 +442,7 @@ class CNN2DDecoder(BaseDecoder):
         super().__init__(n_channels, output_activation=output_activation)
         self.height = height
         self.width = width
-        act = _resolve_activation(activation)
+        act = resolve_activation(activation)
         # Start from a small spatial grid; upsample to (height, width) before the conv stack.
         self._base_h = _base_size(height, n_layers, 2)
         self._base_w = _base_size(width, n_layers, 2)

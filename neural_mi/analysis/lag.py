@@ -2,7 +2,7 @@
 """The shift of a lag: X moved in time against the other streams.
 
 A lag of a call is a key of the grid (``lag=[...]`` of a function, or ``sweep_grid={'lag': [...]}``). The engine
-shifts the streams of each lag with :func:`_shift_streams` and prepares the data of each lag apart
+shifts the streams of each lag with :func:`shift_streams` and prepares the data of each lag apart
 (``engine._lagged_streams``).
 """
 import warnings
@@ -57,7 +57,7 @@ def _lag_in_samples(lag, kind: Optional[str], shape, sample_rate: Optional[float
     return int(lag)
 
 
-def _shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag,
+def shift_streams(streams: Dict[str, Any], kinds: Dict[str, Optional[str]], lag,
                    sample_rate: Optional[float] = None) -> Dict[str, Any]:
     """The streams with X moved against every other stream by ``lag``.
 

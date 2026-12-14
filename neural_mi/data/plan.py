@@ -29,6 +29,13 @@ windows start that much later. The grid leaves one step at its end for it. On
 the grid in time, a row whose moved window fails a stream's rule (a silent
 spike window, a continuous window across a gap) keeps its unmoved windows in
 every stream for that epoch. Evaluation reads the unmoved rows.
+
+Besides the plan, the module holds two blocks. The first checks the records of the signals
+of a call and turns each into a stream (:func:`check_record`, :func:`signal_entry`, :func:`check_clocks`,
+:func:`resolve_stream` and :func:`resolve_streams`, with the refusals :func:`refuse_spike_times`,
+:func:`window_without_signal` and :func:`record_without_window`). The second says which windows a plan dropped and
+why (:func:`drop_message`, :func:`drop_details`, :func:`drop_note` and :func:`report_dropped`), and it warns about
+filled values, labels off their clock and spikes at the start of a window.
 """
 import hashlib
 import numbers
@@ -48,15 +55,15 @@ from neural_mi.exceptions import DataShapeError
 from neural_mi.places import class_place, name_error
 from neural_mi.data.arrays import float_tensor, placed, with_window_axis
 from neural_mi.data.dataset import RowsDataset
-from neural_mi.data.grid import (_ONE_MISSING, _PAUSE_TOLERANCE, _WHOLE_TOLERANCE, WindowManager, one_grid,
+from neural_mi.data.grid import (ONE_MISSING, PAUSE_TOLERANCE, WHOLE_TOLERANCE, WindowManager, one_grid,
                                  refuse_mixed_streams, rows_line_up, sample_clock, samples_in, stream_period)
 from neural_mi.data.processors import PROCESSORS, create_single_dataset, regular_clock
 from neural_mi.data.processors.categorical import check_reading, warn_if_encoding_is_wide
 from neural_mi.data.processors.continuous import (ContinuousWindowDataset, SINC_HALF_WIDTH, check_interpolation,
                                                   interpolation_reach)
 from neural_mi.data.rows import PAIR, RowGeometry, Roles, pack
-from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, _attach,
-                                     _prep_shift_side, stream_spec)
+from neural_mi.data.shifters import (BundleShifter, GridShifter, RoleShifter, RowPhaseShifter, attach,
+                                     prep_shift_side, stream_spec)
 from neural_mi.messages import logger, signal_name, user_stacklevel
 
 
@@ -451,7 +458,7 @@ class RowPlan:
             if period is None:
                 return 'grid'
             if s.processor == 'categorical' and self.window is not None \
-                    and self.window < (1.0 - _WHOLE_TOLERANCE) * period:
+                    and self.window < (1.0 - WHOLE_TOLERANCE) * period:
                 # A window that is shorter than one period of its labels holds a label only near its start
                 # (grid.slotted_samples, with the hundredth of a period of samples_in). Only the grid in time reads
                 # that rule, so such a stream never takes the unfold route.
@@ -525,7 +532,7 @@ class RowPlan:
         specs = OrderedDict()
         for name, s in self.streams.items():
             period = self._period(name)
-            raw, encoder = _prep_shift_side(s.data, s.processor, s.params)
+            raw, encoder = prep_shift_side(s.data, s.processor, s.params)
             window, step = samples_in(self.window, period), samples_in(self.step, period)
             _say_samples(name, self.window, self.step, period, step)
             if s.processor == 'categorical' and s.params.get('encoding_method') == 'full_trajectory':
@@ -569,7 +576,7 @@ class RowPlan:
                     f"the earliest ends at {end:.6g}."
                 )
             # As WindowManager.create_windows: every window within each stream's
-            # bound (temporal._SampledStream), with one step left at the end
+            # bound (processors.base.SampledStream), with one step left at the end
             # for the shifts.
             starts_end = float(min(ds.window_starts_end(self.window) for ds in datasets.values()))
             times = np.arange(origin, starts_end - (self.step if self.shift else 0.0), self.step)
@@ -578,7 +585,7 @@ class RowPlan:
                     f"The streams hold no window of {self.window:g} with a step of {self.step:g}. The stretch of "
                     f"time that every stream covers, from {origin:.6g}, is shorter than one window"
                     + (" and the step that the shift of the rows leaves at its end." if self.shift else "."))
-        _attach(datasets, manager, times)
+        attach(datasets, manager, times)
         periods = [ds.period for ds in datasets.values() if getattr(ds, 'period', None)]
         for name, ds in datasets.items():
             if getattr(ds, 'period', None):
@@ -803,7 +810,7 @@ def _cut_in_time(stream: Stream, start: float, end: float, window: float, clock=
     clock that the plan reads the stream on (:class:`Stream`). The part keeps the times of its own samples on that
     clock."""
     if stream.processor == 'spike':
-        first = start - _PAUSE_TOLERANCE * window
+        first = start - PAUSE_TOLERANCE * window
         neurons = [np.asarray(neuron) for neuron in stream.data]
         return replace(stream, data=[neuron[np.searchsorted(neuron, first, side='left'):
                                             np.searchsorted(neuron, end, side='left')] for neuron in neurons])
@@ -821,7 +828,7 @@ def _margin(stream: Stream, window: Optional[float] = None) -> int:
     params = stream.params or {}
     margin = SINC_HALF_WIDTH + 1 if params.get('interpolation_method') == 'sinc' else 1
     if (stream.processor == 'continuous' and params.get('interpolation_method') is None and window is not None
-            and (params.get('gap_factor') or 0) > _ONE_MISSING):
+            and (params.get('gap_factor') or 0) > ONE_MISSING):
         margin += samples_in(window, sample_clock(len(stream.data), stream.time, params.get('sample_rate'))[1])
     return margin
 
@@ -850,7 +857,7 @@ def _warn_filled(datasets, kept: Optional[np.ndarray] = None) -> None:
         if bridged:
             warnings.warn(
                 f"{bridged} of the {n_rows} kept windows of the signal {signal_name(name)} have more than "
-                f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than {_ONE_MISSING:g} periods. "
+                f"nmi.Continuous(warn_bridged_fraction_above={ds.warn_bridged_fraction_above:g}) of their values filled across a pause longer than {ONE_MISSING:g} periods. "
                 f"{int(np.sum(created[rows] == n))} kept windows hold no recorded value. "
                 f"interpolation_method={ds.interpolation_method!r} fills every pause of up to "
                 f"gap_factor={ds.gap_factor:g} periods. A gap_factor that is shorter than a window keeps "

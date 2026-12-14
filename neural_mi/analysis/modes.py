@@ -11,13 +11,13 @@ permutation trial can be sent to a worker process.
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple, Union
 
-from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, _prepare_dimensionality,
+from neural_mi.analysis.dimensionality import (CRITIC as DIMENSIONALITY_CRITIC, prepare_dimensionality,
                                                produce_dimensionality, networks_per_estimate,
                                                check_dimensionality_settings, analysis_defaults)
 from neural_mi.analysis.estimate import produce_estimates
 from neural_mi.analysis.grid import split_grid
-from neural_mi.analysis.pairwise import _prepare_pairwise, pair_keys, produce_pairwise
-from neural_mi.analysis.precision import _prepare_precision, check_precision_settings, produce_precision
+from neural_mi.analysis.pairwise import prepare_pairwise, pair_keys, produce_pairwise
+from neural_mi.analysis.precision import prepare_precision, check_precision_settings, produce_precision
 from neural_mi.analysis.quantity import QUANTITIES, QuantityKind
 from neural_mi.defaults import rigorous_settings, resolved
 
@@ -98,7 +98,7 @@ MODES: Dict[str, Mode] = {
     # the summary and their MI over the swept key in plot() and compare() (assemble.shown_as).
     'estimate': Mode(produce_estimates, figure='training', overlay='training', summary='training'),
     'pairwise': Mode(produce_pairwise, argument='pairwise',
-                     settings={'pairs': {'type': (list, type(None)), 'default': None}}, prepare=_prepare_pairwise,
+                     settings={'pairs': {'type': (list, type(None)), 'default': None}}, prepare=prepare_pairwise,
                      figure='matrix', summary='matrix', own_figure=True, draws_per_config=True,
                      axis_is_networks=True, pairs_of_channels=True),
     'dimensionality': Mode(produce_dimensionality, function='dimensionality',
@@ -135,7 +135,7 @@ MODES: Dict[str, Mode] = {
                            },
                            sets_itself={'embedding_dim': "embedding_dims=..."},
                            reads_critic=True, reads_embeddings=True, critic=DIMENSIONALITY_CRITIC,
-                           overrides=analysis_defaults, prepare=_prepare_dimensionality,
+                           overrides=analysis_defaults, prepare=prepare_dimensionality,
                            check=check_dimensionality_settings, figure='dimensionality',
                            summary='dimensionality', own_figure=True, draws_per_config=True,
                            axis_is_networks=True, networks=networks_per_estimate,
@@ -149,7 +149,7 @@ MODES: Dict[str, Mode] = {
                                        'corruption_method': {'type': str, 'default': 'rounding'},
                                        'n_noise_draws': {'type': int, 'default': 50},
                                        'threshold_fraction': {'type': (float, list, tuple), 'default': 0.9}},
-                             reads_critic=True, prepare=_prepare_precision, check=check_precision_settings,
+                             reads_critic=True, prepare=prepare_precision, check=check_precision_settings,
                              figure='precision', summary='precision', draws_per_config=True,
                              several_terms='it evaluates one frozen critic', rigorous=_NO_LADDER, permutation=_NO_NULL,
                              repeats=('it trains one baseline network for each configuration, and its noise draws '

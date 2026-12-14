@@ -228,7 +228,7 @@ class BundleShifter:
         return self.shifters[self.reference].moves
 
 
-def _prep_shift_side(data, proc_type, proc_params):
+def prep_shift_side(data, proc_type, proc_params):
     """One raw stream as ``(raw_tensor, encoder_or_None)`` for a :class:`WindowShifter`: a
     categorical stream relabelled to consecutive codes, as ``CategoricalWindowDataset`` relabels it,
     with the encoder of its encoding, and a continuous one as floats."""
@@ -286,7 +286,7 @@ class GridShifter:
         # What windowing the rows reports was reported at offset 0.
         with warnings.catch_warnings():
             warnings.simplefilter('ignore')
-            _attach(self.datasets, self.manager, self.times + shift, refit=False)
+            attach(self.datasets, self.manager, self.times + shift, refit=False)
         valid = np.ones(len(self.times), dtype=bool)
         moved = OrderedDict()
         for name, ds in self.datasets.items():
@@ -302,7 +302,7 @@ class GridShifter:
         return moved
 
 
-def _attach(datasets, manager, times, refit: bool = True) -> None:
+def attach(datasets, manager, times, refit: bool = True) -> None:
     """Put every dataset on the windows starting at ``times`` and window it."""
     manager.window_times = np.asarray(times, dtype=float)
     manager.n_windows = len(manager.window_times)

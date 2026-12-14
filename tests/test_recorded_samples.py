@@ -12,7 +12,7 @@ import pytest
 import torch
 
 from neural_mi.data import create_dataset
-from neural_mi.data.grid import (WindowManager, _fitted_clock, nearest_samples, samples_in, slotted_samples,
+from neural_mi.data.grid import (WindowManager, fitted_clock, nearest_samples, samples_in, slotted_samples,
                                  stream_period, stretches)
 from neural_mi.data.plan import RowPlan, resolve_stream
 from neural_mi.data.processors import ContinuousWindowDataset, create_single_dataset
@@ -186,7 +186,7 @@ def test_stamps_with_jitter_give_a_window_of_50_periods_50_samples_also_in_a_chu
 
 def test_the_clock_of_a_stretch_keeps_its_precision_for_epoch_time_stamps():
     stamps = 1.7e9 + np.arange(1_000_000) / 1000.0
-    clock = _fitted_clock(stamps, np.zeros(len(stamps), dtype=np.int64), 1e-3)
+    clock = fitted_clock(stamps, np.zeros(len(stamps), dtype=np.int64), 1e-3)
     assert np.max(np.abs(clock - stamps)) < 1e-3 * 1e-3
 
 

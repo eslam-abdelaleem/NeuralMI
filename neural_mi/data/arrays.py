@@ -9,7 +9,7 @@ import torch
 
 
 
-def _ensure_cpu(data):
+def ensure_cpu(data):
     """Move *data* to CPU if it is a tensor on a non-CPU device.
 
     Multiprocessing workers receive data via pickle (spawn context), so all tensors must reside on CPU. CUDA and MPS shared-memory mechanisms are not available across process boundaries.  Call this on
@@ -21,13 +21,13 @@ def _ensure_cpu(data):
     moved before crossing the spawn boundary too.
     """
     if isinstance(data, tuple):
-        return tuple(_ensure_cpu(d) for d in data)
+        return tuple(ensure_cpu(d) for d in data)
     if isinstance(data, torch.Tensor) and data.device.type != 'cpu':
         return data.cpu()
     return data
 
 
-def _is_spike_input(data) -> bool:
+def is_spike_input(data) -> bool:
     """Raw spike times arrive as a list of one ragged array per neuron."""
     return isinstance(data, (list, tuple)) and not isinstance(data, torch.Tensor) and (
         len(data) > 0 and all(np.ndim(np.asarray(d, dtype=object)) <= 1 for d in data)
@@ -48,10 +48,10 @@ def with_window_axis(t: torch.Tensor) -> torch.Tensor:
     return t.unsqueeze(-1) if t.ndim == 2 else t
 
 
-def _as_tensor(data) -> torch.Tensor:
+def as_tensor(data) -> torch.Tensor:
     if isinstance(data, torch.Tensor):
         return data
-    if _is_spike_input(data):
+    if is_spike_input(data):
         raise TypeError(
             "Raw spike times were passed to a quantity that indexes by integer "
             "time offset. That needs a regularly sampled (n_timepoints, "

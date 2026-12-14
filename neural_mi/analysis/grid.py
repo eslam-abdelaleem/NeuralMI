@@ -11,20 +11,20 @@ import numpy as np
 from neural_mi.defaults import PREPARATION_SETTINGS
 
 
-def _product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
+def product(grid: Dict[str, Sequence]) -> List[Dict[str, Any]]:
     """Every combination of the values of `grid`, as one dict each, in the order of :func:`itertools.product`
     over the keys of `grid` in their order. An empty grid gives one empty combination."""
     keys = list(grid)
     return [dict(zip(keys, combo)) for combo in itertools.product(*(grid[k] for k in keys))]
 
 
-def _hashable(value: Any) -> Any:
+def hashable(value: Any) -> Any:
     """`value` as a key of a dict: a dict as its sorted items, a list, a tuple or an array as a tuple, each
     element in the same way."""
     if isinstance(value, dict):
-        return tuple(sorted((k, _hashable(v)) for k, v in value.items()))
+        return tuple(sorted((k, hashable(v)) for k, v in value.items()))
     if isinstance(value, (list, tuple, np.ndarray)):
-        return tuple(_hashable(v) for v in value)
+        return tuple(hashable(v) for v in value)
     return value
 
 
@@ -38,7 +38,7 @@ def split_grid(sweep_grid: Optional[Dict[str, Sequence]]) -> Tuple[List[Dict[str
     """
     grid = dict(sweep_grid or {})
     run_ids = list(grid.pop('repeat_id', [0]))
-    configs = _product(grid) if grid else [{}]
+    configs = product(grid) if grid else [{}]
     return configs, run_ids
 
 
@@ -58,11 +58,11 @@ def config_lookup(sweep_grid: Optional[Dict[str, Sequence]]):
     """
     configs, _ = split_grid(sweep_grid)
     config_keys = [k for k in (sweep_grid or {}) if k != 'repeat_id']
-    index = {tuple(_hashable(c[k]) for k in config_keys): i for i, c in enumerate(configs)}
+    index = {tuple(hashable(c[k]) for k in config_keys): i for i, c in enumerate(configs)}
 
     def find(task_params: Dict[str, Any]) -> int:
         point = {**task_params, **(task_params.get(GRID_VALUES_KEY) or {})}
-        return index[tuple(_hashable(point.get(k)) for k in config_keys)]
+        return index[tuple(hashable(point.get(k)) for k in config_keys)]
 
     return config_keys, configs, find
 

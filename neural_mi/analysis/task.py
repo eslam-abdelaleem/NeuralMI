@@ -20,7 +20,7 @@ from neural_mi.models.factory import ARCHITECTURE_KEYS, build_critic
 from neural_mi.estimators import ESTIMATORS, options_in, trains_network
 from neural_mi.training.trainer import Trainer
 from neural_mi.messages import logger, user_stacklevel
-from neural_mi.models.io import _EMBEDDING_BATCH, MODEL_LABELS, save_network
+from neural_mi.models.io import EMBEDDING_BATCH, MODEL_LABELS, save_network
 from neural_mi.data.rows import IDENTITY_KEY, record_rows, row_identity
 from neural_mi.data.processors import scaled_streams, side_scaling, stream_kind_of
 from neural_mi.defaults import default_of, setting, setting_of_y
@@ -28,7 +28,7 @@ from neural_mi.seeds import network_seed, repeat_seed
 from neural_mi.data.plan import TermRows, retention_record
 from neural_mi.models.critics import embeds_each_side, side_embedding_sizes
 from neural_mi.models.decoders import PairDecoder, build_decoder
-from neural_mi.training.trainer import _to_device
+from neural_mi.training.trainer import to_device
 
 
 
@@ -70,7 +70,7 @@ def make_task(rows: TermRows, params: Dict[str, Any], *, role: str = '', term: b
                 term=term, keep_trained=keep_trained)
 
 
-def _decoder_lambda(params: Dict[str, Any], axis: str) -> float:
+def decoder_lambda(params: Dict[str, Any], axis: str) -> float:
     """Resolve the reconstruction weight for one axis.
 
     The per-axis keys carry an explicit ``None`` once defaults have been
@@ -343,7 +343,7 @@ def _decoders(critic, dataset, params: Dict[str, Any], sizes: Dict[str, Any]):
     _probe = torch.arange(min(2, len(dataset)))
     _on = next(critic.parameters()).device
     _probe_x, _probe_y = dataset[_probe]
-    _size_x, _size_y = side_embedding_sizes(critic, _to_device(_probe_x, _on), _to_device(_probe_y, _on))
+    _size_x, _size_y = side_embedding_sizes(critic, to_device(_probe_x, _on), to_device(_probe_y, _on))
 
     for _key in ('hidden_dim', 'hidden_dim_y'):
         if isinstance(params.get(_key), list):
@@ -426,8 +426,8 @@ def _trainer(critic, decoder_x, decoder_y, params: Dict[str, Any], device, task_
         max_gradient_norm=setting(params, 'max_gradient_norm'),
         decoder_x=decoder_x,
         decoder_y=decoder_y,
-        reconstruction_weight_x=_decoder_lambda(params, 'x'),
-        reconstruction_weight_y=_decoder_lambda(params, 'y'),
+        reconstruction_weight_x=decoder_lambda(params, 'x'),
+        reconstruction_weight_y=decoder_lambda(params, 'y'),
         decoder_output_activation_x=setting(params, 'decoder_output_activation_x'),
         decoder_output_activation_y=setting(params, 'decoder_output_activation_y'),
         use_mixed_precision=setting(params, 'use_mixed_precision'),
@@ -483,8 +483,8 @@ def _embeddings(model, run, params: Dict[str, Any], device) -> Dict[str, Any]:
     n = (all_x[0] if is_tuple else all_x).shape[0]
     zx_parts, zy_parts = [], []
     with torch.no_grad():
-        for start in range(0, n, _EMBEDDING_BATCH):
-            end = min(start + _EMBEDDING_BATCH, n)
+        for start in range(0, n, EMBEDDING_BATCH):
+            end = min(start + EMBEDDING_BATCH, n)
             x_batch = (tuple(t[start:end].to(device) for t in all_x) if is_tuple
                        else all_x[start:end].to(device))
             zx, zy = model.get_embeddings(x_batch, all_y[start:end].to(device))

@@ -16,7 +16,7 @@ from neural_mi.defaults import NO_NORM_LAYER, PROCESSOR_DEFAULTS
 from neural_mi.estimators import ESTIMATORS
 from neural_mi.models.critics import CRITICS
 from neural_mi.models.embeddings import ACTIVATIONS, NORM_LAYERS
-from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES
 from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
@@ -28,8 +28,8 @@ from tests.call_factory import make_call
 TABLES = {
     'critic': (CRITICS,),
     'estimator': (ESTIMATORS,),
-    'optimizer': (_OPTIMIZERS,),
-    'scheduler': (_SCHEDULER_NAMES,),
+    'optimizer': (OPTIMIZERS,),
+    'scheduler': (SCHEDULER_NAMES,),
     'activation': (ACTIVATIONS,),
     'split_method': (SPLIT_MODES,),
     'units': (UNITS,),
@@ -38,7 +38,7 @@ TABLES = {
 }
 
 
-def _names(key):
+def names(key):
     return [name for table in TABLES[key] for name in table]
 
 
@@ -51,10 +51,10 @@ def test_every_limited_setting_reads_a_table():
 def test_the_check_allows_the_names_of_the_tables(key):
     """The check allows the names of the tables in their order. It allows None as well where a setting can be
     left unset."""
-    assert [value for value in ALLOWED_VALUES[key] if value is not None] == _names(key)
+    assert [value for value in ALLOWED_VALUES[key] if value is not None] == names(key)
 
 
-@pytest.mark.parametrize('key,name', [(key, name) for key in sorted(TABLES) for name in _names(key)])
+@pytest.mark.parametrize('key,name', [(key, name) for key in sorted(TABLES) for name in names(key)])
 def test_every_name_of_a_table_passes_the_check(key, name):
     ParameterValidator(make_call(settings={key: name})).validate()
 

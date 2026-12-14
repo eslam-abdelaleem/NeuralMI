@@ -11,7 +11,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 from neural_mi.config import Estimator
 from neural_mi.defaults import setting
-from neural_mi.places import _listed_as, register_estimator
+from neural_mi.places import listed_as, register_estimator
 from .bounds import infonce_lower_bound, nwj_lower_bound, smile_lower_bound, tuba_lower_bound
 from .gaussian import gaussian_cmi, gaussian_mi
 from .ksg import ksg_cmi, ksg_mi
@@ -65,7 +65,7 @@ for _name in ESTIMATORS:
 # help(nmi.Estimator) lists the options of each estimator (neural_mi.places.estimator_place), read from the functions
 # of the estimators.
 Estimator.__doc__ = inspect.cleandoc(Estimator.__doc__) + '\n\n' + '\n'.join(
-    f"- ``{name!r}``: {_listed_as([f'``{o}``' for o in options_of(name)]) if options_of(name) else 'none'}."
+    f"- ``{name!r}``: {listed_as([f'``{o}``' for o in options_of(name)]) if options_of(name) else 'none'}."
     for name in ESTIMATORS) + '\n'
 
 

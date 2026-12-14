@@ -6,17 +6,20 @@ ensure that the provided data and hyperparameters are valid and compatible
 before starting a potentially long-running analysis.
 """
 import warnings
+from collections import OrderedDict
 from dataclasses import fields
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import torch
 
+from neural_mi.analysis.grid import grid_settings
 from neural_mi.analysis.modes import MODES, analysis_settings, named, refusal, refuse
+from neural_mi.analysis.task import decoder_lambda
 from neural_mi.config import Estimator, Evaluation, Model, Output, Split, Training
 from neural_mi.analysis.ladder import check_rigorous_settings
 from neural_mi.defaults import (BASE_PARAMS_SCHEMA, CHECK_SETTINGS, NO_NORM_LAYER, PROCESSOR_PARAMS_SCHEMA,
-                                RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings)
+                                RIGOROUS_SETTINGS, base_settings, default_of, rigorous_settings, setting)
 from neural_mi.estimators import ESTIMATORS, options_of, trains_network
 from neural_mi.exceptions import DataShapeError
 from neural_mi.messages import logger, user_stacklevel
@@ -24,10 +27,11 @@ from neural_mi.places import estimator_place, grid_place, name_error
 from neural_mi.models.critics import CRITICS, embeds_each_side
 from neural_mi.models.embeddings import (ACTIVATIONS, ENCODERS, MLP, NORM_LAYERS, TorchvisionEncoder, encoder_class,
                                          hidden_widths, loads_pretrained_weights, unknown_encoder)
-from neural_mi.models.factory import CRITIC_SETTINGS, MODEL_SETTINGS, _accepts_kwarg, _names, critic_recipe_takes
+from neural_mi.models.factory import (CRITIC_SETTINGS, MODEL_SETTINGS, accepts_kwarg, names, critic_recipe_takes,
+                                      takes_width_list)
 from neural_mi.data.rows import ROWS_AT_MOST_KEY
 from neural_mi.models.io import MODEL_LABELS
-from neural_mi.training.optim import _OPTIMIZERS, _SCHEDULER_NAMES
+from neural_mi.training.optim import OPTIMIZERS, SCHEDULER_NAMES
 from neural_mi.training.spectrum import WHITENING_METHODS
 from neural_mi.training.split import SPLIT_MODES
 from neural_mi.units import UNITS
@@ -66,8 +70,8 @@ ALLOWED_VALUES = {
     'split_method': list(SPLIT_MODES),
     'units': list(UNITS),
     'estimator': list(ESTIMATORS),
-    'optimizer': list(_OPTIMIZERS),
-    'scheduler': [None, *_SCHEDULER_NAMES],
+    'optimizer': list(OPTIMIZERS),
+    'scheduler': [None, *SCHEDULER_NAMES],
     'norm_layer': [None, *NO_NORM_LAYER, *NORM_LAYERS],
     'embedding_whitening_method': [None, *WHITENING_METHODS],
     'activation': [None, *ACTIVATIONS],
@@ -289,10 +293,10 @@ class ParameterValidator:
 _CALL_LEVEL_CHECKS = (*CHECK_SETTINGS, 'warn_rows_below', 'warn_retained_window_fraction_below')
 
 
-_PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
+PROCESSOR_KEYS = frozenset().union(*PROCESSOR_PARAMS_SCHEMA.values())
 
 
-def _stream_processors(reads_w: bool, processor_x, processor_y, processor_w, w_data) -> dict:
+def stream_processors(reads_w: bool, processor_x, processor_y, processor_w, w_data) -> dict:
     """The processor that reads each stream, by the name of the stream, Y's and W's as the record of the call
     resolved them (engine.resolve_call)."""
     streams = {'x': processor_x, 'y': processor_y}
@@ -301,7 +305,7 @@ def _stream_processors(reads_w: bool, processor_x, processor_y, processor_w, w_d
     return streams
 
 
-def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
+def normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     """Every value of `sweep_grid` as a list of the values to run.
 
     An iterable (list, tuple, range, array, generator) gives one configuration
@@ -331,7 +335,7 @@ def _normalise_grid(sweep_grid: Optional[dict]) -> Optional[dict]:
     return grid
 
 
-def _check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
+def check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model] = None,
                 training: Optional[Training] = None, output: Optional[Output] = None,
                 split: Optional[Split] = None, estimator: Optional[Estimator] = None,
                 quantity_keys=(), several_terms: bool = False, function: Optional[str] = None,
@@ -358,7 +362,7 @@ def _check_grid(analysis: str, sweep_grid: Optional[dict], model: Optional[Model
             )
     for key in sweep_grid or {}:
         # A window of the call's quantity changes its rows, and each value runs a preparation of its own.
-        if key == 'repeat_id' or key in _PROCESSOR_KEYS or key in quantity_keys:
+        if key == 'repeat_id' or key in PROCESSOR_KEYS or key in quantity_keys:
             continue
         if key in _CALL_LEVEL_CHECKS:
             raise ValueError(
@@ -472,7 +476,7 @@ def _unread_model_settings(analysis: str, model: Model, chosen: set,
             return True
         if cls in ENCODERS.values() or cls is TorchvisionEncoder:
             return cls.reads(name, n_layers)
-        return _names(cls, name) or (name == 'use_bias' and _accepts_kwarg(cls, 'use_bias'))
+        return names(cls, name) or (name == 'use_bias' and accepts_kwarg(cls, 'use_bias'))
 
     def head_reads(name):
         if name not in MLP.head_settings:
@@ -602,6 +606,121 @@ def check_encoders(params: Dict[str, Any], analysis: str) -> None:
             )
 
 
+# The settings that say which network takes a list of widths and which depth stands beside the list.
+WIDTH_AND_DEPTH_SETTINGS = ('hidden_dim', 'n_layers', 'hidden_dim_y', 'n_layers_y', 'hidden_dim_head',
+                             'n_layers_head', 'critic', 'encoder', 'encoder_y')
+
+
+def warn_depths_beside_a_list(base_params: dict, sweep_grid: Optional[dict], set_by_caller: set) -> None:
+    """Warn about each depth that the caller set beside a list of widths, in every configuration of a grid.
+
+    A network that takes a list of widths has one hidden layer for each width, so it does not read its
+    depth. A call can name three such pairs: ``hidden_dim`` with ``n_layers``, the widths of Y with
+    ``n_layers_y`` and ``hidden_dim_head`` with ``n_layers_head``. Each network is judged as
+    :func:`neural_mi.models.factory.build_critic` builds it. The encoder of Y takes the widths of X where ``hidden_dim_y`` is unset
+    and the depth of X where ``n_layers_y`` is unset. The head exists for ``critic='hybrid'`` only.
+    A depth that equals the number of widths agrees with the list and is not named. A custom critic and a
+    custom encoder read the two settings as they like, and an encoder that takes one width refuses a list
+    when it is built, so none of them is judged. Each warning says how to ask for that many layers of
+    one width.
+    """
+    found = OrderedDict()
+    for params in grid_settings(base_params, sweep_grid, WIDTH_AND_DEPTH_SETTINGS):
+        if params.get('custom_critic') is not None:
+            continue
+        critic = setting(params, 'critic')
+        each_side = embeds_each_side(critic)
+        widths_x, own_y = params.get('hidden_dim'), params.get('hidden_dim_y')
+        widths_y, widths_head = (widths_x if own_y is None else own_y), params.get('hidden_dim_head')
+        depth_x, depth_y, depth_head = params.get('n_layers'), params.get('n_layers_y'), params.get('n_layers_head')
+        model_x = str(setting(params, 'encoder'))
+        custom_x = params.get('custom_encoder')
+        custom_y = params.get('custom_encoder_y') or (None if params.get('encoder_y') else custom_x)
+        takes_x = custom_x is None and takes_width_list(model_x)
+        takes_y = custom_y is None and takes_width_list(params.get('encoder_y') or model_x)
+
+        pairs = []   # (the list, its name, the networks that take it, the names of the pair, the depth)
+        if isinstance(widths_x, list) and 'n_layers' in set_by_caller and depth_x != len(widths_x):
+            # Y reads the depth of X only where it has neither a list nor a depth of its own.
+            sides = ['X'] * takes_x + ['Y'] * (takes_y and own_y is None and depth_y is None)
+            who = ("the network of critic='concat' has" if not each_side
+                   else f"the encoder of {sides[0]} has" if len(sides) == 1
+                   else "the encoders of X and Y have" if sides else None)
+            pairs.append((widths_x, 'hidden_dim', who, 'hidden_dim', 'n_layers', depth_x))
+        if each_side and takes_y and isinstance(widths_y, list) and depth_y not in (None, len(widths_y)):
+            pairs.append((widths_y, 'hidden_dim' if own_y is None else 'hidden_dim_y', "the encoder of Y has",
+                          'hidden_dim_y', 'n_layers_y', depth_y))
+        # An empty list for the head is refused when the head is built.
+        head = CRITICS.get(critic)
+        if (head is not None and head.has_mlp_head and head.embeds_each_side and isinstance(widths_head, list)
+                and widths_head
+                and depth_head not in (None, len(widths_head))):
+            pairs.append((widths_head, 'hidden_dim_head', "the head of the hybrid critic has",
+                          'hidden_dim_head', 'n_layers_head', depth_head))
+        for widths, name, who, own, depth_name, depth in pairs:
+            if who is None:
+                continue
+            width = widths[0] if widths else default_of('hidden_dim')
+            remedy = (f"For no hidden layer, pass the empty list {own}=[]." if depth == 0 else
+                      f"For {depth} hidden layer{'' if depth == 1 else 's'} of width {width}, pass "
+                      f"{own}={width} and {depth_name}={depth}.")
+            found[(name, str(widths), who, depth_name, depth, remedy)] = None
+    for name, widths, who, depth_name, depth, remedy in found:
+        reads = 'do' if who.endswith('have') else 'does'
+        warnings.warn(
+            f"{name}={widths} is a list, so {who} one hidden layer for each of its widths and {reads} not "
+            f"read {depth_name}={depth}. {remedy}",
+            UserWarning, stacklevel=user_stacklevel(),
+        )
+
+
+# The settings that the loss of a network with decoders or a variational encoder reads.
+LOSS_SETTINGS = ('use_decoder', 'use_variational', 'mi_weight', 'reconstruction_weight', 'reconstruction_weight_x',
+                  'reconstruction_weight_y')
+
+
+def announce_loss(params: dict) -> None:
+    """Say what mi_weight and the lambdas of one configuration mean whenever the bottleneck terms are in play,
+    and warn about a lambda that outweighs the MI term."""
+    variational = bool(setting(params, 'use_variational'))
+    if setting(params, 'use_decoder'):
+        mi_weight = float(setting(params, 'mi_weight'))
+        lam_x = decoder_lambda(params, 'x')
+        lam_y = decoder_lambda(params, 'y')
+        if variational:
+            logger.info(
+                f"With decoders and a variational encoder the loss is "
+                f"KL - mi_weight * (MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda "
+                f"is measured against the MI term. The effective weight on "
+                f"reconstruction is mi_weight * lambda ({mi_weight * float(lam_x):.4g} for X and "
+                f"{mi_weight * float(lam_y):.4g} for Y at mi_weight={mi_weight:g}). Lower the lambdas "
+                f"to hold reconstruction further back."
+            )
+        else:
+            logger.info(
+                f"With decoders the loss is "
+                f"-(MI - lambda_x * rec_x - lambda_y * rec_y). Each lambda is measured "
+                f"against the MI term and carries its full weight here "
+                f"({float(lam_x):.4g} for X and {float(lam_y):.4g} for Y). mi_weight "
+                f"applies only once a variational encoder supplies a KL term."
+            )
+        for name, value in (('reconstruction_weight_x', lam_x), ('reconstruction_weight_y', lam_y)):
+            if float(value) >= 1.0:
+                warnings.warn(
+                    f"{name}={float(value):g} weighs reconstruction at least as "
+                    f"heavily as the mutual information it is there to regularise. "
+                    f"The lambdas are relative to the MI term. Values well below 1 are "
+                    f"the usual choice.",
+                    UserWarning, stacklevel=user_stacklevel(),
+                )
+    elif variational:
+        logger.info(
+            f"With a variational encoder the loss is KL - mi_weight * MI. "
+            f"mi_weight={float(setting(params, 'mi_weight')):g} sets how far the MI term "
+            f"outweighs the KL penalty on the embedding."
+        )
+
+
 def _default_critic(analysis: str) -> str:
     """The critic that a call of ``analysis`` builds when it names none: the critic of the analysis, or the default of
     the schema."""
@@ -621,7 +740,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     away from their default, so a setting spelled out at its default goes
     unremarked. The settings warning and the grid check both ask here: a
     setting nothing reads is ignored with a warning, and a grid over one is
-    refused (:func:`_check_grid`).
+    refused (:func:`check_grid`).
     """
 
     def set_away(cfg, name):
@@ -685,7 +804,7 @@ def _unread_settings(analysis: str, model: Optional[Model], training: Optional[T
     return groups
 
 
-def _warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
+def warn_ineffective_settings(analysis: str, model: Optional[Model], training: Optional[Training],
                                output: Optional[Output] = None, split: Optional[Split] = None,
                                estimator: Optional[Estimator] = None, several_terms: bool = False,
                                evaluation: Optional[Evaluation] = None) -> None:
@@ -704,7 +823,7 @@ def _warn_ineffective_settings(analysis: str, model: Optional[Model], training: 
         )
 
 
-def _check_requests(analysis: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
+def check_requests(analysis: str, model: Optional[Model], output: Optional[Output], sweep_grid: Optional[dict],
                     has_y: bool, permutation: bool, rigorous: bool, several_terms: bool = False,
                     function: Optional[str] = None) -> None:
     """Refuse, before any work, what the call asks of an analysis or critic that cannot give it: the rigorous
@@ -761,7 +880,7 @@ def _check_value(key: str, value: Any, context: str) -> None:
         raise ValueError(f"{context} '{key}' has invalid value '{value}'. Allowed: {ALLOWED_VALUES[key]}")
 
 
-def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
+def check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict[str, Any]]) -> None:
     """Refuse an option that an estimator of the call does not have, and a value of an option of the grid that the
     schema refuses, before any work. The estimators of the call are the values of the key ``estimator`` of the grid,
     or else the name of ``estimator``. An option is one of ``nmi.Estimator(...)`` or a key of the grid."""
@@ -778,7 +897,7 @@ def _check_estimator_options(estimator: Optional[Estimator], grid: Optional[Dict
             _check_value(key, value, "Parameter")
 
 
-def _check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
+def check_custom_split(analysis: str, train_indices, test_indices, processed: bool, rigorous: bool, lag,
                         by_offsets: bool, function: Optional[str] = None) -> None:
     """Refuse custom split indices wherever they would index the wrong rows.
 

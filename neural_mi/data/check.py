@@ -3,7 +3,8 @@
 The check of the streams (:func:`check_streams`) reads each stream as the networks will receive it and reports
 its scale, its spread and the transforms that suit it. The report on the rows that reach the estimator reads the
 grid, the split and the estimator of the call, so it sits beside the plans of a call
-(:func:`neural_mi.analysis.estimate._warn_small_sample`).
+(:func:`neural_mi.analysis.report.warn_small_sample`). :func:`check_settings` reads the settings of the check from
+a ``Preprocessing`` and refuses a value below its minimum.
 """
 import numbers
 import warnings

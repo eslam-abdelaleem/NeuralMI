@@ -93,13 +93,13 @@ _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__)) + os.sep
 # torch calls back into the library (a network's forward runs under
 # torch.nn.Module.__call__), so its frames are passed through as well.
 _TORCH_DIR = os.path.abspath(importlib.util.find_spec('torch').submodule_search_locations[0]) + os.sep
-_PASS_THROUGH = (_PACKAGE_DIR, _TORCH_DIR)
+PASS_THROUGH = (_PACKAGE_DIR, _TORCH_DIR)
 # The standard-library code that runs a task inside a worker process.
 _WORKER_RUNNERS = tuple(os.path.dirname(os.path.abspath(m.__file__)) + os.sep
                         for m in (multiprocessing, concurrent.futures))
 
 
-def _file(frame) -> str:
+def file(frame) -> str:
     return os.path.abspath(frame.f_code.co_filename)
 
 
@@ -117,12 +117,12 @@ def user_stacklevel() -> int:
     frame = sys._getframe(1)
     level = 1
     last_library = None
-    while frame is not None and _file(frame).startswith(_PASS_THROUGH):
-        if _file(frame).startswith(_PACKAGE_DIR):
+    while frame is not None and file(frame).startswith(PASS_THROUGH):
+        if file(frame).startswith(_PACKAGE_DIR):
             last_library = level
         frame = frame.f_back
         level += 1
-    if frame is not None and last_library is not None and _file(frame).startswith(_WORKER_RUNNERS):
+    if frame is not None and last_library is not None and file(frame).startswith(_WORKER_RUNNERS):
         return last_library
     return level
 
@@ -179,7 +179,7 @@ def in_worker() -> bool:
     return _IN_WORKER
 
 
-def _worker_log_init(level: int) -> None:
+def worker_log_init(level: int) -> None:
     """Give a worker process the parent's logging level.
 
     A ``spawn`` worker imports this module fresh and starts at the library's

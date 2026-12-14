@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from neural_mi.defaults import processor_setting, setting
 from neural_mi.analysis.task import TRAINED_KEY, make_task, run_training_task
 from neural_mi.analysis.assemble import convert_record
-from neural_mi.analysis.estimate import _floor_at_zero, _produced
+from neural_mi.analysis.estimate import floor_at_zero, produced
 from neural_mi.analysis.grid import merge_grid_values, split_grid
 from neural_mi.models.io import with_model_labels
 from neural_mi.units import units_of
@@ -326,7 +326,7 @@ def produce_precision(plan, base_params, grid, *, ctx, to_bits, n_workers):
         out = run_precision_analysis(plan, params, **(ctx.get('precision_kwargs') or {}))
         rows.extend(_precision_rows(out, cid, {k: cfg.get(k) for k in config_keys}, to_bits))
         details[cid] = _precision_details(out, to_bits)
-    return _produced(rows, details, config_keys, mean_cols=())
+    return produced(rows, details, config_keys, mean_cols=())
 
 
 def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
@@ -340,7 +340,7 @@ def _precision_rows(out, cid, values, to_bits) -> List[Dict[str, Any]]:
         # precision.py's warning says so. The threshold is read off the
         # measured curve, and a crossing of a positive threshold is the same
         # either way.
-        _floor_at_zero(row, 'estimate')
+        floor_at_zero(row, 'estimate')
         if 'noise_sample' in record:
             row['noise_sample'] = record['noise_sample']
         rows.append(row)
@@ -360,7 +360,7 @@ def _precision_details(out, to_bits) -> Dict[str, Any]:
     return info
 
 
-def _prepare_precision(call) -> Dict[str, Any]:
+def prepare_precision(call) -> Dict[str, Any]:
     """The settings of the analysis, with the empty value and the pad of each side from the records of the call."""
     return {'precision_kwargs': {**call.analysis_settings, **side_padding(call)}}
 

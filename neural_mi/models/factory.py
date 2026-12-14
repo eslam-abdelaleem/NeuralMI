@@ -18,7 +18,7 @@ from neural_mi.models.embeddings import (ENCODERS, MLP, BranchedEncoder, FrozenE
 
 
 
-def _accepts_kwarg(cls: type, name: str) -> bool:
+def accepts_kwarg(cls: type, name: str) -> bool:
     """Whether ``cls.__init__`` can receive ``name``, directly or via **kwargs."""
     try:
         params = inspect.signature(cls.__init__).parameters
@@ -178,7 +178,7 @@ def _custom_critic(recipe, params: Dict[str, Any]) -> nn.Module:
     return critic
 
 
-def _names(cls, key: str) -> bool:
+def names(cls, key: str) -> bool:
     """Whether ``cls.__init__`` names ``key`` as a parameter of its own."""
     try:
         return key in inspect.signature(cls.__init__).parameters
@@ -362,8 +362,8 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         }
         if spec['custom_cls']:
             model_kwargs.update({name: values[name] for name in MODEL_SETTINGS
-                                 if _names(EmbeddingModel, name)})
-            if _accepts_kwarg(EmbeddingModel, 'use_bias'):
+                                 if names(EmbeddingModel, name)})
+            if accepts_kwarg(EmbeddingModel, 'use_bias'):
                 model_kwargs['use_bias'] = values['use_bias']
         else:
             model_kwargs.update({name: values[name] for name in EmbeddingModel.settings})
@@ -447,7 +447,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # not average over the window to stay independent of its length.
     for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
         n_ch, flat = embedding_params.get(f'n_channels_{side}'), embedding_params.get(f'input_dim_{side}')
-        if _names(Model_, 'window_size') and n_ch is not None and flat is not None:
+        if names(Model_, 'window_size') and n_ch is not None and flat is not None:
             kwargs['window_size'] = (tuple(f // c for f, c in zip(flat, n_ch)) if isinstance(n_ch, tuple)
                                      else flat // n_ch)
 
@@ -456,7 +456,7 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
     # it, and its input is scaled as its stream asks (_scaled_input). Taken per
     # side, since X and Y can be processed differently.
     for Model_, kwargs, side in ((Model_x, model_kwargs, 'x'), (Model_y, model_kwargs_y, 'y')):
-        if _names(Model_, 'padding_value'):
+        if names(Model_, 'padding_value'):
             kwargs['padding_value'] = _side_padding(embedding_params, side)
 
     def _frozen(net: nn.Module, spec: Dict[str, Any]) -> nn.Module:
@@ -535,12 +535,3 @@ def _library_critic(critic_type: str, embedding_params: Dict[str, Any],
         decision_head = MLP(input_dim=decision_head_input_dim, hidden_dim=_head_hidden_dim, embedding_dim=1,
                             n_layers=_head_n_layers, **head_settings)
         return HybridCritic(embedding_net_x=net_x, embedding_net_y=net_y, decision_head=decision_head, **critic_kwargs)
-
-
-def scaled_inputs(base_params: dict, scaled: Optional[Dict[str, Optional[str]]] = None) -> Dict[str, bool]:
-    """Whether the encoders this call builds scale the input from each stream: as ``scaled`` says for the stream, by
-    default the decision of the call (``_scaled_streams``), when the setting reaches the encoders
-    (:func:`encoders_scale`)."""
-    reaches = encoders_scale(setting(base_params, 'use_input_scaling'), base_params.get('custom_critic'))
-    decided = base_params['_scaled_streams'] if scaled is None else scaled
-    return {name: reaches and mode is not None for name, mode in decided.items()}

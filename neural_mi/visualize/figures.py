@@ -18,18 +18,18 @@ import pandas as pd
 from neural_mi.visualize import plot as _plot
 
 
-def _scalar(value: Any) -> Any:
+def scalar(value: Any) -> Any:
     """A numpy scalar as its Python value; anything else unchanged."""
     if isinstance(value, np.generic):
         return value.item()
     return value
 
 
-def _finite(value) -> bool:
+def finite(value) -> bool:
     return value is not None and not (isinstance(value, float) and math.isnan(value))
 
 
-def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
+def unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
     """The checks that set ``is_reliable=False`` on this fit.
 
     These are the four that decide it. ``has_large_residual`` and R² are
@@ -39,7 +39,7 @@ def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
     if fit.get('has_enough_fit_points') is False:
         left_out = [f"{int(n)} {what}" for n, what in ((fit.get('n_zero_chunks'), 'produced nothing'),
                                                        (fit.get('n_unresolved_chunks'), 'did not resolve'))
-                    if _finite(n) and n]
+                    if finite(n) and n]
         reasons.append("too few gamma points (has_enough_fit_points=False"
                        + (f"; rungs left out: {', '.join(left_out)}" if left_out else "") + ")")
     if fit.get('is_linear') is False:
@@ -47,7 +47,7 @@ def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
     if fit.get('has_high_leverage'):
         shift = fit.get('leverage')
         reasons.append("gamma=1 leverage (has_high_leverage=True, LOO shift"
-                       + (f"={shift:.3f}" if _finite(shift) else "") + ")")
+                       + (f"={shift:.3f}" if finite(shift) else "") + ")")
     saturated = fit.get('saturated_gammas')
     if saturated is not None and len(saturated):
         reasons.append(f"ceiling-saturated gammas in the fit ({list(saturated)})")
@@ -56,7 +56,7 @@ def _unreliable_reasons(fit: Dict[str, Any]) -> List[str]:
 
 def _rigorous_unreliable_reason(fit: Dict[str, Any]) -> str:
     """Compact ' (reason)' suffix for an is_reliable=False annotation."""
-    reasons = [r.split(' (')[0] for r in _unreliable_reasons(fit)]
+    reasons = [r.split(' (')[0] for r in unreliable_reasons(fit)]
     return f" ({'; '.join(reasons)})" if reasons else ""
 
 
@@ -66,8 +66,8 @@ def _ladder_and_fit(trainings: pd.DataFrame, rep: pd.Series):
     For a quantity of several terms the ladder keeps the rungs of the combined value, the value that the fit
     extrapolates.
     """
-    fit = {k: _scalar(rep[k]) for k in rep.index}
-    fit['mi_corrected'] = fit['estimate_raw'] if _finite(fit.get('estimate_raw')) else fit.get('estimate')
+    fit = {k: scalar(rep[k]) for k in rep.index}
+    fit['mi_corrected'] = fit['estimate_raw'] if finite(fit.get('estimate_raw')) else fit.get('estimate')
     rid = fit.get('repeat_id', 0)
     ladder = trainings[trainings['repeat_id'] == rid] if 'repeat_id' in trainings.columns else trainings
     if 'term' in ladder.columns:
@@ -127,7 +127,7 @@ def _draw_training(result: 'Results', ax, panel):
     return ax, False
 
 
-def _fit_errors(result: 'Results', frame) -> bool:
+def fit_errors(result: 'Results', frame) -> bool:
     """Whether ``frame``, the rows of one configuration, holds the half-width of the fit of each value of its
     axis: the call asked for the rigorous correction, and each value has one repeat."""
     return result._is_rigorous() and 'estimate_error' in frame and frame['estimate_error'].notna().any()
@@ -139,7 +139,7 @@ def _draw_axis_curve(result: 'Results', ax, panel):
     otherwise."""
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid]
     _plot.plot_sweep_curve(frame, param_col=result.view['axis'][0],
-                           std_col='estimate_error' if _fit_errors(result, frame) else 'estimate_std',
+                           std_col='estimate_error' if fit_errors(result, frame) else 'estimate_std',
                            units=panel.units, ax=ax, show=panel.show, **panel.kwargs)
     return ax, True
 
@@ -278,7 +278,7 @@ def _draw_matrix(result: 'Results', ax, panel):
     # With the rigorous correction each cell also gives the half-width of the fit of its pair.
     errors = None
     frame = result.dataframe[result.dataframe['config_id'] == panel.cid] if result.dataframe is not None else None
-    if frame is not None and _fit_errors(result, frame):
+    if frame is not None and fit_errors(result, frame):
         errors = np.full(matrix.shape, np.nan)
         for _, row in frame.iterrows():
             errors[int(row[first]), int(row[second])] = row['estimate_error']

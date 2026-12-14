@@ -35,7 +35,7 @@ label period long and at most as long as the window. The part counts such labels
 cases on no clock. The audit added it on 12 Dec 2026.
 
 Run it with `python plan/part2/established/labels_under_each_reading.py`. It takes a few seconds. It imports
-`_fitted_clock`, `nearest_samples`, `sample_clock`, `samples_in`, `slotted_samples` and `stretches` from
+`fitted_clock`, `nearest_samples`, `sample_clock`, `samples_in`, `slotted_samples` and `stretches` from
 `neural_mi/data/grid.py`. The lines below are its output of 13 Dec 2026 on commit b542968.
 
 Part 1 | labels on a clock that is at least as fast as the window: the windows whose labels are the samples of a continuous window
@@ -134,7 +134,7 @@ Six lines of part 2 changed with F-39 (commit 75c0545): the line "today" of each
 """
 import numpy as np
 
-from neural_mi.data.grid import _fitted_clock, nearest_samples, sample_clock, samples_in, slotted_samples, stretches
+from neural_mi.data.grid import fitted_clock, nearest_samples, sample_clock, samples_in, slotted_samples, stretches
 
 RATE = 100.0
 
@@ -143,7 +143,7 @@ def starts_on(x_stamps, label_stamps, window, step=None):
     """The starts of the windows as the library places them: on the clock of X, from the first sample of X at or
     after the latest start of the two signals."""
     period = sample_clock(len(x_stamps), x_stamps)[1]
-    clock = _fitted_clock(x_stamps, stretches(x_stamps, period, 1.5), period)
+    clock = fitted_clock(x_stamps, stretches(x_stamps, period, 1.5), period)
     first = clock[np.searchsorted(x_stamps, max(x_stamps[0], label_stamps[0]), side='left')]
     return np.arange(first, min(x_stamps[-1], label_stamps[-1]) - window, window if step is None else step)
 
@@ -289,7 +289,7 @@ def part_4():
         starts = starts_on(x, stamps, window)
         period = sample_clock(len(stamps), stamps)[1]
         slot_length = min(period, window)
-        clock = _fitted_clock(stamps, stretches(stamps, period, 1.5), period)
+        clock = fitted_clock(stamps, stretches(stamps, period, 1.5), period)
         window_of, slot, sample = slotted_samples(stamps, starts, samples_in(window, period), period, window_size=window)
         # The change of F-39: a slot is no longer than the window. The reach is judged on the clock of the stretch.
         since = clock[sample] - starts[window_of]
